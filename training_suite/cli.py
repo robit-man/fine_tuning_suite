@@ -47,6 +47,7 @@ from training_suite.models.single_gguf import (
 from training_suite.training.bridge_initialization import (
     initialize_bridge_from_token_spaces,
 )
+from training_suite.training.harness_grpo import add_command as add_pi_grpo_command
 from training_suite.training.omni_encoder_bridge import (
     build_bridge_manifest,
     write_bridge_manifest,
@@ -428,6 +429,7 @@ def cmd_omni_bridge_release(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Training Suite CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    add_pi_grpo_command(sub)
 
     web = sub.add_parser("web", help="Start the Flask dashboard")
     web.add_argument("--host", default="127.0.0.1")

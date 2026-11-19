@@ -558,6 +558,10 @@ The training harness provides:
 
 Use `--help` on any command for its exact arguments.
 
+The [pi AsyncGRPO workflow](docs/pi-async-grpo.md) adds verifier-scored Harbor rollouts,
+OpenEnv token capture, vLLM weight updates, and PEFT adapter training via `pi-grpo plan`
+and `pi-grpo train`.
+
 ## Dashboard and REST API
 
 The dashboard manages model and dataset intake, actions, background job logs,

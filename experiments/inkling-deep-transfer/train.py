@@ -126,6 +126,16 @@ def tokenize(rows, tokenizer, context, device, preserve_reasoning=False):
         full = tokenizer.apply_chat_template([*history, end], add_generation_prompt=False, **kwargs)
         left = tokenizer(prefix, add_special_tokens=False)["input_ids"]
         total = tokenizer(full, add_special_tokens=False)["input_ids"]
+        if len(total) > context and end.get("reasoning_content"):
+            answer = {key: value for key, value in end.items() if key != "reasoning_content"}
+            plain = tokenizer.apply_chat_template([*history, answer], add_generation_prompt=False, **kwargs)
+            budget = context - len(tokenizer(plain, add_special_tokens=False)["input_ids"]) - 16
+            if budget >= 32:
+                original = tokenizer(end["reasoning_content"], add_special_tokens=False)["input_ids"]
+                short = tokenizer.decode(original[-min(budget, 448):], skip_special_tokens=True)
+                revised = {**end, "reasoning_content": short}
+                compact = tokenizer.apply_chat_template([*history, revised], add_generation_prompt=False, **kwargs)
+                total = tokenizer(compact, add_special_tokens=False)["input_ids"]
         if len(total) > context or len(total) - len(left) < 3:
             rejected[row["kind"]] += 1
             continue
@@ -317,6 +327,7 @@ def main():
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--agent-receipts", type=Path)
     parser.add_argument("--reasoning-replay", type=Path)
+    parser.add_argument("--additional-replay", type=Path)
     parser.add_argument("--retention-weight", type=float, default=0.0)
     args = parser.parse_args()
     torch.set_num_threads(10)
@@ -329,12 +340,14 @@ def main():
     torch.cuda.set_per_process_memory_fraction(args.allocator_mib / capacity_mib, device)
     verified = verified_trajectories(args.agent_receipts) if args.agent_receipts else None
     replay = load_replay(args.reasoning_replay, args.corpus / "train.jsonl")
+    extra = load_replay(args.additional_replay, args.corpus / "train.jsonl")
+    replay = {**extra, **replay}
     if args.reasoning_replay and len(replay) < 12:
         raise ValueError(f"insufficient verified reasoning replay: {len(replay)}")
-    if args.retention_weight < 0 or (args.reasoning_replay and not args.retention_weight):
+    if args.retention_weight < 0 or (replay and not args.retention_weight):
         raise ValueError("reasoning replay must use a positive retention weight")
     print(json.dumps({"event": "objective", "retention_weight": args.retention_weight,
-                      "verified_reasoning_replay": len(replay)}), flush=True)
+                      "verified_reasoning_replay": len(replay), "additional_teacher_replay": len(extra)}), flush=True)
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)

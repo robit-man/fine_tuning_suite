@@ -111,7 +111,10 @@ the script writes one paired report per benchmark and a promotion result.
 Run `reasoning_replay.py` against the stock baseline on APPS training
 examples. The Python completion must pass its existing executable
 fixture before the solver's reasoning is retained. The training sample
-and base digest are recorded in the replay receipt. The follow-up
+and base digest are recorded in the replay receipt. The optional second
+teacher can retry missed training fixtures. Only independently passing
+programs contribute, and long reasoning is shortened with the verified
+program intact. The follow-up
 trains the same coda adapters starting from the frozen base, masks hard
 routing targets, and adds a KL term against the stock coda around entry
 and reasoning tokens. `fit_retention.sh` runs the reserved training job

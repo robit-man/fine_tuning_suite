@@ -1,0 +1,68 @@
+{
+  "seed": 72521,
+  "epochs": 34,
+  "splits": {
+    "train": {
+      "cases": 336,
+      "fingerprint": "4737f0a447fd8e7b4aeca85f6fdbaad971f5c8a8d676309f62baf9f2fd8d5967",
+      "median_native_ms": 220.5673275
+    },
+    "development": {
+      "cases": 56,
+      "fingerprint": "d0d7691565fcecadc76f646f43c5cfeb89181523399ce2a688622e2982fd56e5",
+      "median_native_ms": 219.8984775
+    },
+    "test": {
+      "cases": 112,
+      "fingerprint": "976ff449366f24b036a45bab7168f174a831601951374ebb18e89ad0d27ac383",
+      "median_native_ms": 223.6319255
+    }
+  },
+  "arms": {
+    "pooled": {
+      "threshold": 0.5,
+      "selected_epoch": 14,
+      "dev_balanced": 0.75,
+      "trainable_parameters": 156483,
+      "cases": 112,
+      "correct": 50,
+      "supported": 36,
+      "supported_n": 96,
+      "unwanted": 2,
+      "controls": 16,
+      "both_pair_members_correct": 0,
+      "pairs": 48
+    },
+    "final": {
+      "threshold": 0.5,
+      "selected_epoch": 16,
+      "dev_balanced": 0.8645833432674408,
+      "trainable_parameters": 177543,
+      "cases": 112,
+      "correct": 83,
+      "supported": 68,
+      "supported_n": 96,
+      "unwanted": 1,
+      "controls": 16,
+      "both_pair_members_correct": 21,
+      "pairs": 48
+    },
+    "trace": {
+      "threshold": 0.5,
+      "selected_epoch": 34,
+      "dev_balanced": 0.8958333432674408,
+      "trainable_parameters": 177543,
+      "cases": 112,
+      "correct": 77,
+      "supported": 72,
+      "supported_n": 96,
+      "unwanted": 11,
+      "controls": 16,
+      "both_pair_members_correct": 27,
+      "pairs": 48,
+      "intermediate_correct": 300,
+      "event_role_correct": 339,
+      "observations": 432
+    }
+  }
+}

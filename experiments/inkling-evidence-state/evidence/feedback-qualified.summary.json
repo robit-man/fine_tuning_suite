@@ -1,0 +1,47 @@
+{
+  "manifest": {
+    "model": "robit/inkling-2-mini:iq3-xs",
+    "digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "version": "0.40.18",
+    "seed": 64379,
+    "tokens_per_call": 544,
+    "think": "low",
+    "tasks": [
+      "HumanEval/160",
+      "HumanEval/18",
+      "HumanEval/67",
+      "HumanEval/155",
+      "HumanEval/66",
+      "HumanEval/92",
+      "Mbpp/397",
+      "Mbpp/414",
+      "Mbpp/61",
+      "Mbpp/308",
+      "Mbpp/413",
+      "Mbpp/607"
+    ]
+  },
+  "scores": {
+    "first": {
+      "n": 12,
+      "pass": 10,
+      "length_stops": 1,
+      "errors": 0,
+      "generated_tokens": 4548
+    },
+    "revision": {
+      "n": 12,
+      "pass": 3,
+      "length_stops": 9,
+      "errors": 0,
+      "generated_tokens": 5588
+    },
+    "observed": {
+      "n": 12,
+      "pass": 5,
+      "length_stops": 7,
+      "errors": 0,
+      "generated_tokens": 5033
+    }
+  }
+}

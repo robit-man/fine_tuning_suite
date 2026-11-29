@@ -1,0 +1,141 @@
+{
+  "manifest": {
+    "model": "robit/inkling-2-mini:iq3-xs",
+    "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "server_version": "0.40.18",
+    "seed": 93173,
+    "think": "low",
+    "tokens": 640,
+    "context": 8192,
+    "arms": {
+      "stock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "generic": "79eee64e5232b23dbef36fe3ff45c4d3bfb182fbd8f6d2e9ebc33b0f472ce871",
+      "skill": "c91a7cf5b331c333cd8d4049732a160e151f6719a1f5aaa735a64564cf9d8465"
+    },
+    "tasks": [
+      "HumanEval/85",
+      "HumanEval/140",
+      "HumanEval/3",
+      "HumanEval/80",
+      "HumanEval/11",
+      "HumanEval/42",
+      "HumanEval/0",
+      "HumanEval/38",
+      "HumanEval/129",
+      "HumanEval/49",
+      "HumanEval/138",
+      "HumanEval/148",
+      "HumanEval/123",
+      "HumanEval/105",
+      "HumanEval/63",
+      "HumanEval/78",
+      "Mbpp/740",
+      "Mbpp/278",
+      "Mbpp/460",
+      "Mbpp/730",
+      "Mbpp/132",
+      "Mbpp/568",
+      "Mbpp/101",
+      "Mbpp/557",
+      "Mbpp/778",
+      "Mbpp/245",
+      "Mbpp/585",
+      "Mbpp/85",
+      "Mbpp/271",
+      "Mbpp/803",
+      "Mbpp/297",
+      "Mbpp/80"
+    ]
+  },
+  "scores": {
+    "stock": {
+      "trials": 32,
+      "pass": 24,
+      "base_pass": 25,
+      "errors": 2,
+      "length_stops": 4,
+      "median_ms": 13714.945,
+      "median_generated_tokens": 262.5
+    },
+    "stock/humaneval": {
+      "trials": 16,
+      "pass": 11,
+      "base_pass": 11,
+      "errors": 1,
+      "length_stops": 3,
+      "median_ms": 13741.26,
+      "median_generated_tokens": 377.0
+    },
+    "generic": {
+      "trials": 32,
+      "pass": 27,
+      "base_pass": 28,
+      "errors": 0,
+      "length_stops": 4,
+      "median_ms": 13300.349999999999,
+      "median_generated_tokens": 246.5
+    },
+    "generic/humaneval": {
+      "trials": 16,
+      "pass": 13,
+      "base_pass": 13,
+      "errors": 0,
+      "length_stops": 3,
+      "median_ms": 13300.349999999999,
+      "median_generated_tokens": 408.5
+    },
+    "skill": {
+      "trials": 32,
+      "pass": 28,
+      "base_pass": 29,
+      "errors": 0,
+      "length_stops": 3,
+      "median_ms": 11800.490000000002,
+      "median_generated_tokens": 335.0
+    },
+    "skill/humaneval": {
+      "trials": 16,
+      "pass": 14,
+      "base_pass": 14,
+      "errors": 0,
+      "length_stops": 2,
+      "median_ms": 11385.09,
+      "median_generated_tokens": 397.0
+    },
+    "generic/mbpp": {
+      "trials": 16,
+      "pass": 14,
+      "base_pass": 15,
+      "errors": 0,
+      "length_stops": 1,
+      "median_ms": 12766.96,
+      "median_generated_tokens": 170.0
+    },
+    "skill/mbpp": {
+      "trials": 16,
+      "pass": 14,
+      "base_pass": 15,
+      "errors": 0,
+      "length_stops": 1,
+      "median_ms": 12268.994999999999,
+      "median_generated_tokens": 251.0
+    },
+    "stock/mbpp": {
+      "trials": 16,
+      "pass": 13,
+      "base_pass": 14,
+      "errors": 1,
+      "length_stops": 1,
+      "median_ms": 13679.380000000001,
+      "median_generated_tokens": 168.5
+    }
+  },
+  "skill_vs_stock": {
+    "improved": 5,
+    "regressed": 1
+  },
+  "skill_vs_generic": {
+    "improved": 2,
+    "regressed": 1
+  }
+}

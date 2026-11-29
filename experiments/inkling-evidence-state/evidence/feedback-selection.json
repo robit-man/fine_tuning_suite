@@ -1,0 +1,159 @@
+{
+  "n": 12,
+  "counts": {
+    "revision_pass": 10,
+    "revision_selected": 0,
+    "revision_improved": 0,
+    "revision_regressed": 0,
+    "observed_pass": 10,
+    "observed_selected": 0,
+    "observed_improved": 0,
+    "observed_regressed": 0
+  },
+  "cases": [
+    {
+      "id": "HumanEval/160",
+      "visible_n": 0,
+      "revision": {
+        "selected": "first",
+        "passes": false
+      },
+      "observed": {
+        "selected": "first",
+        "passes": false
+      }
+    },
+    {
+      "id": "HumanEval/18",
+      "visible_n": 2,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "HumanEval/67",
+      "visible_n": 0,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "HumanEval/155",
+      "visible_n": 0,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "HumanEval/66",
+      "visible_n": 0,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "HumanEval/92",
+      "visible_n": 0,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/397",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/414",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/61",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/308",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/413",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": true
+      },
+      "observed": {
+        "selected": "first",
+        "passes": true
+      }
+    },
+    {
+      "id": "Mbpp/607",
+      "visible_n": 1,
+      "revision": {
+        "selected": "first",
+        "passes": false
+      },
+      "observed": {
+        "selected": "first",
+        "passes": false
+      }
+    }
+  ]
+}

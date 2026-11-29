@@ -5,6 +5,7 @@ a decision across evidence updates. It also tests portable coding procedures
 and execution feedback on independent EvalPlus development subsets. See
 [the architecture](../../.aiwg/architecture/inkling-evidence-state-adapter.md)
 and [experiment protocol](../../.aiwg/testing/inkling-evidence-state-adapter.md).
+[Measured results](RESULTS.md)
 
 ## Learned update and verification
 
@@ -88,6 +89,9 @@ python "$PILOT/provenance_bench.py" "$RUN/activations" "$RUN/audit/audit.pt" "$R
 python "$PILOT/coding_bench.py" --per-suite 16 --tokens 640 --think low --output "$RUN/evalplus.jsonl"
 python "$PILOT/repair_bench.py" "$RUN/fit/trace.jsonl" "$RUN/repair.jsonl" \
     --url "$REPAIR_API" --think low --pairs 4
+python "$PILOT/repair_bench.py" "$RUN/audit/provenance.jsonl" "$RUN/repair-audit.jsonl" \
+    --url "$REPAIR_API" --think low --split audit --pairs 6 \
+    --prediction-arm typed-trace+assertion-gate --arms stock trace receipt
 python "$PILOT/feedback_bench.py" --excluded "$RUN/evalplus.jsonl" \
     --per-suite 6 --seed 64379 --tokens 544 --think low --output "$RUN/feedback.jsonl"
 python "$PILOT/visible_selection.py" "$RUN/feedback.jsonl"

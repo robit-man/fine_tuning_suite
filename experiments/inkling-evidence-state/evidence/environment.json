@@ -1,0 +1,22 @@
+{
+  "date_utc": "2026-11-29",
+  "hardware": "NVIDIA A100 80GB PCIe",
+  "backbone": {
+    "tag": "robit/inkling-2-mini:iq3-xs",
+    "manifest_sha256": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "weights_sha256": "95cd9a6ced624e157246447ed905858106515f94051ca0c78d539ebcbad4723b",
+    "tokenizer_checkpoint": "c9d028302cd0f035fdf8e7e91f089a4ce94d2195",
+    "tokenizer_sha256": "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6",
+    "recurrent_passes": 3
+  },
+  "capture": {
+    "bridge_sha256": "632220d4eb59ee182a2d04e57334a4269580f8eba014b8e802865df9c8e9c66d",
+    "offloaded_layers": "49/49",
+    "pytorch": "2.12.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.5.5"
+  },
+  "repair_service": "0.40.19-xr",
+  "coding_service": "0.40.18",
+  "evalplus": "0.3.1"
+}

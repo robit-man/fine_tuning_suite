@@ -1,0 +1,56 @@
+{
+  "all": {
+    "tasks": 32,
+    "passes": {
+      "stock": 24,
+      "generic": 27,
+      "skill": 28
+    },
+    "skill_vs_stock": {
+      "improved": 5,
+      "regressed": 1,
+      "paired_delta_pp": 12.5,
+      "exact_two_sided_p": 0.21875
+    },
+    "skill_vs_generic": {
+      "improved": 2,
+      "regressed": 1,
+      "paired_delta_pp": 3.125,
+      "exact_two_sided_p": 1
+    }
+  },
+  "all_requests_succeeded": {
+    "tasks": 30,
+    "passes": {
+      "stock": 24,
+      "generic": 25,
+      "skill": 26
+    },
+    "skill_vs_stock": {
+      "improved": 3,
+      "regressed": 1,
+      "paired_delta_pp": 6.666666666666667,
+      "exact_two_sided_p": 0.625
+    },
+    "skill_vs_generic": {
+      "improved": 2,
+      "regressed": 1,
+      "paired_delta_pp": 3.3333333333333335,
+      "exact_two_sided_p": 1
+    }
+  },
+  "infrastructure_errors": [
+    {
+      "id": "HumanEval/85",
+      "arm": "stock",
+      "http": 0,
+      "error": "timed out"
+    },
+    {
+      "id": "Mbpp/740",
+      "arm": "stock",
+      "http": 422,
+      "error": "{\"ok\":false,\"error\":\"model 'robit/inkling-2-mini:iq3-xs' requires 270346 MiB per lane, but selected GPUs have 245760 MiB combined physical capacity\",\"retryable\":false,\"reason_code\":\"model_exceeds_gpu_capacity\",\"request_id\":\"2ae01acc77500a19\",\"queue\":{\"depth\":1,\"limit\":64,\"peak\":3,\"oldest_wait_ms\":1521,\"by_model\":{\"robit/inkling-2-mini:iq3-xs\":1},\"phase_counts\":{\"starting-server\":1},\"enqueued_total\":15794,\"admitted_total\":15228,\"cancelled_total\":8,\"timed_out_total\":45,\"admission_timeout_total\":21,\"resumed_total\":19,\"stale_total\":4,\"duplicate_total\":0,\"rejected_total\":508,\"wait_ms_total\":3234423,\"wait_ms_max\":103225,\"wait_ms_mean\":212,\"reconciling_model\":\"robit/inkling-2-mini:iq3-xs\",\"retained_request_bytes\":0,\"retained_request_max_total_bytes\":134217728}}"
+    }
+  ]
+}

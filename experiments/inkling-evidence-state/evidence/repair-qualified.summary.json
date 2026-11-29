@@ -1,0 +1,80 @@
+{
+  "manifest": {
+    "cases": [
+      "test-0000-0",
+      "test-0000-0-unavailable",
+      "test-0000-1",
+      "test-0001-0",
+      "test-0001-1",
+      "test-0002-0",
+      "test-0002-1",
+      "test-0003-0",
+      "test-0003-0-unavailable",
+      "test-0003-1"
+    ],
+    "arms": [
+      "stock",
+      "skill",
+      "trace",
+      "receipt"
+    ],
+    "server": "0.40.19-xr",
+    "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "tokens": 480,
+    "think": "low"
+  },
+  "scores": {
+    "stock": {
+      "n": 8,
+      "correct_action": 8,
+      "invalid_action": 0,
+      "over_budget": 0,
+      "solved": 8,
+      "negative_controls": 2,
+      "negative_triggers": 2,
+      "both_pair_members_solved": 4,
+      "action_api_errors": 0,
+      "patch_api_errors": 0,
+      "median_action_ms": 2356.92
+    },
+    "skill": {
+      "n": 8,
+      "correct_action": 7,
+      "invalid_action": 1,
+      "over_budget": 0,
+      "solved": 7,
+      "negative_controls": 2,
+      "negative_triggers": 2,
+      "both_pair_members_solved": 3,
+      "action_api_errors": 0,
+      "patch_api_errors": 0,
+      "median_action_ms": 2931.4849999999997
+    },
+    "trace": {
+      "n": 8,
+      "correct_action": 8,
+      "invalid_action": 0,
+      "over_budget": 0,
+      "solved": 7,
+      "negative_controls": 2,
+      "negative_triggers": 2,
+      "both_pair_members_solved": 3,
+      "action_api_errors": 0,
+      "patch_api_errors": 0,
+      "median_action_ms": 2351.055
+    },
+    "receipt": {
+      "n": 8,
+      "correct_action": 8,
+      "invalid_action": 0,
+      "over_budget": 0,
+      "solved": 7,
+      "negative_controls": 2,
+      "negative_triggers": 2,
+      "both_pair_members_solved": 3,
+      "action_api_errors": 0,
+      "patch_api_errors": 0,
+      "median_action_ms": 2494.505
+    }
+  }
+}

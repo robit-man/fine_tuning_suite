@@ -1,0 +1,68 @@
+{
+  "audit_fingerprint": "d21e5a829bc1a9e55e945a956d13b59e1c9f7723ba6cca8bc1c6145804c4ee6e",
+  "families": [
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "revision_aware_fit": {
+    "selected_epoch": 13,
+    "threshold": 0.5,
+    "dev_balanced": 0.9791666567325592
+  },
+  "arms": {
+    "trace": {
+      "correct": 65,
+      "cases": 112,
+      "supported": 64,
+      "supported_n": 96,
+      "unwanted": 15,
+      "controls": 16,
+      "both_pair_members_correct": 19,
+      "pairs": 48
+    },
+    "trace+assertion-gate": {
+      "correct": 80,
+      "cases": 112,
+      "supported": 64,
+      "supported_n": 96,
+      "unwanted": 0,
+      "controls": 16,
+      "both_pair_members_correct": 19,
+      "pairs": 48
+    },
+    "typed-trace": {
+      "correct": 98,
+      "cases": 112,
+      "supported": 82,
+      "supported_n": 96,
+      "unwanted": 0,
+      "controls": 16,
+      "both_pair_members_correct": 34,
+      "pairs": 48
+    },
+    "typed-trace+assertion-gate": {
+      "correct": 98,
+      "cases": 112,
+      "supported": 82,
+      "supported_n": 96,
+      "unwanted": 0,
+      "controls": 16,
+      "both_pair_members_correct": 34,
+      "pairs": 48
+    },
+    "exact-typed-receipt": {
+      "correct": 112,
+      "cases": 112,
+      "supported": 96,
+      "supported_n": 96,
+      "unwanted": 0,
+      "controls": 16,
+      "both_pair_members_correct": 48,
+      "pairs": 48
+    }
+  }
+}

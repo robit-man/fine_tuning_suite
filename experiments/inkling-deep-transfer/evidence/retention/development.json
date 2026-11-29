@@ -1,0 +1,113 @@
+{
+  "records": {
+    "screen-01.json": {
+      "measured": {
+        "code": {
+          "stock": 6,
+          "candidate": 5,
+          "wins": 0,
+          "losses": 1,
+          "pairs": 8,
+          "successful_requests": 16
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16
+        }
+      },
+      "source_receipt_sha256": "509ac8fd5214507a160a0558fdb01936dde10c48a68a0470c7974ddec60b8521",
+      "candidate_manifest_sha256": "2ccb05c8d0e45a630caa90d51181322b0fc05aa4bd396718269cadd9a9fbf4e7",
+      "median_reasoning_chars": {
+        "stock/code": 1136.0,
+        "stock/grid": 2203.5,
+        "adapted/code": 1168.0,
+        "adapted/grid": 2524.5
+      }
+    },
+    "screen-02.json": {
+      "measured": {
+        "code": {
+          "stock": 6,
+          "candidate": 5,
+          "wins": 0,
+          "losses": 1,
+          "pairs": 8,
+          "successful_requests": 16
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16
+        }
+      },
+      "source_receipt_sha256": "92e52ffc84d5781591ee30fd2f7469a8c6493b89e888a71cc4d6361c0eea6673",
+      "candidate_manifest_sha256": "afdfce755519b432bce93a825c9c2db616ea46bcd97b6a2f849c7dec81c49293",
+      "median_reasoning_chars": {
+        "stock/code": 1136.0,
+        "stock/grid": 2203.5,
+        "adapted/code": 835.0,
+        "adapted/grid": 2315.0
+      }
+    },
+    "dev-executable.json": {
+      "measured": {
+        "code": {
+          "stock": 8,
+          "candidate": 8,
+          "wins": 1,
+          "losses": 1,
+          "pairs": 15,
+          "successful_requests": 30
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 5,
+          "successful_requests": 10
+        }
+      },
+      "source_receipt_sha256": "226c8d99009458f8bdcbb5404af24f598a038d783615ad6549db846b4cc1708d",
+      "candidate_manifest_sha256": "2ccb05c8d0e45a630caa90d51181322b0fc05aa4bd396718269cadd9a9fbf4e7",
+      "median_reasoning_chars": {
+        "stock/code": 1233,
+        "stock/grid": 2073,
+        "adapted/code": 2413,
+        "adapted/grid": 2151
+      }
+    }
+  },
+  "gate": {
+    "passes": false,
+    "checks": {
+      "complete": true,
+      "direct_dev_gain_at_least_5pp": false,
+      "grid_dev_nondecreasing": true
+    },
+    "code_gain": 0,
+    "grid_gain": 0,
+    "minimum_code_gain": 1,
+    "denominators": {
+      "code": 15,
+      "grid": 5
+    },
+    "median_reasoning_chars": {
+      "stock/code": 1233,
+      "stock/grid": 2073,
+      "adapted/code": 2413,
+      "adapted/grid": 2151
+    },
+    "reasoning_retention_diagnostic": true
+  },
+  "selected": "a736f6d4300f7754d0a4e09b3563b7a7aff55bb8a0bd8c7220570ba19adda01a",
+  "stock_manifest_sha256": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+  "sealed_confirmation_opened": false
+}

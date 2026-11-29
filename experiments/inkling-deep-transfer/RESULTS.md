@@ -77,5 +77,17 @@ rule. Its checkpoint hash is
 In that screen, all three coding failures for epoch 1 and both stock coding
 failures used the full generation limit without returning parseable Python.
 This behavior differs from the first fit's normal early stops. These screens
-are development measurements. The independent gate and fresh benchmark
-results are pending at this snapshot.
+are development measurements.
+
+The independent gate completed all 40 native requests. Both models solved
+8/15 code fixtures and 0/5 grid fixtures. One stock coding solve became a
+miss, and one stock miss became a solve. Median coding reasoning moved from
+1,233 to 2,413 characters. The candidate failed the required five-point
+development gain and did not enter sealed confirmation.
+[Matched development receipts](evidence/retention/development.json)
+
+The repair arm uses 120 training-only feedback examples balanced across
+four mutations. A median of eight test inputs verified each repaired
+program, and 119 examples fit the training context. It starts from stock
+with the verified one-shot reasoning replays and the same grid and tool
+mixture. The sealed evaluation remains available for a qualifying arm.

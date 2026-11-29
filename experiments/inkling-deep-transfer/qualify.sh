@@ -31,7 +31,20 @@ test -s "$fit/epoch-02/receipt.json"
 selection_default=0
 if [[ "$tag" == deep-reasoning ]]; then selection_default=1; fi
 exec_selection=${INKLING_DEEP_EXEC_SELECTION:-$selection_default}
-if [[ "$exec_selection" == 1 ]]; then
+resume_dev=${INKLING_DEEP_RESUME_DEVELOPMENT:-0}
+suffix_log=""
+if [[ "$resume_dev" == 1 ]]; then
+  test "$exec_selection" == 1
+  test "${INKLING_DEEP_DEV_ONLY:-0}" == 1
+  test ! -e "$output/dev-executable.json"
+  winner=$(jq -er '.selected_epoch | select(.==1 or .==2)' "$output/selected.json")
+  printf -v suffix '%02d' "$winner"
+  expected=$(jq -er '.screen_candidate_digest' "$output/selected.json")
+  staged_manifest="$test_store/manifests-v2/ollama.com/robit/inkling-2-mini/$tag-e$suffix"
+  test "$(sha256sum "$staged_manifest" | cut -d' ' -f1)" == "$expected"
+  candidate="robit/inkling-2-mini:$tag-e$suffix"
+  suffix_log="-resume"
+elif [[ "$exec_selection" == 1 ]]; then
   for epoch in 01 02; do
     "$rel_python" "$llama/convert_lora_to_gguf.py" --base "$original" \
       --outtype f16 --outfile "$output/epoch-$epoch.gguf" "$fit/epoch-$epoch" \
@@ -72,7 +85,7 @@ broker=/usr/local/libexec/ollama-unify-gpu-negotiator
   --justification "Matched coding, grid and Harbor inference on the frozen IQ3_XS model" \
   --expected-duration 14400 --ready-timeout 200 \
   --ready-command 'curl --retry 12 --retry-connrefused -fsS --max-time 120 -H "Content-Type: application/json" -d "{\"model\":\"$INKLING_DEEP_READINESS_MODEL\",\"keep_alive\":\"5m\",\"options\":{\"num_ctx\":8192}}" "http://$OLLAMA_HOST/api/generate" | jq -e ".done_reason == \"load\""' \
-  -- "$binary" serve > "$output/runner.log" 2>&1 &
+  -- "$binary" serve > "$output/runner$suffix_log.log" 2>&1 &
 owned=$!
 cleanup() {
   if ! kill -0 "$owned" 2>/dev/null; then return; fi
@@ -103,8 +116,8 @@ for attempt in $(seq 1 55); do
   kill -0 "$owned"
   sleep 3
 done
-"$eval_python" "$experiment/smoke.py" "http://$stock_host" "http://$host" "$candidate" "$output/smoke.json"
-if [[ "$exec_selection" == 1 ]]; then
+"$eval_python" "$experiment/smoke.py" "http://$stock_host" "http://$host" "$candidate" "$output/smoke$suffix_log.json"
+if [[ "$exec_selection" == 1 && "$resume_dev" == 0 ]]; then
   for epoch in 01 02; do
     reuse=()
     if [[ "$epoch" == 02 ]]; then reuse+=(--reuse-stock "$output/screen-01.json"); fi

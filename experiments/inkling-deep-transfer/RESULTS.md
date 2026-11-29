@@ -56,3 +56,26 @@ candidate is fit for a fresh confirmation cohort.
 [Paired scores](evidence/first-fit/coding-stage-paired.json) ·
 [Token accounting](evidence/first-fit/token-accounting.json) ·
 [Checkpoint selection](evidence/first-fit/selected.json)
+
+## Reasoning-retention checkpoints
+
+The retention fit started from stock and completed 230 updates. It used
+55 accepted stock reasoning replays and two accepted alternate-teacher
+replays from APPS training examples. The native XR runner loaded both
+epochs against the same IQ3_XS backbone. Executed development fixtures
+determined selection before the independent gate.
+
+| Arm | Coding screen | Grid screen | Median coding reasoning characters |
+| --- | ---: | ---: | ---: |
+| Stock | 6/8 | 0/8 | 1,136 |
+| Retention epoch 1 | 5/8 | 0/8 | 1,168 |
+| Retention epoch 2 | 5/8 | 0/8 | 835 |
+
+An exact tie on execution scores selected epoch 1 by the predeclared
+rule. Its checkpoint hash is
+`a736f6d4300f7754d0a4e09b3563b7a7aff55bb8a0bd8c7220570ba19adda01a`.
+In that screen, all three coding failures for epoch 1 and both stock coding
+failures used the full generation limit without returning parseable Python.
+This behavior differs from the first fit's normal early stops. These screens
+are development measurements. The independent gate and fresh benchmark
+results are pending at this snapshot.

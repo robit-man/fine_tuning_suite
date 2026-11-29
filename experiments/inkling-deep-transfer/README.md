@@ -1,0 +1,99 @@
+# Inkling deep transfer qualification
+
+This is a new training and qualification run after the
+[evidence and skill pilot](../inkling-evidence-state/RESULTS.md).
+The pilot separated diagnosis quality from task success. This run
+trains the native generator to emit useful code and tool actions under
+its normal output protocol.
+
+## Training
+
+Freeze the complete Inkling 2 Mini three-pass model. Fit rank-24
+attention adapters on the last six physical layers. The trainer captures
+the pre-coda input without gradients, trains on full-vocabulary
+continuations, and checkpoints the coda forward to bound CUDA memory.
+Teacher forcing supervises only the final assistant completion or
+action in the training window. Two epochs use the same fixed corpus.
+Select the checkpoint by macro-average loss across the three
+development domains and record its digest before candidate evaluation.
+
+- APPS train problems supply direct programming completions. Run the
+  chosen Python solution through the provided fixture with an isolated
+  filesystem, no network and bounded computation. Some fixtures bundle
+  multiple cases into one input. Retain the number of fixtures and
+  solution hash per accepted example. [APPS source](https://github.com/hendrycks/apps)
+- Publisher-verified successful SWE-smith trajectories supply local
+  development actions and their observations. Preserve the issue and
+  recent tool exchanges, with development split by repository. These
+  imported outcomes are publisher receipts. The corpus builder does
+  not execute the imported commands. A subset of verified bash windows
+  is rendered in the terminal harness's published action schema, with
+  the same observed outcomes and command strings. [SWE-smith](https://github.com/SWE-bench/SWE-smith)
+- Public ARC-AGI-2 training puzzles supply reasoning from demonstrations.
+  Only the official training directory is an optimizer input. Use the
+  public evaluation split separately. [ARC-AGI-2](https://github.com/arcprize/ARC-AGI-2)
+
+Filter direct and agent training candidates for prompt overlap with the
+evaluation suite. Split the corpus by source problem or repository
+before training. Exact identities and word-shingle overlap can be
+checked mechanically. This screening has limited ability to detect
+semantically equivalent prompts with different wording.
+
+## Locked result requirements
+
+The [sealed cohort](cohort-2026-11-29.json) was written before the
+first training job. A subsequent candidate requires an independent
+confirmation cohort if findings from this one inform its development.
+
+- Score HumanEval+ and MBPP+ separately through EvalPlus executable Base
+  and Plus checks. The sealed initial cohorts have 96 tasks each.
+- Score the separately frozen ARC set independently. Each task needs
+  the correct output for every test input.
+- Use Harbor Terminus 2 on the sealed 36-task Terminal-Bench 2 development
+  subset. Both arms have the same shell interface, collaboration policy,
+  context and generation caps, turn budget and verifier.
+- For each suite require at least five absolute percentage points over
+  the same IQ3_XS stock backbone and a two-sided exact paired test of
+  directional improvement at 0.05. Require both the all-attempt and
+  infrastructure-complete estimates to clear the gate. With 36 tasks,
+  a small genuine effect can remain unconfirmed. Report discordant
+  pairs and uncertainty with the measured scores.
+- Keep the assembled holdouts out of checkpoint and parameter selection.
+  Pre-execution infrastructure failures can be rerun under the same
+  protocol for both arms. The original records remain available.
+
+The Go runner reads the trained adapter on the exact existing IQ3_XS
+weights from an isolated local manifest. A zero perturbation probes
+the transfer route. The benchmark does not require publication of a
+new model tag or modification of the underlying weights.
+
+## Reproduction
+
+Run the experiment from the suite root. Use the local pinned Inkling
+Transformers environment, the existing native XR build, and the host's
+GPU reservation mechanism.
+
+```sh
+EXPERIMENT=experiments/inkling-deep-transfer
+python "$EXPERIMENT/eval.py" freeze "$RUN/cohort.json" --arc "$ARC"
+python "$EXPERIMENT/corpus.py" --apps "$APPS_TRAIN" --smith "$SWE_SMITH" \
+  --arc "$ARC" --overlap "$EVAL_PROMPTS" --output "$RUN/corpus"
+python "$EXPERIMENT/train.py" --checkpoint "$ORIGINAL_CHECKPOINT" \
+  --corpus "$RUN/corpus" --agent-receipts "$SWE_SMITH" --output "$RUN/fit" --ready "$RUN/fit/ready"
+python "$EXPERIMENT/select_checkpoint.py" "$RUN/fit" "$RUN/cohort.json" "$RUN/selection.json"
+python "$LLAMA_SOURCE/convert_lora_to_gguf.py" --base "$ORIGINAL_CHECKPOINT" \
+  --outfile "$RUN/adapter.gguf" --outtype f16 "$SELECTED_CHECKPOINT"
+python "$EXPERIMENT/import_checkpoint.py" "$BASE_STORE" "$RUN/test-store" "$RUN/adapter.gguf"
+python "$EXPERIMENT/eval.py" run "$RUN/cohort.json" "$RUN/stock-coding.jsonl"
+python "$EXPERIMENT/eval.py" run "$RUN/cohort.json" "$RUN/adapter-coding.jsonl" \
+  --url "$ADAPTER_API" --model robit/inkling-2-mini:deep-coda
+python "$EXPERIMENT/eval.py" compare "$RUN/cohort.json" "$RUN/stock-coding.jsonl" "$RUN/adapter-coding.jsonl"
+```
+
+Use `eval.py run --suite arc --arc "$ARC"` for the corresponding grid
+comparison. Run `terminal.sh` for each model and convert the official
+verifier records for `eval.py compare` with `terminal_receipts.py`.
+On this host the default Docker subnet pools were exhausted. The optional
+`INKLING_HARBOR_SUBNET` uses a dedicated trial bridge without changing
+the harness, task content, or verifier. Assign each simultaneous job a
+distinct verified-unoccupied subnet.

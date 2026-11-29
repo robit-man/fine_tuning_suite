@@ -105,10 +105,12 @@ standard tasks uses the original endpoint checkpoint.
 | ARC-AGI-2 public, numeric JSON grids | 0/16 | 0/16 |
 | ARC-AGI-2 public, compact digit rows | 0/8 | 0/8 |
 | Structured read-only tool proposals | 2/4 | 2/4 |
-| Terminal-Bench 2.0, async task cancellation | 0/1 | 0/1 |
+| Terminal-Bench 2.0, async task cancellation | 0/1 | 0/1 (agent timed out) |
 
 Terminal-Bench used the official cancel-async-tasks task and verifier through
-Harbor Terminus-2, with eight agent turns and up to 512 tokens per call.
+Harbor Terminus-2, with up to eight agent turns, 512 tokens per call, and a
+225-second agent timeout. The stock verifier returned zero and the adapted
+agent hit the timeout, with the verifier also returning zero.
 The adapter abstained on all 24 coding prompts. Both arms passed 15/24 coding
 tasks after the additional EvalPlus tests. In the numeric JSON ARC run, two
 large prompts exceeded 8,192 tokens in each arm. They are included in the

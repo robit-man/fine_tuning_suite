@@ -1,0 +1,10 @@
+{
+  "adapted/tool-call": {
+    "n": 4,
+    "errors": 0,
+    "graded": 4,
+    "correct": 3,
+    "copied": 0,
+    "median_wall_ms": 3512.4
+  }
+}

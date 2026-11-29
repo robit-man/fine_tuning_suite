@@ -1,0 +1,10 @@
+{
+  "stock/arc-agi-2-public": {
+    "n": 16,
+    "errors": 2,
+    "graded": 16,
+    "correct": 0,
+    "copied": 0,
+    "median_wall_ms": 14161.6
+  }
+}

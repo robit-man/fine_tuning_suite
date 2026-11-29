@@ -1,0 +1,18 @@
+{
+  "adapted/humaneval": {
+    "n": 12,
+    "errors": 0,
+    "graded": 0,
+    "correct": 0,
+    "copied": 0,
+    "median_wall_ms": 5588.7
+  },
+  "adapted/mbpp": {
+    "n": 12,
+    "errors": 0,
+    "graded": 0,
+    "correct": 0,
+    "copied": 0,
+    "median_wall_ms": 1549.1
+  }
+}

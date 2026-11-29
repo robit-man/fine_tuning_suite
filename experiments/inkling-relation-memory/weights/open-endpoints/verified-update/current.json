@@ -1,0 +1,27 @@
+{
+  "checkpoint": "endpoint-f2b2270b22f7ac8e08de9336fad50fbf70522c63027e63034f74e01eedd26656.safetensors",
+  "sha256": "f2b2270b22f7ac8e08de9336fad50fbf70522c63027e63034f74e01eedd26656",
+  "parent_sha256": "53c63868ece098b44bc391950c88d33944e3cd3f25481e52897f38e59e80c9b6",
+  "gate": {
+    "baseline_new": {
+      "n": 60,
+      "correct": 31,
+      "false_activation": 0
+    },
+    "baseline_retention": {
+      "n": 60,
+      "correct": 54,
+      "false_activation": 0
+    },
+    "candidate_new": {
+      "n": 60,
+      "correct": 49,
+      "false_activation": 0
+    },
+    "candidate_retention": {
+      "n": 60,
+      "correct": 54,
+      "false_activation": 0
+    }
+  }
+}

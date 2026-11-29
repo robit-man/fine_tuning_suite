@@ -1,9 +1,10 @@
 # Matched stock and adapted Inkling benchmarks
 
-Run these evaluations after the adapter can serve ordinary chat, multi-token
-generation, and tool calls through XR with calibrated abstention. The current
-runner supports an explicit one-token relation task. Its scores measure that
-task. A benchmark run on the chat path today would leave the adapter idle.
+The named endpoint reader now runs on the normal XR chat path. It applies to
+requests with a unique, identifiable endpoint and leaves other prompts
+to the backbone. The [first matched development runs](CHAT-RESULTS.md)
+measure named answers, coding, public ARC grids, and terminal behavior.
+The full matrix below can test broader gains as the learned route expands.
 
 ## Evaluation matrix
 

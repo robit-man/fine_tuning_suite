@@ -1,0 +1,34 @@
+{
+  "adapted/familiar": {
+    "n": 12,
+    "errors": 0,
+    "graded": 12,
+    "correct": 8,
+    "copied": 2,
+    "median_wall_ms": 1710.9
+  },
+  "adapted/longer": {
+    "n": 12,
+    "errors": 0,
+    "graded": 12,
+    "correct": 10,
+    "copied": 6,
+    "median_wall_ms": 1637.9
+  },
+  "adapted/unseen": {
+    "n": 12,
+    "errors": 0,
+    "graded": 12,
+    "correct": 6,
+    "copied": 0,
+    "median_wall_ms": 4081.7
+  },
+  "adapted/negative": {
+    "n": 12,
+    "errors": 0,
+    "graded": 12,
+    "correct": 12,
+    "copied": 0,
+    "median_wall_ms": 2913.0
+  }
+}

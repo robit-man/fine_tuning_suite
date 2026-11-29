@@ -245,3 +245,6 @@ request-local named entities, verified correction updates across restarts,
 and qualification through the native XR API. The [matched benchmark
 protocol](BENCHMARKS.md) covers coding, Terminal-Bench, ARC-AGI, and
 general-reasoning comparisons once the adapter can serve those workloads.
+
+The [normal chat follow-up](CHAT-RESULTS.md) tests multi-token named
+endpoints, verified corrections, and matched standard benchmark subsets.

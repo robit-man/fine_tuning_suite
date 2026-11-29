@@ -1,0 +1,22 @@
+{
+  "stock": {
+    "task": "terminal-bench/cancel-async-tasks",
+    "reward": 0.0,
+    "exception": null,
+    "started_at": "2026-11-29T10:37:07.162136Z",
+    "finished_at": "2026-11-29T10:41:24.574417Z",
+    "input_tokens": 50648,
+    "output_tokens": 3729,
+    "cached_tokens": 44661
+  },
+  "adapted": {
+    "task": "terminal-bench/cancel-async-tasks",
+    "reward": 0.0,
+    "exception": "AgentTimeoutError",
+    "started_at": "2026-11-29T10:42:44.056393Z",
+    "finished_at": "2026-11-29T10:47:10.456226Z",
+    "input_tokens": 18248,
+    "output_tokens": 1708,
+    "cached_tokens": 16109
+  }
+}

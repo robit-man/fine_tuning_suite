@@ -1,0 +1,18 @@
+{
+  "stock/humaneval": {
+    "n": 12,
+    "errors": 0,
+    "graded": 0,
+    "correct": 0,
+    "copied": 0,
+    "median_wall_ms": 2816.8
+  },
+  "stock/mbpp": {
+    "n": 12,
+    "errors": 0,
+    "graded": 0,
+    "correct": 0,
+    "copied": 0,
+    "median_wall_ms": 891.2
+  }
+}

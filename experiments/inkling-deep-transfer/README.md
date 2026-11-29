@@ -128,6 +128,6 @@ Reasoning length is recorded as a diagnostic. If the executable checks pass, the
 runs on the same native baseline. It excludes the sealed first-fit
 coding and grid tasks, along with the preceding skill-pilot coding tasks.
 The existing Terminal-Bench stock cohort stays eligible because the
-first adapter did not run those tasks. Failure on either sealed coding
+first adapter did not run those tasks. Failure on any sealed one-shot
 gate ends confirmation before the extended candidate agent run, since
 the joint promotion target is already out of reach.

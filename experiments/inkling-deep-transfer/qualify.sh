@@ -134,17 +134,23 @@ early_default=0
 if [[ "$tag" == deep-reasoning-confirm ]]; then early_default=1; fi
 if [[ "${INKLING_DEEP_EARLY_REJECT:-$early_default}" == 1 ]]; then
   stock_coding_lines=$(jq -r '1+(.cohorts.humaneval|length)+(.cohorts.mbpp|length)' "$cohort")
+  stock_arc_lines=$(jq -r '1+(.cohorts.arc|length)' "$cohort")
   for attempt in $(seq 1 720); do
-    if [[ -s "$baseline/coding.jsonl" ]] &&
-       [[ $(wc -l < "$baseline/coding.jsonl") -eq "$stock_coding_lines" ]]; then
+    if [[ -s "$baseline/coding.jsonl" && -s "$baseline/arc.jsonl" ]] &&
+       [[ $(wc -l < "$baseline/coding.jsonl") -eq "$stock_coding_lines" ]] &&
+       [[ $(wc -l < "$baseline/arc.jsonl") -eq "$stock_arc_lines" ]]; then
       break
     fi
     sleep 8
   done
   "$eval_python" "$experiment/eval.py" compare "$cohort" "$baseline/coding.jsonl" \
-    "$output/coding.jsonl" > "$output/direct-gate.json"
-  if ! jq -e '.humaneval.gate==true and .mbpp.gate==true' "$output/direct-gate.json" >/dev/null; then
-    jq -n '{qualifies:false,reason:"one or more sealed coding acceptance gates failed"}' > "$output/promotion.json"
+    "$output/coding.jsonl" > "$output/coding-paired.json"
+  "$eval_python" "$experiment/eval.py" compare "$cohort" "$baseline/arc.jsonl" \
+    "$output/arc.jsonl" > "$output/arc-paired.json"
+  jq -s add "$output/coding-paired.json" "$output/arc-paired.json" > "$output/direct-gate.json"
+  if ! jq -e '[.humaneval.gate,.mbpp.gate,.arc.gate]|all(.==true)' "$output/direct-gate.json" >/dev/null; then
+    jq '{qualifies:false,reason:"one or more sealed one-shot acceptance gates failed",suites:.}' \
+      "$output/direct-gate.json" > "$output/promotion.json"
     exit 0
   fi
 fi

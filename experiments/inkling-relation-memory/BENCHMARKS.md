@@ -49,3 +49,7 @@ The full matrix below can test broader gains as the learned route expands.
 Use the A100 for the full matrix. The Egg comparison adds a smaller pinned
 subset with the same prompts and measures edge-device performance. Keep the
 Orin subsets and their denominators explicit.
+
+The [next experiment specification](../../.aiwg/testing/inkling-evidence-state-adapter.md)
+defines paired evidence-update tasks and the conditions for subsequent
+stock versus adapted comparisons on standard benchmarks.

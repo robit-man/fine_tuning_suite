@@ -1,0 +1,185 @@
+{
+  "acquired_utc": "2026-11-29T18:02:27.419733+00:00",
+  "sources": [
+    {
+      "id": "REF-201",
+      "name": "clrs",
+      "source": "https://proceedings.mlr.press/v162/velickovic22a/velickovic22a.pdf",
+      "pdf": "pdfs/REF-201-clrs.pdf",
+      "text": "text/REF-201-clrs.txt",
+      "sha256": "df2c151510cee51d1b1ed5e9db2c754e0af383327b67daf3d743b1aa2a9b6fb4",
+      "pages": 19,
+      "text_bytes": 98232
+    },
+    {
+      "id": "REF-202",
+      "name": "discrete-reasoning",
+      "source": "https://arxiv.org/pdf/2402.11628",
+      "pdf": "pdfs/REF-202-discrete-reasoning.pdf",
+      "text": "text/REF-202-discrete-reasoning.txt",
+      "sha256": "5b043112e83ff6ebb71518c7b694f10df2265f730bdfc1f10eb7ae3c25bf7228",
+      "pages": 15,
+      "text_bytes": 87019
+    },
+    {
+      "id": "REF-203",
+      "name": "ravel",
+      "source": "https://aclanthology.org/2024.acl-long.470.pdf",
+      "pdf": "pdfs/REF-203-ravel.pdf",
+      "text": "text/REF-203-ravel.txt",
+      "sha256": "74313569bc8e9bdd5ca878bc26d0cbd9a562997ccfcab2d607fc3f37157af2eb",
+      "pages": 19,
+      "text_bytes": 103237
+    },
+    {
+      "id": "REF-204",
+      "name": "exedec",
+      "source": "https://arxiv.org/pdf/2307.13883",
+      "pdf": "pdfs/REF-204-exedec.pdf",
+      "text": "text/REF-204-exedec.txt",
+      "sha256": "bbead73ae258a5267f7c24da18c48c6d64c2e99473c4b0d39d2e5fb00a9c57b5",
+      "pages": 30,
+      "text_bytes": 115731
+    },
+    {
+      "id": "REF-205",
+      "name": "debug-gym",
+      "source": "https://arxiv.org/pdf/2503.21557",
+      "pdf": "pdfs/REF-205-debug-gym.pdf",
+      "text": "text/REF-205-debug-gym.txt",
+      "sha256": "a9b5fff511757daa05e8fbe586eee242a65f5e444470146a46abd2e41c9fc99f",
+      "pages": 33,
+      "text_bytes": 121446
+    },
+    {
+      "id": "REF-206",
+      "name": "swe-gym",
+      "source": "https://arxiv.org/pdf/2412.21139",
+      "pdf": "pdfs/REF-206-swe-gym.pdf",
+      "text": "text/REF-206-swe-gym.txt",
+      "sha256": "5c35e277544323fcc4ce8929e208bb8cc32efbbd40b8069c7daa084548d79396",
+      "pages": 21,
+      "text_bytes": 111352
+    },
+    {
+      "id": "REF-207",
+      "name": "induction-transduction",
+      "source": "https://arxiv.org/pdf/2411.02272",
+      "pdf": "pdfs/REF-207-induction-transduction.pdf",
+      "text": "text/REF-207-induction-transduction.txt",
+      "sha256": "31ba234dc32b3d7acc55fe9098a5fe0b77a9e78a1f41dc8bd42b0b475ea81120",
+      "pages": 47,
+      "text_bytes": 139198
+    },
+    {
+      "id": "REF-208",
+      "name": "latent-program-networks",
+      "source": "https://arxiv.org/pdf/2411.08706",
+      "pdf": "pdfs/REF-208-latent-program-networks.pdf",
+      "text": "text/REF-208-latent-program-networks.txt",
+      "sha256": "5ee81d4801dac08715827ba8bff877bdeb2ba1255526e1490a53ecd1a9ca3372",
+      "pages": 58,
+      "text_bytes": 158805
+    },
+    {
+      "id": "REF-209",
+      "name": "arc-test-time-training",
+      "source": "https://arxiv.org/pdf/2411.07279",
+      "pdf": "pdfs/REF-209-arc-test-time-training.pdf",
+      "text": "text/REF-209-arc-test-time-training.txt",
+      "sha256": "9da8f434864b90ec18378dfa8c920e1d128e5bb694343f8a5a524302e17a5dad",
+      "pages": 22,
+      "text_bytes": 471469
+    },
+    {
+      "id": "REF-210",
+      "name": "dreamcoder",
+      "source": "https://arxiv.org/pdf/2006.08381",
+      "pdf": "pdfs/REF-210-dreamcoder.pdf",
+      "text": "text/REF-210-dreamcoder.txt",
+      "sha256": "547027556f1220f22555c35f91d2527d78d825553a1b24201f58d56274ec0e80",
+      "pages": 22,
+      "text_bytes": 74786
+    },
+    {
+      "id": "REF-211",
+      "name": "v-jepa-2",
+      "source": "https://arxiv.org/pdf/2506.09985",
+      "pdf": "pdfs/REF-211-v-jepa-2.pdf",
+      "text": "text/REF-211-v-jepa-2.txt",
+      "sha256": "9cfcfde5fb0d9730637da5b9e7317825c3f3d09e91f3553e22eeba42c74d2226",
+      "pages": 48,
+      "text_bytes": 226843
+    },
+    {
+      "id": "REF-212",
+      "name": "experience-replay",
+      "source": "https://arxiv.org/pdf/1811.11682",
+      "pdf": "pdfs/REF-212-experience-replay.pdf",
+      "text": "text/REF-212-experience-replay.txt",
+      "sha256": "d67eea63e22842c92d9e7f84eb704e3f834bdc5998393853dc4291625d380345",
+      "pages": 14,
+      "text_bytes": 47618
+    },
+    {
+      "id": "REF-213",
+      "name": "causalprism",
+      "source": "https://aclanthology.org/2026.findings-emnlp.1294.pdf",
+      "pdf": "pdfs/REF-213-causalprism.pdf",
+      "text": "text/REF-213-causalprism.txt",
+      "sha256": "f289afa8c0f7bdc3d85f4e59b5e0c9fc9138ff17a485c26b88b876b65dfcab1a",
+      "pages": 26,
+      "text_bytes": 144731
+    },
+    {
+      "id": "REF-214",
+      "name": "arc-agi-3",
+      "source": "https://arcprize.org/media/ARC_AGI_3_Technical_Report.pdf",
+      "pdf": "pdfs/REF-214-arc-agi-3.pdf",
+      "text": "text/REF-214-arc-agi-3.txt",
+      "sha256": "33a19ce7973afb5c15a91566a340e3745f8c9fd6f041f601c0f544cbe982799f",
+      "pages": 23,
+      "text_bytes": 69041
+    },
+    {
+      "id": "REF-215",
+      "name": "tiny-recursive-model",
+      "source": "https://arxiv.org/pdf/2510.04871",
+      "pdf": "pdfs/REF-215-tiny-recursive-model.pdf",
+      "text": "text/REF-215-tiny-recursive-model.txt",
+      "sha256": "c2b3ef5a8d6bc68e667aa01e8405dcfd9ebe88cfe1c6e58f04c5a6d652ce7af9",
+      "pages": 12,
+      "text_bytes": 69345
+    },
+    {
+      "id": "REF-216",
+      "name": "h-jepa",
+      "source": "https://arxiv.org/pdf/2610.06805",
+      "pdf": "pdfs/REF-216-h-jepa.pdf",
+      "text": "text/REF-216-h-jepa.txt",
+      "sha256": "fc6b8b1c04d7f2809bcb44815bc9188a29488ebbc2f0f8e1c175d1e3f8f5e0eb",
+      "pages": 41,
+      "text_bytes": 187158
+    },
+    {
+      "id": "REF-217",
+      "name": "reft",
+      "source": "https://arxiv.org/pdf/2404.03592",
+      "pdf": "pdfs/REF-217-reft.pdf",
+      "text": "text/REF-217-reft.txt",
+      "sha256": "0a05f0a333aaa5a660fcd04ebe773904a880168480990dd5e42ab5e0ec56e32b",
+      "pages": 49,
+      "text_bytes": 168094
+    },
+    {
+      "id": "REF-218",
+      "name": "causal-probing-reliability",
+      "source": "https://aclanthology.org/2025.ijcnlp-long.47.pdf",
+      "pdf": "pdfs/REF-218-causal-probing-reliability.pdf",
+      "text": "text/REF-218-causal-probing-reliability.txt",
+      "sha256": "23065e31930e7c3ceffb45e632369edfef92ad2062ca488076f1237ce17cd44e",
+      "pages": 22,
+      "text_bytes": 89939
+    }
+  ]
+}

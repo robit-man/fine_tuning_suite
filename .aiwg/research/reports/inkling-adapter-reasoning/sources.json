@@ -1,0 +1,200 @@
+{
+  "REF-201": {
+    "title": "The CLRS Algorithmic Reasoning Benchmark",
+    "note": "../../findings/REF-201-clrs.md",
+    "source": "https://proceedings.mlr.press/v162/velickovic22a.html",
+    "confidence": "HIGH",
+    "related": [
+      "REF-202",
+      "REF-204",
+      "REF-215"
+    ]
+  },
+  "REF-202": {
+    "title": "Discrete Neural Algorithmic Reasoning",
+    "note": "../../findings/REF-202-discrete-reasoning.md",
+    "source": "https://arxiv.org/abs/2402.11628",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-201",
+      "REF-203",
+      "REF-218"
+    ]
+  },
+  "REF-203": {
+    "title": "RAVEL",
+    "note": "../../findings/REF-203-ravel.md",
+    "source": "https://aclanthology.org/2024.acl-long.470/",
+    "confidence": "HIGH",
+    "related": [
+      "REF-217",
+      "REF-218",
+      "REF-213"
+    ]
+  },
+  "REF-204": {
+    "title": "ExeDec",
+    "note": "../../findings/REF-204-exedec.md",
+    "source": "https://arxiv.org/abs/2307.13883",
+    "confidence": "HIGH",
+    "related": [
+      "REF-201",
+      "REF-205",
+      "REF-207"
+    ]
+  },
+  "REF-205": {
+    "title": "debug-gym",
+    "note": "../../findings/REF-205-debug-gym.md",
+    "source": "https://arxiv.org/abs/2503.21557",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-204",
+      "REF-206",
+      "REF-213"
+    ]
+  },
+  "REF-206": {
+    "title": "Training Software Engineering Agents and Verifiers with SWE-Gym",
+    "note": "../../findings/REF-206-swe-gym.md",
+    "source": "https://arxiv.org/abs/2412.21139",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-205",
+      "REF-204",
+      "REF-212"
+    ]
+  },
+  "REF-207": {
+    "title": "Combining Induction and Transduction for Abstract Reasoning",
+    "note": "../../findings/REF-207-induction-transduction.md",
+    "source": "https://arxiv.org/abs/2411.02272",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-204",
+      "REF-208",
+      "REF-209"
+    ]
+  },
+  "REF-208": {
+    "title": "Searching Latent Program Spaces",
+    "note": "../../findings/REF-208-latent-program-networks.md",
+    "source": "https://arxiv.org/abs/2411.08706v3",
+    "confidence": "HIGH",
+    "related": [
+      "REF-207",
+      "REF-209",
+      "REF-215"
+    ]
+  },
+  "REF-209": {
+    "title": "The Surprising Effectiveness of Test-Time Training for Abstract Reasoning",
+    "note": "../../findings/REF-209-arc-test-time-training.md",
+    "source": "https://arxiv.org/abs/2411.07279",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-207",
+      "REF-208",
+      "REF-212"
+    ]
+  },
+  "REF-210": {
+    "title": "DreamCoder",
+    "note": "../../findings/REF-210-dreamcoder.md",
+    "source": "https://arxiv.org/abs/2006.08381",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-204",
+      "REF-212",
+      "REF-216"
+    ]
+  },
+  "REF-211": {
+    "title": "V-JEPA 2",
+    "note": "../../findings/REF-211-v-jepa-2.md",
+    "source": "https://arxiv.org/abs/2506.09985",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-213",
+      "REF-214",
+      "REF-216"
+    ]
+  },
+  "REF-212": {
+    "title": "Experience Replay for Continual Learning",
+    "note": "../../findings/REF-212-experience-replay.md",
+    "source": "https://arxiv.org/abs/1811.11682",
+    "confidence": "HIGH",
+    "related": [
+      "REF-209",
+      "REF-210",
+      "REF-206"
+    ]
+  },
+  "REF-213": {
+    "title": "CausalPrism",
+    "note": "../../findings/REF-213-causalprism.md",
+    "source": "https://aclanthology.org/2026.findings-emnlp.1294/",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-203",
+      "REF-205",
+      "REF-218"
+    ]
+  },
+  "REF-214": {
+    "title": "ARC-AGI-3 technical report",
+    "note": "../../findings/REF-214-arc-agi-3.md",
+    "source": "https://arcprize.org/media/ARC_AGI_3_Technical_Report.pdf",
+    "confidence": "HIGH",
+    "related": [
+      "REF-207",
+      "REF-211",
+      "REF-216"
+    ]
+  },
+  "REF-215": {
+    "title": "Less is More: Recursive Reasoning with Tiny Networks",
+    "note": "../../findings/REF-215-tiny-recursive-model.md",
+    "source": "https://arxiv.org/abs/2510.04871",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-201",
+      "REF-202",
+      "REF-208"
+    ]
+  },
+  "REF-216": {
+    "title": "H-JEPA",
+    "note": "../../findings/REF-216-h-jepa.md",
+    "source": "https://arxiv.org/abs/2610.06805v2",
+    "confidence": "MODERATE",
+    "related": [
+      "REF-210",
+      "REF-211",
+      "REF-214"
+    ]
+  },
+  "REF-217": {
+    "title": "ReFT",
+    "note": "../../findings/REF-217-reft.md",
+    "source": "https://arxiv.org/abs/2404.03592",
+    "confidence": "HIGH",
+    "related": [
+      "REF-203",
+      "REF-218",
+      "REF-204"
+    ]
+  },
+  "REF-218": {
+    "title": "How Reliable are Causal Probing Interventions?",
+    "note": "../../findings/REF-218-causal-probing-reliability.md",
+    "source": "https://aclanthology.org/2025.ijcnlp-long.47/",
+    "confidence": "HIGH",
+    "related": [
+      "REF-203",
+      "REF-217",
+      "REF-213"
+    ]
+  }
+}

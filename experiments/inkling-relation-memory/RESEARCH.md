@@ -11,3 +11,11 @@ A single-edge counterfactual only counts as a success if both answers are
 correct. The token aligner gives the learned component field positions. The
 values themselves come from the backbone's hidden states. The result concerns
 structured relation-following in the stated input grammar and output protocol.
+
+## Moving from relations to evidence-guided reasoning
+
+The [research dossier](../../.aiwg/research/reports/inkling-adapter-reasoning/README.md)
+indexes 18 primary sources, a proposed adapter architecture and a matched
+experiment. It starts with ordinary repository issues where changing a
+real diagnostic outcome should change the model's next action. Later
+tests examine abstract rule induction and learning that survives restart.

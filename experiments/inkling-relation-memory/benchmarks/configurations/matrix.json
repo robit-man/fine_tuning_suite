@@ -1,0 +1,24 @@
+{
+  "production": {
+    "robit/inkling-2-mini:q8-k-xl":[3,5,8,16,32],
+    "robit/inkling-2-mini:q4-k-xl":[3,5,8,16,32],
+    "robit/inkling-2-mini:iq3-xs":[3,5,8,16,32],
+    "robit/inkling-2-mini:iq2-xxs":[3,5,8,16,32],
+    "robit/inkling-2-mini:iq1-m":[3,5,8,16,32],
+    "robit/inkling-2-mini:orin-iq4-xs":[3,5,8,16],
+    "robit/inkling-2-mini:iq1-s":[3,5,8,16,32],
+    "robit/inkling-2-mini:q2-k-xl":[3,5,8,16,32],
+    "robit/inkling-2-mini:iq3-xxs":[3,5,8,16,32],
+    "robit/inkling-2-mini:q3-k-xl":[3,5,8,16,32],
+    "robit/inkling-2-mini:iq4-xs":[3,5,8,16,32],
+    "robit/inkling-2-mini:q4-k-m":[3,5,8,16,32]
+  },
+  "control":{"inkling-xr-research:tml-d24-varloop-iq4-nl":[1,2,3,5,8,16,32]},
+  "comparison":{
+    "robit/inkling-2-mini:q8-k-xl":[3],
+    "robit/inkling-2-mini:iq1-m":[16],
+    "robit/inkling-2-mini:iq2-xxs":[8],
+    "robit/inkling-2-mini:iq3-xs":[8,16],
+    "robit/inkling-2-mini:iq4-xs":[16]
+  }
+}

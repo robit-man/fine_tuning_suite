@@ -1,0 +1,12 @@
+[
+  {"id":"arithmetic","category":"math","prompt":"What is 57 multiplied by 38? Answer with the integer only.","expected":"2166"},
+  {"id":"modular","category":"math","prompt":"What is the remainder of 7^11 divided by 13? Return just the remainder.","expected":"2"},
+  {"id":"work-rate","category":"math","prompt":"A tank fills in 6 hours with the first pump and 9 hours with the second. Both run together for 2 hours, then the second stops. How many more minutes must the first run to fill the tank? Answer with the integer only.","expected":"160"},
+  {"id":"pointer","category":"graph","prompt":"Pointers: A->E, B->H, C->G, D->F, E->D, F->B, G->A, H->C. Follow exactly 6 pointers starting at A. Return only the arrival letter.","expected":"C"},
+  {"id":"shortest-path","category":"graph","prompt":"Undirected edges and costs: A-B 7, A-C 3, B-C 2, B-D 1, C-D 9, D-E 4, B-E 10. Give the minimum cost from A to E as one integer.","expected":"10"},
+  {"id":"constraints","category":"planning","prompt":"Arrange A, B, C, D, E with exactly these constraints: C immediately before A; D immediately after A; E before C; B after D. Output the five letters together.","expected":"ECADB"},
+  {"id":"dependency","category":"planning","prompt":"Tasks: A takes 2 hours, B takes 5, C takes 4, D takes 3. A and B start at the same time. C waits for A. D waits for both B and C. What is the overall completion time in hours? Give only the integer.","expected":"9"},
+  {"id":"multihop","category":"reasoning","prompt":"Kira's brother is Noel. Noel's daughter is Arden. Arden's mother is Tess. Tess's father is Rian. Who is Arden's maternal grandfather? Reply with the name only.","expected":"Rian"},
+  {"id":"python-alias","category":"code","prompt":"Python starts with a=[[],[]]; b=a.copy(); b[0].append(2); b[1]=[7]; a[0].append(4); print(sum(map(sum,a))). What integer does it print? Reply only with the integer.","expected":"6"},
+  {"id":"python-scope","category":"code","prompt":"In Python, after x=3; a=[x*i for i in range(3)]; x=9, what is sum(a)? Return only the integer.","expected":"9"}
+]

@@ -1,0 +1,2790 @@
+diff --git a/.gitignore b/.gitignore
+index 4e0b897..9a1dfe1 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -16,3 +16,6 @@ llama/build
+ llama/vendor
+ /ollama
+ integration/testdata/models/
++
++/build-xr/
++__pycache__/
+diff --git a/api/recurrence.go b/api/recurrence.go
+new file mode 100644
+index 0000000..10312c2
+--- /dev/null
++++ b/api/recurrence.go
+@@ -0,0 +1,132 @@
++package api
++
++import (
++	"errors"
++	"fmt"
++	"math"
++	"strings"
++)
++
++const MaxInklingLoops = 128
++const InklingLayerSlots = 2048
++
++var ErrRecurrenceOption = errors.New("invalid recurrence option")
++
++type ControllerDistribution struct {
++	Count             int     `json:"n"`
++	Minimum           float64 `json:"min"`
++	Maximum           float64 `json:"max"`
++	Mean              float64 `json:"mean"`
++	StdDev            float64 `json:"stddev"`
++	SaturatedFraction float64 `json:"fraction_abs_at_least_0_95"`
++	NonFiniteValues   int     `json:"nonfinite"`
++}
++
++type RecurrencePassTrace struct {
++	ExpertTopKCounts       map[string]int          `json:"expert_topk_counts,omitempty"`
++	ExpertOverlap          *float64                `json:"expert_overlap_to_previous"`
++	Gain                   *ControllerDistribution `json:"gain"`
++	Forget                 *ControllerDistribution `json:"forget"`
++	Pass                   int                     `json:"pass"`
++	RMS                    *float64                `json:"hidden_rms"`
++	Cosine                 *float64                `json:"hidden_cosine_to_previous"`
++	RelativeChange         *float64                `json:"hidden_relative_change"`
++	NonFiniteValues        int                     `json:"nonfinite_sample_values"`
++	InstrumentedIntervalUS int64                   `json:"instrumented_interval_us"`
++}
++
++type RecurrenceSelection struct {
++	AnchorLoops int    `json:"anchor_loops"`
++	MinLoops    int    `json:"min_loops"`
++	MaxLoops    int    `json:"max_loops"`
++	Reason      string `json:"reason"`
++}
++
++// RecurrenceProfile describes the loaded runner and one request's measured work.
++// A nil measurement is unavailable for the selected backend.
++type RecurrenceProfile struct {
++	ControllerScaleFromPass int                   `json:"loop_scale_from_pass,omitempty"`
++	AdaptiveSelection       *RecurrenceSelection  `json:"adaptive_selection,omitempty"`
++	ControllerScales        map[string]float32    `json:"controller_scales,omitempty"`
++	PassTrace               []RecurrencePassTrace `json:"pass_trace,omitempty"`
++	TrainedLoops            int                   `json:"trained_loops"`
++	RequestedLoops          *int                  `json:"requested_loops"`
++	EffectiveLoops          int                   `json:"effective_loops"`
++	PhysicalLayers          int                   `json:"physical_layers"`
++	EffectiveLayers         int                   `json:"effective_layers"`
++	SharedExpertSlots       int                   `json:"shared_expert_slots"`
++	VariableCheckpoint      bool                  `json:"variable_checkpoint"`
++	Experimental            bool                  `json:"experimental"`
++	RunnerPID               int                   `json:"runner_pid"`
++	GPULayers               int                   `json:"gpu_layers"`
++	TotalOffloadLayers      int                   `json:"total_offload_layers"`
++	WeightMemoryBytes       *uint64               `json:"weight_memory_bytes"`
++	ProjectorMemoryBytes    *uint64               `json:"projector_memory_bytes"`
++	KVMemoryBytes           *uint64               `json:"kv_memory_bytes"`
++	RecurrentMemoryBytes    *uint64               `json:"recurrent_memory_bytes"`
++	GraphMemoryBytes        *uint64               `json:"graph_memory_bytes"`
++	GPUBufferBytes          *uint64               `json:"gpu_buffer_bytes"`
++	PeakGPUMemoryBytes      *uint64               `json:"peak_gpu_memory_bytes"`
++	PromptEvalCount         int                   `json:"prompt_eval_count"`
++	EvalCount               int                   `json:"eval_count"`
++	PrefillTokensPerSec     *float64              `json:"prefill_tokens_per_second"`
++	DecodeTokensPerSec      *float64              `json:"decode_tokens_per_second"`
++	TimeToFirstTokenMS      *float64              `json:"time_to_first_token_ms"`
++	ObservedForwardPasses   bool                  `json:"observed_forward_passes"`
++}
++
++func HasRecurrenceOptions(options map[string]any) bool {
++	for key := range options {
++		if isRecurrenceOption(key) {
++			return true
++		}
++	}
++	return false
++}
++
++func isRecurrenceOption(key string) bool {
++	return key == "num_loops" || key == "adaptive_loops" || key == "min_loops" ||
++		key == "max_loops" || strings.HasPrefix(key, "loop_")
++}
++
++func validateRecurrenceOption(key string, value any) error {
++	switch key {
++	case "num_loops", "min_loops", "max_loops", "loop_scale_from_pass":
++		var loops float64
++		switch n := value.(type) {
++		case int64:
++			loops = float64(n)
++		case float64:
++			loops = n
++		default:
++			return fmt.Errorf("%w: %s must be an integer", ErrRecurrenceOption, key)
++		}
++		if math.Trunc(loops) != loops || loops < 1 || loops > MaxInklingLoops {
++			return fmt.Errorf("%w: %s must be an integer from 1 through %d", ErrRecurrenceOption, key, MaxInklingLoops)
++		}
++	case "loop_profile", "loop_trace", "loop_experimental", "adaptive_loops", "loop_answer_only":
++		if _, ok := value.(bool); !ok {
++			return fmt.Errorf("%w: %s must be a boolean", ErrRecurrenceOption, key)
++		}
++	case "loop_message_scale", "loop_gain_scale", "loop_forget_scale":
++		scale, ok := value.(float64)
++		if !ok || math.IsNaN(scale) || scale < 0 || scale > 2 {
++			return fmt.Errorf("%w: %s must be a number from 0 through 2", ErrRecurrenceOption, key)
++		}
++	default:
++		return fmt.Errorf("%w: %s is unsupported", ErrRecurrenceOption, key)
++	}
++	return nil
++}
++
++func (r Runner) ControllerScales() map[string]float32 {
++	scales := make(map[string]float32)
++	for name, value := range map[string]*float32{
++		"message": r.LoopMessageScale, "gain": r.LoopGainScale, "forget": r.LoopForgetScale,
++	} {
++		if value != nil && *value != 1 {
++			scales[name] = *value
++		}
++	}
++	return scales
++}
+diff --git a/api/recurrence_test.go b/api/recurrence_test.go
+new file mode 100644
+index 0000000..9ec821d
+--- /dev/null
++++ b/api/recurrence_test.go
+@@ -0,0 +1,27 @@
++package api
++
++import (
++	"errors"
++	"testing"
++)
++
++func TestStrictRecurrenceOptions(t *testing.T) {
++	for _, input := range []map[string]any{
++		{"num_loops": 2.5}, {"num_loops": -1.0}, {"num_loops": 129.0},
++		{"num_loops": nil}, {"loop_profile": "true"}, {"loop_message_scale": 2.5},
++	} {
++		var opts Options
++		if err := opts.FromMap(input); !errors.Is(err, ErrRecurrenceOption) {
++			t.Errorf("%v got %v, want a recurrence option error", input, err)
++		}
++	}
++	var opts Options
++	if err := opts.FromMap(map[string]any{"num_loops": 8.0, "loop_experimental": true, "loop_profile": true}); err != nil ||
++		opts.NumLoops != 8 || !opts.LoopExperimental || !opts.LoopProfile {
++		t.Fatalf("could not resolve recurrence options: %+v %v", opts, err)
++	}
++	params, err := FormatParams(map[string][]string{"num_loops": {"16"}, "loop_experimental": {"true"}})
++	if err != nil || params["num_loops"] != int64(16) || params["loop_experimental"] != true {
++		t.Fatalf("could not persist recurrence options: %v %v", params, err)
++	}
++}
+diff --git a/api/types.go b/api/types.go
+index 1c36d86..1e9d4cc 100644
+--- a/api/types.go
++++ b/api/types.go
+@@ -644,6 +644,7 @@ type Logprob struct {
+ // ChatResponse is the response returned by [Client.Chat]. Its fields are
+ // similar to [GenerateResponse].
+ type ChatResponse struct {
++	Recurrence *RecurrenceProfile `json:"recurrence,omitempty"`
+ 	// Model is the model name that generated the response.
+ 	Model string `json:"model"`
+ 
+@@ -695,6 +696,15 @@ type Metrics struct {
+ type Options struct {
+ 	Runner
+ 
++	LoopAnswerOnly bool `json:"loop_answer_only,omitempty"`
++
++	LoopProfile      bool                 `json:"loop_profile,omitempty"`
++	LoopExperimental bool                 `json:"loop_experimental,omitempty"`
++	AdaptiveLoops    bool                 `json:"adaptive_loops,omitempty"`
++	MinLoops         int                  `json:"min_loops,omitempty"`
++	MaxLoops         int                  `json:"max_loops,omitempty"`
++	LoopSelection    *RecurrenceSelection `json:"-"`
++
+ 	// Predict options used at runtime
+ 	NumKeep          int      `json:"num_keep,omitempty"`
+ 	Seed             int      `json:"seed,omitempty"`
+@@ -713,13 +723,19 @@ type Options struct {
+ 
+ // Runner options which must be set when the model is loaded into memory
+ type Runner struct {
+-	NumCtx          int   `json:"num_ctx,omitempty"`
+-	NumBatch        int   `json:"num_batch,omitempty"`
+-	NumGPU          int   `json:"num_gpu,omitempty"`
+-	MainGPU         *int  `json:"main_gpu,omitempty"`
+-	UseMMap         *bool `json:"use_mmap,omitempty"`
+-	NumThread       int   `json:"num_thread,omitempty"`
+-	DraftNumPredict int   `json:"draft_num_predict,omitempty"`
++	LoopScaleFromPass int      `json:"loop_scale_from_pass,omitempty"`
++	LoopMessageScale  *float32 `json:"loop_message_scale,omitempty"`
++	LoopGainScale     *float32 `json:"loop_gain_scale,omitempty"`
++	LoopForgetScale   *float32 `json:"loop_forget_scale,omitempty"`
++	NumLoops          int      `json:"num_loops,omitempty"`
++	LoopTrace         bool     `json:"loop_trace,omitempty"`
++	NumCtx            int      `json:"num_ctx,omitempty"`
++	NumBatch          int      `json:"num_batch,omitempty"`
++	NumGPU            int      `json:"num_gpu,omitempty"`
++	MainGPU           *int     `json:"main_gpu,omitempty"`
++	UseMMap           *bool    `json:"use_mmap,omitempty"`
++	NumThread         int      `json:"num_thread,omitempty"`
++	DraftNumPredict   int      `json:"draft_num_predict,omitempty"`
+ }
+ 
+ // SystemOneRequest is the request passed to [Client.SystemOne]. It asks a
+@@ -1121,6 +1137,7 @@ type WebFetchResponse struct {
+ 
+ // GenerateResponse is the response passed into [GenerateResponseFunc].
+ type GenerateResponse struct {
++	Recurrence *RecurrenceProfile `json:"recurrence,omitempty"`
+ 	// Model is the model name that generated the response.
+ 	Model string `json:"model"`
+ 
+@@ -1241,12 +1258,17 @@ func (opts *Options) FromMap(m map[string]any) error {
+ 	jsonOpts := make(map[string]reflect.StructField)
+ 	for _, field := range reflect.VisibleFields(typeOpts) {
+ 		jsonTag := strings.Split(field.Tag.Get("json"), ",")[0]
+-		if jsonTag != "" {
++		if jsonTag != "" && jsonTag != "-" {
+ 			jsonOpts[jsonTag] = field
+ 		}
+ 	}
+ 
+ 	for key, val := range m {
++		if isRecurrenceOption(key) {
++			if err := validateRecurrenceOption(key, val); err != nil {
++				return err
++			}
++		}
+ 		opt, ok := jsonOpts[key]
+ 		if !ok {
+ 			slog.Warn("invalid option provided", "option", key)
+@@ -1307,6 +1329,13 @@ func (opts *Options) FromMap(m map[string]any) error {
+ 				field.Set(reflect.ValueOf(slice))
+ 			case reflect.Pointer:
+ 				switch field.Type().Elem().Kind() {
++				case reflect.Float32:
++					v, ok := val.(float64)
++					if !ok {
++						return fmt.Errorf("option %q must be a number", key)
++					}
++					f := float32(v)
++					field.Set(reflect.ValueOf(&f))
+ 				case reflect.Bool:
+ 					val, ok := val.(bool)
+ 					if !ok {
+@@ -1435,7 +1464,7 @@ func FormatParams(params map[string][]string) (map[string]any, error) {
+ 	jsonOpts := make(map[string]reflect.StructField)
+ 	for _, field := range reflect.VisibleFields(typeOpts) {
+ 		jsonTag := strings.Split(field.Tag.Get("json"), ",")[0]
+-		if jsonTag != "" {
++		if jsonTag != "" && jsonTag != "-" {
+ 			jsonOpts[jsonTag] = field
+ 		}
+ 	}
+@@ -1477,6 +1506,12 @@ func FormatParams(params map[string][]string) (map[string]any, error) {
+ 					out[key] = vals
+ 				case reflect.Pointer:
+ 					switch field.Type().Elem().Kind() {
++					case reflect.Float32:
++						v, err := strconv.ParseFloat(vals[0], 32)
++						if err != nil {
++							return nil, fmt.Errorf("invalid number %s", vals)
++						}
++						out[key] = v
+ 					case reflect.Bool:
+ 						boolVal, err := strconv.ParseBool(vals[0])
+ 						if err != nil {
+@@ -1499,5 +1534,12 @@ func FormatParams(params map[string][]string) (map[string]any, error) {
+ 		}
+ 	}
+ 
++	for key, value := range out {
++		if isRecurrenceOption(key) {
++			if err := validateRecurrenceOption(key, value); err != nil {
++				return nil, err
++			}
++		}
++	}
+ 	return out, nil
+ }
+diff --git a/cmake/apply-git-patches.cmake b/cmake/apply-git-patches.cmake
+index 4e2f73c..cef8333 100644
+--- a/cmake/apply-git-patches.cmake
++++ b/cmake/apply-git-patches.cmake
+@@ -25,6 +25,10 @@ get_filename_component(_git_ceiling "${_patch_workdir}" DIRECTORY)
+ set(_git_apply_env GIT_CEILING_DIRECTORIES=${_git_ceiling})
+ 
+ file(GLOB_RECURSE _patches "${PATCH_DIR}/*.patch")
++if(DEFINED EXTRA_PATCH_DIR)
++    file(GLOB_RECURSE _extra_patches "${EXTRA_PATCH_DIR}/*.patch")
++    list(APPEND _patches ${_extra_patches})
++endif()
+ set(_patch_entries)
+ foreach(PATCH_FILE IN LISTS _patches)
+     get_filename_component(_patch_name "${PATCH_FILE}" NAME)
+diff --git a/cmake/local.cmake b/cmake/local.cmake
+index 9e8b8e6..5cfde9f 100644
+--- a/cmake/local.cmake
++++ b/cmake/local.cmake
+@@ -517,6 +517,11 @@ function(ollama_add_llama_server_build name)
+                 -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
+         endif()
+     endif()
++    if(ARG_RUNNER_DIR MATCHES "^cuda")
++        foreach(_arg IN ITEMS CUDAToolkit_ROOT CMAKE_CUDA_COMPILER CMAKE_CUDA_HOST_COMPILER)
++            ollama_append_cache_arg_if_set(_cmake_args ${_arg})
++        endforeach()
++    endif()
+     # Visual Studio requires -T toolset override to select the correct CUDA toolkit.
+     # MSBuild's CUDA integration ignores -DCUDAToolkit_ROOT for nvcc selection.
+     # Prefer user-specified CUDAToolkit_ROOT before falling back to auto-discovery.
+diff --git a/cmd/cmd.go b/cmd/cmd.go
+index 14fa855..d824733 100644
+--- a/cmd/cmd.go
++++ b/cmd/cmd.go
+@@ -694,6 +694,7 @@ func loadOrUnloadModel(cmd *cobra.Command, opts *runOptions) error {
+ 		Model:     opts.Model,
+ 		Runner:    opts.Runner,
+ 		KeepAlive: opts.KeepAlive,
++		Options:   opts.Options,
+ 
+ 		// pass Think here so we fail before getting to the chat prompt if the model doesn't support it
+ 		Think: opts.Think,
+@@ -850,6 +851,18 @@ func RunHandler(cmd *cobra.Command, args []string) error {
+ 		ShowConnect: true,
+ 	}
+ 
++	if cmd.Flags().Changed("num-loops") {
++		loops, err := cmd.Flags().GetInt("num-loops")
++		if err != nil {
++			return err
++		}
++		if loops < 1 || loops > api.MaxInklingLoops {
++			return fmt.Errorf("--num-loops must be from 1 through %d", api.MaxInklingLoops)
++		}
++		opts.Options["num_loops"] = int64(loops)
++		opts.Options["loop_experimental"] = true
++	}
++
+ 	if flag := cmd.Flags().Lookup("runner"); flag != nil {
+ 		runner, err := cmd.Flags().GetString("runner")
+ 		if err != nil {
+@@ -2638,6 +2651,7 @@ func NewCLI() *cobra.Command {
+ 	runCmd.Flags().String("format", "", "Response format (e.g. json)")
+ 	runCmd.Flags().String("runner", "", "Runner to use for manifest list selection (mlx, ggml, llamacpp)")
+ 	runCmd.Flags().MarkHidden("runner")
++	runCmd.Flags().Int("num-loops", 0, "Set Inkling's fixed recurrence depth (opt in to experimental depths)")
+ 	runCmd.Flags().String("think", "", "Enable thinking mode: true/false or high/medium/low for supported models")
+ 	runCmd.Flags().Lookup("think").NoOptDefVal = "true"
+ 	runCmd.Flags().Bool("hidethinking", false, "Hide thinking output (if provided)")
+@@ -2825,6 +2839,8 @@ func NewCLI() *cobra.Command {
+ 	rootCmd.AddCommand(
+ 		serveCmd,
+ 		createCmd,
++		newInspectCommand(),
++		newRecurrenceBenchmarkCommand(),
+ 		showCmd,
+ 		runCmd,
+ 		stopCmd,
+diff --git a/cmd/interactive.go b/cmd/interactive.go
+index 6ae0eaf..b6b15aa 100644
+--- a/cmd/interactive.go
++++ b/cmd/interactive.go
+@@ -90,6 +90,7 @@ func generateInteractive(cmd *cobra.Command, opts runOptions) error {
+ 	usageShow := func() {
+ 		fmt.Fprintln(os.Stderr, "Available Commands:")
+ 		fmt.Fprintln(os.Stderr, "  /show info         Show details for this model")
++		fmt.Fprintln(os.Stderr, "  /show loops        Show Inkling recurrence settings")
+ 		fmt.Fprintln(os.Stderr, "  /show license      Show model license")
+ 		fmt.Fprintln(os.Stderr, "  /show modelfile    Show Modelfile for this model")
+ 		fmt.Fprintln(os.Stderr, "  /show parameters   Show parameters for this model")
+@@ -382,6 +383,10 @@ func generateInteractive(cmd *cobra.Command, opts runOptions) error {
+ 					}
+ 					fmt.Printf("Set parameter '%s' to '%s'\n", args[2], strings.Join(params, ", "))
+ 					opts.Options[args[2]] = fp[args[2]]
++					if args[2] == "num_loops" {
++						opts.Options["loop_experimental"] = true
++					}
++
+ 				case "system":
+ 					if len(args) < 3 {
+ 						usageSet()
+@@ -449,6 +454,11 @@ func generateInteractive(cmd *cobra.Command, opts runOptions) error {
+ 				switch args[1] {
+ 				case "info":
+ 					_ = showInfo(resp, false, os.Stderr)
++				case "loops":
++					if err := printLoopSettings(os.Stdout, resp, opts.Options); err != nil {
++						fmt.Fprintln(os.Stderr, err)
++					}
++
+ 				case "license":
+ 					if resp.License == "" {
+ 						fmt.Println("No license was specified for this model.")
+diff --git a/cmd/recurrence.go b/cmd/recurrence.go
+new file mode 100644
+index 0000000..1a9e346
+--- /dev/null
++++ b/cmd/recurrence.go
+@@ -0,0 +1,107 @@
++package cmd
++
++import (
++	"encoding/json"
++	"fmt"
++	"io"
++	"strconv"
++	"strings"
++
++	"github.com/ollama/ollama/api"
++	"github.com/spf13/cobra"
++)
++
++func printLoopSettings(w io.Writer, info *api.ShowResponse, opts map[string]any) error {
++	if info.ModelInfo["general.architecture"] != "inkling2_loop" {
++		return fmt.Errorf("this model has no Inkling loop metadata")
++	}
++	meta := map[string]any{
++		"trained_loops":       info.ModelInfo["inkling2_loop.loop.count"],
++		"physical_layers":     info.ModelInfo["inkling2_loop.block_count"],
++		"core_start":          info.ModelInfo["inkling2_loop.loop.start"],
++		"core_end":            info.ModelInfo["inkling2_loop.loop.end"],
++		"variable_checkpoint": info.ModelInfo["inkling2_loop.loop.varying"] == true,
++		"parameters":          info.Parameters,
++	}
++	if requested, ok := opts["num_loops"]; ok {
++		meta["requested_loops"] = requested
++	}
++	encoder := json.NewEncoder(w)
++	encoder.SetIndent("", "  ")
++	return encoder.Encode(meta)
++}
++
++func newInspectCommand() *cobra.Command {
++	return &cobra.Command{
++		Use:   "inspect MODEL",
++		Short: "Show Inkling's on-disk recurrence metadata",
++		Args:  cobra.ExactArgs(1),
++		RunE: func(cmd *cobra.Command, args []string) error {
++			client, err := api.ClientFromEnvironment()
++			if err != nil {
++				return err
++			}
++			info, err := client.Show(cmd.Context(), &api.ShowRequest{Model: args[0]})
++			if err != nil {
++				return err
++			}
++			return printLoopSettings(cmd.OutOrStdout(), info, nil)
++		},
++	}
++}
++
++func newRecurrenceBenchmarkCommand() *cobra.Command {
++	var depths string
++	var prompt string
++	var contextSize int
++	var maxOutput int
++	command := &cobra.Command{
++		Use:   "benchmark MODEL",
++		Short: "Measure a fixed prompt across Inkling recurrence depths as JSONL",
++		Args:  cobra.ExactArgs(1),
++		RunE: func(cmd *cobra.Command, args []string) error {
++			var loops []int
++			for _, value := range strings.Split(depths, ",") {
++				depth, err := strconv.Atoi(strings.TrimSpace(value))
++				if err != nil || depth < 1 || depth > api.MaxInklingLoops {
++					return fmt.Errorf("invalid recurrence depth %q", value)
++				}
++				loops = append(loops, depth)
++			}
++			client, err := api.ClientFromEnvironment()
++			if err != nil {
++				return err
++			}
++			encoder := json.NewEncoder(cmd.OutOrStdout())
++			for _, depth := range loops {
++				request := &api.ChatRequest{
++					Model:     args[0],
++					Messages:  []api.Message{{Role: "user", Content: prompt}},
++					Think:     &api.ThinkValue{Value: false},
++					Stream:    new(bool),
++					KeepAlive: &api.Duration{},
++					Options: map[string]any{
++						"num_ctx": int64(contextSize), "num_predict": int64(maxOutput),
++						"temperature": 0.0, "seed": int64(42), "num_loops": int64(depth),
++						"loop_experimental": true, "loop_profile": true,
++					},
++				}
++				err := client.Chat(cmd.Context(), request, func(response api.ChatResponse) error {
++					if response.Recurrence == nil || response.Recurrence.EffectiveLoops != depth {
++						return fmt.Errorf("runner did not report the requested %d passes", depth)
++					}
++					return encoder.Encode(response)
++				})
++				if err != nil {
++					return fmt.Errorf("%d passes: %w", depth, err)
++				}
++			}
++			return nil
++		},
++	}
++	command.Flags().StringVar(&depths, "loops", "3,6,8,16,32", "Comma-separated recurrence depths")
++	command.Flags().IntVar(&contextSize, "ctx", 8192, "Context length")
++	command.Flags().IntVar(&maxOutput, "max-output", 128, "Maximum generated tokens per trial")
++	command.Flags().StringVar(&prompt, "prompt", "What is 57 multiplied by 38? Answer with the integer only.", "Prompt to use for every trial")
++	return command
++}
+diff --git a/llama/compat/compat.cmake b/llama/compat/compat.cmake
+index af48d9d..ff2f1cb 100644
+--- a/llama/compat/compat.cmake
++++ b/llama/compat/compat.cmake
+@@ -37,6 +37,7 @@ get_filename_component(_ollama_patch_applier
+ set(OLLAMA_LLAMA_CPP_COMPAT_PATCH_COMMAND
+     ${CMAKE_COMMAND}
+         -DPATCH_DIR=${_compat_dir}
++        -DEXTRA_PATCH_DIR=${_compat_dir}/../../patches
+         -DPATCH_LABEL=llama/compat
+         -P ${_ollama_patch_applier}
+     CACHE INTERNAL "llama.cpp compat patch command for FetchContent")
+diff --git a/llm/llama_server.go b/llm/llama_server.go
+index d4a6dd6..d40e36b 100644
+--- a/llm/llama_server.go
++++ b/llm/llama_server.go
+@@ -436,6 +436,10 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
+ 	} else {
+ 		params = append(params, "-np", strconv.Itoa(launch.numParallel))
+ 	}
++	if launch.opts.NumLoops > 0 {
++		params = append(params, "--override-kv",
++			"inkling2_loop.loop.count=int:"+strconv.Itoa(launch.opts.NumLoops))
++	}
+ 	params = appendLlamaServerLogArgs(params)
+ 	params = appendJinjaArgs(params, launch.config)
+ 
+@@ -462,7 +466,9 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
+ 
+ 	// GPU layer offloading — only pass if user explicitly set it (non-default).
+ 	// Default behavior: let llama-server auto-detect via -ngl auto.
+-	if launch.opts.NumGPU > 0 {
++	if launch.modelArch == inklingLoopArchitecture && os.Getenv("OLLAMA_XR_REQUIRE_GPU") == "1" {
++		params = append(params, "-ngl", "all", "--fit", "off")
++	} else if launch.opts.NumGPU > 0 {
+ 		params = append(params, "-ngl", strconv.Itoa(launch.opts.NumGPU))
+ 	} else if launch.opts.NumGPU == 0 {
+ 		// Explicit 0 means CPU only
+@@ -1022,6 +1028,17 @@ func NewLlamaServerRunner(
+ 		serverEnvs[k] = v
+ 	}
+ 	serverEnvs["LLAMA_MEDIA_MARKER"] = mediaMarker
++	serverEnvs["INKLING_XR_SCALE_FROM_PASS"] = strconv.Itoa(opts.LoopScaleFromPass)
++	for _, name := range []string{"message", "gain", "forget"} {
++		serverEnvs["INKLING_XR_SCALE_"+strings.ToUpper(name)] = "1"
++	}
++	for name, scale := range opts.ControllerScales() {
++		serverEnvs["INKLING_XR_SCALE_"+strings.ToUpper(name)] = strconv.FormatFloat(float64(scale), 'g', -1, 32)
++	}
++	serverEnvs["INKLING_XR_TRACE"] = "0"
++	if opts.LoopTrace {
++		serverEnvs["INKLING_XR_TRACE"] = "1"
++	}
+ 
+ 	launch := llamaServerLaunchConfig{
+ 		modelPath:    splitModel.modelPath,
+@@ -1162,6 +1179,23 @@ func (s *llamaServerRunner) Load(ctx context.Context, systemInfo ml.SystemInfo,
+ 		slog.Debug("split GGUF alias cleanup deferred until runner shutdown", "error", err)
+ 	}
+ 
++	if s.launch.modelArch == inklingLoopArchitecture {
++		report := s.RecurrenceProfile()
++		expected := s.options.NumLoops
++		if expected == 0 {
++			expected = report.TrainedLoops
++		}
++		if report.EffectiveLoops != expected {
++			return nil, fmt.Errorf("Inkling runner reported %d passes, expected %d", report.EffectiveLoops, expected)
++		}
++		if os.Getenv("OLLAMA_XR_REQUIRE_GPU") == "1" &&
++			(len(s.gpus) != 1 || report.GPULayers == 0 || report.GPULayers != report.TotalOffloadLayers ||
++				report.WeightMemoryBytes == nil) {
++			return nil, fmt.Errorf("Inkling GPU qualification requires full single-GPU offload, got %d/%d GPU layers across %d devices",
++				report.GPULayers, report.TotalOffloadLayers, len(s.gpus))
++		}
++	}
++
+ 	// Verify that buffer size parsing captured GPU allocations.
+ 	// If parsing failed (e.g., llama-server log format changed), warn so the
+ 	// issue is visible in logs when users report problems.
+@@ -1229,6 +1263,11 @@ func (s *llamaServerRunner) resetLoadAccounting() {
+ 	s.memCPUMappedModel = 0
+ 	s.gpuLayers = 0
+ 	s.gpuLayerOverflow = 0
++	s.output.recurrence = api.RecurrenceProfile{}
++	s.output.recurrenceKV = nil
++	s.output.recurrenceLogTail = nil
++	s.output.recurringDropLine = false
++	s.output.buffers = nil
+ 	for k := range s.vramByDevice {
+ 		delete(s.vramByDevice, k)
+ 	}
+@@ -1784,6 +1823,10 @@ func (s *llamaServerRunner) Completion(ctx context.Context, req CompletionReques
+ 		}
+ 	}
+ 
++	if req.Options.LoopAnswerOnly {
++		lsReq.Grammar = "root ::= [A-Z]"
++	}
++
+ 	// A format on a thinking response applies after the closing string, which
+ 	// only a grammar of our own can express, so a schema is converted first.
+ 	if len(req.ThinkingClose) > 0 && (lsReq.Grammar != "" || lsReq.JsonSchema != nil) {
+@@ -2915,7 +2958,7 @@ func (s *llamaServerRunner) MemorySize() (total, vram uint64) {
+ // PredictServerVRAM estimates VRAM usage for a model without spawning llama-server.
+ // Uses model file size as a proxy for weights plus a rough KV cache estimate.
+ // This is intentionally conservative — it overestimates to avoid VRAM contention.
+-func PredictServerVRAM(modelPath string, f *gguf.Model, numCtx int) uint64 {
++func PredictServerVRAM(modelPath string, f *gguf.Model, numCtx, numLoops int) uint64 {
+ 	weights := modelFileSize(modelPath, f)
+ 
+ 	// KV cache: 2 (K+V) * layers * kv_heads * head_dim * context * 2 bytes (f16)
+@@ -2928,6 +2971,15 @@ func PredictServerVRAM(modelPath string, f *gguf.Model, numCtx int) uint64 {
+ 	if f.KV().HeadCountMax() > 0 {
+ 		headDim = f.KV().EmbeddingLength() / f.KV().HeadCountMax()
+ 	}
++	if f.KV().Architecture() == inklingLoopArchitecture {
++		if numLoops == 0 {
++			numLoops = int(f.KV().Uint("loop.count"))
++		}
++		start, end := f.KV().Uint("loop.start"), f.KV().Uint("loop.end")
++		if numLoops > 1 && start < end && end <= layers {
++			layers += uint64(numLoops-1) * (end - start)
++		}
++	}
+ 	kvCache := 2 * layers * kvHeads * headDim * uint64(numCtx) * 2
+ 
+ 	return weights + kvCache
+@@ -2949,9 +3001,13 @@ func PredictServerVRAM(modelPath string, f *gguf.Model, numCtx int) uint64 {
+ //	init_rotation:         CUDA0 rotation buffer size =    23.04 MiB
+ //	main: CUDA0 h_nextn buffer size =    32.00 MiB  (b12257: emitted as h_nextn_dev_alloc: MTL0 ... = 16.01 MiB)
+ type memoryParsingWriter struct {
+-	inner   io.Writer
+-	runner  *llamaServerRunner
+-	buffers map[memoryBufferKey]memoryBuffer
++	recurrenceLogTail []byte
++	recurringDropLine bool
++	inner             io.Writer
++	runner            *llamaServerRunner
++	buffers           map[memoryBufferKey]memoryBuffer
++	recurrence        api.RecurrenceProfile
++	recurrenceKV      map[[2]string]uint64
+ }
+ 
+ type memoryBufferKey struct {
+@@ -3015,6 +3071,7 @@ func (w *memoryParsingWriter) Write(b []byte) (int, error) {
+ 		func() {
+ 			w.runner.memoryMu.Lock()
+ 			defer w.runner.memoryMu.Unlock()
++			memoryChanged := w.trackRecurrenceChunk(b)
+ 
+ 			if match := deviceFreeRegex.FindSubmatch(b); match != nil {
+ 				devName := string(match[1])
+@@ -3047,9 +3104,12 @@ func (w *memoryParsingWriter) Write(b []byte) (int, error) {
+ 						backend:   backendName,
+ 						kind:      string(match[3]),
+ 					}] = memoryBuffer{bytes: uint64(mib * 1024 * 1024)}
+-					w.updateRunnerMemoryLocked()
++					memoryChanged = true
+ 				}
+ 			}
++			if memoryChanged {
++				w.updateRunnerMemoryLocked()
++			}
+ 		}()
+ 	}
+ 	return w.inner.Write(b)
+@@ -3060,6 +3120,9 @@ func (w *memoryParsingWriter) updateRunnerMemoryLocked() {
+ 	byDevice := make(map[string]uint64)
+ 
+ 	for key, buffer := range w.buffers {
++		if key.kind == "KV" && len(w.recurrenceKV) > 0 {
++			continue
++		}
+ 		total += buffer.bytes
+ 		if key.kind == "model" {
+ 			onGPU := isGPUBuffer(key.backend)
+@@ -3081,6 +3144,13 @@ func (w *memoryParsingWriter) updateRunnerMemoryLocked() {
+ 		}
+ 	}
+ 
++	for key, size := range w.recurrenceKV {
++		total += size
++		if isGPUBuffer(key[1]) {
++			gpu += size
++			byDevice[deviceName(key[1])] += size
++		}
++	}
+ 	w.runner.memTotal = total
+ 	w.runner.memGPU = gpu
+ 	w.runner.memModelFileBacked = modelFileBacked
+diff --git a/llm/recurrence.go b/llm/recurrence.go
+new file mode 100644
+index 0000000..9bdaa3a
+--- /dev/null
++++ b/llm/recurrence.go
+@@ -0,0 +1,163 @@
++package llm
++
++import (
++	"bytes"
++	"encoding/json"
++	"regexp"
++	"strconv"
++
++	"github.com/ollama/ollama/api"
++)
++
++const inklingLoopArchitecture = "inkling2_loop"
++
++var (
++	recurrenceLayoutPattern      = regexp.MustCompile(`(?m)^inkling_xr: loops=([0-9]+) physical_layers=([0-9]+) effective_layers=([0-9]+) shared_expert_slots=([0-9]+) varying=([01])$`)
++	recurrenceKVPattern          = regexp.MustCompile(`(?m)^inkling_xr_kv: (full|swa) (\S+) ([0-9]+)$`)
++	recurrenceProjectorPattern   = regexp.MustCompile(`(?m)^xr_projector_buffer: (\S+) (\S+) (\d+)$`)
++	recurrenceTracePattern       = regexp.MustCompile(`(?m)^inkling_xr_trace: (\d+) (\d+) ([\d.e+\-]+) ([\d.e+\-]+) ([\d.e+\-]+) (\d+) (\d+)$`)
++	recurrenceTraceDetailPattern = regexp.MustCompile(`(?m)^inkling_xr_trace_detail: (\{[^\n]*\})$`)
++)
++
++// The subprocess pipe may split a trace JSON object across Write calls.
++func (w *memoryParsingWriter) trackRecurrenceChunk(chunk []byte) bool {
++	if w.runner.launch.modelArch != inklingLoopArchitecture || len(chunk) == 0 {
++		return false
++	}
++	const maxPending = 32 << 10
++	if w.recurringDropLine {
++		i := bytes.IndexByte(chunk, '\n')
++		if i < 0 {
++			return false
++		}
++		chunk = chunk[i+1:]
++		w.recurringDropLine = false
++	}
++	lines := chunk
++	if len(w.recurrenceLogTail) > 0 {
++		lines = append(w.recurrenceLogTail, chunk...)
++	}
++	end := bytes.LastIndexByte(lines, '\n') + 1
++	changed := w.trackRecurrence(lines[:end])
++	if len(lines)-end > maxPending {
++		w.recurrenceLogTail = nil
++		w.recurringDropLine = true
++	} else {
++		w.recurrenceLogTail = append(w.recurrenceLogTail[:0], lines[end:]...)
++	}
++	return changed
++}
++
++func (w *memoryParsingWriter) trackRecurrence(line []byte) bool {
++	if len(line) == 0 || w.runner.launch.modelArch != inklingLoopArchitecture {
++		return false
++	}
++	kvChanged := false
++	for _, match := range recurrenceLayoutPattern.FindAllSubmatch(line, -1) {
++		values := make([]int, 5)
++		for i := range values {
++			values[i], _ = strconv.Atoi(string(match[i+1]))
++		}
++		w.recurrence.EffectiveLoops = values[0]
++		w.recurrence.PhysicalLayers = values[1]
++		w.recurrence.EffectiveLayers = values[2]
++		w.recurrence.SharedExpertSlots = values[3]
++		w.recurrence.VariableCheckpoint = values[4] == 1
++	}
++	for _, match := range recurrenceTracePattern.FindAllSubmatch(line, -1) {
++		pass, _ := strconv.Atoi(string(match[1]))
++		total, _ := strconv.Atoi(string(match[2]))
++		if pass != len(w.recurrence.PassTrace)+1 || total != w.recurrence.EffectiveLoops {
++			continue
++		}
++		rms, _ := strconv.ParseFloat(string(match[3]), 64)
++		cosine, _ := strconv.ParseFloat(string(match[4]), 64)
++		relative, _ := strconv.ParseFloat(string(match[5]), 64)
++		nonfinite, _ := strconv.Atoi(string(match[6]))
++		interval, _ := strconv.ParseInt(string(match[7]), 10, 64)
++		result := api.RecurrencePassTrace{Pass: pass, NonFiniteValues: nonfinite, InstrumentedIntervalUS: interval}
++		if rms >= 0 {
++			result.RMS = &rms
++		}
++		if relative >= 0 {
++			result.Cosine = &cosine
++			result.RelativeChange = &relative
++		}
++		w.recurrence.PassTrace = append(w.recurrence.PassTrace, result)
++	}
++	for _, match := range recurrenceTraceDetailPattern.FindAllSubmatch(line, -1) {
++		var detail api.RecurrencePassTrace
++		if err := json.Unmarshal(match[1], &detail); err != nil || detail.Pass < 1 || detail.Pass > len(w.recurrence.PassTrace) {
++			continue
++		}
++		pass := &w.recurrence.PassTrace[detail.Pass-1]
++		pass.ExpertTopKCounts = detail.ExpertTopKCounts
++		pass.ExpertOverlap = detail.ExpertOverlap
++		pass.Gain = detail.Gain
++		pass.Forget = detail.Forget
++	}
++	for _, match := range recurrenceKVPattern.FindAllSubmatch(line, -1) {
++		if w.recurrenceKV == nil {
++			w.recurrenceKV = make(map[[2]string]uint64)
++		}
++		n, _ := strconv.ParseUint(string(match[3]), 10, 64)
++		w.recurrenceKV[[2]string{string(match[1]), string(match[2])}] = n
++		kvChanged = true
++	}
++	for _, match := range recurrenceProjectorPattern.FindAllSubmatch(line, -1) {
++		if w.buffers == nil {
++			w.buffers = make(map[memoryBufferKey]memoryBuffer)
++		}
++		n, _ := strconv.ParseUint(string(match[3]), 10, 64)
++		w.buffers[memoryBufferKey{component: string(match[1]), backend: string(match[2]), kind: "projector"}] =
++			memoryBuffer{bytes: n}
++		kvChanged = true
++	}
++
++	return kvChanged
++}
++
++func (s *llamaServerRunner) RecurrenceProfile() api.RecurrenceProfile {
++	s.memoryMu.RLock()
++	defer s.memoryMu.RUnlock()
++	report := s.output.recurrence
++	report.PassTrace = append([]api.RecurrencePassTrace(nil), report.PassTrace...)
++	report.TrainedLoops = int(s.metadata.KV().Uint("loop.count"))
++	report.RunnerPID = s.Pid()
++	report.GPULayers = int(s.gpuLayers)
++	report.TotalOffloadLayers = int(s.totalLayers)
++
++	totals := make(map[string]uint64)
++	for key, buffer := range s.output.buffers {
++		if key.kind == "model" && isGPUBuffer(key.backend) {
++			totals["weights"] += buffer.bytes
++		}
++		switch key.kind {
++		case "RS", "compute", "projector":
++			totals[key.kind] += buffer.bytes
++		}
++	}
++	if len(s.output.recurrenceKV) > 0 {
++		for _, size := range s.output.recurrenceKV {
++			totals["KV"] += size
++		}
++	}
++	report.WeightMemoryBytes = measuredBytes(totals, "weights")
++	report.KVMemoryBytes = measuredBytes(totals, "KV")
++	report.RecurrentMemoryBytes = measuredBytes(totals, "RS")
++	report.GraphMemoryBytes = measuredBytes(totals, "compute")
++	report.ProjectorMemoryBytes = measuredBytes(totals, "projector")
++	if s.memGPU > 0 {
++		n := s.memGPU
++		report.GPUBufferBytes = &n
++	}
++	return report
++}
++
++func measuredBytes(values map[string]uint64, name string) *uint64 {
++	n, ok := values[name]
++	if !ok {
++		return nil
++	}
++	return &n
++}
+diff --git a/llm/recurrence_test.go b/llm/recurrence_test.go
+new file mode 100644
+index 0000000..1225d49
+--- /dev/null
++++ b/llm/recurrence_test.go
+@@ -0,0 +1,29 @@
++package llm
++
++import (
++	"io"
++	"testing"
++)
++
++func TestTraceDetailsSurviveSplitProcessWrites(t *testing.T) {
++	runner := &llamaServerRunner{launch: llamaServerLaunchConfig{modelArch: inklingLoopArchitecture}}
++	writer := &memoryParsingWriter{inner: io.Discard, runner: runner}
++	for _, chunk := range []string{
++		"inkling_xr: loops=4 physical_layers=24 effective_layers=60 shared_expert_slots=36 varying=0\n",
++		"inkling_xr_trace: 1 4 4.8 -2 -1 0 1700\ninkling_xr_trace_detail: {\"pass\":1",
++		",\"expert_topk_counts\":{\"7\":12}",
++		",\"gain\":null,\"forget\":null}\ninkling_xr_kv: full CUDA0 4096\n",
++		"inkling_xr_kv: swa CUDA0 2048\n",
++	} {
++		if _, err := writer.Write([]byte(chunk)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	passes := writer.recurrence.PassTrace
++	if len(passes) != 1 || passes[0].ExpertTopKCounts["7"] != 12 {
++		t.Fatalf("loss of trace details: %+v", passes)
++	}
++	if runner.memGPU != 6144 {
++		t.Fatalf("dense and SWA buffers were not added: %d", runner.memGPU)
++	}
++}
+diff --git a/main.go b/main.go
+index 650e03a..5eaf174 100644
+--- a/main.go
++++ b/main.go
+@@ -2,6 +2,10 @@ package main
+ 
+ import (
+ 	"context"
++	"net"
++	"os"
++	"path/filepath"
++	"strings"
+ 
+ 	"github.com/spf13/cobra"
+ 
+@@ -9,5 +13,17 @@ import (
+ )
+ 
+ func main() {
++	if filepath.Base(os.Args[0]) == "ollama-xr" && os.Getenv("OLLAMA_HOST") == "" {
++		host := "127.0.0.1:11435"
++		if exe, err := os.Executable(); err == nil {
++			if data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "..", "client-host")); err == nil && len(data) <= 64 {
++				value := strings.TrimSpace(string(data))
++				if ip, port, err := net.SplitHostPort(value); err == nil && net.ParseIP(ip).IsLoopback() && port != "" {
++					host = value
++				}
++			}
++		}
++		_ = os.Setenv("OLLAMA_HOST", host)
++	}
+ 	cobra.CheckErr(cmd.NewCLI().ExecuteContext(context.Background()))
+ }
+diff --git a/openai/openai.go b/openai/openai.go
+index 5cf4352..4bc135a 100644
+--- a/openai/openai.go
++++ b/openai/openai.go
+@@ -109,6 +109,7 @@ type Reasoning struct {
+ }
+ 
+ type ChatCompletionRequest struct {
++	OllamaOptions    map[string]any  `json:"ollama_options,omitempty"`
+ 	Model            string          `json:"model"`
+ 	Messages         []Message       `json:"messages"`
+ 	Stream           bool            `json:"stream"`
+@@ -144,30 +145,33 @@ type Timings struct {
+ }
+ 
+ type ChatCompletion struct {
+-	Id                string         `json:"id"`
+-	Object            string         `json:"object"`
+-	Created           int64          `json:"created"`
+-	Model             string         `json:"model"`
+-	SystemFingerprint string         `json:"system_fingerprint"`
+-	Choices           []Choice       `json:"choices"`
+-	Usage             Usage          `json:"usage,omitempty"`
+-	Timings           *Timings       `json:"timings,omitempty"`
+-	DebugInfo         *api.DebugInfo `json:"_debug_info,omitempty"`
++	Recurrence        *api.RecurrenceProfile `json:"recurrence,omitempty"`
++	Id                string                 `json:"id"`
++	Object            string                 `json:"object"`
++	Created           int64                  `json:"created"`
++	Model             string                 `json:"model"`
++	SystemFingerprint string                 `json:"system_fingerprint"`
++	Choices           []Choice               `json:"choices"`
++	Usage             Usage                  `json:"usage,omitempty"`
++	Timings           *Timings               `json:"timings,omitempty"`
++	DebugInfo         *api.DebugInfo         `json:"_debug_info,omitempty"`
+ }
+ 
+ type ChatCompletionChunk struct {
+-	Id                string        `json:"id"`
+-	Object            string        `json:"object"`
+-	Created           int64         `json:"created"`
+-	Model             string        `json:"model"`
+-	SystemFingerprint string        `json:"system_fingerprint"`
+-	Choices           []ChunkChoice `json:"choices"`
+-	Usage             *Usage        `json:"usage,omitempty"`
+-	Timings           *Timings      `json:"timings,omitempty"`
++	Recurrence        *api.RecurrenceProfile `json:"recurrence,omitempty"`
++	Id                string                 `json:"id"`
++	Object            string                 `json:"object"`
++	Created           int64                  `json:"created"`
++	Model             string                 `json:"model"`
++	SystemFingerprint string                 `json:"system_fingerprint"`
++	Choices           []ChunkChoice          `json:"choices"`
++	Usage             *Usage                 `json:"usage,omitempty"`
++	Timings           *Timings               `json:"timings,omitempty"`
+ }
+ 
+ // TODO (https://github.com/ollama/ollama/issues/5259): support []string, []int and [][]int
+ type CompletionRequest struct {
++	OllamaOptions    map[string]any `json:"ollama_options,omitempty"`
+ 	Model            string         `json:"model"`
+ 	Prompt           string         `json:"prompt"`
+ 	FrequencyPenalty *float32       `json:"frequency_penalty"`
+@@ -185,25 +189,27 @@ type CompletionRequest struct {
+ }
+ 
+ type Completion struct {
+-	Id                string                `json:"id"`
+-	Object            string                `json:"object"`
+-	Created           int64                 `json:"created"`
+-	Model             string                `json:"model"`
+-	SystemFingerprint string                `json:"system_fingerprint"`
+-	Choices           []CompleteChunkChoice `json:"choices"`
+-	Usage             Usage                 `json:"usage,omitempty"`
+-	Timings           *Timings              `json:"timings,omitempty"`
++	Recurrence        *api.RecurrenceProfile `json:"recurrence,omitempty"`
++	Id                string                 `json:"id"`
++	Object            string                 `json:"object"`
++	Created           int64                  `json:"created"`
++	Model             string                 `json:"model"`
++	SystemFingerprint string                 `json:"system_fingerprint"`
++	Choices           []CompleteChunkChoice  `json:"choices"`
++	Usage             Usage                  `json:"usage,omitempty"`
++	Timings           *Timings               `json:"timings,omitempty"`
+ }
+ 
+ type CompletionChunk struct {
+-	Id                string                `json:"id"`
+-	Object            string                `json:"object"`
+-	Created           int64                 `json:"created"`
+-	Choices           []CompleteChunkChoice `json:"choices"`
+-	Model             string                `json:"model"`
+-	SystemFingerprint string                `json:"system_fingerprint"`
+-	Usage             *Usage                `json:"usage,omitempty"`
+-	Timings           *Timings              `json:"timings,omitempty"`
++	Recurrence        *api.RecurrenceProfile `json:"recurrence,omitempty"`
++	Id                string                 `json:"id"`
++	Object            string                 `json:"object"`
++	Created           int64                  `json:"created"`
++	Choices           []CompleteChunkChoice  `json:"choices"`
++	Model             string                 `json:"model"`
++	SystemFingerprint string                 `json:"system_fingerprint"`
++	Usage             *Usage                 `json:"usage,omitempty"`
++	Timings           *Timings               `json:"timings,omitempty"`
+ }
+ 
+ type ToolCall struct {
+@@ -330,6 +336,7 @@ func ToChatCompletion(id string, r api.ChatResponse) ChatCompletion {
+ 	}
+ 
+ 	return ChatCompletion{
++		Recurrence:        r.Recurrence,
+ 		Id:                id,
+ 		Object:            "chat.completion",
+ 		Created:           r.CreatedAt.Unix(),
+@@ -436,6 +443,7 @@ func FinishChunk(id string, r api.ChatResponse, toolCallSent bool) ChatCompletio
+ 		created = time.Now().Unix()
+ 	}
+ 	return ChatCompletionChunk{
++		Recurrence:        r.Recurrence,
+ 		Id:                id,
+ 		Object:            "chat.completion.chunk",
+ 		Created:           created,
+@@ -465,6 +473,7 @@ func ToUsageGenerate(r api.GenerateResponse) Usage {
+ // ToCompletion converts an api.GenerateResponse to Completion
+ func ToCompletion(id string, r api.GenerateResponse) Completion {
+ 	return Completion{
++		Recurrence:        r.Recurrence,
+ 		Id:                id,
+ 		Object:            "text_completion",
+ 		Created:           r.CreatedAt.Unix(),
+@@ -487,6 +496,7 @@ func ToCompletion(id string, r api.GenerateResponse) Completion {
+ // ToCompleteChunk converts an api.GenerateResponse to CompletionChunk
+ func ToCompleteChunk(id string, r api.GenerateResponse) CompletionChunk {
+ 	return CompletionChunk{
++		Recurrence:        r.Recurrence,
+ 		Id:                id,
+ 		Object:            "text_completion",
+ 		Created:           time.Now().Unix(),
+@@ -736,6 +746,15 @@ func FromChatRequest(r ChatCompletionRequest, thinking ...*model.Thinking) (*api
+ 	}
+ 
+ 	options := make(map[string]any)
++	for key, value := range r.OllamaOptions {
++		switch key {
++		case "num_ctx", "num_loops", "loop_profile", "loop_trace", "loop_experimental", "adaptive_loops", "min_loops", "max_loops",
++			"loop_message_scale", "loop_gain_scale", "loop_forget_scale", "loop_scale_from_pass":
++			options[key] = value
++		default:
++			return nil, fmt.Errorf("unsupported ollama_options field %q", key)
++		}
++	}
+ 
+ 	switch stop := r.Stop.(type) {
+ 	case string:
+@@ -880,6 +899,15 @@ func FromCompletionToolCall(toolCalls []ToolCall) ([]api.ToolCall, error) {
+ // FromCompleteRequest converts a CompletionRequest to api.GenerateRequest
+ func FromCompleteRequest(r CompletionRequest) (api.GenerateRequest, error) {
+ 	options := make(map[string]any)
++	for key, value := range r.OllamaOptions {
++		switch key {
++		case "num_ctx", "num_loops", "loop_profile", "loop_trace", "loop_experimental", "adaptive_loops", "min_loops", "max_loops",
++			"loop_message_scale", "loop_gain_scale", "loop_forget_scale", "loop_scale_from_pass":
++			options[key] = value
++		default:
++			return api.GenerateRequest{}, fmt.Errorf("unsupported ollama_options field %q", key)
++		}
++	}
+ 
+ 	switch stop := r.Stop.(type) {
+ 	case string:
+diff --git a/patches/002-inkling-xr.patch b/patches/002-inkling-xr.patch
+new file mode 100644
+index 0000000..7cb3036
+--- /dev/null
++++ b/patches/002-inkling-xr.patch
+@@ -0,0 +1,452 @@
++diff --git a/src/llama-hparams.h b/src/llama-hparams.h
++index b6a373b..c0745a4 100644
++--- a/src/llama-hparams.h
+++++ b/src/llama-hparams.h
++@@ -8,7 +8,7 @@
++ #include <cmath>
++ 
++ // bump if necessary
++-#define LLAMA_MAX_LAYERS  512
+++#define LLAMA_MAX_LAYERS  2048
++ #define LLAMA_MAX_EXPERTS 1024 // Kimi K3
++ #define LLAMA_MAX_PLE_NGRAM 8  // qwen4exp, deepseek41 (all hash modules)
++ #define LLAMA_MAX_PLE_HEADS 64 // qwen4exp, deepseek41 (all hash modules)
++diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
++index bb546f7..da1630f 100644
++--- a/src/llama-kv-cache.cpp
+++++ b/src/llama-kv-cache.cpp
++@@ -278,6 +278,10 @@ llama_kv_cache::llama_kv_cache(
++         ggml_backend_buffer_t buf = ctxs_bufs.emplace(std::move(ctx), buft, "kv cache");
++ 
++         LLAMA_LOG_INFO("%s: %10s KV buffer size = %8.2f MiB\n", __func__, ggml_backend_buffer_name(buf), ggml_backend_buffer_get_size(buf)/1024.0/1024.0);
+++        if (model.arch == LLM_ARCH_INKLING2_LOOP && !no_alloc) {
+++            LLAMA_LOG_INFO("inkling_xr_kv: %s %s %zu\n", n_swa > 0 ? "swa" : "full",
+++                    ggml_backend_buffer_name(buf), ggml_backend_buffer_get_size(buf));
+++        }
++     }
++ 
++     {
++diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
++index 808fb44..11364fe 100644
++--- a/src/llama-model-loader.cpp
+++++ b/src/llama-model-loader.cpp
++@@ -411,7 +411,7 @@ namespace GGUFMeta {
++     }
++ 
++     template bool llama_model_loader::get_arr<std::vector<std::string>>(enum llm_kv kid, std::vector<std::string> & result, bool required);
++-    template bool llama_model_loader::get_arr<std::array<int32_t, 512>>(enum llm_kv kid, std::array<int32_t, 512> & result, bool required);
+++    template bool llama_model_loader::get_arr<std::array<int32_t, LLAMA_MAX_LAYERS>>(enum llm_kv kid, std::array<int32_t, LLAMA_MAX_LAYERS> & result, bool required);
++     template bool llama_model_loader::get_arr<std::array<float, 3>>(enum llm_kv kid, std::array<float, 3> & result, bool required);
++     template bool llama_model_loader::get_arr<std::vector<int32_t>>(enum llm_kv kid, std::vector<int32_t> & result, bool required);
++     template bool llama_model_loader::get_arr<std::array<uint32_t, LLAMA_MAX_LAYERS>>(enum llm_kv kid, std::array<uint32_t, LLAMA_MAX_LAYERS> & result, bool required);
++@@ -530,8 +530,8 @@ namespace GGUFMeta {
++ 
++     // TODO: this is not very clever - figure out something better
++     template bool llama_model_loader::get_key_or_arr<std::array<int,      4>>  (enum llm_kv kid, std::array<int,      4>   & result, uint32_t n, bool required);
++-    template bool llama_model_loader::get_key_or_arr<std::array<uint32_t, 512>>(enum llm_kv kid, std::array<uint32_t, 512> & result, uint32_t n, bool required);
++-    template bool llama_model_loader::get_key_or_arr<std::array<float,    512>>(enum llm_kv kid, std::array<float,    512> & result, uint32_t n, bool required);
+++    template bool llama_model_loader::get_key_or_arr<std::array<uint32_t, LLAMA_MAX_LAYERS>>(enum llm_kv kid, std::array<uint32_t, LLAMA_MAX_LAYERS> & result, uint32_t n, bool required);
+++    template bool llama_model_loader::get_key_or_arr<std::array<float, LLAMA_MAX_LAYERS>>(enum llm_kv kid, std::array<float, LLAMA_MAX_LAYERS> & result, uint32_t n, bool required);
++ 
++ 
++ llama_model_loader::llama_model_loader(
++diff --git a/src/models/inkling2-loop.cpp b/src/models/inkling2-loop.cpp
++index 1b9455b..8f94002 100644
++--- a/src/models/inkling2-loop.cpp
+++++ b/src/models/inkling2-loop.cpp
++@@ -1,4 +1,7 @@
++ #include "models.h"
+++#include "llama-impl.h"
+++
+++#include <cstdlib>
++ 
++ int llama_model_inkling2_loop::layer_phys(int il) const {
++     return il < n_phys ? il : core_start + (il - n_phys) % (core_end - core_start);
++@@ -65,8 +68,23 @@ void llama_model_inkling2_loop::load_arch_tensors(llama_model_loader & ml) {
++ void llama_model_inkling2_loop::post_arch_tensors(llama_model_loader &) {
++     // share the physical weights, each cache slot keeps its own KV and conv state
++     for (int il = n_phys; il < (int) hparams.n_layer(); ++il) {
++-        layers[il] = layers[layer_phys(il)];
+++        const auto & physical = layers[layer_phys(il)];
+++        layers[il] = physical;
+++        GGML_ASSERT(layers[il].ffn_gate_exps == physical.ffn_gate_exps &&
+++                    layers[il].ffn_up_exps == physical.ffn_up_exps &&
+++                    layers[il].ffn_down_exps == physical.ffn_down_exps &&
+++                    layers[il].ffn_down_exps != nullptr);
++     }
+++    LLAMA_LOG_INFO("inkling_xr: loops=%u physical_layers=%d effective_layers=%u shared_expert_slots=%u varying=%d\n",
+++            n_passes, n_phys, hparams.n_layer(), hparams.n_layer() - n_phys, varying);
+++}
+++
+++uint32_t llama_model_inkling2_loop::graph_nodes_per_tensor() const {
+++    // Graphs grow with visits while the number of loaded tensors stays fixed.
+++    // Leave the parent budget in place when it is already larger.
+++    const uint32_t tensors = std::max<uint32_t>(1, n_tensors());
+++    const uint32_t budget = 4096 + 512*hparams.n_layer();
+++    return std::max(llama_model_inkling2::graph_nodes_per_tensor(), (budget + tensors - 1)/tensors);
++ }
++ 
++ std::unique_ptr<llm_graph_context> llama_model_inkling2_loop::build_arch_graph(const llm_graph_params & params) const {
++@@ -77,6 +95,34 @@ llama_model_inkling2_loop::graph::graph(const llm_graph_params & params) : llama
++     const auto & m = static_cast<const llama_model_inkling2_loop &>(model);
++     const int start = m.core_start;
++     const int end   = m.core_end;
+++    const char * trace_env = std::getenv("INKLING_XR_TRACE");
+++    xr_trace = trace_env && trace_env[0] == '1';
+++    auto controller_scale = [](const char * name) {
+++        const char * value = std::getenv(name);
+++        if (!value) {
+++            return 1.0f;
+++        }
+++        char * end = nullptr;
+++        const float scale = std::strtof(value, &end);
+++        if (end == value || *end || !(scale >= 0 && scale <= 2)) {
+++            throw std::runtime_error(format("inkling_xr: invalid controller scale %s", name));
+++        }
+++        return scale;
+++    };
+++    const float message_scale = controller_scale("INKLING_XR_SCALE_MESSAGE");
+++    const float gain_scale = controller_scale("INKLING_XR_SCALE_GAIN");
+++    const float forget_scale = controller_scale("INKLING_XR_SCALE_FORGET");
+++    uint32_t scale_from_pass = 2;
+++    if (const char * value = std::getenv("INKLING_XR_SCALE_FROM_PASS")) {
+++        char * end = nullptr;
+++        const unsigned long from = std::strtoul(value, &end, 10);
+++        if (end == value || *end || (from && (from < 2 || from > m.n_passes))) {
+++            throw std::runtime_error("inkling_xr: controller scale start pass is outside the loaded depth");
+++        }
+++        if (from) {
+++            scale_from_pass = uint32_t(from);
+++        }
+++    }
++ 
++     auto * cur = build_inputs();
++     std::vector<ggml_tensor *> blocks;
++@@ -93,6 +139,11 @@ llama_model_inkling2_loop::graph::graph(const llm_graph_params & params) : llama
++     auto * prelude = cur;
++     const auto prelude_blocks = blocks;
++     for (uint32_t pass = 0; pass < m.n_passes; ++pass) {
+++        if (pass + 1 == scale_from_pass) {
+++            xr_message_scale = message_scale;
+++            xr_gain_scale = gain_scale;
+++            xr_forget_scale = forget_scale;
+++        }
++         // the bank of the previous pass: its blocks after the first core block, and its output
++         std::vector<ggml_tensor *> bank;
++         ggml_tensor * bank_out = nullptr;
++@@ -112,6 +163,10 @@ llama_model_inkling2_loop::graph::graph(const llm_graph_params & params) : llama
++             const auto & loop = m.loop_layers[ip - start];
++             cur = build_layer(il, ip, cur, blocks, mix(bank, bank_out, loop.msg_query), &loop);
++         }
+++        if (xr_trace) {
+++            ggml_format_name(cur, "inkling_xr_pass_%u_of_%u_%d_%d_%d",
+++                    pass + 1, m.n_passes, start, end, m.n_phys);
+++        }
++     }
++ 
++     for (int il = end; il < m.n_phys; ++il) {
++diff --git a/src/models/inkling2.cpp b/src/models/inkling2.cpp
++index bdd1f18..ca8d94f 100644
++--- a/src/models/inkling2.cpp
+++++ b/src/models/inkling2.cpp
++@@ -252,7 +252,7 @@ ggml_tensor * llama_model_inkling2::graph::convolve(
++ }
++ 
++ // mix a cross-pass message into a looped layer input: (1 - forget)*cur + gain*message, both gated on cur and message
++-ggml_tensor * llama_model_inkling2::graph::control(ggml_tensor * cur, ggml_tensor * message, const loop_layer & loop, int ctrl) {
+++ggml_tensor * llama_model_inkling2::graph::control(ggml_tensor * cur, ggml_tensor * message, const loop_layer & loop, int ctrl, int slot) {
++     // cur and message as two rows of one rms_norm, then side by side: [norm(cur); norm(message)]
++     ggml_tensor * gate = ggml_concat(ctx0, ggml_reshape_3d(ctx0, cur, n_embd, 1, n_tokens), ggml_reshape_3d(ctx0, message, n_embd, 1, n_tokens), 1);
++     gate = ggml_reshape_2d(ctx0, ggml_rms_norm(ctx0, gate, 1e-6f), 2*n_embd, n_tokens);
++@@ -261,6 +261,20 @@ ggml_tensor * llama_model_inkling2::graph::control(ggml_tensor * cur, ggml_tenso
++     ggml_tensor * gain   = ggml_tanh(ctx0, build_lora_mm(loop.ctrl_gain[ctrl],   gate));
++     ggml_tensor * forget = ggml_tanh(ctx0, build_lora_mm(loop.ctrl_forget[ctrl], gate));
++ 
+++    // Keep the original gate inputs. These knobs act on the realized controller terms.
+++    if (xr_message_scale != 1) {
+++        message = ggml_scale(ctx0, message, xr_message_scale);
+++    }
+++    if (xr_gain_scale != 1) {
+++        gain = ggml_scale(ctx0, gain, xr_gain_scale);
+++    }
+++    if (xr_forget_scale != 1) {
+++        forget = ggml_clamp(ctx0, ggml_scale(ctx0, forget, xr_forget_scale), -1.0f, 1.0f);
+++    }
+++    if (xr_trace) {
+++        ggml_format_name(gain, "inkling_xr_gain_%d_%d", slot, ctrl);
+++        ggml_format_name(forget, "inkling_xr_forget_%d_%d", slot, ctrl);
+++    }
++     return ggml_add(ctx0, ggml_sub(ctx0, cur, ggml_mul(ctx0, forget, cur)), ggml_mul(ctx0, gain, message));
++ }
++ 
++@@ -322,7 +336,7 @@ ggml_tensor * llama_model_inkling2::graph::build_layer(int il, int ip, ggml_tens
++     if (messages) {
++         // the messages make the Q, K and V inputs of a SWA layer differ
++         for (int j = 0; j < 3; ++j) {
++-            inputs[j] = control(inputs[j], message(LOOP_CTRL_Q + j), *loop, LOOP_CTRL_Q + j);
+++            inputs[j] = control(inputs[j], message(LOOP_CTRL_Q + j), *loop, LOOP_CTRL_Q + j, il);
++         }
++     }
++ 
++@@ -411,7 +425,7 @@ ggml_tensor * llama_model_inkling2::graph::build_layer(int il, int ip, ggml_tens
++     // MoE
++     cur = ggml_reshape_2d(ctx0, mix(blocks, cur, layer.ffn_res_query), n_embd, n_tokens);
++     if (messages) {
++-        cur = control(cur, message(LOOP_CTRL_FFN), *loop, LOOP_CTRL_FFN);
+++        cur = control(cur, message(LOOP_CTRL_FFN), *loop, LOOP_CTRL_FFN, il);
++     }
++     cur = build_norm(cur, layer.ffn_norm, nullptr, LLM_NORM_RMS, il);
++ 
++diff --git a/src/models/models.h b/src/models/models.h
++index d614691..7cc5ec8 100644
++--- a/src/models/models.h
+++++ b/src/models/models.h
++@@ -2559,7 +2559,11 @@ struct llama_model_inkling2 : public llama_model_base {
++                 ggml_tensor * history,
++                 llm_graph_input_rs * inp,
++                 int64_t offset);
++-        ggml_tensor * control(ggml_tensor * cur, ggml_tensor * message, const loop_layer & loop, int ctrl);
+++        bool xr_trace = false;
+++        float xr_message_scale = 1;
+++        float xr_gain_scale = 1;
+++        float xr_forget_scale = 1;
+++        ggml_tensor * control(ggml_tensor * cur, ggml_tensor * message, const loop_layer & loop, int ctrl, int slot);
++ 
++     protected:
++         // the helpers alone, a derived graph builds its own body
++@@ -2597,6 +2601,7 @@ struct llama_model_inkling2_loop : public llama_model_inkling2 {
++     void load_arch_tensors(llama_model_loader & ml) override;
++     void post_arch_tensors(llama_model_loader & ml) override;
++ 
+++    uint32_t graph_nodes_per_tensor() const override;
++     int n_layer_phys() const override { return n_phys; }
++     int layer_phys(int il) const;
++ 
++diff --git a/tools/mtmd/mtmd-model.cpp b/tools/mtmd/mtmd-model.cpp
++index 97dc475..7929c4e 100644
++--- a/tools/mtmd/mtmd-model.cpp
+++++ b/tools/mtmd/mtmd-model.cpp
++@@ -4413,6 +4413,8 @@ struct mtmd_model_loader {
++             // alloc memory and offload data
++             model.buf.reset(ggml_backend_alloc_ctx_tensors_from_buft(model.ctx_data.get(), buft));
++             ggml_backend_buffer_set_usage(model.buf.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+++            LOG_INF("xr_projector_buffer: %s %s %zu\n", prefix, ggml_backend_buffer_name(model.buf.get()),
+++                    ggml_backend_buffer_get_size(model.buf.get()));
++             // read the weight from file
++             if (!no_alloc) {
++                 size_t data_loaded = 0;
++diff --git a/tools/server/server.cpp b/tools/server/server.cpp
++index e022355..7c70049 100644
++--- a/tools/server/server.cpp
+++++ b/tools/server/server.cpp
++@@ -10,12 +10,19 @@
++ #include "build-info.h"
++ #include "common.h"
++ #include "fit.h"
+++#include "ggml-backend.h"
++ #include "llama.h"
++ #include "log.h"
++ 
++ #include <algorithm>
++ #include <atomic>
+++#include <cinttypes>
++ #include <clocale>
+++#include <cmath>
+++#include <limits>
+++#include <map>
+++#include <cstdlib>
+++#include <vector>
++ #include <exception>
++ #include <mutex>
++ #include <signal.h>
++@@ -820,7 +827,190 @@ static int server_run_instance(common_params & params, server_role & role, commo
++ // entry points
++ //
++ 
+++// Capture one last-token sample per core pass from the first real microbatch.
+++struct inkling_xr_trace {
+++    struct distribution {
+++        size_t n = 0, saturated = 0, nonfinite = 0;
+++        double sum = 0, sum2 = 0;
+++        double minimum = std::numeric_limits<double>::infinity();
+++        double maximum = -std::numeric_limits<double>::infinity();
+++
+++        void add(float value) {
+++            if (!std::isfinite(value)) {
+++                ++nonfinite;
+++                return;
+++            }
+++            ++n;
+++            saturated += std::abs(value) >= 0.95f;
+++            sum += value;
+++            sum2 += double(value)*value;
+++            minimum = std::min(minimum, double(value));
+++            maximum = std::max(maximum, double(value));
+++        }
+++
+++        void merge(const distribution & other) {
+++            n += other.n;
+++            saturated += other.saturated;
+++            nonfinite += other.nonfinite;
+++            sum += other.sum;
+++            sum2 += other.sum2;
+++            minimum = std::min(minimum, other.minimum);
+++            maximum = std::max(maximum, other.maximum);
+++        }
+++
+++        json report() const {
+++            if (!n) {
+++                return nullptr;
+++            }
+++            const double mean = sum/n;
+++            return json{{"n", n}, {"min", minimum}, {"max", maximum}, {"mean", mean},
+++                        {"stddev", std::sqrt(std::max(0.0, sum2/n - mean*mean))},
+++                        {"fraction_abs_at_least_0_95", double(saturated)/n}, {"nonfinite", nonfinite}};
+++        }
+++    };
+++
+++    std::map<int, std::vector<int32_t>> routes;
+++    std::map<int, distribution> gain, forget;
+++    std::map<int, std::vector<int32_t>> last_routes;
+++    std::vector<float> previous;
+++    bool previous_valid = false;
+++    int64_t started_us = 0;
+++    unsigned next_pass = 1;
+++    bool complete = false;
+++
+++    static bool eval(ggml_tensor * tensor, bool ask, void * opaque) {
+++        auto & trace = *static_cast<inkling_xr_trace *>(opaque);
+++        if (trace.complete) {
+++            return !ask;
+++        }
+++        int slot = -1, controller = -1;
+++        const char * name = tensor->name;
+++        const size_t row = tensor->ne[1] > 0 ? (tensor->ne[1] - 1)*tensor->nb[1] : 0;
+++        if (ask && !trace.started_us) {
+++            trace.started_us = llama_time_us();
+++        }
+++        if (std::sscanf(name, "ffn_moe_topk-%d", &slot) == 1 &&
+++                tensor->type == GGML_TYPE_I32 && tensor->ne[0] > 0 && tensor->ne[0] <= 64) {
+++            if (!ask) {
+++                auto & ids = trace.routes[slot];
+++                ids.resize(tensor->ne[0]);
+++                ggml_backend_tensor_get(tensor, ids.data(), row, ids.size()*sizeof(int32_t));
+++            }
+++            return true;
+++        }
+++        const bool gain = std::sscanf(name, "inkling_xr_gain_%d_%d", &slot, &controller) == 2;
+++        const bool forget = !gain && std::sscanf(name, "inkling_xr_forget_%d_%d", &slot, &controller) == 2;
+++        if ((gain || forget) && tensor->type == GGML_TYPE_F32 && tensor->ne[0] > 0 && tensor->ne[0] <= 32768) {
+++            if (!ask) {
+++                std::vector<float> values(tensor->ne[0]);
+++                ggml_backend_tensor_get(tensor, values.data(), row, values.size()*sizeof(float));
+++                auto & stats = gain ? trace.gain[slot] : trace.forget[slot];
+++                for (float value : values) {
+++                    stats.add(value);
+++                }
+++            }
+++            return true;
+++        }
+++        unsigned pass, passes;
+++        int core_start, core_end, physical_layers;
+++        if (std::sscanf(name, "inkling_xr_pass_%u_of_%u_%d_%d_%d",
+++                        &pass, &passes, &core_start, &core_end, &physical_layers) != 5 || pass != trace.next_pass) {
+++            return !ask;
+++        }
+++        if (ask) {
+++            return true;
+++        }
+++
+++        const int64_t ended_us = llama_time_us();
+++        double square = 0, previous_square = 0, delta_square = 0, dot = 0;
+++        int nonfinite = 0;
+++        std::vector<float> sample;
+++        if (tensor->type == GGML_TYPE_F32 && ggml_is_contiguous(tensor) &&
+++                tensor->ne[0] > 0 && tensor->ne[0] <= 32768 && tensor->ne[1] > 0) {
+++            sample.resize(tensor->ne[0]);
+++            ggml_backend_tensor_get(tensor, sample.data(),
+++                    (tensor->ne[1] - 1)*tensor->nb[1], sample.size()*sizeof(float));
+++        }
+++        const bool comparable = sample.size() == trace.previous.size() && !sample.empty();
+++        for (size_t j = 0; j < sample.size(); ++j) {
+++            const double current = sample[j];
+++            if (!std::isfinite(current)) {
+++                ++nonfinite;
+++                continue;
+++            }
+++            square += current*current;
+++            if (comparable && std::isfinite(trace.previous[j])) {
+++                const double previous = trace.previous[j];
+++                previous_square += previous*previous;
+++                delta_square += (current - previous)*(current - previous);
+++                dot += current*previous;
+++            }
+++        }
+++        const double rms = sample.empty() || nonfinite ? -1 : std::sqrt(square/sample.size());
+++        const bool comparison_valid = comparable && trace.previous_valid && !nonfinite && square > 0 && previous_square > 0;
+++        const double cosine = comparison_valid ? dot/std::sqrt(square*previous_square) : -2;
+++        const double relative = comparison_valid ? std::sqrt(delta_square/previous_square) : -1;
+++        fprintf(stderr, "inkling_xr_trace: %u %u %.9g %.9g %.9g %d %" PRId64 "\n",
+++                pass, passes, rms, cosine, relative, nonfinite, ended_us - trace.started_us);
+++        // Compare the same physical core layers across logically distinct slots.
+++        std::map<int, size_t> histogram;
+++        std::map<int, std::vector<int32_t>> current_routes;
+++        size_t route_matches = 0, compared_routes = 0;
+++        distribution gain_stats, forget_stats;
+++        for (int layer = core_start; layer < core_end; ++layer) {
+++            const int current_slot = pass == 1 ? layer
+++                    : physical_layers + int(pass - 2)*(core_end - core_start) + layer - core_start;
+++            if (auto found = trace.routes.find(current_slot); found != trace.routes.end()) {
+++                for (int id : found->second) {
+++                    if (id >= 0) {
+++                        ++histogram[id];
+++                    }
+++                }
+++                if (auto prior = trace.last_routes.find(layer); prior != trace.last_routes.end()) {
+++                    for (int id : found->second) {
+++                        route_matches += std::find(prior->second.begin(), prior->second.end(), id) != prior->second.end();
+++                        ++compared_routes;
+++                    }
+++                }
+++                current_routes[layer] = std::move(found->second);
+++            }
+++            if (auto found = trace.gain.find(current_slot); found != trace.gain.end()) {
+++                gain_stats.merge(found->second);
+++            }
+++            if (auto found = trace.forget.find(current_slot); found != trace.forget.end()) {
+++                forget_stats.merge(found->second);
+++            }
+++        }
+++        json counts = json::object();
+++        for (const auto & [id, n] : histogram) {
+++            counts[std::to_string(id)] = n;
+++        }
+++        const json detail = {{"pass", pass}, {"expert_topk_counts", counts},
+++            {"expert_overlap_to_previous", compared_routes ? json(double(route_matches)/compared_routes) : json(nullptr)},
+++            {"gain", gain_stats.report()}, {"forget", forget_stats.report()}};
+++        fprintf(stderr, "inkling_xr_trace_detail: %s\n", detail.dump().c_str());
+++        fflush(stderr);
+++        trace.last_routes = std::move(current_routes);
+++        trace.routes.clear();
+++        trace.gain.clear();
+++        trace.forget.clear();
+++        trace.previous_valid = !sample.empty() && !nonfinite;
+++        trace.previous = std::move(sample);
+++        trace.started_us = llama_time_us();
+++        trace.next_pass = pass + 1;
+++        trace.complete = (pass == passes);
+++        return true;
+++    }
+++};
+++
++ static int server_run(common_params & params, int argc, char ** argv, server_role & role, const server_run_opts & opts) {
+++    inkling_xr_trace trace;
+++    const char * trace_env = std::getenv("INKLING_XR_TRACE");
+++    if (trace_env && trace_env[0] == '1') {
+++        params.cb_eval = inkling_xr_trace::eval;
+++        params.cb_eval_user_data = &trace;
+++        params.warmup = false;
+++    }
++     common_models_handler models_handler;
++ 
++     // -hf may name a preset repo, which makes this a router: settle that before deciding the role
+diff --git a/scripts/benchmark.sh b/scripts/benchmark.sh
+new file mode 100755
+index 0000000..d1053ce
+--- /dev/null
++++ b/scripts/benchmark.sh
+@@ -0,0 +1,4 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
++exec python3 "$root/benchmarks/run.py" "$@"
+diff --git a/scripts/build.sh b/scripts/build.sh
+new file mode 100755
+index 0000000..34c1ec1
+--- /dev/null
++++ b/scripts/build.sh
+@@ -0,0 +1,27 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
++build=${XR_BUILD_DIR:-"$root/build-xr"}
++nvcc=${XR_NVCC:-/usr/local/cuda/bin/nvcc}
++[[ -x "$nvcc" ]] || nvcc=$(command -v nvcc)
++cuda_root=$(dirname -- "$(dirname -- "$(readlink -f -- "$nvcc")")")
++major=$("$nvcc" --version | sed -n -E 's/.*release ([0-9]+)\..*/\1/p')
++cpu_flags=()
++case "$(uname -m):$major" in
++    aarch64:12)
++        test -f /etc/nv_tegra_release
++        backend=cuda_jetpack6
++        cpu_flags=(-DGGML_CPU_ALL_VARIANTS=OFF)
++        arch=87 ;;
++    x86_64:12|x86_64:13)
++        backend=cuda_v$major
++        arch=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -n 1 | tr -d .) ;;
++    *) printf 'Unsupported CUDA toolchain or architecture\n' >&2; exit 2 ;;
++esac
++arch=${XR_CUDA_ARCH:-$arch}
++cmake -S "$root" -B "$build" -G Ninja -DOLLAMA_LLAMA_BACKENDS="$backend" \
++    -DOLLAMA_VERSION=0.40.19-xr -DOLLAMA_BUILD_PARALLEL="${XR_BUILD_JOBS:-8}" \
++    -DCMAKE_CUDA_ARCHITECTURES="$arch" \
++    -DCMAKE_CUDA_COMPILER="$nvcc" -DCUDAToolkit_ROOT="$cuda_root" "${cpu_flags[@]}"
++CMAKE_BUILD_PARALLEL_LEVEL=${XR_BUILD_JOBS:-8} cmake --build "$build" --parallel "${XR_BUILD_JOBS:-8}"
++install -m 755 "$root/ollama" "$build/ollama-xr"
+diff --git a/scripts/install.sh b/scripts/install.sh
+index 4281671..bf693bb 100755
+--- a/scripts/install.sh
++++ b/scripts/install.sh
+@@ -1,461 +1,30 @@
+-#!/bin/sh
+-# This script installs Ollama on Linux and macOS.
+-# It detects the current operating system architecture and installs the appropriate version of Ollama.
+-
+-# Wrap script in main function so that a truncated partial download doesn't end
+-# up executing half a script.
+-main() {
+-
+-set -eu
+-
+-red="$( (/usr/bin/tput bold || :; /usr/bin/tput setaf 1 || :) 2>&-)"
+-plain="$( (/usr/bin/tput sgr0 || :) 2>&-)"
+-
+-status() { echo ">>> $*" >&2; }
+-error() { echo "${red}ERROR:${plain} $*"; exit 1; }
+-warning() { echo "${red}WARNING:${plain} $*"; }
+-
+-TEMP_DIR=$(mktemp -d)
+-cleanup() { rm -rf $TEMP_DIR; }
+-trap cleanup EXIT
+-
+-available() { command -v $1 >/dev/null; }
+-require() {
+-    local MISSING=''
+-    for TOOL in $*; do
+-        if ! available $TOOL; then
+-            MISSING="$MISSING $TOOL"
+-        fi
+-    done
+-
+-    echo $MISSING
+-}
+-
+-OS="$(uname -s)"
+-ARCH=$(uname -m)
+-case "$ARCH" in
+-    x86_64) ARCH="amd64" ;;
+-    aarch64|arm64) ARCH="arm64" ;;
+-    *) error "Unsupported architecture: $ARCH" ;;
+-esac
+-
+-if [ -n "${OLLAMA_VERSION:-}" ]; then
+-    DOWNLOAD_PARAM="?version=$OLLAMA_VERSION"
+-else
+-    case "${OLLAMA_CHANNEL:-stable}" in
+-        stable) DOWNLOAD_PARAM="" ;;
+-        preview) DOWNLOAD_PARAM="?channel=preview" ;;
+-        *) error "Unsupported release channel: $OLLAMA_CHANNEL" ;;
+-    esac
+-fi
+-
+-###########################################
+-# macOS
+-###########################################
+-
+-if [ "$OS" = "Darwin" ]; then
+-    NEEDS=$(require curl unzip)
+-    if [ -n "$NEEDS" ]; then
+-        status "ERROR: The following tools are required but missing:"
+-        for NEED in $NEEDS; do
+-            echo "  - $NEED"
+-        done
+-        exit 1
+-    fi
+-
+-    DOWNLOAD_URL="https://ollama.com/download/Ollama-darwin.zip${DOWNLOAD_PARAM}"
+-
+-    if pgrep -x Ollama >/dev/null 2>&1; then
+-        status "Stopping running Ollama instance..."
+-        pkill -x Ollama 2>/dev/null || true
+-        sleep 2
+-    fi
+-
+-    if [ -d "/Applications/Ollama.app" ]; then
+-        status "Removing existing Ollama installation..."
+-        rm -rf "/Applications/Ollama.app"
+-    fi
+-
+-    status "Downloading Ollama for macOS..."
+-    curl --fail --show-error --location --progress-bar \
+-        -o "$TEMP_DIR/Ollama-darwin.zip" "$DOWNLOAD_URL"
+-
+-    status "Installing Ollama to /Applications..."
+-    unzip -q "$TEMP_DIR/Ollama-darwin.zip" -d "$TEMP_DIR"
+-    mv "$TEMP_DIR/Ollama.app" "/Applications/"
+-
+-    if [ ! -L "/usr/local/bin/ollama" ] || [ "$(readlink "/usr/local/bin/ollama")" != "/Applications/Ollama.app/Contents/Resources/ollama" ]; then
+-        status "Adding 'ollama' command to PATH (may require password)..."
+-        mkdir -p "/usr/local/bin" 2>/dev/null || sudo mkdir -p "/usr/local/bin"
+-        ln -sf "/Applications/Ollama.app/Contents/Resources/ollama" "/usr/local/bin/ollama" 2>/dev/null || \
+-            sudo ln -sf "/Applications/Ollama.app/Contents/Resources/ollama" "/usr/local/bin/ollama"
+-    fi
+-
+-    if [ -z "${OLLAMA_NO_START:-}" ]; then
+-        status "Starting Ollama..."
+-        open -a Ollama --args hidden
+-    fi
+-
+-    status "Install complete. You can now run 'ollama'."
+-    exit 0
+-fi
+-
+-###########################################
+-# Linux
+-###########################################
+-
+-[ "$OS" = "Linux" ] || error 'This script is intended to run on Linux and macOS only.'
+-
+-IS_WSL2=false
+-
+-KERN=$(uname -r)
+-case "$KERN" in
+-    *icrosoft*WSL2 | *icrosoft*wsl2) IS_WSL2=true;;
+-    *icrosoft) error "Microsoft WSL1 is not currently supported. Please use WSL2 with 'wsl --set-version <distro> 2'" ;;
+-    *) ;;
+-esac
+-
+-SUDO=
+-if [ "$(id -u)" -ne 0 ]; then
+-    # Running as root, no need for sudo
+-    if ! available sudo; then
+-        error "This script requires superuser permissions. Please re-run as root."
+-    fi
+-
+-    SUDO="sudo"
+-fi
+-
+-NEEDS=$(require curl awk grep sed tee xargs)
+-if [ -n "$NEEDS" ]; then
+-    status "ERROR: The following tools are required but missing:"
+-    for NEED in $NEEDS; do
+-        echo "  - $NEED"
+-    done
+-    exit 1
+-fi
+-
+-# Function to download and extract with fallback from zst to tgz
+-download_and_extract() {
+-    local url_base="$1"
+-    local dest_dir="$2"
+-    local filename="$3"
+-
+-    # Check if .tar.zst is available
+-    if curl --fail --silent --head --location "${url_base}/${filename}.tar.zst${DOWNLOAD_PARAM}" >/dev/null 2>&1; then
+-        # zst file exists - check if we have zstd tool
+-        if ! available zstd; then
+-            error "This version requires zstd for extraction. Please install zstd and try again:
+-  - Debian/Ubuntu: sudo apt-get install zstd
+-  - RHEL/CentOS/Fedora: sudo dnf install zstd
+-  - Arch: sudo pacman -S zstd"
+-        fi
+-
+-        status "Downloading ${filename}.tar.zst"
+-        curl --fail --show-error --location --progress-bar \
+-            "${url_base}/${filename}.tar.zst${DOWNLOAD_PARAM}" | \
+-            zstd -d | $SUDO tar -xf - -C "${dest_dir}"
+-        return 0
+-    fi
+-
+-    # Fall back to .tgz for older versions
+-    status "Downloading ${filename}.tgz"
+-    curl --fail --show-error --location --progress-bar \
+-        "${url_base}/${filename}.tgz${DOWNLOAD_PARAM}" | \
+-        $SUDO tar -xzf - -C "${dest_dir}"
+-}
+-
+-for BINDIR in /usr/local/bin /usr/bin /bin; do
+-    echo $PATH | grep -q $BINDIR && break || continue
+-done
+-OLLAMA_INSTALL_DIR=$(dirname ${BINDIR})
+-
+-if [ -d "$OLLAMA_INSTALL_DIR/lib/ollama" ] ; then
+-    status "Cleaning up old version at $OLLAMA_INSTALL_DIR/lib/ollama"
+-    $SUDO rm -rf "$OLLAMA_INSTALL_DIR/lib/ollama"
+-fi
+-status "Installing ollama to $OLLAMA_INSTALL_DIR"
+-$SUDO install -o0 -g0 -m755 -d $BINDIR
+-$SUDO install -o0 -g0 -m755 -d "$OLLAMA_INSTALL_DIR/lib/ollama"
+-download_and_extract "https://ollama.com/download" "$OLLAMA_INSTALL_DIR" "ollama-linux-${ARCH}"
+-
+-if [ "$OLLAMA_INSTALL_DIR/bin/ollama" != "$BINDIR/ollama" ] ; then
+-    status "Making ollama accessible in the PATH in $BINDIR"
+-    $SUDO ln -sf "$OLLAMA_INSTALL_DIR/ollama" "$BINDIR/ollama"
+-fi
+-
+-# Check for NVIDIA JetPack systems with additional downloads
+-if [ -f /etc/nv_tegra_release ] ; then
+-    if grep R36 /etc/nv_tegra_release > /dev/null ; then
+-        download_and_extract "https://ollama.com/download" "$OLLAMA_INSTALL_DIR" "ollama-linux-${ARCH}-jetpack6"
+-    else
+-        warning "Unsupported JetPack version detected.  GPU may not be supported"
+-    fi
+-fi
+-
+-install_success() {
+-    status 'The Ollama API is now available at 127.0.0.1:11434.'
+-    status 'Install complete. Run "ollama" from the command line.'
+-}
+-trap install_success EXIT
+-
+-# Everything from this point onwards is optional.
+-
+-configure_systemd() {
+-    if ! id ollama >/dev/null 2>&1; then
+-        status "Creating ollama user..."
+-        $SUDO useradd -r -s /bin/false -U -m -d /usr/share/ollama ollama
+-    fi
+-    if getent group render >/dev/null 2>&1; then
+-        status "Adding ollama user to render group..."
+-        $SUDO usermod -a -G render ollama
+-    fi
+-    if getent group video >/dev/null 2>&1; then
+-        status "Adding ollama user to video group..."
+-        $SUDO usermod -a -G video ollama
+-    fi
+-
+-    status "Adding current user to ollama group..."
+-    $SUDO usermod -a -G ollama $(whoami)
+-
+-    status "Creating ollama systemd service..."
+-    cat <<EOF | $SUDO tee /etc/systemd/system/ollama.service >/dev/null
+-[Unit]
+-Description=Ollama Service
+-After=network-online.target
+-
+-[Service]
+-ExecStart=$BINDIR/ollama serve
+-User=ollama
+-Group=ollama
+-Restart=always
+-RestartSec=3
+-Environment="PATH=$PATH"
+-
+-[Install]
+-WantedBy=default.target
+-EOF
+-    SYSTEMCTL_RUNNING="$(systemctl is-system-running || true)"
+-    case $SYSTEMCTL_RUNNING in
+-        running|degraded)
+-            status "Enabling and starting ollama service..."
+-            $SUDO systemctl daemon-reload
+-            $SUDO systemctl enable ollama
+-
+-            start_service() { $SUDO systemctl restart ollama; }
+-            trap start_service EXIT
+-            ;;
+-        *)
+-            warning "systemd is not running"
+-            if [ "$IS_WSL2" = true ]; then
+-                warning "see https://learn.microsoft.com/en-us/windows/wsl/systemd#how-to-enable-systemd to enable it"
+-            fi
+-            ;;
+-    esac
+-}
+-
+-if available systemctl; then
+-    configure_systemd
+-fi
+-
+-# WSL2 only supports GPUs via nvidia passthrough
+-# so check for nvidia-smi to determine if GPU is available
+-if [ "$IS_WSL2" = true ]; then
+-    if available nvidia-smi && [ -n "$(nvidia-smi | grep -o "CUDA Version: [0-9]*\.[0-9]*")" ]; then
+-        status "Nvidia GPU detected."
+-    fi
+-    install_success
+-    exit 0
+-fi
+-
+-# Don't attempt to install drivers on Jetson systems
+-if [ -f /etc/nv_tegra_release ] ; then
+-    status "NVIDIA JetPack ready."
+-    install_success
+-    exit 0
+-fi
+-
+-# Install GPU dependencies on Linux
+-if ! available lspci && ! available lshw; then
+-    warning "Unable to detect NVIDIA/AMD GPU. Install lspci or lshw to automatically detect and install GPU dependencies."
+-    exit 0
+-fi
+-
+-check_gpu() {
+-    # Look for devices based on vendor ID for NVIDIA and AMD
+-    case $1 in
+-        lspci)
+-            case $2 in
+-                nvidia) available lspci && lspci -d '10de:' | grep -q 'NVIDIA' || return 1 ;;
+-                amdgpu) available lspci && lspci -d '1002:' | grep -q 'AMD' || return 1 ;;
+-            esac ;;
+-        lshw)
+-            case $2 in
+-                nvidia) available lshw && $SUDO lshw -c display -numeric -disable network | grep -q 'vendor: .* \[10DE\]' || return 1 ;;
+-                amdgpu) available lshw && $SUDO lshw -c display -numeric -disable network | grep -q 'vendor: .* \[1002\]' || return 1 ;;
+-            esac ;;
+-        nvidia-smi) available nvidia-smi || return 1 ;;
+-    esac
+-}
+-
+-if check_gpu nvidia-smi; then
+-    status "NVIDIA GPU installed."
+-    exit 0
+-fi
+-
+-if ! check_gpu lspci nvidia && ! check_gpu lshw nvidia && ! check_gpu lspci amdgpu && ! check_gpu lshw amdgpu; then
+-    install_success
+-    warning "No NVIDIA/AMD GPU detected. Ollama will run in CPU-only mode."
+-    exit 0
+-fi
+-
+-if check_gpu lspci amdgpu || check_gpu lshw amdgpu; then
+-    download_and_extract "https://ollama.com/download" "$OLLAMA_INSTALL_DIR" "ollama-linux-${ARCH}-rocm"
+-
+-    install_success
+-    status "AMD GPU ready."
+-    exit 0
+-fi
+-
+-CUDA_REPO_ERR_MSG="NVIDIA GPU detected, but your OS and Architecture are not supported by NVIDIA.  Please install the CUDA driver manually https://docs.nvidia.com/cuda/cuda-installation-guide-linux/"
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#rhel-7-centos-7
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#rhel-8-rocky-8
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#rhel-9-rocky-9
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#fedora
+-install_cuda_driver_yum() {
+-    status 'Installing NVIDIA repository...'
+-    
+-    case $PACKAGE_MANAGER in
+-        yum)
+-            $SUDO $PACKAGE_MANAGER -y install yum-utils
+-            if curl -I --silent --fail --location "https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-$1$2.repo" >/dev/null ; then
+-                $SUDO $PACKAGE_MANAGER-config-manager --add-repo https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-$1$2.repo
+-            else
+-                error $CUDA_REPO_ERR_MSG
+-            fi
+-            ;;
+-        dnf)
+-            if curl -I --silent --fail --location "https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-$1$2.repo" >/dev/null ; then
+-                $SUDO $PACKAGE_MANAGER config-manager --add-repo https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-$1$2.repo
+-            else
+-                error $CUDA_REPO_ERR_MSG
+-            fi
+-            ;;
+-    esac
+-
+-    case $1 in
+-        rhel)
+-            status 'Installing EPEL repository...'
+-            # EPEL is required for third-party dependencies such as dkms and libvdpau
+-            $SUDO $PACKAGE_MANAGER -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-$2.noarch.rpm || true
+-            ;;
+-    esac
+-
+-    status 'Installing CUDA driver...'
+-
+-    if [ "$1" = 'centos' ] || [ "$1$2" = 'rhel7' ]; then
+-        $SUDO $PACKAGE_MANAGER -y install nvidia-driver-latest-dkms
+-    fi
+-
+-    $SUDO $PACKAGE_MANAGER -y install cuda-drivers
+-}
+-
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#ubuntu
+-# ref: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#debian
+-install_cuda_driver_apt() {
+-    status 'Installing NVIDIA repository...'
+-    if curl -I --silent --fail --location "https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-keyring_1.1-1_all.deb" >/dev/null ; then
+-        curl -fsSL -o $TEMP_DIR/cuda-keyring.deb https://developer.download.nvidia.com/compute/cuda/repos/$1$2/$(uname -m | sed -e 's/aarch64/sbsa/')/cuda-keyring_1.1-1_all.deb
+-    else
+-        error $CUDA_REPO_ERR_MSG
+-    fi
+-
+-    case $1 in
+-        debian)
+-            status 'Enabling contrib sources...'
+-            $SUDO sed 's/main/contrib/' < /etc/apt/sources.list | $SUDO tee /etc/apt/sources.list.d/contrib.list > /dev/null
+-            if [ -f "/etc/apt/sources.list.d/debian.sources" ]; then
+-                $SUDO sed 's/main/contrib/' < /etc/apt/sources.list.d/debian.sources | $SUDO tee /etc/apt/sources.list.d/contrib.sources > /dev/null
+-            fi
+-            ;;
+-    esac
+-
+-    status 'Installing CUDA driver...'
+-    $SUDO dpkg -i $TEMP_DIR/cuda-keyring.deb
+-    $SUDO apt-get update
+-
+-    [ -n "$SUDO" ] && SUDO_E="$SUDO -E" || SUDO_E=
+-    DEBIAN_FRONTEND=noninteractive $SUDO_E apt-get -y install cuda-drivers -q
+-}
+-
+-if [ ! -f "/etc/os-release" ]; then
+-    error "Unknown distribution. Skipping CUDA installation."
+-fi
+-
+-. /etc/os-release
+-
+-OS_NAME=$ID
+-OS_VERSION=$VERSION_ID
+-
+-PACKAGE_MANAGER=
+-for PACKAGE_MANAGER in dnf yum apt-get; do
+-    if available $PACKAGE_MANAGER; then
+-        break
+-    fi
+-done
+-
+-if [ -z "$PACKAGE_MANAGER" ]; then
+-    error "Unknown package manager. Skipping CUDA installation."
+-fi
+-
+-if ! check_gpu nvidia-smi || [ -z "$(nvidia-smi | grep -o "CUDA Version: [0-9]*\.[0-9]*")" ]; then
+-    case $OS_NAME in
+-        centos|rhel) install_cuda_driver_yum 'rhel' $(echo $OS_VERSION | cut -d '.' -f 1) ;;
+-        rocky) install_cuda_driver_yum 'rhel' $(echo $OS_VERSION | cut -c1) ;;
+-        fedora) [ $OS_VERSION -lt '39' ] && install_cuda_driver_yum $OS_NAME $OS_VERSION || install_cuda_driver_yum $OS_NAME '39';;
+-        amzn) install_cuda_driver_yum 'fedora' '37' ;;
+-        debian) install_cuda_driver_apt $OS_NAME $OS_VERSION ;;
+-        ubuntu) install_cuda_driver_apt $OS_NAME $(echo $OS_VERSION | sed 's/\.//') ;;
+-        *) exit ;;
+-    esac
+-fi
+-
+-if ! lsmod | grep -q nvidia || ! lsmod | grep -q nvidia_uvm; then
+-    KERNEL_RELEASE="$(uname -r)"
+-    case $OS_NAME in
+-        rocky) $SUDO $PACKAGE_MANAGER -y install kernel-devel kernel-headers ;;
+-        centos|rhel|amzn) $SUDO $PACKAGE_MANAGER -y install kernel-devel-$KERNEL_RELEASE kernel-headers-$KERNEL_RELEASE ;;
+-        fedora) $SUDO $PACKAGE_MANAGER -y install kernel-devel-$KERNEL_RELEASE ;;
+-        debian|ubuntu) $SUDO apt-get -y install linux-headers-$KERNEL_RELEASE ;;
+-        *) exit ;;
+-    esac
+-
+-    NVIDIA_CUDA_VERSION=$($SUDO dkms status | awk -F: '/added/ { print $1 }')
+-    if [ -n "$NVIDIA_CUDA_VERSION" ]; then
+-        $SUDO dkms install $NVIDIA_CUDA_VERSION
+-    fi
+-
+-    if lsmod | grep -q nouveau; then
+-        status 'Reboot to complete NVIDIA CUDA driver install.'
+-        exit 0
+-    fi
+-
+-    $SUDO modprobe nvidia
+-    $SUDO modprobe nvidia_uvm
+-fi
+-
+-# make sure the NVIDIA modules are loaded on boot with nvidia-persistenced
+-if available nvidia-persistenced; then
+-    $SUDO touch /etc/modules-load.d/nvidia.conf
+-    MODULES="nvidia nvidia-uvm"
+-    for MODULE in $MODULES; do
+-        if ! grep -qxF "$MODULE" /etc/modules-load.d/nvidia.conf; then
+-            echo "$MODULE" | $SUDO tee -a /etc/modules-load.d/nvidia.conf > /dev/null
+-        fi
+-    done
+-fi
+-
+-status "NVIDIA GPU ready."
+-install_success
+-}
+-
+-main
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
++build=${XR_BUILD_DIR:-"$root/build-xr"}
++install_user=${XR_SERVICE_USER:-${SUDO_USER:-$(id -un)}}
++models_dir=${XR_MODELS:-/srv/ollama/models}
++if systemctl is-active --quiet ollama-xr.service; then
++    printf 'Stop ollama-xr.service before replacing its native libraries.\n' >&2
++    exit 2
++fi
++install -d -m 755 /opt/ollama-xr/{bin,lib/ollama}
++install -m 755 "$build/ollama-xr" /opt/ollama-xr/bin/ollama-xr
++cp -a "$build/lib/ollama/." /opt/ollama-xr/lib/ollama/
++install -m 755 "$root/scripts/start.sh" /opt/ollama-xr/bin/start-xr
++install -m 755 "$root/scripts/ready-xr" /opt/ollama-xr/bin/ready-xr
++ln -sfn /opt/ollama-xr/bin/ollama-xr /usr/local/bin/ollama-xr
++install -m 644 "$root/examples/systemd/ollama-xr.service" /etc/systemd/system/ollama-xr.service
++install -d -m 755 /etc/systemd/system/ollama-xr.service.d
++printf '[Service]\nUser=%s\nReadOnlyPaths=%s\n' "$install_user" "$models_dir" > /etc/systemd/system/ollama-xr.service.d/user.conf
++if [[ ! -e /etc/ollama-xr.env ]]; then
++    install -m 640 /dev/null /etc/ollama-xr.env
++    printf 'OLLAMA_MODELS=%s\nOLLAMA_HOST=%s\nOLLAMA_XR_REQUIRE_GPU=1\n' \
++        "$models_dir" "${XR_HOST:-127.0.0.1:11435}" >> /etc/ollama-xr.env
++    if [[ -n "${XR_GPU_UUID:-}" ]]; then
++        printf 'XR_GPU_UUID=%s\nXR_VRAM_MIB=%s\n' "$XR_GPU_UUID" "${XR_VRAM_MIB:-49152}" >> /etc/ollama-xr.env
++    fi
++fi
++sed -n 's/^OLLAMA_HOST=//p' /etc/ollama-xr.env | head -n 1 > /opt/ollama-xr/client-host
++chmod 644 /opt/ollama-xr/client-host
++systemctl daemon-reload
+diff --git a/scripts/qualify.sh b/scripts/qualify.sh
+new file mode 100755
+index 0000000..a081dbf
+--- /dev/null
++++ b/scripts/qualify.sh
+@@ -0,0 +1,10 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
++base=${XR_API_URL:-http://127.0.0.1:11469}
++run=${1:?Supply a new output directory}
++mkdir -p "$run"
++python3 "$root/benchmarks/run.py" --base "$base" --group production --load-only --loops 3 --output "$run/all-tags.jsonl"
++OLLAMA_HOST="$base" ollama-xr benchmark robit/inkling-2-mini:q8-k-xl \
++    --loops 3,6,8,16,32 --ctx 8192 --max-output 32 >"$run/depths.jsonl"
++python3 "$root/benchmarks/report.py" "$run/all-tags.jsonl" >"$run/load-summary.csv"
+diff --git a/scripts/ready-xr b/scripts/ready-xr
+new file mode 100755
+index 0000000..e0f2fa8
+--- /dev/null
++++ b/scripts/ready-xr
+@@ -0,0 +1,13 @@
++#!/usr/bin/env bash
++set -euo pipefail
++base=http://${OLLAMA_HOST:-127.0.0.1:11435}
++for attempt in {1..45}; do
++    if curl -sSf -m 1 "$base/api/version" >/dev/null 2>&1; then
++        break
++    fi
++    sleep 1
++done
++jq -cn --arg model "${XR_WARM_MODEL:-robit/inkling-2-mini:iq1-s}" \
++    '{model:$model, stream:false, keep_alive:"5m", options:{num_ctx:8192,loop_profile:true}}' |
++    curl -fsS --max-time 220 -H 'Content-Type: application/json' -d @- "$base/api/generate" |
++    jq -e '.done_reason == "load" and .recurrence.gpu_layers > 0 and .recurrence.gpu_layers == .recurrence.total_offload_layers' >/dev/null
+diff --git a/scripts/start.sh b/scripts/start.sh
+new file mode 100755
+index 0000000..f0fd0bf
+--- /dev/null
++++ b/scripts/start.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++set -euo pipefail
++binary=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/ollama-xr
++export OLLAMA_HOST=${OLLAMA_HOST:-127.0.0.1:11435}
++export OLLAMA_MODELS=${OLLAMA_MODELS:?Set OLLAMA_MODELS to your installed Ollama model store}
++export OLLAMA_NOPRUNE=1 OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1
++if [[ -z "${XR_GPU_UUID:-}" ]]; then
++    if [[ -f /usr/local/share/ollama-unify/AGENTS.md ]]; then
++        printf 'XR_GPU_UUID is required by the host CUDA lease broker\n' >&2
++        exit 2
++    fi
++    exec "$binary" serve
++fi
++docker gpu discover | jq '{warnings, active_leases: [.active_leases[] | {owner, gpu_uuids, requested_mib}], gpu_health}'
++broker=(docker gpu)
++if [[ -x /usr/local/libexec/ollama-unify-gpu-negotiator ]]; then
++    # The Docker CLI spawns its plugin without forwarding systemd's signal.
++    # Launch the same installed broker CLI directly for supervised shutdown.
++    broker=(/usr/local/libexec/ollama-unify-gpu-negotiator)
++fi
++exec "${broker[@]}" run --owner ollama-inkling-xr --gpu "$XR_GPU_UUID" \
++    --vram-mib "${XR_VRAM_MIB:?Set XR_VRAM_MIB for the maximum resident workload}" \
++    --justification "Fixed recurrence experiments on existing Inkling weights" \
++    --expected-duration "${XR_EXPECTED_SECONDS:-10800}" \
++    --ready-command "$(dirname -- "$binary")/ready-xr" --ready-timeout 270 \
++    -- "$binary" serve
+diff --git a/scripts/uninstall.sh b/scripts/uninstall.sh
+new file mode 100755
+index 0000000..1459ccd
+--- /dev/null
++++ b/scripts/uninstall.sh
+@@ -0,0 +1,11 @@
++#!/usr/bin/env bash
++set -euo pipefail
++systemctl disable --now ollama-xr.service
++if [[ $(readlink /usr/local/bin/ollama-xr || :) == /opt/ollama-xr/bin/ollama-xr ]]; then
++    unlink /usr/local/bin/ollama-xr
++fi
++for item in /etc/systemd/system/ollama-xr.service.d/user.conf /etc/systemd/system/ollama-xr.service; do
++    if [[ -f "$item" ]]; then unlink "$item"; fi
++done
++systemctl daemon-reload
++# Leave the bundle and user settings available for reinstall.
+diff --git a/server/recurrence.go b/server/recurrence.go
+new file mode 100644
+index 0000000..acfb15c
+--- /dev/null
++++ b/server/recurrence.go
+@@ -0,0 +1,143 @@
++package server
++
++import (
++	"context"
++	"fmt"
++	"time"
++
++	"github.com/ollama/ollama/api"
++	"github.com/ollama/ollama/llm"
++)
++
++const inklingArchitecture = "inkling2_loop"
++
++func validateModelRecurrence(m *Model, opts api.Options, explicit bool) error {
++	if !explicit {
++		return nil
++	}
++	if m == nil || m.ModelPath == "" || m.metadata.String("general.architecture") != inklingArchitecture {
++		return fmt.Errorf("%w: recurrence options require a local Inkling loop GGUF", api.ErrRecurrenceOption)
++	}
++
++	trained := m.metadata.Int("loop.count")
++	physical := m.metadata.Int("block_count")
++	start := m.metadata.Int("loop.start")
++	end := m.metadata.Int("loop.end")
++	if trained < 1 || physical < 1 || start < 1 || start >= end || end > physical {
++		return fmt.Errorf("%w: invalid Inkling loop metadata", api.ErrRecurrenceOption)
++	}
++	requested := int64(opts.NumLoops)
++	if requested == 0 {
++		requested = trained
++	}
++	if requested == 1 && !m.metadata.Bool("loop.varying") {
++		return fmt.Errorf("%w: this fixed-loop checkpoint requires at least two passes", api.ErrRecurrenceOption)
++	}
++	maximum := min(int64(api.MaxInklingLoops), 1+(api.InklingLayerSlots-physical)/(end-start))
++	if requested > maximum {
++		return fmt.Errorf("%w: num_loops=%d exceeds this checkpoint's maximum of %d passes", api.ErrRecurrenceOption, requested, maximum)
++	}
++	if opts.LoopScaleFromPass != 0 {
++		if opts.LoopScaleFromPass < 2 || int64(opts.LoopScaleFromPass) > requested ||
++			opts.AdaptiveLoops && opts.LoopScaleFromPass > opts.MinLoops {
++			return fmt.Errorf("%w: loop_scale_from_pass must be between 2 and the lowest requested depth", api.ErrRecurrenceOption)
++		}
++	}
++	if (requested != trained || opts.AdaptiveLoops || opts.LoopScaleFromPass != 0 || len(opts.ControllerScales()) > 0) && !opts.LoopExperimental {
++		return fmt.Errorf("%w: changing the checkpoint default of %d passes or controller behavior requires loop_experimental=true", api.ErrRecurrenceOption, trained)
++	}
++	if !opts.AdaptiveLoops && (opts.MinLoops != 0 || opts.MaxLoops != 0) {
++		return fmt.Errorf("%w: min_loops and max_loops require adaptive_loops=true", api.ErrRecurrenceOption)
++	}
++	if opts.AdaptiveLoops {
++		minimum := 2
++		if m.metadata.Bool("loop.varying") {
++			minimum = 1
++		}
++		if opts.MinLoops < minimum || opts.MaxLoops < opts.MinLoops || int64(opts.MaxLoops) > maximum {
++			return fmt.Errorf("%w: set adaptive bounds with %d <= min_loops <= max_loops <= %d", api.ErrRecurrenceOption, minimum, maximum)
++		}
++		if opts.NumLoops != 0 && (opts.NumLoops < opts.MinLoops || opts.NumLoops > opts.MaxLoops) {
++			return fmt.Errorf("%w: num_loops must lie within the adaptive bounds", api.ErrRecurrenceOption)
++		}
++	}
++	if (opts.NumLoops != 0 || opts.AdaptiveLoops || opts.LoopProfile || len(opts.ControllerScales()) > 0) && (m.DraftPath != "" || opts.DraftNumPredict > 0) {
++		return fmt.Errorf("%w: disable draft-model acceleration for recurrence experiments", api.ErrRecurrenceOption)
++	}
++	return nil
++}
++
++func recurrenceProfile(r llm.LlamaServer, opts *api.Options, metrics api.Metrics, firstToken time.Duration) *api.RecurrenceProfile {
++	if opts == nil || !opts.LoopProfile {
++		return nil
++	}
++	provider, ok := r.(interface{ RecurrenceProfile() api.RecurrenceProfile })
++	if !ok {
++		return nil
++	}
++	result := provider.RecurrenceProfile()
++	result.PromptEvalCount = metrics.PromptEvalCount
++	result.EvalCount = metrics.EvalCount
++	result.ObservedForwardPasses = metrics.PromptEvalCount > 0 || metrics.EvalCount > 0
++	result.AdaptiveSelection = opts.LoopSelection
++	if opts.NumLoops > 0 {
++		result.RequestedLoops = &opts.NumLoops
++	}
++	if opts.LoopSelection != nil {
++		result.RequestedLoops = &opts.LoopSelection.AnchorLoops
++	}
++	result.ControllerScales = opts.ControllerScales()
++	result.ControllerScaleFromPass = opts.LoopScaleFromPass
++	result.Experimental = result.EffectiveLoops != result.TrainedLoops || opts.AdaptiveLoops ||
++		opts.LoopScaleFromPass != 0 || len(result.ControllerScales) > 0
++	if metrics.PromptEvalCount > 0 && metrics.PromptEvalDuration > 0 {
++		rate := float64(metrics.PromptEvalCount) / metrics.PromptEvalDuration.Seconds()
++		result.PrefillTokensPerSec = &rate
++	}
++	if metrics.EvalCount > 0 && metrics.EvalDuration > 0 {
++		rate := float64(metrics.EvalCount) / metrics.EvalDuration.Seconds()
++		result.DecodeTokensPerSec = &rate
++	}
++	if firstToken > 0 {
++		ms := float64(firstToken) / float64(time.Millisecond)
++		result.TimeToFirstTokenMS = &ms
++	}
++	return &result
++}
++
++type recurrenceRequestSignal struct {
++	bytes           int
++	hasMediaOrTools bool
++	rawAnswer       bool
++}
++
++type recurrenceSignalKey struct{}
++
++func applyAdaptiveRecurrence(ctx context.Context, m *Model, opts *api.Options) error {
++	signal, ok := ctx.Value(recurrenceSignalKey{}).(recurrenceRequestSignal)
++	if opts.LoopAnswerOnly && (!ok || !signal.rawAnswer || opts.NumPredict != 1) {
++		return fmt.Errorf("%w: loop_answer_only requires raw /api/generate, no response format, and num_predict=1", api.ErrRecurrenceOption)
++	}
++	if !opts.AdaptiveLoops {
++		return nil
++	}
++	if !ok {
++		return fmt.Errorf("%w: adaptive recurrence is defined for chat and generate only", api.ErrRecurrenceOption)
++	}
++	anchor := opts.NumLoops
++	if anchor == 0 {
++		anchor = min(opts.MaxLoops, max(opts.MinLoops, int(m.metadata.Int("loop.count"))))
++	}
++	depth, reason := anchor, "medium text request"
++	switch {
++	case signal.hasMediaOrTools:
++		depth, reason = opts.MaxLoops, "request includes media or tools"
++	case signal.bytes >= 2048:
++		depth, reason = opts.MaxLoops, "long text request"
++	case signal.bytes <= 256:
++		depth, reason = opts.MinLoops, "short text request"
++	}
++	opts.LoopSelection = &api.RecurrenceSelection{AnchorLoops: anchor, MinLoops: opts.MinLoops, MaxLoops: opts.MaxLoops, Reason: reason}
++	opts.NumLoops = depth
++	return nil
++}
+diff --git a/server/recurrence_test.go b/server/recurrence_test.go
+new file mode 100644
+index 0000000..194c4d7
+--- /dev/null
++++ b/server/recurrence_test.go
+@@ -0,0 +1,64 @@
++package server
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"testing"
++
++	"github.com/ollama/ollama/api"
++)
++
++func TestInklingRecurrenceValidation(t *testing.T) {
++	m := &Model{ModelPath: "synthetic fixture", metadata: ggufMetadata{KV: map[string]any{
++		"general.architecture": "inkling2_loop", "inkling2_loop.block_count": json.Number("24"),
++		"inkling2_loop.loop.start": json.Number("6"), "inkling2_loop.loop.end": json.Number("18"),
++		"inkling2_loop.loop.count": json.Number("3"),
++	}}}
++	opts := api.DefaultOptions()
++	opts.DraftNumPredict = 0
++	opts.NumLoops = 16
++	if err := validateModelRecurrence(m, opts, true); !errors.Is(err, api.ErrRecurrenceOption) {
++		t.Fatalf("experimental opt-in absent: %v", err)
++	}
++	opts.LoopExperimental = true
++	if err := validateModelRecurrence(m, opts, true); err != nil {
++		t.Fatal(err)
++	}
++	opts.NumLoops = 1
++	if err := validateModelRecurrence(m, opts, true); !errors.Is(err, api.ErrRecurrenceOption) {
++		t.Fatalf("one-pass fixed checkpoint: %v", err)
++	}
++	opts.NumLoops = 4
++	opts.LoopScaleFromPass = 4
++	if err := validateModelRecurrence(m, opts, true); err != nil {
++		t.Fatalf("valid late-pass damping window: %v", err)
++	}
++	opts.LoopScaleFromPass = 5
++	if err := validateModelRecurrence(m, opts, true); !errors.Is(err, api.ErrRecurrenceOption) {
++		t.Fatalf("late damping past the last pass was accepted: %v", err)
++	}
++	opts.LoopScaleFromPass = 0
++	opts.NumLoops = 1
++	m.metadata.KV["inkling2_loop.loop.varying"] = true
++	if err := validateModelRecurrence(m, opts, true); err != nil {
++		t.Fatalf("one-pass variable checkpoint: %v", err)
++	}
++}
++
++func TestAnswerOnlyRequiresRawGenerateAndSingleToken(t *testing.T) {
++	opts := api.DefaultOptions()
++	opts.LoopAnswerOnly = true
++	opts.NumPredict = 1
++	if err := applyAdaptiveRecurrence(context.Background(), nil, &opts); !errors.Is(err, api.ErrRecurrenceOption) {
++		t.Fatalf("answer-only enabled outside raw generate: %v", err)
++	}
++	ctx := context.WithValue(context.Background(), recurrenceSignalKey{}, recurrenceRequestSignal{rawAnswer: true})
++	if err := applyAdaptiveRecurrence(ctx, nil, &opts); err != nil {
++		t.Fatal(err)
++	}
++	opts.NumPredict = 2
++	if err := applyAdaptiveRecurrence(ctx, nil, &opts); !errors.Is(err, api.ErrRecurrenceOption) {
++		t.Fatalf("answer-only enabled with a second output token: %v", err)
++	}
++}
+diff --git a/server/routes.go b/server/routes.go
+index 2225902..61e63de 100644
+--- a/server/routes.go
++++ b/server/routes.go
+@@ -169,6 +169,11 @@ func (s *Server) modelOptionsWithEmbeddingBatchDefault(model *Model, requestOpts
+ 		opts.DraftNumPredict = 0
+ 	}
+ 
++	opts.LoopProfile = opts.LoopProfile || opts.LoopTrace
++	explicitRecurrence := api.HasRecurrenceOptions(requestOpts) || model != nil && api.HasRecurrenceOptions(model.Options)
++	if err := validateModelRecurrence(model, opts, explicitRecurrence); err != nil {
++		return api.Options{}, err
++	}
+ 	return opts, nil
+ }
+ 
+@@ -283,6 +288,10 @@ func (s *Server) scheduleRunnerForModel(ctx context.Context, m *Model, caps []mo
+ 		return nil, nil, nil, err
+ 	}
+ 
++	if err := applyAdaptiveRecurrence(ctx, m, &opts); err != nil {
++		return nil, nil, nil, err
++	}
++
+ 	runnerCh, errCh := s.sched.getRunner(ctx, m, opts, keepAlive, numCtxAuto, numBatchAuto, shift)
+ 	var runner *runnerRef
+ 	select {
+@@ -339,6 +348,11 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 		return
+ 	}
+ 
++	if modelRef.Source == modelSourceCloud && api.HasRecurrenceOptions(req.Options) {
++		c.JSON(http.StatusBadRequest, gin.H{"error": "recurrence options require a local Inkling loop GGUF"})
++		return
++	}
++
+ 	if modelRef.Source == modelSourceCloud {
+ 		// TODO(drifkin): evaluate an `/api/*` passthrough for cloud where the
+ 		// original body (modulo model name normalization) is sent to cloud.
+@@ -380,6 +394,11 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 		return
+ 	}
+ 
++	if m.Config.RemoteHost != "" && api.HasRecurrenceOptions(req.Options) {
++		c.JSON(http.StatusBadRequest, gin.H{"error": "recurrence options require a local Inkling loop GGUF"})
++		return
++	}
++
+ 	if m.Config.RemoteHost != "" && m.Config.RemoteModel != "" {
+ 		if disabled, _ := internalcloud.Status(); disabled {
+ 			c.JSON(http.StatusForbidden, gin.H{"error": internalcloud.DisabledError(cloudErrRemoteInferenceUnavailable)})
+@@ -551,7 +570,12 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 		}
+ 	}
+ 
+-	r, m, opts, err := s.scheduleRunnerForModel(c.Request.Context(), m, caps, req.Options, req.KeepAlive, req.Shift)
++	signal := recurrenceRequestSignal{
++		bytes: len(req.Prompt) + len(req.System), hasMediaOrTools: len(req.Images) > 0,
++		rawAnswer: req.Raw && len(req.Format) == 0 && len(req.Images) == 0,
++	}
++	ctxForSchedule := context.WithValue(c.Request.Context(), recurrenceSignalKey{}, signal)
++	r, m, opts, err := s.scheduleRunnerForModel(ctxForSchedule, m, caps, req.Options, req.KeepAlive, req.Shift)
+ 	if errors.Is(err, errCapabilityCompletion) {
+ 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%q does not support generate", req.Model)})
+ 		return
+@@ -569,6 +593,7 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 			CreatedAt:  time.Now().UTC(),
+ 			Done:       true,
+ 			DoneReason: "load",
++			Recurrence: recurrenceProfile(r, opts, api.Metrics{}, 0),
+ 		})
+ 		return
+ 	}
+@@ -741,6 +766,7 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 
+ 	ch := make(chan any)
+ 	go func() {
++		var firstToken time.Duration
+ 		// TODO (jmorganca): avoid building the response twice both here and below
+ 		var sb strings.Builder
+ 		defer close(ch)
+@@ -771,6 +797,10 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 			ThinkingClose:   thinkingClose,
+ 			FormatFrames:    formatFrames,
+ 		}, func(cr llm.CompletionResponse) {
++			if firstToken == 0 && (cr.Content != "" || len(cr.Logprobs) > 0) {
++				firstToken = time.Since(checkpointStart)
++			}
++
+ 			res := api.GenerateResponse{
+ 				Model:     req.Model,
+ 				CreatedAt: time.Now().UTC(),
+@@ -812,6 +842,7 @@ func (s *Server) GenerateHandler(c *gin.Context) {
+ 				res.DoneReason = cr.DoneReason.String()
+ 				res.TotalDuration = time.Since(checkpointStart)
+ 				res.LoadDuration = checkpointLoaded.Sub(checkpointStart)
++				res.Recurrence = recurrenceProfile(r, opts, res.Metrics, firstToken)
+ 
+ 				if !req.Raw {
+ 					tokens, err := r.Tokenize(c.Request.Context(), prompt+sb.String())
+@@ -3077,6 +3108,11 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 		return
+ 	}
+ 
++	if modelRef.Source == modelSourceCloud && api.HasRecurrenceOptions(req.Options) {
++		c.JSON(http.StatusBadRequest, gin.H{"error": "recurrence options require a local Inkling loop GGUF"})
++		return
++	}
++
+ 	if modelRef.Source == modelSourceCloud {
+ 		req.Model = modelRef.Base
+ 		req.Runner = ""
+@@ -3134,6 +3170,11 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 		return
+ 	}
+ 
++	if m.Config.RemoteHost != "" && api.HasRecurrenceOptions(req.Options) {
++		c.JSON(http.StatusBadRequest, gin.H{"error": "recurrence options require a local Inkling loop GGUF"})
++		return
++	}
++
+ 	if m.Config.RemoteHost != "" && m.Config.RemoteModel != "" {
+ 		if disabled, _ := internalcloud.Status(); disabled {
+ 			c.JSON(http.StatusForbidden, gin.H{"error": internalcloud.DisabledError(cloudErrRemoteInferenceUnavailable)})
+@@ -3256,7 +3297,13 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 		}
+ 	}
+ 
+-	r, m, opts, err := s.scheduleRunnerForModel(c.Request.Context(), m, caps, req.Options, req.KeepAlive, req.Shift)
++	signal := recurrenceRequestSignal{hasMediaOrTools: len(req.Tools) > 0}
++	for _, message := range req.Messages {
++		signal.bytes += len(message.Content)
++		signal.hasMediaOrTools = signal.hasMediaOrTools || len(message.Images) > 0
++	}
++	ctxForSchedule := context.WithValue(c.Request.Context(), recurrenceSignalKey{}, signal)
++	r, m, opts, err := s.scheduleRunnerForModel(ctxForSchedule, m, caps, req.Options, req.KeepAlive, req.Shift)
+ 	if errors.Is(err, errCapabilityCompletion) {
+ 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%q does not support chat", req.Model)})
+ 		return
+@@ -3274,6 +3321,7 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 			Message:    api.Message{Role: "assistant"},
+ 			Done:       true,
+ 			DoneReason: "load",
++			Recurrence: recurrenceProfile(r, opts, api.Metrics{}, 0),
+ 		})
+ 		return
+ 	}
+@@ -3361,6 +3409,7 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 
+ 	ch := make(chan any)
+ 	go func() {
++		var firstToken time.Duration
+ 		defer close(ch)
+ 
+ 		ctx, cancel := context.WithCancel(c.Request.Context())
+@@ -3383,32 +3432,37 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 			LeadingBOS:      leadingBOSForModel(m),
+ 			ThinkingClose:   thinkingClose,
+ 			FormatFrames:    formatFrames,
+-		}, func(r llm.CompletionResponse) {
++		}, func(cr llm.CompletionResponse) {
++			if firstToken == 0 && (cr.Content != "" || len(cr.Logprobs) > 0) {
++				firstToken = time.Since(checkpointStart)
++			}
++
+ 			res := api.ChatResponse{
+ 				Model:     req.Model,
+ 				CreatedAt: time.Now().UTC(),
+-				Message:   api.Message{Role: "assistant", Content: r.Content},
+-				Done:      r.Done,
++				Message:   api.Message{Role: "assistant", Content: cr.Content},
++				Done:      cr.Done,
+ 				Metrics: api.Metrics{
+-					PromptEvalCount:       r.PromptEvalCount,
+-					PromptEvalCachedCount: r.PromptEvalCachedCount,
+-					PromptEvalDuration:    r.PromptEvalDuration,
+-					EvalCount:             r.EvalCount,
+-					EvalDuration:          r.EvalDuration,
++					PromptEvalCount:       cr.PromptEvalCount,
++					PromptEvalCachedCount: cr.PromptEvalCachedCount,
++					PromptEvalDuration:    cr.PromptEvalDuration,
++					EvalCount:             cr.EvalCount,
++					EvalDuration:          cr.EvalDuration,
+ 				},
+-				Logprobs: toAPILogprobs(r.Logprobs),
++				Logprobs: toAPILogprobs(cr.Logprobs),
+ 			}
+ 
+-			if r.Done {
+-				res.DoneReason = r.DoneReason.String()
++			if cr.Done {
++				res.DoneReason = cr.DoneReason.String()
+ 				res.TotalDuration = time.Since(checkpointStart)
+ 				res.LoadDuration = checkpointLoaded.Sub(checkpointStart)
++				res.Recurrence = recurrenceProfile(r, opts, res.Metrics, firstToken)
+ 			}
+ 
+ 			if builtinParser != nil {
+-				slog.Log(ctx, logutil.LevelTrace, "builtin parser input", "parser", parserName, "content", r.Content)
++				slog.Log(ctx, logutil.LevelTrace, "builtin parser input", "parser", parserName, "content", cr.Content)
+ 
+-				content, thinking, toolCalls, err := builtinParser.Add(r.Content, r.Done)
++				content, thinking, toolCalls, err := builtinParser.Add(cr.Content, cr.Done)
+ 				if err != nil {
+ 					parserErr = err
+ 					cancel()
+@@ -3422,8 +3476,8 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 				}
+ 				res.Message.ToolCalls = toolCalls
+ 
+-				if res.Message.Content != "" || res.Message.Thinking != "" || len(res.Message.ToolCalls) > 0 || r.Done || len(res.Logprobs) > 0 {
+-					slog.Log(ctx, logutil.LevelTrace, "builtin parser output", "parser", parserName, "content", content, "thinking", thinking, "toolCalls", toolCalls, "done", r.Done)
++				if res.Message.Content != "" || res.Message.Thinking != "" || len(res.Message.ToolCalls) > 0 || cr.Done || len(res.Logprobs) > 0 {
++					slog.Log(ctx, logutil.LevelTrace, "builtin parser output", "parser", parserName, "content", content, "thinking", thinking, "toolCalls", toolCalls, "done", cr.Done)
+ 					ch <- res
+ 				} else {
+ 					slog.Log(ctx, logutil.LevelTrace, "builtin parser empty output", "parser", parserName)
+@@ -3433,7 +3487,7 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 
+ 			if thinkTagParser != nil {
+ 				thinkingContent, remainingContent := thinkTagParser.AddContent(res.Message.Content)
+-				if thinkingContent == "" && remainingContent == "" && !r.Done {
++				if thinkingContent == "" && remainingContent == "" && !cr.Done {
+ 					// need to accumulate more to decide what to send
+ 					return
+ 				}
+@@ -3455,14 +3509,14 @@ func (s *Server) ChatHandler(c *gin.Context) {
+ 					// don't return, fall through to send
+ 				} else {
+ 					//  Send logprobs while content is being buffered by the parser for tool calls
+-					if len(res.Logprobs) > 0 && !r.Done {
++					if len(res.Logprobs) > 0 && !cr.Done {
+ 						logprobRes := res
+ 						logprobRes.Message.Content = ""
+ 						logprobRes.Message.ToolCalls = nil
+ 						ch <- logprobRes
+ 					}
+ 
+-					if r.Done {
++					if cr.Done {
+ 						res.Message.Content = toolParser.Content()
+ 						ch <- res
+ 					}
+@@ -3544,32 +3598,38 @@ func (s *Server) handleNativeChat(c *gin.Context, req api.ChatRequest, m *Model,
+ 
+ 	ch := make(chan any)
+ 	go func() {
++		var firstToken time.Duration
+ 		defer close(ch)
+ 
+-		err := r.Chat(c.Request.Context(), nativeReq, func(r llm.ChatResponse) {
++		err := r.Chat(c.Request.Context(), nativeReq, func(cr llm.ChatResponse) {
++			if firstToken == 0 && (cr.Message.Content != "" || cr.Message.Thinking != "" || len(cr.Message.ToolCalls) > 0) {
++				firstToken = time.Since(checkpointStart)
++			}
++
+ 			res := api.ChatResponse{
+ 				Model:     req.Model,
+ 				CreatedAt: time.Now().UTC(),
+-				Message:   r.Message,
+-				Done:      r.Done,
++				Message:   cr.Message,
++				Done:      cr.Done,
+ 				Metrics: api.Metrics{
+-					PromptEvalCount:       r.PromptEvalCount,
+-					PromptEvalCachedCount: r.PromptEvalCachedCount,
+-					PromptEvalDuration:    r.PromptEvalDuration,
+-					EvalCount:             r.EvalCount,
+-					EvalDuration:          r.EvalDuration,
++					PromptEvalCount:       cr.PromptEvalCount,
++					PromptEvalCachedCount: cr.PromptEvalCachedCount,
++					PromptEvalDuration:    cr.PromptEvalDuration,
++					EvalCount:             cr.EvalCount,
++					EvalDuration:          cr.EvalDuration,
+ 				},
+-				Logprobs: toAPILogprobs(r.Logprobs),
++				Logprobs: toAPILogprobs(cr.Logprobs),
+ 			}
+ 
+ 			if res.Message.Role == "" {
+ 				res.Message.Role = "assistant"
+ 			}
+ 
+-			if r.Done {
+-				res.DoneReason = r.DoneReason.String()
++			if cr.Done {
++				res.DoneReason = cr.DoneReason.String()
+ 				res.TotalDuration = time.Since(checkpointStart)
+ 				res.LoadDuration = checkpointLoaded.Sub(checkpointStart)
++				res.Recurrence = recurrenceProfile(r, opts, res.Metrics, firstToken)
+ 			}
+ 
+ 			ch <- res
+@@ -3664,7 +3724,7 @@ func handleScheduleError(c *gin.Context, name string, err error) {
+ // allowing each to use its own error response format.
+ func scheduleError(name string, err error) (int, string) {
+ 	switch {
+-	case errors.Is(err, errCapabilities), errors.Is(err, errRequired), errors.Is(err, manifest.ErrNoCompatibleManifest):
++	case errors.Is(err, errCapabilities), errors.Is(err, errRequired), errors.Is(err, manifest.ErrNoCompatibleManifest), errors.Is(err, api.ErrRecurrenceOption):
+ 		return http.StatusBadRequest, err.Error()
+ 	case errors.Is(err, context.Canceled):
+ 		return 499, "request canceled"
+diff --git a/server/sched.go b/server/sched.go
+index c60d43e..b2eb3ae 100644
+--- a/server/sched.go
++++ b/server/sched.go
+@@ -576,7 +576,7 @@ func (s *Scheduler) load(req *LlmRequest, systemInfo ml.SystemInfo, gpus []ml.De
+ 			}
+ 
+ 			predictedCtx := effectiveLlamaServerContext(req.opts.NumCtx, f, numParallel)
+-			predicted := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx)
++			predicted := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx, req.opts.NumLoops)
+ 			loadGpus, launchOpts = selectLlamaServerPlacement(systemInfo, gpus, predicted, req.opts)
+ 			availableForBatch, _, _ := availableMemoryForPlacement(systemInfo, loadGpus, launchOpts)
+ 			flashAttention := llm.LlamaServerFlashAttention(loadGpus)
+@@ -826,7 +826,7 @@ func (req *LlmRequest) reduceAutoNumCtxForLoadOOM(f *gguf.Model, numParallel int
+ 
+ 	req.opts.NumCtx = newNumCtx
+ 	predictedCtx := effectiveLlamaServerContext(req.opts.NumCtx, f, numParallel)
+-	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx)
++	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx, req.opts.NumLoops)
+ 	available, _, _ := availableMemoryForPlacement(systemInfo, gpus, launchOpts)
+ 	req.applyAutomaticGenerationBatch(completion, predictedCtx, predictedVRAM, available, llm.LlamaServerFlashAttention(gpus), gpus)
+ 	newNumBatch = req.opts.NumBatch
+@@ -1170,7 +1170,7 @@ func logSelectedGPUGroup(all, selected []ml.DeviceInfo) {
+ 
+ func (s *Scheduler) applyLlamaServerMmapDefaults(req *LlmRequest, launchOpts api.Options, systemInfo ml.SystemInfo, gpus []ml.DeviceInfo, f *gguf.Model, numParallel int) api.Options {
+ 	predictedCtx := effectiveLlamaServerContext(req.opts.NumCtx, f, numParallel)
+-	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx)
++	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx, req.opts.NumLoops)
+ 	availableVRAM, _, _ := availableMemoryForPlacement(systemInfo, gpus, launchOpts)
+ 
+ 	if reason := disableMmapDefaultReason(runtime.GOOS, req.opts, gpus, f.KV().BlockCount(), predictedVRAM, availableVRAM); reason != "" {
+@@ -1234,7 +1234,7 @@ func (s *Scheduler) maybeDisableMmapForHostPressure(req *LlmRequest, launchOpts
+ 	modelSize := modelFileSize(req.model.modelPaths()...)
+ 	loadedMmapSize := s.loadedMmapModelSizeLocked()
+ 	predictedCtx := effectiveLlamaServerContext(req.opts.NumCtx, f, numParallel)
+-	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx)
++	predictedVRAM := llm.PredictServerVRAM(req.model.ModelPath, f, predictedCtx, req.opts.NumLoops)
+ 	availableVRAM, _, _ := availableMemoryForPlacement(systemInfo, gpus, launchOpts)
+ 	placementGpus := gpusForPlacement(gpus, launchOpts)
+ 
+@@ -1468,6 +1468,8 @@ func (runner *runnerRef) reloadReason(ctx context.Context, req *LlmRequest) stri
+ 		return "adapters changed"
+ 	case !reflect.DeepEqual(loaded.ProjectorPaths, req.model.ProjectorPaths):
+ 		return "projectors changed"
++	case optsNew.LoopTrace:
++		return "an independent runner is required for the requested recurrence trace"
+ 	case !loaded.IsMLX() && !reflect.DeepEqual(optsExisting, optsNew):
+ 		return "runner options changed"
+ 	}

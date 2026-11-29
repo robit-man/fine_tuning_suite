@@ -39,6 +39,10 @@ the source and pause handoff for pretrained projector adaptation. Its stock
 Ollama packaging works, but measured vision quality has failed the release
 gate; no Kolibri vision tag has been published.
 
+The [Inkling relation-memory experiment](experiments/inkling-relation-memory/README.md)
+includes the learned checkpoint, exact graph generators, per-trial evidence,
+and the frozen-coda training and native IQ3 evaluation harnesses.
+
 ## Architecture
 
 The repository has two related execution surfaces:

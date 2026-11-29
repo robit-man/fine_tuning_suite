@@ -1,0 +1,30 @@
+{
+  "fresh-new": {
+    "n": 72,
+    "answered": 72,
+    "correct": 71,
+    "standalone_equal": 72,
+    "warm_wall_ms": 291.44276899751276,
+    "gpu_layers": [
+      49
+    ]
+  },
+  "fresh-retention": {
+    "n": 72,
+    "answered": 72,
+    "correct": 70,
+    "standalone_equal": 72,
+    "warm_wall_ms": 256.79696998849977,
+    "gpu_layers": [
+      49
+    ]
+  },
+  "unrelated": {
+    "n": 48,
+    "answered": 0,
+    "correct": 0,
+    "standalone_equal": 0,
+    "warm_wall_ms": 110.32477249682415,
+    "gpu_layers": []
+  }
+}

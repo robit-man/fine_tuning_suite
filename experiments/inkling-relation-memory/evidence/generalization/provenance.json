@@ -1,0 +1,10 @@
+{
+  "ollama_xr_source": "7c9bbdb86314b851c47b628755cb348c0fba482c",
+  "gguf_tag": "robit/inkling-2-mini:iq3-xs",
+  "gguf_sha256": "95cd9a6ced624e157246447ed905858106515f94051ca0c78d539ebcbad4723b",
+  "backbone_passes": 3,
+  "a100_offloaded_layers": 49,
+  "orin_offloaded_layers": 49,
+  "checkpoint_manifest": "weights/plasticity/restored/snapshot.json",
+  "utc_date": "2026-11-29"
+}

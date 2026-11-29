@@ -1,0 +1,86 @@
+{
+  "stock/fresh-seen": {
+    "n": 88,
+    "correct": 5,
+    "latency_ms": 217.1047615,
+    "callback_ms": 0.0,
+    "fields_exact": 0
+  },
+  "original-oracle-spans/fresh-seen": {
+    "n": 88,
+    "correct": 38,
+    "latency_ms": 212.768757,
+    "callback_ms": 1.6749,
+    "fields_exact": 0
+  },
+  "adapted-oracle-spans/fresh-seen": {
+    "n": 88,
+    "correct": 85,
+    "latency_ms": 210.564296,
+    "callback_ms": 1.69284,
+    "fields_exact": 0
+  },
+  "learned-spans/fresh-seen": {
+    "n": 88,
+    "correct": 85,
+    "latency_ms": 208.4318825,
+    "callback_ms": 2.158359,
+    "fields_exact": 88
+  },
+  "stock/unseen-wording": {
+    "n": 88,
+    "correct": 5,
+    "latency_ms": 243.243083,
+    "callback_ms": 0.0,
+    "fields_exact": 0
+  },
+  "original-oracle-spans/unseen-wording": {
+    "n": 88,
+    "correct": 36,
+    "latency_ms": 239.893072,
+    "callback_ms": 1.844165,
+    "fields_exact": 0
+  },
+  "adapted-oracle-spans/unseen-wording": {
+    "n": 88,
+    "correct": 70,
+    "latency_ms": 237.575068,
+    "callback_ms": 1.808444,
+    "fields_exact": 0
+  },
+  "learned-spans/unseen-wording": {
+    "n": 88,
+    "correct": 5,
+    "latency_ms": 235.2417635,
+    "callback_ms": 2.2450669999999997,
+    "fields_exact": 0
+  },
+  "stock/unseen-after-distractors": {
+    "n": 88,
+    "correct": 8,
+    "latency_ms": 276.635185,
+    "callback_ms": 0.0,
+    "fields_exact": 0
+  },
+  "original-oracle-spans/unseen-after-distractors": {
+    "n": 88,
+    "correct": 22,
+    "latency_ms": 274.1741915,
+    "callback_ms": 2.0132355000000004,
+    "fields_exact": 0
+  },
+  "adapted-oracle-spans/unseen-after-distractors": {
+    "n": 88,
+    "correct": 71,
+    "latency_ms": 269.3332325,
+    "callback_ms": 1.984785,
+    "fields_exact": 0
+  },
+  "learned-spans/unseen-after-distractors": {
+    "n": 88,
+    "correct": 4,
+    "latency_ms": 267.0977805,
+    "callback_ms": 2.3516304999999997,
+    "fields_exact": 0
+  }
+}

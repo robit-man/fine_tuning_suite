@@ -1,0 +1,23 @@
+{"captured": 100}
+{"captured": 200}
+{"captured": 300}
+{"captured": 400}
+{"captured": 500}
+{"entity_epoch": 1, "loss": 0.23183973748236894, "development_correct": 0, "n": 64}
+{"entity_epoch": 2, "loss": 0.012970103858970105, "development_correct": 3, "n": 64}
+{"entity_epoch": 3, "loss": 0.0062134349951520566, "development_correct": 25, "n": 64}
+{"entity_epoch": 4, "loss": 0.003599312045844272, "development_correct": 43, "n": 64}
+{"entity_epoch": 5, "loss": 0.0023228828271385283, "development_correct": 47, "n": 64}
+{"entity_epoch": 6, "loss": 0.0015764340278110467, "development_correct": 51, "n": 64}
+{"entity_epoch": 7, "loss": 0.0011299632387817837, "development_correct": 57, "n": 64}
+{"entity_epoch": 8, "loss": 0.0008371183925191872, "development_correct": 57, "n": 64}
+{"entity_epoch": 9, "loss": 0.0006462365621700883, "development_correct": 61, "n": 64}
+{"entity_epoch": 10, "loss": 0.0004547766162431799, "development_correct": 63, "n": 64}
+{"entity_epoch": 11, "loss": 0.00035999396059196445, "development_correct": 64, "n": 64}
+{"entity_epoch": 12, "loss": 0.00028201285931572784, "development_correct": 64, "n": 64}
+{"entity_epoch": 13, "loss": 0.00022978129127295687, "development_correct": 64, "n": 64}
+{"entity_epoch": 14, "loss": 0.0001948734305187827, "development_correct": 64, "n": 64}
+{"entity_epoch": 15, "loss": 0.00016608487494522705, "development_correct": 64, "n": 64}
+{"entity_epoch": 16, "loss": 0.0001400799912516959, "development_correct": 64, "n": 64}
+{"entity_epoch": 17, "loss": 0.00012103799072065158, "development_correct": 64, "n": 64}
+{"entity_epoch": 18, "loss": 0.00010674455825210316, "development_correct": 64, "n": 64}

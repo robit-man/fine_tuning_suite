@@ -1,0 +1,33 @@
+{
+  "fresh-new": {
+    "n": 16,
+    "answered": 16,
+    "correct": 16,
+    "standalone_equal": 16,
+    "wall_p50_ms": 1580.9151840003324,
+    "wall_p95_ms": 1736.681052003405,
+    "gpu_layers": [
+      49
+    ]
+  },
+  "fresh-retention": {
+    "n": 16,
+    "answered": 16,
+    "correct": 16,
+    "standalone_equal": 16,
+    "wall_p50_ms": 1340.7087744926685,
+    "wall_p95_ms": 1516.6321259894175,
+    "gpu_layers": [
+      49
+    ]
+  },
+  "unrelated": {
+    "n": 16,
+    "answered": 0,
+    "correct": 0,
+    "standalone_equal": 0,
+    "wall_p50_ms": 555.6380294947303,
+    "wall_p95_ms": 618.1130679906346,
+    "gpu_layers": []
+  }
+}

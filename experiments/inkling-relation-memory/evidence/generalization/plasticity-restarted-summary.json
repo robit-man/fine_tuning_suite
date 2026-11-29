@@ -1,0 +1,26 @@
+{
+  "pid": 1230591,
+  "evaluated_ns": 1795946146709547212,
+  "results": {
+    "fresh-new/base": {
+      "correct": 3,
+      "exact_spans": 2,
+      "n": 72
+    },
+    "fresh-new/restored": {
+      "correct": 71,
+      "exact_spans": 72,
+      "n": 72
+    },
+    "fresh-retention/base": {
+      "correct": 71,
+      "exact_spans": 72,
+      "n": 72
+    },
+    "fresh-retention/restored": {
+      "correct": 70,
+      "exact_spans": 72,
+      "n": 72
+    }
+  }
+}

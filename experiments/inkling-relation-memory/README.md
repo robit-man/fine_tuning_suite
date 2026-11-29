@@ -237,3 +237,11 @@ the pinned standalone native harness above provides that path.
 [Research notes](RESEARCH.md)
 
 [Held-out prose and historical route transfer](TRANSFER.md)
+
+## Generalized field discovery and durable updates
+
+The [follow-up experiments](GENERALIZATION.md) cover learned field positions,
+request-local named entities, verified correction updates across restarts,
+and qualification through the native XR API. The [matched benchmark
+protocol](BENCHMARKS.md) covers coding, Terminal-Bench, ARC-AGI, and
+general-reasoning comparisons once the adapter can serve those workloads.

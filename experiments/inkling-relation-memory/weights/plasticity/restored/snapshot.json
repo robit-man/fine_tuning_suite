@@ -1,0 +1,33 @@
+{
+  "snapshot": "818ec339d091990ce7d701ec76968039f3e81a42436c6fc819be364bd5773f18",
+  "assets": {
+    "reader.safetensors": "7ab546bd259148618076f7aa472ecda345db7a718e97413a652674d203655eb7",
+    "memory.safetensors": "c73f3e00cb0430f7f2098048f556bc2d1f4f4fbbbf758dc6d3d51c9b63a9cdb7"
+  },
+  "promotion": {
+    "baseline": {
+      "promotion-new": {
+        "correct": 3,
+        "n": 32
+      },
+      "promotion-retention": {
+        "correct": 32,
+        "n": 32
+      }
+    },
+    "candidate": {
+      "promotion-new": {
+        "correct": 32,
+        "n": 32
+      },
+      "promotion-retention": {
+        "correct": 32,
+        "n": 32
+      }
+    }
+  },
+  "parent": {
+    "reader": "3a804ea3afaf092fd0b1b0584e092709514dc7956a887a434381a1a5bdd0e965",
+    "memory": "e1b7153e56144c47b0c1d8dcb627ae2655f4060ba0d1c6a6db242da403ac29f8"
+  }
+}

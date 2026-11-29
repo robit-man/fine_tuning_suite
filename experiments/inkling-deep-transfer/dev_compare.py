@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -66,28 +67,31 @@ def main():
         reused = {row["id"]: row for row in previous["trials"] if row["arm"] == "stock"}
         if set(reused) != {row["id"] for row in rows}:
             raise ValueError("incomplete stock development receipt")
-    for index, row in enumerate(rows):
-        prompt = row["messages"][-2]["content"]
-        for label in (("stock", "adapted") if index % 2 == 0 else ("adapted", "stock")):
-            if label == "stock" and reused:
-                cached = reused[row["id"]]
-                trials.append(cached)
-                score[f"{label}/{row['kind']}"] += cached["pass"]
-                continue
-            response = controls[label].ask(prompt, include_thinking=True)
-            thought_chars = len(response.pop("thinking"))
-            passed = False
-            if response["content"] and not response["error"]:
-                if row["kind"] == "grid":
-                    passed = read_grid(response["content"]) == json.loads(row["messages"][-1]["content"])
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        for index, row in enumerate(rows):
+            prompt = row["messages"][-2]["content"]
+            pending = {label: workers.submit(chat.ask, prompt, include_thinking=True)
+                       for label, chat in controls.items() if label != "stock" or not reused}
+            for label in controls:
+                if label not in pending:
+                    trial = reused[row["id"]]
                 else:
-                    program = read_code(response["content"])
-                    passed = simple_python(program) and verifies(program, checks[int(row["id"].removeprefix("apps-"))])
-            trials.append({"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed,
-                           "reasoning_chars": thought_chars, **response})
-            score[f"{label}/{row['kind']}"] += passed
-        print(json.dumps({"event": "development-trial", "completed": index + 1,
-                          "tasks": len(rows), "pass_counts": dict(score)}), flush=True)
+                    response = pending[label].result()
+                    thought_chars = len(response.pop("thinking"))
+                    passed = False
+                    if response["content"] and not response["error"]:
+                        if row["kind"] == "grid":
+                            passed = read_grid(response["content"]) == json.loads(row["messages"][-1]["content"])
+                        else:
+                            program = read_code(response["content"])
+                            cases = checks[int(row["id"].removeprefix("apps-"))]
+                            passed = simple_python(program) and verifies(program, cases)
+                    trial = {"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed,
+                             "reasoning_chars": thought_chars, **response}
+                trials.append(trial)
+                score[f"{label}/{row['kind']}"] += trial["pass"]
+            print(json.dumps({"event": "development-trial", "completed": index + 1,
+                              "tasks": len(rows), "pass_counts": dict(score)}), flush=True)
     reasoning = {f"{arm}/{kind}": median(trial["reasoning_chars"] for trial in trials
                                           if trial["arm"] == arm and trial["kind"] == kind)
                  for arm in controls for kind in evaluated}

@@ -74,6 +74,26 @@ if [[ "${INKLING_DEEP_DEV_ONLY:-0}" == 1 ]]; then exit 0; fi
   --url "http://$host" --model "$candidate" > "$output/coding.log" 2>&1
 "$eval_python" "$experiment/eval.py" run "$cohort" "$output/arc.jsonl" \
   --suite arc --arc "$standard/ARC-AGI-2" --url "http://$host" --model "$candidate" > "$output/arc.log" 2>&1
+# The sealed direct results can rule out promotion before the long job starts.
+early_default=0
+if [[ "$tag" == deep-reasoning-confirm ]]; then early_default=1; fi
+if [[ "${INKLING_DEEP_EARLY_REJECT:-$early_default}" == 1 ]]; then
+  stock_coding_lines=$(jq -r '1+(.cohorts.humaneval|length)+(.cohorts.mbpp|length)' "$cohort")
+  for attempt in $(seq 1 720); do
+    if [[ -s "$baseline/coding.jsonl" ]] &&
+       [[ $(wc -l < "$baseline/coding.jsonl") -eq "$stock_coding_lines" ]]; then
+      break
+    fi
+    sleep 8
+  done
+  "$eval_python" "$experiment/eval.py" compare "$cohort" "$baseline/coding.jsonl" \
+    "$output/coding.jsonl" > "$output/direct-gate.json"
+  if ! jq -e '.humaneval.gate==true and .mbpp.gate==true' "$output/direct-gate.json" >/dev/null; then
+    jq -n '{qualifies:false,reason:"one or more sealed coding acceptance gates failed"}' > "$output/promotion.json"
+    exit 0
+  fi
+fi
+
 export INKLING_HARBOR_SUBNET=${INKLING_HARBOR_SUBNET:-198.19.120.16/28}
 "$experiment/terminal.sh" "$cohort" "$standard/terminal-bench-2" "$output/harbor" inkling-adapted \
   "http://$host" "$candidate" > "$output/terminal.log" 2>&1

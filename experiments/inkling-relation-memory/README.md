@@ -235,3 +235,5 @@ load the base Inkling GGUF. Executing the learned memory requires a
 runtime that recognizes its tensor file and calls it before the coda;
 the pinned standalone native harness above provides that path.
 [Research notes](RESEARCH.md)
+
+[Held-out prose and historical route transfer](TRANSFER.md)

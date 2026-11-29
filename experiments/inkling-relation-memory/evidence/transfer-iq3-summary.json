@@ -1,0 +1,50 @@
+{
+  "dependency/arrow/stock": {
+    "n": 88,
+    "correct": 7,
+    "edge_correct": 0,
+    "edge_total": 0
+  },
+  "dependency/arrow/serial": {
+    "n": 88,
+    "correct": 88,
+    "edge_correct": 0,
+    "edge_total": 0
+  },
+  "dependency/dependency-prose/serial": {
+    "n": 88,
+    "correct": 88,
+    "edge_correct": 0,
+    "edge_total": 0
+  },
+  "dependency/dependency-prose/stock": {
+    "n": 88,
+    "correct": 5,
+    "edge_correct": 0,
+    "edge_total": 0
+  },
+  "flights/arrow/stock": {
+    "n": 48,
+    "correct": 24,
+    "edge_correct": 0,
+    "edge_total": 0
+  },
+  "flights/arrow/frontier": {
+    "n": 48,
+    "correct": 48,
+    "edge_correct": 1175,
+    "edge_total": 1180
+  },
+  "flights/airport-prose/frontier": {
+    "n": 48,
+    "correct": 48,
+    "edge_correct": 1174,
+    "edge_total": 1180
+  },
+  "flights/airport-prose/stock": {
+    "n": 48,
+    "correct": 24,
+    "edge_correct": 0,
+    "edge_total": 0
+  }
+}

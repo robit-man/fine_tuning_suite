@@ -33,6 +33,13 @@ into the final answer. The visible answers also became shorter on
 HumanEval+. This accounting does not establish a causal explanation
 for each failure.
 
+On the 20 HumanEval+ tasks stock passed and the adapter missed, the median
+generation fell from 495 to 49 tokens. All 20 adapted responses ended with
+`done_reason=stop`. On `HumanEval/1`, which asks for separation of groups
+of nested parentheses, the adapted function returned a constant list
+without reading its argument. This failure is visible in the paired raw
+responses and was caught by the executable tests.
+
 Qualification of the first adapter stopped after the decisive coding
 regression. The ARC run is partial, and the adapted Terminal-Bench
 cohort was not run. The comparison cannot be treated as an ARC or

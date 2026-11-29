@@ -86,6 +86,8 @@ def main():
             trials.append({"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed,
                            "reasoning_chars": thought_chars, **response})
             score[f"{label}/{row['kind']}"] += passed
+        print(json.dumps({"event": "development-trial", "completed": index + 1,
+                          "tasks": len(rows), "pass_counts": dict(score)}), flush=True)
     reasoning = {f"{arm}/{kind}": median(trial["reasoning_chars"] for trial in trials
                                           if trial["arm"] == arm and trial["kind"] == kind)
                  for arm in controls for kind in evaluated}

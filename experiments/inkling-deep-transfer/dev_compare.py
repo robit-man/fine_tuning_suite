@@ -31,6 +31,15 @@ def read_code(text):
     return (code.group(1) if code else text).strip()
 
 
+def passes_fixture(row, response, code_cases):
+    if not response['content'] or response['error']:
+        return False
+    if row['kind'] == 'grid':
+        return read_grid(response['content']) == json.loads(row['messages'][-1]['content'])
+    program = read_code(response['content'])
+    return simple_python(program) and verifies(program, code_cases[int(row['id'].removeprefix('apps-'))])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("development", type=Path)
@@ -74,20 +83,13 @@ def main():
                        for label, chat in controls.items() if label != "stock" or not reused}
             for label in controls:
                 if label not in pending:
-                    trial = reused[row["id"]]
+                    trial = reused[row["id"]].copy()
                 else:
                     response = pending[label].result()
                     thought_chars = len(response.pop("thinking"))
-                    passed = False
-                    if response["content"] and not response["error"]:
-                        if row["kind"] == "grid":
-                            passed = read_grid(response["content"]) == json.loads(row["messages"][-1]["content"])
-                        else:
-                            program = read_code(response["content"])
-                            cases = checks[int(row["id"].removeprefix("apps-"))]
-                            passed = simple_python(program) and verifies(program, cases)
-                    trial = {"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed,
+                    trial = {"id": row["id"], "kind": row["kind"], "arm": label,
                              "reasoning_chars": thought_chars, **response}
+                trial["pass"] = passes_fixture(row, trial, checks)
                 trials.append(trial)
                 score[f"{label}/{row['kind']}"] += trial["pass"]
             print(json.dumps({"event": "development-trial", "completed": index + 1,

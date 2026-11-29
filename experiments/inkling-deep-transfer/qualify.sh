@@ -120,7 +120,11 @@ done
 if [[ "$exec_selection" == 1 && "$resume_dev" == 0 ]]; then
   for epoch in 01 02; do
     reuse=()
-    if [[ "$epoch" == 02 ]]; then reuse+=(--reuse-stock "$output/screen-01.json"); fi
+    if [[ "$tag" == deep-repair && -s "$run/retention/qualification/screen-01.json" ]]; then
+      reuse+=(--reuse-stock "$run/retention/qualification/screen-01.json")
+    elif [[ "$epoch" == 02 ]]; then
+      reuse+=(--reuse-stock "$output/screen-01.json")
+    fi
     "$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
       "http://$stock_host" "http://$host" "robit/inkling-2-mini:$tag-e$epoch" \
       "$output/screen-$epoch.json" --limit 8 "${reuse[@]}"
@@ -132,10 +136,14 @@ if [[ "$exec_selection" == 1 && "$resume_dev" == 0 ]]; then
 fi
 if [[ "${INKLING_DEEP_SKIP_DEV:-0}" != 1 ]]; then
   dev_skip=0
+  reuse=()
   if [[ "$exec_selection" == 1 ]]; then dev_skip=8; fi
+  if [[ "$tag" == deep-repair && -s "$run/retention/qualification/dev-executable.json" ]]; then
+    reuse+=(--reuse-stock "$run/retention/qualification/dev-executable.json")
+  fi
   "$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
     "http://$stock_host" "http://$host" "$candidate" "$output/dev-executable.json" \
-    --limit "${INKLING_DEEP_DEV_LIMIT:-8}" --skip-per-domain "$dev_skip"
+    --limit "${INKLING_DEEP_DEV_LIMIT:-8}" --skip-per-domain "$dev_skip" "${reuse[@]}"
 fi
 if [[ "${INKLING_DEEP_DEV_ONLY:-0}" == 1 ]]; then exit 0; fi
 

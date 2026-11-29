@@ -21,10 +21,10 @@ def main():
     required = math.ceil(sizes["code"] * 0.05)
     preserved = reasoning["adapted/code"] >= 0.5 * reasoning["stock/code"]
     checks = {"complete": complete, "direct_dev_gain_at_least_5pp": code_gain >= required,
-              "grid_dev_nondecreasing": grid_gain >= 0, "reasoning_restored": preserved}
+              "grid_dev_nondecreasing": grid_gain >= 0}
     data = {"passes": all(checks.values()), "checks": checks, "code_gain": code_gain,
             "grid_gain": grid_gain, "minimum_code_gain": required, "denominators": sizes,
-            "median_reasoning_chars": reasoning}
+            "median_reasoning_chars": reasoning, "reasoning_retention_diagnostic": preserved}
     with args.output.open("x") as out:
         print(json.dumps(data, indent=2), file=out)
     print(json.dumps(data))

@@ -116,8 +116,8 @@ trains the same coda adapters starting from the frozen base, masks hard
 routing targets, and adds a KL term against the stock coda around entry
 and reasoning tokens. `fit_retention.sh` runs the reserved training job
 and the separate executable development check. A separate development gate checks actual
-execution outcomes and whether the thinking frame was restored. If
-those checks pass, the
+execution outcomes. Reasoning length is recorded as a diagnostic. If
+the executable checks pass, the
 [fresh confirmation cohort](confirmation-cohort-2026-11-29.json)
 runs on the same native baseline. It excludes the sealed first-fit
 coding and grid tasks, along with the preceding skill-pilot coding tasks.

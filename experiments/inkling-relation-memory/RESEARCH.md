@@ -19,3 +19,8 @@ indexes 18 primary sources, a proposed adapter architecture and a matched
 experiment. It starts with ordinary repository issues where changing a
 real diagnostic outcome should change the model's next action. Later
 tests examine abstract rule induction and learning that survives restart.
+
+The [evidence and skill pilot](../inkling-evidence-state/README.md) tests the
+first operation from that design on executable pairs and held-out coding
+tasks. It compares a learned recurrent reader, exact structured evidence,
+and ordinary model generation.

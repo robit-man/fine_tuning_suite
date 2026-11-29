@@ -8,9 +8,30 @@ import unittest
 from corpus import Overlap, verifies
 from train import shell_projection, token_positions
 from eval import paired
+from repair_examples import repair
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_richer_apps_import_accepts_documented_return_wrapper(self):
+        fixture = {"fn_name": "inc", "inputs": [[2], [4], [6]], "outputs": [[3], [5], [7]]}
+        program = "def inc(x): return x + 1"
+        self.assertTrue(verifies(program, fixture, allow_wrapped_returns=True))
+        self.assertFalse(verifies(program, fixture))
+        self.assertFalse(verifies("def inc(x): return x + 2", fixture, allow_wrapped_returns=True))
+
+    def test_repair_requires_execution_evidence_beyond_shown_case(self):
+        row = {"id": "repair-check", "family": "repair-check", "messages": [
+            {"role": "user", "content": "Return the input when it is above one and zero otherwise."},
+            {"role": "assistant", "content": "def clamp(x):\n    return x if x > 1 else 0"},
+        ]}
+        fixture = {"fn_name": "clamp", "inputs": [[0], [1], [2], [3]], "outputs": [0, 0, 2, 3]}
+        item = repair(row, fixture)
+        self.assertIsNotNone(item)
+        self.assertGreaterEqual(item["independent_failing_inputs"], 1)
+        self.assertEqual(item["messages"][0]["content"].count('"arguments"'), 1)
+        self.assertTrue(verifies(item["messages"][-1]["content"], fixture))
+        self.assertIsNone(repair(row, {**fixture, "inputs": [[0]], "outputs": [0]}))
+
     def test_no_paired_credit_for_equal_failures(self):
         result = paired([False, True, False, True], [False, True, True, False])
         self.assertEqual(result["wins"], 1)

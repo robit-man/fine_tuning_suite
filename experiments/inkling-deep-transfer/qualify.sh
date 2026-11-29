@@ -43,7 +43,8 @@ if [[ "$exec_selection" == 1 ]]; then
 else
   # A follow-up confirmation reuses the development-selected identity.
   selected_artifact="$run/retention/qualification/selected.json"
-  if [[ "$tag" == deep-reasoning-confirm ]]; then
+  if [[ "$tag" == deep-repair-confirm ]]; then selected_artifact="$run/repair-transfer/qualification/selected.json"; fi
+  if [[ "$tag" == deep-reasoning-confirm || "$tag" == deep-repair-confirm ]]; then
     test -s "$selected_artifact"
     selected=$(jq -er '.checkpoint' "$selected_artifact")
     expected=$(jq -er '.checkpoint_sha256' "$selected_artifact")
@@ -131,7 +132,7 @@ if [[ "${INKLING_DEEP_DEV_ONLY:-0}" == 1 ]]; then exit 0; fi
   --suite arc --arc "$standard/ARC-AGI-2" --url "http://$host" --model "$candidate" > "$output/arc.log" 2>&1
 # The sealed direct results can rule out promotion before the long job starts.
 early_default=0
-if [[ "$tag" == deep-reasoning-confirm ]]; then early_default=1; fi
+if [[ "$tag" == deep-reasoning-confirm || "$tag" == deep-repair-confirm ]]; then early_default=1; fi
 if [[ "${INKLING_DEEP_EARLY_REJECT:-$early_default}" == 1 ]]; then
   stock_coding_lines=$(jq -r '1+(.cohorts.humaneval|length)+(.cohorts.mbpp|length)' "$cohort")
   stock_arc_lines=$(jq -r '1+(.cohorts.arc|length)' "$cohort")

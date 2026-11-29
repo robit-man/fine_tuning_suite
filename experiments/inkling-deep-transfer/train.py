@@ -96,6 +96,27 @@ def load_replay(path, training_source):
     return replay
 
 
+def load_repairs(path, receipt, corpus):
+    data = path.read_bytes()
+    manifest = json.loads(receipt.read_text())
+    expected = {"output_sha256": hashlib.sha256(data).hexdigest(),
+                "training_sha256": hashlib.sha256((corpus / "train.jsonl").read_bytes()).hexdigest(),
+                "development_sha256": hashlib.sha256((corpus / "development.jsonl").read_bytes()).hexdigest()}
+    if any(manifest[key] != value for key, value in expected.items()):
+        raise ValueError("repair dataset or corpus does not match the execution receipt")
+    rows = list(map(json.loads, data.splitlines()))
+    if len(rows) != manifest["examples"] or len(rows) < 80 or len({row["id"] for row in rows}) != len(rows):
+        raise ValueError("repair dataset is incomplete or contains duplicate examples")
+    development_families = {row["family"] for row in map(json.loads, (corpus / "development.jsonl").read_bytes().splitlines())
+                            if row["kind"] == "code"}
+    for row in rows:
+        if (row["kind"] != "code" or row["family"] in development_families
+                or row["verified_cases"] < 3 or row["independent_failing_inputs"] < 1
+                or not row["messages"][-1].get("reasoning_content")):
+            raise ValueError(f"invalid or overlapping repair example: {row['id']}")
+    return rows
+
+
 def token_positions(total, prefix, tokenizer, preserve_reasoning):
     positions = list(range(prefix, len(total)))
     if not preserve_reasoning:
@@ -328,8 +349,14 @@ def main():
     parser.add_argument("--agent-receipts", type=Path)
     parser.add_argument("--reasoning-replay", type=Path)
     parser.add_argument("--additional-replay", type=Path)
+    parser.add_argument("--repair-examples", type=Path)
+    parser.add_argument("--repair-receipt", type=Path)
     parser.add_argument("--retention-weight", type=float, default=0.0)
     args = parser.parse_args()
+    if bool(args.repair_examples) != bool(args.repair_receipt):
+        parser.error("--repair-examples and --repair-receipt must be supplied together")
+    if args.repair_examples and not args.reasoning_replay:
+        parser.error("repair training requires verified one-shot reasoning replay")
     torch.set_num_threads(10)
     torch.manual_seed(args.seed)
     devices = torch.cuda.device_count()
@@ -342,12 +369,14 @@ def main():
     replay = load_replay(args.reasoning_replay, args.corpus / "train.jsonl")
     extra = load_replay(args.additional_replay, args.corpus / "train.jsonl")
     replay = {**extra, **replay}
+    repairs = load_repairs(args.repair_examples, args.repair_receipt, args.corpus) if args.repair_examples else []
     if args.reasoning_replay and len(replay) < 12:
         raise ValueError(f"insufficient verified reasoning replay: {len(replay)}")
     if args.retention_weight < 0 or (replay and not args.retention_weight):
         raise ValueError("reasoning replay must use a positive retention weight")
     print(json.dumps({"event": "objective", "retention_weight": args.retention_weight,
-                      "verified_reasoning_replay": len(replay), "additional_teacher_replay": len(extra)}), flush=True)
+                      "verified_reasoning_replay": len(replay), "additional_teacher_replay": len(extra),
+                      "verified_repairs": len(repairs)}), flush=True)
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)
@@ -358,6 +387,8 @@ def main():
         if split == "train" and replay:
             rows = [{**row, "messages": [*row["messages"][:-1], replay[row["id"]]]}
                     if row["kind"] == "code" and row["id"] in replay else row for row in rows]
+        if split == "train" and repairs:
+            rows = [row for row in rows if row["kind"] != "code" or row["id"] in replay] + repairs
         counts = Counter(row["kind"] for row in rows)
         if any(counts[kind] < (100 if split == "train" else 3) for kind in ("code", "agent", "grid")):
             raise ValueError(f"incomplete training mixture in {split}: {counts}")

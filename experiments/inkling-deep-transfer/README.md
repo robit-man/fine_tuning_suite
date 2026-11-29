@@ -131,3 +131,42 @@ The existing Terminal-Bench stock cohort stays eligible because the
 first adapter did not run those tasks. Failure on any sealed one-shot
 gate ends confirmation before the extended candidate agent run, since
 the joint promotion target is already out of reach.
+
+## Execution feedback for repair training
+
+The first corpus contained 313 coding source examples before tokenization.
+Of those, 312 had one recorded test input. The original loader accepted
+direct function returns only. APPS also encodes some expected values with
+a list wrapper. The repair loader accepts either encoding across the whole
+fixture and runs the reference implementation before using the expected
+values. [APPS callable verifier](https://github.com/hendrycks/apps/blob/main/eval/testing_util.py#L235-L255)
+
+`repair_examples.py` draws from the APPS training partition,
+screens prompt overlap with development and evaluation, and picks only
+callable problems with at least three recorded input cases. It introduces
+a comparison, arithmetic, Boolean, or integer mutation in a verified
+implementation and runs it in the existing
+sandbox. A repair example shows one actual failing input. The mutation must
+fail on another distinct input and pass at least one. The repair must pass
+every reference test. The remaining test inputs stay outside the prompt.
+The reasoning target describes the observed mismatch and the edited
+expression. It records a synthetic repair with real execution evidence.
+
+```sh
+python "$EXPERIMENT/repair_examples.py" "$RUN/corpus/train.jsonl" \
+  "$RUN/corpus/development.jsonl" "$APPS_TRAIN" "$EVAL_PROMPTS" \
+  "$RUN/repair-examples.jsonl" > "$RUN/repair-receipt.json"
+```
+
+Set `INKLING_REPAIR_DATA` and `INKLING_REPAIR_RECEIPT` to those two outputs
+to use the repair arm in `fit_retention.sh`. That arm starts with the stock
+backbone. It retains the one-shot coding traces with verified reasoning,
+adds the verified repair rows, and keeps the same grid and tool-action
+mixture. Both epoch checkpoints go through the executable selection and
+development gate under distinct model tags.
+
+This approach draws on work that trains code models to reason about what a
+program does before choosing a correction. For Inkling the hypothesis is
+that execution-grounded repair can improve inference on unseen cases.
+The generator and repair arm run independently of the preceding fits.
+[Self-Execution Simulation Improves Coding Models](https://arxiv.org/abs/2604.03253)

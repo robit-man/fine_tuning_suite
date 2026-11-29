@@ -49,12 +49,15 @@ class Overlap:
         self.index = defaultdict(list)
         self.groups = []
         for text in json.loads(path.read_text()):
-            grams = self.grams(text)
-            if grams:
-                i = len(self.groups)
-                self.groups.append(grams)
-                for gram in grams:
-                    self.index[gram].append(i)
+            self.add(text)
+
+    def add(self, text):
+        grams = self.grams(text)
+        if grams:
+            i = len(self.groups)
+            self.groups.append(grams)
+            for gram in grams:
+                self.index[gram].append(i)
 
     @staticmethod
     def grams(text):
@@ -103,7 +106,18 @@ def execute(wrapped, stdin):
     return result.stdout.decode(errors="replace")
 
 
-def verifies(code, cases):
+def expected_returns(actual, outputs):
+    """Resolve direct and wrapper-encoded output values for a complete APPS fixture."""
+    if actual == outputs:
+        return outputs
+    if all(isinstance(value, list) and value for value in outputs):
+        unwrapped = [value[0] for value in outputs]
+        if actual == unwrapped:
+            return unwrapped
+    return None
+
+
+def verifies(code, cases, *, allow_wrapped_returns=False):
     inputs, outputs = cases["inputs"], cases["outputs"]
     fn = cases.get("fn_name")
     if fn:
@@ -118,9 +132,12 @@ print(_test_json.dumps(_actual))
 """
         actual = execute(code + "\n" + clean, "")
         try:
-            return json.loads(actual) == outputs
+            observed = json.loads(actual)
         except (ValueError, TypeError):
             return False
+        if allow_wrapped_returns:
+            return expected_returns(observed, outputs) is not None
+        return observed == outputs
     for given, expected in zip(inputs, outputs, strict=True):
         if not isinstance(given, str):
             return False
@@ -131,7 +148,7 @@ print(_test_json.dumps(_actual))
     return True
 
 
-def apps_row(row):
+def apps_row(row, *, allow_wrapped_returns=False):
     try:
         io = json.loads(row["input_output"])
         solutions = json.loads(row["solutions"])
@@ -153,7 +170,7 @@ def apps_row(row):
     for program in sorted(set(solutions), key=lambda code: (len(code), code))[:8]:
         if not 12 <= len(program) <= 2400 or not simple_python(program):
             continue
-        if verifies(program, io):
+        if verifies(program, io, allow_wrapped_returns=allow_wrapped_returns):
             return {"id": f"apps-{row['id']}", "family": row.get("url", "").split("?", 1)[0].rstrip("/") or f"apps-{row['id']}",
                     "kind": "code", "verified_cases": n, "answer_sha256": digest(program),
                     "messages": [{"role": "user", "content": content},

@@ -54,4 +54,5 @@ done
 test -s "$fit/epoch-02/receipt.json"
 export INKLING_DEEP_FIT_PATH="$fit" INKLING_DEEP_OUTPUT="$run/retention/qualification"
 export INKLING_DEEP_TAG=deep-reasoning INKLING_DEEP_DEV_ONLY=1 INKLING_DEEP_DEV_LIMIT=23
+export INKLING_DEEP_EXEC_SELECTION=1
 exec "$experiment/qualify.sh" "$@"

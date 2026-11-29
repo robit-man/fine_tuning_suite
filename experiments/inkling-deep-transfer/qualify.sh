@@ -28,12 +28,36 @@ scope=${INKLING_DEEP_EVAL_GPU:?Set the negotiated GPU UUID for candidate inferen
 mkdir -p "$output"
 test -s "$fit/epoch-02/receipt.json"
 
-# Freeze the chosen checkpoint and its manifest before any held-out candidate call.
-python3 "$experiment/select_checkpoint.py" "$fit" "$cohort" "$output/selected.json"
-selected=$(jq -er '.checkpoint' "$output/selected.json")
-"$rel_python" "$llama/convert_lora_to_gguf.py" --base "$original" \
-  --outtype f16 --outfile "$output/deep-coda.gguf" "$selected" > "$output/conversion.log" 2>&1
-python3 "$experiment/import_checkpoint.py" "$base_store" "$test_store" "$output/deep-coda.gguf" --tag "$tag" > "$output/staged.json"
+selection_default=0
+if [[ "$tag" == deep-reasoning ]]; then selection_default=1; fi
+exec_selection=${INKLING_DEEP_EXEC_SELECTION:-$selection_default}
+if [[ "$exec_selection" == 1 ]]; then
+  for epoch in 01 02; do
+    "$rel_python" "$llama/convert_lora_to_gguf.py" --base "$original" \
+      --outtype f16 --outfile "$output/epoch-$epoch.gguf" "$fit/epoch-$epoch" \
+      > "$output/conversion-$epoch.log" 2>&1
+    python3 "$experiment/import_checkpoint.py" "$base_store" "$test_store" "$output/epoch-$epoch.gguf" \
+      --tag "$tag-e$epoch" > "$output/staged-$epoch.json"
+  done
+  candidate="robit/inkling-2-mini:$tag-e01"
+else
+  # A follow-up confirmation reuses the development-selected identity.
+  selected_artifact="$run/retention/qualification/selected.json"
+  if [[ "$tag" == deep-reasoning-confirm ]]; then
+    test -s "$selected_artifact"
+    selected=$(jq -er '.checkpoint' "$selected_artifact")
+    expected=$(jq -er '.checkpoint_sha256' "$selected_artifact")
+    test "$(sha256sum "$selected/adapter_model.safetensors" | cut -d' ' -f1)" == "$expected"
+    cp -- "$selected_artifact" "$output/selected.json"
+  else
+    python3 "$experiment/select_checkpoint.py" "$fit" "$cohort" "$output/selected.json"
+    selected=$(jq -er '.checkpoint' "$output/selected.json")
+  fi
+  "$rel_python" "$llama/convert_lora_to_gguf.py" --base "$original" \
+    --outtype f16 --outfile "$output/deep-coda.gguf" "$selected" > "$output/conversion.log" 2>&1
+  python3 "$experiment/import_checkpoint.py" "$base_store" "$test_store" "$output/deep-coda.gguf" \
+    --tag "$tag" > "$output/staged.json"
+fi
 
 docker gpu discover | jq -c '{warnings,leases:[.active_leases[]|{owner,gpu_uuids,requested_mib}],gpu_health}' > "$output/reservation.json"
 jq -e '.gpu_health.admission_blocked == false' "$output/reservation.json" >/dev/null
@@ -50,10 +74,26 @@ broker=/usr/local/libexec/ollama-unify-gpu-negotiator
   -- "$binary" serve > "$output/runner.log" 2>&1 &
 owned=$!
 cleanup() {
-  if kill -0 "$owned" 2>/dev/null; then
-    kill -TERM "$owned"
+  if ! kill -0 "$owned" 2>/dev/null; then return; fi
+  # Let the broker observe its workload's exit so it can release cleanly.
+  local daemon child executable
+  while read -r daemon; do
+    [[ -n "$daemon" ]] || continue
+    executable=$(readlink -f "/proc/$daemon/exe" 2>/dev/null || true)
+    [[ "$executable" == "$binary" ]] || continue
+    while read -r child; do
+      [[ -n "$child" ]] || continue
+      executable=$(readlink -f "/proc/$child/exe" 2>/dev/null || true)
+      if [[ "${executable##*/}" == llama-server ]]; then
+        kill -TERM "$child" 2>/dev/null || true
+      fi
+    done < <(pgrep -P "$daemon" || true)
+    kill -TERM "$daemon" 2>/dev/null || true
     wait "$owned" || true
-  fi
+    return
+  done < <(pgrep -P "$owned" || true)
+  kill -TERM "$owned" 2>/dev/null || true
+  wait "$owned" || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -63,10 +103,25 @@ for attempt in $(seq 1 55); do
   sleep 3
 done
 "$eval_python" "$experiment/smoke.py" "http://$stock_host" "http://$host" "$candidate" "$output/smoke.json"
+if [[ "$exec_selection" == 1 ]]; then
+  for epoch in 01 02; do
+    reuse=()
+    if [[ "$epoch" == 02 ]]; then reuse+=(--reuse-stock "$output/screen-01.json"); fi
+    "$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
+      "http://$stock_host" "http://$host" "robit/inkling-2-mini:$tag-e$epoch" \
+      "$output/screen-$epoch.json" --limit 8 "${reuse[@]}"
+  done
+  python3 "$experiment/select_executable.py" "$fit" "$output" "$output/selected.json"
+  winning_epoch=$(jq -er '.selected_epoch' "$output/selected.json")
+  printf -v suffix '%02d' "$winning_epoch"
+  candidate="robit/inkling-2-mini:$tag-e$suffix"
+fi
 if [[ "${INKLING_DEEP_SKIP_DEV:-0}" != 1 ]]; then
+  dev_skip=0
+  if [[ "$exec_selection" == 1 ]]; then dev_skip=8; fi
   "$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
     "http://$stock_host" "http://$host" "$candidate" "$output/dev-executable.json" \
-    --limit "${INKLING_DEEP_DEV_LIMIT:-8}"
+    --limit "${INKLING_DEEP_DEV_LIMIT:-8}" --skip-per-domain "$dev_skip"
 fi
 if [[ "${INKLING_DEEP_DEV_ONLY:-0}" == 1 ]]; then exit 0; fi
 

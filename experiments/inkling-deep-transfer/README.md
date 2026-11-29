@@ -114,13 +114,16 @@ fixture before the solver's reasoning is retained. The training sample
 and base digest are recorded in the replay receipt. The optional second
 teacher can retry missed training fixtures. Only independently passing
 programs contribute, and long reasoning is shortened with the verified
-program intact. The follow-up
-trains the same coda adapters starting from the frozen base, masks hard
+program intact. The follow-up trains the same coda adapters starting from
+the frozen base, masks hard
 routing targets, and adds a KL term against the stock coda around entry
-and reasoning tokens. `fit_retention.sh` runs the reserved training job
-and the separate executable development check. A separate development gate checks actual
-execution outcomes. Reasoning length is recorded as a diagnostic. If
-the executable checks pass, the
+and reasoning tokens. `fit_retention.sh` runs the reserved training job.
+The native runtime executes both epoch checkpoints on eight code fixtures
+and eight grid fixtures. Verified code solves determine the checkpoint,
+with grid solves and then the earlier epoch breaking ties. The independent
+development gate then uses the next code and grid fixtures. It requires
+a coding gain of at least five percentage points and no grid regression.
+Reasoning length is recorded as a diagnostic. If the executable checks pass, the
 [fresh confirmation cohort](confirmation-cohort-2026-11-29.json)
 runs on the same native baseline. It excludes the sealed first-fit
 coding and grid tasks, along with the preceding skill-pilot coding tasks.

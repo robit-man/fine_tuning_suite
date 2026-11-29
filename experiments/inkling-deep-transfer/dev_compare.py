@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -38,10 +39,13 @@ def main():
     parser.add_argument("candidate")
     parser.add_argument("output", type=Path)
     parser.add_argument("--limit", type=int, default=8, help="Each development domain")
+    parser.add_argument("--skip-per-domain", type=int, default=0)
+    parser.add_argument("--reuse-stock", type=Path)
     args = parser.parse_args()
     rows = list(map(json.loads, args.development.read_text().splitlines()))
     rows = [item for name in ("code", "grid") for item in
-            sorted((row for row in rows if row["kind"] == name), key=lambda row: row["id"])[:args.limit]]
+            sorted((row for row in rows if row["kind"] == name), key=lambda row: row["id"])[
+                args.skip_per_domain:args.skip_per_domain + args.limit]]
     codes = {int(item["id"].removeprefix("apps-")) for item in rows if item["kind"] == "code"}
     with args.apps.open() as file:
         checks = {row["id"]: json.loads(row["input_output"]) for row in map(json.loads, file) if row["id"] in codes}
@@ -50,9 +54,26 @@ def main():
     score = Counter()
     trials = []
     evaluated = Counter(row["kind"] for row in rows)
+    identity = {"stock_digest": controls["stock"].digest(), "stock_version": controls["stock"].version(),
+                "prompt_sha256": hashlib.sha256(json.dumps(
+                    [(row["kind"], row["id"], row["messages"][-2]["content"]) for row in rows]
+                ).encode()).hexdigest(), "max_tokens": 1024, "thinking": "low"}
+    reused = {}
+    if args.reuse_stock:
+        previous = json.loads(args.reuse_stock.read_text())
+        if previous["identity"] != identity:
+            raise ValueError("stock development receipt has a different protocol or cohort")
+        reused = {row["id"]: row for row in previous["trials"] if row["arm"] == "stock"}
+        if set(reused) != {row["id"] for row in rows}:
+            raise ValueError("incomplete stock development receipt")
     for index, row in enumerate(rows):
         prompt = row["messages"][-2]["content"]
         for label in (("stock", "adapted") if index % 2 == 0 else ("adapted", "stock")):
+            if label == "stock" and reused:
+                cached = reused[row["id"]]
+                trials.append(cached)
+                score[f"{label}/{row['kind']}"] += cached["pass"]
+                continue
             response = controls[label].ask(prompt, include_thinking=True)
             thought_chars = len(response.pop("thinking"))
             passed = False
@@ -70,7 +91,8 @@ def main():
                  for arm in controls for kind in evaluated}
     with args.output.open("x") as file:
         print(json.dumps({"pass_counts": dict(score), "tasks_by_domain": dict(evaluated),
-                          "median_reasoning_chars": reasoning, "trials": trials}, indent=2), file=file)
+                          "median_reasoning_chars": reasoning, "trials": trials, "identity": identity,
+                          "candidate_digest": controls["adapted"].digest()}, indent=2), file=file)
 
 
 if __name__ == "__main__":

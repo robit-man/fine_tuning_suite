@@ -1,0 +1,162 @@
+{
+  "records": {
+    "screen-01.json": {
+      "measured": {
+        "code": {
+          "stock": 6,
+          "candidate": 6,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16,
+          "failure_termination": {
+            "stock": {
+              "length": 2
+            },
+            "adapted": {
+              "length": 2
+            }
+          }
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16,
+          "failure_termination": {
+            "stock": {
+              "length": 8
+            },
+            "adapted": {
+              "length": 8
+            }
+          }
+        }
+      },
+      "source_receipt_sha256": "bfd274fc7eceefbf58397287326fb7d7f0df3601a5bbfd4f7341f748c104fe01",
+      "candidate_manifest_sha256": "6537a1700d961d83a1f55c9eac82502fa356d1a56b4d756af7b2d435d148a38e",
+      "median_reasoning_chars": {
+        "stock/code": 1136.0,
+        "stock/grid": 2203.5,
+        "adapted/code": 1095.0,
+        "adapted/grid": 2496.5
+      }
+    },
+    "screen-02.json": {
+      "measured": {
+        "code": {
+          "stock": 6,
+          "candidate": 6,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16,
+          "failure_termination": {
+            "stock": {
+              "length": 2
+            },
+            "adapted": {
+              "length": 2
+            }
+          }
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 8,
+          "successful_requests": 16,
+          "failure_termination": {
+            "stock": {
+              "length": 8
+            },
+            "adapted": {
+              "length": 8
+            }
+          }
+        }
+      },
+      "source_receipt_sha256": "78f80fb761030b493f314f824542f4a5dcf8fea557ed3a6c9b80d2ecd675078c",
+      "candidate_manifest_sha256": "bcecb217b6a0b15f2483b2a21ac8fc5afabdbe24ccefa24626cb116208971f27",
+      "median_reasoning_chars": {
+        "stock/code": 1136.0,
+        "stock/grid": 2203.5,
+        "adapted/code": 1077.0,
+        "adapted/grid": 2276.0
+      }
+    },
+    "dev-executable.json": {
+      "measured": {
+        "code": {
+          "stock": 8,
+          "candidate": 5,
+          "wins": 0,
+          "losses": 3,
+          "pairs": 15,
+          "successful_requests": 30,
+          "failure_termination": {
+            "stock": {
+              "length": 7
+            },
+            "adapted": {
+              "length": 8,
+              "stop": 2
+            }
+          }
+        },
+        "grid": {
+          "stock": 0,
+          "candidate": 0,
+          "wins": 0,
+          "losses": 0,
+          "pairs": 5,
+          "successful_requests": 10,
+          "failure_termination": {
+            "stock": {
+              "length": 5
+            },
+            "adapted": {
+              "length": 5
+            }
+          }
+        }
+      },
+      "source_receipt_sha256": "48c3b610d5f29159acabe01d04ba1cdc583f83f85c38418df52259f88dd8e3b1",
+      "candidate_manifest_sha256": "6537a1700d961d83a1f55c9eac82502fa356d1a56b4d756af7b2d435d148a38e",
+      "median_reasoning_chars": {
+        "stock/code": 1233,
+        "stock/grid": 2073,
+        "adapted/code": 2759,
+        "adapted/grid": 2269
+      }
+    }
+  },
+  "gate": {
+    "passes": false,
+    "checks": {
+      "complete": true,
+      "direct_dev_gain_at_least_5pp": false,
+      "grid_dev_nondecreasing": true
+    },
+    "code_gain": -3,
+    "grid_gain": 0,
+    "minimum_code_gain": 1,
+    "denominators": {
+      "code": 15,
+      "grid": 5
+    },
+    "median_reasoning_chars": {
+      "stock/code": 1233,
+      "stock/grid": 2073,
+      "adapted/code": 2759,
+      "adapted/grid": 2269
+    },
+    "reasoning_retention_diagnostic": true
+  },
+  "selected": "7e67c8e924e2521ee4b81814117514a4dcb19b123b668759b4c5b6f459f7c63c",
+  "stock_manifest_sha256": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+  "sealed_confirmation_opened": false
+}

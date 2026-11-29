@@ -90,4 +90,17 @@ The repair arm uses 120 training-only feedback examples balanced across
 four mutations. A median of eight test inputs verified each repaired
 program, and 119 examples fit the training context. It starts from stock
 with the verified one-shot reasoning replays and the same grid and tool
-mixture. The sealed evaluation remains available for a qualifying arm.
+mixture. Both epochs matched the stock screen at 6/8 code and 0/8 grid.
+Epoch 1 won the score tie-break. In the independent check it solved 5/15
+code fixtures against stock's 8/15, with zero paired wins and three paired
+losses. Both arms solved 0/5 grid fixtures and all 40 requests completed.
+Stock used its generation cap on seven coding misses. The repair arm used
+the cap on eight and stopped normally on two. The repair arm failed the
+development gate. The candidate confirmation cohort stayed unopened.
+[Matched repair-arm receipts](evidence/retention/repair-development.json)
+
+The full first-fit coding scores are the only completed sealed candidate
+comparison in this experiment. The stock Terminal-Bench job had completed
+9 of 36 trials when the repair gate closed. Neither follow-up entered
+sealed evaluation or the longer-horizon candidate harness. The requested
+five-point improvement remains unproven.

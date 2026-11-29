@@ -70,8 +70,9 @@ new model tag or modification of the underlying weights.
 ## Reproduction
 
 Run the experiment from the suite root. Use the local pinned Inkling
-Transformers environment, the existing native XR build, and the host's
-GPU reservation mechanism.
+Transformers environment with Jinja2 3.1.6 or later, the existing native
+XR build, and the host GPU reservation mechanism. Run the tokenizer
+preflight before loading the full model.
 
 ```sh
 EXPERIMENT=experiments/inkling-deep-transfer
@@ -79,7 +80,7 @@ python "$EXPERIMENT/eval.py" freeze "$RUN/cohort.json" --arc "$ARC"
 python "$EXPERIMENT/corpus.py" --apps "$APPS_TRAIN" --smith "$SWE_SMITH" \
   --arc "$ARC" --overlap "$EVAL_PROMPTS" --output "$RUN/corpus"
 python "$EXPERIMENT/train.py" --checkpoint "$ORIGINAL_CHECKPOINT" \
-  --corpus "$RUN/corpus" --agent-receipts "$SWE_SMITH" --output "$RUN/fit" --ready "$RUN/fit/ready"
+  --corpus "$RUN/corpus" --agent-receipts "$SWE_SMITH" --output "$RUN/fit" --ready "$RUN/fit/ready" --context 1536
 python "$EXPERIMENT/select_checkpoint.py" "$RUN/fit" "$RUN/cohort.json" "$RUN/selection.json"
 python "$LLAMA_SOURCE/convert_lora_to_gguf.py" --base "$ORIGINAL_CHECKPOINT" \
   --outfile "$RUN/adapter.gguf" --outtype f16 "$SELECTED_CHECKPOINT"
@@ -97,3 +98,10 @@ On this host the default Docker subnet pools were exhausted. The optional
 `INKLING_HARBOR_SUBNET` uses a dedicated trial bridge without changing
 the harness, task content, or verifier. Assign each simultaneous job a
 distinct verified-unoccupied subnet.
+
+For the matching long run, the repository's `qualify.sh` selects from two
+checkpoints, starts the experimental runner under its GPU lease, checks
+zero-delta parity, and scores the chosen adapter. A small APPS and ARC
+development comparison runs first. It is tracked separately from the
+sealed EvalPlus and ARC cohorts. After the Terminal-Bench runs finish,
+the script writes one paired report per benchmark and a promotion result.

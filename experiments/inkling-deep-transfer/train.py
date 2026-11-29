@@ -254,29 +254,34 @@ def main():
     capacity_mib = torch.cuda.get_device_properties(device).total_memory >> 20
     torch.cuda.set_per_process_memory_fraction(args.allocator_mib / capacity_mib, device)
     verified = verified_trajectories(args.agent_receipts) if args.agent_receipts else None
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)
+    splits = {}
     for split in ("train", "development"):
-        rows = read_rows(args.corpus / f"{split}.jsonl", verified)
+        source = args.corpus / f"{split}.jsonl"
+        rows = read_rows(source, verified)
         counts = Counter(row["kind"] for row in rows)
         if any(counts[kind] < (100 if split == "train" else 3) for kind in ("code", "agent", "grid")):
             raise ValueError(f"incomplete training mixture in {split}: {counts}")
+        values, rejected = tokenize(rows, tokenizer, args.context, "cpu")
+        accepted = Counter(row["kind"] for row in values)
+        if any(accepted[kind] < (80 if split == "train" else 2) for kind in ("code", "agent", "grid")):
+            raise ValueError(f"tokenization left an incomplete {split} mixture: {accepted}")
+        splits[split] = values
+        print(json.dumps({"event": "prepared", "split": split, "accepted": accepted,
+                          "terminal_protocol_rows": sum(bool(row.get("terminal_protocol")) for row in rows),
+                          "out_of_context": rejected, "input_sha256": hashlib.sha256(source.read_bytes()).hexdigest()}),
+              flush=True)
     old = time.monotonic()
     model = Inkling(args.checkpoint, device="cpu")
     model.text.to(device)
     model.model.lm_head.to(device)
     model.device = device
-    splits = {}
-    for split in ("train", "development"):
-        source = args.corpus / f"{split}.jsonl"
-        rows = read_rows(source, verified)
-        values, rejected = tokenize(rows, model.tokenizer, args.context, device)
-        accepted = Counter(row["kind"] for row in values)
-        if any(accepted[kind] < (80 if split == "train" else 2) for kind in ("code", "agent", "grid")):
-            raise ValueError(f"tokenization left an incomplete {split} mixture: {accepted}")
-        splits[split] = values
-        print(json.dumps({"event": "prepared", "split": split, "accepted": Counter(row["kind"] for row in values),
-                          "terminal_protocol_rows": sum(bool(row.get("terminal_protocol")) for row in rows),
-                          "out_of_context": rejected, "input_sha256": hashlib.sha256(source.read_bytes()).hexdigest()}),
-              flush=True)
+    for rows in splits.values():
+        for row in rows:
+            row["ids"] = row["ids"].to(device)
+            row["mask"] = row["mask"].to(device)
     with coda_lora(model, args.rank) as adapters:
         probe = compute_loss(model, splits["train"][0], training=True)
         probe.backward()

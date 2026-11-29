@@ -60,6 +60,8 @@ for attempt in $(seq 1 55); do
   sleep 3
 done
 "$eval_python" "$experiment/smoke.py" "http://$stock_host" "http://$host" "$candidate" "$output/smoke.json"
+"$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
+  "http://$stock_host" "http://$host" "$candidate" "$output/dev-executable.json"
 
 "$eval_python" "$experiment/eval.py" run "$cohort" "$output/coding.jsonl" \
   --url "http://$host" --model "$candidate" > "$output/coding.log" 2>&1
@@ -68,3 +70,26 @@ done
 export INKLING_HARBOR_SUBNET=${INKLING_HARBOR_SUBNET:-198.19.120.16/28}
 "$experiment/terminal.sh" "$cohort" "$standard/terminal-bench-2" "$output/harbor" inkling-adapted \
   "http://$host" "$candidate" > "$output/terminal.log" 2>&1
+
+# Wait for matching stock receipts. The separate stock runs can finish in either order.
+for attempt in $(seq 1 720); do
+  if [[ -s "$run/baseline/arc.jsonl" ]] &&
+     [[ $(wc -l < "$run/baseline/coding.jsonl") -eq 193 ]] &&
+     [[ $(wc -l < "$run/baseline/arc.jsonl") -eq 65 ]] &&
+     jq -e '.stats.n_completed_trials == 36' "$run/baseline/harbor/inkling-stock-ipam/result.json" >/dev/null; then
+    break
+  fi
+  sleep 8
+done
+stock_digest=$(head -n 1 "$run/baseline/coding.jsonl" | jq -er '.manifest.model_digest')
+candidate_digest=$(head -n 1 "$output/coding.jsonl" | jq -er '.manifest.model_digest')
+"$eval_python" "$experiment/terminal_receipts.py" "$cohort" "$run/baseline/harbor/inkling-stock-ipam" \
+  "$run/baseline/terminal.jsonl" --model-digest "$stock_digest"
+"$eval_python" "$experiment/terminal_receipts.py" "$cohort" "$output/harbor/inkling-adapted" \
+  "$output/terminal.jsonl" --model-digest "$candidate_digest"
+for suite in coding arc terminal; do
+  "$eval_python" "$experiment/eval.py" compare "$cohort" "$run/baseline/$suite.jsonl" \
+    "$output/$suite.jsonl" > "$output/$suite-paired.json"
+done
+jq -s 'add | {suites:., qualifies:([.humaneval.gate,.mbpp.gate,.arc.gate,.terminal.gate]|all(.==true))}' \
+  "$output/coding-paired.json" "$output/arc-paired.json" "$output/terminal-paired.json" > "$output/promotion.json"

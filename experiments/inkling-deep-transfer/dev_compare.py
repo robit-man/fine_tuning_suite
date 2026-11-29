@@ -5,6 +5,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+from statistics import median
 import sys
 
 from corpus import simple_python, verifies
@@ -48,10 +49,12 @@ def main():
                 "adapted": Chat(args.candidate, args.candidate_url, 1024, "low", 160)}
     score = Counter()
     trials = []
+    evaluated = Counter(row["kind"] for row in rows)
     for index, row in enumerate(rows):
         prompt = row["messages"][-2]["content"]
         for label in (("stock", "adapted") if index % 2 == 0 else ("adapted", "stock")):
-            response = controls[label].ask(prompt)
+            response = controls[label].ask(prompt, include_thinking=True)
+            thought_chars = len(response.pop("thinking"))
             passed = False
             if response["content"] and not response["error"]:
                 if row["kind"] == "grid":
@@ -59,10 +62,15 @@ def main():
                 else:
                     program = read_code(response["content"])
                     passed = simple_python(program) and verifies(program, checks[int(row["id"].removeprefix("apps-"))])
-            trials.append({"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed, **response})
+            trials.append({"id": row["id"], "kind": row["kind"], "arm": label, "pass": passed,
+                           "reasoning_chars": thought_chars, **response})
             score[f"{label}/{row['kind']}"] += passed
+    reasoning = {f"{arm}/{kind}": median(trial["reasoning_chars"] for trial in trials
+                                          if trial["arm"] == arm and trial["kind"] == kind)
+                 for arm in controls for kind in evaluated}
     with args.output.open("x") as file:
-        print(json.dumps({"pass_counts": dict(score), "per_domain": args.limit, "trials": trials}, indent=2), file=file)
+        print(json.dumps({"pass_counts": dict(score), "tasks_by_domain": dict(evaluated),
+                          "median_reasoning_chars": reasoning, "trials": trials}, indent=2), file=file)
 
 
 if __name__ == "__main__":

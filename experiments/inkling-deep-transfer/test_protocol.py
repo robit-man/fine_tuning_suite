@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 from corpus import Overlap, verifies
-from train import shell_projection
+from train import shell_projection, token_positions
 from eval import paired
 
 
@@ -45,6 +45,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(code["commands"][0]["keystrokes"], "ls -a\n")
         self.assertFalse(code["task_complete"])
         self.assertNotIn("tools", projected)
+
+    def test_retention_keeps_thought_content_and_unforces_routing(self):
+        class MiniTokens:
+            def convert_tokens_to_ids(self, word):
+                return {"<|message_model|>": 3, "<|content_thinking|>": 4,
+                        "<|content_text|>": 5, "<|end_message|>": 6}[word]
+        ids = [1, 2, 3, 4, 10, 11, 6, 3, 5, 12, 6]
+        targets, anchors = token_positions(ids, 2, MiniTokens(), True)
+        self.assertEqual([ids[index] for index in targets], [10, 11, 6, 12, 6])
+        self.assertEqual(anchors[:3], [2, 3, 4])
+        self.assertIn(5, anchors)
 
 
 if __name__ == "__main__":

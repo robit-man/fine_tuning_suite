@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -75,7 +76,47 @@ def read_rows(source, verified):
     return accepted
 
 
-def tokenize(rows, tokenizer, context, device):
+def load_replay(path, training_source):
+    if path is None:
+        return {}
+    with path.open() as stream:
+        manifest = json.loads(stream.readline())["manifest"]
+        if manifest["train_sha256"] != hashlib.sha256(training_source.read_bytes()).hexdigest():
+            raise ValueError("reasoning replay belongs to a different training split")
+        requested = set(manifest["sample"])
+        replay = {}
+        for raw in map(json.loads, stream):
+            if raw["id"] not in requested:
+                raise ValueError("replay outside the predeclared training sample")
+            completion = raw.get("completion") or {}
+            safe_text = all("<|" not in completion.get(key, "")
+                            for key in ("content", "reasoning_content"))
+            if raw["verified"] and raw["accepted"] and completion.get("role") == "assistant" and safe_text:
+                replay[raw["id"]] = completion
+    return replay
+
+
+def token_positions(total, prefix, tokenizer, preserve_reasoning):
+    positions = list(range(prefix, len(total)))
+    if not preserve_reasoning:
+        return positions, []
+    role = tokenizer.convert_tokens_to_ids("<|message_model|>")
+    thoughts = tokenizer.convert_tokens_to_ids("<|content_thinking|>")
+    output = tokenizer.convert_tokens_to_ids("<|content_text|>")
+    end = tokenizer.convert_tokens_to_ids("<|end_message|>")
+    filtered = [pos for pos in positions if total[pos] not in {role, thoughts, output}]
+    # Keep the base distribution at the entry and routing decisions. For
+    # verified replay also retain the policy inside the actual thought.
+    anchor = set(positions[:3])
+    if thoughts in total[prefix:]:
+        start = total.index(thoughts, prefix)
+        stop = next((i for i in positions if i > start and total[i] == end), len(total))
+        step = max(1, (stop - start) // 8)
+        anchor.update(range(start + 1, stop, step))
+    return filtered, sorted(anchor)
+
+
+def tokenize(rows, tokenizer, context, device, preserve_reasoning=False):
     encoded = []
     rejected = Counter()
     for row in rows:
@@ -90,9 +131,14 @@ def tokenize(rows, tokenizer, context, device):
             continue
         if total[:len(left)] != left:
             raise ValueError(f"native assistant prefix is not a token prefix on {row['id']}")
+        positions, reference = token_positions(total, len(left), tokenizer, preserve_reasoning)
+        if not positions:
+            continue
         tokens = torch.tensor([total], dtype=torch.long, device=device)
         encoded.append({"id": row["id"], "kind": row["kind"], "ids": tokens,
-                        "mask": torch.ones_like(tokens), "target_start": len(left)})
+                        "mask": torch.ones_like(tokens),
+                        "target_positions": torch.tensor(positions, dtype=torch.long, device=device),
+                        "reference_positions": torch.tensor(reference, dtype=torch.long, device=device)})
     return encoded, dict(rejected)
 
 
@@ -113,24 +159,50 @@ def coda_hidden(model, boundary, recompute):
     return model.text.norm(mixed).to(boundary.hidden.dtype)
 
 
-def compute_loss(model, row, training):
-    boundary = model.capture(row)
-    states = coda_hidden(model, boundary, training)
-    target_start = row["target_start"]
-    state = states[0, target_start-1:-1]
-    targets = row["ids"][0, target_start:]
+@contextmanager
+def stock_coda(model, adapters):
+    swaps = []
+    for name, adapter in adapters.items():
+        relative, projection = name.split("_", 1)
+        index = model.core_end + int(relative.removeprefix("coda"))
+        block = model.text.layers[index]
+        wrapped = getattr(block.self_attn, projection)
+        swaps.append((wrapped, adapter))
+        wrapped.linear = adapter.base
+    try:
+        yield
+    finally:
+        for wrapped, adapter in swaps:
+            wrapped.linear = adapter
 
-    def project(features, expected):
-        raw = model.model.lm_head(features).float()
+
+def compute_loss(model, row, training, adapters=None, retention_weight=0.0):
+    boundary = model.capture(row)
+    features = coda_hidden(model, boundary, training)
+    positions = row["target_positions"]
+    state = features[0, positions - 1]
+    targets = row["ids"][0, positions]
+
+    def project(selected, expected):
+        raw = model.model.lm_head(selected).float()
         return F.cross_entropy(model.model.logit_softcap(raw), expected, reduction="sum")
 
     total = state.new_zeros((), dtype=torch.float32)
-    for features, expected in zip(state.split(48), targets.split(48), strict=True):
+    for selected, expected in zip(state.split(48), targets.split(48), strict=True):
         if training:
-            total = total + checkpoint(project, features, expected, use_reentrant=False)
+            total = total + checkpoint(project, selected, expected, use_reentrant=False)
         else:
-            total = total + project(features, expected)
-    return total / len(targets)
+            total = total + project(selected, expected)
+    loss = total / len(targets)
+    if training and retention_weight:
+        anchors = row["reference_positions"]
+        with torch.no_grad(), stock_coda(model, adapters):
+            stock = coda_hidden(model, boundary, recompute=False)[0, anchors - 1]
+            teacher = F.log_softmax(model.model.logit_softcap(model.model.lm_head(stock).float()), dim=-1)
+        current = features[0, anchors - 1]
+        student = F.log_softmax(model.model.logit_softcap(model.model.lm_head(current).float()), dim=-1)
+        loss = loss + retention_weight * F.kl_div(student, teacher, reduction="batchmean", log_target=True)
+    return loss
 
 
 def evaluate(model, rows):
@@ -191,7 +263,7 @@ def fit(model, adapters, train, dev, args):
             assert indices
             for i in indices:
                 row = train[i]
-                loss = compute_loss(model, row, training=True)
+                loss = compute_loss(model, row, training=True, adapters=adapters, retention_weight=args.retention_weight)
                 if not torch.isfinite(loss):
                     raise ValueError(f"non-finite training loss for {row['id']}")
                 (loss / len(indices)).backward()
@@ -244,6 +316,8 @@ def main():
     parser.add_argument("--allocator-mib", type=int, default=53300)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--agent-receipts", type=Path)
+    parser.add_argument("--reasoning-replay", type=Path)
+    parser.add_argument("--retention-weight", type=float, default=0.0)
     args = parser.parse_args()
     torch.set_num_threads(10)
     torch.manual_seed(args.seed)
@@ -254,6 +328,13 @@ def main():
     capacity_mib = torch.cuda.get_device_properties(device).total_memory >> 20
     torch.cuda.set_per_process_memory_fraction(args.allocator_mib / capacity_mib, device)
     verified = verified_trajectories(args.agent_receipts) if args.agent_receipts else None
+    replay = load_replay(args.reasoning_replay, args.corpus / "train.jsonl")
+    if args.reasoning_replay and len(replay) < 12:
+        raise ValueError(f"insufficient verified reasoning replay: {len(replay)}")
+    if args.retention_weight < 0 or (args.reasoning_replay and not args.retention_weight):
+        raise ValueError("reasoning replay must use a positive retention weight")
+    print(json.dumps({"event": "objective", "retention_weight": args.retention_weight,
+                      "verified_reasoning_replay": len(replay)}), flush=True)
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)
@@ -261,10 +342,13 @@ def main():
     for split in ("train", "development"):
         source = args.corpus / f"{split}.jsonl"
         rows = read_rows(source, verified)
+        if split == "train" and replay:
+            rows = [{**row, "messages": [*row["messages"][:-1], replay[row["id"]]]}
+                    if row["kind"] == "code" and row["id"] in replay else row for row in rows]
         counts = Counter(row["kind"] for row in rows)
         if any(counts[kind] < (100 if split == "train" else 3) for kind in ("code", "agent", "grid")):
             raise ValueError(f"incomplete training mixture in {split}: {counts}")
-        values, rejected = tokenize(rows, tokenizer, args.context, "cpu")
+        values, rejected = tokenize(rows, tokenizer, args.context, "cpu", bool(args.retention_weight))
         accepted = Counter(row["kind"] for row in values)
         if any(accepted[kind] < (80 if split == "train" else 2) for kind in ("code", "agent", "grid")):
             raise ValueError(f"tokenization left an incomplete {split} mixture: {accepted}")
@@ -280,10 +364,11 @@ def main():
     model.device = device
     for rows in splits.values():
         for row in rows:
-            row["ids"] = row["ids"].to(device)
-            row["mask"] = row["mask"].to(device)
+            for key in ("ids", "mask", "target_positions", "reference_positions"):
+                row[key] = row[key].to(device)
     with coda_lora(model, args.rank) as adapters:
-        probe = compute_loss(model, splits["train"][0], training=True)
+        probe = compute_loss(model, splits["train"][0], training=True, adapters=adapters,
+                             retention_weight=args.retention_weight)
         probe.backward()
         grads = [p.grad.float().square().sum() for p in adapters.parameters() if p.requires_grad and p.grad is not None]
         norm = float(torch.stack(grads).sum().sqrt())

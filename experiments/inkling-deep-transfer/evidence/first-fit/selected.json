@@ -1,0 +1,49 @@
+{
+  "criterion": "minimum macro-average held-out development completion loss",
+  "cohort_sha256": "e3291c3d3127036566b5d568eba4d5820631deaf725271df451895d860d0298b",
+  "selected_epoch": 2,
+  "checkpoint": "/work/fine_tuning_suite/runs/inkling-deep-20261129/fit/phase1/epoch-02",
+  "checkpoint_sha256": "2441b437aeb5c953c3cb71524dc2bc8c5e575d7ae9ea143f11c93f90b94b5e38",
+  "results": [
+    {
+      "event": "epoch",
+      "epoch": 1,
+      "dev_loss": 0.34406574111509763,
+      "baseline_dev_loss": 0.8938835815525507,
+      "dev_by_kind": {
+        "code": 0.38592544878306595,
+        "agent": 0.28148539122452754,
+        "grid": 0.36478638333769947
+      },
+      "updates": 115,
+      "train_loss": {
+        "grid": 0.4453858623709026,
+        "code": 0.48970271069616367,
+        "agent": 0.37061565935182067
+      },
+      "peak_allocated_mib": 51659,
+      "peak_reserved_mib": 51898,
+      "selected_by_dev_loss": true
+    },
+    {
+      "event": "epoch",
+      "epoch": 2,
+      "dev_loss": 0.3380271584055561,
+      "baseline_dev_loss": 0.8938835815525507,
+      "dev_by_kind": {
+        "code": 0.3839109922232835,
+        "agent": 0.2675852867218459,
+        "grid": 0.36258519627153873
+      },
+      "updates": 230,
+      "train_loss": {
+        "grid": 0.35394894398427945,
+        "agent": 0.2391748070070573,
+        "code": 0.3592733409004196
+      },
+      "peak_allocated_mib": 51659,
+      "peak_reserved_mib": 51898,
+      "selected_by_dev_loss": true
+    }
+  ]
+}

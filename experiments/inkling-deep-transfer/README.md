@@ -4,7 +4,7 @@ This is a new training and qualification run after the
 [evidence and skill pilot](../inkling-evidence-state/RESULTS.md).
 The pilot separated diagnosis quality from task success. This run
 trains the native generator to emit useful code and tool actions under
-its normal output protocol.
+its normal output protocol. [First-fit results](RESULTS.md)
 
 ## Training
 
@@ -105,3 +105,21 @@ zero-delta parity, and scores the chosen adapter. A small APPS and ARC
 development comparison runs first. It is tracked separately from the
 sealed EvalPlus and ARC cohorts. After the Terminal-Bench runs finish,
 the script writes one paired report per benchmark and a promotion result.
+
+## Reasoning-preservation follow-up
+
+Run `reasoning_replay.py` against the stock baseline on APPS training
+examples. The Python completion must pass its existing executable
+fixture before the solver's reasoning is retained. The training sample
+and base digest are recorded in the replay receipt. The follow-up
+trains the same coda adapters starting from the frozen base, masks hard
+routing targets, and adds a KL term against the stock coda around entry
+and reasoning tokens. `fit_retention.sh` runs the reserved training job
+and the separate executable development check. A separate development gate checks actual
+execution outcomes and whether the thinking frame was restored. If
+those checks pass, the
+[fresh confirmation cohort](confirmation-cohort-2026-11-29.json)
+runs on the same native baseline. It excludes the sealed first-fit
+coding and grid tasks, along with the preceding skill-pilot coding tasks.
+The existing Terminal-Bench stock cohort stays eligible because the
+first adapter did not run those tasks.

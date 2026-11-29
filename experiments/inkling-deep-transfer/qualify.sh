@@ -14,11 +14,14 @@ standard=$(realpath "$6")
 binary=$(realpath "$7")
 experiment=$(dirname -- "$(realpath "$0")")
 eval_python="$standard/venv/bin/python"
-fit="$run/fit/phase1"
-cohort="$run/cohort.json"
-output="$run/qualification"
+fit="${INKLING_DEEP_FIT_PATH:-$run/fit/phase1}"
+cohort="${INKLING_DEEP_COHORT:-$run/cohort.json}"
+baseline="${INKLING_DEEP_BASELINE:-$run/baseline}"
+stock_harbor="${INKLING_DEEP_STOCK_HARBOR:-$run/baseline/harbor/inkling-stock-ipam}"
+output="${INKLING_DEEP_OUTPUT:-$run/qualification}"
 test_store="$run/test-store"
-candidate=robit/inkling-2-mini:deep-coda
+tag=${INKLING_DEEP_TAG:-deep-coda}
+candidate="robit/inkling-2-mini:$tag"
 host="${INKLING_DEEP_API_HOST:-127.0.0.1:11476}"
 stock_host="${INKLING_DEEP_STOCK_HOST:-127.0.0.1:11469}"
 scope=${INKLING_DEEP_EVAL_GPU:?Set the negotiated GPU UUID for candidate inference}
@@ -30,7 +33,7 @@ python3 "$experiment/select_checkpoint.py" "$fit" "$cohort" "$output/selected.js
 selected=$(jq -er '.checkpoint' "$output/selected.json")
 "$rel_python" "$llama/convert_lora_to_gguf.py" --base "$original" \
   --outtype f16 --outfile "$output/deep-coda.gguf" "$selected" > "$output/conversion.log" 2>&1
-python3 "$experiment/import_checkpoint.py" "$base_store" "$test_store" "$output/deep-coda.gguf" > "$output/staged.json"
+python3 "$experiment/import_checkpoint.py" "$base_store" "$test_store" "$output/deep-coda.gguf" --tag "$tag" > "$output/staged.json"
 
 docker gpu discover | jq -c '{warnings,leases:[.active_leases[]|{owner,gpu_uuids,requested_mib}],gpu_health}' > "$output/reservation.json"
 jq -e '.gpu_health.admission_blocked == false' "$output/reservation.json" >/dev/null
@@ -60,8 +63,12 @@ for attempt in $(seq 1 55); do
   sleep 3
 done
 "$eval_python" "$experiment/smoke.py" "http://$stock_host" "http://$host" "$candidate" "$output/smoke.json"
-"$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
-  "http://$stock_host" "http://$host" "$candidate" "$output/dev-executable.json"
+if [[ "${INKLING_DEEP_SKIP_DEV:-0}" != 1 ]]; then
+  "$rel_python" "$experiment/dev_compare.py" "$run/corpus/development.jsonl" "$run/sources/apps-train.jsonl" \
+    "http://$stock_host" "http://$host" "$candidate" "$output/dev-executable.json" \
+    --limit "${INKLING_DEEP_DEV_LIMIT:-8}"
+fi
+if [[ "${INKLING_DEEP_DEV_ONLY:-0}" == 1 ]]; then exit 0; fi
 
 "$eval_python" "$experiment/eval.py" run "$cohort" "$output/coding.jsonl" \
   --url "http://$host" --model "$candidate" > "$output/coding.log" 2>&1
@@ -72,23 +79,26 @@ export INKLING_HARBOR_SUBNET=${INKLING_HARBOR_SUBNET:-198.19.120.16/28}
   "http://$host" "$candidate" > "$output/terminal.log" 2>&1
 
 # Wait for matching stock receipts. The separate stock runs can finish in either order.
+coding_lines=$(jq -r '1+(.cohorts.humaneval|length)+(.cohorts.mbpp|length)' "$cohort")
+arc_lines=$(jq -r '1+(.cohorts.arc|length)' "$cohort")
+terminal_cases=$(jq -r '.cohorts.terminal|length' "$cohort")
 for attempt in $(seq 1 720); do
-  if [[ -s "$run/baseline/arc.jsonl" ]] &&
-     [[ $(wc -l < "$run/baseline/coding.jsonl") -eq 193 ]] &&
-     [[ $(wc -l < "$run/baseline/arc.jsonl") -eq 65 ]] &&
-     jq -e '.stats.n_completed_trials == 36' "$run/baseline/harbor/inkling-stock-ipam/result.json" >/dev/null; then
+  if [[ -s "$baseline/arc.jsonl" ]] &&
+     [[ $(wc -l < "$baseline/coding.jsonl") -eq "$coding_lines" ]] &&
+     [[ $(wc -l < "$baseline/arc.jsonl") -eq "$arc_lines" ]] &&
+     jq -e --argjson expected "$terminal_cases" '.stats.n_completed_trials == $expected' "$stock_harbor/result.json" >/dev/null; then
     break
   fi
   sleep 8
 done
-stock_digest=$(head -n 1 "$run/baseline/coding.jsonl" | jq -er '.manifest.model_digest')
+stock_digest=$(head -n 1 "$baseline/coding.jsonl" | jq -er '.manifest.model_digest')
 candidate_digest=$(head -n 1 "$output/coding.jsonl" | jq -er '.manifest.model_digest')
-"$eval_python" "$experiment/terminal_receipts.py" "$cohort" "$run/baseline/harbor/inkling-stock-ipam" \
-  "$run/baseline/terminal.jsonl" --model-digest "$stock_digest"
+"$eval_python" "$experiment/terminal_receipts.py" "$cohort" "$stock_harbor" \
+  "$baseline/terminal.jsonl" --model-digest "$stock_digest"
 "$eval_python" "$experiment/terminal_receipts.py" "$cohort" "$output/harbor/inkling-adapted" \
   "$output/terminal.jsonl" --model-digest "$candidate_digest"
 for suite in coding arc terminal; do
-  "$eval_python" "$experiment/eval.py" compare "$cohort" "$run/baseline/$suite.jsonl" \
+  "$eval_python" "$experiment/eval.py" compare "$cohort" "$baseline/$suite.jsonl" \
     "$output/$suite.jsonl" > "$output/$suite-paired.json"
 done
 jq -s 'add | {suites:., qualifies:([.humaneval.gate,.mbpp.gate,.arc.gate,.terminal.gate]|all(.==true))}' \

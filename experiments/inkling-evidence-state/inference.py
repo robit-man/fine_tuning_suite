@@ -27,7 +27,7 @@ class Chat:
     def version(self):
         return self.get("/api/version").get("version")
 
-    def ask(self, prompt, guide="", history=(), tools=()):
+    def ask(self, prompt, guide="", history=(), tools=(), *, include_thinking=False):
         messages = [{"role": "system", "content": guide}] if guide else []
         messages.extend(history)
         messages.append({"role": "user", "content": prompt})
@@ -49,9 +49,12 @@ class Chat:
         except (URLError, TimeoutError, OSError, ValueError) as error:
             status, body = 0, {"error": str(error)}
         message = body.get("message") or {}
-        return {"content": message.get("content", ""), "calls": message.get("tool_calls", []),
+        record = {"content": message.get("content", ""), "calls": message.get("tool_calls", []),
                 "http": status, "error": body.get("error"), "done": body.get("done_reason"),
                 "wall_ms": round((perf_counter() - started) * 1000, 2),
                 "prompt_tokens": body.get("prompt_eval_count"),
                 "generated_tokens": body.get("eval_count"), "load_ns": body.get("load_duration"),
                 "total_ns": body.get("total_duration")}
+        if include_thinking:
+            record["thinking"] = message.get("thinking", "") or ""
+        return record

@@ -1,0 +1,139 @@
+{
+  "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+  "runtime": "0.40.18",
+  "committed_revision": [
+    2
+  ],
+  "race": {
+    "status": "stale",
+    "final_discarded": true,
+    "current_evidence": [],
+    "lookups": [
+      {
+        "name": "lookup_working_memory",
+        "arguments": {
+          "relations": [
+            "feeds",
+            "requires"
+          ],
+          "start": "iris camera"
+        },
+        "result": {
+          "status": "found",
+          "revision": 1,
+          "endpoint": "cobalt front",
+          "path": [
+            {
+              "id": "c09",
+              "source": "iris camera",
+              "relation": "feeds",
+              "target": "forge bridge",
+              "source_ref": "observation/c09"
+            },
+            {
+              "id": "c88",
+              "source": "forge bridge",
+              "relation": "requires",
+              "target": "cobalt front",
+              "source_ref": "observation/c88"
+            }
+          ]
+        },
+        "graph_ms": 0.046521949116140604
+      }
+    ]
+  },
+  "fresh": {
+    "expected": {
+      "status": "found",
+      "endpoint": "silver front",
+      "evidence_ids": [
+        "c09",
+        "c37"
+      ]
+    },
+    "final": null,
+    "correct": false,
+    "passed": false,
+    "grounded": true,
+    "calls": 1,
+    "audit": [
+      {
+        "name": "lookup_working_memory",
+        "arguments": {
+          "relations": [
+            "feeds",
+            "requires"
+          ],
+          "start": "iris camera"
+        },
+        "result": {
+          "status": "found",
+          "revision": 2,
+          "endpoint": "silver front",
+          "path": [
+            {
+              "id": "c09",
+              "source": "iris camera",
+              "relation": "feeds",
+              "target": "forge bridge",
+              "source_ref": "observation/c09"
+            },
+            {
+              "id": "c37",
+              "source": "forge bridge",
+              "relation": "requires",
+              "target": "silver front",
+              "source_ref": "observation/c37"
+            }
+          ]
+        },
+        "graph_ms": 0.06659195059910417
+      }
+    ],
+    "requests": [
+      {
+        "content": "",
+        "calls": [
+          {
+            "id": "call_4u0afy30",
+            "function": {
+              "index": 0,
+              "name": "lookup_working_memory",
+              "arguments": {
+                "relations": [
+                  "feeds",
+                  "requires"
+                ],
+                "start": "iris camera"
+              }
+            }
+          }
+        ],
+        "http": 200,
+        "error": null,
+        "done": "stop",
+        "wall_ms": 6110.36,
+        "prompt_tokens": 380,
+        "generated_tokens": 253,
+        "load_ns": 721272,
+        "total_ns": 5883714734
+      },
+      {
+        "content": "silver front",
+        "calls": [],
+        "http": 200,
+        "error": null,
+        "done": "stop",
+        "wall_ms": 2446.28,
+        "prompt_tokens": 572,
+        "generated_tokens": 81,
+        "load_ns": 763294,
+        "total_ns": 2164296127
+      }
+    ],
+    "turn_status": "complete",
+    "relation_question": true,
+    "wall_ms": 8556.944
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "n": 70,
+  "edges_exact": 68,
+  "query_exact": 70,
+  "learned_endpoint_correct": 70,
+  "learned_trace_correct": 70,
+  "accepted": 68,
+  "working_memory_correct": 68,
+  "changed_pairs": 24,
+  "changed_pairs_both_learned_correct": 24,
+  "changed_pairs_both_verified": 24,
+  "median_read_ms": 242.836
+}

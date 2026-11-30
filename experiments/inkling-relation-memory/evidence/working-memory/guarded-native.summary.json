@@ -1,0 +1,42 @@
+{
+  "manifest": {
+    "scenarios": [
+      "capture-correction",
+      "unrelated-with-receipts"
+    ],
+    "sha256": "466077888c05849a0b9f5165efe1b25c82613f3c9042bf5be07b65dae841edb2",
+    "runtime": "0.40.18",
+    "model": "robit/inkling-2-mini:iq3-xs",
+    "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "num_predict_per_request": 256,
+    "think": false,
+    "seed": 42,
+    "response_format": null
+  },
+  "scores": {
+    "stock": {
+      "turns": 3,
+      "exact_answers": 1,
+      "passed": 1,
+      "grounded": 0,
+      "corrections_passed": 0,
+      "corrections": 1,
+      "false_calls": 0,
+      "api_errors": 0,
+      "median_turn_ms": 14795.427,
+      "median_graph_ms": null
+    },
+    "working_memory": {
+      "turns": 3,
+      "exact_answers": 3,
+      "passed": 3,
+      "grounded": 2,
+      "corrections_passed": 1,
+      "corrections": 1,
+      "false_calls": 0,
+      "api_errors": 0,
+      "median_turn_ms": 13598.566,
+      "median_graph_ms": 0.0403
+    }
+  }
+}

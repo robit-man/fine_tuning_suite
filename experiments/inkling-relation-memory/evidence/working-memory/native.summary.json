@@ -1,0 +1,46 @@
+{
+  "manifest": {
+    "scenarios": [
+      "capture-correction",
+      "queue-correction",
+      "unique-complete-branch",
+      "two-complete-branches",
+      "missing-second-step",
+      "nine-step-chain",
+      "unrelated-with-receipts"
+    ],
+    "sha256": "85544ddb6373797abecdf9d8eaa80a2f623d231c83d56c9a5645e1b3ba4e090c",
+    "runtime": "0.40.18",
+    "model": "robit/inkling-2-mini:iq3-xs",
+    "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+    "num_predict_per_request": 256,
+    "think": false,
+    "seed": 42
+  },
+  "scores": {
+    "stock": {
+      "turns": 9,
+      "exact_answers": 1,
+      "passed": 1,
+      "grounded": 0,
+      "corrections_passed": 0,
+      "corrections": 2,
+      "false_calls": 0,
+      "api_errors": 0,
+      "median_turn_ms": 6129.226,
+      "median_graph_ms": null
+    },
+    "working_memory": {
+      "turns": 9,
+      "exact_answers": 3,
+      "passed": 3,
+      "grounded": 5,
+      "corrections_passed": 1,
+      "corrections": 2,
+      "false_calls": 0,
+      "api_errors": 0,
+      "median_turn_ms": 6332.274,
+      "median_graph_ms": 0.0325
+    }
+  }
+}

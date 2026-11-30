@@ -31,11 +31,16 @@ class Chat:
         messages = [{"role": "system", "content": guide}] if guide else []
         messages.extend(history)
         messages.append({"role": "user", "content": prompt})
-        data = {"model": self.model, "messages": messages, "stream": False,
+        return self.complete(messages, tools, include_thinking=include_thinking)
+
+    def complete(self, messages, tools=(), *, include_thinking=False, response_format=None):
+        data = {"model": self.model, "messages": list(messages), "stream": False,
                 "think": self.think, "keep_alive": "4m",
                 "options": {"seed": 42, "temperature": 0, "num_ctx": 8192, "num_predict": self.tokens}}
         if tools:
             data["tools"] = tools
+        if response_format is not None:
+            data["format"] = response_format
         request = Request(self.url + "/api/chat", data=json.dumps(data).encode(),
                           headers={"Content-Type": "application/json",
                                    "X-Ollama-Unify-Workload-Class": "background"})

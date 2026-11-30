@@ -1,5 +1,7 @@
 # Inkling relation-memory experiment
 
+[Transient working memory implementation and results](WORKING-MEMORY.md)
+
 The experiment adds a small learned recurrent module at the boundary
 between Inkling's third core pass and its six coda layers. PyTorch training
 uses the original Thinking Machines checkpoint. The separate native

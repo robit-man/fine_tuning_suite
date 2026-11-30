@@ -2,6 +2,8 @@
 
 [Behavioral specification](../../.aiwg/architecture/inkling-transient-working-memory.md)
 
+[Follow-up on medium-horizon software tasks](MEDIUM-HORIZON.md)
+
 Inkling queries a task-local graph through `lookup_working_memory`. A graph
 lookup returns an exact endpoint with supporting edges, a block, or an
 ambiguity. The host loads trusted evidence, replaces it at a revision

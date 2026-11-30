@@ -1,0 +1,10 @@
+{
+  "cases_sha256": "e9d04509311c4199a28f4e4b0b6b68457bde5cae79bdc94582fe22dff8ed6c2c",
+  "model_digest": "38220de801d99ae163c8709387f60d2595c4cc184871c3523a9cb6bb2c9595ef",
+  "runtime": "0.40.19-xr",
+  "max_rounds": 10,
+  "total_tokens_per_task": 8500,
+  "per_request_cap": 2400,
+  "think": false,
+  "next_package_lock_sha256": "8e629060b57b293030f676104c53e1d0318a48f09d2b8b9bce90f13e71e3559d"
+}

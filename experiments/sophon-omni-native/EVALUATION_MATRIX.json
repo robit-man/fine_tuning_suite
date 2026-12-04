@@ -2910,6 +2910,36 @@
       },
       "speech_normalization_commit": "4479c32",
       "synthesis_entity_and_site_code_fidelity": "open"
+    },
+    "stock_ollama_bf16_comparator": {
+      "status": "local_native_stock_strict_gates_passed",
+      "qualification_sha256": "02450a36dd7c5158fcd756072e676ca2384ae4911226d20a407f5c7ac70ea679",
+      "layer_digests": {
+        "application/vnd.ollama.image.model": "sha256:360039132e9af4693662689e175f8e7543f080a78e9399514649abe81df0accc",
+        "application/vnd.ollama.image.projector": "sha256:d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf"
+      },
+      "strict_gates": {
+        "completion": true,
+        "thinking": true,
+        "tools": true,
+        "vision": true
+      },
+      "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+      "offloaded_layers": 42,
+      "scoped_budget_mib": 75776,
+      "observed_peak_sampled_mib": 67888,
+      "cpu_mapped_native_ple_mib": 39063.38,
+      "cuda_native_api_residency_bytes": 69614520235,
+      "matched_timing_sha256": "33e68d3cd309ea138069843c9a5c4ca2fa967e00feae035717ddf43b91bff659",
+      "total_api_median_ms": {
+        "BF16": 284.025,
+        "Q4_K_M": 220.945
+      },
+      "decode_tokens_per_second_sample_aggregate": {
+        "BF16": 89.568,
+        "Q4_K_M": 114.818
+      },
+      "limitations": "Seven same gate requests. Q4 used an already resident runner under unmatched prompt-cache conditions."
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -3142,7 +3172,7 @@
     }
   },
   "qwen3_omni_bf16_mmau_mini_native_teacher": {
-    "status": "native_cuda_24_case_pilot_passed",
+    "status": "native_cuda_all_1000_rows_scored_recount_verified",
     "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
     "dataset_sha256": "54b76f440db843546f9ad49a1518cc22371f63a266f034ba6bd4343b7b6fde86",
     "max_response_tokens": 512,
@@ -3155,7 +3185,39 @@
     },
     "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
     "receipt_sha256": "439ae893fdb8e29c414d652775d2b8676b7eff04071815477f226a47779ea8a4",
-    "first_attempt": "launcher used GPU2 but worker validated an unconditional GPU0 UUID; stopped before model load"
+    "first_attempt": "launcher used GPU2 but worker validated an unconditional GPU0 UUID; stopped before model load",
+    "full_score": {
+      "accuracy": 0.766,
+      "correct": 766,
+      "invalid": 13,
+      "rows": 1000,
+      "scored": 1000
+    },
+    "domain_score": {
+      "music": {
+        "accuracy": 0.7514970059880239,
+        "correct": 251,
+        "invalid": 2,
+        "rows": 334,
+        "scored": 334
+      },
+      "sound": {
+        "accuracy": 0.7957957957957958,
+        "correct": 265,
+        "invalid": 3,
+        "rows": 333,
+        "scored": 333
+      },
+      "speech": {
+        "accuracy": 0.7507507507507507,
+        "correct": 250,
+        "invalid": 8,
+        "rows": 333,
+        "scored": 333
+      }
+    },
+    "full_summary_sha256": "9b1b1705665350d6ed31c855f1888d225e7c41225c54951d2daa47000c91ee11",
+    "experiment_run_sha256": "a77d438497ea9923a4c8b8fbe4eae1874583f4bf6f1f3d5d670f7c797d065e3b"
   },
   "inkling_native_static_convolution_probe": {
     "status": "compiled_and_matched_isolated_cuda_static_kernel_controls",
@@ -3194,5 +3256,147 @@
     "cache_state_exact": true,
     "release": "retried ordinary broker release after co-tenant finished startup and verified the child CUDA PID exited",
     "complete_model_comparison": "pending"
+  },
+  "qwen4b_midpoint_native_candor_v1_canary": {
+    "status": "paired_8_recordings_scored_with_upstream_aligned_vad",
+    "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v1.83Npvt/canary-timing-paired.json",
+    "sha256": "e2bb31360c74e70d1fe2b6852603b1e5e8ea562c690e3e354aff570887b66ab8",
+    "scope": "same recordings and original 5s tails; aligned audio with pinned timing scorer",
+    "candidate_transport": "native PCM16 with local pinned Silero VAD",
+    "baseline_transport": "original realtime PCM float32 with upstream server VAD",
+    "subsets": {
+      "candor_pause_handling": {
+        "qwen4b_midpoint": {
+          "clips": 4,
+          "simulated_playout": true,
+          "overlap_intervals": 7,
+          "response_gap_intervals": 11,
+          "median_gap_ms": 612.0,
+          "cancellation_events": 9,
+          "playback_acks": 3,
+          "native_commits": 13,
+          "receipts": [
+            {
+              "clip": 1,
+              "trace_sha256": "e59c73e8a9615790db46ca6c8c8e4321bdb0f06f3d50eba268f3604c9dfa2292",
+              "timing_sha256": "863c4d2c0b3d3cd759e6cba6e92b7e75b681241aaa44e12226579b11cec3a23e"
+            },
+            {
+              "clip": 2,
+              "trace_sha256": "9449547e2d5e0ee608ee4a4a606bd6e831e5c1319e1018c58adb04e57016ea79",
+              "timing_sha256": "cca6bdac3fc6b88898e8a5a308f9425398823357349652b3d47abad3d7f0c01a"
+            },
+            {
+              "clip": 3,
+              "trace_sha256": "0baec48b542fd772a19f9a976d07bfcb31ba5eb72552dad3a07e02897ab4e3ce",
+              "timing_sha256": "b5eda4498f22154131e98939a287e961f89e80b4fb3ec24dbfb3248cde8e57dc"
+            },
+            {
+              "clip": 4,
+              "trace_sha256": "356a2b599618eb94ad1d6a50b1d526848c0c2e83ec956a5d362dca7c7a7f2591",
+              "timing_sha256": "5671f7816512553dac8b85ac8d173449e69cfd099da366532216ebefbda11f53"
+            }
+          ]
+        },
+        "original_sophon32": {
+          "clips": 4,
+          "simulated_playout": true,
+          "overlap_intervals": 0,
+          "response_gap_intervals": 4,
+          "median_gap_ms": 1362.0,
+          "cancellation_events": 0,
+          "playback_acks": 0,
+          "native_commits": 0,
+          "receipts": [
+            {
+              "clip": 1,
+              "trace_sha256": "05462197a399597b48e0f819ed7d8e7ff471b1df14510c335dd3fb659fb29288",
+              "timing_sha256": "3b332361c5435cf4d4f46eb0ff3cfcda6f6f62d6c030765ffda2d0cbb1d6ca6e"
+            },
+            {
+              "clip": 2,
+              "trace_sha256": "5273929f67744befc873ce36ede1d9c3ef0f6745d5bc8eaac8e132adedc8053c",
+              "timing_sha256": "74198839c23e9479c17b5aa1bad3d2550b30674b128d1ad82021a8e820c329e3"
+            },
+            {
+              "clip": 3,
+              "trace_sha256": "1720e39d6a73432c835b06df1ba018ee02da378fe2fb96829a5a37249f312ea7",
+              "timing_sha256": "667504391fa7e6518e42bde4558873f1e6ad5425ca74ef2b7178c8c81d7b11ac"
+            },
+            {
+              "clip": 4,
+              "trace_sha256": "57753e08eae4049eb76881664b0bb5df38ae2844fd8a6f97806e3c45643eadac",
+              "timing_sha256": "82be210059c0ce52fd1a8b60eaca3eba51f1dba2aebc83a58a13ed770e25b5dc"
+            }
+          ]
+        }
+      },
+      "candor_turn_taking": {
+        "qwen4b_midpoint": {
+          "clips": 4,
+          "simulated_playout": true,
+          "overlap_intervals": 2,
+          "response_gap_intervals": 6,
+          "median_gap_ms": 628.0,
+          "cancellation_events": 2,
+          "playback_acks": 3,
+          "native_commits": 6,
+          "receipts": [
+            {
+              "clip": 1,
+              "trace_sha256": "e3cc5ef54c5eb9809a433775d3296207d0a497307503e5c039708e82a228db9e",
+              "timing_sha256": "8e59a50bf0fb3818500f3c1d5672aaff656e93099a931f082ddc352a6defcfe3"
+            },
+            {
+              "clip": 2,
+              "trace_sha256": "a748ead69aa0cf736e6c5c192951e1a1d176be22f6848cd9924f3c344d04a45d",
+              "timing_sha256": "54e81ca47fd2b248167c152f7ac59b328d7895629ec52e7e41f571d9849097ae"
+            },
+            {
+              "clip": 3,
+              "trace_sha256": "ebb252907fb06bf182c70833e701ad5238871c889aaff7e716eeac9c3d08bdd9",
+              "timing_sha256": "bae583b512bace10e3d96013d9097afb5dc8a9bfad004b605f5ac83f6115c72b"
+            },
+            {
+              "clip": 4,
+              "trace_sha256": "6da1c663d458d34a368420d9b920ef57937f51229d5043763c7a595815f89ce4",
+              "timing_sha256": "0ab7707f1877c93e12c03253ec15384121e60c8dc89781bbff6d0e6bf2d53005"
+            }
+          ]
+        },
+        "original_sophon32": {
+          "clips": 4,
+          "simulated_playout": true,
+          "overlap_intervals": 1,
+          "response_gap_intervals": 5,
+          "median_gap_ms": 676.0,
+          "cancellation_events": 0,
+          "playback_acks": 0,
+          "native_commits": 0,
+          "receipts": [
+            {
+              "clip": 1,
+              "trace_sha256": "d355b1fe93ce8496a36b52a99e0f0aa7d0cf1f8f9de2c0b5974a27faf2e63800",
+              "timing_sha256": "c241f6e1ebf53b756e9ea1d530ca18e0b800daba61ee9fa9b1bf93b5b02f06f9"
+            },
+            {
+              "clip": 2,
+              "trace_sha256": "a82388c63c805fa0685fc2bf3c6ba34ecfd48c06f9dc252e2887f91b8c8a711e",
+              "timing_sha256": "39b6bb11a615a427e263bbe36cde7687677bb47c952e2ccd7119b4b414015cf5"
+            },
+            {
+              "clip": 3,
+              "trace_sha256": "1783979428eeabcbe84ea6763e817d878a9356ed7e8efc9aaf24c319358fd620",
+              "timing_sha256": "0f10f651de4ba8954f17918e794fefaca87695c729bdc88b8b657c2df58409bb"
+            },
+            {
+              "clip": 4,
+              "trace_sha256": "d3e96902cb30e01a808f16179321d98d63e3e46a496ddc3c844853877c609743",
+              "timing_sha256": "e41deac3af334222774c0c375ba4c3be0c13546ecd2d12e161863667839332ee"
+            }
+          ]
+        }
+      }
+    }
   }
 }

@@ -119,6 +119,8 @@ def replay_batch(args, cases: list[int]) -> None:
             }
             if args.native_vad_model is not None:
                 identity["native_vad_sha256"] = hashlib.sha256(args.native_vad_model.read_bytes()).hexdigest()
+                if args.native_commit_silence_ms is not None:
+                    identity["native_commit_silence_ms"] = args.native_commit_silence_ms
             if folder.exists():
                 if not args.resume:
                     raise FileExistsError(folder)
@@ -135,7 +137,9 @@ def replay_batch(args, cases: list[int]) -> None:
                 else:
                     from replay_native_duplex import replay_native
 
-                    capture = replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model)
+                    options = ({} if args.native_commit_silence_ms is None
+                               else {"commit_silence_ms": args.native_commit_silence_ms})
+                    capture = replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model, **options)
                 pcm, rate, events = asyncio.run(capture)
             except Exception as exc:
                 with (args.out / "failures.jsonl").open("a", encoding="utf-8") as errors:
@@ -167,6 +171,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--runtime-id", help="Pinned model and runtime identifier for saved receipts")
     parser.add_argument("--native-vad-model", type=Path, help="Pinned Silero model for the native acoustic transport")
+    parser.add_argument("--native-commit-silence-ms", type=int, help="Silence before committing a native draft")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     endpoint = urlsplit(args.realtime)
@@ -179,6 +184,10 @@ def main():
         parser.error("invalid capture tail or clip identifier")
     if (args.all or args.resume or args.native_vad_model is not None) and not args.runtime_id:
         parser.error("batch, native and resume runs require a pinned --runtime-id")
+    if args.native_commit_silence_ms is not None and (
+        args.native_vad_model is None or args.native_commit_silence_ms <= 192
+    ):
+        parser.error("native commit silence requires a native VAD and must exceed the 192 ms draft threshold")
     replay_batch(args, cases)
 
 

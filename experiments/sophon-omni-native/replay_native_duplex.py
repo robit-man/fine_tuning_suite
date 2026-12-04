@@ -6,9 +6,11 @@ import asyncio
 import json
 import subprocess
 import time
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosedError
 
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
 from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PROTOCOL
@@ -16,7 +18,26 @@ from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
-async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: Path):
+@asynccontextmanager
+async def open_native_session(url: str):
+    for attempt in range(21):
+        async with AsyncExitStack() as stack:
+            try:
+                socket = await stack.enter_async_context(connect(url, proxy=None, max_size=65_536, close_timeout=2))
+                ready = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
+            except ConnectionClosedError as error:
+                close = error.rcvd
+                if attempt == 20 or close is None or close.code != 1013 or close.reason != "acoustic session capacity":
+                    raise
+            else:
+                if ready["type"] != "session.ready" or ready["protocol"] != PROTOCOL:
+                    raise RuntimeError("unexpected native duplex session protocol")
+                yield socket, ready
+                return
+        await asyncio.sleep(0.25)
+
+
+async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: Path, *, commit_silence_ms: int = 512):
     """Feed ordered 20 ms frames while recording the client's simulated playout."""
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
@@ -24,7 +45,7 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
     ])
     frame_bytes = INPUT_FRAME_BYTES
     pcm += bytes((-len(pcm) % frame_bytes) + round(tail_seconds * 50) * frame_bytes)
-    boundaries = SophonVoiceBoundaries(SileroSpeechProbability(vad_model))
+    boundaries = SophonVoiceBoundaries(SileroSpeechProbability(vad_model), commit_silence_ms=commit_silence_ms)
     output = bytearray()
     events = []
     staged = asyncio.Queue(maxsize=1)
@@ -35,10 +56,7 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
     playback = None
     playback_eligible = False
 
-    async with connect(url, proxy=None, max_size=65_536, close_timeout=2) as socket:
-        ready = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
-        if ready["type"] != "session.ready" or ready["protocol"] != PROTOCOL:
-            raise RuntimeError("unexpected native duplex session protocol")
+    async with open_native_session(url) as (socket, ready):
         if ready["input"]["frame_samples"] * 2 != frame_bytes or ready["output"]["sample_rate_hz"] != SAMPLE_RATE:
             raise RuntimeError("native duplex session changed the audio format")
         clock = time.monotonic()

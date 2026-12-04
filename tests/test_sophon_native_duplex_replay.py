@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import json
 import wave
 from contextlib import contextmanager
 from pathlib import Path
@@ -8,8 +9,11 @@ import pytest
 
 pytest.importorskip("websockets.asyncio")
 
+from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosedError
+
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES, AcousticTurnSession
-from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
+from training_suite.sophon_acoustic_websocket import PROTOCOL, AcousticWebSocketSession, serve_acoustic_websocket
 from training_suite.sophon_runtime import NativeSpeechFrame
 from training_suite.sophon_vad import SpeechBoundary
 
@@ -24,8 +28,8 @@ def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(t
         stream.writeframes(bytes(16 * INPUT_FRAME_BYTES))
 
     class Boundaries:
-        def __init__(self, _):
-            pass
+        def __init__(self, _, *, commit_silence_ms):
+            assert commit_silence_ms == 512
 
         def feed(self, seq, _):
             return {
@@ -66,3 +70,28 @@ def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(t
     assert pcm.endswith(b"\x02\x00" * 480)
     assert [event["generation"] for event in events if event["type"] == "response.cancelled"] == [1]
     assert [event["generation"] for event in events if event["type"] == "playback.acknowledged"] == [2]
+
+
+def test_native_duplex_replay_retries_only_the_pre_session_capacity_close(monkeypatch):
+    probes = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
+    monkeypatch.syspath_prepend(str(probes))
+    replay = importlib.import_module("replay_native_duplex")
+    connections = []
+
+    async def handler(socket):
+        connections.append(socket)
+        if len(connections) == 1:
+            await socket.close(1013, "acoustic session capacity")
+        else:
+            await socket.send(json.dumps({"type": "session.ready", "protocol": PROTOCOL}))
+            await socket.close(1013, "acoustic session capacity")
+
+    async def check():
+        async with serve(handler, "127.0.0.1", 0) as server:
+            url = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+            with pytest.raises(ConnectionClosedError):
+                async with replay.open_native_session(url) as (socket, _):
+                    await socket.recv()
+
+    asyncio.run(check())
+    assert len(connections) == 2

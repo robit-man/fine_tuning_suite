@@ -3772,7 +3772,9 @@
         "code": "audio_buffer_full"
       },
       "failure_receipt_sha256": "ef98837c7faab70d1d3ad7c865353c1a6e1b64ccfed871b4c4cd08d68e6c1a23",
-      "buffer_audit_sha256": "88465451798f51f300c888ebc5f97a9f562fade08cea0995b5e28458de1fcd35"
+      "buffer_audit_sha256": "88465451798f51f300c888ebc5f97a9f562fade08cea0995b5e28458de1fcd35",
+      "separate_discard_control_proof_sha256": "289380013e8f053e75f87ad980a44992252842e3d01b32e8a42c18d9e2cb4abf",
+      "discard_control_accepted_frames": 4950
     }
   },
   "qwen4b_midpoint_native_v3_canary": {
@@ -4360,5 +4362,161 @@
       }
     },
     "qualification": "no_normalizer_change"
+  },
+  "qwen4b_midpoint_native_v3_full": {
+    "frozen_recordings": 100,
+    "manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+    "pinned_upstream_scorers": {
+      "evaluate_tool_calls.py": "5320e223b9cda55ec19255af7464d905788fdd3b09c206ff8aa29ede87753877",
+      "evaluate_pass_rate.py": "ad76a156d8bb0bb05629331993e2fcced22ba82fb096535b11fd194423ec9894"
+    },
+    "candidate": {
+      "tool_score": {
+        "captured_recordings": 100,
+        "frozen_recordings": 100,
+        "tool_passes": 10,
+        "mean_selection_f1": 0.5524,
+        "mean_argument_accuracy": 0.15998,
+        "recordings_with_upstream_fixture_gaps": 19,
+        "recordings_without_bridge": 0,
+        "recordings_with_generation_errors": 4,
+        "recordings_with_speech_errors": 1,
+        "tool_passes_without_runtime_errors": 10
+      },
+      "tool_score_sha256": "3751fd25defc7ab6d8a366cbc717b2346c76e5bef8512a38cb0fe156b96967a1",
+      "tool_score_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v3.dUu9C0/attempt.full-continue.coVx2U/offline-tool-full.json",
+      "upstream_fixture_gap_free_passes": 10,
+      "audio_summary_sha256": "d181a8983aea3927760b9e19f158b28fcd12ec78d2f5fe1411a53110df478e17",
+      "recognized_recordings": 99,
+      "recordings_with_cancellations": 78
+    },
+    "sophon32_e2e": {
+      "tool_score": {
+        "captured_recordings": 100,
+        "frozen_recordings": 100,
+        "tool_passes": 38,
+        "mean_selection_f1": 0.85058,
+        "mean_argument_accuracy": 0.49331,
+        "recordings_with_upstream_fixture_gaps": 19,
+        "recordings_without_bridge": 0
+      },
+      "tool_score_sha256": "bbcc2e925239a61c1cb18bd2fbe3271bf236d333747804cd0a45de15687699d5",
+      "tool_score_receipt": "/eval/fine-tuning-suite/sophon-omni-native/receipts/sophon32-e2e-v3-serial-gpu0/full-offline-tool-score.json",
+      "upstream_fixture_gap_free_passes": 37,
+      "audio_summary_sha256": "bfe17ba96d69ed04edb7798048364581ac4563f7dc7bcf1a842546d101a5507a",
+      "recognized_recordings": 100,
+      "recordings_with_cancellations": 0
+    },
+    "paired_local_audio_sha256": "6103b248c6bddb875b925f006a37d3287a1111e9f1d73dbdf7388dd3b2437d11",
+    "paired_local_audio_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v3.dUu9C0/audio-comparison.TsG6gG/exact-all100.json",
+    "paired_local_audio_timing": {
+      "first_word_minus_server_stop_s": {
+        "reference": {
+          "count": 99,
+          "negative_intervals": 27,
+          "median_s": 6.397319919000584
+        },
+        "candidate": {
+          "count": 99,
+          "negative_intervals": 1,
+          "median_s": 6.458570243999711
+        },
+        "paired_median_change_s": 2.4309360969976836,
+        "unpaired_reference_values": 1,
+        "unpaired_candidate_values": 0
+      },
+      "first_tool_minus_server_stop_s": {
+        "reference": {
+          "count": 76,
+          "negative_intervals": 0,
+          "median_s": 12.58108074249958
+        },
+        "candidate": {
+          "count": 76,
+          "negative_intervals": 0,
+          "median_s": 8.620579489001102
+        },
+        "paired_median_change_s": -4.471495929999037,
+        "unpaired_reference_values": 13,
+        "unpaired_candidate_values": 9
+      }
+    },
+    "paired_asr_engine": {
+      "faster-whisper": "1.2.1",
+      "ctranslate2": "4.9.1",
+      "onnxruntime": "1.32.0"
+    },
+    "replay_failure_receipts": {
+      "ecommerce_21_65e8cf8f4c7424fa062e54a3": {
+        "generation_errors": 1,
+        "speech_errors": 0,
+        "receipt_sha256": "2ddaaffc487da2e0fdfd722a312bf7ccf50f1c518deea05d711b6c12dea53ef0"
+      },
+      "housing_17_65e8cf8f4c7424fa062e54a3": {
+        "generation_errors": 1,
+        "speech_errors": 0,
+        "receipt_sha256": "7dacc07ab067321a691f454be144e0ff0345e6ec1cf9564549caef34a4812bf5"
+      },
+      "housing_22_695bd157114f0d2317f88617": {
+        "generation_errors": 0,
+        "speech_errors": 1,
+        "receipt_sha256": "c1dad3c9647429f97946a36caa4d0911497ec34d1c958298f7c57ed85d89898e"
+      },
+      "travel_21_65e8cf8f4c7424fa062e54a3": {
+        "generation_errors": 1,
+        "speech_errors": 0,
+        "receipt_sha256": "a01e691a36cac38cdc4daeb69c4daa2ff89994a099ccd8229153eee36e6fdb16"
+      },
+      "travel_23_65e8cf8f4c7424fa062e54a3": {
+        "generation_errors": 1,
+        "speech_errors": 0,
+        "receipt_sha256": "76c1a57e313b48e006e2406de3979b6d8d4bf49d65c5d9199251f61e7645752b"
+      }
+    },
+    "qualification": "failed_native_tool_retention",
+    "spoken_semantic_judge": "blocked_on_official_GPT-4o_API_access",
+    "scope": "Both ran on GPU0 with different surrounding workload and runtime VAD. Local speech timing uses each run’s first server VAD stop and simulated client playback. Cancellation fields are emitted-event counts from different protocols."
+  },
+  "sophon4b_acoustic_abstention_replay": {
+    "data_manifest_sha256": "4dff7406e22e5e780d7175051f7465cfe41f520c4badea377aea8b6884fc8283",
+    "paired_waveform_verification_sha256": "c96abba1b19772253ec7829e2dd57a6f4a6cc22e341fee91f488f17c4a3aadad",
+    "stock_swift_format_sha256": "7fdc5b4daafff4ec985c9148859fc3ffbe05b639d949d27086aa5a92f1c6e3de",
+    "recipe_sha256": "09af4615eccab8eaa3a0aa4288540ab3bdc2e16595d8c3586cf81939e757aac5",
+    "arms": {
+      "abstention": {
+        "adapter_sha256": "884a90a5b64d0c77bdb3f5e7d79eb1b6f3d75554997f3a1dc330b496f702ff7d",
+        "trainer_state_sha256": "7ebe41b84ff9736c9d326857eaefff85601277a32e5928a613a125fdf3e021b3",
+        "merged_file_inventory_sha256": "40c43d3c87be46eff157cf760b17d67b182ef21c542b33edc0653cdeca72180d",
+        "heldout_cases": {
+          "integer_arguments": {
+            "pass": false,
+            "sha256": "cec0ad56d15756add27b21354681c98acaa5c5ecea1b82b6d4b53ad65760c25b"
+          },
+          "silent_abstention": {
+            "pass": false,
+            "sha256": "bf3c90b265bd2831a430263564f3f4256c4aa96e0b7a2e7f2484e8c90287ba3b"
+          },
+          "no_tool_dialogue": {
+            "pass": true,
+            "sha256": "a8198577afbc89749c351997388403e7c9ecf19d560d6270d248c5aea46b14d2"
+          },
+          "seattle_weather": {
+            "pass": true,
+            "sha256": "96a73f6dd2ae67afdae80a218528172c1e5b1e14cdb8841cc0c128d884f42305"
+          },
+          "double_beep": {
+            "pass": true,
+            "sha256": "3e98ff73b1494899f537844999cd8a3fa52a2e554350a4023a34f12cf8f804e4"
+          }
+        },
+        "heldout_passes": 3,
+        "heldout_total": 5
+      },
+      "read_replay": {
+        "adapter_sha256": "164f1922d864a3c38fdb65b8fe4da9d679028796c4331368888398002a530862",
+        "trainer_state_sha256": "a0ba5519fbf1cc9f8b3e3f6381535280af9b30324f1f58d987ad5d822cc4622d",
+        "merged_file_inventory_sha256": "724867d83b037baab49f610710545b8ea1ec888fe0ae8219631bee45f64af999"
+      }
+    }
   }
 }

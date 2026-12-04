@@ -150,7 +150,11 @@ def verify_installed_layers(build: Path, store: Path, model: str) -> dict:
     if match is None:
         raise ValueError("expected the independent user-namespace Qwen4 port")
     tag = match.group(1) or "latest"
-    manifest = store / "manifests/registry.ollama.ai/robit/qwen4-35b-a3b-obliterated" / tag
+    entry = store / "manifests-v2/ollama.com/robit/qwen4-35b-a3b-obliterated" / tag
+    manifest = entry.resolve(strict=True)
+    manifest_sha = sha256(manifest)
+    if manifest.parent != (store / "blobs").resolve() or manifest.name != f"sha256-{manifest_sha}":
+        raise ValueError("stock Ollama manifest is not a digest-addressed blob in the private store")
     declared = {}
     for line in (build / "artifacts.sha256").read_text(encoding="utf-8").splitlines():
         hexdigest, filename = line.split("  ", 1)
@@ -165,7 +169,7 @@ def verify_installed_layers(build: Path, store: Path, model: str) -> dict:
     payloads = [layer for layer in layers if layer["mediaType"] in expected]
     if len(payloads) != len(expected) or {layer["mediaType"]: layer["digest"] for layer in payloads} != expected:
         raise ValueError("installed language/model projector layers differ from the pinned conversion artifacts")
-    return {"manifest_sha256": sha256(manifest), "layer_digests": expected}
+    return {"manifest_sha256": manifest_sha, "layer_digests": expected}
 
 
 def main() -> None:

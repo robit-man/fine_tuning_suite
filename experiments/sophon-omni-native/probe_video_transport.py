@@ -39,7 +39,7 @@ class FixedComprehensionClient(httpx.Client):
 def run_case(args, *, case: str, fixture: Path, expected: list[str], transport: str, reasoning: str | None, speak: bool):
     config = Config(
         args.comprehension_url, args.model, "http://127.0.0.1:1", args.tts_url, 60,
-        comprehension_context_tokens=8192, comprehension_max_output_tokens=160,
+        comprehension_context_tokens=8192, comprehension_max_output_tokens=args.max_output_tokens,
         video_transport=transport, comprehension_reasoning_effort=reasoning,
     )
     clip = fixture.read_bytes()
@@ -75,11 +75,17 @@ def run_case(args, *, case: str, fixture: Path, expected: list[str], transport: 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--comprehension-url", required=True)
-    parser.add_argument("--tts-url", required=True)
+    parser.add_argument("--tts-url", default="http://127.0.0.1:1")
+    parser.add_argument("--text-only", action="store_true", help="Skip both speech synthesis cases")
+    parser.add_argument("--max-output-tokens", type=int, default=160)
     parser.add_argument("--model", default="local-audio-bridge")
     parser.add_argument("--video", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if not args.text_only and args.tts_url == "http://127.0.0.1:1":
+        parser.error("--tts-url is required for the speech cases")
+    if not 1 <= args.max_output_tokens <= 2048:
+        parser.error("invalid comprehension output token budget")
     for address in (args.comprehension_url, args.tts_url):
         if httpx.URL(address).host not in {"127.0.0.1", "::1", "localhost"}:
             parser.error("video probes require loopback inference workers")
@@ -99,6 +105,8 @@ def main() -> None:
         ("frames_reversed", "image_frames", "none", False, True),
         ("frames_sophon", "image_frames", "none", True, False),
     ):
+        if speak and args.text_only:
+            continue
         rows.append(run_case(
             args, case=name, fixture=reversed_clip if reverse else args.video,
             expected=["blue", "red"] if reverse else ["red", "blue"],
@@ -106,6 +114,10 @@ def main() -> None:
         ))
         (args.out / "report.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n")
         print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
+    if args.max_output_tokens != 160 or args.text_only:
+        (args.out / "config.json").write_text(json.dumps({
+            "max_output_tokens": args.max_output_tokens, "text_only": args.text_only,
+        }, indent=2) + "\n")
 
 
 if __name__ == "__main__":

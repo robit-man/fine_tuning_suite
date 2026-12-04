@@ -235,6 +235,19 @@ def test_sophon_expands_english_temperature_before_synthesis():
     assert worker.sockets[1].sent[1]["t"] == "気温は 17°C です。"
 
 
+def test_sophon_expands_numeric_temperatures_with_spelled_units():
+    pytest.importorskip("num2words")
+    worker = LocalWorker()
+    assert list(worker.frames(
+        "In Seattle, there is light rain with a temperature of 17 degrees Celsius. "
+        "It fell to -1.05 degree fahrenheit. Turn the dial 17 degrees.", "en",
+    ))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "In Seattle, there is light rain with a temperature of seventeen degrees Celsius. "
+        "It fell to minus one point zero five degrees Fahrenheit. Turn the dial 17 degrees."
+    )
+
+
 def test_native_audio_projection_masks_non_assistant_positions():
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace

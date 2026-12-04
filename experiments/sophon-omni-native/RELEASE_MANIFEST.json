@@ -2,7 +2,7 @@
   "schema": "robit.sophon-omni-release.v1",
   "status": "unqualified",
   "published_artifacts": [],
-  "required_gates": "FT-OMNI-001 \u00a715, \u00a717 and 32B P0 amendment",
+  "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
   "clean_install_receipts": [],
   "approved_destinations": [],
   "experimental_local_candidates": [
@@ -24,7 +24,7 @@
         "copied_llama_server_sha256": "7d8f13bc0cdc2f12fd172362cc53da280c2f170b175a5300d87629a53e843b28",
         "bundle_manifest_verified_sha256": "c6e42eb7dcef388d4147468667b97870cb1b947c0a81186566377bb3c5267635",
         "isolated_dependency_resolution": true,
-        "model_execution": "pending",
+        "model_execution": "staged_source_and_asset_smoke_completed",
         "gpu_probe_launcher_sha256": "11a88b2100fb636e20947ab8c5cf44531a32ed546644fb9a66503439c4732207"
       },
       "local_staged_runtime_receipt": {
@@ -46,14 +46,22 @@
     },
     {
       "artifact_id": "inkling-sophon-preservation-iq3xs-bb7843f",
-      "qualification": "experimental_integrity_verified",
+      "qualification": "experimental_published_audio_comprehension_passed",
       "manifest_sha256": "701e6fcb77945a560fa8e7c85b1cc9661108172b6c55defa7e7272d98cdbb1a0",
       "source_lock_sha256": "8a8bf6ba6510b6758d2c9e8f8e778892dea48dc0140ddf422283c45aad708051",
       "suite_revision": "bb7843f6db57915b974f68a773869c856d163788",
       "byte_count": 20601643559,
       "verified_files": 19,
       "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq3xs-bb7843f",
-      "runtime_execution_from_staged_bundle": "not_run"
+      "runtime_execution_from_staged_bundle": "staged_inkling_language_and_projector_audio_suite",
+      "published_audio_comprehension_receipt": {
+        "paired_receipt_sha256": "ac883908f2ba6520877433facb877ed233f75f6113a23ecd26a145624d9b3cf7",
+        "full_suite_summary_sha256": "6f747bc2a88358e56c0d9da36d32814e1e2f2441bfc24b48ef7e86de3ab8b588",
+        "tested_audio_clips": 555,
+        "speech_wer": 0.09629492753500708,
+        "negative_false_transcript_rate": 0,
+        "sophon_voice_video_and_tool_execution": "pending"
+      }
     }
   ],
   "component_license_evidence": {

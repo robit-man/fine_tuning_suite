@@ -23,12 +23,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-url", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--extra-text", help="Add the exact finalized text from a captured native turn")
     args = parser.parse_args()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
     worker = SophonSpeech(args.worker_url)
     list(worker.frames("The flashlight is on the table.", "en"))
     rows = []
-    for case, text in CASES.items():
+    cases = CASES if args.extra_text is None else {**CASES, "native_turn": args.extra_text}
+    for case, text in cases.items():
         for profile in ("original", "expanded"):
             started = time.monotonic()
             if profile == "original":

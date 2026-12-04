@@ -34,7 +34,8 @@ TRANSCRIPT_ENVELOPE = re.compile(
 )
 TEMPERATURE = re.compile(
     r"(?<![\w.])(?P<sign>[-−+])?(?P<whole>[0-9]{1,9})(?:\.(?P<fraction>[0-9]{1,6}))?"
-    r"[ \t]*°[ \t]*(?P<unit>[CFcf])(?!\w)"
+    r"(?:[ \t]*°[ \t]*(?P<unit_symbol>[CF])|[ \t]+degrees?[ \t]+(?P<unit_word>Celsius|Fahrenheit))(?!\w)",
+    re.IGNORECASE,
 )
 LEGACY_DEFAULTS = {
     "max_frames": 512, "temperature": 0.7, "top_k": 40, "top_p": 0.9,
@@ -59,7 +60,8 @@ def _spell_english_temperatures(text: str) -> str:
         fraction = match["fraction"]
         if fraction:
             number += " point " + " ".join(num2words(int(digit), lang="en") for digit in fraction)
-        unit = {"C": "Celsius", "F": "Fahrenheit"}[match["unit"].upper()]
+        unit_code = (match["unit_symbol"] or match["unit_word"][0]).upper()
+        unit = {"C": "Celsius", "F": "Fahrenheit"}[unit_code]
         degree = "degree" if whole == 1 and (fraction is None or int(fraction) == 0) else "degrees"
         return f"{sign}{number} {degree} {unit}"
 

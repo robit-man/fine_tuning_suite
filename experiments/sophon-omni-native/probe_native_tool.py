@@ -10,6 +10,7 @@ import json
 import subprocess
 import time
 import uuid
+import wave
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,7 +38,7 @@ TEXT_EVENTS = {
 }
 
 
-async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dict) -> dict:
+async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dict, *, pcm_out: Path | None = None) -> dict:
     def arguments_match(args):
         expected = scenario["expected_arguments"]
         return (
@@ -57,6 +58,8 @@ async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dic
     events = []
     captions = []
     audio = []
+    captured = bytearray() if pcm_out is not None else None
+    sample_rate = 24_000
     finished_audio_turn = asyncio.Event()
     current_response_audio = False
     result_sent_ms = None
@@ -88,6 +91,7 @@ async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dic
             event = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
             if event["type"] != greeting:
                 raise RuntimeError(f"expected {greeting}, received {event['type']}")
+            sample_rate = event.get("session", {}).get("output_sample_rate_hz", sample_rate)
 
         async def read_replies():
             nonlocal current_response_audio
@@ -97,6 +101,10 @@ async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dic
                 if kind in AUDIO_EVENTS:
                     chunk = base64.b64decode(event["delta"], validate=True)
                     if chunk:
+                        if len(chunk) % 2:
+                            raise RuntimeError("Sophon returned an invalid PCM16 frame")
+                        if captured is not None:
+                            captured.extend(chunk)
                         audio.append((elapsed(), len(chunk)))
                         current_response_audio = True
                 elif kind in TEXT_EVENTS:
@@ -161,7 +169,7 @@ async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dic
                 task.cancel()
             await asyncio.gather(sender, *receivers, return_exceptions=True)
     result_audio = [ms for ms, _ in audio if result_sent_ms is not None and ms > result_sent_ms]
-    return {
+    report = {
         "fixture_sha256": hashlib.sha256(wav).hexdigest(),
         "tool_definitions": scenario["tools"], "tool_result_fixture": scenario["result"],
         "input_complete_ms": end_of_input_ms,
@@ -172,6 +180,16 @@ async def probe(url: str, bridge: str, wav: bytes, timeout: float, scenario: dic
         "caption_events": captions,
         "events": events,
     }
+    if captured:
+        with pcm_out.open("xb") as destination, wave.open(destination, "wb") as stream:
+            stream.setparams((1, 2, sample_rate, 0, "NONE", "not compressed"))
+            stream.writeframes(captured)
+        report["received_audio"] = {
+            "sample_rate_hz": sample_rate, "samples": len(captured) // 2,
+            "pcm_sha256": hashlib.sha256(captured).hexdigest(),
+            "wav_sha256": hashlib.sha256(pcm_out.read_bytes()).hexdigest(),
+        }
+    return report
 
 
 def main() -> None:
@@ -180,6 +198,7 @@ def main() -> None:
     parser.add_argument("--bridge", required=True)
     parser.add_argument("--wav", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--pcm-out", type=Path, help="Write a WAV of the received speech PCM")
     parser.add_argument("--seconds-after-input", type=float, default=20)
     parser.add_argument("--scenario", type=Path)
     args = parser.parse_args()
@@ -191,7 +210,7 @@ def main() -> None:
         parser.error("invalid capture window")
     scenario = json.loads(args.scenario.read_text()) if args.scenario else MELBOURNE
     receipt = asyncio.run(probe(
-        args.realtime, args.bridge, args.wav.read_bytes(), args.seconds_after_input, scenario
+        args.realtime, args.bridge, args.wav.read_bytes(), args.seconds_after_input, scenario, pcm_out=args.pcm_out,
     ))
     args.out.write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps({k: v for k, v in receipt.items() if k not in {"events", "caption_events"}}, indent=2))

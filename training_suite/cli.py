@@ -449,6 +449,29 @@ def cmd_sophon_serve(args: argparse.Namespace) -> None:
     create_app(worker).run(host="127.0.0.1", port=args.port, threaded=True)
 
 
+def cmd_sophon_stage_bundle(args: argparse.Namespace) -> None:
+    from training_suite.models.sophon_bundle import stage_bundle
+
+    try:
+        result = stage_bundle(
+            snapshot=args.snapshot, source_manifest=args.manifest, language=args.language,
+            projector=args.projector, suite_revision=args.suite_revision, output=args.out,
+        )
+    except (OSError, KeyError, ValueError) as exc:
+        raise SystemExit(f"Sophon candidate staging failed: {exc}") from exc
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sophon_verify_bundle(args: argparse.Namespace) -> None:
+    from training_suite.models.sophon_bundle import verify_bundle
+
+    try:
+        result = verify_bundle(args.directory)
+    except (OSError, KeyError, ValueError) as exc:
+        raise SystemExit(f"Sophon candidate verification failed: {exc}") from exc
+    print(json.dumps(result, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Training Suite CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -823,6 +846,18 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_serve.add_argument("--port", type=int, default=8092)
     sophon_serve.add_argument("--timeout", type=float, default=45.0)
     sophon_serve.set_defaults(func=cmd_sophon_serve)
+
+    sophon_stage = sub.add_parser(
+        "sophon-stage-bundle", help="Copy verified Inkling and Sophon weights into a portable experimental candidate",
+    )
+    for option in ("snapshot", "manifest", "language", "projector", "out"):
+        sophon_stage.add_argument(f"--{option}", type=Path, required=True)
+    sophon_stage.add_argument("--suite-revision", required=True)
+    sophon_stage.set_defaults(func=cmd_sophon_stage_bundle)
+
+    sophon_verify = sub.add_parser("sophon-verify-bundle", help="Recheck every portable Sophon candidate file")
+    sophon_verify.add_argument("directory", type=Path)
+    sophon_verify.set_defaults(func=cmd_sophon_verify_bundle)
 
     from training_suite.evals import inkling_preservation
 

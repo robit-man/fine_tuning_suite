@@ -6,13 +6,17 @@ import argparse
 import hashlib
 import json
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
 
 import soundfile
 import torch
 from transformers import AutoConfig, AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
 
+from training_suite.evals.audio_bridge import word_error_rate
 from training_suite.models.backplane import NativeAudioBackplane
+from training_suite.training.audio_bridge_data import _read_resampled
+from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
 from training_suite.training.omni_encoder_bridge import (
     BridgeOutput,
     Qwen3AFinalProjectorBridge,
@@ -24,6 +28,7 @@ from training_suite.training.omni_encoder_bridge import (
 )
 
 from training_suite.training.acoustic_projection import AcousticExample, fit_connector, load_acoustic_connector
+from training_suite.training.tool_acoustic_supervision import acoustic_tool_examples
 
 
 def digest(path: Path) -> str:
@@ -31,8 +36,11 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def encode(path: Path, extractor, encoder, *, pre_proj1: bool = False):
-    wav, rate = soundfile.read(path, dtype="float32")
+def encode(path: Path, extractor, encoder, *, pre_proj1: bool = False, resample: bool = False):
+    if resample:
+        wav, rate = _read_resampled(path), 16_000
+    else:
+        wav, rate = soundfile.read(path, dtype="float32")
     if rate != 16000 or wav.ndim != 1:
         raise ValueError("expected 16 kHz mono")
     inputs = extractor(
@@ -69,8 +77,17 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=24)
     parser.add_argument("--train-manifest", type=Path)
     parser.add_argument("--train-steps", type=int, default=16)
+    parser.add_argument("--train-examples", type=int, default=16)
+    parser.add_argument("--validation-examples", type=int, default=8)
+    parser.add_argument("--train-evaluation-examples", type=int)
+    parser.add_argument("--validation-decode-examples", type=int, default=0)
+    parser.add_argument("--feature-cache", type=Path)
+    parser.add_argument("--teacher-trajectories", type=Path)
+    parser.add_argument("--teacher-media-root", type=Path)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--state", type=Path)
+    parser.add_argument("--save-every", type=int, default=1)
+    parser.add_argument("--cuda-memory-limit-mib", type=int, help="PyTorch allocator ceiling inside the scoped broker budget")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -79,10 +96,27 @@ def main():
         parser.error("--train-manifest and --checkpoint must be set together")
     if args.resume and (args.state is None or args.train_manifest is None):
         parser.error("--resume requires --state and --train-manifest")
+    if (args.feature_cache or args.validation_decode_examples) and args.train_manifest is None:
+        parser.error("feature caching and validation decoding require a training manifest")
+    if (args.teacher_trajectories is None) != (args.teacher_media_root is None):
+        parser.error("--teacher-trajectories and --teacher-media-root must be set together")
+    if args.teacher_trajectories is not None and args.train_manifest is None:
+        parser.error("teacher supervision requires a training manifest")
+    if min(args.train_examples, args.validation_examples) <= 0 or args.validation_decode_examples < 0:
+        parser.error("invalid training or validation example count")
     if args.checkpoint is not None and args.checkpoint.exists():
         parser.error("connector checkpoint path already exists")
+    for path in (args.first, args.second, args.donor_projector, args.train_manifest, args.teacher_trajectories):
+        if path is not None and not path.is_file():
+            parser.error(f"missing frozen probe file {path}")
     if torch.cuda.device_count() != 1:
         raise SystemExit("This probe requires exactly one broker-scoped CUDA device")
+    if args.cuda_memory_limit_mib is not None:
+        capacity = torch.cuda.get_device_properties(0).total_memory
+        fraction = args.cuda_memory_limit_mib * 1024**2 / capacity
+        if not 0 < fraction <= 1:
+            parser.error("CUDA allocator limit must fit the broker-scoped device")
+        torch.cuda.set_per_process_memory_fraction(fraction, device=0)
     torch.manual_seed(42)
     device = "cuda:0"
     dtype = torch.bfloat16
@@ -121,20 +155,36 @@ def main():
         bridge = Qwen3AFinalProjectorBridge(
             Qwen3AFinalProjectorConfig(encoded[0].shape[-1], backend.signature.hidden_width)
         ).to(device).eval()
+
+    @torch.inference_mode()
+    def decode_validation(examples):
+        decodes = []
+        for example in examples[:args.validation_decode_examples]:
+            features = example.features[None].to(device=device, dtype=next(bridge.parameters()).dtype)
+            mask = torch.ones(features.shape[:2], device=device, dtype=torch.bool)
+            packed = backend.pack(example.messages, bridge(features, mask))
+            hypothesis = tokenizer.decode(
+                backend.generate(packed, max_new_tokens=args.max_new_tokens)[0], skip_special_tokens=True,
+            )
+            decodes.append({
+                "reference": example.response, "transcription": hypothesis,
+                "word_error_rate": word_error_rate(example.response, hypothesis),
+            })
+        return decodes
+
     training = None
+    validation_before = []
+    validation_examples = []
     if args.train_manifest is not None:
         records = [json.loads(line) for line in args.train_manifest.read_text().splitlines()]
         train = [row for row in records if row["split"] == "train"]
         validation = [row for row in records if row["split"] == "validation"]
         if {r["group_id"] for r in train} & {r["group_id"] for r in validation}:
             raise ValueError("speaker crossed the training and validation boundary")
-
-        @torch.no_grad()
-        def example(row):
-            path = Path(row["audio"])
-            if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
-                raise ValueError("training audio does not match its frozen source hash")
-            return AcousticExample(messages, row["transcript"], encode(path, extractor, encoder))
+        if args.train_examples > len(train) or args.validation_examples > len(validation):
+            raise ValueError("the frozen acoustic split is shorter than the requested budget")
+        if args.validation_decode_examples > args.validation_examples:
+            raise ValueError("decode budget exceeds the selected validation budget")
 
         provenance = {
             "model_revision": args.model.name,
@@ -148,15 +198,71 @@ def main():
             provenance["initial_connector"] = hashlib.sha256(
                 (args.bridge / "bridge.safetensors").read_bytes()
             ).hexdigest()
+        if args.teacher_trajectories is not None:
+            provenance["teacher_trajectories_sha256"] = digest(args.teacher_trajectories)
+        cache = None
+        if args.feature_cache is not None:
+            feature_identity = {
+                key: provenance[key] for key in ("donor_config_sha256", "audio_projector_sha256")
+            }
+            feature_identity.update({
+                "processor_sha256": hashlib.sha256(extractor.to_json_string().encode()).hexdigest(),
+                "capture": "before_second_projection", "torch": torch.__version__,
+                "cuda_compute_capability": torch.cuda.get_device_capability(),
+                "transformers": version("transformers"), "dtype": str(dtype), "sample_rate_hz": 16_000,
+            })
+            if args.teacher_trajectories is not None:
+                feature_identity["teacher_resampler"] = {"scipy": version("scipy"), "soundfile": version("soundfile")}
+            extractor_hash = hashlib.sha256(json.dumps(feature_identity, sort_keys=True).encode()).hexdigest()
+            cache = AcousticFeatureCache(args.feature_cache, extractor_sha256=extractor_hash, output_width=encoded[0].shape[-1])
+            provenance["feature_extractor"] = {**feature_identity, "sha256": extractor_hash}
+
+        @torch.no_grad()
+        def encode_training_audio(path, *, resample=False):
+            return encode(path, extractor, encoder, resample=resample)
+
+        def read_features(path, sha256, *, resample=False):
+            if cache is not None:
+                return cache.get(path, audio_sha256=sha256, encode=lambda p: encode_training_audio(p, resample=resample))
+            if digest(path) != sha256:
+                raise ValueError("training audio does not match its frozen source hash")
+            return encode_training_audio(path, resample=resample)
+
+        def example(row):
+            return AcousticExample(messages, row["transcript"], read_features(Path(row["audio"]), row["sha256"]))
+
+        teacher_examples = []
+        if args.teacher_trajectories is not None:
+            media_root = args.teacher_media_root.resolve(strict=True)
+            held_out = {row["sha256"] for row in validation}
+            for line in args.teacher_trajectories.read_text().splitlines():
+                trajectory = json.loads(line)
+                audio = trajectory["media"][0]
+                source = (media_root / audio["path"]).resolve(strict=True)
+                if not source.is_relative_to(media_root) or audio["sha256"] in held_out:
+                    raise ValueError("teacher audio escaped its source or matches held-out audio")
+                info = soundfile.info(source)
+                if (audio["start_sample"], audio["end_sample"], audio["sample_rate_hz"], audio["channels"]) != (
+                    0, info.frames, info.samplerate, info.channels,
+                ):
+                    raise ValueError("teacher acoustic supervision requires its complete frozen recording")
+                features = read_features(source, audio["sha256"], resample=True)
+                teacher_examples.extend(acoustic_tool_examples(trajectory, features))
+
         identity = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
+        validation_examples = [example(row) for row in validation[:args.validation_examples]]
+        validation_before = decode_validation(validation_examples)
         training = fit_connector(
-            backend, bridge, [example(row) for row in train[:16]],
-            [example(row) for row in validation[:8]], steps=args.train_steps,
+            backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples,
+            validation_examples, steps=args.train_steps,
             seed=42, rate=2e-4, state_path=args.state, resume=args.resume,
-            input_sha256=identity,
+            input_sha256=identity, save_every=args.save_every,
+            train_evaluation_examples=args.train_evaluation_examples,
         )
         training["provenance"] = provenance
         training["corpus_examples"] = len(records)
+        if teacher_examples:
+            training["teacher_assistant_targets"] = len(teacher_examples)
         save_bridge_checkpoint(args.checkpoint, bridge, manifest={
             "schema": "robit.sophon-native-acoustic-smoke.v1",
             "base_revision": args.model.name, "training": training,
@@ -191,7 +297,9 @@ def main():
         "changed_audio_max_logit_difference": float((logits[0] - logits[1]).abs().max()),
         "zero_audio_max_logit_difference": float((logits[0] - logits[2]).abs().max()),
         "generations": generations,
+        "validation_transcription": {"before": validation_before, "after": decode_validation(validation_examples)},
         "device": torch.cuda.get_device_name(0),
+        "cuda_peak_reserved_mib": round(torch.cuda.max_memory_reserved(0) / 1024**2, 3),
         "attention": attention,
         "prompt": messages,
     }

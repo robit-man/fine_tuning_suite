@@ -25,8 +25,9 @@ Branch `research/sophon-omni-native` starts from local HEAD `43408fe6d2af94bc686
 
 ## Work in progress
 
-- The original Sophon 32B E2E serial v1 replay has started on GPU 0. It uses a stable runtime identity and writes hash-checked per-clip receipts to `/eval/fine-tuning-suite/sophon-omni-native/receipts/sophon32-e2e-v1-serial-gpu0`. Its first eight clips screen for the prior scheduler failure before the rest of the 335 clips.
-- A Qwen acoustic pilot manifest now pins 5,000 train and 512 validation files with 206 and 19 disjoint speakers, respectively. It uses 11.85 hours of the already cached LibriSpeech train-clean-100 corpus and the frozen smoke split. Further training and validation remain pending.
+- The original Sophon 32B E2E serial v1 replay passed its eight-clip stability gate and resumed the 335-clip sweep on GPU 0. It writes hash-checked receipts to `/eval/fine-tuning-suite/sophon-omni-native/receipts/sophon32-e2e-v1-serial-gpu0`. The first admission was undersized and stopped before replay. The retry reserved 72,704 MiB, and the eight-clip run peaked at 67,988 MiB sampled with no kernel fault. Upstream interval measurements are available for the prefix.
+- The Qwen pilot pins 5,000 train and 512 validation files using 11.85 hours of cached LibriSpeech train-clean-100. A brokered GPU 2 run used 128 speech examples and four assistant targets from the verified Melbourne teacher trajectories. At 256 connector updates, held-out cross-entropy fell from 3.04 to 0.82. Paired mean WER fell from 383.75% to 141.22% on 24 clips. Long extra responses can raise WER above 100%. The candidate still fails the transcription gate and requires an equal-budget no-teacher comparison before attributing any gain to the teacher examples.
+- The pinned MMAU Mini intake validated all 1,000 rows, including 334 music, 333 sound, and 333 speech. The local exact-choice evaluator replays private audio directly to the worker. The first live released Inkling baseline is pending.
 - Continue full modality preservation with both speech paths, 32B duplex scoring, audio-conditioned tool training, general acoustic and AV transfer, and artifact-bound release qualification.
 
 The source and metrics register carries aggregate evidence. Raw CANDOR inputs, derived replay recordings, and private receipts stay off Git. No model release has been approved or published.

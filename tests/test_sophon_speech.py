@@ -96,6 +96,22 @@ def test_client_close_cancels_current_synthesis():
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
+def test_speech_cancellation_is_observed_while_waiting_for_first_pcm(monkeypatch):
+    from threading import Event
+
+    cancelled = Event()
+
+    def waiting(_socket, *, timeout):
+        assert 0 < timeout <= 0.05
+        cancelled.set()
+        raise TimeoutError
+
+    monkeypatch.setattr(Socket, "recv", waiting)
+    worker = LocalWorker()
+    assert list(worker.frames("Hello.", "en", cancelled=cancelled)) == []
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
 def test_empty_backend_success_is_an_http_failure():
     worker = LocalWorker()
     worker.frames_to_return = ['{"type":"done"}']
@@ -126,6 +142,49 @@ def test_verified_layout_contains_no_thinker_weights(tmp_path):
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         extract_speech_assets(snapshot, manifest, tmp_path / "bad")
     assert not (tmp_path / "bad").exists()
+
+
+def test_preservation_bundle_verifies_with_source_directories_removed(tmp_path):
+    from training_suite.models.sophon_bundle import LANGUAGE, stage_bundle, verify_bundle
+
+    source = tmp_path / "upstream"
+    assets = {}
+    for name in SPEECH_FILES:
+        source_path = source / name
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        source_path.write_bytes(name.encode())
+        assets[name] = {"size": len(name), "sha256": hashlib.sha256(name.encode()).hexdigest()}
+    language = source / "language.gguf"
+    language.write_bytes(b"frozen language data")
+    projector = source / "projector.gguf"
+    projector.write_bytes(b"frozen projector data")
+    repo = "adventists-ai/Sophon-Realtime-4B-E2E"
+    manifest = source / "sources.json"
+    manifest.write_text(json.dumps({
+        "schema": SCHEMA,
+        "standalone_speech": {"repository": repo, "revision": "a" * 40, "files": assets},
+        "ollama": {"inkling-2-mini-omni-iq4-xs": {"manifest_sha256": "a" * 64, "layers": [{
+            "mediaType": "application/vnd.ollama.image.model",
+            "digest": "sha256:" + hashlib.sha256(language.read_bytes()).hexdigest(), "size": language.stat().st_size,
+        }]}},
+        "datasets": {"inkling_published_holdout": {"combined_projector_sha256": hashlib.sha256(projector.read_bytes()).hexdigest()}},
+        "hub": {repo: {"license": "apache-2.0"}, "thinkingmachines/Inkling-2-Mini": {"license": "apache-2.0"}},
+        "git": {"adventists-ai/sophon-realtime": "b" * 40},
+        "local_runtime": {"inkling_release_llama_cpp": "c" * 40, "sophon_standalone": {"python": "3.12"}},
+    }))
+    bundle = tmp_path / "candidate"
+    result = stage_bundle(
+        snapshot=source, source_manifest=manifest, language=language, projector=projector,
+        suite_revision="d" * 40, output=bundle,
+    )
+    source.rename(tmp_path / "upstream-offline")
+    assert verify_bundle(bundle) == result
+    assert result["qualification"] == "experimental"
+    assert not any(path.is_symlink() for path in bundle.rglob("*"))
+
+    (bundle / LANGUAGE).write_bytes(b"changed local weights")
+    with pytest.raises(ValueError, match="digest or size mismatch"):
+        verify_bundle(bundle)
 
 
 def test_trained_audio_envelope_speaks_only_transcript():
@@ -191,7 +250,10 @@ def test_sophon_dashboard_reports_local_evaluation():
     client = create_app(store=object(), runner=object()).test_client()
     report = client.get("/api/omni/sophon").get_json()
     assert report["schema"] == "robit.sophon-omni-evaluations.v1"
-    assert client.get("/sophon-omni").status_code == 200
+    page = client.get("/sophon-omni")
+    assert page.status_code == 200
+    assert b"555 audio clips" in page.data
+    assert b"Qwen3-4B-Instruct-2507" in page.data
 
 
 def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
@@ -239,8 +301,33 @@ def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
     state = tmp_path / "state.pt"
     fit_connector(Backplane(), resumed, steps=2, state_path=state, input_sha256="fixture", **opts)
     continued = fit_connector(
-        Backplane(), resumed, steps=4, state_path=state, input_sha256="fixture", resume=True, **opts
+        Backplane(), resumed, steps=4, state_path=state, input_sha256="fixture", resume=True, save_every=3, **opts
     )
 
     assert [record["step"] for record in continued["steps"]] == [1, 2, 3, 4]
     assert all(torch.equal(a, b) for a, b in zip(resumed.parameters(), uninterrupted.parameters()))
+
+
+def test_acoustic_features_are_reused_only_with_matching_audio_and_extractor(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
+
+    source = tmp_path / "clip.wav"
+    source.write_bytes(b"frozen fixture")
+    clip_identity = hashlib.sha256(source.read_bytes()).hexdigest()
+    features = torch.arange(12, dtype=torch.bfloat16).reshape(4, 3)
+    cache = AcousticFeatureCache(tmp_path, extractor_sha256="a" * 64, output_width=3)
+
+    first = cache.get(source, audio_sha256=clip_identity, encode=lambda _path: features)
+    resumed = cache.get(source, audio_sha256=clip_identity, encode=lambda _path: pytest.fail("cache hit re-encoded audio"))
+    assert torch.equal(first, resumed)
+    assert resumed.is_cpu and resumed.dtype is torch.bfloat16
+
+    changed_cache = AcousticFeatureCache(tmp_path, extractor_sha256="b" * 64, output_width=3)
+    changed = changed_cache.get(source, audio_sha256=clip_identity, encode=lambda _path: features + 1)
+    assert torch.equal(changed, features + 1)
+
+    source.write_bytes(b"changed fixture")
+    with pytest.raises(ValueError, match="frozen source hash"):
+        cache.get(source, audio_sha256=clip_identity, encode=lambda _path: pytest.fail("invalid audio was encoded"))

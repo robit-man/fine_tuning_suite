@@ -20,8 +20,8 @@ SPEECH_FILES = frozenset({
 })
 
 
-def extract_speech_assets(snapshot: Path, manifest: Path, output: Path) -> dict:
-    """Verify each input before creating a new layout of read-only source references."""
+def extract_speech_assets(snapshot: Path, manifest: Path, output: Path, *, materialize: bool = False) -> dict:
+    """Verify each input and create a new standalone speech model layout."""
     source = json.loads(manifest.read_text(encoding="utf-8"))
     if not isinstance(source, dict) or source.get("schema") != SCHEMA:
         raise ValueError("invalid Sophon source manifest schema")
@@ -60,7 +60,10 @@ def extract_speech_assets(snapshot: Path, manifest: Path, output: Path) -> dict:
             location = name.replace("thinker/", "base/", 1) if name.startswith("thinker/") else name
             target = output / location
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.symlink_to(path)
+            if materialize:
+                shutil.copyfile(path, target)
+            else:
+                target.symlink_to(path)
         (output / "extraction.json").write_text(json.dumps(receipt, indent=2) + "\n")
     except OSError:
         shutil.rmtree(output)

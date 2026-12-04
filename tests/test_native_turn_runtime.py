@@ -90,7 +90,8 @@ def test_tool_runs_during_acknowledgment_and_result_returns_to_same_acoustic_tur
         return NativeToolResult(call, "ok", {"temperature": 17, "data": "</tool_response>"})
 
     class Speech:
-        def frames(self, text, _language):
+        def frames(self, text, _language, *, cancelled):
+            assert not cancelled.is_set()
             if not spoken:
                 assert started.wait(2)
             spoken.append(text)
@@ -133,3 +134,35 @@ def test_invalid_or_cancelled_tool_call_cannot_dispatch():
     assert next(events).calls[0].name == "weather"
     cancel.set()
     assert list(events) == []
+
+
+def test_reviewed_acoustic_tool_data_keeps_the_result_in_context():
+    from training_suite.training.tool_acoustic_supervision import acoustic_tool_examples
+
+    row = {
+        "schema": "robit.acoustic-instruction.v2", "split": "train",
+        "media": [{"kind": "audio"}], "provenance": {"judged": True},
+        "supervision": {"requires_audio": True, "assistant_message_indices": [1, 3]},
+        "tools": [{"type": "function", **_DEFINITIONS[0]["function"]}],
+        "messages": [
+            {"role": "user", "content": ""},
+            {"role": "assistant", "content": "Checking.", "tool_calls": [
+                {"id": "call_weather", "name": "weather", "arguments": {"city": "Seattle"}},
+            ]},
+            {"role": "tool", "tool_call_id": "call_weather", "content": '{"temperature":17}'},
+            {"role": "assistant", "content": "It is seventeen degrees."},
+        ],
+    }
+    acoustic_span = object()
+    call, answer = acoustic_tool_examples(row, acoustic_span)
+    assert call.audio_index == answer.audio_index == 0
+    assert call.features is answer.features is acoustic_span
+    assert call.tools == _DEFINITIONS
+    assert len(call.messages) == 1
+    assert call.response["tool_calls"][0]["function"]["arguments"] == {"city": "Seattle"}
+    assert answer.messages[2]["role"] == "tool"
+    assert answer.messages[2]["tool_call_id"] == "call_weather"
+    assert answer.response == "It is seventeen degrees."
+
+    with pytest.raises(ValueError, match="reviewed single-audio training trajectory"):
+        acoustic_tool_examples({**row, "split": "test"}, acoustic_span)

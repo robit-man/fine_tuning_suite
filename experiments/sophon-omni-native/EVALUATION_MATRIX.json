@@ -93,7 +93,25 @@
       "overlap_intervals": 1,
       "response_gap_intervals": 5
     },
-    "v1_serial_gpu0": "Pinned 32B E2E worker launched in a single broker scope. Resumable 216 pause and 119 turn clips. In progress."
+    "v1_serial_gpu0": {
+      "stability_clips_passed": 8,
+      "status": "full_replay_in_progress",
+      "scope_mib": 72704,
+      "initial_budget_mib": 63488,
+      "initial_sampled_residency_mib": 67404,
+      "pause_timing_smoke": {
+        "clips": 4,
+        "overlaps": 0,
+        "response_gaps": 4,
+        "response_gap_p50_ms": 1362
+      },
+      "turn_timing_smoke": {
+        "clips": 4,
+        "overlaps": 1,
+        "response_gaps": 5,
+        "response_gap_p50_ms": 676
+      }
+    }
   },
   "qwen4b_native": {
     "reference_sha": "cdbee75f17c01a7cc42f958dc650907174af0554",
@@ -145,6 +163,29 @@
       "duration_hours": 11.851055520833333,
       "seed": 42,
       "maximum_duration_s": 12
+    },
+    "mixed_256_updates": {
+      "parent": "qwen4b-ridge-affine-64",
+      "speech_training_examples": 128,
+      "teacher_assistant_targets": 4,
+      "teacher_audio_groups": 1,
+      "validation_examples": 32,
+      "updates": 256,
+      "validation_loss_before": 3.0361227318644524,
+      "validation_loss_after": 0.817250381456688,
+      "validation_decode_pairs": 24,
+      "macro_wer_before": 3.837533134098831,
+      "macro_wer_after": 1.4121620215836939,
+      "median_wer_before": 3.323448275862069,
+      "median_wer_after": 0.32380952380952377,
+      "paired_macro_wer_delta_bootstrap_95": [
+        -3.026805010529723,
+        -1.7331964421353696
+      ],
+      "cuda_peak_reserved_mib": 11628.0,
+      "receipt_sha256": "2da4eab3bb55f4667d945d6c60c5f47bd3e8c38ccf78d6f3ca229df67dcf6309",
+      "transcription_gate_passed": false,
+      "causal_teacher_ablation_complete": false
     }
   },
   "inkling_native_audio_smoke": {
@@ -277,7 +318,24 @@
     "rejected_rows": 2,
     "unique_audio_groups": 1,
     "trajectories_sha256": "7ea6e02ac380d4d056386fdc653ddf872e5a205f498012efc0ba10f7b2723ebb",
-    "conversion_receipt_sha256": "8624457d5f1acd55b210608d61972a2a2717291ed9af03594cc1a47be9ef3d56"
+    "conversion_receipt_sha256": "8624457d5f1acd55b210608d61972a2a2717291ed9af03594cc1a47be9ef3d56",
+    "native_supervision_cpu": {
+      "qwen3": {
+        "calls": 2,
+        "spoken_replies": 2
+      },
+      "inkling2_loop_text": {
+        "calls": 2,
+        "spoken_replies": 2
+      },
+      "recordings": {
+        "distinct": 1,
+        "resampled_frames": 55200,
+        "sample_rate_hz": 16000,
+        "wave_sha256": "e514906fbcb3ee56df3b1a2fcd8f2112d3c654edc10fe645f7b9ad03a936cbd7"
+      },
+      "receipt_sha256": "6ceb45ef3904595d8348b7613347a8bd3ace24a5c6f676003e5fe12e5caba98d"
+    }
   },
   "sophon_speech_numerals": {
     "checks_per_profile": 3,
@@ -368,5 +426,22 @@
     "independent_speech_cases_passed": 2,
     "receipt_sha256": "08bf07bd912af52cc78007ffb748e52fedfd6aa51ef7ec4be198b1c90e971983",
     "asr_receipt_sha256": "f91e2b9aa1e302b072d8b5a9dc5b0c5e500c9a3cc9f2874ba39284a14474b277"
+  },
+  "mmau_test_mini": {
+    "intake_rows": 1000,
+    "domains": {
+      "music": 334,
+      "sound": 333,
+      "speech": 333
+    },
+    "audio_formats": {
+      "mp3": 46,
+      "wav": 954
+    },
+    "unique_audio_files": 904,
+    "file_sha256": "54b76f440db843546f9ad49a1518cc22371f63a266f034ba6bd4343b7b6fde86",
+    "intake_sha256": "3ed66ae14a3600d9d9969601d31342f6b07a804cde59c348262602a0feada06d",
+    "scoring": "local_exact_choice",
+    "live_score": "pending"
   }
 }

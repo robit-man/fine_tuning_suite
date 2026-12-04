@@ -1947,7 +1947,9 @@
         "bytes": 1213409745,
         "file_count": 3,
         "inventory_sha256": "229ee1338fc1ce9cce28bdd53291f60c3af9171a2ac8c49019a3ab98e82948e4",
-        "local_intake": "complete_snapshot"
+        "local_intake": "complete_snapshot",
+        "file_sha256": "54b76f440db843546f9ad49a1518cc22371f63a266f034ba6bd4343b7b6fde86",
+        "official_evaluator": "https://github.com/Sakshi113/MMAU/blob/110127f54c0dfba3faa5ec9feee4a7e4148679c5/evaluation.py"
       },
       "gamma-lab-umd/MMAU-test": {
         "revision": "8e835a9f64ed6c703b3c9ddb6d423d9ab697061e",
@@ -2028,6 +2030,30 @@
       "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
       "device": "cpu",
       "compute_type": "int8"
+    },
+    "qwen4b_pilot_feature_extractor": {
+      "donor_config_sha256": "eab5093d47807aaf894119506b238b2b1cee70d08456e894fee9a012d88f2e0d",
+      "audio_projector_sha256": "1104376db833f1e89c84834144ac3863340c2cd1ddaeddb39cb0247fb5c20c8d",
+      "processor_sha256": "270ddd7521f8d9f7055a4a3756d6bb1fdb5570d56c5d120eadb5ecd3b1e19202",
+      "capture": "before_second_projection",
+      "torch": "2.12.0+cu130",
+      "cuda_compute_capability": [
+        8,
+        0
+      ],
+      "transformers": "5.9.0",
+      "dtype": "torch.bfloat16",
+      "sample_rate_hz": 16000,
+      "teacher_resampler": {
+        "scipy": "1.18.1",
+        "soundfile": "0.14.0"
+      },
+      "sha256": "32ebcfb4f61453f7cec248b36d7bdaaaed8569e1332d89764db5e053106f59eb"
+    },
+    "qwen4b_ridge_alignment_sources": {
+      "source_omni_text_gguf_sha256": "d9e2876556e7873e02c0359f832432ee2d67ab7dd0cee3efe0f77fd7a1f4dd85",
+      "source_audio_projector_sha256": "1104376db833f1e89c84834144ac3863340c2cd1ddaeddb39cb0247fb5c20c8d",
+      "target_qwen_embedding_table_sha256": "b5310377ba6aae7dd27483609e352d7879e9045ad1ec69ac081f2ac4b01caf45"
     }
   }
 }

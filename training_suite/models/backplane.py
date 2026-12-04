@@ -60,7 +60,7 @@ class NativeAudioBackplane:
 
     def sections(
         self, messages: list[dict], *, tools: list[dict] | None = None,
-        response: str | None = None, audio_index: int | None = None,
+        response: str | dict | None = None, audio_index: int | None = None,
     ) -> tuple[str, str]:
         """Render the exact native chat template around one projected audio span."""
         index = len(messages) - 1 if audio_index is None else audio_index
@@ -83,9 +83,14 @@ class NativeAudioBackplane:
         template_messages = [*messages]
         template_messages[index] = {**messages[index], "content": content}
         if response is not None:
-            if not response.strip() or _AUDIO_ANCHOR in response:
-                raise ValueError("invalid assistant response")
-            template_messages.append({"role": "assistant", "content": response})
+            if isinstance(response, str):
+                if not response.strip() or _AUDIO_ANCHOR in response:
+                    raise ValueError("invalid assistant response")
+                response = {"role": "assistant", "content": response}
+            elif (not isinstance(response, dict) or response.get("role") != "assistant" or not isinstance(response.get("content"), str)
+                  or _AUDIO_ANCHOR in response["content"] or not response.get("tool_calls")):
+                raise ValueError("structured target requires an assistant tool message")
+            template_messages.append(response)
         rendered = self.tokenizer.apply_chat_template(
             template_messages, tools=tools, tokenize=False,
             add_generation_prompt=response is None, **options,
@@ -103,7 +108,7 @@ class NativeAudioBackplane:
 
     def pack(
         self, messages: list[dict], media: BridgeOutput | None = None, *,
-        tools: list[dict] | None = None, response: str | None = None,
+        tools: list[dict] | None = None, response: str | dict | None = None,
         audio_index: int | None = None,
     ):
         """Pack native tokens and optionally place a projected audio span among them."""
@@ -144,7 +149,13 @@ class NativeAudioBackplane:
             )
             if prefix != full_prefix or not full_suffix.startswith(suffix):
                 raise ValueError("native assistant response does not share the generation prefix")
-            target = tokenize(full_suffix[len(suffix):])
+            if isinstance(response, dict):
+                complete_ids = tokenize(full_suffix)
+                if not torch.equal(complete_ids[:, : suffix_ids.shape[1]], suffix_ids):
+                    raise ValueError("native tool target changed the prompt token boundary")
+                target = complete_ids[:, suffix_ids.shape[1]:]
+            else:
+                target = tokenize(full_suffix[len(suffix):])
             if not target.numel():
                 raise ValueError("assistant response has no supervised tokens")
             suffix_labels = torch.cat((torch.full_like(suffix_ids, -100), target), dim=1)

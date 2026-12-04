@@ -29,7 +29,7 @@ class IntelligenceBackplane(Protocol):
 
 
 class SpeechWorker(Protocol):
-    def frames(self, text: str, language: str) -> Iterator[bytes]: ...
+    def frames(self, text: str, language: str, *, cancelled: Event) -> Iterator[bytes]: ...
 
 
 @dataclass(frozen=True)
@@ -193,7 +193,7 @@ class NativeTurnRuntime:
         if cancelled.is_set():
             return
         try:
-            with closing(self.speech.frames(text, language)) as frames:
+            with closing(self.speech.frames(text, language, cancelled=cancelled)) as frames:
                 for frame in frames:
                     if cancelled.is_set():
                         return

@@ -10,6 +10,7 @@ import time
 import wave
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from threading import Event
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -153,8 +154,10 @@ class SophonSpeech:
         except (OSError, WebSocketException) as exc:
             raise SophonSpeechError("Sophon worker disconnected or timed out") from exc
 
-    def frames(self, text: str, language: str) -> Iterator[bytes]:
+    def frames(self, text: str, language: str, *, cancelled: Event | None = None) -> Iterator[bytes]:
         """Submit a validated finalized utterance and yield original PCM frames."""
+        if cancelled is not None and cancelled.is_set():
+            return
         text, language = _speech_request({"text": text, "language": language})
         if language == "en":
             text = _spell_english_temperatures(text)
@@ -167,10 +170,19 @@ class SophonSpeech:
                 socket.send(json.dumps({"type": "text", "t": text}, ensure_ascii=False))
                 socket.send('{"type":"end"}')
                 while True:
+                    if cancelled is not None and cancelled.is_set():
+                        return
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise SophonSpeechError("Sophon synthesis deadline exceeded")
-                    frame = socket.recv(timeout=remaining)
+                    try:
+                        frame = socket.recv(timeout=min(remaining, 0.05) if cancelled is not None else remaining)
+                    except TimeoutError:
+                        if cancelled is None:
+                            raise
+                        continue
+                    if cancelled is not None and cancelled.is_set():
+                        return
                     if isinstance(frame, str):
                         try:
                             event = json.loads(frame)

@@ -43,6 +43,21 @@ curl --fail-with-body --silent --show-error \
 
 Set `OMNI_TTS_URL=http://127.0.0.1:8092/synthesize` for the test Omni adapter. Use the existing `/api/chat` and `/api/chat/stream` routes. The service supports the legacy PCM stream and the newer `/synthesize/stream/batch` transport. Closing a stream aborts the active utterance. The worker remains resident for the next request. Restore the previous `OMNI_TTS_URL` to return to the original speech engine.
 
+## Stage a portable local candidate
+
+`sophon-stage-bundle` copies the exact Inkling IQ4_XS GGUF, the verified combined projector, and the frozen standalone speech assets into a new directory. The directory contains a source lock and a SHA-256 inventory. `sophon-verify-bundle` checks that inventory without using the original checkpoints. The staged candidate is experimental and uses the pinned llama.cpp and Sophon runtime versions in the source lock.
+
+```sh
+python -m training_suite sophon-stage-bundle \
+  --snapshot "$SOPHON_SNAPSHOT" \
+  --manifest experiments/sophon-omni-native/SOURCE_MANIFEST.json \
+  --language "$INKLING_GGUF" --projector "$COMBINED_PROJECTOR_GGUF" \
+  --suite-revision "$SUITE_REVISION" --out "$CANDIDATE"
+python -m training_suite sophon-verify-bundle "$CANDIDATE"
+```
+
+For this directory, point `SOPHON_MODEL_DIR` at `$CANDIDATE/speech` and configure the pinned llama.cpp worker with the two files under `$CANDIDATE/inkling`. Run these workers through the broker on managed CUDA hosts.
+
 Use English, Chinese or Japanese with the original bundled Chelsie conditioning. Text may include the upstream expressive tags `[breath]`, `[laughter]`, `[cough]`, `[sigh]`, `[cry]`, `[clear]`, `[gasp]`, `<laughter>` and `<strong>`. The standalone build cannot select arbitrary voice references or replay legacy Qwen sampling controls. For the trained Inkling transcript envelope, it speaks only the transcript. It rejects unsupported overrides and structured tool or reasoning markup. Keep the HTTP and WebSocket workers on loopback.
 
 For English speech, the adapter spells out values with explicit `°C` or `°F` units before synthesis. In the paired smoke, direct notation produced the wrong audible number on all three cases. Expanded wording preserved both weather values and the negative decimal. Assistant text and structured tool results retain the original values and formatting.

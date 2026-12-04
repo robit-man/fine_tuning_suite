@@ -10,9 +10,6 @@ from dataclasses import replace
 import httpx
 import pytest
 
-pa = pytest.importorskip("pyarrow")
-pq = pytest.importorskip("pyarrow.parquet")
-
 from training_suite.evals.mmau_mini import (
     MMAU_TEST_MINI,
     build_request,
@@ -21,6 +18,9 @@ from training_suite.evals.mmau_mini import (
     run_replay,
     score_choice,
 )
+
+pa = pytest.importorskip("pyarrow")
+pq = pytest.importorskip("pyarrow.parquet")
 
 
 @pytest.fixture

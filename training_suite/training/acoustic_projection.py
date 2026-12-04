@@ -11,19 +11,25 @@ from typing import Any
 @dataclass(frozen=True)
 class AcousticExample:
     messages: list[dict]
-    response: str
+    response: str | dict
     features: Any
+    tools: list[dict] | None = None
+    audio_index: int | None = None
 
 
 def fit_connector(
     backplane, connector, train, validation, *, steps: int, seed: int, rate: float,
     state_path: Path | None = None, resume: bool = False, input_sha256: str | None = None,
+    save_every: int = 1, train_evaluation_examples: int | None = None,
 ):
     """Fit the projection while preserving gradients through frozen model inputs."""
     import torch
 
     if not train or not validation or steps <= 0 or rate <= 0:
         raise ValueError("connector fit needs training and validation items and a positive budget")
+    if save_every <= 0 or (train_evaluation_examples is not None and train_evaluation_examples <= 0):
+        raise ValueError("checkpoint interval and training evaluation sample size must be positive")
+    train_evaluation = train[:train_evaluation_examples]
     backplane.model.requires_grad_(False).eval()
     parameter = next(connector.parameters())
     optimizer = torch.optim.AdamW(connector.parameters(), lr=rate)
@@ -38,7 +44,10 @@ def fit_connector(
     def loss(item: AcousticExample):
         features = item.features.to(device=parameter.device, dtype=parameter.dtype)[None]
         span = connector(features, torch.ones(features.shape[:2], dtype=torch.bool, device=parameter.device))
-        packed = backplane.pack(item.messages, span, response=item.response)
+        options = {} if item.audio_index is None else {"audio_index": item.audio_index}
+        if item.tools:
+            options["tools"] = item.tools
+        packed = backplane.pack(item.messages, span, response=item.response, **options)
         result = backplane.model(
             inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
             labels=packed.labels, use_cache=False,
@@ -57,6 +66,8 @@ def fit_connector(
         "train_examples": len(train), "validation_examples": len(validation),
         "input_sha256": input_sha256,
     }
+    if len(train_evaluation) != len(train):
+        identity["train_evaluation_examples"] = len(train_evaluation)
     order = list(range(len(train)))
     start_step = 0
     if resume:
@@ -76,7 +87,7 @@ def fit_connector(
             torch.cuda.set_rng_state(state["cuda_rng_state"], device=parameter.device)
     else:
         report = {
-            **identity, "initial_train_loss": evaluate(train),
+            **identity, "initial_train_loss": evaluate(train_evaluation),
             "initial_validation_loss": evaluate(validation), "steps": [],
         }
     connector.train()
@@ -94,7 +105,7 @@ def fit_connector(
         report["steps"].append({
             "step": step + 1, "loss": float(current_loss.detach()), "grad_norm": grad,
         })
-        if state_path is not None:
+        if state_path is not None and ((step + 1) % save_every == 0 or step + 1 == steps):
             temporary = state_path.with_suffix(state_path.suffix + ".partial")
             torch.save({
                 "identity": identity, "report": report, "order": order,
@@ -103,7 +114,7 @@ def fit_connector(
                 "cuda_rng_state": torch.cuda.get_rng_state(parameter.device) if parameter.is_cuda else None,
             }, temporary)
             temporary.replace(state_path)
-    report["final_train_loss"] = evaluate(train)
+    report["final_train_loss"] = evaluate(train_evaluation)
     report["final_validation_loss"] = evaluate(validation)
     return report
 

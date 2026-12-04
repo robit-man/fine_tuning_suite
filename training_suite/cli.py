@@ -339,7 +339,7 @@ def cmd_omni_prepare(args: argparse.Namespace) -> None:
 
 def cmd_omni_bridge_assemble(args: argparse.Namespace) -> None:
     report = build_audio_bridge_projector(
-        base_projector_gguf=Path(args.base_projector),
+        base_projector_gguf=Path(args.base_projector) if args.base_projector else None,
         omni_projector_gguf=Path(args.omni_projector),
         bridge_checkpoint=Path(args.checkpoint),
         out_gguf=Path(args.out),
@@ -371,6 +371,11 @@ def cmd_omni_bridge_pack(args: argparse.Namespace) -> None:
         out_gguf=Path(args.out),
         base_source=args.base_source,
         combined_projector_source=args.combined_projector_source,
+        audio_projector_gguf=Path(args.audio_projector) if args.audio_projector else None,
+        standard_layer_digests={
+            "language_model": args.language_digest,
+            "projector": args.vision_digest,
+        } if args.language_digest or args.vision_digest else None,
         tts_source=args.tts_source,
         tts_projector_source=args.tts_projector_source,
         overwrite=args.overwrite,
@@ -401,6 +406,7 @@ def cmd_omni_bridge_release(args: argparse.Namespace) -> None:
             license_id=args.license,
             license_name=args.license_name,
             component_models=tuple(args.component_model),
+            split_projector=args.native_vision_projector is not None,
         ),
         language_model_gguf=Path(args.language_model),
         language_filename=args.language_filename,
@@ -417,6 +423,8 @@ def cmd_omni_bridge_release(args: argparse.Namespace) -> None:
         tts_vocabulary_report=Path(args.tts_vocabulary_report),
         tts_vocabulary_audit_report=Path(args.tts_vocabulary_audit_report),
         output_dir=Path(args.out),
+        native_vision_projector_gguf=args.native_vision_projector,
+        orin_evaluation_report=args.orin_evaluation_report,
         checkpoint_selection_report=(
             Path(args.checkpoint_selection_report)
             if args.checkpoint_selection_report
@@ -600,7 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
         "omni-bridge-assemble",
         help="Build a target-native vision plus trained Omni-audio projector GGUF",
     )
-    omni_bridge_assemble.add_argument("--base-projector", required=True)
+    omni_bridge_assemble.add_argument("--base-projector", help="Native image projector to combine with audio")
     omni_bridge_assemble.add_argument("--omni-projector", required=True)
     omni_bridge_assemble.add_argument("--checkpoint", required=True)
     omni_bridge_assemble.add_argument("--out", required=True)
@@ -630,7 +638,11 @@ def build_parser() -> argparse.ArgumentParser:
     omni_bridge_pack.add_argument("--tts-gguf", required=True)
     omni_bridge_pack.add_argument("--tts-projector-gguf", required=True)
     omni_bridge_pack.add_argument("--base-source", required=True)
-    omni_bridge_pack.add_argument("--combined-projector-source", required=True)
+    projector_layout = omni_bridge_pack.add_mutually_exclusive_group(required=True)
+    projector_layout.add_argument("--combined-projector-source")
+    projector_layout.add_argument("--audio-projector")
+    omni_bridge_pack.add_argument("--language-digest")
+    omni_bridge_pack.add_argument("--vision-digest")
     omni_bridge_pack.add_argument("--tts-source")
     omni_bridge_pack.add_argument("--tts-projector-source")
     omni_bridge_pack.add_argument("--out", required=True)
@@ -668,10 +680,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--quantization",
         default="Q4_K_M language; BF16 final audio projection",
     )
-    omni_bridge_release.add_argument("--prior-bundle-bytes", required=True, type=int)
+    omni_bridge_release.add_argument("--prior-bundle-bytes", default=0, type=int)
     omni_bridge_release.add_argument("--language-model", required=True)
     omni_bridge_release.add_argument("--language-filename", required=True)
     omni_bridge_release.add_argument("--combined-projector", required=True)
+    omni_bridge_release.add_argument("--native-vision-projector", type=Path)
+    omni_bridge_release.add_argument("--orin-evaluation-report", type=Path)
     omni_bridge_release.add_argument("--projector-filename", required=True)
     omni_bridge_release.add_argument("--tts-sidecar", required=True)
     omni_bridge_release.add_argument("--sidecar-filename", required=True)

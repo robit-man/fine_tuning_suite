@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 RELEASE_SCHEMA = "robit.ollama-audio-bridge-release.v1"
+SPLIT_RELEASE_SCHEMA = "robit.ollama-audio-bridge-release.v2"
 HF_LICENSE_NAME = re.compile(r"^[a-z0-9.-]+$")
 
 
@@ -26,13 +28,14 @@ class AudioBridgeReleaseSpec:
     license_id: str = "other"
     license_name: str | None = None
     component_models: tuple[str, ...] = ()
+    split_projector: bool = False
 
     def __post_init__(self) -> None:
         if not self.display_name or not self.base_model or not self.ollama_tag:
             raise ValueError("release name, base model, and Ollama tag are required")
         if self.classifier != "audio-bridge":
             raise ValueError("release classifier must be audio-bridge")
-        if self.prior_bundle_bytes <= 0:
+        if self.prior_bundle_bytes < 0 or (not self.split_projector and not self.prior_bundle_bytes):
             raise ValueError("prior bundle size must be positive")
         if self.license_name and not HF_LICENSE_NAME.fullmatch(self.license_name):
             raise ValueError(
@@ -105,6 +108,47 @@ def _render_card(manifest: dict[str, Any]) -> str:
     license_name = (
         f"license_name: {spec['license_name']}\n" if spec["license_name"] else ""
     )
+    split = spec.get("split_projector", False)
+    comparison = (
+        f" The previous full-router Ollama\nbundle occupied {memory['prior_bundle_bytes']:,} bytes\n"
+        f"({_gib(memory['prior_bundle_bytes'])}); the release weight set is\n"
+        f"**{memory['reduction_percent']:.1f}% smaller**."
+        if memory["prior_bundle_bytes"] else ""
+    )
+    distribution = (
+        "Audio comprehension and speech output require the linked adapter runtime. "
+        "The standard layers retain Inkling's IQ4_XS language model and native BF16 image projector. "
+        "The sidecar contains the audio encoder, trained projector and Qwen3-TTS graphs. "
+        "The adapter materializes the combined projector for its patched llama.cpp worker."
+        if split else
+        "Audio/video comprehension and speech output require the linked adapter\n"
+        "runtime. The Hugging Face repository contains a standard language GGUF, a\n"
+        "standard combined native-vision/Omni-audio projector, and a custom TTS sidecar;\n"
+        "the three files are a coordinated release, not one directly loadable\n"
+        "single-architecture GGUF."
+    )
+    adapter_environment = (
+        f"export OMNI_MODEL={spec['ollama_tag']} OMNI_LANGUAGE_MODEL={spec['ollama_tag']}\n" if split else ""
+    )
+    doctor_profiles = ' --model "$OMNI_MODEL" --language-model "$OMNI_LANGUAGE_MODEL"' if split else ""
+    jetson = manifest.get("jetson_evaluation")
+    residency = (
+        f"The Jetson AGX Orin passed at {jetson['context_tokens']:,} tokens with a minimum "
+        f"of {jetson['minimum_mem_available_gib']:.2f} GiB MemAvailable during the test."
+        if jetson else
+        "This is an exact artifact/resident-weight comparison, not a process-peak claim.\n"
+        "KV cache, graph workspaces, CUDA allocations, the OS, and the portal also use\n"
+        "memory. A 32 GB Jetson no-eviction claim requires a measured production run on\n"
+        "that device and is intentionally not inferred from file sizes."
+    )
+    runtime_notes = (
+        "- The sidecar uses a namespaced GGUF container. The adapter materializes its executable views."
+        if split else
+        "- Weight-free `ngram-simple` speculative decoding is supported by the runtime,\n"
+        "  but should remain benchmark-controlled on the target device.\n"
+        "- The TTS sidecar is a valid namespaced GGUF container, not a stock Ollama\n"
+        "  `FROM` target. Use the linked runtime to materialize its executable views."
+    )
     return f"""---
 license: {spec["license_id"]}
 {license_name}base_model:
@@ -125,26 +169,20 @@ tags:
 This is an `{spec["classifier"]}` release for the
 [`qwen-omni-adapters`](https://github.com/robit-man/qwen-omni-adapters)
 runtime. It keeps `{spec["base_model"]}` as the sole language trunk, retains
-the target's native vision path, reuses the frozen Qwen3-Omni audio tower, and
-replaces only the final 1,280-wide audio projection with the trained bridge.
+the target's native vision path, and connects the frozen Qwen3-Omni audio tower
+through the trained Qwen3A projection.
 Qwen3-TTS remains an independently executed output graph in the lightweight
 sidecar.
 
 The release combines multiple upstream components. Review each component's
 license and acceptable-use terms before redistribution or deployment.
 
-## Reduced operational weight set
+## {"Operational" if split else "Reduced operational"} weight set
 
 The three deployable weight artifacts total **{memory["weight_set_bytes"]:,}
-bytes ({memory["weight_set_gib"]:.2f} GiB)**. The previous full-router Ollama
-bundle occupied {memory["prior_bundle_bytes"]:,} bytes
-({_gib(memory["prior_bundle_bytes"])}); the release weight set is
-**{memory["reduction_percent"]:.1f}% smaller**.
+bytes ({memory["weight_set_gib"]:.2f} GiB)**.{comparison}
 
-This is an exact artifact/resident-weight comparison, not a process-peak claim.
-KV cache, graph workspaces, CUDA allocations, the OS, and the portal also use
-memory. A 32 GB Jetson no-eviction claim requires a measured production run on
-that device and is intentionally not inferred from file sizes.
+{residency}
 
 | Artifact | Size | SHA-256 |
 |---|---:|---|
@@ -158,16 +196,12 @@ The preferred distribution is the logical Ollama tag:
 ollama pull {spec["ollama_tag"]}
 git clone https://github.com/robit-man/qwen-omni-adapters.git
 cd qwen-omni-adapters
-./scripts/bootstrap.sh
-.venv/bin/qwen-omni doctor --deployment
+{adapter_environment}./scripts/bootstrap.sh
+.venv/bin/qwen-omni doctor --deployment{doctor_profiles}
 ```
 
 Stock Ollama executes the language, native image-vision, tool, and thinking
-paths. Audio/video comprehension and speech output require the linked adapter
-runtime. The Hugging Face repository contains a standard language GGUF, a
-standard combined native-vision/Omni-audio projector, and a custom TTS sidecar;
-the three files are a coordinated release, not one directly loadable
-single-architecture GGUF.
+paths. {distribution}
 
 ## Held-out audio gate
 
@@ -220,10 +254,7 @@ Audio evidence is emitted separately as `<speech_transcript>` and
 - Quantization: {spec["quantization"]}
 - Language-trunk copies: 1
 - Omni Thinker included: no
-- Weight-free `ngram-simple` speculative decoding is supported by the runtime,
-  but should remain benchmark-controlled on the target device.
-- The TTS sidecar is a valid namespaced GGUF container, not a stock Ollama
-  `FROM` target. Use the linked runtime to materialize its executable views.
+{runtime_notes}
 
 See `release-manifest.json` for exact evidence, thresholds, and full digests.
 """
@@ -248,6 +279,8 @@ def build_audio_bridge_release(
     tts_vocabulary_audit_report: Path,
     output_dir: Path,
     checkpoint_selection_report: Path | None = None,
+    native_vision_projector_gguf: Path | None = None,
+    orin_evaluation_report: Path | None = None,
 ) -> dict[str, Any]:
     """Write publishable release evidence only after training and eval pass."""
     training = _read_json(training_report)
@@ -265,6 +298,8 @@ def build_audio_bridge_release(
     )
     if training.get("status") != "complete":
         raise AudioBridgeReleaseError("training report is not complete")
+    if evaluation.get("split", "test") != "test":
+        raise AudioBridgeReleaseError("release audio evaluation requires the test split")
     if evaluation.get("passed") is not True:
         raise AudioBridgeReleaseError("audio evaluation gates did not pass")
     if not evaluation.get("gates") or not all(evaluation["gates"].values()):
@@ -342,6 +377,42 @@ def build_audio_bridge_release(
         ),
         "tts_sidecar": _artifact(tts_sidecar_gguf, sidecar_filename),
     }
+    orin_evidence = None
+    if spec.split_projector:
+        if native_vision_projector_gguf is None or orin_evaluation_report is None:
+            raise AudioBridgeReleaseError("split release requires native vision and Orin qualification")
+        from training_suite.models.single_gguf import SPLIT_AUDIO_BRIDGE_SCHEMA, inspect_monolithic_gguf
+
+        runtime_projector = artifacts.pop("combined_projector")
+        artifacts["native_vision_projector"] = _artifact(native_vision_projector_gguf, projector_filename)
+        inspected = inspect_monolithic_gguf(tts_sidecar_gguf)
+        bundle_manifest = inspected.get("manifest") or {}
+        if not inspected["valid"] or bundle_manifest.get("schema") != SPLIT_AUDIO_BRIDGE_SCHEMA:
+            raise AudioBridgeReleaseError("split release requires a valid split audio sidecar")
+        expected = {
+            "language_model": f"sha256:{artifacts['language_model']['sha256']}",
+            "projector": f"sha256:{artifacts['native_vision_projector']['sha256']}",
+        }
+        if bundle_manifest["standard_layers"]["digests"] != expected:
+            raise AudioBridgeReleaseError("split audio sidecar does not bind the published layers")
+        orin = _read_json(orin_evaluation_report)
+        context = orin.get("context_tokens")
+        minimum_memory = orin.get("minimum_mem_available_gib")
+        if (
+            orin.get("passed") is not True or not orin.get("gates") or not all(orin["gates"].values())
+            or type(context) is not int or context <= 0
+            or not isinstance(minimum_memory, (int, float)) or not math.isfinite(minimum_memory)
+            or minimum_memory <= 0
+            or orin.get("language_model_sha256") != artifacts["language_model"]["sha256"]
+            or orin.get("combined_projector_sha256") != runtime_projector["sha256"]
+            or orin.get("sidecar_sha256") != artifacts["tts_sidecar"]["sha256"]
+        ):
+            raise AudioBridgeReleaseError("Orin evaluation did not pass for the published component digests")
+        orin_evidence = {**orin, "evidence_sha256": _sha256(orin_evaluation_report)}
+    elif native_vision_projector_gguf is not None or orin_evaluation_report is not None:
+        raise AudioBridgeReleaseError("native vision and Orin reports apply to the split release layout")
+    else:
+        runtime_projector = artifacts["combined_projector"]
     selected_step = training.get("best_step")
     checkpoint_selection_evidence = None
     if checkpoint_selection is not None:
@@ -351,7 +422,7 @@ def build_audio_bridge_release(
             )
         if (
             checkpoint_selection.get("selected_projector_sha256")
-            != artifacts["combined_projector"]["sha256"]
+            != runtime_projector["sha256"]
         ):
             raise AudioBridgeReleaseError(
                 "checkpoint selection does not bind the release projector"
@@ -380,10 +451,11 @@ def build_audio_bridge_release(
             "evidence_sha256": _sha256(checkpoint_selection_report),
         }
     weight_set_bytes = sum(item["size_bytes"] for item in artifacts.values())
-    if weight_set_bytes >= spec.prior_bundle_bytes:
+    if spec.prior_bundle_bytes and weight_set_bytes >= spec.prior_bundle_bytes:
         raise AudioBridgeReleaseError("release does not reduce the prior bundle size")
+    schema = SPLIT_RELEASE_SCHEMA if spec.split_projector else RELEASE_SCHEMA
     manifest = {
-        "schema": RELEASE_SCHEMA,
+        "schema": schema,
         "release": asdict(spec),
         "architecture": {
             "language_trunk_copies": 1,
@@ -397,14 +469,14 @@ def build_audio_bridge_release(
             "weight_set_bytes": weight_set_bytes,
             "weight_set_gib": weight_set_bytes / (1024**3),
             "prior_bundle_bytes": spec.prior_bundle_bytes,
-            "reduction_bytes": spec.prior_bundle_bytes - weight_set_bytes,
+            "reduction_bytes": spec.prior_bundle_bytes - weight_set_bytes if spec.prior_bundle_bytes else None,
             "reduction_percent": (
                 (spec.prior_bundle_bytes - weight_set_bytes)
                 / spec.prior_bundle_bytes
-                * 100
+                * 100 if spec.prior_bundle_bytes else None
             ),
             "measurement_scope": "artifact/resident weights only",
-            "jetson_peak_measured": False,
+            "jetson_peak_measured": orin_evidence is not None,
         },
         "training": {
             "schema": training.get("schema"),
@@ -492,6 +564,9 @@ def build_audio_bridge_release(
             "evidence_sha256": _sha256(tts_vocabulary_audit_report),
         },
     }
+    if orin_evidence is not None:
+        manifest["jetson_evaluation"] = orin_evidence
+        manifest["runtime_projector"] = runtime_projector
     destination = output_dir.expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True)
     manifest_path = destination / "release-manifest.json"
@@ -502,7 +577,7 @@ def build_audio_bridge_release(
     )
     card_path.write_text(_render_card(manifest), encoding="utf-8")
     return {
-        "schema": RELEASE_SCHEMA,
+        "schema": schema,
         "manifest": str(manifest_path),
         "model_card": str(card_path),
         "weight_set_bytes": weight_set_bytes,

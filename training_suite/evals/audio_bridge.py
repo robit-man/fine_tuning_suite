@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 
 from training_suite.training.audio_bridge_training import (
+    MEDIA_INSTRUCTION,
     MEDIA_SUFFIX_PROMPT,
     MEDIA_SYSTEM_PROMPT,
     load_audio_bridge_records,
@@ -26,11 +27,18 @@ TAGGED_OUTPUT = re.compile(
 )
 
 
-def comprehension_prompt_sha256() -> str:
+def comprehension_prompt_sha256(*, inkling: bool = False) -> str:
     """Identify the exact audio-comprehension policy used for live evaluation."""
+    suffix = MEDIA_INSTRUCTION + "\0reasoning_effort=none" if inkling else MEDIA_SUFFIX_PROMPT
     return hashlib.sha256(
-        (MEDIA_SYSTEM_PROMPT + "\0" + MEDIA_SUFFIX_PROMPT).encode("utf-8")
+        (MEDIA_SYSTEM_PROMPT + "\0" + suffix).encode("utf-8")
     ).hexdigest()
+
+
+def no_thinking_payload(*, inkling: bool = False) -> dict[str, Any]:
+    if inkling:
+        return {"reasoning_effort": "none"}
+    return {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 @dataclass(frozen=True)
@@ -88,6 +96,7 @@ def _request_payload(
     model: str,
     max_tokens: int,
     repeat_penalty: float,
+    inkling: bool = False,
 ) -> dict[str, Any]:
     audio = base64.b64encode(Path(record["audio_path"]).read_bytes()).decode("ascii")
     return {
@@ -100,14 +109,14 @@ def _request_payload(
                     {"type": "input_audio", "input_audio": {"data": audio}},
                     {
                         "type": "text",
-                        "text": MEDIA_SUFFIX_PROMPT.split("<|im_end|>", 1)[0].strip(),
+                        "text": MEDIA_INSTRUCTION,
                     },
                 ],
             },
         ],
         # Match the no-thinking prefill used during bridge training. Media
         # extraction needs bounded evidence, not a reasoning preamble.
-        "chat_template_kwargs": {"enable_thinking": False},
+        **no_thinking_payload(inkling=inkling),
         "temperature": 0,
         "repeat_penalty": repeat_penalty,
         # Match the deployed adapter's comprehension budget. Reasoning-capable
@@ -148,16 +157,20 @@ def evaluate_audio_bridge(
     repeat_penalty: float = 1.1,
     record_ids: tuple[str, ...] = (),
     thresholds: AudioBridgeEvaluationThresholds | None = None,
+    inkling: bool = False,
+    split: str = "test",
 ) -> dict[str, Any]:
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
     if repeat_penalty <= 0:
         raise ValueError("repeat_penalty must be positive")
+    if split not in {"validation", "test"}:
+        raise ValueError("evaluation split must be validation or test")
     selected_thresholds = thresholds or AudioBridgeEvaluationThresholds()
     records = [
         record
         for record in load_audio_bridge_records(manifest)
-        if record["split"] == "test"
+        if record["split"] == split
     ]
     if record_ids:
         selected_ids = set(record_ids)
@@ -165,13 +178,13 @@ def evaluate_audio_bridge(
         missing_ids = selected_ids - {record["id"] for record in records}
         if missing_ids:
             raise ValueError(
-                "audio bridge evaluation IDs are absent from the test split: "
+                f"audio bridge evaluation IDs are absent from the {split} split: "
                 + ", ".join(sorted(missing_ids))
             )
     if limit > 0:
         records = records[:limit]
     if not records:
-        raise ValueError("audio bridge evaluation has no test records")
+        raise ValueError(f"audio bridge evaluation has no {split} records")
 
     results = []
     started = time.time()
@@ -184,6 +197,7 @@ def evaluate_audio_bridge(
                     model=model,
                     max_tokens=max_tokens,
                     repeat_penalty=repeat_penalty,
+                    inkling=inkling,
                 ),
             )
             response.raise_for_status()
@@ -254,10 +268,11 @@ def evaluate_audio_bridge(
         "endpoint": endpoint,
         "model": model,
         "manifest": str(manifest.expanduser().resolve()),
+        "split": split,
         "max_tokens": max_tokens,
         "repeat_penalty": repeat_penalty,
         "record_ids": list(record_ids),
-        "comprehension_prompt_sha256": comprehension_prompt_sha256(),
+        "comprehension_prompt_sha256": comprehension_prompt_sha256(inkling=inkling),
         "thresholds": asdict(selected_thresholds),
         "metrics": metrics,
         "gates": gates,
@@ -286,6 +301,8 @@ def main() -> None:
     parser.add_argument("--max-tokens", type=int, default=2_048)
     parser.add_argument("--repeat-penalty", type=float, default=1.1)
     parser.add_argument("--record-id", action="append", default=[])
+    parser.add_argument("--split", choices=("validation", "test"), default="test")
+    parser.add_argument("--inkling", action="store_true", help="Use Inkling's native reasoning control")
     args = parser.parse_args()
     report = evaluate_audio_bridge(
         endpoint=args.endpoint,
@@ -297,6 +314,8 @@ def main() -> None:
         max_tokens=args.max_tokens,
         repeat_penalty=args.repeat_penalty,
         record_ids=tuple(args.record_id),
+        inkling=args.inkling,
+        split=args.split,
     )
     print(
         json.dumps(

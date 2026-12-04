@@ -23,6 +23,7 @@ except ModuleNotFoundError:  # Planning remains usable in the lightweight suite 
 
 BRIDGE_SCHEMA = "robit.qwen-omni.encoder-bridge.v1"
 IGNORE_INDEX = -100
+INKLING_AUDIO_MARKER = "<|unused_200053|>"
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,7 @@ def build_bridge_manifest(
         source_width=int(audio["encoder_output_width"]),
         target_width=int(audio["language_embedding_width"]),
     )
-    return {
+    manifest = {
         "schema": BRIDGE_SCHEMA,
         "status": "ready-to-initialize",
         "target_language": {
@@ -147,6 +148,64 @@ def build_bridge_manifest(
         },
         "assessment": assessment,
     }
+    if assessment["target_language"]["model_type"] == "inkling2_loop_text":
+        manifest["training"]["boundary_policy"] = {
+            "user_block": "<|message_user|>",
+            "before_embeddings": INKLING_AUDIO_MARKER,
+            "after_embeddings": "<|end_message|>",
+        }
+        manifest["training"]["runtime_export"] = (
+            "materialize the versioned audio sidecar together with the native vision projector"
+        )
+    return manifest
+
+
+def tokenize_inkling_audio_turn(
+    tokenizer,
+    *,
+    instruction: str,
+    answer: str,
+    system_prompt: str = "",
+    reasoning_effort: str = "minimal",
+) -> tuple[list[int], list[int], list[int]]:
+    """Return the prompt sections and assistant-only labels around one audio span."""
+    if any(INKLING_AUDIO_MARKER in text for text in (system_prompt, instruction, answer)):
+        raise ValueError("a training example contains the reserved Inkling audio marker")
+    if not answer.strip():
+        raise ValueError("an Inkling training example needs a supervised answer")
+    prompt = []
+    if system_prompt:
+        prompt.append({"role": "system", "content": system_prompt})
+    prompt.append({
+        "role": "user",
+        "content": [
+            {"type": "text", "text": INKLING_AUDIO_MARKER},
+            {"type": "text", "text": instruction},
+        ],
+    })
+    options = {
+        "tokenize": False,
+        "add_generation_prompt": False,
+        "reasoning_effort": reasoning_effort,
+    }
+    rendered_prompt = tokenizer.apply_chat_template(prompt, **options)
+    rendered_turn = tokenizer.apply_chat_template(
+        [*prompt, {"role": "assistant", "content": answer}], **options
+    )
+    if not rendered_turn.startswith(rendered_prompt):
+        raise ValueError("the Inkling template did not preserve the rendered user prompt")
+    text_marker = "<|message_user|><|content_text|>" + INKLING_AUDIO_MARKER
+    if rendered_prompt.count(text_marker + "<|end_message|>") != 1:
+        raise ValueError("the Inkling template did not render one audio placeholder block")
+    before, after = rendered_prompt.split(text_marker)
+    prefix_ids = tokenizer.encode(
+        f"{before}<|message_user|>{INKLING_AUDIO_MARKER}", add_special_tokens=False
+    )
+    prompt_ids = tokenizer.encode(after, add_special_tokens=False)
+    answer_ids = tokenizer.encode(rendered_turn[len(rendered_prompt):], add_special_tokens=False)
+    if not prefix_ids or prefix_ids[-1] != 200053 or not answer_ids:
+        raise ValueError("the pinned Inkling tokenizer did not preserve the audio or answer block")
+    return prefix_ids, prompt_ids + answer_ids, [IGNORE_INDEX] * len(prompt_ids) + answer_ids
 
 
 def write_bridge_manifest(path: Path, manifest: dict[str, Any]) -> Path:

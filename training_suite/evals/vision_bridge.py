@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from training_suite.evals.audio_bridge import no_thinking_payload
+
 VISION_EVALUATION_SCHEMA = "robit.qwen3a-vision-bridge-evaluation.v1"
 VISUAL_OBSERVATION = re.compile(
     r"<visual_observation>(.*?)</visual_observation>",
@@ -70,7 +72,9 @@ def parse_visual_observation(content: str) -> dict[str, Any]:
     }
 
 
-def _request_payload(*, model: str, color: str, max_tokens: int) -> dict[str, Any]:
+def _request_payload(
+    *, model: str, color: str, max_tokens: int, inkling: bool = False,
+) -> dict[str, Any]:
     encoded = base64.b64encode(solid_color_png(color)).decode("ascii")
     return {
         "model": model,
@@ -87,7 +91,7 @@ def _request_payload(*, model: str, color: str, max_tokens: int) -> dict[str, An
                 ],
             },
         ],
-        "chat_template_kwargs": {"enable_thinking": False},
+        **no_thinking_payload(inkling=inkling),
         "temperature": 0,
         "max_tokens": max_tokens,
         # A fresh image must always produce fresh embeddings. This is the
@@ -102,8 +106,11 @@ def evaluate_vision_bridge(
     model: str,
     output_path: Path,
     timeout_seconds: float = 180.0,
-    max_tokens: int = 128,
+    max_tokens: int | None = None,
+    inkling: bool = False,
 ) -> dict[str, Any]:
+    if max_tokens is None:
+        max_tokens = 384 if inkling else 128
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
     expected = ("red", "blue", "red")
@@ -113,7 +120,7 @@ def evaluate_vision_bridge(
         for turn, color in enumerate(expected, 1):
             response = client.post(
                 endpoint,
-                json=_request_payload(model=model, color=color, max_tokens=max_tokens),
+                json=_request_payload(model=model, color=color, max_tokens=max_tokens, inkling=inkling),
             )
             response.raise_for_status()
             payload = response.json()
@@ -182,7 +189,8 @@ def main() -> None:
     parser.add_argument("--model", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--timeout", type=float, default=180.0)
-    parser.add_argument("--max-tokens", type=int, default=128)
+    parser.add_argument("--max-tokens", type=int)
+    parser.add_argument("--inkling", action="store_true", help="Use Inkling's native reasoning control")
     args = parser.parse_args()
     report = evaluate_vision_bridge(
         endpoint=args.endpoint,
@@ -190,6 +198,7 @@ def main() -> None:
         output_path=Path(args.out),
         timeout_seconds=args.timeout,
         max_tokens=args.max_tokens,
+        inkling=args.inkling,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     raise SystemExit(0 if report["passed"] else 1)

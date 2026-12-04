@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
@@ -13,6 +14,7 @@ from training_suite.models.omni_adapter import adapter_contract
 
 BUNDLE_SCHEMA = "robit.ollama-monolithic-omni.v3"
 LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA = "robit.ollama-audio-bridge.v1"
+SPLIT_AUDIO_BRIDGE_SCHEMA = "robit.ollama-split-audio-bridge.v1"
 BUNDLE_NAMESPACE = "robit.audio_bundle"
 CONTAINER_FORMAT = "robit-namespaced-multigraph-gguf-v1"
 MAX_GGML_TENSOR_NAME_BYTES = 127
@@ -457,17 +459,28 @@ def pack_audio_bridge_sidecar(
     tts_projector_gguf: Path,
     out_gguf: Path,
     base_source: str,
-    combined_projector_source: str,
+    combined_projector_source: str | None = None,
+    audio_projector_gguf: Path | None = None,
+    standard_layer_digests: Mapping[str, str] | None = None,
     tts_source: str | None = None,
     tts_projector_source: str | None = None,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Pack only TTS graphs when language and trained audio live in standard layers."""
+    """Pack speech graphs and, for split projectors, the trained audio encoder."""
     gguf, np = _require_gguf()
     tts_path = tts_gguf.expanduser().resolve()
     projector_path = tts_projector_gguf.expanduser().resolve()
     out = out_gguf.expanduser().resolve()
-    inputs = (tts_path, projector_path)
+    audio_path = audio_projector_gguf.expanduser().resolve() if audio_projector_gguf else None
+    schema = SPLIT_AUDIO_BRIDGE_SCHEMA if audio_path else LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA
+    if audio_path is not None:
+        if combined_projector_source is not None:
+            raise SingleGGUFError("split audio requires a separate native image projector")
+        if not _valid_split_layer_digests(standard_layer_digests):
+            raise SingleGGUFError("split audio requires SHA-256 digests for the language and vision layers")
+    elif not combined_projector_source or standard_layer_digests is not None:
+        raise SingleGGUFError("a combined projector source is required for the TTS-only sidecar")
+    inputs = (tts_path, projector_path, audio_path) if audio_path else (tts_path, projector_path)
     for path in inputs:
         if not path.is_file():
             raise SingleGGUFError(f"GGUF input does not exist: {path}")
@@ -490,17 +503,40 @@ def pack_audio_bridge_sidecar(
             gguf.GGUFReader(str(projector_path)),
         ),
     )
+    if audio_path is not None:
+        audio_reader = gguf.GGUFReader(str(audio_path))
+        audio_metadata = _reader_metadata(audio_reader)
+        if (
+            _architecture(audio_reader) != "clip"
+            or not audio_metadata.get("clip.has_audio_encoder")
+            or audio_metadata.get("clip.has_vision_encoder")
+            or not audio_reader.tensors
+            or any(not tensor.name.startswith(("a.", "mm.a.")) for tensor in audio_reader.tensors)
+        ):
+            raise SingleGGUFError("split audio sidecar requires an audio-only CLIP projector")
+        audio_component = EmbeddedComponent(
+            **{
+                **asdict(COMPREHENSION_PROJECTOR_COMPONENT),
+                "role": "audio-projector",
+                "input_modalities": ("audio",),
+            }
+        )
+        readers = ((audio_component, audio_path, audio_path.name, audio_reader), *readers)
     components = {
         component.name: _component_summary(path, reader, component.tensor_prefix, source)
         for component, path, source, reader in readers
     }
     manifest = {
-        "schema": LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA,
+        "schema": schema,
         "profile": "trained-audio-bridge",
         "physical_bundle_artifacts": 1,
         "standard_layers": {
             "language_model": base_source,
-            "combined_vision_audio_projector": combined_projector_source,
+            **(
+                {"digests": dict(standard_layer_digests or {})}
+                if audio_path
+                else {"combined_vision_audio_projector": combined_projector_source}
+            ),
         },
         "components": [
             EmbeddedComponent(
@@ -512,8 +548,8 @@ def pack_audio_bridge_sidecar(
         "runtime": {
             "language_trunk_copies": 1,
             "omni_thinker_required": False,
-            "materialized_views": ["tts_model", "tts_projector"],
-            "combined_projector_is_standard_ollama_layer": True,
+            "materialized_views": [component.name for component, _, _, _ in readers],
+            "combined_projector_is_standard_ollama_layer": audio_path is None,
         },
     }
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -535,7 +571,7 @@ def pack_audio_bridge_sidecar(
             metadata_skipped[component.name] = skipped
         writer.add_key_value(
             f"{BUNDLE_NAMESPACE}.schema",
-            LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA,
+            schema,
             gguf.GGUFValueType.STRING,
         )
         writer.add_key_value(
@@ -563,7 +599,7 @@ def pack_audio_bridge_sidecar(
     if not inspection["valid"]:
         raise SingleGGUFError(f"post-write bundle inspection failed: {inspection['errors']}")
     return {
-        "schema": LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA,
+        "schema": schema,
         "output": str(out),
         "output_size_bytes": out.stat().st_size,
         "elapsed_s": round(time.time() - started, 2),
@@ -571,6 +607,14 @@ def pack_audio_bridge_sidecar(
         "metadata": {"copied": metadata_counts, "skipped": metadata_skipped},
         "inspection": inspection,
     }
+
+
+def _valid_split_layer_digests(digests: Any) -> bool:
+    return (
+        isinstance(digests, Mapping)
+        and set(digests) == {"language_model", "projector"}
+        and all(isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value) for value in digests.values())
+    )
 
 
 def inspect_monolithic_gguf(path: Path) -> dict[str, Any]:
@@ -588,7 +632,7 @@ def inspect_monolithic_gguf(path: Path) -> dict[str, Any]:
         manifest = None
         errors.append(f"invalid bundle manifest JSON: {exc}")
     schema = metadata.get(f"{BUNDLE_NAMESPACE}.schema")
-    if schema not in {BUNDLE_SCHEMA, LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA}:
+    if schema not in {BUNDLE_SCHEMA, LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA, SPLIT_AUDIO_BRIDGE_SCHEMA}:
         errors.append("missing or unsupported bundle schema")
     view_counts = {"base": 0, **{component.name: 0 for component in EMBEDDED_COMPONENTS}}
     for tensor in reader.tensors:
@@ -607,7 +651,7 @@ def inspect_monolithic_gguf(path: Path) -> dict[str, Any]:
     }
     required_groups = (
         ("tts",)
-        if schema == LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA
+        if schema in {LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA, SPLIT_AUDIO_BRIDGE_SCHEMA}
         else ("base", "comprehension", "tts")
     )
     for component in required_groups:
@@ -623,6 +667,17 @@ def inspect_monolithic_gguf(path: Path) -> dict[str, Any]:
             errors.append(f"bundle manifest declares unknown component {component_name}")
         elif view_counts[component_name] == 0:
             errors.append(f"bundle has no {component_name} tensors")
+    if schema == SPLIT_AUDIO_BRIDGE_SCHEMA:
+        required = {"comprehension_projector", "tts_model", "tts_projector"}
+        if declared != required or {name for name, count in view_counts.items() if count} != required:
+            errors.append("split audio bundle requires only an audio projector and the two speech graphs")
+        standard = (manifest or {}).get("standard_layers")
+        if (
+            (manifest or {}).get("schema") != schema
+            or not isinstance(standard, Mapping)
+            or not _valid_split_layer_digests(standard.get("digests"))
+        ):
+            errors.append("split audio bundle has no valid standard layer bindings")
     return {
         "valid": not errors,
         "path": str(resolved),
@@ -697,6 +752,7 @@ def materialize_component_view(
     if metadata.get(f"{BUNDLE_NAMESPACE}.schema") not in {
         BUNDLE_SCHEMA,
         LIGHTWEIGHT_AUDIO_BRIDGE_SCHEMA,
+        SPLIT_AUDIO_BRIDGE_SCHEMA,
     }:
         raise SingleGGUFError(f"unsupported or missing bundle schema in {source}")
     if component:

@@ -281,6 +281,15 @@ def test_release_refuses_failed_evaluation(tmp_path) -> None:
         build_audio_bridge_release(**kwargs)
 
 
+def test_release_requires_audio_test_split(tmp_path) -> None:
+    kwargs = _release_kwargs(tmp_path)
+    evaluation = kwargs["evaluation_report"]
+    _json(evaluation, {"split": "validation", "passed": True, "gates": {"audio": True}})
+
+    with pytest.raises(AudioBridgeReleaseError, match="requires the test split"):
+        build_audio_bridge_release(**kwargs)
+
+
 def test_release_refuses_failed_native_vision_gate(tmp_path) -> None:
     kwargs = _release_kwargs(tmp_path)
     vision_evaluation = kwargs["vision_evaluation_report"]

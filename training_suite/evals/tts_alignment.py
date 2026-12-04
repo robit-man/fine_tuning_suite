@@ -17,6 +17,7 @@ from training_suite.evals.audio_bridge import (
     MEDIA_SUFFIX_PROMPT,
     MEDIA_SYSTEM_PROMPT,
     comprehension_prompt_sha256,
+    no_thinking_payload,
     parse_tagged_audio_evidence,
     word_error_rate,
 )
@@ -51,7 +52,9 @@ def compact_speech_similarity(reference: str, hypothesis: str) -> float:
     ).ratio()
 
 
-def _audio_payload(*, model: str, wav: bytes, max_tokens: int) -> dict[str, Any]:
+def _audio_payload(
+    *, model: str, wav: bytes, max_tokens: int, inkling: bool = False,
+) -> dict[str, Any]:
     return {
         "model": model,
         "messages": [
@@ -70,9 +73,9 @@ def _audio_payload(*, model: str, wav: bytes, max_tokens: int) -> dict[str, Any]
                 ],
             },
         ],
-        "chat_template_kwargs": {"enable_thinking": False},
+        **no_thinking_payload(inkling=inkling),
         "temperature": 0,
-        "repeat_penalty": 1.1,
+        "repeat_penalty": 1.0 if inkling else 1.1,
         "max_tokens": max_tokens,
         "cache_prompt": False,
     }
@@ -105,6 +108,7 @@ def evaluate_tts_alignment(
     max_tokens: int = 512,
     maximum_wer: float = 0.34,
     minimum_compact_similarity: float = 0.90,
+    inkling: bool = False,
 ) -> dict[str, Any]:
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
@@ -133,7 +137,7 @@ def evaluate_tts_alignment(
             wav_contract = _wav_contract(wav)
             transcription = client.post(
                 comprehension_endpoint,
-                json=_audio_payload(model=model, wav=wav, max_tokens=max_tokens),
+                json=_audio_payload(model=model, wav=wav, max_tokens=max_tokens, inkling=inkling),
             )
             transcription.raise_for_status()
             content = str(
@@ -174,7 +178,7 @@ def evaluate_tts_alignment(
         "tts_endpoint": tts_endpoint,
         "comprehension_endpoint": comprehension_endpoint,
         "model": model,
-        "comprehension_prompt_sha256": comprehension_prompt_sha256(),
+        "comprehension_prompt_sha256": comprehension_prompt_sha256(inkling=inkling),
         "sequence": list(DEFAULT_SEQUENCE),
         "maximum_wer": maximum_wer,
         "minimum_compact_similarity": minimum_compact_similarity,
@@ -213,6 +217,7 @@ def main() -> None:
     parser.add_argument("--max-tokens", type=int, default=512)
     parser.add_argument("--maximum-wer", type=float, default=0.34)
     parser.add_argument("--minimum-compact-similarity", type=float, default=0.90)
+    parser.add_argument("--inkling", action="store_true", help="Use Inkling's native reasoning control")
     args = parser.parse_args()
     report = evaluate_tts_alignment(
         tts_endpoint=args.tts_endpoint,
@@ -224,6 +229,7 @@ def main() -> None:
         max_tokens=args.max_tokens,
         maximum_wer=args.maximum_wer,
         minimum_compact_similarity=args.minimum_compact_similarity,
+        inkling=args.inkling,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     raise SystemExit(0 if report["passed"] else 1)

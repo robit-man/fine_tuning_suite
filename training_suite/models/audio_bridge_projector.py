@@ -61,22 +61,29 @@ def _copy_tensor(writer: Any, tensor: Any, np: Any) -> None:
     )
 
 
-def _merged_metadata(base: Any, donor: Any, target_name: str) -> dict[str, tuple[Any, Any]]:
+def _merged_metadata(
+    base: Any | None, donor: Any, target_name: str, audio_projection_width: int
+) -> dict[str, tuple[Any, Any]]:
     merged: dict[str, tuple[Any, Any]] = {}
-    for key, field in base.fields.items():
-        if key in HOUSEKEEPING_FIELDS or key == "clip.projector_type":
-            continue
-        try:
-            merged[key] = (_field_value(field), field.types[0])
-        except Exception:  # noqa: BLE001,S112 - preserve readable metadata only
-            continue
-
-    base_values = _metadata(base)
-    vision_projector_type = base_values.get("clip.vision.projector_type")
-    if not vision_projector_type:
-        vision_projector_type = base_values.get("clip.projector_type")
-    if not vision_projector_type:
-        raise AudioBridgeProjectorError("base projector has no vision projector type")
+    gguf, _, _, _ = _require_dependencies()
+    if base is not None:
+        for key, field in base.fields.items():
+            if key in HOUSEKEEPING_FIELDS or key == "clip.projector_type":
+                continue
+            try:
+                merged[key] = (_field_value(field), field.types[0])
+            except Exception:  # noqa: BLE001,S112 - preserve readable metadata only
+                continue
+        base_values = _metadata(base)
+        vision_projector_type = base_values.get("clip.vision.projector_type")
+        if not vision_projector_type:
+            vision_projector_type = base_values.get("clip.projector_type")
+        if not vision_projector_type:
+            raise AudioBridgeProjectorError("base projector has no vision projector type")
+        merged["clip.vision.projector_type"] = (
+            vision_projector_type,
+            gguf.GGUFValueType.STRING,
+        )
 
     for key, field in donor.fields.items():
         if key.startswith("clip.audio.") or key == "clip.has_audio_encoder":
@@ -85,15 +92,14 @@ def _merged_metadata(base: Any, donor: Any, target_name: str) -> dict[str, tuple
             except Exception:  # noqa: BLE001,S112 - preserve readable metadata only
                 continue
 
-    gguf, _, _, _ = _require_dependencies()
     merged["general.name"] = (target_name, gguf.GGUFValueType.STRING)
-    merged["clip.has_vision_encoder"] = (True, gguf.GGUFValueType.BOOL)
+    merged["clip.has_vision_encoder"] = (base is not None, gguf.GGUFValueType.BOOL)
     merged["clip.has_audio_encoder"] = (True, gguf.GGUFValueType.BOOL)
-    merged["clip.vision.projector_type"] = (
-        vision_projector_type,
-        gguf.GGUFValueType.STRING,
-    )
     merged["clip.audio.projector_type"] = ("qwen3a", gguf.GGUFValueType.STRING)
+    merged["clip.audio.projection_dim"] = (
+        audio_projection_width,
+        gguf.GGUFValueType.UINT32,
+    )
     merged["robit.audio_bridge.schema"] = (
         AUDIO_BRIDGE_PROJECTOR_SCHEMA,
         gguf.GGUFValueType.STRING,
@@ -101,7 +107,7 @@ def _merged_metadata(base: Any, donor: Any, target_name: str) -> dict[str, tuple
     return merged
 
 
-def _load_bridge(checkpoint_dir: Path, load_file: Any) -> tuple[Any, Any, dict[str, Any]]:
+def _load_bridge(checkpoint_dir: Path, load_file: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     config_path = checkpoint_dir / "bridge_config.json"
     weights_path = checkpoint_dir / "bridge.safetensors"
     if not config_path.is_file() or not weights_path.is_file():
@@ -110,64 +116,72 @@ def _load_bridge(checkpoint_dir: Path, load_file: Any) -> tuple[Any, Any, dict[s
         )
     config = json.loads(config_path.read_text(encoding="utf-8"))
     bridge = config.get("bridge") or {}
-    if bridge.get("architecture") != "qwen3a-final-projector":
-        raise AudioBridgeProjectorError(
-            "checkpoint is not a deployable qwen3a-final-projector"
-        )
+    architecture = bridge.get("architecture")
+    if architecture not in {"qwen3a-final-projector", "qwen3a-two-layer-projector"}:
+        raise AudioBridgeProjectorError("checkpoint is not a deployable Qwen3A projector")
     state = load_file(str(weights_path), device="cpu")
-    expected = {"projection.weight", "projection.bias"}
-    if set(state) != expected:
-        raise AudioBridgeProjectorError(
-            f"unexpected bridge tensors: expected {sorted(expected)}, got {sorted(state)}"
-        )
-    weight = state["projection.weight"].detach().cpu()
-    bias = state["projection.bias"].detach().cpu()
     source_width = int(bridge["source_width"])
     target_width = int(bridge["target_width"])
-    if tuple(weight.shape) != (target_width, source_width):
-        raise AudioBridgeProjectorError(
-            f"bridge weight shape {tuple(weight.shape)} does not match "
-            f"({target_width}, {source_width})"
+    layers = {
+        "projection.weight": ("mm.a.mlp.2.weight", (target_width, source_width)),
+        "projection.bias": ("mm.a.mlp.2.bias", (target_width,)),
+    }
+    if architecture == "qwen3a-two-layer-projector":
+        layers["input_projection.weight"] = (
+            "mm.a.mlp.1.weight", (source_width, int(bridge["input_width"])),
         )
-    if tuple(bias.shape) != (target_width,):
-        raise AudioBridgeProjectorError("bridge bias shape does not match target width")
-    return weight, bias, config
+        layers["input_projection.bias"] = ("mm.a.mlp.1.bias", (source_width,))
+    if set(state) != set(layers):
+        raise AudioBridgeProjectorError(
+            f"unexpected bridge tensors: expected {sorted(layers)}, got {sorted(state)}"
+        )
+    learned = {}
+    for key, (native_name, shape) in layers.items():
+        tensor = state[key].detach().cpu()
+        if tuple(tensor.shape) != shape:
+            raise AudioBridgeProjectorError(
+                f"bridge tensor {key} shape {tuple(tensor.shape)} does not match {shape}"
+            )
+        if not tensor.isfinite().all().item():
+            raise AudioBridgeProjectorError(f"bridge tensor {key} has non-finite values")
+        learned[native_name] = tensor
+    return learned, config
 
 
 def build_audio_bridge_projector(
     *,
-    base_projector_gguf: Path,
+    base_projector_gguf: Path | None = None,
     omni_projector_gguf: Path,
     bridge_checkpoint: Path,
     out_gguf: Path,
     target_name: str,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Combine target-native vision with Omni audio and a trained final projection."""
+    """Export Omni audio with a trained projection and optional target-native vision."""
     gguf, ml_dtypes, np, load_file = _require_dependencies()
-    base_path = base_projector_gguf.expanduser().resolve()
+    base_path = base_projector_gguf.expanduser().resolve() if base_projector_gguf else None
     donor_path = omni_projector_gguf.expanduser().resolve()
     checkpoint = bridge_checkpoint.expanduser().resolve()
     out = out_gguf.expanduser().resolve()
     for path in (base_path, donor_path):
-        if not path.is_file():
+        if path is not None and not path.is_file():
             raise AudioBridgeProjectorError(f"projector does not exist: {path}")
     if out in (base_path, donor_path):
         raise AudioBridgeProjectorError("output must not overwrite an input projector")
     if out.exists() and not overwrite:
         raise AudioBridgeProjectorError(f"output already exists: {out}")
 
-    weight, bias, checkpoint_config = _load_bridge(checkpoint, load_file)
-    base = gguf.GGUFReader(str(base_path), "r")
+    learned, checkpoint_config = _load_bridge(checkpoint, load_file)
+    base = gguf.GGUFReader(str(base_path), "r") if base_path is not None else None
     donor = gguf.GGUFReader(str(donor_path), "r")
-    base_metadata = _metadata(base)
     donor_metadata = _metadata(donor)
-    if not base_metadata.get("clip.has_vision_encoder"):
+    if base is not None and not _metadata(base).get("clip.has_vision_encoder"):
         raise AudioBridgeProjectorError("base projector has no vision encoder")
     if not donor_metadata.get("clip.has_audio_encoder"):
         raise AudioBridgeProjectorError("Omni projector has no audio encoder")
 
-    base_names = {tensor.name for tensor in base.tensors}
+    base_tensors = base.tensors if base is not None else ()
+    base_names = {tensor.name for tensor in base_tensors}
     if any(name.startswith(("a.", "mm.a.")) for name in base_names):
         raise AudioBridgeProjectorError("base projector already contains audio tensors")
     donor_audio = [
@@ -178,36 +192,45 @@ def build_audio_bridge_projector(
     ]
     if not donor_audio or not any(tensor.name.startswith("a.") for tensor in donor_audio):
         raise AudioBridgeProjectorError("Omni projector has no reusable audio tower tensors")
+    donor_names = {tensor.name for tensor in donor_audio}
+    first_stage = {name for name in learned if name.startswith("mm.a.mlp.1.")}
+    if first_stage - donor_names:
+        raise AudioBridgeProjectorError("Omni projector is missing the trained first-stage slots")
+    for tensor in donor_audio:
+        if tensor.name in first_stage and tuple(tensor.shape) != tuple(reversed(learned[tensor.name].shape)):
+            raise AudioBridgeProjectorError(f"trained shape does not match donor slot {tensor.name}")
+
+    def write_learned(name: str) -> None:
+        value = learned[name].float().numpy()
+        if name.endswith(".weight"):
+            writer.add_tensor(name, value.astype(ml_dtypes.bfloat16), raw_dtype=gguf.GGMLQuantizationType.BF16)
+        else:
+            writer.add_tensor(name, value.astype(np.float32), raw_dtype=gguf.GGMLQuantizationType.F32)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = out.with_name(out.name + ".partial")
     if partial.exists():
         partial.unlink()
     writer = gguf.GGUFWriter(str(partial), arch="clip")
-    for key, (value, value_type) in _merged_metadata(base, donor, target_name).items():
+    audio_projection_width = int(learned["mm.a.mlp.2.weight"].shape[0])
+    for key, (value, value_type) in _merged_metadata(
+        base, donor, target_name, audio_projection_width
+    ).items():
         if isinstance(value, list) and not value:
             continue
         writer.add_key_value(key, value, value_type)
 
-    for tensor in base.tensors:
+    for tensor in base_tensors:
         _copy_tensor(writer, tensor, np)
     for tensor in donor_audio:
         if tensor.name in base_names:
             raise AudioBridgeProjectorError(f"duplicate tensor name: {tensor.name}")
-        _copy_tensor(writer, tensor, np)
-
-    weight_array = weight.float().numpy().astype(ml_dtypes.bfloat16)
-    bias_array = bias.float().numpy().astype(np.float32)
-    writer.add_tensor(
-        "mm.a.mlp.2.weight",
-        weight_array,
-        raw_dtype=gguf.GGMLQuantizationType.BF16,
-    )
-    writer.add_tensor(
-        "mm.a.mlp.2.bias",
-        bias_array,
-        raw_dtype=gguf.GGMLQuantizationType.F32,
-    )
+        if tensor.name in first_stage:
+            write_learned(tensor.name)
+        else:
+            _copy_tensor(writer, tensor, np)
+    write_learned("mm.a.mlp.2.weight")
+    write_learned("mm.a.mlp.2.bias")
     try:
         writer.write_header_to_file()
         writer.write_kv_data_to_file()
@@ -218,12 +241,12 @@ def build_audio_bridge_projector(
 
     inspection = gguf.GGUFReader(str(out), "r")
     tensors = {tensor.name: tensor for tensor in inspection.tensors}
-    final_weight = tensors.get("mm.a.mlp.2.weight")
-    if final_weight is None or tuple(int(v) for v in final_weight.shape) != (
-        int(weight.shape[1]),
-        int(weight.shape[0]),
-    ):
-        raise AudioBridgeProjectorError("written final projector failed shape validation")
+    for name, expected in learned.items():
+        saved = tensors.get(name)
+        if saved is None or tuple(saved.shape) != tuple(reversed(expected.shape)):
+            raise AudioBridgeProjectorError(f"written projector tensor {name} failed shape validation")
+    if _metadata(inspection).get("clip.audio.projection_dim") != audio_projection_width:
+        raise AudioBridgeProjectorError("written audio projection width does not match its tensor")
     report = {
         "schema": AUDIO_BRIDGE_PROJECTOR_SCHEMA,
         "output": str(out),
@@ -233,19 +256,19 @@ def build_audio_bridge_projector(
             "path": str(base_path),
             "size_bytes": base_path.stat().st_size,
             "sha256": _sha256(base_path),
-            "tensor_count": len(base.tensors),
-        },
+            "tensor_count": len(base_tensors),
+        } if base_path is not None else None,
         "omni_audio_donor": {
             "path": str(donor_path),
             "size_bytes": donor_path.stat().st_size,
             "sha256": _sha256(donor_path),
-            "copied_tensor_count": len(donor_audio),
+            "copied_tensor_count": len(donor_audio) - len(first_stage),
             "thinker_included": False,
             "vision_tensors_included": False,
         },
         "bridge": checkpoint_config["bridge"],
         "output_tensor_count": len(inspection.tensors),
-        "modalities": ["vision", "audio"],
+        "modalities": ["vision", "audio"] if base is not None else ["audio"],
     }
     report_path = out.with_suffix(out.suffix + ".report.json")
     report_path.write_text(

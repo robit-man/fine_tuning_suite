@@ -147,6 +147,7 @@ def _resume_results(
     seed: int,
     limit_batches: int,
     batches: list[list[str]],
+    inkling: bool = False,
 ) -> tuple[list[dict[str, Any]], float]:
     if not partial.is_file():
         return [], 0.0
@@ -160,7 +161,7 @@ def _resume_results(
         "limit_batches": limit_batches,
         "total_batches": len(batches),
         "prompt_prefix": VOCABULARY_PROMPT_PREFIX,
-        "comprehension_prompt_sha256": comprehension_prompt_sha256(),
+        "comprehension_prompt_sha256": comprehension_prompt_sha256(inkling=inkling),
     }
     mismatched = [
         key for key, value in identity.items() if checkpoint.get(key) != value
@@ -193,6 +194,7 @@ def _checkpoint_report(
     total_batches: int,
     elapsed_seconds: float,
     results: list[dict[str, Any]],
+    inkling: bool = False,
 ) -> dict[str, Any]:
     return {
         "schema": TTS_VOCABULARY_SCHEMA,
@@ -206,7 +208,7 @@ def _checkpoint_report(
         "limit_batches": limit_batches,
         "total_batches": total_batches,
         "prompt_prefix": VOCABULARY_PROMPT_PREFIX,
-        "comprehension_prompt_sha256": comprehension_prompt_sha256(),
+        "comprehension_prompt_sha256": comprehension_prompt_sha256(inkling=inkling),
         "completed_batches": len(results),
         "elapsed_seconds": elapsed_seconds,
         "results": results,
@@ -233,6 +235,7 @@ def evaluate_tts_vocabulary(
     minimum_tagged_output_rate: float = 0.99,
     resume: bool = True,
     wav_cache_dir: Path | None = None,
+    inkling: bool = False,
 ) -> dict[str, Any]:
     if limit_batches < 0:
         raise ValueError("limit batches cannot be negative")
@@ -290,6 +293,7 @@ def evaluate_tts_vocabulary(
             seed=seed,
             limit_batches=limit_batches,
             batches=batches,
+            inkling=inkling,
         )
     observed_vocabulary = {
         word
@@ -324,7 +328,7 @@ def evaluate_tts_vocabulary(
             wav_contract = _wav_contract(wav)
             transcription = client.post(
                 comprehension_endpoint,
-                json=_audio_payload(model=model, wav=wav, max_tokens=max_tokens),
+                json=_audio_payload(model=model, wav=wav, max_tokens=max_tokens, inkling=inkling),
             )
             transcription.raise_for_status()
             content = str(
@@ -362,6 +366,7 @@ def evaluate_tts_vocabulary(
                     total_batches=len(batches),
                     elapsed_seconds=elapsed,
                     results=results,
+                    inkling=inkling,
                 ),
             )
             print(
@@ -420,7 +425,7 @@ def evaluate_tts_vocabulary(
         "limit_batches": limit_batches,
         "total_batches": len(batches),
         "prompt_prefix": VOCABULARY_PROMPT_PREFIX,
-        "comprehension_prompt_sha256": comprehension_prompt_sha256(),
+        "comprehension_prompt_sha256": comprehension_prompt_sha256(inkling=inkling),
         "wav_cache_dir": str(wav_cache) if wav_cache else None,
         "thresholds": thresholds,
         "metrics": metrics,
@@ -459,6 +464,7 @@ def main() -> None:
     parser.add_argument("--minimum-rare-word-recall", type=float, default=0.60)
     parser.add_argument("--maximum-mean-wer", type=float, default=0.45)
     parser.add_argument("--minimum-tagged-output-rate", type=float, default=0.99)
+    parser.add_argument("--inkling", action="store_true", help="Use Inkling's native reasoning control")
     parser.add_argument(
         "--no-resume",
         action="store_true",
@@ -484,6 +490,7 @@ def main() -> None:
         minimum_tagged_output_rate=args.minimum_tagged_output_rate,
         resume=not args.no_resume,
         wav_cache_dir=args.wav_cache_dir,
+        inkling=args.inkling,
     )
     print(json.dumps({"passed": report["passed"], **report["metrics"]}, indent=2))
     raise SystemExit(0 if report["passed"] else 1)

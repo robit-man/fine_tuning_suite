@@ -25,6 +25,7 @@ def _write_projector(path, *, audio: bool) -> None:
         writer.add_key_value("clip.audio.projector_type", "qwen3a", gguf.GGUFValueType.STRING)
         writer.add_tensor("a.test.weight", np.ones((3, 3), dtype=np.float32))
         writer.add_tensor("mm.a.mlp.1.weight", np.ones((3, 3), dtype=np.float32))
+        writer.add_tensor("mm.a.mlp.1.bias", np.ones(3, dtype=np.float32))
         writer.add_tensor("mm.a.mlp.2.weight", np.ones((4, 3), dtype=np.float32))
         writer.add_tensor("mm.a.mlp.2.bias", np.ones(4, dtype=np.float32))
         writer.add_tensor("v.donor.weight", np.ones((2, 2), dtype=np.float32))
@@ -87,6 +88,8 @@ def test_assembly_keeps_target_vision_and_replaces_audio_output(tmp_path) -> Non
     assert tuple(tensors["mm.a.mlp.2.weight"].shape) == (3, 6)
     assert metadata["clip.vision.projector_type"] == "qwen3vl_merger"
     assert metadata["clip.audio.projector_type"] == "qwen3a"
+    assert metadata["clip.audio.projection_dim"] == 6
+    assert metadata["clip.vision.projection_dim"] == 6
     assert metadata["clip.has_audio_encoder"] is True
     assert json.loads((output.with_suffix(".gguf.report.json")).read_text())["size_bytes"] > 0
 
@@ -113,3 +116,52 @@ def test_assembly_rejects_a_non_deployable_checkpoint(tmp_path) -> None:
             out_gguf=tmp_path / "out.gguf",
             target_name="bad",
         )
+
+
+def test_audio_only_assembly_replaces_both_native_projection_layers(tmp_path) -> None:
+    gguf = pytest.importorskip("gguf")
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    ml_dtypes = pytest.importorskip("ml_dtypes")
+    from safetensors.torch import save_file
+
+    donor = tmp_path / "omni-mmproj.gguf"
+    checkpoint = tmp_path / "checkpoint"
+    output = tmp_path / "audio-only.gguf"
+    _write_projector(donor, audio=True)
+    checkpoint.mkdir()
+    (checkpoint / "bridge_config.json").write_text(json.dumps({
+        "bridge": {
+            "architecture": "qwen3a-two-layer-projector",
+            "input_width": 3,
+            "source_width": 3,
+            "target_width": 6,
+        },
+    }))
+    save_file({
+        "input_projection.weight": torch.full((3, 3), 9.0),
+        "input_projection.bias": torch.full((3,), 8.0),
+        "projection.weight": torch.full((6, 3), 7.0),
+        "projection.bias": torch.full((6,), 6.0),
+    }, checkpoint / "bridge.safetensors")
+
+    report = build_audio_bridge_projector(
+        omni_projector_gguf=donor,
+        bridge_checkpoint=checkpoint,
+        out_gguf=output,
+        target_name="Two Layer Audio Bridge",
+    )
+
+    reader = gguf.GGUFReader(str(output), "r")
+    tensors = {tensor.name: tensor for tensor in reader.tensors}
+    assert report["modalities"] == ["audio"]
+    assert report["omni_audio_donor"]["copied_tensor_count"] == 1
+    assert "v.donor.weight" not in tensors
+    assert np.all(tensors["a.test.weight"].data == 1)
+    for index, expected_weight, expected_bias in ((1, 9, 8), (2, 7, 6)):
+        weight = tensors[f"mm.a.mlp.{index}.weight"]
+        bias = tensors[f"mm.a.mlp.{index}.bias"]
+        assert weight.tensor_type == gguf.GGMLQuantizationType.BF16
+        assert (np.frombuffer(weight.data.tobytes(), dtype=ml_dtypes.bfloat16) == expected_weight).all()
+        assert bias.tensor_type == gguf.GGMLQuantizationType.F32
+        assert (bias.data == expected_bias).all()

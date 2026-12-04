@@ -16,6 +16,7 @@ from training_suite.training.omni_encoder_bridge import (
     load_bridge_checkpoint,
     load_omni_audio_encoder_from_gguf,
     save_bridge_checkpoint,
+    tokenize_inkling_audio_turn,
 )
 
 TRAINING_SCHEMA = "robit.qwen3a-audio-bridge-training.v1"
@@ -29,13 +30,15 @@ MEDIA_SYSTEM_PROMPT = (
     "coordinates, Markdown, or code fences. Keep audio_observation strictly acoustic; "
     "never call a click a camera shutter."
 )
-MEDIA_SUFFIX_PROMPT = (
-    "\nAnalyze this audio. Output exactly <speech_transcript>verbatim speech, or "
+MEDIA_INSTRUCTION = (
+    "Analyze this audio. Output exactly <speech_transcript>verbatim speech, or "
     "empty if none</speech_transcript><audio_observation>objective non-speech "
     "evidence</audio_observation>, and nothing else. Use plain text inside both "
     "elements; never emit nested markup or timestamps. Keep audio_observation strictly "
     "acoustic; never call a click a camera shutter."
-    "<|im_end|>\n"
+)
+MEDIA_SUFFIX_PROMPT = (
+    f"\n{MEDIA_INSTRUCTION}<|im_end|>\n"
     # Both supported target trunks use this exact generation prefill when
     # enable_thinking=false. Training against the live tokens prevents private
     # reasoning from consuming the bounded perception response budget.
@@ -113,10 +116,13 @@ def _pad_token_rows(rows: list[list[int]], *, pad_id: int, torch: Any):
 
 
 class AudioBridgeCollator:
-    def __init__(self, feature_extractor: Any, tokenizer: Any) -> None:
+    def __init__(self, feature_extractor: Any, tokenizer: Any, *, model_type: str = "") -> None:
         self.feature_extractor = feature_extractor
         self.tokenizer = tokenizer
         self.pad_id = int(tokenizer.pad_token_id or tokenizer.eos_token_id or 0)
+        self.inkling = model_type == "inkling2_loop_text"
+        if self.inkling:
+            return
         self.prefix_ids = tokenizer.encode(
             f"<|im_start|>system\n{MEDIA_SYSTEM_PROMPT}<|im_end|>\n"
             "<|im_start|>user\n",
@@ -127,6 +133,22 @@ class AudioBridgeCollator:
             add_special_tokens=False,
         )
         self.end_ids = tokenizer.encode("<|im_end|>\n", add_special_tokens=False)
+
+    def _tokenize_target(self, target: str) -> tuple[list[int], list[int], list[int]]:
+        if self.inkling:
+            return tokenize_inkling_audio_turn(
+                self.tokenizer,
+                instruction=MEDIA_INSTRUCTION,
+                answer=target,
+                system_prompt=MEDIA_SYSTEM_PROMPT,
+                reasoning_effort="none",
+            )
+        answer_ids = self.tokenizer.encode(target, add_special_tokens=False) + self.end_ids
+        return (
+            self.prefix_ids,
+            self.suffix_prompt_ids + answer_ids,
+            [-100] * len(self.suffix_prompt_ids) + answer_ids,
+        )
 
     def __call__(self, records: list[dict[str, Any]]) -> dict[str, Any]:
         import soundfile as sf
@@ -145,14 +167,10 @@ class AudioBridgeCollator:
             if int(sample_rate) != 16_000 or getattr(samples, "ndim", 1) != 1:
                 raise ValueError(f"audio is not 16 kHz mono: {record['audio_path']}")
             audio_values.append(samples)
-            answer_ids = self.tokenizer.encode(
-                str(record["assistant_target"]),
-                add_special_tokens=False,
-            ) + self.end_ids
-            suffix = self.suffix_prompt_ids + answer_ids
-            prefix_rows.append(self.prefix_ids)
+            prefix, suffix, labels = self._tokenize_target(str(record["assistant_target"]))
+            prefix_rows.append(prefix)
             suffix_rows.append(suffix)
-            suffix_label_rows.append([-100] * len(self.suffix_prompt_ids) + answer_ids)
+            suffix_label_rows.append(labels)
 
         extracted = self.feature_extractor(
             audio_values,
@@ -307,7 +325,7 @@ def _validation_loss(
 def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     """Fine-tune only the deployable projector with periodic sanity gates."""
     import torch
-    from transformers import AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoConfig, AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
 
     torch.manual_seed(config.seed)
     random.seed(config.seed)
@@ -334,14 +352,26 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     dtype = getattr(torch, config.dtype)
     feature_extractor = AutoFeatureExtractor.from_pretrained(config.omni_source)
     tokenizer = AutoTokenizer.from_pretrained(config.target_source)
-    collator = AudioBridgeCollator(feature_extractor, tokenizer)
+    language_config = AutoConfig.from_pretrained(config.target_source)
+    collator = AudioBridgeCollator(feature_extractor, tokenizer, model_type=language_config.model_type)
     language = AutoModelForCausalLM.from_pretrained(
         config.target_source,
+        config=language_config,
         dtype=dtype,
         low_cpu_mem_usage=True,
         device_map={"": config.device},
-        attn_implementation="sdpa",
+        attn_implementation="eager" if collator.inkling else "sdpa",
+        output_loading_info=collator.inkling,
     )
+    if collator.inkling:
+        language, loading_info = language
+        failures = {key: value for key, value in loading_info.items() if value}
+        unexpected = failures.pop("unexpected_keys", ())
+        unexpected = [key for key in unexpected if not key.startswith("model.visual.")]
+        if unexpected:
+            failures["unexpected_keys"] = unexpected
+        if failures:
+            raise RuntimeError(f"incomplete frozen Inkling checkpoint: {failures}")
     language.requires_grad_(False)
     language.config.use_cache = False
     language.gradient_checkpointing_enable(
@@ -356,7 +386,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     bridge = load_bridge_checkpoint(
         Path(config.initial_checkpoint),
         device=config.device,
-        dtype=dtype,
+        dtype=torch.float32 if collator.inkling else dtype,
     )
     adapter = FrozenOmniAudioLanguageAdapter(audio_encoder, language, bridge)
     adapter.bridge.train()

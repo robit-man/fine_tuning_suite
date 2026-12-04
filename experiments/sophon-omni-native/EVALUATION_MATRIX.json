@@ -1916,5 +1916,154 @@
       512
     ],
     "wire_harness_correction_sha256": "d5956641ac32a60cc5e4c1f3982dce1a2e76d045b34e006379969309f7dbe98d"
+  },
+  "sophon_native_vad_probe": {
+    "status": "pinned_real_cpu_detector_and_live_loopback_passed",
+    "suite_commit": "1739182",
+    "receipt_sha256": "c1c625fd6ec4ddcdd232703d5b0ea187ec749d7c5dd5809ae67709404e95a12c",
+    "model_sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "native_loopback_tool_speech": "deterministic fixture",
+    "stage_events": [
+      {
+        "kind": "speech_started",
+        "detected_at_seq": 22,
+        "through_seq": null
+      },
+      {
+        "kind": "draft",
+        "detected_at_seq": 121,
+        "through_seq": 111
+      },
+      {
+        "kind": "commit",
+        "detected_at_seq": 137,
+        "through_seq": 111
+      }
+    ],
+    "negative_controls": {
+      "double_beep": [],
+      "silent_abstention": []
+    },
+    "draft_lead_before_commit_ms": 320,
+    "gpu2_new_qwen_launcher_sha256": "717767bf21dd96c803db48aef260dd8e8e19a271acf372664ce6fbdbb70649b6",
+    "gpu2_new_qwen_input_inventory_sha256": "d27d66beb0c2a9306cd5ab3f2606b718857656383710cee3e3a977c15e7f25c7"
+  },
+  "sophon_qwen_acoustic_representation_controls": {
+    "status": "measured_cpu_shared_acoustic_geometry",
+    "suite_commit": "36c88b9",
+    "receipt_sha256": "02bc63c41b7054abe37b51c02f06ceb2238c74befc8394ef704273cbca3fa712",
+    "sample_groups": 36,
+    "heldout_only": true,
+    "balanced_domain_groups": {
+      "speech": 12,
+      "sound": 12,
+      "music": 12
+    },
+    "matched_frame_counts": [
+      52,
+      83,
+      104,
+      146
+    ],
+    "qwen_hidden_width": 1280,
+    "sophon_hidden_width": 896,
+    "exact_mel_parity": true,
+    "qwen_mapped_weights": 525,
+    "sophon_strictly_loaded_weights": 297,
+    "metrics": {
+      "clip_demeaned_time_bins": {
+        "null": {
+          "independent_within_clip_time_bin_permutation": {
+            "draws": 999,
+            "median": 0.1017732255932705,
+            "p_upper_monte_carlo": 0.001,
+            "q025": 0.09227359896704766,
+            "q975": 0.11817387239067238
+          },
+          "within_domain_exact_duration_clip_permutation": {
+            "draws": 999,
+            "median": 0.20004319402601534,
+            "p_upper_monte_carlo": 0.001,
+            "q025": 0.13338601045199275,
+            "q975": 0.360508173925993
+          }
+        },
+        "observations": 432,
+        "observed": 0.7349875471106981
+      },
+      "clip_means": {
+        "null": {
+          "within_domain_exact_duration_clip_permutation": {
+            "draws": 999,
+            "median": 0.5023861864007764,
+            "p_upper_monte_carlo": 0.001,
+            "q025": 0.3873961846514241,
+            "q975": 0.7176573938405495
+          }
+        },
+        "observations": 36,
+        "observed": 0.9311814183073723
+      },
+      "time_bins": {
+        "null": {
+          "independent_within_clip_time_bin_permutation": {
+            "draws": 999,
+            "median": 0.6522225135311807,
+            "p_upper_monte_carlo": 0.001,
+            "q025": 0.6291212943807674,
+            "q975": 0.6790407104959719
+          },
+          "within_domain_exact_duration_clip_permutation": {
+            "draws": 999,
+            "median": 0.39497026357046916,
+            "p_upper_monte_carlo": 0.001,
+            "q025": 0.2935687329962969,
+            "q975": 0.5720411242547081
+          }
+        },
+        "observations": 432,
+        "observed": 0.8806021036850279
+      }
+    },
+    "method": {
+      "bins_per_clip": 12,
+      "clips_per_domain_duration": 3,
+      "crop": "centered, identical mono resampled float32 waveform",
+      "mel_frames_by_duration": [
+        400,
+        640,
+        800,
+        1120
+      ],
+      "sample_rate": 16000,
+      "selection": "distinct recording bytes; SHA-seeded priority within domain and duration capacity",
+      "similarity": "centered linear CKA on clip means and normalized-time bin means"
+    },
+    "limitations": [
+      "Exploratory 36-clip benchmark subsample with center crops and no task prediction or fitting.",
+      "GGUF donor quantization may contribute to differences from the stock Hugging Face Qwen tower.",
+      "Time bins are correlated within clip and are not independent examples. Temporal nulls disrupt continuity.",
+      "High-dimensional clip-mean CKA has a finite-sample baseline. The matched null controls domain and duration.",
+      "Feature similarity can reflect shared audio front ends or low-level acoustics."
+    ]
+  },
+  "sophon_qwen_acoustic_affine_fit": {
+    "status": "speaker_disjoint_feature_regression_control_passed",
+    "suite_commit": "71b2cdd",
+    "fit_receipt_sha256": "c642062db3c11590556c54ba5f1750ac30a0a46ede998e39b7e2e138ca62eabc",
+    "weight_sha256": "cbac91dbe2aef8cf49c847982609b646d12ad72b4e353101877effc4ad50e99d",
+    "config_sha256": "0bbd96edd96534f45b8e7715d6f3c87298a58163eaaf36343285441956a69d21",
+    "verification_sha256": "51577d69a6ec6d4a0067c5fb34bcf57c5a1cc1bbfb8676d91f3009f5ef34b765",
+    "validation_clip_macro_cosine": 0.76145,
+    "strongest_control_cosine": 0.47536,
+    "validation_raw_mse": 0.0180743,
+    "strongest_control_mse": 0.0278386,
+    "train_audio_groups": 64,
+    "validation_audio_groups": 16,
+    "train_matched_frames": 4656,
+    "validation_matched_frames": 1164,
+    "input_width": 896,
+    "output_width": 1280,
+    "downstream_model_quality": "pending_exact_scoped_decode_control"
   }
 }

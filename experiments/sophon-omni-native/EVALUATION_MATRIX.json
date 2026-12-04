@@ -2781,9 +2781,9 @@
     "stock_ollama_local_gate": {
       "layer_digests": {
         "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
-        "application/vnd.ollama.image.projector": "sha256:d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf"
+        "application/vnd.ollama.image.projector": "sha256:4915454cd841312a141f91fa34275ec50ead95007fe0f9851920a4d01ffea077"
       },
-      "manifest_sha256": "89a642772ee4c92ce916102238aa2c5d69e780362893c1442553c6f962a53dd4",
+      "manifest_sha256": "de110106dceb7e1000ada0c5cda814b76cf41d9787de9504403ec1e94083bb97",
       "model": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
       "qualified": true,
       "stock_ollama_version": "0.40.21",
@@ -2808,14 +2808,25 @@
         "red",
         "blue"
       ],
-      "summary_sha256": "06ee3db1feffe28de7cd6b4f0f5b1c2318a29f505c5442e2418c6d16cd13b38c",
+      "summary_sha256": "d5e8d16ca87ba93f4b2d719653c691c59376e02ba7229c08e1a2f91bac57cec4",
       "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
       "gpu_layers": 42,
       "loaded_runner_gpu_bytes": 21654394632,
       "format_profile_uses_same_model_and_vision_hashes": true,
       "initial_default_profile": "tools_thinking_vision_passed_strict_bare_arithmetic_failed",
       "source_files_revision": "32cffaa",
-      "publication": "registry_transport_started"
+      "publication": "lossless_vision_candidate_registry_transport_started",
+      "vision_storage": "lossless F32 representation of source BF16",
+      "vision_source_values_verified": 446571248,
+      "vision_source_values_changed": 0,
+      "vision_source_tensors": 333,
+      "vision_gguf_tensors": 334,
+      "vision_projector_bytes": 1786305024,
+      "vision_mapping_sha256": "80bf0b71dfb63dd36e70d597826e36668dc340f9f6fd45f79059fad73c55aeef",
+      "qualification_window_utc": [
+        "2026-12-04T09:26:12Z",
+        "2026-12-04T09:26:25Z"
+      ]
     },
     "stock_model_with_original_sophon": {
       "source": "frozen_original_chelsie_worker_in_pinned_midpoint_bundle",
@@ -2994,6 +3005,51 @@
         "before_audio_exact": 0,
         "after_audio_exact": 0,
         "audio_fixture_count": 2
+      }
+    },
+    "stock_ollama_f16_local_gate": {
+      "layer_digests": {
+        "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
+        "application/vnd.ollama.image.projector": "sha256:d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf"
+      },
+      "manifest_sha256": "89a642772ee4c92ce916102238aa2c5d69e780362893c1442553c6f962a53dd4",
+      "model": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
+      "qualified": true,
+      "stock_ollama_version": "0.40.21",
+      "strict_gates": {
+        "completion": true,
+        "thinking": true,
+        "tools": true,
+        "vision": true
+      },
+      "structured_tools": [
+        "nonstreaming",
+        "streaming"
+      ],
+      "tool_result": true,
+      "verified_capabilities": [
+        "completion",
+        "thinking",
+        "tools",
+        "vision"
+      ],
+      "vision_fixtures": [
+        "red",
+        "blue"
+      ],
+      "summary_sha256": "06ee3db1feffe28de7cd6b4f0f5b1c2318a29f505c5442e2418c6d16cd13b38c",
+      "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+      "gpu_layers": 42,
+      "loaded_runner_gpu_bytes": 21654394632,
+      "format_profile_uses_same_model_and_vision_hashes": true,
+      "initial_default_profile": "tools_thinking_vision_passed_strict_bare_arithmetic_failed",
+      "source_files_revision": "32cffaa",
+      "publication": "local_f16_comparator",
+      "precision_audit": {
+        "values": 446571248,
+        "rounded_values": 188801,
+        "underflow_to_zero": 23026,
+        "max_absolute_difference": 2.9802322387695312e-08
       }
     }
   },
@@ -3569,7 +3625,15 @@
         "1024": 3
       },
       "full_scope": "selected candidate on GPU2 in a fresh 335-recording replay"
-    }
+    },
+    "full_run_external_gpu_overlap_utc": [
+      {
+        "start": "2026-12-04T09:26:12Z",
+        "end": "2026-12-04T09:26:25Z",
+        "gpu": "GPU2",
+        "workload": "native stock Ollama Qwen4 lossless vision qualification"
+      }
+    ]
   },
   "qwen4b_midpoint_native_v3_canary": {
     "status": "four_native_captures_with_original_mock_signatures_and_offline_scores",

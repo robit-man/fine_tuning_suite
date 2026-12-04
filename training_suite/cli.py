@@ -436,6 +436,23 @@ def cmd_sophon_extract(args: argparse.Namespace) -> None:
     print(json.dumps(result, indent=2))
 
 
+def cmd_sophon_acquire_speech(args: argparse.Namespace) -> None:
+    try:
+        from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError
+    except ImportError as exc:
+        raise SystemExit("Install the Fine-Tuning Suite Hugging Face Hub dependency") from exc
+
+    from training_suite.models.sophon_components import acquire_speech_assets
+
+    try:
+        result = acquire_speech_assets(
+            args.manifest, args.out, cache_dir=args.cache_dir, offline=args.offline, materialize=args.materialize,
+        )
+    except (OSError, ValueError, HfHubHTTPError, LocalEntryNotFoundError) as exc:
+        raise SystemExit(f"Sophon speech acquisition failed: {exc}") from exc
+    print(json.dumps(result, indent=2))
+
+
 def cmd_sophon_serve(args: argparse.Namespace) -> None:
     from training_suite.sophon_speech import SophonSpeech, create_app
 
@@ -839,6 +856,16 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_extract.add_argument("--manifest", type=Path, required=True)
     sophon_extract.add_argument("--out", type=Path, required=True)
     sophon_extract.set_defaults(func=cmd_sophon_extract)
+
+    sophon_acquire = sub.add_parser(
+        "sophon-acquire-speech", help="Fetch and verify the pinned original speech files from Hugging Face",
+    )
+    sophon_acquire.add_argument("--manifest", type=Path, required=True)
+    sophon_acquire.add_argument("--out", type=Path, required=True)
+    sophon_acquire.add_argument("--cache-dir", type=Path)
+    sophon_acquire.add_argument("--offline", action="store_true", help="Use only a complete local Hub cache")
+    sophon_acquire.add_argument("--materialize", action="store_true", help="Copy verified files into the speech layout")
+    sophon_acquire.set_defaults(func=cmd_sophon_acquire_speech)
 
     sophon_serve = sub.add_parser(
         "sophon-serve", help="Expose the loopback Sophon worker as an Omni speech backend",

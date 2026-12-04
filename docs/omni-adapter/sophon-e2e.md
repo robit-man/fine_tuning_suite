@@ -7,7 +7,15 @@ The P0 speech backend accepts finalized assistant text and returns streaming mon
 Install the normal Fine-Tuning Suite environment and
 `training_suite/requirements-sophon-speech.txt` for the HTTP adapter. Use a separate CUDA environment matching the pinned upstream E2E runtime for the model worker. The A100 smoke used the VoxRN speech runtime's CUDA 13 environment and the upstream checkout pinned in the source manifest. Review that environment's override file when provisioning E2E. [VoxRN runtime](https://github.com/robit-man/voxrn-speech/tree/022aeaaba84759d84ac337d15750efc77e46d174)
 
-Download the pinned checkpoint files under `standalone_speech.files` in [SOURCE_MANIFEST.json](../../experiments/sophon-omni-native/SOURCE_MANIFEST.json). The source Hub revision is `a22679ad0017328835854d262e73679ef85b3429`. The approved standalone layout references original files by symlink and uses only the config and tokenizer from the Thinker bundle.
+The standalone worker uses 16 original files from Hub revision `a22679ad0017328835854d262e73679ef85b3429`. Fetch them directly from the source provider with the pinned manifest. The command verifies every file against its recorded size and SHA-256 before creating the layout. It uses only the config and tokenizer from the Thinker bundle. [Source manifest](../../experiments/sophon-omni-native/SOURCE_MANIFEST.json)
+
+```sh
+python -m training_suite sophon-acquire-speech \
+  --manifest experiments/sophon-omni-native/SOURCE_MANIFEST.json \
+  --out "$SOPHON_SPEECH_LAYOUT"
+```
+
+Use `--cache-dir` to select a Hub cache, `--offline` to require a complete cached snapshot, or `--materialize` to keep regular files in the local speech layout. The default layout links to the verified cache files. With an existing upstream snapshot, use the local extraction command.
 
 ```sh
 python -m training_suite sophon-extract \

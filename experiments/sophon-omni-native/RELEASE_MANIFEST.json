@@ -120,24 +120,36 @@
     "duplexjev_4b_publisher_label": "CC-BY-NC-4.0",
     "matching_sophon_32b_base_shards": 16,
     "standalone_talker_tokenizer_and_embedding_source": "DuplexJev-4B-Para according to pinned Sophon NOTICE",
-    "external_publication_receipts": []
+    "external_publication_receipts": [],
+    "upstream_speech_acquisition": {
+      "repository": "adventists-ai/Sophon-Realtime-4B-E2E",
+      "revision": "a22679ad0017328835854d262e73679ef85b3429",
+      "verification": "16 original files, remote revision metadata with matching local cache then independent offline hash verification",
+      "remote_file_inventory_sha256": "ef6b26c54fc5fdd5341560039440bc6481957ff165ae633e7d9d0e255a71405c",
+      "verified_asset_receipt_sha256": "54b91fcb3225abd23fa028f179e4565dbf361c40727e7ae435ad7e188c7ab858",
+      "receipt_location": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-speech-acquire.nsuwpV/verified-offline.json"
+    }
   },
   "standalone_ollama_port": {
     "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
-    "status": "local_stock_runtime_qualified_registry_verification_pending",
+    "status": "local_stock_lossless_vision_qualified_registry_verification_pending",
     "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
-    "manifest_sha256": "89a642772ee4c92ce916102238aa2c5d69e780362893c1442553c6f962a53dd4",
+    "manifest_sha256": "de110106dceb7e1000ada0c5cda814b76cf41d9787de9504403ec1e94083bb97",
     "layer_digests": {
       "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
-      "application/vnd.ollama.image.projector": "sha256:d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf"
+      "application/vnd.ollama.image.projector": "sha256:4915454cd841312a141f91fa34275ec50ead95007fe0f9851920a4d01ffea077"
     },
-    "qualification_sha256": "06ee3db1feffe28de7cd6b4f0f5b1c2318a29f505c5442e2418c6d16cd13b38c",
+    "qualification_sha256": "d5e8d16ca87ba93f4b2d719653c691c59376e02ba7229c08e1a2f91bac57cec4",
     "capabilities": [
       "completion",
       "thinking",
       "tools",
       "vision"
     ],
-    "vision_source_tensors_audited": 333
+    "vision_source_tensors_audited": 333,
+    "vision_storage": "lossless F32 representation of source BF16",
+    "vision_mapping_sha256": "80bf0b71dfb63dd36e70d597826e36668dc340f9f6fd45f79059fad73c55aeef",
+    "vision_source_values_verified": 446571248,
+    "vision_source_values_changed": 0
   }
 }

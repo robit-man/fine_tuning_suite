@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from training_suite.models import sophon_native_bundle as bundle
+from training_suite.models.sophon_components import acquire_speech_assets
 from training_suite.sophon_native_server import read_profile
 
 
@@ -109,6 +110,42 @@ def test_stage_and_verify_relocated_bundle_without_sources(pinned_inputs):
     names = [line.split("  ")[1] for line in (path / bundle.SUMS).read_text().splitlines()]
     assert names == sorted(bundle.FILES | {bundle.MANIFEST})
     subprocess.run(["sha256sum", "-c", bundle.SUMS], cwd=path, check=True, capture_output=True)
+
+
+def test_acquire_uses_immutable_speech_only_snapshot(pinned_inputs, monkeypatch, tmp_path):
+    import huggingface_hub
+
+    cache = tmp_path / "hub"
+    output = tmp_path / "speech-layout"
+    expected = {
+        "repo_id": bundle.SOPHON, "revision": "3" * 40,
+        "allow_patterns": sorted(bundle.SPEECH_FILES), "cache_dir": cache, "local_files_only": True,
+    }
+
+    def download(**kwargs):
+        assert kwargs == expected
+        return str(pinned_inputs["snapshot"])
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", download)
+    acquire_speech_assets(pinned_inputs["source_manifest"], output, cache_dir=cache, offline=True, materialize=True)
+    assert output.joinpath("base/tokenizer.json").is_file()
+    assert not output.joinpath("base/tokenizer.json").is_symlink()
+    assert not output.joinpath("base/model.safetensors").exists()
+    assert json.loads(output.joinpath("extraction.json").read_text())["revision"] == "3" * 40
+
+    snapshot = pinned_inputs["snapshot"]
+    snapshot.joinpath("e2/config.json").write_bytes(b"E2/config.json")
+    rejected = tmp_path / "candidate-rejected"
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        acquire_speech_assets(pinned_inputs["source_manifest"], rejected, cache_dir=cache, offline=True)
+    assert not rejected.exists()
+
+    manifest = pinned_inputs["source_manifest"]
+    source = json.loads(manifest.read_text())
+    source["standalone_speech"]["revision"] = "main"
+    write_json(manifest, source)
+    with pytest.raises(ValueError, match="full commit SHA"):
+        acquire_speech_assets(manifest, rejected, cache_dir=cache, offline=True)
 
 
 def test_reject_modified_asset_and_unexpected_path(pinned_inputs):

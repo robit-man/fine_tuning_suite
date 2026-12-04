@@ -8,10 +8,15 @@
 {% set qwen4 = report.qwen4_35b_obliteratus_sophon %}
 <section class="panel">
   <h2>Qwen4 OBLITERATUS</h2>
-  <p>Stock Ollama {{ qwen4.stock_ollama_local_gate.stock_ollama_version }} passed the native completion, thinking, tool and vision checks. All {{ qwen4.stock_ollama_vision_projector.source_visual_tensors }} source vision tensors were audited.</p>
+  <p>Stock Ollama {{ qwen4.stock_ollama_local_gate.stock_ollama_version }} passed the native completion, thinking, tool and vision checks.</p>
+  {% if qwen4.stock_ollama_local_gate.vision_source_values_verified %}
+  <p>The lossless F32 projector preserves every value in all {{ qwen4.stock_ollama_local_gate.vision_source_tensors }} original vision tensors.</p>
+  {% else %}
+  <p>All {{ qwen4.stock_ollama_vision_projector.source_visual_tensors }} source vision tensors were audited.</p>
+  {% endif %}
   {% if qwen4.stock_ollama_bf16_comparator %}
   {% set timing = qwen4.stock_ollama_bf16_comparator.total_api_median_ms %}
-  <p>Median API time across seven matching requests was {{ "%.0f" | format(timing.Q4_K_M) }} ms for Q4_K_M and {{ "%.0f" | format(timing.BF16) }} ms for BF16. Prompt-cache state differed.</p>
+  <p>With the F16 vision projector, median API time across seven matching requests was {{ "%.0f" | format(timing.Q4_K_M) }} ms for Q4_K_M and {{ "%.0f" | format(timing.BF16) }} ms for BF16. Prompt-cache state differed.</p>
   {% endif %}
   {% if qwen4.stock_model_with_original_sophon %}
   {% set cases = qwen4.stock_model_with_original_sophon.cases %}

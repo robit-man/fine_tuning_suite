@@ -1,0 +1,145 @@
+"""Controlled connector training on frozen acoustic features and a native trunk."""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class AcousticExample:
+    messages: list[dict]
+    response: str
+    features: Any
+
+
+def fit_connector(
+    backplane, connector, train, validation, *, steps: int, seed: int, rate: float,
+    state_path: Path | None = None, resume: bool = False, input_sha256: str | None = None,
+):
+    """Fit the projection while preserving gradients through frozen model inputs."""
+    import torch
+
+    if not train or not validation or steps <= 0 or rate <= 0:
+        raise ValueError("connector fit needs training and validation items and a positive budget")
+    backplane.model.requires_grad_(False).eval()
+    parameter = next(connector.parameters())
+    optimizer = torch.optim.AdamW(connector.parameters(), lr=rate)
+    rng = random.Random(seed)
+    if resume and (state_path is None or not state_path.is_file()):
+        raise ValueError("resume requires a local connector state file")
+    if state_path is not None and not input_sha256:
+        raise ValueError("connector state requires a digest of the frozen inputs")
+    if state_path is not None and state_path.exists() and not resume:
+        raise FileExistsError(state_path)
+
+    def loss(item: AcousticExample):
+        features = item.features.to(device=parameter.device, dtype=parameter.dtype)[None]
+        span = connector(features, torch.ones(features.shape[:2], dtype=torch.bool, device=parameter.device))
+        packed = backplane.pack(item.messages, span, response=item.response)
+        result = backplane.model(
+            inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
+            labels=packed.labels, use_cache=False,
+        )
+        if not bool(torch.isfinite(result.loss)):
+            raise RuntimeError("non-finite connector loss")
+        return result.loss
+
+    @torch.no_grad()
+    def evaluate(items) -> float:
+        connector.eval()
+        return sum(float(loss(item)) for item in items) / len(items)
+
+    identity = {
+        "schema": "robit.sophon-connector-state.v1", "seed": seed, "learning_rate": rate,
+        "train_examples": len(train), "validation_examples": len(validation),
+        "input_sha256": input_sha256,
+    }
+    order = list(range(len(train)))
+    start_step = 0
+    if resume:
+        state = torch.load(state_path, map_location="cpu", weights_only=True)
+        if state.get("identity") != identity:
+            raise ValueError("connector state does not match the requested inputs and hyperparameters")
+        connector.load_state_dict(state["connector"])
+        optimizer.load_state_dict(state["optimizer"])
+        report = state["report"]
+        order = state["order"]
+        start_step = len(report["steps"])
+        if start_step > steps or sorted(order) != list(range(len(train))):
+            raise ValueError("connector state has an invalid step count or sample order")
+        rng.setstate(state["shuffle_state"])
+        torch.set_rng_state(state["cpu_rng_state"])
+        if parameter.is_cuda:
+            torch.cuda.set_rng_state(state["cuda_rng_state"], device=parameter.device)
+    else:
+        report = {
+            **identity, "initial_train_loss": evaluate(train),
+            "initial_validation_loss": evaluate(validation), "steps": [],
+        }
+    connector.train()
+    for step in range(start_step, steps):
+        index = step % len(order)
+        if index == 0:
+            rng.shuffle(order)
+        optimizer.zero_grad(set_to_none=True)
+        current_loss = loss(train[order[index]])
+        current_loss.backward()
+        grad = float(torch.nn.utils.clip_grad_norm_(connector.parameters(), 1.0, error_if_nonfinite=True))
+        if grad <= 0:
+            raise RuntimeError("connector gradient did not reach the acoustic projection")
+        optimizer.step()
+        report["steps"].append({
+            "step": step + 1, "loss": float(current_loss.detach()), "grad_norm": grad,
+        })
+        if state_path is not None:
+            temporary = state_path.with_suffix(state_path.suffix + ".partial")
+            torch.save({
+                "identity": identity, "report": report, "order": order,
+                "connector": connector.state_dict(), "optimizer": optimizer.state_dict(),
+                "shuffle_state": rng.getstate(), "cpu_rng_state": torch.get_rng_state(),
+                "cuda_rng_state": torch.cuda.get_rng_state(parameter.device) if parameter.is_cuda else None,
+            }, temporary)
+            temporary.replace(state_path)
+    report["final_train_loss"] = evaluate(train)
+    report["final_validation_loss"] = evaluate(validation)
+    return report
+
+
+def load_acoustic_connector(checkpoint: Path, *, device, dtype):
+    """Load a frozen affine or released two-layer Qwen3A connector."""
+    import json
+
+    from training_suite.training.omni_encoder_bridge import (
+        Qwen3AFinalProjectorBridge,
+        Qwen3AFinalProjectorConfig,
+        load_bridge_checkpoint,
+    )
+
+    config = json.loads((checkpoint / "bridge_config.json").read_text())["bridge"]
+    architecture = config["architecture"]
+    if architecture == "qwen3a-final-projector":
+        return load_bridge_checkpoint(checkpoint, device=device, dtype=dtype).eval()
+    if architecture != "qwen3a-two-layer-projector":
+        raise ValueError(f"unsupported acoustic connector architecture {architecture}")
+
+    from safetensors.torch import load_file
+    from torch import nn
+    from torch.nn import functional as F
+
+    class TwoLayerProjector(Qwen3AFinalProjectorBridge):
+        def __init__(self):
+            super().__init__(Qwen3AFinalProjectorConfig(
+                source_width=config["source_width"], target_width=config["target_width"]
+            ))
+            self.input_projection = nn.Linear(config["input_width"], config["source_width"])
+
+        def forward(self, features, feature_attention_mask=None):
+            intermediate = F.gelu(self.input_projection(features))
+            return super().forward(intermediate, feature_attention_mask)
+
+    connector = TwoLayerProjector()
+    connector.load_state_dict(load_file(str(checkpoint / "bridge.safetensors")), strict=True)
+    return connector.to(device=device, dtype=dtype).eval()

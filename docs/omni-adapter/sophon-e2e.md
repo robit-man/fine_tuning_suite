@@ -1,0 +1,50 @@
+# Sophon E2E speech for Omni Adapters
+
+The P0 speech backend accepts finalized assistant text and returns streaming mono PCM16 at 24 kHz or a complete WAV. It delegates synthesis to the unmodified standalone Sophon E2E engine. The existing Omni adapter continues to use its own language, media and structured-tool routes. The released Inkling tags are the rollback route.
+
+## Run the local speech worker
+
+Install the normal Fine-Tuning Suite environment and
+`training_suite/requirements-sophon-speech.txt` for the HTTP adapter. Use a separate CUDA environment matching the pinned upstream E2E runtime for the model worker. The A100 smoke used the VoxRN speech runtime's CUDA 13 environment and the upstream checkout pinned in the source manifest. Review that environment's override file when provisioning E2E. [VoxRN runtime](https://github.com/robit-man/voxrn-speech/tree/022aeaaba84759d84ac337d15750efc77e46d174)
+
+Download the pinned checkpoint files under `standalone_speech.files` in [SOURCE_MANIFEST.json](../../experiments/sophon-omni-native/SOURCE_MANIFEST.json). The source Hub revision is `a22679ad0017328835854d262e73679ef85b3429`. The approved standalone layout references original files by symlink and uses only the config and tokenizer from the Thinker bundle.
+
+```sh
+python -m training_suite sophon-extract \
+  --snapshot "$SOPHON_SNAPSHOT" \
+  --manifest experiments/sophon-omni-native/SOURCE_MANIFEST.json \
+  --out "$SOPHON_SPEECH_LAYOUT"
+```
+
+Check out Sophon source at `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6`. On a broker-managed host, inspect `docker gpu discover` and launch under a scoped lease. The experiment used 24,000 MiB as the single GPU reservation budget.
+
+```sh
+docker gpu discover
+docker gpu run --owner sophon-omni/speech \
+  --justification "Standalone Sophon E2E speech" --expected-duration 600 \
+  --vram-mib 24000 --gpu "$GPU_UUID" \
+  --ready-command 'curl -fsS http://127.0.0.1:8120/health' \
+  -- env SOPHON_MODEL_DIR="$SOPHON_SPEECH_LAYOUT" HF_HUB_OFFLINE=1 \
+  TRANSFORMERS_OFFLINE=1 "$SOPHON_PYTHON" \
+  "$SOPHON_SOURCE/sophon_expressive/talker220_server.py" --port 8120
+```
+
+Start the loopback HTTP adapter in the Fine-Tuning Suite environment.
+
+```sh
+python -m training_suite sophon-serve \
+  --worker-url ws://127.0.0.1:8120/tts --port 8092
+
+curl --fail-with-body --silent --show-error \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"The blue door is open.","language":"en"}' \
+  http://127.0.0.1:8092/synthesize -o speech.wav
+```
+
+Set `OMNI_TTS_URL=http://127.0.0.1:8092/synthesize` for the test Omni adapter. Use the existing `/api/chat` and `/api/chat/stream` routes. The service supports the legacy PCM stream and the newer `/synthesize/stream/batch` transport. Closing a stream aborts the active utterance. The worker remains resident for the next request. Restore the previous `OMNI_TTS_URL` to return to the original speech engine.
+
+Use English, Chinese or Japanese with the original bundled Chelsie conditioning. Text may include the upstream expressive tags `[breath]`, `[laughter]`, `[cough]`, `[sigh]`, `[cry]`, `[clear]`, `[gasp]`, `<laughter>` and `<strong>`. The standalone build cannot select arbitrary voice references or replay legacy Qwen sampling controls. For the trained Inkling transcript envelope, it speaks only the transcript. It rejects unsupported overrides and structured tool or reasoning markup. Keep the HTTP and WebSocket workers on loopback.
+
+## Observed scope
+
+This is an adapter-mediated speech replacement. The instrumented A100 smoke produced 60 ms median first non-silent PCM on three prompts over nine trials, compared with 164 ms using the original Qwen3-TTS endpoint. The reported interval begins at finalized text submission and excludes language generation and actual speaker playout. The measured Sophon speech took longer to finish. The paired Inkling smoke matched its text and tool response, correctly described the simple color image with both speech routes, differed in exact media observations, and did not pass video. The evaluation record shows the individual checks. [Execution status](../../experiments/sophon-omni-native/STATUS.md)

@@ -1,0 +1,8 @@
+{
+  "schema": "robit.sophon-omni-release.v1",
+  "status": "unqualified",
+  "published_artifacts": [],
+  "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
+  "clean_install_receipts": [],
+  "approved_destinations": []
+}

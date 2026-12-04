@@ -1,0 +1,8 @@
+# Decisions
+
+- Use the existing Omni speech service boundary for the initial swap. The released adapter submits finalized text and accepts streamed PCM16 at 24 kHz. Existing inference and native tool dispatch stay on their original runtime paths.
+- Use upstream standalone `engine220.Core` and `Session` through its loopback WebSocket. `talker220_model.load` uses frozen Talker, tokenizer and embedding assets. The standalone import also reads legacy Thinker config/tokenizer files through `base/`. It does not need Thinker parameter shards.
+- Preserve the 32B E2E and Flash tool controls separately. E2E and Flash define tool parsing and a result bridge, while the upstream issue identifies the 4B checkpoint's behavior as the limitation. A handler in source is insufficient evidence for either checkpoint.
+- Keep 32B-to-Inkling and 32B-to-Qwen training in the representation/behavior track until a parameter-compatible same-base comparison is established.
+- The paired adapter probe first used the audio-only sidecar view. Both media paths failed for images/video in that configuration. With the published hash-matched combined projector, both paths answered the green image correctly, transcripts matched modulo casing, and media observation output did not meet strict exact-match parity. Both paths still failed the video smoke. The released model card describes native images and mixed audio/image, with no qualified video claim.
+- The dense Qwen native embedding probe compared actual audio feature projections with missing/changed audio. Text IDs and their embeddings produced identical logits, and changed audio moved the logits. The seed-42 affine control was untrained and gave inaccurate transcriptions. Its output is a graph control before new training.

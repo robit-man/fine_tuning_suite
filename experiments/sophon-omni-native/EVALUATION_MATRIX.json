@@ -1,0 +1,105 @@
+{
+  "schema": "robit.sophon-omni-evaluations.v1",
+  "gate_definition": "FT-OMNI-001 revision 1.1 §15 and P0 amendment",
+  "publisher_reported_inkling_omni_iq4_xs": {
+    "speech_wer_147": 0.089,
+    "false_transcripts_408": 0,
+    "visual_claims_555": 0,
+    "vocabulary_recall": 0.805,
+    "vocabulary_empty": 1,
+    "broad_speech_wer_630": 0.153,
+    "reverb_speech_wer_180": 0.186
+  },
+  "local_smokes": {
+    "inkling_structured_tool": {
+      "cases": 1,
+      "passed": 1
+    },
+    "standalone_sophon_pcm": {
+      "cases": 3,
+      "first_chunk_ms": [
+        61.09,
+        57.864,
+        60.221
+      ]
+    }
+  },
+  "release_gates_passed": [],
+  "release_status": "unqualified",
+  "paired_speech_smoke": {
+    "trials_per_backend": 9,
+    "prompts": 3,
+    "voice": "Each backend used its default voice on the same A100.",
+    "clock": "Finalized HTTP text submission to first delivered non-silent PCM",
+    "backends": [
+      {
+        "name": "Qwen3-TTS",
+        "median_first_nonsilent_pcm_ms": 163.91,
+        "median_completion_ms": 669.611,
+        "median_output_rtf": 0.238
+      },
+      {
+        "name": "Sophon E2E",
+        "median_first_nonsilent_pcm_ms": 60.154,
+        "median_completion_ms": 1670.664,
+        "median_output_rtf": 0.449
+      }
+    ],
+    "audio_transcription": "Independent local Whisper recovered all three prompts from both outputs modulo normalization. Measured a single trial per prompt."
+  },
+  "preservation_smoke": [
+    {
+      "name": "Text and tools",
+      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17°C follow-up."
+    },
+    {
+      "name": "Audio",
+      "result": "The deployed adapter matched the tagged result on the fixed clip. The new speech backend extracted only the transcript."
+    },
+    {
+      "name": "Image",
+      "result": "Both reference routes answered Green. Detailed observations differed."
+    },
+    {
+      "name": "Video",
+      "result": "Both probes failed to produce a final assistant answer."
+    }
+  ],
+  "upstream_tool_smoke": [
+    {
+      "name": "Sophon 32B E2E",
+      "calls": 1,
+      "result_to_pcm_ms": 412.618,
+      "grounded_in_fixture_result": true
+    },
+    {
+      "name": "Sophon 32B Flash",
+      "calls": 1,
+      "result_to_pcm_ms": 378.142,
+      "grounded_in_fixture_result": true
+    },
+    {
+      "name": "Sophon 4B E2E",
+      "calls": 0,
+      "result_to_pcm_ms": null,
+      "grounded_in_fixture_result": false
+    }
+  ],
+  "full_duplex_bench": {
+    "v1": "Four CANDOR clips recorded on one 32B E2E profile. A stage-1 scheduler assertion interrupted the first attempt during concurrent replay. The missing case was captured in isolation.",
+    "v3": "One archived ecommerce example, tested twice with a synthetic read-only dispatcher. The first attempt emitted no tool call. The isolated retry used the right tool with an incorrect order identifier and spoke an unsupported result. Full scoring is pending."
+  },
+  "qwen4b_native": {
+    "reference_sha": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "text_logit_max_absolute_delta": 0.0,
+    "changed_audio_max_logit_delta_untrained": 8.828125,
+    "projection_smoke_16_updates": {
+      "loss_initial_train": 6.979773640632629,
+      "loss_final_train": 5.427038669586182,
+      "loss_initial_validation": 7.353411436080933,
+      "loss_final_validation": 5.8937429785728455,
+      "validation_examples": 8,
+      "transcription_passed": false
+    }
+  }
+}

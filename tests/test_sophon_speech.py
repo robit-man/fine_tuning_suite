@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import wave
+from contextlib import contextmanager
+
+import pytest
+
+from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
+from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
+from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, create_app
+
+
+class Socket:
+    def __init__(self, frames):
+        self.received = iter(frames)
+        self.sent = []
+
+    def send(self, value):
+        self.sent.append(json.loads(value))
+
+    def recv(self, *, timeout):
+        assert timeout > 0
+        return next(self.received)
+
+
+class LocalWorker(SophonSpeech):
+    def __init__(self):
+        super().__init__("ws://127.0.0.1:8120/tts")
+        self.sockets = []
+        self.frames_to_return = [b"\x00\x10", b"\x00\x20", '{"type":"done"}']
+
+    @contextmanager
+    def connect(self):
+        socket = Socket(self.frames_to_return)
+        self.sockets.append(socket)
+        yield socket
+
+
+def test_wav_and_batch_passthrough():
+    worker = LocalWorker()
+    client = create_app(worker).test_client()
+    response = client.post("/synthesize", json={"text": "The train has arrived."})
+    assert response.status_code == 200
+    with wave.open(io.BytesIO(response.data), "rb") as wav:
+        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 24000)
+        assert wav.readframes(2) == b"\x00\x10\x00\x20"
+
+    response = client.post(
+        "/synthesize/stream/batch",
+        json={
+            "blocks": ["<strong>駅</strong>です。", "[sigh] そうです。"],
+            "locale": "ja-JP",
+            "stream_frames": 8,
+            "output": DEFAULT_AUDIO_CONTRACT.output.to_dict(),
+        },
+    )
+    assert response.content_type == PCM_TYPE
+    assert response.data == b"\x00\x10\x00\x20" * 2
+    assert len(worker.sockets) == 3
+    assert worker.sockets[1].sent == [
+        {"type": "start", "lang": "ja", "voice": "brand_ja"},
+        {"type": "text", "t": "<strong>駅</strong>です。"},
+        {"type": "end"},
+    ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"text": "<think>Private reasoning</think>Here is the answer."},
+        {"text": "First <tool_call>get_info</tool_call>"},
+        {"text": 'Here are the arguments {"city":"Seattle"}'},
+        {"text": "[unknown_tag] something"},
+        {"text": "<laughter>hi</strong>"},
+        {"text": "Hello.", "seed": 123},
+        {"text": "Hello.", "speaker_file": "/tmp/private.wav"},
+        {"text": "Hello.", "language": "en", "locale": "zh-TW"},
+    ],
+)
+def test_reject_unsupported_speech_before_opening_backend(payload):
+    worker = LocalWorker()
+    response = create_app(worker).test_client().post("/synthesize/stream", json=payload)
+    assert response.status_code == 422
+    assert not worker.sockets
+
+
+def test_client_close_cancels_current_synthesis():
+    worker = LocalWorker()
+    client = create_app(worker).test_client()
+    response = client.post("/synthesize/stream", json={"text": "Hello."}, buffered=False)
+    assert next(iter(response.response)) == b"\x00\x10"
+    response.close()
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
+def test_empty_backend_success_is_an_http_failure():
+    worker = LocalWorker()
+    worker.frames_to_return = ['{"type":"done"}']
+    client = create_app(worker).test_client()
+    assert client.post("/synthesize", json={"text": "Hello."}).status_code == 502
+
+
+def test_verified_layout_contains_no_thinker_weights(tmp_path):
+    snapshot = tmp_path / "snapshot"
+    files = {}
+    for name in SPEECH_FILES:
+        file = snapshot / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(name.encode())
+        files[name] = {"size": len(name), "sha256": hashlib.sha256(name.encode()).hexdigest()}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "schema": SCHEMA,
+        "standalone_speech": {"repository": "fixture", "revision": "fixture", "files": files},
+    }))
+    output = tmp_path / "output"
+    extract_speech_assets(snapshot, manifest, output)
+    assert (output / "base/config.json").resolve() == snapshot / "thinker/config.json"
+    assert (output / "talker220/model.safetensors").is_symlink()
+    assert not (output / "thinker").exists()
+
+    (snapshot / "e2/config.json").write_bytes(b"x" * len("e2/config.json"))
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        extract_speech_assets(snapshot, manifest, tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_trained_audio_envelope_speaks_only_transcript():
+    worker = LocalWorker()
+    client = create_app(worker).test_client()
+    response = client.post(
+        "/synthesize/stream/batch",
+        json={"blocks": [
+            "<speech_transcript>Hello there.</speech_transcript>"
+            "<audio_observation>The room is quiet.</audio_observation>"
+        ]},
+    )
+    assert response.data
+    assert worker.sockets[0].sent[1] == {"type": "text", "t": "Hello there."}
+
+
+def test_native_audio_projection_masks_non_assistant_positions():
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from training_suite.models.backplane import NativeAudioBackplane
+    from training_suite.training.omni_encoder_bridge import BridgeOutput
+
+    class Tokenizer:
+        def apply_chat_template(self, messages, *, add_generation_prompt, **options):
+            return "".join(
+                f"{m['role']} {m['content']}\n" for m in messages
+            ) + ("assistant " if add_generation_prompt else "")
+
+        def encode(self, text, **options):
+            return torch.tensor([[ord(c) for c in text]])
+
+    table = torch.nn.Embedding(128, 3)
+    model = SimpleNamespace(
+        config=SimpleNamespace(model_type="qwen3", hidden_size=3, max_position_embeddings=128),
+        get_input_embeddings=lambda: table,
+    )
+    backplane = NativeAudioBackplane(model, Tokenizer())
+    feature = torch.ones((1, 2, 3), requires_grad=True)
+    mask = torch.ones((1, 2), dtype=torch.bool)
+    messages = [{"role": "user", "content": "Transcribe."}]
+    packed = backplane.pack(messages, BridgeOutput(feature, mask), response="Hello")
+    assert packed.labels[0, -6:].tolist() == [ord(c) for c in "Hello\n"]
+    assert bool((packed.labels[0, :-6] == -100).all())
+    packed.inputs_embeds.sum().backward()
+    assert torch.equal(feature.grad, torch.ones_like(feature))
+
+
+def test_sophon_dashboard_reports_local_evaluation():
+    from training_suite.web import create_app
+
+    client = create_app(store=object(), runner=object()).test_client()
+    report = client.get("/api/omni/sophon").get_json()
+    assert report["schema"] == "robit.sophon-omni-evaluations.v1"
+    assert client.get("/sophon-omni").status_code == 200
+
+
+def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from training_suite.training.acoustic_projection import AcousticExample, fit_connector
+    from training_suite.training.omni_encoder_bridge import (
+        Qwen3AFinalProjectorBridge,
+        Qwen3AFinalProjectorConfig,
+    )
+
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.output = torch.nn.Linear(2, 1, bias=False)
+            self.output.weight.data.copy_(torch.tensor([[0.5, 0.5]]))
+
+        def forward(self, *, inputs_embeds, labels, **kwargs):
+            return SimpleNamespace(loss=(self.output(inputs_embeds).mean() - labels).square())
+
+    class Backplane:
+        model = Model()
+
+        @staticmethod
+        def pack(messages, span, *, response):
+            return SimpleNamespace(
+                inputs_embeds=span.embeddings, attention_mask=span.attention_mask,
+                labels=torch.tensor(float(response)),
+            )
+
+    train = [
+        AcousticExample([], "2", torch.tensor([[1.0, 2.0]])),
+        AcousticExample([], "3", torch.tensor([[3.0, 5.0]])),
+    ]
+    validation = [AcousticExample([], "2", torch.tensor([[3.0, 2.0]]))]
+    opts = {"train": train, "validation": validation, "seed": 42, "rate": 1e-3}
+
+    torch.manual_seed(42)
+    uninterrupted = Qwen3AFinalProjectorBridge(Qwen3AFinalProjectorConfig(2, 2))
+    fit_connector(Backplane(), uninterrupted, steps=4, **opts)
+
+    torch.manual_seed(42)
+    resumed = Qwen3AFinalProjectorBridge(Qwen3AFinalProjectorConfig(2, 2))
+    state = tmp_path / "state.pt"
+    fit_connector(Backplane(), resumed, steps=2, state_path=state, input_sha256="fixture", **opts)
+    continued = fit_connector(
+        Backplane(), resumed, steps=4, state_path=state, input_sha256="fixture", resume=True, **opts
+    )
+
+    assert [record["step"] for record in continued["steps"]] == [1, 2, 3, 4]
+    assert all(torch.equal(a, b) for a, b in zip(resumed.parameters(), uninterrupted.parameters()))

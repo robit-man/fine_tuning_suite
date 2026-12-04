@@ -426,6 +426,29 @@ def cmd_omni_bridge_release(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=2, sort_keys=True))
 
 
+def cmd_sophon_extract(args: argparse.Namespace) -> None:
+    from training_suite.models.sophon_components import extract_speech_assets
+
+    try:
+        result = extract_speech_assets(args.snapshot, args.manifest, args.out)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Sophon extraction failed: {exc}") from exc
+    print(json.dumps(result, indent=2))
+
+
+def cmd_sophon_serve(args: argparse.Namespace) -> None:
+    from training_suite.sophon_speech import SophonSpeech, create_app
+
+    try:
+        worker = SophonSpeech(args.worker_url, timeout_s=args.timeout)
+        import websockets.sync.client  # noqa: F401
+    except ImportError as exc:
+        raise SystemExit("Install training_suite/requirements-sophon-speech.txt") from exc
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    create_app(worker).run(host="127.0.0.1", port=args.port, threaded=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Training Suite CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -784,6 +807,22 @@ def build_parser() -> argparse.ArgumentParser:
     native.add_argument("--help", action="store_true", dest="native_help")
     native.add_argument("native_args", nargs=argparse.REMAINDER)
     native.set_defaults(func=cmd_phonon_native_tts)
+
+    sophon_extract = sub.add_parser(
+        "sophon-extract", help="Verify frozen Sophon speech assets and prepare a standalone layout",
+    )
+    sophon_extract.add_argument("--snapshot", type=Path, required=True)
+    sophon_extract.add_argument("--manifest", type=Path, required=True)
+    sophon_extract.add_argument("--out", type=Path, required=True)
+    sophon_extract.set_defaults(func=cmd_sophon_extract)
+
+    sophon_serve = sub.add_parser(
+        "sophon-serve", help="Expose the loopback Sophon worker as an Omni speech backend",
+    )
+    sophon_serve.add_argument("--worker-url", default="ws://127.0.0.1:8120/tts")
+    sophon_serve.add_argument("--port", type=int, default=8092)
+    sophon_serve.add_argument("--timeout", type=float, default=45.0)
+    sophon_serve.set_defaults(func=cmd_sophon_serve)
 
     return parser
 

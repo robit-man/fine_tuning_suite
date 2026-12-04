@@ -43,6 +43,10 @@ The [Inkling relation-memory experiment](experiments/inkling-relation-memory/REA
 includes the learned checkpoint, exact graph generators, per-trial evidence,
 and the frozen-coda training and native IQ3 evaluation harnesses.
 
+The [Sophon Omni experiment](experiments/sophon-omni-native/STATUS.md) records the
+standalone E2E speech replacement, paired Inkling probes and 32B tool controls.
+The [runbook](docs/omni-adapter/sophon-e2e.md) covers enabling the local backend.
+
 ## Architecture
 
 The repository has two related execution surfaces:

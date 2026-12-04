@@ -125,6 +125,20 @@ def create_app(
             "dashboard.html", models=models, jobs=jobs, eval_runs=eval_runs
         )
 
+    def sophon_report() -> dict[str, Any]:
+        matrix = PROJECT_ROOT / "experiments" / "sophon-omni-native" / "EVALUATION_MATRIX.json"
+        if not matrix.is_file():
+            return {}
+        return json.loads(matrix.read_text(encoding="utf-8"))
+
+    @app.get("/sophon-omni")
+    def sophon_omni() -> str:
+        return render_template("sophon_omni.html", report=sophon_report())
+
+    @app.get("/api/omni/sophon")
+    def api_sophon_omni() -> Response:
+        return jsonify(sophon_report())
+
     @app.route("/intake", methods=["GET", "POST"])
     def intake() -> str:
         store: StateStore = app.config["STORE"]

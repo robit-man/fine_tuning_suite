@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sophon Omni · Training Suite{% endblock %}
+{% block content %}
+<h1>Sophon Omni</h1>
+{% if report %}
+<p>Release status <strong>{{ report.release_status | default("unqualified") }}</strong></p>
+{% if report.paired_speech_smoke %}
+<section class="panel">
+  <h2>Speech output on A100</h2>
+  <p>{{ report.paired_speech_smoke.trials_per_backend }} speech-only trials per backend.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Backend</th><th scope="col">Median first non-silent PCM</th><th scope="col">Median completion</th></tr></thead>
+      <tbody>
+        {% for backend in report.paired_speech_smoke.backends %}
+        <tr><th scope="row">{{ backend.name }}</th><td>{{ backend.median_first_nonsilent_pcm_ms }} ms</td><td>{{ backend.median_completion_ms }} ms</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if report.preservation_smoke %}
+<section class="panel">
+  <h2>Inkling preservation smoke</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Check</th><th scope="col">Observed result</th></tr></thead>
+      <tbody>
+        {% for check in report.preservation_smoke %}
+        <tr><th scope="row">{{ check.name }}</th><td>{{ check.result }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+<p><a href="{{ url_for('api_sophon_omni') }}">Evaluation record (JSON)</a></p>
+{% else %}
+<p>The local checkout has no Sophon Omni evaluation record.</p>
+{% endif %}
+{% endblock %}

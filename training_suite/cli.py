@@ -824,6 +824,14 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_serve.add_argument("--timeout", type=float, default=45.0)
     sophon_serve.set_defaults(func=cmd_sophon_serve)
 
+    from training_suite.evals import inkling_preservation
+
+    inkling_replay = sub.add_parser(
+        "inkling-replay-holdout", help="Replay the published Inkling audio holdout with resumable receipts",
+    )
+    inkling_preservation.add_arguments(inkling_replay)
+    inkling_replay.set_defaults(func=inkling_preservation.run_cli)
+
     return parser
 
 

@@ -87,7 +87,12 @@
   ],
   "full_duplex_bench": {
     "v1": "Four CANDOR clips recorded on one 32B E2E profile. A stage-1 scheduler assertion interrupted the first attempt during concurrent replay. The missing case was captured in isolation.",
-    "v3": "One archived ecommerce example, tested twice with a synthetic read-only dispatcher. The first attempt emitted no tool call. The isolated retry used the right tool with an incorrect order identifier and spoke an unsupported result. Full scoring is pending."
+    "v3": "One archived ecommerce example, tested twice with a synthetic read-only dispatcher. The first attempt emitted no tool call. The isolated retry used the right tool with an incorrect order identifier and spoke an unsupported result. Full scoring is pending.",
+    "v1_timing_smoke": {
+      "scored_clips": 4,
+      "overlap_intervals": 1,
+      "response_gap_intervals": 5
+    }
   },
   "qwen4b_native": {
     "reference_sha": "cdbee75f17c01a7cc42f958dc650907174af0554",
@@ -100,6 +105,79 @@
       "loss_final_validation": 5.8937429785728455,
       "validation_examples": 8,
       "transcription_passed": false
+    },
+    "projection_random_64_updates": {
+      "initial_validation_loss": 7.353411436080933,
+      "final_validation_loss": 5.024575591087341,
+      "train_examples": 16,
+      "validation_examples": 8,
+      "trained_transcription_probes_passed": 0,
+      "transcription_probes": 2
+    },
+    "projection_ridge_64_updates": {
+      "initial_validation_loss": 7.834352672100067,
+      "final_validation_loss": 3.1991407722234726,
+      "train_examples": 16,
+      "validation_examples": 8,
+      "trained_transcription_probes_passed": 0,
+      "transcription_probes": 2
+    },
+    "token_ridge_alignment": {
+      "shared_token_rows": 151643,
+      "train_rows": 16384,
+      "held_out_rows": 2048,
+      "held_out_cosine": 0.3771577
     }
+  },
+  "inkling_native_audio_smoke": {
+    "clips": 2,
+    "normalized_transcripts_matched": 2,
+    "generic_prompt_passed": false,
+    "zero_audio_tagged_output_valid": false,
+    "text_logit_max_absolute_delta": 0.0,
+    "changed_audio_max_logit_delta": 6.788756370544434,
+    "zero_audio_max_logit_delta": 9.322115898132324,
+    "receipt_sha256": "daf88135b427ffe6bfc6e859cd25dbdf6f58b5551ad306b1d1879652a006dfb3"
+  },
+  "inkling_holdout_replay": {
+    "fixture_count": 555,
+    "completed_prefix_smoke": 8,
+    "exact_raw_matches_in_prefix": 8,
+    "status": "full_replay_in_progress",
+    "slots": 1,
+    "slot_context": 8192,
+    "kv_type": "q8_0"
+  },
+  "native_tool_runtime": {
+    "pinned_tokenizer_cpu_conformance": {
+      "qwen3": {
+        "template_sha256": "64f85b198065d0fba2a81f37e10ed68161ce2c19a754c7100e67e0ca2ee9c326",
+        "tool_decode_matches": true,
+        "tool_role_reinjection": true,
+        "text_and_audio_packing": true,
+        "audio_positions": [
+          124,
+          125
+        ]
+      },
+      "inkling2_loop_text": {
+        "template_sha256": "53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc",
+        "tool_decode_matches": true,
+        "tool_role_reinjection": true,
+        "text_and_audio_packing": true,
+        "audio_positions": [
+          79,
+          80
+        ]
+      }
+    },
+    "live_qualification": "pending"
+  },
+  "sophon32_tool_teacher_smoke": {
+    "accepted_rows": 2,
+    "rejected_rows": 2,
+    "unique_audio_groups": 1,
+    "trajectories_sha256": "7ea6e02ac380d4d056386fdc653ddf872e5a205f498012efc0ba10f7b2723ebb",
+    "conversion_receipt_sha256": "8624457d5f1acd55b210608d61972a2a2717291ed9af03594cc1a47be9ef3d56"
   }
 }

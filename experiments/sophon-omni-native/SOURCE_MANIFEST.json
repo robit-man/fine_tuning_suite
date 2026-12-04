@@ -1911,12 +1911,66 @@
       "examples": 512,
       "train": 448,
       "validation": 64
+    },
+    "general_audio_eval": {
+      "BoJack/MMAR": {
+        "revision": "3bd051123480e80d273ae9e8e9f1653f49010ac7",
+        "license": "cc-by-nc-4.0",
+        "gated": false,
+        "bytes": 2994098166,
+        "file_count": 11,
+        "inventory_sha256": "87998b40b4be2b7b320c22ebc8a1367a0b2cece42793811a438bbdff1408a6d9",
+        "local_intake": "pinned_inventory"
+      },
+      "ddwang2000/MMSU": {
+        "revision": "548e2283105825bf908a7db5c09c00dbcf42bd4c",
+        "license": "mit",
+        "gated": false,
+        "bytes": 3152541853,
+        "file_count": 5007,
+        "inventory_sha256": "4d455dc673276b140e34e23f8ac4ecf9c06aef3968dcbe9328cbe9f035bcc751",
+        "local_intake": "pinned_inventory"
+      },
+      "gamma-lab-umd/MMAU-Pro": {
+        "revision": "b8516c217464d53be36d6dc334fda3cd578ed103",
+        "license": "cc-by-nc-4.0",
+        "gated": false,
+        "bytes": 47507207021,
+        "file_count": 4,
+        "inventory_sha256": "f556531a5bea5a283c0eb2c01357382b87514f54b2c2e152f3bf5534aa4b7afb",
+        "local_intake": "pinned_inventory"
+      },
+      "gamma-lab-umd/MMAU-test-mini": {
+        "revision": "ccd9696c0111ea7060827598f310558df0b71b0a",
+        "license": "cc-by-nc-4.0",
+        "gated": false,
+        "bytes": 1213409745,
+        "file_count": 3,
+        "inventory_sha256": "229ee1338fc1ce9cce28bdd53291f60c3af9171a2ac8c49019a3ab98e82948e4",
+        "local_intake": "complete_snapshot"
+      },
+      "gamma-lab-umd/MMAU-test": {
+        "revision": "8e835a9f64ed6c703b3c9ddb6d423d9ab697061e",
+        "license": "mit",
+        "gated": false,
+        "bytes": 10568849412,
+        "file_count": 4,
+        "inventory_sha256": "5fe300192116139570a20d2b465bb317ebf18b256544ef571b96108314d6b89c",
+        "local_intake": "pinned_inventory"
+      }
+    },
+    "inkling_published_holdout": {
+      "samples": 555,
+      "manifest_sha256": "6a9269f65c061f1589042350e1e8cdcdbf495c1258d099d5d347d2d37a2d3186",
+      "publisher_receipt_sha256": "80a48db1210f007b2cda37345184d2332cd6e7f87db88bed0afb371ae788d695",
+      "prompt_sha256": "ffbe43bf28478c0f5f85dc0a5684dc7edcfec70b689ca318cda0ab4d2d324583",
+      "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c"
     }
   },
   "local_runtime": {
     "cuda_driver": "580.178.04",
     "cuda_driver_abi": "13.0",
-    "gpu": "3 \u00d7 NVIDIA A100 80GB PCIe",
+    "gpu": "3 × NVIDIA A100 80GB PCIe",
     "nvlink_pair": [
       0,
       2
@@ -1932,6 +1986,21 @@
       "safetensors": "0.8.0"
     },
     "inkling_release_llama_cpp": "f5e6915c28f10330885fcb9243a93ae98d3115ab",
-    "adapter_batch_probe_sha": "2d1f72e80d75676ee5de228f149e4fb07d96fb30"
+    "adapter_batch_probe_sha": "2d1f72e80d75676ee5de228f149e4fb07d96fb30",
+    "native_tool_templates": {
+      "qwen3": "64f85b198065d0fba2a81f37e10ed68161ce2c19a754c7100e67e0ca2ee9c326",
+      "inkling2_loop_text": "53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc"
+    },
+    "inkling_reference_overlay": {
+      "huggingface-hub": "1.33.0",
+      "tokenizers": "0.23.1",
+      "safetensors": "0.8.0",
+      "jinja2": "3.1.6",
+      "attention": "eager"
+    },
+    "native_tool_validation": {
+      "jsonschema": "4.25.1",
+      "referencing": "0.36.2"
+    }
   }
 }

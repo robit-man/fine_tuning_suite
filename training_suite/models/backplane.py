@@ -10,7 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from training_suite.training.omni_encoder_bridge import BridgeOutput, pack_language_sections
+from training_suite.training.omni_encoder_bridge import (
+    BridgeOutput,
+    PackedLanguageInputs,
+    pack_language_sections,
+)
 
 _AUDIO_ANCHOR = "\ufdd0"
 _INKLING_AUDIO_MARKER = "<|unused_200053|>"
@@ -56,16 +60,17 @@ class NativeAudioBackplane:
 
     def sections(
         self, messages: list[dict], *, tools: list[dict] | None = None,
-        response: str | None = None,
+        response: str | None = None, audio_index: int | None = None,
     ) -> tuple[str, str]:
         """Render the exact native chat template around one projected audio span."""
-        if not messages or messages[-1].get("role") != "user":
-            raise ValueError("a native audio span must be attached to a final user message")
+        index = len(messages) - 1 if audio_index is None else audio_index
+        if not 0 <= index < len(messages) or messages[index].get("role") != "user":
+            raise ValueError("a native audio span must be attached to a user message")
         if not all(isinstance(m.get("content"), str) for m in messages):
             raise ValueError("native audio turns require text message content")
         if any(_AUDIO_ANCHOR in m["content"] for m in messages):
             raise ValueError("message contains the reserved audio sentinel")
-        content = messages[-1]["content"]
+        content = messages[index]["content"]
         if self.signature.architecture == "inkling2_loop_text":
             content = [
                 {"type": "text", "text": _AUDIO_ANCHOR},
@@ -75,7 +80,8 @@ class NativeAudioBackplane:
         else:
             content = _AUDIO_ANCHOR + "\n" + content
             options = {}
-        template_messages = [*messages[:-1], {**messages[-1], "content": content}]
+        template_messages = [*messages]
+        template_messages[index] = {**messages[index], "content": content}
         if response is not None:
             if not response.strip() or _AUDIO_ANCHOR in response:
                 raise ValueError("invalid assistant response")
@@ -96,11 +102,30 @@ class NativeAudioBackplane:
         return before, after
 
     def pack(
-        self, messages: list[dict], media: BridgeOutput, *,
+        self, messages: list[dict], media: BridgeOutput | None = None, *,
         tools: list[dict] | None = None, response: str | None = None,
+        audio_index: int | None = None,
     ):
-        """Place projected audio frames on the trunk input path with its real token IDs."""
+        """Pack native tokens and optionally place a projected audio span among them."""
         import torch
+
+        table = self.model.get_input_embeddings()
+        device = table.weight.device
+
+        def tokenize(text: str):
+            return self.tokenizer.encode(text, add_special_tokens=False, return_tensors="pt").to(device)
+
+        if media is None:
+            if response is not None or audio_index is not None:
+                raise ValueError("audio supervision and audio placement require a projected span")
+            options = {"reasoning_effort": "none"} if self.signature.recurrence == "model-owned" else {}
+            rendered = self.tokenizer.apply_chat_template(
+                messages, tools=tools, tokenize=False, add_generation_prompt=True, **options,
+            )
+            ids = tokenize(rendered)
+            if not 0 < ids.shape[1] <= self.signature.context_limit:
+                raise ValueError("packed text turn is empty or exceeds the backbone context")
+            return PackedLanguageInputs(table(ids), torch.ones_like(ids, dtype=torch.bool), None)
 
         if (
             media.embeddings.ndim != 3
@@ -110,17 +135,13 @@ class NativeAudioBackplane:
             or not bool(media.attention_mask.any())
         ):
             raise ValueError("audio span must have one valid row with the backbone's native width")
-        prefix, suffix = self.sections(messages, tools=tools)
-        table = self.model.get_input_embeddings()
-        device = table.weight.device
-
-        def tokenize(text: str):
-            return self.tokenizer.encode(text, add_special_tokens=False, return_tensors="pt").to(device)
-
+        prefix, suffix = self.sections(messages, tools=tools, audio_index=audio_index)
         prefix_ids, suffix_ids = tokenize(prefix), tokenize(suffix)
         suffix_labels = None
         if response is not None:
-            full_prefix, full_suffix = self.sections(messages, tools=tools, response=response)
+            full_prefix, full_suffix = self.sections(
+                messages, tools=tools, response=response, audio_index=audio_index,
+            )
             if prefix != full_prefix or not full_suffix.startswith(suffix):
                 raise ValueError("native assistant response does not share the generation prefix")
             target = tokenize(full_suffix[len(suffix):])
@@ -151,11 +172,18 @@ class NativeAudioBackplane:
             use_cache=True,
         )
 
-    def generate(self, packed, *, max_new_tokens: int):
+    def generate(self, packed, *, max_new_tokens: int, cancelled=None):
         """Generate using the backbone's native cache and decoding loop."""
         if not 0 < max_new_tokens <= self.signature.context_limit - packed.inputs_embeds.shape[1]:
             raise ValueError("generation budget would exceed the backbone context")
+        options = {}
+        if cancelled is not None:
+            from transformers import StoppingCriteriaList
+
+            options["stopping_criteria"] = StoppingCriteriaList([
+                lambda _ids, _scores, **_kwargs: cancelled.is_set(),
+            ])
         return self.model.generate(
             inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
-            max_new_tokens=max_new_tokens, do_sample=False,
+            max_new_tokens=max_new_tokens, do_sample=False, **options,
         )

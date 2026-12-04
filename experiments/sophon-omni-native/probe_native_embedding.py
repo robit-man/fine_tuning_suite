@@ -65,6 +65,8 @@ def main():
     parser.add_argument("--first", type=Path, required=True)
     parser.add_argument("--second", type=Path, required=True)
     parser.add_argument("--bridge", type=Path)
+    parser.add_argument("--inkling-perception", action="store_true")
+    parser.add_argument("--max-new-tokens", type=int, default=24)
     parser.add_argument("--train-manifest", type=Path)
     parser.add_argument("--train-steps", type=int, default=16)
     parser.add_argument("--checkpoint", type=Path)
@@ -87,6 +89,16 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     config = AutoConfig.from_pretrained(args.model, local_files_only=True)
     attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
+    messages = [{"role": "user", "content": "What words were spoken in this audio?"}]
+    if args.inkling_perception:
+        if config.model_type != "inkling2_loop_text":
+            parser.error("--inkling-perception requires the Inkling audio template")
+        from training_suite.training.audio_bridge_training import MEDIA_SUFFIX_PROMPT, MEDIA_SYSTEM_PROMPT
+
+        messages = [
+            {"role": "system", "content": MEDIA_SYSTEM_PROMPT},
+            {"role": "user", "content": MEDIA_SUFFIX_PROMPT.split("<|im_end|>", 1)[0].strip()},
+        ]
     model = AutoModelForCausalLM.from_pretrained(
         args.model, local_files_only=True, device_map={"": device},
         config=config, dtype=dtype, attn_implementation=attention,
@@ -99,7 +111,6 @@ def main():
     if any(parameter.device.type != "cuda" for parameter in model.parameters()):
         raise RuntimeError("native model did not load entirely on CUDA")
     args.ready.write_text("ready\n")
-    messages = [{"role": "user", "content": "What words were spoken in this audio?"}]
     bridge = load_acoustic_connector(args.bridge, device=device, dtype=torch.float32) if args.bridge else None
     pre_proj1 = bridge is not None and hasattr(bridge, "input_projection")
     if pre_proj1 and args.train_manifest is not None:
@@ -163,7 +174,7 @@ def main():
         packed = [backend.pack(messages, span) for span in spans]
         logits = [backend.prefill(row).logits[0, -1].float() for row in packed]
         generations = [
-            tokenizer.decode(backend.generate(row, max_new_tokens=24)[0], skip_special_tokens=True)
+            tokenizer.decode(backend.generate(row, max_new_tokens=args.max_new_tokens)[0], skip_special_tokens=True)
             for row in packed
         ]
     result = {
@@ -182,6 +193,7 @@ def main():
         "generations": generations,
         "device": torch.cuda.get_device_name(0),
         "attention": attention,
+        "prompt": messages,
     }
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

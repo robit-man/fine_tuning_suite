@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+from copy import deepcopy
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
+from training_suite.models.native_turn import NativeAssistantTurn, decode_native_turn
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
+
+
+def test_qwen_native_tool_blocks_are_distinct_from_speech():
+    turn = decode_native_turn(
+        "qwen3",
+        '<think>private decision</think>Let me check.\n'
+        '<tool_call>{"name":"weather","arguments":{"city":"Seattle",'
+        '"note":{"text":"literal </tool_call> \\"quote\\""}}}</tool_call>\n'
+        '<tool_call>{"name":"time","arguments":{}}</tool_call><|im_end|>',
+    )
+    assert turn.text == "Let me check."
+    assert [call.name for call in turn.calls] == ["weather", "time"]
+    assert turn.calls[0].arguments["note"]["text"] == 'literal </tool_call> "quote"'
+
+
+def test_inkling_native_role_blocks():
+    turn = decode_native_turn(
+        "inkling2_loop_text",
+        "<|message_model|><|content_thinking|>private<|end_message|>"
+        "<|message_model|><|content_text|>Let me check.<|end_message|>"
+        '<|message_model|>weather<|content_invoke_tool_json|>{"name":"weather","args":{"city":"Seattle"}}'
+        "<|end_message|><|content_model_end_sampling|>",
+    )
+    assert turn.text == "Let me check."
+    assert turn.calls[0].as_message_call()["function"] == {
+        "name": "weather", "arguments": {"city": "Seattle"},
+    }
+
+
+@pytest.mark.parametrize("architecture,raw", [
+    ("qwen3", '<tool_call>{"name":"weather","arguments":{}}'),
+    ("qwen3", '<tool_call>{"name":"weather","arguments":{},"arguments":{}}</tool_call>'),
+    ("qwen3", '<tool_call>{"name":"weather","arguments":{"x":NaN}}</tool_call>'),
+    ("qwen3", 'Private reasoning</think>Answer.'),
+    ("inkling2_loop_text", '<|message_model|><|content_text|>Unclosed'),
+    ("inkling2_loop_text", '<|message_model|>other<|content_invoke_tool_json|>'
+                           '{"name":"weather","args":{}}<|end_message|>'),
+])
+def test_incomplete_or_ambiguous_generation_does_not_become_a_tool_call(architecture, raw):
+    with pytest.raises(ValueError):
+        decode_native_turn(architecture, raw)
+
+
+class ScriptedBackplane:
+    signature = SimpleNamespace(architecture="qwen3")
+    tokenizer = SimpleNamespace(decode=lambda raw, **_options: raw)
+
+    def __init__(self, *replies: str):
+        self.replies = iter(replies)
+        self.prompts = []
+
+    def pack(self, messages, media=None, *, tools=None, audio_index=None):
+        self.prompts.append((deepcopy(messages), media, tools, audio_index))
+        return self.prompts[-1]
+
+    def generate(self, _packed, **_options):
+        return [next(self.replies)]
+
+
+_DEFINITIONS = [{
+    "type": "function",
+    "function": {"name": "weather", "parameters": {
+        "type": "object", "additionalProperties": False, "required": ["city"],
+        "properties": {"city": {"type": "string", "enum": ["Seattle"]}},
+    }},
+}]
+_USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
+_CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
+
+
+def test_tool_runs_during_acknowledgment_and_result_returns_to_same_acoustic_turn():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    started, played = Event(), Event()
+    spoken = []
+
+    def dispatch(call, _cancelled):
+        started.set()
+        assert played.wait(2)
+        return NativeToolResult(call, "ok", {"temperature": 17, "data": "</tool_response>"})
+
+    class Speech:
+        def frames(self, text, _language):
+            if not spoken:
+                assert started.wait(2)
+            spoken.append(text)
+            played.set()
+            yield b"\x00\x10"
+
+    model = ScriptedBackplane("<think>private</think>Let me check.\n" + _CALL, "It is seventeen degrees.<|im_end|>")
+    media = object()
+    events = list(NativeTurnRuntime(model, Speech()).run_committed_turn(
+        _USER, media=media, tools=_DEFINITIONS, dispatch=dispatch,
+    ))
+    assert [type(event) for event in events] == [
+        NativeAssistantTurn, NativeSpeechFrame, NativeToolResult, NativeAssistantTurn, NativeSpeechFrame,
+    ]
+    assert spoken == ["Let me check.", "It is seventeen degrees."]
+    history, continuation_media, _, audio_index = model.prompts[1]
+    assert continuation_media is media and audio_index == 0
+    assert history[1]["tool_calls"][0]["id"] == history[2]["tool_call_id"] == events[2].call.id
+    assert history[2]["role"] == "tool" and "</tool_response>" not in history[2]["content"]
+    assert "\\u003c/tool_response\\u003e" in history[2]["content"]
+
+
+def test_invalid_or_cancelled_tool_call_cannot_dispatch():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    from jsonschema import ValidationError
+
+    def dispatch(*_args):
+        pytest.fail("tool must not dispatch")
+
+    invalid = NativeTurnRuntime(ScriptedBackplane(_CALL.replace("Seattle", "Melbourne")), object())
+    with pytest.raises(ValidationError):
+        list(invalid.run_committed_turn(_USER, tools=_DEFINITIONS, dispatch=dispatch, speak=False))
+
+    cancel = Event()
+    runtime = NativeTurnRuntime(ScriptedBackplane(_CALL), object())
+    events = runtime.run_committed_turn(
+        _USER, tools=_DEFINITIONS, dispatch=dispatch, speak=False, cancelled=cancel,
+    )
+    assert next(events).calls[0].name == "weather"
+    cancel.set()
+    assert list(events) == []

@@ -48,3 +48,20 @@ Use English, Chinese or Japanese with the original bundled Chelsie conditioning.
 ## Observed scope
 
 This is an adapter-mediated speech replacement. The instrumented A100 smoke produced 60 ms median first non-silent PCM on three prompts over nine trials, compared with 164 ms using the original Qwen3-TTS endpoint. The reported interval begins at finalized text submission and excludes language generation and actual speaker playout. The measured Sophon speech took longer to finish. The paired Inkling smoke matched its text and tool response, correctly described the simple color image with both speech routes, differed in exact media observations, and did not pass video. The evaluation record shows the individual checks. [Execution status](../../experiments/sophon-omni-native/STATUS.md)
+
+## Native reference tool turns
+
+The experimental Python reference runner uses `NativeAudioBackplane` with the pinned Qwen or Inkling Transformers model. Each model renders and generates with its own tokenizer and graph. The runner separates completed assistant text from native tool events and validates calls against the declared schemas before it invokes the application dispatcher. The dispatcher enforces the application's authorization and accepts the turn cancellation event. While tools run, the original Sophon worker can stream a spoken acknowledgment. Each result enters the same history in the native tool role. The runner rebuilds the prompt for each tool round and keeps any projected audio span at the same user message.
+
+Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
+
+## Reproduce the published Inkling audio holdout
+
+Run the original IQ4_XS model and matching combined projector in the scoped llama.cpp worker on loopback. Confirm the artifact SHA-256s against the source manifest. The replay checks the published receipt, exact prompt and 555 clip IDs. Use the same output directory after an interruption. Existing receipts are reused after their clip identities are verified. Use `--plan-only` to check the frozen inputs or `--limit` for a prefix run.
+
+```sh
+python -m training_suite inkling-replay-holdout \
+  --endpoint http://127.0.0.1:18795/v1/chat/completions \
+  --model local-audio-bridge --manifest "$HOLDOUT_MANIFEST" \
+  --published "$PUBLISHED_RECEIPT" --out "$REPLAY_DIR"
+```

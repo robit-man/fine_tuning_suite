@@ -35,6 +35,23 @@
   </div>
 </section>
 {% endif %}
+{% if report.inkling_holdout_replay and report.inkling_holdout_replay.replay is defined %}
+{% set holdout = report.inkling_holdout_replay %}
+<section class="panel">
+  <h2>Inkling audio holdout replay</h2>
+  <p>{{ holdout.replay.samples }} audio clips. {{ holdout.replay.exact_raw_matches }} matched the publisher response verbatim.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Published</th><th scope="col">Replay</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Speech word error rate</th><td>{{ "%.2f" | format(100 * holdout.published.speech_wer) }}%</td><td>{{ "%.2f" | format(100 * holdout.replay.speech_wer) }}%</td></tr>
+        <tr><th scope="row">False transcript rate on non-speech clips</th><td>{{ "%.2f" | format(100 * holdout.published.empty_audio_false_transcript_rate) }}%</td><td>{{ "%.2f" | format(100 * holdout.replay.empty_audio_false_transcript_rate) }}%</td></tr>
+        <tr><th scope="row">Visual claims</th><td>{{ holdout.published.visual_claims }}</td><td>{{ holdout.replay.visual_claims }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 <p><a href="{{ url_for('api_sophon_omni') }}">Evaluation record (JSON)</a></p>
 {% else %}
 <p>The local checkout has no Sophon Omni evaluation record.</p>

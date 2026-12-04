@@ -306,9 +306,12 @@ def build_record(item, fixture, scenario, media_root, manifest, recipe, verified
     }
 
 
-def convert(recipe_path: Path, manifest_path: Path, media_root: Path):
+def convert(recipe_path: Path, manifest_path: Path, media_root: Path, *, expected_recipe_sha256: str | None = None):
     """Return validated records and a digest-bound report for every input receipt."""
     recipe_data = recipe_path.read_bytes()
+    recipe_hash = sha256(recipe_data)
+    if expected_recipe_sha256 is not None and recipe_hash != checked_hash(expected_recipe_sha256):
+        raise ValueError("converter recipe SHA-256 mismatch")
     recipe = load_object(recipe_data)
     if recipe["schema"] != RECIPE_SCHEMA:
         raise ValueError("unsupported converter recipe schema")
@@ -365,7 +368,7 @@ def convert(recipe_path: Path, manifest_path: Path, media_root: Path):
                 decision["evidence"] = row["supervision"]["continuation_evidence"]
         receipt_reports.append(decision)
     return rows, {
-        "schema": REPORT_SCHEMA, "recipe_sha256": sha256(recipe_data), "source_manifest_sha256": manifest_hash,
+        "schema": REPORT_SCHEMA, "recipe_sha256": recipe_hash, "source_manifest_sha256": manifest_hash,
         "trajectories_sha256": sha256(jsonl(rows)), "accepted": len(rows), "rejected": len(items) - len(rows),
         "source_groups": len({row["group_id"] for row in rows}), "receipts": receipt_reports,
     }

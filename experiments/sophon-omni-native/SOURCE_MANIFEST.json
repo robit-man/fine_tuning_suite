@@ -2214,6 +2214,18 @@
           },
           "split": "Speaker-held-out research split with the upstream index split retained separately."
         }
+      },
+      "grounding_controls": {
+        "manifest_path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/auditory-corpora.xrz5Gb/grounding.dwlrdf/manifest.json",
+        "manifest_sha256": "97255cb1314a7c070c96d54ce3b4f1c9e65448e044216d86e17bc102b7a726f9",
+        "pair_count": 160,
+        "environmental_pairs": 80,
+        "digit_pairs": 80,
+        "conditions": [
+          "reference",
+          "replacement",
+          "question_only"
+        ]
       }
     }
   },

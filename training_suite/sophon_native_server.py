@@ -66,20 +66,16 @@ def read_profile(path: Path) -> dict:
     return profile
 
 
-def load_sessions(profile: dict, memory_limit_mib: int):
+def load_acoustic_stack(profile: dict, memory_limit_mib: int):
+    """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
     import torch
     from transformers import AutoFeatureExtractor
 
     from training_suite.models.acoustic_input import qwen_pcm_embedder
     from training_suite.models.backplane import load_cuda_backplane
-    from training_suite.sophon_acoustic_session import AcousticTurnSession
-    from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
-    from training_suite.sophon_runtime import NativeTurnRuntime
-    from training_suite.sophon_speech import SophonSpeech
     from training_suite.training.acoustic_projection import load_acoustic_connector
     from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
 
-    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
     if not _GPU_UUID.fullmatch(os.environ.get("CUDA_VISIBLE_DEVICES", "")) or torch.cuda.device_count() != 1:
         raise RuntimeError("start the native server with one CUDA UUID from its broker lease")
     if type(memory_limit_mib) is not int or memory_limit_mib <= 0:
@@ -97,7 +93,17 @@ def load_sessions(profile: dict, memory_limit_mib: int):
     encoder, _ = load_omni_audio_encoder_from_gguf(
         profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
     )
-    embed_pcm = qwen_pcm_embedder(extractor, encoder, connector)
+    return backplane, qwen_pcm_embedder(extractor, encoder, connector), metadata
+
+
+def load_sessions(profile: dict, memory_limit_mib: int):
+    from training_suite.sophon_acoustic_session import AcousticTurnSession
+    from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
+    from training_suite.sophon_runtime import NativeTurnRuntime
+    from training_suite.sophon_speech import SophonSpeech
+
+    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
+    backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     runtime = NativeTurnRuntime(backplane, speech)
     messages = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}

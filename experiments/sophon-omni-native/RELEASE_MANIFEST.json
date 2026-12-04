@@ -95,6 +95,21 @@
       ],
       "audio_tool_gate": "failed_using_same_connector_before_packaging",
       "offline_local_execution_sha256": "4831467f0414b77d9eaa2f4633844cfaa0352faf188fed5a619bdf9fa41d9f9b"
+    },
+    {
+      "artifact_id": "qwen4b-sophon-native-midpoint-cac37de",
+      "qualification": "experimental local clean tool and speech smoke",
+      "manifest_sha256": "2ee6956c65a684159abb3079f175340d9ea1c7759854de22d33e1d63c5d07e32",
+      "source_lock_sha256": "87dc963839c3006cda7662c18565f317910632d34145d21a94b7ceb0286dc689",
+      "verify_receipt_sha256": "70d225c460dac986a3c2b67183199c08f15ca22ff9c1fb2af01713c789324901",
+      "verified_files": 33,
+      "byte_count": 14873756192,
+      "location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/qwen4b-sophon-native-midpoint-cac37de",
+      "run_capture_sha256": "591b006b6bf996b99705a842cc1f8d34667244f5923a81962b4d5e0c2d6f809f",
+      "speech_asr_sha256": "afcb302ee9df21667ebed6fa69de04a687721e1d06000db14b967cab28603529",
+      "first_nonsilent_client_pcm_ms": 1197.3953230008192,
+      "confirmed_speech": "It's light rain in Seattle with a temperature of 17 degrees Celsius.",
+      "published": false
     }
   ],
   "component_license_evidence": {

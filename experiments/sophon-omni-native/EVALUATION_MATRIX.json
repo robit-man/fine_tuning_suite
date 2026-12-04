@@ -2584,6 +2584,14 @@
       "connector_sha256": "30d8eba09fbf1f1f7927d5e67251014003668b2d0b045a532c34a16c41ef849c",
       "extractor_config_sha256": "270ddd7521f8d9f7055a4a3756d6bb1fdb5570d56c5d120eadb5ecd3b1e19202",
       "peak_reserved_mib": 1456
+    },
+    "quantized_acoustic_probe": {
+      "status": "compiled_against_exact_official_b12973_no_cuda_load",
+      "suite_source_commit": "60ac4bc9a7c75db12d5531a639279996dc17b078",
+      "binary_sha256": "d10c1a4ae026462dc7976e93eb43750e0b2ef1b254621d048d7d02dc9376a345",
+      "input_validation_sha256": "a1e489777179943b1bdcee3729e5f44639ecf35ca80467739bdfd9ce0fe8693d",
+      "abi_proof_sha256": "cb4cd5a58cd9701645002930bcf5f30d5ec6022a2fbc1c3a8abfe0cd395bb6f2",
+      "live_replay": "queued_gpu0"
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -2647,5 +2655,20 @@
     "dependent_tool_chain_passes": 2,
     "measured_peak_reserved_mib": 7928,
     "audio_failure_phase": "first call missing or wrong arguments before a successful initial lookup"
+  },
+  "qwen4b_midpoint_native_bundle": {
+    "artifact_id": "qwen4b-sophon-native-midpoint-cac37de",
+    "qualification": "experimental local clean tool and speech smoke",
+    "manifest_sha256": "2ee6956c65a684159abb3079f175340d9ea1c7759854de22d33e1d63c5d07e32",
+    "source_lock_sha256": "87dc963839c3006cda7662c18565f317910632d34145d21a94b7ceb0286dc689",
+    "verify_receipt_sha256": "70d225c460dac986a3c2b67183199c08f15ca22ff9c1fb2af01713c789324901",
+    "verified_files": 33,
+    "byte_count": 14873756192,
+    "location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/qwen4b-sophon-native-midpoint-cac37de",
+    "run_capture_sha256": "591b006b6bf996b99705a842cc1f8d34667244f5923a81962b4d5e0c2d6f809f",
+    "speech_asr_sha256": "afcb302ee9df21667ebed6fa69de04a687721e1d06000db14b967cab28603529",
+    "first_nonsilent_client_pcm_ms": 1197.3953230008192,
+    "confirmed_speech": "It's light rain in Seattle with a temperature of 17 degrees Celsius.",
+    "published": false
   }
 }

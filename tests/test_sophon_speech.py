@@ -248,6 +248,23 @@ def test_sophon_expands_numeric_temperatures_with_spelled_units():
     )
 
 
+def test_sophon_spells_explicit_english_clock_times_without_touching_other_numbers():
+    pytest.importorskip("num2words")
+    worker = LocalWorker()
+    original = (
+        "It opens at 10:30 a.m., the program starts at 8:05 PM, and doors close at 12:00 AM. "
+        "At 12:00 p.m. or 1:00 PM, use code AB10:30. Keep 15:30 and ratio 1:05."
+    )
+    assert list(worker.frames(original, "en"))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "It opens at ten thirty in the morning, the program starts at eight oh five in the evening, "
+        "and doors close at midnight. At noon or one in the afternoon, use code AB10:30. "
+        "Keep 15:30 and ratio 1:05."
+    )
+    assert list(worker.frames("開始は 10:30 AM です。", "ja"))
+    assert worker.sockets[1].sent[1]["t"] == "開始は 10:30 AM です。"
+
+
 def test_native_audio_projection_masks_non_assistant_positions():
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace

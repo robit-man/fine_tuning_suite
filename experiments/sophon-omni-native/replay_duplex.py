@@ -117,6 +117,8 @@ def replay_batch(args, cases: list[int]) -> None:
                 "runtime_id": args.runtime_id, "trailing_seconds": args.trailing_seconds,
                 "endpoint": args.realtime,
             }
+            if args.native_vad_model is not None:
+                identity["native_vad_sha256"] = hashlib.sha256(args.native_vad_model.read_bytes()).hexdigest()
             if folder.exists():
                 if not args.resume:
                     raise FileExistsError(folder)
@@ -128,7 +130,13 @@ def replay_batch(args, cases: list[int]) -> None:
                         raise ValueError(f"case {case} has a corrupted {name}")
                 continue
             try:
-                pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds))
+                if args.native_vad_model is None:
+                    capture = replay(args.realtime, source, args.trailing_seconds)
+                else:
+                    from replay_native_duplex import replay_native
+
+                    capture = replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model)
+                pcm, rate, events = asyncio.run(capture)
             except Exception as exc:
                 with (args.out / "failures.jsonl").open("a", encoding="utf-8") as errors:
                     errors.write(json.dumps({"case": case, **identity, "error_type": type(exc).__name__}) + "\n")
@@ -158,6 +166,7 @@ def main():
     parser.add_argument("--trailing-seconds", type=float, default=5)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--runtime-id", help="Pinned model and runtime identifier for saved receipts")
+    parser.add_argument("--native-vad-model", type=Path, help="Pinned Silero model for the native acoustic transport")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     endpoint = urlsplit(args.realtime)
@@ -168,8 +177,8 @@ def main():
     ) if args.all else args.case
     if not 0 < args.trailing_seconds <= 30 or not cases or any(case < 1 for case in cases):
         parser.error("invalid capture tail or clip identifier")
-    if (args.all or args.resume) and not args.runtime_id:
-        parser.error("batch and resume runs require a pinned --runtime-id")
+    if (args.all or args.resume or args.native_vad_model is not None) and not args.runtime_id:
+        parser.error("batch, native and resume runs require a pinned --runtime-id")
     replay_batch(args, cases)
 
 

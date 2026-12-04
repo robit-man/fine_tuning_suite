@@ -37,6 +37,12 @@ TEMPERATURE = re.compile(
     r"(?:[ \t]*°[ \t]*(?P<unit_symbol>[CF])|[ \t]+degrees?[ \t]+(?P<unit_word>Celsius|Fahrenheit))(?!\w)",
     re.IGNORECASE,
 )
+CLOCK_TIME = re.compile(
+    r"(?<![\w:])(?P<hour>0?[1-9]|1[0-2]):(?P<minute>[0-5][0-9])[ \t]*"
+    r"(?P<meridiem>[ap])(?P<abbr_dot>\.)?[ \t]*m(?!\w)"
+    r"(?(abbr_dot)(?:\.(?=[ \t]*(?:[,;!?]|(?-i:[a-z]))))?)",
+    re.IGNORECASE,
+)
 LEGACY_DEFAULTS = {
     "max_frames": 512, "temperature": 0.7, "top_k": 40, "top_p": 0.9,
     "seed": 42,
@@ -66,6 +72,30 @@ def _spell_english_temperatures(text: str) -> str:
         return f"{sign}{number} {degree} {unit}"
 
     return TEMPERATURE.sub(expand, text)
+
+
+def _spell_english_clock_times(text: str) -> str:
+    """Expand explicit twelve-hour times for the frozen English Talker."""
+    if not CLOCK_TIME.search(text):
+        return text
+    from num2words import num2words
+
+    def expand(match: re.Match) -> str:
+        hour, minute = int(match["hour"]), int(match["minute"])
+        morning = match["meridiem"].lower() == "a"
+        if hour == 12 and minute == 0:
+            return "midnight" if morning else "noon"
+        spoken = num2words(hour, lang="en")
+        if minute:
+            minute_word = num2words(minute, lang="en")
+            spoken += f" oh {minute_word}" if minute < 10 else f" {minute_word}"
+        if morning:
+            return f"{spoken} in the morning"
+        if hour == 12 or hour < 6:
+            return f"{spoken} in the afternoon"
+        return f"{spoken} in the evening"
+
+    return CLOCK_TIME.sub(expand, text)
 
 
 def validate_speech_text(text: str) -> None:
@@ -165,7 +195,7 @@ class SophonSpeech:
             return
         text, language = _speech_request({"text": text, "language": language})
         if language == "en":
-            text = _spell_english_temperatures(text)
+            text = _spell_english_clock_times(_spell_english_temperatures(text))
         deadline = time.monotonic() + self.timeout_s
         total = 0
         finished = False

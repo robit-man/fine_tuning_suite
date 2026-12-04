@@ -109,6 +109,20 @@
       "completion_ms": 3029.38,
       "receipt_sha256": "4ad9e41a0c57657d333153baabaeb7be93a8953f9903c5b2a2f71eeb79e02744"
     },
+    "managed_phosphor_preview": {
+      "tag": "robit/phosphor:iq3-xxs-preview",
+      "ollama_manifest_sha256": "8354548084ce16913044c4e3add199595729fd0c3289359d7ca3ed4e05519ae6",
+      "context_tokens": 4096,
+      "managed_turns": 1,
+      "clock": "Portal streamed WAV submission to first PCM event",
+      "first_pcm_ms": 22419.769,
+      "output_seconds": 2.64,
+      "pcm_sha256": "225bd8e546a3e28892d2fee199ae76c3ab7fba5fc0cb129410b4f9e64ee24602",
+      "visible_answer_correct": true,
+      "bundled_voice_used_for_managed_timing": true,
+      "local_private_english_voice_produced_pcm": true,
+      "human_voice_similarity_qualified": false
+    },
     "existing_services_restored": true
   },
   "preservation_smoke": [

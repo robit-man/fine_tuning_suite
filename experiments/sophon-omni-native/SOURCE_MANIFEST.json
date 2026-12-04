@@ -1652,7 +1652,7 @@
         "tokenization_qwen4.py": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
         "tokenizer_config.json": "530726b89874b5718007a8d85e36a05616c370ce236a90dc5c6fcf7d3d7fb589"
       },
-      "status": "metadata_verified_weights_acquiring",
+      "status": "all_three_original_shards_sha256_verified",
       "source_inventory_sha256": "4f17c9f4e32d383c7058a84106f395a69682002fde745a6091cf5c84f9e1198a",
       "vision_gguf": {
         "status": "native_vision_gguf_converted_payload_verified",
@@ -1663,7 +1663,9 @@
         "payload_audit_sha256": "5109b149b0b5f2230d7e8e43643637a710378af5d5109685fe80ae28dd7df018",
         "converter_commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
         "stock_ollama_live_vision": "queued"
-      }
+      },
+      "total_bytes": 111929471344,
+      "verified_receipt_sha256": "f0c600a4e71ae107d36a94c4dbd5a08c110945f8d5f3a727db74a2b243d28666"
     }
   },
   "ollama": {

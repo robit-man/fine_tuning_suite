@@ -1140,7 +1140,7 @@
     "status": "partial_local_pcm_diagnostics",
     "scoring_code_sha256": "a7dc24d7988f84b19ee3ade54c3c1d9807f2f6902ab729ec092286f52fda8b52",
     "pilot_summary_sha256": "e26c9600de3360f26db47f92b06f38306133b4df48322f46ba0b5bb1d8b66637",
-    "interim_summary_sha256": "ff0c995c40132c0edf3bfbbe7c06000861f1881874a26b7ffe24fbf6af098c2a",
+    "interim_summary_sha256": "06688f9e40991912d9b7b02693058339f76c6d798531b703a3206f562fc9595c",
     "pilot": {
       "schema": "robit.full-duplex-bench-v3-local-audio-diagnostics.v1",
       "scope": "First ASR word on aligned client playback against the first server VAD stop. Tool times use bridge polling receipt. Semantic response scoring and physical playout measurement are separate.",
@@ -1229,21 +1229,21 @@
         "word_timestamps": true,
         "vad_filter": true
       },
-      "rows": 12,
+      "rows": 89,
       "selected": 100,
       "frozen": 100,
-      "recordings_with_recognized_words": 12,
+      "recordings_with_recognized_words": 89,
       "recordings_with_reported_cancellations": 0,
       "timing": {
         "first_word_minus_server_stop_s": {
-          "count": 12,
-          "negative_intervals": 4,
-          "median_s": 4.952449949499351
+          "count": 89,
+          "negative_intervals": 24,
+          "median_s": 6.456997522999664
         },
         "first_tool_minus_server_stop_s": {
-          "count": 10,
+          "count": 78,
           "negative_intervals": 0,
-          "median_s": 8.432544816500013
+          "median_s": 12.432164759499756
         }
       }
     }
@@ -2476,10 +2476,10 @@
     "full_cuda_graph_status": "queued_gpu0"
   },
   "qwen4_35b_obliteratus_sophon": {
-    "status": "source_pinned_and_acquiring",
+    "status": "verified_source_gguf_conversion_running",
     "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
     "stock_ollama_runtime_for_port": "0.40.21",
-    "native_tool_and_speech_replay": "pending",
+    "native_tool_and_speech_replay": "pending_qualified_gguf_and_gpu_scope",
     "native_ple_cpu_graph": {
       "mode": "small_untrained_qwen4_native_cpu_graph",
       "native_model": "Qwen4MoeForCausalLM",
@@ -2548,6 +2548,42 @@
       "payload_audit_sha256": "5109b149b0b5f2230d7e8e43643637a710378af5d5109685fe80ae28dd7df018",
       "converter_commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
       "stock_ollama_live_vision": "queued"
+    },
+    "acquisition": {
+      "status": "all_three_original_shards_sha256_verified",
+      "total_bytes": 111929471344,
+      "verified_receipt_sha256": "f0c600a4e71ae107d36a94c4dbd5a08c110945f8d5f3a727db74a2b243d28666"
+    },
+    "native_quantized_acoustic_fixture": {
+      "status": "paired_acoustic_control_inputs_verified",
+      "token_receipt_sha256": "6196e93d7d0c2035941133fce1039b2b9c6e8ab420f2a9dbe10d3afb191e3a4e",
+      "acoustic_receipt_sha256": "326a34a898847f992dbf1b6972f304abecb58145bfe35cc5179a490fba59d05b",
+      "dtype": "float32_le",
+      "encoding": "row_major",
+      "embedding_shape": [
+        59,
+        2048
+      ],
+      "acoustic_inputs": [
+        {
+          "wav_sha256": "674b8a0b63ae8971c2eb7ae7a7d7c7219373f6e63c239b0496bc80494281f564",
+          "unpadded_samples": 40534,
+          "embeddings": "embeddings-a.f32",
+          "embedding_sha256": "a309b78d156627d99b3a2345a22f0d98839d493a4961d93518da107fe1697723"
+        },
+        {
+          "wav_sha256": "bd12ddcfec0ef6b6a81a0c931ae8ac547793e6c5771e9241ef9b6cf12f20b19a",
+          "unpadded_samples": 72534,
+          "embeddings": "embeddings-b.f32",
+          "embedding_sha256": "1227c32717a2e68bc7dd5eee22a6e275bd4f9726bca6e8eadd6fd34c973ca67c"
+        }
+      ],
+      "zero_padded_samples": 72534,
+      "encoder_dtype": "torch.bfloat16",
+      "encoder_mapping_tensors": 525,
+      "connector_sha256": "30d8eba09fbf1f1f7927d5e67251014003668b2d0b045a532c34a16c41ef849c",
+      "extractor_config_sha256": "270ddd7521f8d9f7055a4a3756d6bb1fdb5570d56c5d120eadb5ecd3b1e19202",
+      "peak_reserved_mib": 1456
     }
   },
   "qwen4b_independent_acoustic_tools": {

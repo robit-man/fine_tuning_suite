@@ -134,6 +134,30 @@ def test_failed_stage_leaves_no_bundle(pinned_inputs):
     assert not list(pinned_inputs["output"].parent.glob(".candidate-*"))
 
 
+def test_pinned_midpoint_has_its_own_bundle_lineage(pinned_inputs, monkeypatch):
+    connector = pinned_inputs["connector"]
+    weights = connector / "bridge.safetensors"
+    config = connector / "bridge_config.json"
+    payload = json.loads(config.read_text())
+    base = payload["manifest"]["base_revision"]
+    abi = payload["manifest"]["training"]["provenance"]
+    parent_sha = "a" * 64
+    payload["manifest"] = {
+        "base_revision": base, "abi": abi, "continuation_fraction": "0.5",
+        "parent": {"weights_sha256": parent_sha},
+        "continuation": {"weights_sha256": bundle.CONNECTOR_SHA256, "initial_connector": parent_sha},
+    }
+    weights.write_bytes(b"midpoint weights")
+    write_json(config, payload)
+    monkeypatch.setattr(bundle, "MIDPOINT_SHA256", entry(weights)["sha256"])
+    monkeypatch.setattr(bundle, "MIDPOINT_CONFIG_SHA256", entry(config)["sha256"])
+    receipt = bundle.stage_bundle(**pinned_inputs, connector_variant="midpoint")
+    lock = json.loads((pinned_inputs["output"] / bundle.SOURCE_LOCK).read_text())
+    assert lock["connector"]["variant"] == "midpoint"
+    assert lock["connector"]["continuation_fraction"] == "0.5"
+    assert bundle.verify_bundle(pinned_inputs["output"], expected_manifest_sha256=receipt["manifest_sha256"]) == receipt
+
+
 def test_reject_inconsistent_source_projector_pins(pinned_inputs):
     source = pinned_inputs["source_manifest"]
     evidence = json.loads(source.read_text())

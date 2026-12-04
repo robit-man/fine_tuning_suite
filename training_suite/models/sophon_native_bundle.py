@@ -38,6 +38,9 @@ CONNECTOR = "connector/bridge.safetensors"
 CONNECTOR_CONFIG = "connector/bridge_config.json"
 CONNECTOR_SHA256 = "d7521872c82db350bc8b0079ce6118d8a97f1d1142839fa3ca85658f904fce9d"
 CONNECTOR_CONFIG_SHA256 = "0b697c885e817f6138269fe72e64aa61fee34fe6da4f4c4e4258d13859f021f5"
+MIDPOINT_SHA256 = "86d72ef55f8459e5e8b84dcc5b5b8a52ffe62df93932de176e49c74297b058d3"
+MIDPOINT_CONFIG_SHA256 = "399190a55f64b31aad00b7ed9d77a4c19096fbaa76ff8479dc5f3b3ff3b6990a"
+MIDPOINT_SELECTION_SHA256 = "588ff7aced853ab02fed3f23a406500cfd5d30117f548bcf132bcafc74563d08"
 PROFILE = "profile.json"
 SOURCE_LOCK = "sources.lock.json"
 MANIFEST = "manifest.json"
@@ -91,6 +94,16 @@ def _checksums(files: dict, manifest_sha: str) -> str:
     return "".join(f"{sha}  {name}\n" for name, sha in sorted(digests.items()))
 
 
+def _connector_pin(variant: str) -> dict:
+    shared = {"architecture": "qwen3a-final-projector", "redistribution": "unreviewed"}
+    if variant == "continuation":
+        return {**shared, "updates": 5000, "sha256": CONNECTOR_SHA256, "config_sha256": CONNECTOR_CONFIG_SHA256}
+    if variant == "midpoint":
+        return {**shared, "variant": variant, "continuation_fraction": "0.5", "sha256": MIDPOINT_SHA256,
+                "config_sha256": MIDPOINT_CONFIG_SHA256, "selection_sha256": MIDPOINT_SELECTION_SHA256}
+    raise ValueError("unknown pinned native connector variant")
+
+
 def verify_bundle(root: Path, *, expected_manifest_sha256: str | None = None) -> dict:
     """Recheck the sorted inventory and profile without reading any upstream cache."""
     if root.is_symlink() or not root.is_dir():
@@ -125,9 +138,6 @@ def verify_bundle(root: Path, *, expected_manifest_sha256: str | None = None) ->
         _verify_entry(root / name, files[name])
     if (root / SUMS).read_text(encoding="utf-8") != _checksums(files, manifest_sha):
         raise ValueError("native bundle SHA256SUMS does not match its manifest")
-    if (files[CONNECTOR]["sha256"] != CONNECTOR_SHA256
-            or files[CONNECTOR_CONFIG]["sha256"] != CONNECTOR_CONFIG_SHA256):
-        raise ValueError("native bundle does not contain the measured affine connector")
     if files[GENERATION_CONFIG] != GENERATION_CONFIG_PIN:
         raise ValueError("native bundle does not contain the pinned generation configuration")
     if _load_json(root / PROFILE) != PORTABLE_PROFILE:
@@ -138,18 +148,19 @@ def verify_bundle(root: Path, *, expected_manifest_sha256: str | None = None) ->
         raise ValueError("invalid native bundle source lock")
     _check_sha(lock["suite_revision"], 40)
     _check_sha(lock["source_manifest_sha256"], 64)
+    pin = _connector_pin(lock["connector"].get("variant", "continuation"))
     if (lock["language_model"]["repository"] != QWEN or lock["audio_donor"]["repository"] != DONOR
             or lock["speech_worker"]["repository"] != SOPHON
             or lock["language_model"]["generation_config"]["sha256"] != GENERATION_CONFIG_PIN["sha256"]
             or lock["audio_donor"]["projector_sha256"] != files[PROJECTOR]["sha256"]
-            or lock["connector"]["sha256"] != CONNECTOR_SHA256
-            or lock["connector"]["config_sha256"] != CONNECTOR_CONFIG_SHA256):
+            or any(lock["connector"].get(key) != value for key, value in pin.items())
+            or files[CONNECTOR]["sha256"] != pin["sha256"] or files[CONNECTOR_CONFIG]["sha256"] != pin["config_sha256"]):
         raise ValueError("native source lock does not match the verified assets")
     _check_pairing(root / "qwen", root / "connector", lock, files)
     return {**manifest, "manifest_sha256": manifest_sha, "verified_bytes": sum(e["size"] for e in files.values())}
 
 
-def _source_pins(evidence: dict, source_sha: str, suite_revision: str) -> tuple[dict, dict]:
+def _source_pins(evidence: dict, source_sha: str, suite_revision: str, connector_pin: dict) -> tuple[dict, dict]:
     if evidence.get("schema") != SOURCE_SCHEMA:
         raise ValueError("invalid Sophon source manifest schema")
     hub = evidence["hub"]
@@ -183,8 +194,7 @@ def _source_pins(evidence: dict, source_sha: str, suite_revision: str) -> tuple[
                         "projector_sha256": projector_sha, "projector_layout": "original combined audio/vision GGUF",
                         "loaded_view": "audio", "runtime_repository": DONOR_RUNTIME,
                         "runtime_revision": evidence["git"][DONOR_RUNTIME]},
-        "connector": {"architecture": "qwen3a-final-projector", "updates": 5000, "sha256": CONNECTOR_SHA256,
-                      "config_sha256": CONNECTOR_CONFIG_SHA256, "redistribution": "unreviewed"},
+        "connector": connector_pin,
         "speech_worker": {"repository": SOPHON, "revision": speech["revision"], "license": speech["license"],
                           "runtime_repository": SPEECH_RUNTIME, "runtime_revision": standalone["runtime_sha"],
                           "environment": runtime["sophon_standalone"]},
@@ -210,37 +220,48 @@ def _check_pairing(qwen: Path, connector_dir: Path, lock: dict, files: dict) -> 
         raise ValueError("Qwen bundle requires its original 4B configuration and three shards")
     connector = _load_json(connector_dir / "bridge_config.json")
     bridge = connector["bridge"]
-    training = connector["manifest"]["training"]
-    provenance = training["provenance"]
+    lineage = connector["manifest"]
+    pin = lock["connector"]
+    if pin.get("variant") == "midpoint":
+        provenance = lineage["abi"]
+        if (lineage["continuation_fraction"] != pin["continuation_fraction"]
+                or lineage["continuation"]["weights_sha256"] != CONNECTOR_SHA256
+                or lineage["continuation"]["initial_connector"] != lineage["parent"]["weights_sha256"]):
+            raise ValueError("measured connector midpoint lineage is inconsistent")
+    else:
+        training = lineage["training"]
+        provenance = training["provenance"]
+        if [step["step"] for step in training["steps"]] != list(range(1, 5001)):
+            raise ValueError("measured connector training sequence is incomplete")
     revision = lock["language_model"]["revision"]
     if (connector["frozen_model_weights_included"] is not False
             or bridge["architecture"] != "qwen3a-final-projector"
             or (bridge["source_width"], bridge["target_width"]) != (1280, 2560)
-            or connector["manifest"]["base_revision"] != revision or provenance["model_revision"] != revision
+            or lineage["base_revision"] != revision or provenance["model_revision"] != revision
             or provenance["model_config_sha256"] != files["qwen/config.json"]["sha256"]
             or provenance["donor_config_sha256"] != files["donor/config.json"]["sha256"]
-            or provenance["audio_projector_sha256"] != files[PROJECTOR]["sha256"]
-            or [step["step"] for step in training["steps"]] != list(range(1, 5001))):
+            or provenance["audio_projector_sha256"] != files[PROJECTOR]["sha256"]):
         raise ValueError("measured connector does not match the selected Qwen model and audio donor")
 
 
 def stage_bundle(
     *, snapshot: Path, source_manifest: Path, qwen_snapshot: Path, donor_config: Path,
-    donor_projector: Path, connector: Path, suite_revision: str, output: Path,
+    donor_projector: Path, connector: Path, suite_revision: str, output: Path, connector_variant: str = "continuation",
 ) -> dict:
     """Materialize and verify the pinned assets before exposing the new directory."""
     _check_sha(suite_revision, 40)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    lock, files = _source_pins(_load_json(source_manifest), _digest(source_manifest), suite_revision)
+    pin = _connector_pin(connector_variant)
+    lock, files = _source_pins(_load_json(source_manifest), _digest(source_manifest), suite_revision, pin)
     inputs = {f"qwen/{name}": qwen_snapshot / name for name in QWEN_FILES}
     inputs[GENERATION_CONFIG] = qwen_snapshot / GENERATION_CONFIG_NAME
     inputs.update({f"donor/{name}": donor_config / name for name in DONOR_FILES})
     inputs.update({PROJECTOR: donor_projector, CONNECTOR: connector / "bridge.safetensors",
                    CONNECTOR_CONFIG: connector / "bridge_config.json"})
     files.update({PROJECTOR: _entry(donor_projector, lock["audio_donor"]["projector_sha256"]),
-                  CONNECTOR: _entry(inputs[CONNECTOR], CONNECTOR_SHA256),
-                  CONNECTOR_CONFIG: _entry(inputs[CONNECTOR_CONFIG], CONNECTOR_CONFIG_SHA256)})
+                  CONNECTOR: _entry(inputs[CONNECTOR], pin["sha256"]),
+                  CONNECTOR_CONFIG: _entry(inputs[CONNECTOR_CONFIG], pin["config_sha256"])})
     _check_pairing(qwen_snapshot, connector, lock, files)
 
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -272,6 +293,7 @@ def add_commands(sub) -> None:
     for name in ("snapshot", "manifest", "qwen-snapshot", "donor-config", "donor-projector", "connector", "out"):
         stage.add_argument(f"--{name}", type=Path, required=True)
     stage.add_argument("--suite-revision", required=True)
+    stage.add_argument("--connector-variant", choices=("continuation", "midpoint"), default="continuation")
     stage.set_defaults(func=_stage_cli)
     verify = sub.add_parser("sophon-verify-native-bundle", help="Independently verify a staged native bundle")
     verify.add_argument("directory", type=Path)
@@ -284,7 +306,7 @@ def _stage_cli(args: argparse.Namespace) -> None:
         result = stage_bundle(
             snapshot=args.snapshot, source_manifest=args.manifest, qwen_snapshot=args.qwen_snapshot,
             donor_config=args.donor_config, donor_projector=args.donor_projector, connector=args.connector,
-            suite_revision=args.suite_revision, output=args.out,
+            suite_revision=args.suite_revision, output=args.out, connector_variant=args.connector_variant,
         )
     except (OSError, KeyError, TypeError, ValueError) as exc:
         raise SystemExit(f"Sophon native bundle staging failed: {exc}") from exc

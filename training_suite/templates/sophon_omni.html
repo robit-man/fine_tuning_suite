@@ -107,6 +107,29 @@
   {% endif %}
 </section>
 {% endif %}
+{% if report.qwen4b_independent_acoustic_tools and report.qwen4b_affine_midpoint_asr_512 %}
+{% set tools = report.qwen4b_independent_acoustic_tools %}
+{% set speech = report.qwen4b_affine_midpoint_asr_512.last_448_held_out_from_alpha_selection %}
+<section class="panel">
+  <h2>Qwen 4B connector comparison</h2>
+  <p>Word error rate uses the 448 recordings outside mixture selection. The independent spoken-tool test excludes the Seattle selection case.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Connector</th><th scope="col">Word error rate</th><th scope="col">Spoken-tool cases passed</th><th scope="col">Dependent tool chains passed</th></tr></thead>
+      <tbody>
+        {% for arm, metric, name in [("parent", "parent", "256-step parent"), ("alpha-0.5", "coordinate_midpoint", "50/50 blend"), ("continuation", "continued", "5,000-step continuation")] %}
+        <tr>
+          <th scope="row">{{ name }}</th>
+          <td>{{ "%.2f" | format(100 * speech[metric].corpus_wer) }}%</td>
+          <td>{{ tools.arms[arm].passed }}/{{ tools.cases_per_arm }}</td>
+          <td>{{ tools.arms[arm].dependent_tool_passes }}/{{ tools.dependent_tool_cases }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 {% if report.inkling_video_budget_iq3xs_iq4xs_pair %}
 {% set video = report.inkling_video_budget_iq3xs_iq4xs_pair %}
 <section class="panel">

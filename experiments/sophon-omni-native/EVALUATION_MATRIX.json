@@ -2479,6 +2479,137 @@
     "status": "source_pinned_and_acquiring",
     "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
     "stock_ollama_runtime_for_port": "0.40.21",
-    "native_tool_and_speech_replay": "pending"
+    "native_tool_and_speech_replay": "pending",
+    "native_ple_cpu_graph": {
+      "mode": "small_untrained_qwen4_native_cpu_graph",
+      "native_model": "Qwen4MoeForCausalLM",
+      "installed_source_type": "qwen4_moe",
+      "tokenizer": "Qwen4Tokenizer",
+      "audio_pad_token_id": 248076,
+      "media_positions": 4,
+      "prefill_positions": 34,
+      "cached_positions": 35,
+      "codec_typed_tool_call": {
+        "name": "weather",
+        "arguments": {
+          "city": "Seattle",
+          "days": 3
+        }
+      },
+      "text_id_embedding_max_logit_delta": 0.0,
+      "changed_audio_max_logit_delta": 0.0094023197889328,
+      "changed_ple_ids_max_logit_delta": 0.0001778285950422287,
+      "cached_vs_cold_max_logit_delta": 4.470348358154297e-08,
+      "report_sha256": "9a3f624840c679c1de2771b82c14e464cd0753237be9ea6e342df74927d801bd",
+      "upstream_transformers_commit": "c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c",
+      "upstream_modeling_sha256": "c9631783e2a1ed9719a325a7a681f19b4e53b3763eaf943bc18d40e5ee0ed164",
+      "scope": "architecture and native codec only"
+    },
+    "lexical_connector_control": {
+      "schema": "robit.sophon-qwen4-lexical-alignment.v1",
+      "status": "lexical_initializer_only",
+      "seed": 42,
+      "ridge": 0.001,
+      "source_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "target_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+      "source_tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "target_tokenizer_sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+      "parent_connector_sha256": "86d72ef55f8459e5e8b84dcc5b5b8a52ffe62df93932de176e49c74297b058d3",
+      "shared_exact_byte_tokens": 131586,
+      "training_tokens": 16384,
+      "holdout_tokens": 2048,
+      "paired_token_ids_sha256": "b01cbb46465654d33289016a2de59ef5f4958d910fc0b848db5cb8e03a2c90e0",
+      "fitted_holdout": {
+        "mean_cosine_similarity": 0.3909076452255249,
+        "rmse": 0.012225638143718243,
+        "normalized_rmse": 0.9501664638519287
+      },
+      "shuffled_holdout": {
+        "mean_cosine_similarity": 0.051216237246990204,
+        "rmse": 0.013842870481312275,
+        "normalized_rmse": 1.0758564472198486
+      },
+      "mean_holdout": {
+        "mean_cosine_similarity": 0.1532151699066162,
+        "rmse": 0.012721753679215908,
+        "normalized_rmse": 0.9887241721153259
+      },
+      "report_sha256": "260772c922189208b33a7a6fbeec66caf71520d3e284c7ec3e5d04af15de3b03",
+      "connector_sha256": "30d8eba09fbf1f1f7927d5e67251014003668b2d0b045a532c34a16c41ef849c",
+      "connector_target_width": 2048,
+      "artifact": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-intake.4cKGTF/lexical.NQZqty/result/connector"
+    },
+    "stock_ollama_vision_projector": {
+      "status": "native_vision_gguf_converted_payload_verified",
+      "source_visual_tensors": 333,
+      "gguf_tensors": 334,
+      "payload_mismatches": 0,
+      "gguf_sha256": "d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf",
+      "payload_audit_sha256": "5109b149b0b5f2230d7e8e43643637a710378af5d5109685fe80ae28dd7df018",
+      "converter_commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+      "stock_ollama_live_vision": "queued"
+    }
+  },
+  "qwen4b_independent_acoustic_tools": {
+    "status": "independent_frozen_gpu2_holdout_complete",
+    "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+    "comparison_sha256": "191bfff5bbd6f6b2c309195268ec4fbe778adde7633726b058c068056fb683f8",
+    "cases_per_arm": 12,
+    "dependent_tool_cases": 2,
+    "release_check": "broker verified no remaining project scope",
+    "arms": {
+      "alpha-0.5": {
+        "passed": 8,
+        "dependent_tool_passes": 0,
+        "counts": {
+          "weather": 3,
+          "site": 1,
+          "no_tool": 1,
+          "clarification": 1,
+          "silence": 1,
+          "nonverbal": 1
+        },
+        "checkpoint_sha256": "86d72ef55f8459e5e8b84dcc5b5b8a52ffe62df93932de176e49c74297b058d3"
+      },
+      "continuation": {
+        "passed": 5,
+        "dependent_tool_passes": 0,
+        "counts": {
+          "weather": 1,
+          "site": 1,
+          "no_tool": 1,
+          "silence": 1,
+          "nonverbal": 1
+        },
+        "checkpoint_sha256": "d7521872c82db350bc8b0079ce6118d8a97f1d1142839fa3ca85658f904fce9d"
+      },
+      "parent": {
+        "passed": 3,
+        "dependent_tool_passes": 0,
+        "counts": {
+          "weather": 1,
+          "silence": 1,
+          "nonverbal": 1
+        },
+        "checkpoint_sha256": "3a133d8f841a557a0be06d0e06f5afd4e119869557bcea1bfd869628727e1103"
+      }
+    }
+  },
+  "qwen4b_independent_acoustic_tools_text_control": {
+    "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+    "capture_revision": "18f734b39626d77a3f50a882b314d508cb353fd2",
+    "diagnosis_revision": "3299ad89ea10d3cd186d13fd89de1e06188b4f88",
+    "reference_transcript_semantic_pass": 10,
+    "speaking_cases_with_reference_transcripts": 10,
+    "empty_text_controls": 2,
+    "empty_text_semantic_pass": 0,
+    "independent_all_case_reinjection_check": true,
+    "reservation_mib": 14000,
+    "text_receipt_sha256": "3be0a1e1b154bc8d855004dda657be4d9823f96a163879deb6edcfdbec5815dc",
+    "status": "scoped_gpu2_control_complete",
+    "comparison_sha256": "1b9656c5565d3fb98d95dbd2cd8be44a7ee7af3d74cbba08480ef626736f0edf",
+    "dependent_tool_chain_passes": 2,
+    "measured_peak_reserved_mib": 7928,
+    "audio_failure_phase": "first call missing or wrong arguments before a successful initial lookup"
   }
 }

@@ -290,6 +290,8 @@ def test_sophon_dashboard_reports_local_evaluation():
     assert page.status_code == 200
     assert b"555 audio clips" in page.data
     assert b"Qwen3-4B-Instruct-2507" in page.data
+    assert b"50/50 blend" in page.data
+    assert b"8/12" in page.data
 
 
 def test_acoustic_fit_resumes_at_the_same_step(tmp_path):

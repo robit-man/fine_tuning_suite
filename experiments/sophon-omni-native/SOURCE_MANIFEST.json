@@ -22,7 +22,10 @@
     "QwenLM/Qwen3-Omni": "e4235853125589c789f06a2dd83e9f4126df5e9d",
     "robit-man/qwen-omni-adapters": "c2aacf658fe02fcdaae7d2a8e0b0dd5b322bc0d5",
     "DanielLin94144/Full-Duplex-Bench": "35c6a95dfb0070341b148498d590b589e0f0ce55",
-    "snakers4/silero-vad": "7e30209a3e901f9842f81b225f3e93d8199902b1"
+    "snakers4/silero-vad": "7e30209a3e901f9842f81b225f3e93d8199902b1",
+    "huggingface/transformers-qwen4": "c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c",
+    "ggml-org/llama.cpp-qwen4-ollama": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+    "ollama/ollama-qwen4-release": "e0e730131950d51c7a75b4381237212d9d1652e1"
   },
   "hub": {
     "OpenMOSS-Team/MOSS-Audio-4B-Instruct": {
@@ -1650,7 +1653,17 @@
         "tokenizer_config.json": "530726b89874b5718007a8d85e36a05616c370ce236a90dc5c6fcf7d3d7fb589"
       },
       "status": "metadata_verified_weights_acquiring",
-      "source_inventory_sha256": "4f17c9f4e32d383c7058a84106f395a69682002fde745a6091cf5c84f9e1198a"
+      "source_inventory_sha256": "4f17c9f4e32d383c7058a84106f395a69682002fde745a6091cf5c84f9e1198a",
+      "vision_gguf": {
+        "status": "native_vision_gguf_converted_payload_verified",
+        "source_visual_tensors": 333,
+        "gguf_tensors": 334,
+        "payload_mismatches": 0,
+        "gguf_sha256": "d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf",
+        "payload_audit_sha256": "5109b149b0b5f2230d7e8e43643637a710378af5d5109685fe80ae28dd7df018",
+        "converter_commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+        "stock_ollama_live_vision": "queued"
+      }
     }
   },
   "ollama": {

@@ -69,6 +69,40 @@
   </div>
 </section>
 {% endif %}
+{% if report.same_worker_voice_isolation and report.same_worker_voice_isolation.recognized_requested_profile is defined %}
+{% set voice = report.same_worker_voice_isolation %}
+<section class="panel">
+  <h2>Voice conditioning</h2>
+  <p>Two synthetic profiles shared one Sophon worker on A100. The independent speaker scorer matched {{ voice.recognized_requested_profile }}/{{ voice.utterances }} clips to the requested profiles. Median first non-silent PCM was {{ "%.2f" | format(voice.median_first_nonsilent_pcm_ms) }} ms.</p>
+  <p>Independent transcription matched {{ voice.word_normalized_transcript_exact_count }}/{{ voice.utterances }} clips. The two identical repeats of one prompt produced the same extra syllables in the transcript.</p>
+</section>
+{% endif %}
+{% if report.inkling_mmau_mini_local_exact_choice %}
+{% set mmau = report.inkling_mmau_mini_local_exact_choice %}
+<section class="panel">
+  <h2>Inkling auditory comprehension</h2>
+  <p>MMAU test-mini scored by exact choice. The {{ mmau.overall.invalid }} invalid responses count as incorrect.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Correct</th><th scope="col">Accuracy</th></tr></thead>
+      <tbody>
+        {% for key in ["music", "sound", "speech"] %}
+        {% set metric = mmau.domains[key] %}
+        <tr><th scope="row">{{ key | capitalize }}</th><td>{{ metric.correct }}/{{ metric.rows }}</td><td>{{ "%.1f" | format(100 * metric.accuracy) }}%</td></tr>
+        {% endfor %}
+        <tr><th scope="row">Overall</th><td>{{ mmau.overall.correct }}/{{ mmau.overall.rows }}</td><td>{{ "%.1f" | format(100 * mmau.overall.accuracy) }}%</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if report.qwen4b_matched_transcript_control and report.qwen4b_matched_transcript_control.matched_transcript %}
+{% set control = report.qwen4b_matched_transcript_control %}
+<section class="panel">
+  <h2>Qwen transcription training control</h2>
+  <p>Across {{ control.paired_decoded_rows }} paired clips, mean word error rate was {{ "%.2f" | format(100 * control.matched_transcript.mean_wer_after) }}% for transcript supervision and {{ "%.2f" | format(100 * control.mixed_teacher.mean_wer_after) }}% for mixed tool and transcript supervision.</p>
+</section>
+{% endif %}
 {% if report.full_duplex_bench and report.full_duplex_bench.v1_serial_gpu0 and report.full_duplex_bench.v1_serial_gpu0.metrics %}
 {% set timing = report.full_duplex_bench.v1_serial_gpu0.metrics %}
 <section class="panel">
@@ -98,6 +132,10 @@
   <h2>Full-Duplex-Bench v3</h2>
   <p>{{ duplex_v3.recordings }} released recordings across {{ duplex_v3.unique_scenarios }} scenarios and {{ duplex_v3.tool_count }} tools.</p>
   <p>{{ duplex_v3.schema_gap_recordings }} recordings have expected calls that conflict with the upstream tool schemas.</p>
+  {% if report.sophon32_e2e_v3_serial_pilot %}
+  {% set pilot = report.sophon32_e2e_v3_serial_pilot.model_results %}
+  <p>The original 32B E2E captured {{ pilot.captured_recordings }} pilot recordings and passed {{ pilot.tool_passes }}/{{ pilot.captured_recordings }} strict offline tool cases.</p>
+  {% endif %}
   <p>Live batch replay <strong>{{ report.full_duplex_v3_intake.live_batch }}</strong></p>
 </section>
 {% endif %}

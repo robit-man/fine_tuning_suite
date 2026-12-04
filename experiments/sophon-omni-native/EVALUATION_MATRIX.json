@@ -1,6 +1,6 @@
 {
   "schema": "robit.sophon-omni-evaluations.v1",
-  "gate_definition": "FT-OMNI-001 revision 1.1 \u00a715 and P0 amendment",
+  "gate_definition": "FT-OMNI-001 revision 1.1 §15 and P0 amendment",
   "publisher_reported_inkling_omni_iq4_xs": {
     "speech_wer_147": 0.089,
     "false_transcripts_408": 0,
@@ -50,7 +50,7 @@
   "preservation_smoke": [
     {
       "name": "Text and tools",
-      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17\u00b0C follow-up."
+      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17°C follow-up."
     },
     {
       "name": "Audio",
@@ -374,7 +374,7 @@
     "shared_compact_sophon": {
       "speech_profile": "Same frozen 4B/32B E2E output assets, two speech slots, reduced eager graph warmup",
       "input_modality": "text",
-      "sandbox_fixture": "Seattle weather, 17\u00b0C and light rain",
+      "sandbox_fixture": "Seattle weather, 17°C and light rain",
       "latency_clock": "From committed fixture submission to first received non-silent PCM",
       "cuda_scope_mib": 60000,
       "sampled_inkling_and_sophon_cuda_mib": 57896,
@@ -404,7 +404,7 @@
     "initial_spoken_content_check": {
       "failed_weather_recordings": 3,
       "asr_report_sha256": "ca2e25f6692a4e2c63690167ac4420b497d7056bc50f25d1fcc04e99df609b7a",
-      "failure": "The original SpeakableText used 17\u00b0C. Independent Whisper transcribed fifteen in all three recordings."
+      "failure": "The original SpeakableText used 17°C. Independent Whisper transcribed fifteen in all three recordings."
     }
   },
   "sophon32_tool_teacher_smoke": {
@@ -438,9 +438,9 @@
     "evidence_sha256": "ca6b5fe095e3d43ce6cc22fea586fa00f21d4bbc2a2c9ce5ecacb9bff2c2bf6d",
     "scorer_checkpoint": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
     "fixtures": [
-      "17\u00b0C",
-      "17\u00b0C and 63\u00b0F",
-      "\u22121.5\u00b0C"
+      "17°C",
+      "17°C and 63°F",
+      "−1.5°C"
     ]
   },
   "sophon_stream_interrupt_smoke": {
@@ -634,7 +634,7 @@
       "mock_signature_gap_recordings": 11,
       "reference_gap_recordings": 7
     },
-    "live_batch": "pending"
+    "live_batch": "Serial capture in progress"
   },
   "sophon_32b_weight_space": {
     "repository": "adventists-ai/DuplexJev-32B-Para",
@@ -693,7 +693,48 @@
     "preflight_sha256": "cecbb1a8d0c3d184495bdbe62e35fc57e0526cab6e4bbca2fa43ca402552e4db",
     "total_training_targets": 132,
     "steps": 256,
-    "status": "pending_cuda_execution"
+    "status": "trained_and_paired",
+    "paired_comparison_sha256": "28ca77e117fb7a9266127b5178c556403b6565df8dd2bc9774051dd193ebf8b7",
+    "gpu2_run_launcher_sha256": "33f71a10af0aea441a4e239dc309eb21b22f236bddd72e57273c5e65b7bedda5",
+    "asr_fit_receipt_sha256": "5484ac8f60249bbc812671f5115b68b294f9d949c7e343c13e4bc1a30b3f946a",
+    "matched_transcript": {
+      "changed_audio_max_logit_difference": 14.8125,
+      "cuda_peak_reserved_mib": 10710.0,
+      "final_validation_ce": 0.6459470462286845,
+      "initial_validation_ce": 3.0361227318644524,
+      "mean_wer_after": 0.27458988902123765,
+      "mean_wer_before": 3.837533134098831,
+      "samples_improved": 24,
+      "samples_worsened": 0,
+      "text_ids_vs_embeddings_max_logit_difference": 0.0,
+      "zero_audio_max_logit_difference": 23.25,
+      "zero_error_after": 1,
+      "zero_error_before": 0
+    },
+    "mixed_teacher": {
+      "changed_audio_max_logit_difference": 17.375,
+      "cuda_peak_reserved_mib": 11628.0,
+      "final_validation_ce": 0.817250381456688,
+      "initial_validation_ce": 3.0361227318644524,
+      "mean_wer_after": 1.4121620215836939,
+      "mean_wer_before": 3.837533134098831,
+      "samples_improved": 21,
+      "samples_worsened": 2,
+      "text_ids_vs_embeddings_max_logit_difference": 0.0,
+      "zero_audio_max_logit_difference": 25.75,
+      "zero_error_after": 0,
+      "zero_error_before": 0
+    },
+    "matched_minus_mixed": {
+      "final_validation_ce": -0.17130333522800356,
+      "mean_wer_after": -1.1375721325624562
+    },
+    "matched_connector_sha256": "3a133d8f841a557a0be06d0e06f5afd4e119869557bcea1bfd869628727e1103",
+    "identical_untrained_validation": true,
+    "paired_decoded_rows": 24,
+    "paired_validation_loss_rows": 32,
+    "structured_tool_accuracy_measured_by_ablation": false,
+    "gpu2_broker_release_verified": true
   },
   "full_duplex_v3_cpu_transport": {
     "cpu_transport_sha256": "c84b687b9591523dd9832c0b6ade9d3301268b821599d5578c3e4a921ba3f2f6",
@@ -735,10 +776,41 @@
     ],
     "mode": "native BF16 text-only CPU",
     "audio_conditioned_live": {
-      "status": "ready_pending_gpu",
+      "status": "paired_cuda_capture_complete",
       "stage_config_sha256": "73ed610611fec8fcde789b16332d22f88305845bf7591426ac4a37771f9bf2ee",
       "run_script_sha256": "3f04e75991dc0a15e53c61934d7376e0f4dc2b0e297d0a0c9c0a9fa6ec48cc6c",
-      "output_stage": "text"
+      "output_stage": "text",
+      "matched_waveform": true,
+      "matched_tool_definitions": true,
+      "stock": {
+        "passed": false,
+        "native_calls": 0,
+        "first_round_ms": 2100.422773999526,
+        "completion_tokens": 12,
+        "receipt_sha256": "628dce12d964891ddb4c90cdcb404c99d15739437b6a891b95e0b2083b4ebfb0"
+      },
+      "unmerged": {
+        "passed": true,
+        "native_calls": 1,
+        "first_round_ms": 2715.1875239997025,
+        "completion_tokens": 94,
+        "receipt_sha256": "29c0e8fc6869e078a32fa0cc7062061c181a2f18b40caf82391454ae60e32aab",
+        "matched_result_call_id": true,
+        "result_continuation_ms": 2199.039275999894,
+        "continuation_tokens": 154
+      },
+      "audio_sha256": "e514906fbcb3ee56df3b1a2fcd8f2112d3c654edc10fe645f7b9ad03a936cbd7"
+    },
+    "visible_continuation_speech_replay": {
+      "status": "separate_frozen_speech_replay_passed",
+      "native_thinker_receipt_sha256": "29c0e8fc6869e078a32fa0cc7062061c181a2f18b40caf82391454ae60e32aab",
+      "capture_sha256": "1e6d6604083dd3f41a05de4c7761c712c3ad0c2ccd18274c0f644fc310962346",
+      "whisper_score_sha256": "ffe79a9d987935be38c143cc4b03d22b9e19971a79132dbc6ba6e33bbf6c9a7f",
+      "pcm_sha256": "b0d638c9e91904640008ed316a64f42c3793c09c4d84c979acdb61bc03b3a162",
+      "text_to_first_nonsilent_pcm_ms": 92.98474499883014,
+      "confirmed_forecast_city_and_both_temperatures": true,
+      "speech_model": "original 4B E2E frozen standalone assets",
+      "capture_scope": "separate finalized answer replay, no integrated full turn latency"
     }
   },
   "seattle_audio_tool_probe_cpu": {
@@ -793,7 +865,34 @@
     "cli_help_sha256": "8e7f1022cc2ccebf04dc6d206e6d5431f5c91fe4fe3ec14d0fc8b1b07a704c60",
     "launch_sha256": "166196310dddab82dac845a539a13b3cc5ca8c4555f89bff3eb8a9058b6452c7",
     "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/swift-4b-mixed-sft-smoke.wGjVRT",
-    "cuda_training": "pending_gpu_scope"
+    "cuda_training": "completed",
+    "gpu": "GPU0 A100 80GB",
+    "steps_completed": 8,
+    "trainable_parameters": 33030144,
+    "updated_adapter_tensors": 504,
+    "training_loss": 0.754,
+    "logged_peak_gib": 9.09,
+    "train_runtime_s": 3.444,
+    "logging_sha256": "c803bbc2067f5aea7a0f282764bcf35cf57b22f5b15c1a9ae4d7a656b25fee19",
+    "trainer_state_sha256": "4fc451055bd0a63e8fbced6c2691798fa14c17ce9bd492f1a4ec0a45a493b944",
+    "checkpoint_adapter_sha256": {
+      "step_4": "f34a221718769c3dce7be60c017838407db95096dc2af868b58fa71ff0884ec4",
+      "step_8": "2627e385159258b131f463f8b02d38fea4ba3ae760093d2b32f82880a67f1e18"
+    },
+    "merged_thinker": {
+      "integrity_sha256": "3664d1afc6c440716dda57f0efc3cad2e3c982abd02ed95eec3843ffacf0b649",
+      "manifest_sha256": "5df65c52d391ccd6100efdbe0dd76db78ae6484219213037eab408f9e6d81a8c",
+      "scope": "pinned upstream CPU merge, independently compared with raw base",
+      "base_unchanged_tensors_by_module": {
+        "audio_tower": 297,
+        "language_model": 146,
+        "multi_modal_projector": 4
+      },
+      "changed_tensors_by_module": {
+        "language_model": 252
+      },
+      "dimension_and_dtype_matches": 699
+    }
   },
   "same_worker_voice_isolation": {
     "suite_commit": "99db7f7",
@@ -803,7 +902,21 @@
     "named_prompt_state_request_local": true,
     "named_kv_request_local": true,
     "ack_before_text_submission": true,
-    "live_pcm": "pending"
+    "live_pcm": "six_verified_streams",
+    "launcher_with_tool_answer_replay_sha256": "698d090323ea9c08872271d554ace79b4161e5d1f45339ac7932e1a67e9e0cf5",
+    "status": "gpu2_playback_capture_complete",
+    "recognized_requested_profile": 6,
+    "utterances": 6,
+    "exact_repeated_a_pcm": true,
+    "matching_two_profiles_each_prompt": true,
+    "min_cosine_margin": 0.2262306660413742,
+    "median_first_nonsilent_pcm_ms": 123.79224599953886,
+    "capture_sha256": "4f6ea6260a62726c16e2f9d55a29405b56344632a9bf769911780a3f3bc205fd",
+    "speaker_score_sha256": "6855bd9f0dfd48a5321308ae092375ef37ff87c33772964db4243590db9ee3fe",
+    "whisper_score_sha256": "167e7d8951af07bc5f6fc64abd5fa1eceb553712c3f2366bb4caf4ada146d55f",
+    "word_normalized_transcript_exact_count": 4,
+    "intelligibility_note": "Whisper appended the same extra syllables for both exact-repeat A renditions of prompt 0",
+    "broker_release_verified": true
   },
   "iq4xs_staged_bundle_live_execution": {
     "scope": "broker-managed GPU0; isolated source, copied llama.cpp libraries and staged model files",
@@ -820,5 +933,214 @@
       "native_default",
       "native_reversed"
     ]
+  },
+  "inkling_mmau_mini_local_exact_choice": {
+    "status": "full_baseline_complete",
+    "runner_commit": "a3c0bf07008fb11994efa83b59a1fd449bb1ba29",
+    "run_sha256": "61833a2dfaedb880f8039bb5ab3866259e618e5dd6d5885371a14b7928640407",
+    "source": {
+      "file": "test_mini.parquet",
+      "license": "CC-BY-NC-4.0",
+      "repo": "gamma-lab-umd/MMAU-test-mini",
+      "revision": "ccd9696c0111ea7060827598f310558df0b71b0a",
+      "rows": 1000,
+      "sha256": "54b76f440db843546f9ad49a1518cc22371f63a266f034ba6bd4343b7b6fde86"
+    },
+    "model_revision": "model-sha256:d51e88c591bdb27bff44b8e9566dfaba4e14034cfe4f02fcd0365649ec1b8236+projector-sha256:b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c+worker-sha256:7d8f13bc0cdc2f12fd172362cc53da280c2f170b175a5300d87629a53e843b28",
+    "generation": {
+      "cache_prompt": false,
+      "max_tokens": 512,
+      "reasoning_effort": "none",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0
+    },
+    "overall": {
+      "accuracy": 0.519,
+      "correct": 519,
+      "invalid": 267,
+      "rows": 1000,
+      "scored": 1000
+    },
+    "domains": {
+      "music": {
+        "accuracy": 0.5568862275449101,
+        "correct": 186,
+        "invalid": 51,
+        "rows": 334,
+        "scored": 334
+      },
+      "sound": {
+        "accuracy": 0.47147147147147145,
+        "correct": 157,
+        "invalid": 89,
+        "rows": 333,
+        "scored": 333
+      },
+      "speech": {
+        "accuracy": 0.5285285285285285,
+        "correct": 176,
+        "invalid": 127,
+        "rows": 333,
+        "scored": 333
+      }
+    },
+    "summary_sha256": "c6a53f2ed50c3145e21c6949f2ac459a57242bf5e4766a0d64b0edce4ecd0e9c",
+    "independent_recount_sha256": "17a0ad83fbceba4117bf84f7474e718b8c0fa9d44cec343b880e4984aa439238",
+    "earlier_32_token_control": {
+      "responses": 24,
+      "invalid": 24
+    },
+    "scoring": "local_exact_choice"
+  },
+  "sophon32_e2e_v3_serial_pilot": {
+    "status": "technical_pilot_passed_full_serial_run_started",
+    "frozen_manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+    "offline_tool_score_sha256": "df38aa938abd33c9b51eb713cef0905b9c459a4673baf780f0e0853d8872ced7",
+    "verification_sha256": "277627e7aa750bdbb645a763fa578485bc8b3408731c27fd2c18b68779365d4f",
+    "four_capture_receipts_verified": true,
+    "bridge_connected_for_all_four": true,
+    "fixture_gaps": 0,
+    "audio_format": "24 kHz mono PCM16",
+    "model_results": {
+      "captured_recordings": 4,
+      "frozen_recordings": 100,
+      "tool_passes": 3,
+      "mean_selection_f1": 1.0,
+      "mean_argument_accuracy": 0.75,
+      "recordings_with_upstream_fixture_gaps": 0,
+      "recordings_without_bridge": 0
+    },
+    "nvml_peak_mib": 67704
+  },
+  "sophon4b_audio_tool_synthetic_holdout": {
+    "status": "synthesized_verified_unchanged_on_second_build",
+    "manifest_sha256": "0d61cb8d915a113881ab09378bbb78ce0b04d03d3af0e2f872fc941ba911ebd1",
+    "case_ids": [
+      "seattle_weather",
+      "integer_arguments",
+      "double_beep",
+      "silent_abstention",
+      "no_tool_dialogue"
+    ],
+    "matched_models": [
+      "stock",
+      "unmerged",
+      "mixed_step8"
+    ],
+    "launcher_sha256": "8d015cfd4b10a0c3c3d189c56c2d7be8d2b06b41ef863135d0bf0b56f2c9b527",
+    "input_inventory_sha256": "9fc9f8ea06aabf1207574fdfe59a91ae3f6e5d725251a43e2a3eb7675ed7f4bb"
+  },
+  "sophon32_e2e_v3_independent_audio_diagnostics": {
+    "status": "partial_local_pcm_diagnostics",
+    "scoring_code_sha256": "a7dc24d7988f84b19ee3ade54c3c1d9807f2f6902ab729ec092286f52fda8b52",
+    "pilot_summary_sha256": "e26c9600de3360f26db47f92b06f38306133b4df48322f46ba0b5bb1d8b66637",
+    "interim_summary_sha256": "ff0c995c40132c0edf3bfbbe7c06000861f1881874a26b7ffe24fbf6af098c2a",
+    "pilot": {
+      "schema": "robit.full-duplex-bench-v3-local-audio-diagnostics.v1",
+      "scope": "First ASR word on aligned client playback against the first server VAD stop. Tool times use bridge polling receipt. Semantic response scoring and physical playout measurement are separate.",
+      "manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+      "runtime": {
+        "runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:v3:468214396f1dc28c5b4c1cd2acb58b0e91d72e58a98d498e82339d91d37f9529",
+        "trailing_seconds": 15.0,
+        "realtime": "ws://127.0.0.1:18822/v1/realtime",
+        "bridge": "http://127.0.0.1:19522",
+        "instructions": "You are a concise voice assistant in a benchmark. All tools are local simulations. Call the appropriate tools for the user's requests and base your spoken answers on their results. Respect corrections and avoid repeating a tool call for the same request."
+      },
+      "asr": {
+        "model_revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+        "assets": {
+          "model.bin": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "config.json": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+        },
+        "vad_sha256": "4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2",
+        "engine": {
+          "faster-whisper": "1.2.1",
+          "ctranslate2": "4.9.1",
+          "onnxruntime": "1.32.0"
+        },
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "device": "cpu",
+        "compute_type": "int8",
+        "cpu_threads": 2,
+        "beam_size": 5,
+        "condition_on_previous_text": false,
+        "word_timestamps": true,
+        "vad_filter": true
+      },
+      "rows": 4,
+      "selected": 4,
+      "frozen": 100,
+      "recordings_with_recognized_words": 4,
+      "recordings_with_reported_cancellations": 0,
+      "timing": {
+        "first_word_minus_server_stop_s": {
+          "count": 4,
+          "negative_intervals": 3,
+          "median_s": -0.16737870150031053
+        },
+        "first_tool_minus_server_stop_s": {
+          "count": 4,
+          "negative_intervals": 0,
+          "median_s": 4.4208181679996414
+        }
+      }
+    },
+    "interim": {
+      "schema": "robit.full-duplex-bench-v3-local-audio-diagnostics.v1",
+      "scope": "First ASR word on aligned client playback against the first server VAD stop. Tool times use bridge polling receipt. Semantic response scoring and physical playout measurement are separate.",
+      "manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+      "runtime": {
+        "runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:v3:468214396f1dc28c5b4c1cd2acb58b0e91d72e58a98d498e82339d91d37f9529",
+        "trailing_seconds": 15.0,
+        "realtime": "ws://127.0.0.1:18822/v1/realtime",
+        "bridge": "http://127.0.0.1:19522",
+        "instructions": "You are a concise voice assistant in a benchmark. All tools are local simulations. Call the appropriate tools for the user's requests and base your spoken answers on their results. Respect corrections and avoid repeating a tool call for the same request."
+      },
+      "asr": {
+        "model_revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+        "assets": {
+          "model.bin": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "config.json": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+        },
+        "vad_sha256": "4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2",
+        "engine": {
+          "faster-whisper": "1.2.1",
+          "ctranslate2": "4.9.1",
+          "onnxruntime": "1.32.0"
+        },
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "device": "cpu",
+        "compute_type": "int8",
+        "cpu_threads": 2,
+        "beam_size": 5,
+        "condition_on_previous_text": false,
+        "word_timestamps": true,
+        "vad_filter": true
+      },
+      "rows": 12,
+      "selected": 100,
+      "frozen": 100,
+      "recordings_with_recognized_words": 12,
+      "recordings_with_reported_cancellations": 0,
+      "timing": {
+        "first_word_minus_server_stop_s": {
+          "count": 12,
+          "negative_intervals": 4,
+          "median_s": 4.952449949499351
+        },
+        "first_tool_minus_server_stop_s": {
+          "count": 10,
+          "negative_intervals": 0,
+          "median_s": 8.432544816500013
+        }
+      }
+    }
   }
 }

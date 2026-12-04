@@ -36,8 +36,31 @@ def save(path: Path, data: dict) -> None:
         stream.write("\n")
 
 
+def capture_utterance(worker, text: str, path: Path) -> dict:
+    from training_suite.sophon_speech import SAMPLE_RATE
+
+    pcm = bytearray()
+    first_pcm = None
+    started = time.monotonic()
+    for frame in worker.frames(text, "en"):
+        if first_pcm is None and any(frame):
+            first_pcm = 1_000 * (time.monotonic() - started)
+        pcm.extend(frame)
+    if first_pcm is None or len(pcm) % 2:
+        raise RuntimeError(f"invalid audio for {path.name}")
+    completion = 1_000 * (time.monotonic() - started)
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
+        output.writeframes(pcm)
+    return {
+        "text": text, "file": path.name, "sha256": digest(path),
+        "first_nonsilent_pcm_ms": first_pcm, "completion_ms": completion,
+        "samples": len(pcm) // 2,
+    }
+
+
 def capture(args) -> None:
-    from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeech
+    from training_suite.sophon_speech import SophonSpeech
 
     if args.worker_url:
         if args.voice_a_url or args.voice_b_url or args.voice_a_name == args.voice_b_name:
@@ -63,27 +86,35 @@ def capture(args) -> None:
     rows = []
     for case, text in enumerate(PROMPTS):
         for index, profile in enumerate(("a", "b", "a")):
-            pcm = bytearray()
-            first_pcm = None
-            started = time.monotonic()
-            for frame in workers[profile].frames(text, "en"):
-                if first_pcm is None and any(frame):
-                    first_pcm = 1_000 * (time.monotonic() - started)
-                pcm.extend(frame)
-            if first_pcm is None or len(pcm) % 2:
-                raise RuntimeError(f"invalid audio for voice {profile} case {case}")
-            filename = f"case-{case}-{index}-{profile}.wav"
-            with wave.open(str(args.out / filename), "wb") as output:
-                output.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
-                output.writeframes(pcm)
             rows.append({
-                "case": case, "sequence_index": index, "profile": profile, "text": text,
-                "file": filename, "sha256": digest(args.out / filename),
-                "first_nonsilent_pcm_ms": first_pcm, "completion_ms": 1_000 * (time.monotonic() - started),
-                "samples": len(pcm) // 2,
+                "case": case, "sequence_index": index, "profile": profile,
+                **capture_utterance(workers[profile], text, args.out / f"case-{case}-{index}-{profile}.wav"),
             })
     mode = "matched_A_B_A_shared_worker" if args.worker_url else "matched_A_B_A_distinct_frozen_workers"
     save(args.out / "capture.json", {"mode": mode, "profiles": profiles, "utterances": rows})
+
+
+def capture_tool_answer(args) -> None:
+    from probe_sophon_thinker_audio_tools import parse_message
+    from training_suite.sophon_speech import SophonSpeech, validate_speech_text
+
+    data = json.loads(args.thinker_receipt.read_text())
+    if data.get("mode") != "native_audio_to_text_only" or data.get("passed") is not True:
+        raise ValueError("speech replay requires a passing audio-conditioned Thinker receipt")
+    first, subsequent = data["initial"], data["continuation"]
+    _, original_calls = parse_message(first["response"]["message"])
+    text, calls = parse_message(subsequent["response"]["message"])
+    if (len(original_calls) != 1 or original_calls[0].id != data.get("result_reinjected_call_id")
+            or calls or not text or text != subsequent["visible_text"]):
+        raise ValueError("speech replay requires a visible answer to the recorded tool result")
+    validate_speech_text(text)
+    worker = SophonSpeech(args.worker_url)
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    utterance = capture_utterance(worker, text, args.out / "tool-answer.wav")
+    save(args.out / "capture.json", {
+        "mode": "offline_tool_answer_speech_replay", "voice": "bundled_en",
+        "thinker_receipt_sha256": digest(args.thinker_receipt), "utterance": utterance,
+    })
 
 
 def score(args) -> None:
@@ -150,6 +181,10 @@ def main():
     capture_parser.add_argument("--voice-b-name", default="synthetic_b")
     for flag in ("profile-a", "profile-b", "out"):
         capture_parser.add_argument(f"--{flag}", type=Path, required=True)
+    replay_parser = commands.add_parser("capture-tool-answer")
+    replay_parser.add_argument("--worker-url", required=True)
+    for flag in ("thinker-receipt", "out"):
+        replay_parser.add_argument(f"--{flag}", type=Path, required=True)
     score_parser = commands.add_parser("score")
     for flag in ("reference-a", "reference-b", "ecapa", "out"):
         score_parser.add_argument(f"--{flag}", type=Path, required=True)
@@ -157,6 +192,8 @@ def main():
     args = parser.parse_args()
     if args.command == "capture":
         capture(args)
+    elif args.command == "capture-tool-answer":
+        capture_tool_answer(args)
     else:
         score(args)
 

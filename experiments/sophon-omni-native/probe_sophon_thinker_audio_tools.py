@@ -6,6 +6,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -52,8 +53,31 @@ def request(client, url, model, messages, tools) -> dict:
     return record
 
 
-def probe(url: str, model: str, audio: bytes) -> dict:
-    fixture = MELBOURNE
+def match_argument(observed, expected) -> bool:
+    if type(observed) is not type(expected):
+        return False
+    if isinstance(expected, str):
+        return observed.strip().casefold() == expected.strip().casefold()
+    return observed == expected
+
+
+def answer_matches(round_result: dict, required_phrases: list[str]) -> bool:
+    visible = round_result.get("visible_text", "").casefold()
+    return (
+        round_result.get("native_calls") == []
+        and round_result.get("response", {}).get("finish_reason") != "length"
+        and all(re.search(rf"(?<!\w){re.escape(phrase.casefold())}(?!\w)", visible) for phrase in required_phrases)
+    )
+
+
+def probe(url: str, model: str, audio: bytes, fixture: dict | None = None) -> dict:
+    if fixture is None:
+        fixture = {**MELBOURNE, "required_phrases": ["light rain"]}
+    required_phrases = fixture["required_phrases"]
+    if not isinstance(required_phrases, list) or not required_phrases or any(
+        not isinstance(phrase, str) or not phrase.strip() for phrase in required_phrases
+    ):
+        raise ValueError("the fixture must specify its required answer phrases")
     tools = [{"type": "function", "function": {key: value for key, value in tool.items() if key != "type"}} for tool in fixture["tools"]]
     messages = [
         {"role": "system", "content": fixture["instructions"]},
@@ -61,17 +85,22 @@ def probe(url: str, model: str, audio: bytes) -> dict:
     ]
     report = {
         "mode": "native_audio_to_text_only", "model": model, "audio_sha256": hashlib.sha256(audio).hexdigest(),
-        "tools": tools, "tool_result_fixture": fixture["result"], "passed": False,
+        "tools": tools, "tool_result_fixture": fixture.get("result"), "passed": False,
+        "expected_tool_name": fixture["expected_name"], "expected_arguments": fixture.get("expected_arguments"),
+        "required_phrases": required_phrases,
     }
     with httpx.Client(timeout=150, trust_env=False) as client:
         first = report["initial"] = request(client, url, model, messages, tools)
+        if fixture["expected_name"] is None:
+            report["passed"] = answer_matches(first, required_phrases)
+            return report
         calls = first.get("native_calls", [])
         if len(calls) != 1:
             return report
         call = NativeToolCall(**calls[0])
-        city = call.arguments.get("city")
-        if (call.name != fixture["expected_name"] or call.arguments.keys() != {"city"}
-                or not isinstance(city, str) or city.strip().casefold() != "melbourne"):
+        expected = fixture["expected_arguments"]
+        if (call.name != fixture["expected_name"] or call.arguments.keys() != expected.keys()
+                or not all(match_argument(call.arguments[key], value) for key, value in expected.items())):
             return report
         attached_call = call.as_message_call()
         attached_call["function"]["arguments"] = json.dumps(call.arguments)
@@ -81,8 +110,7 @@ def probe(url: str, model: str, audio: bytes) -> dict:
         ])
         report["result_reinjected_call_id"] = call.id
         final = report["continuation"] = request(client, url, model, messages, tools)
-        visible = final.get("visible_text", "").casefold()
-        report["passed"] = final.get("native_calls") == [] and "light rain" in visible
+        report["passed"] = answer_matches(final, required_phrases)
     return report
 
 
@@ -91,12 +119,14 @@ def main() -> None:
     parser.add_argument("--chat-url", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--wav", type=Path, required=True)
+    parser.add_argument("--scenario", type=Path, help="pinned tool fixture and required answer phrases")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     endpoint = urlsplit(args.chat_url)
     if endpoint.scheme != "http" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"} or endpoint.username is not None:
         parser.error("the Thinker endpoint must be on loopback")
-    report = probe(args.chat_url, args.model, args.wav.read_bytes())
+    fixture = json.loads(args.scenario.read_text()) if args.scenario else None
+    report = probe(args.chat_url, args.model, args.wav.read_bytes(), fixture)
     with args.out.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
         stream.write("\n")

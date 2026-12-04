@@ -2308,6 +2308,177 @@
       151645,
       151643
     ],
-    "audio_tool_gate": "failed_using_same_connector_before_packaging"
+    "audio_tool_gate": "failed_using_same_connector_before_packaging",
+    "offline_local_execution": {
+      "artifact_id": "qwen4b-sophon-native-5000-9b53489",
+      "kind": "offline_local_execution_from_staged_assets",
+      "suite_revision": "334573c",
+      "capture_sha256": "4831467f0414b77d9eaa2f4633844cfaa0352faf188fed5a619bdf9fa41d9f9b",
+      "independent_asr_sha256": "cdb8d2c91da3f87eabd0905741e74e6401c5e20bed2f986c7a28e93342f1acbb",
+      "recorded_output_sha256": "71abf04ac0d3c4790233179639a0365a5d577e478a5b9e504b6bff6d6cc80b82",
+      "first_nonsilent_client_pcm_ms": 611.341996000192,
+      "scope_release_verified": true,
+      "base_runtime_environments_reused": true,
+      "runtime_cache_started_empty": true,
+      "original_speech_worker": true,
+      "independent_transcript": "Say hello in a short sentence.",
+      "outcome": "user_request_echo_streamed",
+      "qualified_conversation": false,
+      "published_artifact": false
+    }
+  },
+  "qwen4b_affine_connector_selection": {
+    "status": "paired_gpu2_selection_replay_complete",
+    "comparison_sha256": "588ff7aced853ab02fed3f23a406500cfd5d30117f548bcf132bcafc74563d08",
+    "selection_clips": 64,
+    "speaker_groups": 18,
+    "preflight_failed_before_cuda": true,
+    "arms": {
+      "parent": {
+        "corpus_wer": 0.2217687074829932,
+        "mean_wer": 0.24144911306027797,
+        "reference_words": 1470,
+        "word_errors": 326,
+        "seattle_pass": true,
+        "seattle_ttfa_client_ms": 1381.1968359987077
+      },
+      "alpha-0.25": {
+        "corpus_wer": 0.07482993197278912,
+        "mean_wer": 0.0858539475497563,
+        "reference_words": 1470,
+        "word_errors": 110,
+        "seattle_pass": true,
+        "seattle_ttfa_client_ms": 1178.0221960016206
+      },
+      "alpha-0.5": {
+        "corpus_wer": 0.06666666666666667,
+        "mean_wer": 0.07867762298212441,
+        "reference_words": 1470,
+        "word_errors": 98,
+        "seattle_pass": true,
+        "seattle_ttfa_client_ms": 1151.2165660005849
+      },
+      "alpha-0.75": {
+        "corpus_wer": 0.07142857142857142,
+        "mean_wer": 0.08351407559201453,
+        "reference_words": 1470,
+        "word_errors": 105,
+        "seattle_pass": true,
+        "seattle_ttfa_client_ms": 1222.8399019986682
+      },
+      "continuation": {
+        "corpus_wer": 0.07210884353741497,
+        "mean_wer": 0.08370038941655178,
+        "reference_words": 1470,
+        "word_errors": 106,
+        "seattle_pass": false,
+        "seattle_ttfa_client_ms": 1264.8369499984256
+      }
+    },
+    "broker_release_verified": true
+  },
+  "qwen4b_affine_midpoint_asr_512": {
+    "schema": "robit.sophon-qwen-alpha50-asr-512.v1",
+    "run_score_sha256": "e08765097e3b5124ce118bc07a503ab0d329b70fca3359b180e0593a03c153ae",
+    "selection_sha256": "588ff7aced853ab02fed3f23a406500cfd5d30117f548bcf132bcafc74563d08",
+    "baseline_pair_sha256": "a1dd6c2c954f74d1040895bb7a841f9d2cf8d738541f60d7654c7eb95e6c1d80",
+    "prefix_64_identical": true,
+    "validation_rows": 512,
+    "n_selection_rows": 64,
+    "all_512": {
+      "coordinate_midpoint": {
+        "reference_words": 10756,
+        "errors": 730,
+        "corpus_wer": 0.06786909631833395,
+        "mean_wer": 0.07618143833691254,
+        "zero_error": 165
+      },
+      "parent": {
+        "reference_words": 10756,
+        "errors": 3145,
+        "corpus_wer": 0.2923949423577538,
+        "mean_wer": 0.3969362984709934,
+        "zero_error": 40
+      },
+      "continued": {
+        "reference_words": 10756,
+        "errors": 756,
+        "corpus_wer": 0.07028635180364448,
+        "mean_wer": 0.0802938992865134,
+        "zero_error": 169
+      }
+    },
+    "last_448_held_out_from_alpha_selection": {
+      "coordinate_midpoint": {
+        "reference_words": 9286,
+        "errors": 632,
+        "corpus_wer": 0.06805944432479001,
+        "mean_wer": 0.07582484053045371,
+        "zero_error": 142
+      },
+      "parent": {
+        "reference_words": 9286,
+        "errors": 2819,
+        "corpus_wer": 0.3035752746069352,
+        "mean_wer": 0.419148753529667,
+        "zero_error": 34
+      },
+      "continued": {
+        "reference_words": 9286,
+        "errors": 650,
+        "corpus_wer": 0.0699978462201163,
+        "mean_wer": 0.07980725783936506,
+        "zero_error": 148
+      }
+    },
+    "midpoint_vs_continued_last_448": {
+      "equal": 333,
+      "better": 63,
+      "worse": 52
+    },
+    "midpoint_vs_parent_last_448": {
+      "better": 380,
+      "equal": 57,
+      "worse": 11
+    },
+    "peak_reserved_mib": 9182.0,
+    "identity": "876904ff471fab164262af62449cd7027bebee284501388bdf519e9cdb63dacb",
+    "comparison_sha256": "af144dec36d8f223ce6ef9291d9e1e94eca8da3a305aaaa87b31cb600b8fa607",
+    "broker_release_verified": true
+  },
+  "inkling_native_conditional_checkpoint_preflight": {
+    "mode": "cpu_header_processor_meta_graph",
+    "source_checkpoint": {
+      "filename": "model-00001-of-00001.safetensors",
+      "size_bytes": 19526019168,
+      "sha256": "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
+    },
+    "source_key_prefixes": {
+      "model.llm": 822,
+      "model.visual": 422
+    },
+    "processor": "Inkling2Processor",
+    "loaded_meta_model": "Inkling2LoopForConditionalGeneration",
+    "logical_parameter_count": 26386412544,
+    "vision_layers": 23,
+    "loop_applications": 48,
+    "modelopt_uses_model_converters": true,
+    "metadata": {
+      "chat_template.jinja": "53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc",
+      "model.safetensors.index.json": "c1631065b7b00787993522dddc66a68b3abee869192977fb3dcb796e63bc5838",
+      "tokenizer_config.json": "bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636",
+      "config.json": "a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2",
+      "tokenizer.json": "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6",
+      "processor_config.json": "d7350adce18c8be4b607f261c8f0f7eabbf720bb7aaf648a43d4f8372bbacc2d"
+    },
+    "preflight_sha256": "d233c796427b2564dd408e23c8aa7d0b3a2e00e51e47dc0f0f293522e71f3c92",
+    "launch_inputs_sha256": "79951c81f4017164750b637e01bfb38dce3504f6f5c5b42a519b9e2125da846b",
+    "full_cuda_graph_status": "queued_gpu0"
+  },
+  "qwen4_35b_obliteratus_sophon": {
+    "status": "source_pinned_and_acquiring",
+    "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+    "stock_ollama_runtime_for_port": "0.40.21",
+    "native_tool_and_speech_replay": "pending"
   }
 }

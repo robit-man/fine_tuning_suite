@@ -1608,6 +1608,49 @@
           "shards": 1
         }
       }
+    },
+    "OBLITERATUS/Qwen4-35B-A3B-OBLITERATED": {
+      "revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+      "license": "apache-2.0",
+      "base_model": "Qwen/Qwen4-35B-A3B",
+      "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+      "model_type": "qwen4_moe",
+      "text_model_type": "qwen4_moe_text",
+      "hidden_width": 2048,
+      "shards": {
+        "model-00001-of-00003.safetensors": {
+          "bytes": 49920614640,
+          "sha256": "31a18b17562e0f8d0ff0848565982cff246e7fa599ec42337a88d17856f169a2"
+        },
+        "model-00002-of-00003.safetensors": {
+          "bytes": 49832664456,
+          "sha256": "707000611f1502cd9ae15306bc1cdfeba84003d8ac986d29c91df961dbd1ab14"
+        },
+        "model-00003-of-00003.safetensors": {
+          "bytes": 12176192248,
+          "sha256": "45728fa3524d2878c6c67377551d88ba09f56ba6ca88664dd3f0933a7a708849"
+        }
+      },
+      "indexed_tensors": 1435,
+      "metadata_sha256": {
+        "PROVENANCE.json": "f784a1bc06ce2106ff4034a07cbe4a529311bc87d4a93b7052628d7142884900",
+        "README.md": "954f7bf3087e2889c0fc07d44adc3ecf552b6238d84c54eb017ad7952fca416f",
+        "UPLOAD-MANIFEST.json": "3ca509286bbdd87f662851e8307550bea4e7ae66ffcac06fbb97e30ef81d6ac6",
+        "config.json": "a90841e170467bb35177c7eff0c9221b1383bb514d40fccbcf38fcf10849ac6c",
+        "documentation/SCORECARD.json": "d2f0c58043dbc1d46edd3caa150bdae5e63291733d2d4f3f30ed734f6d925747",
+        "documentation/SOURCE-README.md": "954f7bf3087e2889c0fc07d44adc3ecf552b6238d84c54eb017ad7952fca416f",
+        "documentation/TEST-RESULTS.md": "42d294baaa8448b3c3b3a21af2a6436835b78055e0af1f03efbe6977dd3e94e5",
+        "documentation/obliteratus_meta.json": "725b358784511c8a0698ced4a2ce9a20bf543660c5f0a238cfb1176f1428beff",
+        "encoding_qwen4.py": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+        "generation_config.json": "b9aa8f5966389cd4dced72004370e9d744da217c81a68c7616ed68a1d004ea6c",
+        "model.safetensors.index.json": "f7d6fce8d439bbb55a27945f527e941a44c546fbb5f6b6fef6dbd97ecd3da334",
+        "scorecard.json": "d2f0c58043dbc1d46edd3caa150bdae5e63291733d2d4f3f30ed734f6d925747",
+        "tiktoken.model": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+        "tokenization_qwen4.py": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+        "tokenizer_config.json": "530726b89874b5718007a8d85e36a05616c370ce236a90dc5c6fcf7d3d7fb589"
+      },
+      "status": "metadata_verified_weights_acquiring",
+      "source_inventory_sha256": "4f17c9f4e32d383c7058a84106f395a69682002fde745a6091cf5c84f9e1198a"
     }
   },
   "ollama": {
@@ -2116,7 +2159,7 @@
   "local_runtime": {
     "cuda_driver": "580.178.04",
     "cuda_driver_abi": "13.0",
-    "gpu": "3 \u00d7 NVIDIA A100 80GB PCIe",
+    "gpu": "3 × NVIDIA A100 80GB PCIe",
     "nvlink_pair": [
       0,
       2

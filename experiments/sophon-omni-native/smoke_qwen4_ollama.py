@@ -15,6 +15,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from stage_qwen4_ollama import OLLAMA_VERSION, VARIANT_REVISION, sha256
 
 REQUIRED = {"completion", "tools", "thinking", "vision"}
+TEXT_FILES = {"Q4_K_M": "qwen4-obliterated-Q4_K_M.gguf", "BF16": "qwen4-obliterated-BF16.gguf"}
 TOOLS = [{
     "type": "function", "function": {
         "name": "get_weather", "description": "Return the current weather for the requested city.",
@@ -84,7 +85,7 @@ class LocalOllama:
         }
 
 
-def qualify(api: LocalOllama) -> dict:
+def qualify(api: LocalOllama, *, text_format: str = "Q4_K_M") -> dict:
     version = api.send("/api/version")
     save(api.out / "version.json", version)
     if version.get("version") != OLLAMA_VERSION:
@@ -95,7 +96,7 @@ def qualify(api: LocalOllama) -> dict:
         raise ValueError("converted checkpoint lacks the required native model capabilities")
     if model.get("renderer") != "qwen4" or model.get("parser") != "qwen4":
         raise ValueError("converted checkpoint did not activate the pinned Qwen4 codec")
-    if model.get("requires") != OLLAMA_VERSION or model.get("details", {}).get("quantization_level") != "Q4_K_M":
+    if model.get("requires") != OLLAMA_VERSION or model.get("details", {}).get("quantization_level") != text_format:
         raise ValueError("unexpected runtime requirement or quantization in the imported Ollama model")
     if not model.get("projector_info"):
         raise ValueError("no vision projector installed for this exact checkpoint")
@@ -153,12 +154,17 @@ def qualify(api: LocalOllama) -> dict:
 
 
 
-def verify_installed_layers(build: Path, store: Path, model: str) -> dict:
-    match = re.fullmatch(r"robit/qwen4-35b-a3b-obliterated(?::([A-Za-z0-9_.-]+))?", model)
+def verify_installed_layers(build: Path, store: Path, model: str, *, text_format: str = "Q4_K_M") -> dict:
+    namespace = {
+        "Q4_K_M": ("robit/", "robit", "qwen4-35b-a3b-obliterated"),
+        "BF16": ("", "library", "qwen4-obliteratus-bf16-local"),
+    }
+    prefix, owner, name = namespace[text_format]
+    match = re.fullmatch(rf"{re.escape(prefix + name)}(?::([A-Za-z0-9_.-]+))?", model)
     if match is None:
-        raise ValueError("expected the independent user-namespace Qwen4 port")
+        raise ValueError(f"unexpected model tag for the independent {text_format} Qwen4 port")
     tag = match.group(1) or "latest"
-    entry = store / "manifests-v2/ollama.com/robit/qwen4-35b-a3b-obliterated" / tag
+    entry = store / "manifests-v2" / "ollama.com" / owner / name / tag
     manifest = entry.resolve(strict=True)
     manifest_sha = sha256(manifest)
     if manifest.parent != (store / "blobs").resolve() or manifest.name != f"sha256-{manifest_sha}":
@@ -170,7 +176,7 @@ def verify_installed_layers(build: Path, store: Path, model: str) -> dict:
             raise ValueError("invalid digest in local build receipts")
         declared[Path(filename).name] = f"sha256:{hexdigest}"
     expected = {
-        "application/vnd.ollama.image.model": declared["qwen4-obliterated-Q4_K_M.gguf"],
+        "application/vnd.ollama.image.model": declared[TEXT_FILES[text_format]],
         "application/vnd.ollama.image.projector": declared["mmproj-f16.gguf"],
     }
     layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
@@ -184,13 +190,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)
+    parser.add_argument("--text-format", choices=TEXT_FILES, default="Q4_K_M")
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--model-store", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    installed = verify_installed_layers(args.build, args.model_store, args.model)
-    result = {**qualify(LocalOllama(args.url, args.model, args.out)), **installed}
+    installed = verify_installed_layers(args.build, args.model_store, args.model, text_format=args.text_format)
+    result = {**qualify(LocalOllama(args.url, args.model, args.out), text_format=args.text_format), **installed,
+              "text_format": args.text_format}
     save(args.out / "summary.json", result)
     print(json.dumps(result, sort_keys=True))
     if not result["qualified"]:

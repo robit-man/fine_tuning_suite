@@ -686,5 +686,19 @@
     "total_positions_per_tool_row": 283,
     "call_id_preserved_in_export": true,
     "swift_native_format_pairs_results_positionally": true
+  },
+  "swift_4b_adapter_training_smoke": {
+    "training_rows": 3,
+    "unique_audio": 2,
+    "training_steps": 8,
+    "data_sha256": "9abd2fb9e061368c073bd47040386c13a85b2c8e4592503bf94cac32cd74cf58",
+    "purpose": "adapter_training_smoke_only",
+    "tool_export_sha256": "a4a9691a088d564a3d83e99f02bf5b984514bbddd1dcbddada057c60961f63a9",
+    "stock_replay_row_sha256": "101a372088bb88c2ab7de83d40bcd3044afaf4b63b14126c454837ebecdf6553",
+    "cuda_software_preflight_sha256": "8436534fa5451393ec56b0d549d302cfb1ab35c76a453ba833d43cd861e94ba7",
+    "cli_help_sha256": "8e7f1022cc2ccebf04dc6d206e6d5431f5c91fe4fe3ec14d0fc8b1b07a704c60",
+    "launch_sha256": "166196310dddab82dac845a539a13b3cc5ca8c4555f89bff3eb8a9058b6452c7",
+    "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/swift-4b-mixed-sft-smoke.wGjVRT",
+    "cuda_training": "pending_gpu_scope"
   }
 }

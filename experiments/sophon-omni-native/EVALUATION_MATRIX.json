@@ -121,7 +121,22 @@
       "visible_answer_correct": true,
       "bundled_voice_used_for_managed_timing": true,
       "local_private_english_voice_produced_pcm": true,
-      "human_voice_similarity_qualified": false
+      "human_voice_similarity_qualified": false,
+      "tool_enabled_live_context_regression": {
+        "physical_microphone_input_transcribed": true,
+        "failed_turn_wall_ms": 29640.34,
+        "first_pcm_ms": null,
+        "failure": "Exact rendered language prompt could not fit the resident context and generation reserve.",
+        "fixture_reconstruction_policy_only_tokens": 2178,
+        "fixture_reconstruction_with_gateways_tokens": 4698,
+        "fixture_reconstruction_history_tokens": 0,
+        "fallback_after_optional_contract_fitting_ms_to_first_pcm": 70475,
+        "compact_accepted_transcript_ms_to_first_pcm": 7954,
+        "compact_voice_timeout_seconds": 12,
+        "repaired_live_harness_first_audio_ms": 10837,
+        "repaired_live_harness_turn_ms": 16335,
+        "repaired_live_harness_private_voice_active": true
+      }
     },
     "existing_services_restored": true
   },

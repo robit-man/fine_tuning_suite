@@ -1,0 +1,403 @@
+"""Loopback WebSocket transport for an application-owned acoustic session.
+
+Connect to /acoustic and wait for session.ready. Each client binary message
+starts with a network-order uint32 sequence (starting at zero) followed by one
+20 ms frame of mono PCM16LE at 16 kHz. Each server binary message starts with
+a network-order uint64 generation and uint32 per-generation sequence, followed
+by mono PCM16LE at 24 kHz. Client controls and non-audio events are JSON text.
+
+Send input.speech_stopped with through_seq (inclusive) to request a private
+draft. input.staged returns its generation. Send input.commit with generation
+to release it, input.speech_started to interrupt, and playback.finished with
+generation once a completed response has played. The playback client discards
+queued audio for generations at or below a response.cancel fence.
+
+Supply --factory module:name, an application-owned context manager factory
+yielding AcousticWebSocketSession. It can bind NativeTurnRuntime directly or
+bind an allowlisted local MCP wrapper for the lifetime of the connection.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import importlib
+import ipaddress
+import json
+from collections.abc import AsyncIterator, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
+from dataclasses import dataclass
+from http import HTTPStatus
+from struct import Struct
+from urllib.parse import urlsplit
+
+from websockets.asyncio.server import Server, ServerConnection, serve
+from websockets.http11 import Request, Response
+from websockets.exceptions import ConnectionClosed
+
+from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
+from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_acoustic_session import (
+    INPUT_FRAME_BYTES,
+    AcousticTurnCancelled,
+    AcousticTurnDone,
+    AcousticTurnEvent,
+    AcousticTurnSession,
+)
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
+from training_suite.sophon_speech import SAMPLE_RATE
+
+PROTOCOL = "robit.acoustic-session.v2"
+PATH = "/acoustic"
+INPUT_HEADER = Struct("!I")
+OUTPUT_HEADER = Struct("!QI")
+_OUTPUT_PCM_BYTES = SAMPLE_RATE * 20 // 1_000 * 2
+_MAX_CONTROL_BYTES = 1024
+_MAX_JSON_EVENT_BYTES = 65_536
+_SEND_TIMEOUT_S = 3.0
+_OUTPUT_POLL_S = 0.025
+_CONTROLS = {
+    "input.speech_started": None,
+    "input.speech_stopped": "through_seq",
+    "input.commit": "generation",
+    "playback.finished": "generation",
+}
+
+
+@dataclass(frozen=True)
+class AcousticWebSocketSession:
+    """Session and prompt supplied by the application for one connection."""
+
+    session: AcousticTurnSession
+    messages: Sequence[dict]
+
+
+SessionFactory = Callable[[], AbstractContextManager[AcousticWebSocketSession]]
+
+
+class _ProtocolError(ValueError):
+    pass
+
+
+def _unique_keys(pairs: list[tuple]) -> dict:
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return values
+
+
+def _control(message: str) -> tuple[str, int | None]:
+    if len(message.encode("utf-8")) > _MAX_CONTROL_BYTES:
+        raise _ProtocolError("control_too_large")
+    try:
+        body = json.loads(message, object_pairs_hook=_unique_keys)
+    except (ValueError, RecursionError):
+        raise _ProtocolError("invalid_control") from None
+    kind = body.get("type") if isinstance(body, dict) else None
+    if not isinstance(kind, str) or kind not in _CONTROLS:
+        raise _ProtocolError("unsupported_control")
+    field = _CONTROLS[kind]
+    expected = {"type"} if field is None else {"type", field}
+    if body.keys() != expected:
+        raise _ProtocolError("invalid_control_fields")
+    if field is None:
+        return kind, None
+    value = body[field]
+    lower, upper = (0, 2**32) if field == "through_seq" else (1, 2**64)
+    if type(value) is not int or not lower <= value < upper:
+        raise _ProtocolError("invalid_control_value")
+    return kind, value
+
+
+def _is_loopback(name: str | None) -> bool:
+    if name == "localhost":
+        return True
+    if name is None:
+        return False
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _validate_local_url(url: str, schemes: set[str]) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return (
+            parsed.scheme in schemes and _is_loopback(parsed.hostname)
+            and parsed.username is None and parsed.password is None
+            and not parsed.path and not parsed.query and not parsed.fragment
+            and (parsed.port is None or parsed.port > 0)
+            and not any(char.isspace() or ord(char) < 32 for char in url)
+        )
+    except ValueError:
+        return False
+
+
+def _handshake(socket: ServerConnection, request: Request) -> Response | None:
+    if request.path != PATH:
+        return socket.respond(HTTPStatus.NOT_FOUND, "Unknown acoustic route\n")
+    hosts = request.headers.get_all("Host")
+    if len(hosts) != 1 or not _validate_local_url(f"//{hosts[0]}", {""}):
+        return socket.respond(HTTPStatus.FORBIDDEN, "A loopback Host is required\n")
+    return None
+
+
+async def _send(socket: ServerConnection, payload: dict | bytes) -> None:
+    if isinstance(payload, dict):
+        payload = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        if len(payload.encode("utf-8")) > _MAX_JSON_EVENT_BYTES:
+            raise ValueError("native acoustic event exceeds the wire budget")
+    async with asyncio.timeout(_SEND_TIMEOUT_S):
+        await socket.send(payload)
+
+
+class _Connection:
+    def __init__(self, socket: ServerConnection, owned: AcousticWebSocketSession, executor: ThreadPoolExecutor):
+        self.socket = socket
+        self.session = owned.session
+        self.messages = owned.messages
+        self.executor = executor
+        self.replies: asyncio.Queue[dict] = asyncio.Queue(maxsize=16)
+        self.next_input_seq = 0
+        self.audio_generation = 0
+        self.next_output_seq = 0
+        self.terminal_generation = None
+
+    def _reply(self, event: dict) -> None:
+        try:
+            self.replies.put_nowait(event)
+        except asyncio.QueueFull:
+            raise _ProtocolError("control_backlog") from None
+
+    async def read(self) -> None:
+        async for message in self.socket:
+            if isinstance(message, bytes):
+                if len(message) != INPUT_HEADER.size + INPUT_FRAME_BYTES:
+                    raise _ProtocolError("invalid_audio_frame")
+                seq, = INPUT_HEADER.unpack_from(message)
+                if seq != self.next_input_seq:
+                    raise _ProtocolError("audio_sequence_gap")
+                try:
+                    self.session.append_audio(seq, message[INPUT_HEADER.size:])
+                except BufferError:
+                    raise _ProtocolError("audio_buffer_full") from None
+                self.next_input_seq += 1
+                continue
+
+            kind, value = _control(message)
+            if kind == "input.speech_started":
+                self.session.speech_started()
+            elif kind == "input.speech_stopped":
+                try:
+                    generation = self.session.speech_stopped(self.messages, through_seq=value)
+                except (RuntimeError, ValueError):
+                    self._reply({"type": "input.rejected", "reason": "invalid_speech_boundary"})
+                else:
+                    self._reply({"type": "input.staged", "generation": generation, "through_seq": value})
+            elif kind == "input.commit":
+                if self.session.commit(value):
+                    self._reply({"type": "input.committed", "generation": value})
+                else:
+                    self._reply({"type": "input.rejected", "reason": "stale_generation", "generation": value})
+            elif value == self.terminal_generation and self.session.playback_finished(value):
+                self._reply({"type": "playback.acknowledged", "generation": value})
+            else:
+                self._reply({"type": "input.rejected", "reason": "playback_pending", "generation": value})
+
+    async def _flush_replies(self) -> None:
+        while not self.replies.empty():
+            await _send(self.socket, self.replies.get_nowait())
+
+    async def _send_current(self, generation: int, payload: dict | bytes) -> bool:
+        # Give ingress a chance to invalidate even a dequeued event when fast
+        # socket writes would otherwise complete without yielding.
+        await asyncio.sleep(0)
+        await self._flush_replies()
+        if not self.session.is_current(generation):
+            return False
+        if isinstance(payload, dict) and payload["type"] == "response.done":
+            self.terminal_generation = generation
+        await _send(self.socket, payload)
+        return True
+
+    async def _audio(self, generation: int, frame: NativeSpeechFrame) -> None:
+        if frame.sample_rate_hz != SAMPLE_RATE or not frame.pcm or len(frame.pcm) % 2:
+            raise ValueError("invalid native speech frame")
+        if self.audio_generation != generation:
+            self.audio_generation, self.next_output_seq = generation, 0
+        for offset in range(0, len(frame.pcm), _OUTPUT_PCM_BYTES):
+            data = OUTPUT_HEADER.pack(generation, self.next_output_seq) + frame.pcm[offset:offset + _OUTPUT_PCM_BYTES]
+            if not await self._send_current(generation, data):
+                return
+            self.next_output_seq += 1
+
+    async def _event(self, envelope: AcousticTurnEvent) -> None:
+        generation, event = envelope.generation, envelope.event
+        if isinstance(event, AcousticTurnCancelled):
+            await _send(self.socket, {"type": "response.cancel", "generation": generation, "reason": "barge_in"})
+            if generation != self.terminal_generation:
+                await _send(self.socket, {"type": "response.done", "generation": generation, "status": "cancelled"})
+            return
+        if isinstance(event, NativeSpeechFrame):
+            await self._audio(generation, event)
+            return
+        if isinstance(event, NativeAssistantTurn):
+            if event.text:
+                await self._send_current(generation, {
+                    "type": "response.text.final", "generation": generation, "text": event.text,
+                })
+            for call in event.calls:
+                if not await self._send_current(generation, {
+                    "type": "response.tool.call", "generation": generation,
+                    "id": call.id, "name": call.name, "arguments": call.arguments,
+                }):
+                    break
+        elif isinstance(event, NativeToolResult):
+            await self._send_current(generation, {
+                "type": "tool.result", "generation": generation, "id": event.call.id, "name": event.call.name,
+                "status": event.status, "data": event.data,
+            })
+        elif isinstance(event, NativeSpeechFailure):
+            await self._send_current(generation, {"type": "response.speech_error", "generation": generation})
+        elif isinstance(event, AcousticTurnDone):
+            await self._send_current(generation, {
+                "type": "response.done", "generation": generation, "status": event.status,
+            })
+        else:
+            raise TypeError("unrecognized native acoustic event")
+
+    async def write(self) -> None:
+        loop = asyncio.get_running_loop()
+        while True:
+            await self._flush_replies()
+            item = await loop.run_in_executor(self.executor, self.session.receive, _OUTPUT_POLL_S)
+            if item is None:
+                continue
+            await self._flush_replies()
+            await self._event(item)
+
+
+async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
+    loop = asyncio.get_running_loop()
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="native-acoustic-websocket")
+    stack = ExitStack()
+    tasks = []
+    cleanup = None
+
+    def open_session():
+        return stack.enter_context(factory())
+
+    async def stop_tasks() -> None:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def close_application():
+        nonlocal cleanup
+        if cleanup is None:
+            cleanup = loop.run_in_executor(executor, stack.close)
+        return cleanup
+
+    try:
+        application = await loop.run_in_executor(executor, open_session)
+        await _send(socket, {
+            "type": "session.ready", "protocol": PROTOCOL,
+            "input": {"encoding": "pcm_s16le", "sample_rate_hz": AUDIO_SAMPLE_RATE, "channels": 1,
+                      "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence"},
+            "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
+                       "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
+        })
+        connection = _Connection(socket, application, executor)
+        tasks = [asyncio.create_task(connection.read()), asyncio.create_task(connection.write())]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in tasks:
+            if task in done:
+                task.result()
+    except _ProtocolError as exc:
+        await stop_tasks()
+        close_application()
+        try:
+            await _send(socket, {"type": "error", "code": str(exc)})
+            await socket.close(1008, str(exc))
+        except (ConnectionClosed, TimeoutError):
+            pass
+    except ConnectionClosed:
+        pass
+    except TimeoutError:
+        await stop_tasks()
+        close_application()
+        await socket.close(1011, "outbound timeout")
+    finally:
+        await stop_tasks()
+        try:
+            await asyncio.shield(close_application())
+        finally:
+            executor.shutdown(wait=False)
+
+
+@asynccontextmanager
+async def serve_acoustic_websocket(
+    factory: SessionFactory, *, host: str = "127.0.0.1", port: int = 8765,
+    allowed_origins: Sequence[str] = (), max_sessions: int = 4,
+) -> AsyncIterator[Server]:
+    """Bind the transport to a loopback address and yield the running server."""
+    if not ipaddress.ip_address(host).is_loopback:
+        raise ValueError("the acoustic WebSocket requires a loopback IP address")
+    if type(port) is not int or not 0 <= port <= 65_535:
+        raise ValueError("port must be a valid TCP port")
+    if type(max_sessions) is not int or max_sessions <= 0:
+        raise ValueError("max_sessions must be a positive integer")
+    if any(not _validate_local_url(origin, {"http", "https"}) for origin in allowed_origins):
+        raise ValueError("browser origins must be explicit loopback HTTP(S) origins")
+
+    active_sessions = 0
+
+    async def handler(socket):
+        nonlocal active_sessions
+        if active_sessions >= max_sessions:
+            await socket.close(1013, "acoustic session capacity")
+            return
+        active_sessions += 1
+        try:
+            await _handle(socket, factory)
+        finally:
+            active_sessions -= 1
+
+    async with serve(
+        handler, host, port, origins=(None, *allowed_origins), process_request=_handshake,
+        compression=None, max_size=_MAX_CONTROL_BYTES, max_queue=8, write_limit=16_384, close_timeout=1,
+    ) as server:
+        yield server
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--factory", required=True, help="Application acoustic session factory, as module:name")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--origin", action="append", default=[], help="An allowed local browser Origin")
+    parser.add_argument("--max-sessions", type=int, default=4)
+    args = parser.parse_args(argv)
+    module, sep, name = args.factory.partition(":")
+    if not (module and sep and name):
+        parser.error("--factory requires module:name")
+    factory = getattr(importlib.import_module(module), name)
+    if not callable(factory):
+        parser.error("--factory must reference a callable")
+
+    async def run():
+        async with serve_acoustic_websocket(
+            factory, host=args.host, port=args.port, allowed_origins=args.origin, max_sessions=args.max_sessions,
+        ) as server:
+            await server.serve_forever()
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

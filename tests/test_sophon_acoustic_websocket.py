@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import contextmanager
+from functools import partial
+from threading import Event, get_ident
+
+import pytest
+
+pytest.importorskip("websockets")
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosedError, InvalidStatus
+
+from test_native_turn_runtime import ScriptedBackplane
+from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES, AcousticTurnSession
+from training_suite.sophon_acoustic_websocket import (
+    INPUT_HEADER,
+    OUTPUT_HEADER,
+    PATH,
+    PROTOCOL,
+    AcousticWebSocketSession,
+    serve_acoustic_websocket,
+)
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeTurnRuntime
+
+pytest_plugins = ("test_sophon_mcp",)
+
+_MESSAGES = [{"role": "system", "content": "Use the configured fixture."}, {"role": "user", "content": ""}]
+_ALLOWED_ORIGIN = "http://localhost:7860"
+
+
+def _url(server, path=PATH):
+    return f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}{path}"
+
+
+def _input(seq):
+    return INPUT_HEADER.pack(seq) + bytes(INPUT_FRAME_BYTES)
+
+
+async def _control(socket, kind, **fields):
+    await socket.send(json.dumps({"type": kind, **fields}))
+
+
+async def _read(socket):
+    message = await asyncio.wait_for(socket.recv(), 3)
+    return json.loads(message) if isinstance(message, str) else message
+
+
+async def _stage(socket, sequence):
+    await socket.send(_input(sequence))
+    await _control(socket, "input.speech_stopped", through_seq=sequence)
+    event = await _read(socket)
+    assert event["type"] == "input.staged" and event["through_seq"] == sequence
+    return event["generation"]
+
+
+def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
+    model = ScriptedBackplane(
+        'Checking. <tool_call>{"name":"read_fixture","arguments":{"filter":{"motor":"test-motor"}}}</tool_call>'
+        '<|im_end|>',
+        "The motor runs at 120 rpm.<|im_end|>",
+    )
+    encodes, stopped = [], Event()
+
+    def embed(pcm, cancelled):
+        assert not cancelled.is_set()
+        encodes.append(pcm)
+        return object()
+
+    class Speech:
+        def frames(self, text, language, *, cancelled):
+            assert language == "en" and not cancelled.is_set()
+            yield b"\x01\x00" * 960 if text == "Checking." else b"\x02\x00"
+
+    @contextmanager
+    def factory():
+        entry_thread = get_ident()
+        runtime = NativeTurnRuntime(model, Speech())
+        with AcousticTurnSession(partial(mcp_tools.run_committed_turn, runtime), embed) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+        assert get_ident() == entry_thread
+        stopped.set()
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0, allowed_origins=[_ALLOWED_ORIGIN]) as server:
+            async with connect(_url(server), origin=_ALLOWED_ORIGIN, proxy=None) as socket:
+                ready = await _read(socket)
+                assert ready["type"] == "session.ready" and ready["protocol"] == PROTOCOL
+                assert ready["input"]["sample_rate_hz"] == 16_000
+                assert ready["output"]["sample_rate_hz"] == 24_000
+                generation = await _stage(socket, 0)
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(socket.recv(), 0.05)
+                await _control(socket, "input.commit", generation=generation)
+                assert await _read(socket) == {"type": "input.committed", "generation": generation}
+                events, pcm = [], []
+                while not events or events[-1]["type"] != "response.done":
+                    item = await _read(socket)
+                    if isinstance(item, bytes):
+                        assert OUTPUT_HEADER.unpack_from(item) == (generation, len(pcm))
+                        pcm.append(item[OUTPUT_HEADER.size:])
+                    else:
+                        assert item["generation"] == generation
+                        events.append(item)
+                assert [event["type"] for event in events] == [
+                    "response.text.final", "response.tool.call", "tool.result", "response.text.final", "response.done",
+                ]
+                call, result = events[1:3]
+                assert call["name"] == result["name"] == "read_fixture"
+                assert call["id"] == result["id"] == model.prompts[-1][0][-1]["tool_call_id"]
+                assert result["data"]["structuredContent"] == {"rpm": 120}
+                assert events[-1]["status"] == "ok"
+                assert pcm == [b"\x01\x00" * 480] * 2 + [b"\x02\x00"]
+                assert encodes == [bytes(INPUT_FRAME_BYTES)]
+                await _control(socket, "playback.finished", generation=generation)
+                assert await _read(socket) == {"type": "playback.acknowledged", "generation": generation}
+            assert await asyncio.to_thread(stopped.wait, 3)
+
+    asyncio.run(check())
+
+
+def test_loopback_barge_in_fences_dequeued_audio_and_disconnect_cancels_generation():
+    pytest.importorskip("torch")
+    dequeued, release_dequeued, interrupted = Event(), Event(), Event()
+    second_speech_cancelled, stopped = Event(), Event()
+    model = ScriptedBackplane("First reply.<|im_end|>", "Second reply.<|im_end|>")
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            if text == "First reply.":
+                yield b"\x01\x00"
+                yield b"\xff\x00"
+            else:
+                yield b"\x02\x00"
+                assert cancelled.wait(3)
+                second_speech_cancelled.set()
+
+    class ObservedSession(AcousticTurnSession):
+        def receive(self, timeout=None):
+            item = super().receive(timeout)
+            if item is not None and isinstance(item.event, NativeSpeechFrame) and item.event.pcm == b"\xff\x00":
+                dequeued.set()
+                assert release_dequeued.wait(3)
+            return item
+
+        def speech_started(self):
+            generation = super().speech_started()
+            if generation is not None:
+                interrupted.set()
+            return generation
+
+    @contextmanager
+    def factory():
+        with ObservedSession(NativeTurnRuntime(model, Speech()).run_committed_turn, lambda *_: object()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+        stopped.set()
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            try:
+                async with connect(_url(server), proxy=None) as socket:
+                    assert (await _read(socket))["type"] == "session.ready"
+                    first = await _stage(socket, 0)
+                    await _control(socket, "input.commit", generation=first)
+                    assert (await _read(socket))["type"] == "input.committed"
+                    assert (await _read(socket))["text"] == "First reply."
+                    assert await _read(socket) == OUTPUT_HEADER.pack(first, 0) + b"\x01\x00"
+                    assert await asyncio.to_thread(dequeued.wait, 2)
+                    await _control(socket, "input.speech_started")
+                    assert await asyncio.to_thread(interrupted.wait, 2)
+                    release_dequeued.set()
+                    assert await _read(socket) == {"type": "response.cancel", "generation": first, "reason": "barge_in"}
+                    assert await _read(socket) == {"type": "response.done", "generation": first, "status": "cancelled"}
+                    second = await _stage(socket, 1)
+                    await _control(socket, "input.commit", generation=first)
+                    assert (await _read(socket))["reason"] == "stale_generation"
+                    await _control(socket, "input.commit", generation=second)
+                    assert (await _read(socket))["generation"] == second
+                    assert (await _read(socket))["text"] == "Second reply."
+                    assert await _read(socket) == OUTPUT_HEADER.pack(second, 0) + b"\x02\x00"
+                assert await asyncio.to_thread(second_speech_cancelled.wait, 2)
+                assert await asyncio.to_thread(stopped.wait, 2)
+            finally:
+                release_dequeued.set()
+
+    asyncio.run(check())
+
+
+def test_origin_host_and_wire_validation_precede_application_execution():
+    opened = []
+
+    @contextmanager
+    def factory():
+        opened.append(True)
+        with AcousticTurnSession(
+            lambda *_args, **_options: pytest.fail("unexpected native turn"), lambda *_: object(), max_input_frames=1,
+        ) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(
+            factory, port=0, allowed_origins=[_ALLOWED_ORIGIN], max_sessions=8,
+        ) as server:
+            for options, status, path in [
+                ({"origin": "https://remote.invalid"}, 403, PATH),
+                ({"origin": "null"}, 403, PATH),
+                ({"additional_headers": {"Host": "remote.invalid"}}, 403, PATH),
+                ({}, 404, "/other"),
+            ]:
+                with pytest.raises(InvalidStatus) as caught:
+                    await connect(_url(server, path), proxy=None, **options)
+                assert caught.value.response.status_code == status
+            assert not opened
+            for payload, code in [
+                (json.dumps({"type": "input.speech_stopped", "through_seq": 0, "tools": []}),
+                 "invalid_control_fields"),
+                ('{"type":"input.speech_started","type":"input.speech_started"}', "invalid_control"),
+                (_input(1), "audio_sequence_gap"),
+                (b"odd", "invalid_audio_frame"),
+            ]:
+                async with connect(_url(server), origin=_ALLOWED_ORIGIN, proxy=None) as socket:
+                    assert (await _read(socket))["type"] == "session.ready"
+                    await socket.send(payload)
+                    assert await _read(socket) == {"type": "error", "code": code}
+                    with pytest.raises(ConnectionClosedError) as caught:
+                        await _read(socket)
+                    assert caught.value.rcvd.code == 1008
+            async with connect(_url(server), origin=_ALLOWED_ORIGIN, proxy=None) as socket:
+                assert (await _read(socket))["type"] == "session.ready"
+                await socket.send(_input(0))
+                await socket.send(_input(1))
+                assert await _read(socket) == {"type": "error", "code": "audio_buffer_full"}
+            async with connect(_url(server), origin=_ALLOWED_ORIGIN, proxy=None) as socket:
+                assert (await _read(socket))["type"] == "session.ready"
+                await socket.send(bytes(1025))
+                with pytest.raises(ConnectionClosedError) as caught:
+                    await _read(socket)
+                assert caught.value.rcvd.code == 1009
+
+        with pytest.raises(ValueError, match="loopback"):
+            async with serve_acoustic_websocket(factory, host="0.0.0.0", port=0):
+                pytest.fail("public listener")
+        with pytest.raises(ValueError, match="browser origins"):
+            async with serve_acoustic_websocket(factory, port=0, allowed_origins=["https://remote.invalid"]):
+                pytest.fail("remote browser origin enabled")
+
+    asyncio.run(check())

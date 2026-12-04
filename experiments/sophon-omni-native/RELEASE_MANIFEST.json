@@ -76,6 +76,24 @@
         "exact_512": 5,
         "cases_each": 5
       }
+    },
+    {
+      "artifact_id": "qwen4b-sophon-native-5000-9b53489",
+      "qualification": "experimental_artifact_integrity_and_offline_profile_checked",
+      "manifest_sha256": "16f120768faddae59336fd5fa2155079f9a800c2a47996c60a0751ac7012b2d1",
+      "source_lock_sha256": "ea6ed55b9aac647bfa942e75e4689e9a6e9102b5a634f18f1101ea131c835a40",
+      "independent_verifier_sha256": "0f373aa9182c5e5bede7dc02d3d62a2d2514e0b17e32bec135ccfaec3a4c1c5c",
+      "offline_profile_sha256": "f0820c9bbeffb2907fded7443062e84706bad709c2698bd39acf609203eb5249",
+      "verified_files": 33,
+      "byte_count": 14874382005,
+      "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/qwen4b-sophon-native-5000-9b53489",
+      "runtime": "native Qwen Transformers audio embeddings and frozen standalone Sophon streaming",
+      "published": false,
+      "retained_portable_generation_eos": [
+        151645,
+        151643
+      ],
+      "audio_tool_gate": "failed_using_same_connector_before_packaging"
     }
   ],
   "component_license_evidence": {

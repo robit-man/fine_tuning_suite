@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from websockets.asyncio.client import connect
 
-from probe_acoustic_tool_turn import load_fixture
+from probe_acoustic_tool_turn import PreparedAudio, load_fixture
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
 from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL
 from training_suite.sophon_speech import SAMPLE_RATE
@@ -113,7 +113,9 @@ async def interrupt_playback(socket, generation: int) -> dict:
             "frames_received_before_fence": pre_fence_frames}
 
 
-async def replay(url: str, fixture, *, barge_in: bool = False, vad_model: Path | None = None) -> tuple[dict, bytes]:
+async def replay(
+    url: str, fixture, *, barge_in: bool = False, vad_model: Path | None = None, expected_phrase: str | None = None,
+) -> tuple[dict, bytes]:
     result = {"fixture_pcm_sha256": fixture.receipt["committed_pcm_sha256"], "events": []}
     if vad_model is not None:
         result["boundary_source"] = "pinned_original_sophon_silero_vad"
@@ -172,31 +174,53 @@ async def replay(url: str, fixture, *, barge_in: bool = False, vad_model: Path |
     results = [event for event in result["events"] if event["type"] == "tool.result"]
     text = [event["text"] for event in result["events"] if event["type"] == "response.text.final"]
     final = text[-1].casefold() if text else ""
-    result["passed"] = (
-        result["turn_status"] == "ok" and len(calls) == len(results) == 1
-        and calls[0]["name"] == "get_weather" and calls[0]["id"] == results[0]["id"]
-        and set(calls[0]["arguments"]) == {"city"} and str(calls[0]["arguments"]["city"]).casefold() == "seattle"
-        and results[0]["status"] == "ok" and "light rain" in final and ("17" in final or "seventeen" in final)
-        and "first_nonsilent_client_pcm_ms" in result
-        and all(event["type"] != "response.speech_error" for event in result["events"])
-    )
+    speech_ok = (result["turn_status"] == "ok" and "first_nonsilent_client_pcm_ms" in result
+                 and all(event["type"] != "response.speech_error" for event in result["events"]))
+    if expected_phrase is not None:
+        result["expected_no_tool_phrase"] = expected_phrase
+        result["passed"] = speech_ok and not calls and not results and expected_phrase.casefold() in final
+    else:
+        result["passed"] = (
+            speech_ok and len(calls) == len(results) == 1
+            and calls[0]["name"] == "get_weather" and calls[0]["id"] == results[0]["id"]
+            and set(calls[0]["arguments"]) == {"city"} and str(calls[0]["arguments"]["city"]).casefold() == "seattle"
+            and results[0]["status"] == "ok" and "light rain" in final and ("17" in final or "seventeen" in final)
+        )
     return result, bytes(output)
+
+
+def read_pcm_fixture(path: Path) -> PreparedAudio:
+    with wave.open(str(path), "rb") as source:
+        if source.getparams()[:3] != (1, 2, 16_000) or not 0 < source.getnframes() <= 30 * 16_000:
+            raise ValueError("the WAV probe requires up to 30 seconds of 16 kHz mono PCM16LE input")
+        pcm = source.readframes(source.getnframes())
+    pcm += bytes(-len(pcm) % INPUT_FRAME_BYTES)
+    through_seq = len(pcm) // INPUT_FRAME_BYTES - 1
+    return PreparedAudio(pcm, through_seq, {"committed_pcm_sha256": hashlib.sha256(pcm).hexdigest()})
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
-    parser.add_argument("--fixture", type=Path, required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--fixture", type=Path, help="Pinned Seattle tool fixture receipt")
+    inputs.add_argument("--wav", type=Path, help="Independent no-tool audio circuit")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--barge-in", action="store_true", help="Interrupt first audible PCM and replay in a new generation")
     parser.add_argument("--vad-model", type=Path, help="Use the pinned Sophon Silero model to stage and commit speech")
+    parser.add_argument("--expect-phrase", help="Required visible phrase for the no-tool WAV circuit")
     args = parser.parse_args()
     url = urlsplit(args.url)
     if (url.scheme != "ws" or url.hostname not in {"127.0.0.1", "::1", "localhost"} or url.path != PATH
             or url.username is not None or url.password is not None or url.query or url.fragment):
         parser.error("the native acoustic WebSocket must be the loopback acoustic route")
+    if bool(args.wav) != bool(args.expect_phrase and args.expect_phrase.strip()):
+        parser.error("--wav and --expect-phrase must be used together")
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    result, pcm = asyncio.run(replay(args.url, load_fixture(args.fixture), barge_in=args.barge_in, vad_model=args.vad_model))
+    fixture = read_pcm_fixture(args.wav) if args.wav else load_fixture(args.fixture)
+    result, pcm = asyncio.run(replay(
+        args.url, fixture, barge_in=args.barge_in, vad_model=args.vad_model, expected_phrase=args.expect_phrase,
+    ))
     if pcm:
         output = args.out / "output.wav"
         with wave.open(str(output), "wb") as stream:

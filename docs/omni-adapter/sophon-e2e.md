@@ -58,6 +58,8 @@ python -m training_suite sophon-verify-bundle "$CANDIDATE"
 
 For this directory, point `SOPHON_MODEL_DIR` at `$CANDIDATE/speech` and configure the pinned llama.cpp worker with the two files under `$CANDIDATE/inkling`. Run these workers through the broker on managed CUDA hosts.
 
+For native Qwen, `sophon-stage-native-bundle` accepts the pinned Qwen snapshot, donor config and acoustic GGUF, and the verified 5,000-step connector. It copies the frozen Sophon assets and writes a relative `profile.json` for `sophon-native-serve`. `sophon-verify-native-bundle` checks the new directory against its manifest and optional external manifest digest. In direct evaluation, the bundled connector reached 7.03% corpus WER on 512 read-speech clips and failed the native Seattle tool check.
+
 Use English, Chinese or Japanese with the original bundled Chelsie conditioning. Text may include the upstream expressive tags `[breath]`, `[laughter]`, `[cough]`, `[sigh]`, `[cry]`, `[clear]`, `[gasp]`, `<laughter>` and `<strong>`. The standalone build cannot select arbitrary voice references or replay legacy Qwen sampling controls. For the trained Inkling transcript envelope, it speaks only the transcript. It rejects unsupported overrides and structured tool or reasoning markup. Keep the HTTP and WebSocket workers on loopback.
 
 For English speech, the adapter spells out numerals with `°C`, `°F`, `degrees Celsius`, or `degrees Fahrenheit` before synthesis. In the original paired smoke, compact notation produced the wrong audible number on all three cases. Expanded wording preserved both weather values and the negative decimal. Assistant text and structured tool results retain the original values and formatting.

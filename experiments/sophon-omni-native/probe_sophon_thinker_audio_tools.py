@@ -9,6 +9,7 @@ import json
 import re
 import time
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -70,7 +71,7 @@ def answer_matches(round_result: dict, required_phrases: list[str]) -> bool:
     )
 
 
-def probe(url: str, model: str, audio: bytes, fixture: dict | None = None) -> dict:
+def probe_rounds(run_round, model: str, audio: bytes, fixture: dict | None = None) -> dict:
     if fixture is None:
         fixture = {**MELBOURNE, "required_phrases": ["light rain"]}
     required_phrases = fixture["required_phrases"]
@@ -89,29 +90,33 @@ def probe(url: str, model: str, audio: bytes, fixture: dict | None = None) -> di
         "expected_tool_name": fixture["expected_name"], "expected_arguments": fixture.get("expected_arguments"),
         "required_phrases": required_phrases,
     }
-    with httpx.Client(timeout=150, trust_env=False) as client:
-        first = report["initial"] = request(client, url, model, messages, tools)
-        if fixture["expected_name"] is None:
-            report["passed"] = answer_matches(first, required_phrases)
-            return report
-        calls = first.get("native_calls", [])
-        if len(calls) != 1:
-            return report
-        call = NativeToolCall(**calls[0])
-        expected = fixture["expected_arguments"]
-        if (call.name != fixture["expected_name"] or call.arguments.keys() != expected.keys()
-                or not all(match_argument(call.arguments[key], value) for key, value in expected.items())):
-            return report
-        attached_call = call.as_message_call()
-        attached_call["function"]["arguments"] = json.dumps(call.arguments)
-        messages.extend([
-            {"role": "assistant", "content": first["visible_text"], "tool_calls": [attached_call]},
-            {"role": "tool", "tool_call_id": call.id, "content": json.dumps(fixture["result"])},
-        ])
-        report["result_reinjected_call_id"] = call.id
-        final = report["continuation"] = request(client, url, model, messages, tools)
-        report["passed"] = answer_matches(final, required_phrases)
+    first = report["initial"] = run_round(messages, tools)
+    if fixture["expected_name"] is None:
+        report["passed"] = answer_matches(first, required_phrases)
+        return report
+    calls = first.get("native_calls", [])
+    if len(calls) != 1 or first.get("response", {}).get("finish_reason") == "length":
+        return report
+    call = NativeToolCall(**calls[0])
+    expected = fixture["expected_arguments"]
+    if (call.name != fixture["expected_name"] or call.arguments.keys() != expected.keys()
+            or not all(match_argument(call.arguments[key], value) for key, value in expected.items())):
+        return report
+    attached_call = call.as_message_call()
+    attached_call["function"]["arguments"] = json.dumps(call.arguments)
+    messages.extend([
+        {"role": "assistant", "content": first["visible_text"], "tool_calls": [attached_call]},
+        {"role": "tool", "tool_call_id": call.id, "content": json.dumps(fixture["result"])},
+    ])
+    report["result_reinjected_call_id"] = call.id
+    final = report["continuation"] = run_round(messages, tools)
+    report["passed"] = answer_matches(final, required_phrases)
     return report
+
+
+def probe(url: str, model: str, audio: bytes, fixture: dict | None = None) -> dict:
+    with httpx.Client(timeout=150, trust_env=False) as client:
+        return probe_rounds(partial(request, client, url, model), model, audio, fixture)
 
 
 def main() -> None:

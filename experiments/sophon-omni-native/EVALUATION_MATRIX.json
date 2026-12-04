@@ -47,6 +47,37 @@
     ],
     "audio_transcription": "Independent local Whisper recovered all three prompts from both outputs modulo normalization. Measured a single trial per prompt."
   },
+  "inkling_orin_sophon": {
+    "status": "standalone_sophon_speech_verified_combined_turn_hit_memory_guard",
+    "device": "Jetson AGX Orin 32 GB, L4T R36.3, SM87",
+    "input": "One synthetic spoken question replayed three times",
+    "qwen_omni_baseline": {
+      "median_text_ready_ms": 3190.117,
+      "median_synthesis_first_pcm_ms": 4706.81,
+      "median_first_nonsilent_pcm_ms": 8303.342,
+      "range_first_nonsilent_pcm_ms": [6811.287, 11660.027]
+    },
+    "original_sophon_speech_only": {
+      "same_answer_text": true,
+      "first_nonsilent_pcm_ms": 383.206,
+      "completion_ms": 2062.078,
+      "audio_seconds": 2.64,
+      "receipt_sha256": "d4406a9aaefefdf98163e258a6ab3ab6c95bb143a2dcfed76a186d0c20baacaf"
+    },
+    "combined_attempt": {
+      "inkling_gpu_layers": "49/49",
+      "sophon_loaded_with_one_slot": true,
+      "inkling_context_tokens": 1024,
+      "stopped_to_preserve_host_memory_below_kib": 1000000,
+      "first_pcm_ms": null,
+      "receipt_sha256": "f4e29d785f9b49d5b9c5fa5e156cb7245723273c5914a7b0e102c1c9383a7e59"
+    },
+    "independent_transcription": {
+      "two_local_recognizers_confirmed_answer_for_all_four_audio_files": true,
+      "receipt_sha256": "53febe51806f860a6de457eb93f6f8a864395e81898fba19f38f8ecadbf9904e"
+    },
+    "existing_services_restored": true
+  },
   "preservation_smoke": [
     {
       "name": "Text and tools",

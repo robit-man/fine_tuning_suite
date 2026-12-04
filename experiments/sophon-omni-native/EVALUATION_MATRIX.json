@@ -5299,5 +5299,205 @@
       "verification": "Recorded calculator request through the running capture loop to physical speaker stream. The typed tool returned ok.",
       "first_non_silent_pcm_after_commit_s": 8.551
     }
+  },
+  "phosphor_hf_v0_1_0_tool_evaluation": {
+    "schema": "phosphor.tool-evaluation.v1",
+    "date": "2026-12-04",
+    "hardware": "Jetson AGX Orin 32 GB",
+    "method": "Recorded requests through on-device audio recognition, native tool calling, an isolated real tool portal, and streamed speech. Checked tool calls, returned results, visible replies, and first non-silent PCM.",
+    "tool_catalog_schemas_validated": 48,
+    "approval_gate_verified": true,
+    "passed_tool_requests": 7,
+    "tool_requests": 8,
+    "passed_control_requests_without_tools": 1,
+    "median_first_pcm_s_for_passing_requests": 6.665,
+    "cases": [
+      {
+        "case": "clock",
+        "passed": true,
+        "expected_tools": [
+          "get_current_time"
+        ],
+        "native_call_groups": [
+          [
+            "get_current_time"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "get_current_time",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 6.811
+      },
+      {
+        "case": "arithmetic",
+        "passed": true,
+        "expected_tools": [
+          "safe_math_eval"
+        ],
+        "native_call_groups": [
+          [
+            "safe_math_eval"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "safe_math_eval",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 6.459
+      },
+      {
+        "case": "headlines",
+        "passed": true,
+        "expected_tools": [
+          "get_news_headlines"
+        ],
+        "native_call_groups": [
+          [
+            "get_news_headlines"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "get_news_headlines",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 5.539
+      },
+      {
+        "case": "document_search",
+        "passed": true,
+        "expected_tools": [
+          "tool_search",
+          "document_search"
+        ],
+        "native_call_groups": [
+          [
+            "tool_search"
+          ],
+          [
+            "document_search"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "tool_search",
+            "status": "ok"
+          },
+          {
+            "name": "document_search",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 6.518
+      },
+      {
+        "case": "memory_read",
+        "passed": true,
+        "expected_tools": [
+          "memory_read"
+        ],
+        "native_call_groups": [
+          [
+            "memory_read"
+          ],
+          [
+            "memory_read"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "memory_read",
+            "status": "ok"
+          },
+          {
+            "name": "memory_read",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 6.448
+      },
+      {
+        "case": "web_fetch",
+        "passed": false,
+        "expected_tools": [
+          "web_fetch"
+        ],
+        "native_call_groups": [
+          [
+            "web_fetch"
+          ]
+        ],
+        "tool_result_statuses": [],
+        "first_pcm_after_committed_recording_s": 7.354,
+        "finding": "Speech recognition misheard the spoken domain. The selected fetch tool received a wrong URL. A direct call with the correct URL returned the expected page title. The error continuation also contained markup that the speech worker refused.",
+        "direct_known_url_control": true
+      },
+      {
+        "case": "tool_discovery",
+        "passed": true,
+        "expected_tools": [
+          "tool_search",
+          "working_notes"
+        ],
+        "native_call_groups": [
+          [
+            "tool_search"
+          ],
+          [
+            "working_notes"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "tool_search",
+            "status": "ok"
+          },
+          {
+            "name": "working_notes",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 7.182
+      },
+      {
+        "case": "parallel_facts",
+        "passed": true,
+        "expected_tools": [
+          "get_current_time",
+          "safe_math_eval"
+        ],
+        "native_call_groups": [
+          [
+            "get_current_time",
+            "safe_math_eval"
+          ]
+        ],
+        "tool_result_statuses": [
+          {
+            "name": "get_current_time",
+            "status": "ok"
+          },
+          {
+            "name": "safe_math_eval",
+            "status": "ok"
+          }
+        ],
+        "first_pcm_after_committed_recording_s": 8.101
+      },
+      {
+        "case": "chat_no_tool",
+        "passed": true,
+        "expected_tools": [],
+        "native_call_groups": [],
+        "tool_result_statuses": [],
+        "first_pcm_after_committed_recording_s": 6.907
+      }
+    ]
   }
 }

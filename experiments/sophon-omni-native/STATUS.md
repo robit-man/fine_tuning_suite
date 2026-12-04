@@ -114,3 +114,7 @@ The source and metrics register carries aggregate evidence. Raw CANDOR inputs, d
 ## Standalone Ornith voice on Egg
 
 The public v0.2.0 harness adds Ornith 1.5 9B Q4_K_M alongside the native 4B profile. It uses one Ornith model with the existing trained acoustic projector, native typed tool chat, and the original Sophon Talker with the local cloned voice. Seven staged audio-to-speech turns produced six correct answers and a 5.789-second median from commit to first PCM. The historical 4B run answered two of those recordings correctly in a generation-only test. Clock, calculator, news, and multi-round document discovery passed. Native full-duplex and full tool-catalog qualification remain separate.
+
+## Public Phosphor weight bundle
+
+Phosphor v0.1.0 is public on Hugging Face at revision `4ed4e90776be8785ee3faa92d9dc80f62ddee2e0`. The Egg evaluation passed 7 of 8 spoken tool requests and the no-tool control. The spoken-domain case failed at recognition and the direct fetch passed. The bundle contains the default voice authorized by the operator, and an anonymous clean download verified the full artifact checksums.

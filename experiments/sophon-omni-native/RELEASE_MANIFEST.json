@@ -283,5 +283,19 @@
     "clean_source_checkout_unit_tests": 8,
     "evaluation_scope": "orin_turn_based_standalone_preview",
     "receipt_sha256": "3b78a1895f06069c903d4f55662990e74c40cc0006b9071e7aa37bded696f1ff"
+  },
+  "phosphor_hf_v0_1_0": {
+    "scope": "standalone_huggingface_voice",
+    "status": "public_verified",
+    "repository": "cudabenchmarktest/Phosphor",
+    "version": "v0.1.0",
+    "revision": "4ed4e90776be8785ee3faa92d9dc80f62ddee2e0",
+    "public_url": "https://huggingface.co/cudabenchmarktest/Phosphor",
+    "anonymous_clean_download_and_sha256": true,
+    "remote_binary_digest_checks": 7,
+    "tool_report_sha256": "f33fc820edd2b53cfd9a33e3f44f91c840ed495db9b1884e56828e9d45c786bb",
+    "bundled_clone_sha256": "6bf3e9ba66d9a542eb9cdd356bd7f909118dd9aba05c3d7ecd4ddfbab91b4b82",
+    "fixture_manifest_sha256": "edb27bb35b27a663afde6ea964451d92e6266fcb04d73fe62b6e1fdee8aee44f",
+    "tested_runtime": "Jetson AGX Orin. The on-device run used the same backplane, speech files, and cloned voice."
   }
 }

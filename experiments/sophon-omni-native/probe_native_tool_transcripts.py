@@ -57,6 +57,7 @@ def _same_payload(expected: dict, actual) -> bool:
 
 def chain_phase(case: dict, events: list[dict]) -> str:
     """Describe the first blocked phase, with exact typed calls and linked results."""
+    events = [event for event in events if event["type"] in {"response.tool.call", "tool.result"}]
     calls = [event for event in events if event["type"] == "response.tool.call"]
     wanted = case["calls"]
     if not wanted:
@@ -64,8 +65,6 @@ def chain_phase(case: dict, events: list[dict]) -> str:
     index = 0
     for step, expected in enumerate(wanted):
         prefix = "first" if step == 0 else "dependent"
-        while index < len(events) and events[index]["type"] == "response.text.final":
-            index += 1
         if index == len(events) or events[index]["type"] != "response.tool.call":
             return f"{prefix}_call_missing"
         call = events[index]
@@ -79,7 +78,7 @@ def chain_phase(case: dict, events: list[dict]) -> str:
                 or not _same_payload(expected["structured"], (result.get("data") or {}).get("structuredContent"))):
             return f"{prefix}_result_mismatch"
         index += 1
-    return "chain_complete" if len(calls) == len(wanted) else "extra_tool_call"
+    return "chain_complete" if index == len(events) else "extra_tool_event"
 
 
 def run_case(case, system_prompt, backplane, sandbox, max_new_tokens):

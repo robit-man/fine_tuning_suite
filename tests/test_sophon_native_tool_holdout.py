@@ -97,6 +97,9 @@ def test_transcript_control_preserves_typed_reinjection_and_dependent_phase():
     assert receipt["outcome"]["passed"] and receipt["outcome"]["chain_phase"] == "chain_complete"
     events = receipt["capture"]["events"]
     assert chain_phase(case, events[:2]) == "dependent_call_missing"
+    assert chain_phase(case, [{"type": "input.committed"}, *events]) == "chain_complete"
+    wrong = {**events[0], "arguments": {"name": "corollary reading room"}}
+    assert chain_phase(case, [{"type": "input.committed"}, wrong]) == "first_call_mismatch"
     assert [len(row["injected_tool_messages"]) for row in receipt["capture"]["model_rounds"]] == [0, 1, 2]
     first_result = receipt["capture"]["model_rounds"][1]["injected_tool_messages"][0]
     assert first_result["tool_call_id"] == events[0]["id"]

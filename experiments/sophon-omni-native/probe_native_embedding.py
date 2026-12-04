@@ -14,6 +14,7 @@ import torch
 from transformers import AutoConfig, AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
 
 from training_suite.evals.audio_bridge import word_error_rate
+from training_suite.models.acoustic_input import encode_qwen_waveform
 from training_suite.models.backplane import NativeAudioBackplane
 from training_suite.training.audio_bridge_data import _read_resampled
 from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
@@ -21,9 +22,7 @@ from training_suite.training.omni_encoder_bridge import (
     BridgeOutput,
     Qwen3AFinalProjectorBridge,
     Qwen3AFinalProjectorConfig,
-    capture_audio_final_projector_input,
     load_omni_audio_encoder_from_gguf,
-    pack_audio_feature_batch,
     save_bridge_checkpoint,
 )
 
@@ -41,28 +40,9 @@ def encode(path: Path, extractor, encoder, *, pre_proj1: bool = False, resample:
         wav, rate = _read_resampled(path), 16_000
     else:
         wav, rate = soundfile.read(path, dtype="float32")
-    if rate != 16000 or wav.ndim != 1:
+    if rate != 16_000:
         raise ValueError("expected 16 kHz mono")
-    inputs = extractor(
-        [wav], sampling_rate=rate, return_tensors="pt", return_attention_mask=True,
-        truncation=False, padding=True,
-    )
-    parameter = next(encoder.parameters())
-    features, lengths = pack_audio_feature_batch(
-        inputs.input_features.to(parameter.device, dtype=parameter.dtype),
-        inputs.attention_mask.to(parameter.device),
-    )
-    if not pre_proj1:
-        return capture_audio_final_projector_input(encoder, input_features=features, feature_lens=lengths)
-    captured = []
-    hook = encoder.proj1.register_forward_pre_hook(lambda _module, args: captured.append(args[0]))
-    try:
-        encoder(input_features=features, feature_lens=lengths, return_dict=True)
-    finally:
-        hook.remove()
-    if len(captured) != 1:
-        raise RuntimeError("donor did not execute the pretrained first projection exactly once")
-    return captured[0]
+    return encode_qwen_waveform(wav, extractor, encoder, pre_proj1=pre_proj1)
 
 
 def main():

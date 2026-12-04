@@ -5,13 +5,24 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
+from queue import Queue
 from threading import Event
 
 import pytest
 
 from test_native_turn_runtime import ScriptedBackplane
-from training_suite.sophon_runtime import NativeTurnRuntime
+from test_sophon_speech import LocalWorker
+from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_acoustic_session import (
+    INPUT_FRAME_BYTES,
+    AcousticTurnCancelled,
+    AcousticTurnDone,
+    AcousticTurnSession,
+)
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 
 _USER = [{"role": "user", "content": "Read the fixture."}]
 
@@ -141,3 +152,153 @@ def test_mcp_parallel_results_and_next_round_preserve_each_call_identity(mcp_too
     assert [message["tool_call_id"] for message in history if message["role"] == "tool"] == [
         readout.call.id, error.call.id, state.call.id,
     ]
+
+
+def _pcm(amplitude):
+    return amplitude.to_bytes(2, "little", signed=True) * (INPUT_FRAME_BYTES // 2)
+
+
+def _audio_embedder(spans):
+    import torch
+
+    from training_suite.training.omni_encoder_bridge import BridgeOutput
+
+    def embed(pcm, cancelled):
+        assert not cancelled.is_set()
+        spans.append(pcm)
+        embeddings = torch.tensor(
+            [int.from_bytes(pcm[i:i + 2], "little", signed=True) for i in range(0, len(pcm), INPUT_FRAME_BYTES)],
+            dtype=torch.float32,
+        ).reshape(1, -1, 1)
+        return BridgeOutput(embeddings, torch.ones_like(embeddings[:, :, 0], dtype=torch.bool))
+
+    return embed
+
+
+def _receive_turn(session, generation):
+    events = []
+    while not events or not isinstance(events[-1], AcousticTurnDone):
+        item = session.receive(timeout=3)
+        assert item is not None and item.generation == generation
+        events.append(item.event)
+    assert events[-1].status == "ok", events[-1].error
+    return events[:-1]
+
+
+def test_native_acoustic_draft_holds_tool_text_and_speech_until_exact_commit(mcp_tools):
+    call = '<tool_call>{"name":"read_fixture","arguments":{"filter":{"motor":"test-motor"}}}</tool_call><|im_end|>'
+    speech = LocalWorker()
+    model = ScriptedBackplane(
+        "Draft acknowledgment." + call,
+        "Checking the motor." + call,
+        "The test motor runs at one hundred twenty rpm.<|im_end|>",
+        "Next input received.<|im_end|>",
+    )
+    runner = partial(mcp_tools.run_committed_turn, NativeTurnRuntime(model, speech))
+    spans, drafted = [], Queue()
+
+    def run(messages, *, media, cancelled, await_commit):
+        def wait_for_commit():
+            drafted.put(media.embeddings.flatten().tolist())
+            return await_commit()
+
+        yield from runner(messages, media=media, cancelled=cancelled, await_commit=wait_for_commit)
+
+    with AcousticTurnSession(run, _audio_embedder(spans)) as session:
+        session.append_audio(100, _pcm(1))
+        first = session.speech_stopped(_USER, through_seq=100)
+        assert drafted.get(timeout=3) == [1.0]
+        assert session.receive(0) is None and not speech.sockets
+        _, state_events = _turn(mcp_tools, "inspect_fixture_state")
+        assert list(state_events)[1].data["structuredContent"]["reads"] == 0
+
+        session.append_audio(101, _pcm(2))
+        assert session.speech_started() is None
+        assert session.commit(first) is False and session.receive(0) is None
+        second = session.speech_stopped(_USER, through_seq=101)
+        session.append_audio(102, _pcm(3))
+        assert drafted.get(timeout=3) == [1.0, 2.0]
+        assert session.receive(0) is None and not speech.sockets
+        assert session.commit(second) and not session.commit(second)
+        events = _receive_turn(session, second)
+        assert [type(event) for event in events] == [
+            NativeAssistantTurn, NativeSpeechFrame, NativeSpeechFrame, NativeToolResult,
+            NativeAssistantTurn, NativeSpeechFrame, NativeSpeechFrame,
+        ]
+        assert events[0].calls == (events[3].call,)
+        assert events[3].data["structuredContent"] == {"rpm": 120}
+        assert model.prompts[2][0][2]["tool_call_id"] == events[3].call.id
+        assert [socket.sent[1]["t"] for socket in speech.sockets] == [
+            "Checking the motor.", "The test motor runs at one hundred twenty rpm.",
+        ]
+
+        assert session.is_current(second) and session.speech_started() == second
+        notice = session.receive(0)
+        assert notice.generation == second and isinstance(notice.event, AcousticTurnCancelled)
+        assert not session.is_current(second)
+        third = session.speech_stopped(_USER, through_seq=102)
+        assert session.commit(third)
+        assert not session.playback_finished(third)
+        assert _receive_turn(session, third)[0].text == "Next input received."
+        assert spans == [_pcm(1), _pcm(1) + _pcm(2), _pcm(3)]
+        assert session.playback_finished(third) and session.speech_started() is None
+
+
+def test_native_acoustic_barge_in_cancels_live_tool_and_fences_late_pcm(mcp_tools):
+    waiting_for_pcm, release_pcm = Event(), Event()
+
+    class PausedPlaybackWorker(LocalWorker):
+        @contextmanager
+        def connect(self):
+            with super().connect() as socket:
+                if len(self.sockets) == 1:
+                    frames = iter((b"\x01\x00", b"\x03\x00", None))
+
+                    def recv(*, timeout):
+                        frame = next(frames)
+                        if frame is None:
+                            waiting_for_pcm.set()
+                            assert release_pcm.wait(timeout=3)
+                            return b"\x02\x00"
+                        return frame
+
+                    socket.recv = recv
+                yield socket
+
+    speech = PausedPlaybackWorker()
+    model = ScriptedBackplane(
+        'Looking. <tool_call>{"name":"slow_fixture","arguments":{}}</tool_call><|im_end|>',
+        "I heard the new input.<|im_end|>",
+    )
+    spans = []
+    run = partial(mcp_tools.run_committed_turn, NativeTurnRuntime(model, speech))
+    with AcousticTurnSession(run, _audio_embedder(spans), max_output_events=1) as session:
+        try:
+            session.append_audio(0, _pcm(1))
+            first = session.speech_stopped(_USER, through_seq=0)
+            assert session.commit(first)
+            tool = session.receive(timeout=3)
+            frame = session.receive(timeout=3)
+            assert tool.generation == frame.generation == first
+            assert tool.event.calls[0].name == "slow_fixture"
+            assert frame.event.pcm == b"\x01\x00" and waiting_for_pcm.wait(timeout=3)
+            _, state = _turn(mcp_tools, "inspect_fixture_state", {"wait_for": "started"})
+            assert list(state)[1].data["structuredContent"]["cancelled"] is False
+
+            session.append_audio(1, _pcm(2))
+            assert session.speech_started() == first and not session.is_current(first)
+            session.append_audio(2, _pcm(3))
+            second = session.speech_stopped(_USER, through_seq=2)
+            assert session.commit(second)
+            release_pcm.set()
+            notice = session.receive(timeout=3)
+            assert notice.generation == first and isinstance(notice.event, AcousticTurnCancelled)
+            events = _receive_turn(session, second)
+            assert events[0].text == "I heard the new input."
+            assert [event.pcm for event in events[1:]] == speech.frames_to_return[:-1]
+            assert speech.sockets[0].sent[-1] == {"type": "cancel"}
+            assert spans == [_pcm(1), _pcm(2) + _pcm(3)]
+            _, state = _turn(mcp_tools, "inspect_fixture_state", {"wait_for": "cancelled"})
+            assert list(state)[1].data["structuredContent"]["cancelled"] is True
+        finally:
+            release_pcm.set()

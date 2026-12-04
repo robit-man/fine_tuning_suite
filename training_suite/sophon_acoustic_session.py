@@ -1,0 +1,276 @@
+"""Coordinate ordered PCM input, speculative native generation, and barge-in."""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing
+from copy import deepcopy
+from dataclasses import dataclass, field
+from threading import Condition, Event, Thread
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
+from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
+
+if TYPE_CHECKING:
+    from training_suite.training.omni_encoder_bridge import BridgeOutput
+
+INPUT_FRAME_BYTES = AUDIO_SAMPLE_RATE * 20 // 1_000 * 2
+NativeOutput = NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure
+
+
+class NativeTurnRunner(Protocol):
+    def __call__(
+        self,
+        messages: Sequence[dict],
+        *,
+        media: BridgeOutput,
+        cancelled: Event,
+        await_commit: Callable[[], bool],
+    ) -> Iterator[NativeOutput]: ...
+
+
+@dataclass(frozen=True)
+class AcousticTurnDone:
+    status: Literal["ok", "error"]
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class AcousticTurnCancelled:
+    """Stop playback for the envelope's generation and discard any older output."""
+
+
+@dataclass(frozen=True)
+class AcousticTurnEvent:
+    generation: int
+    event: NativeOutput | AcousticTurnDone | AcousticTurnCancelled
+
+
+@dataclass
+class _Turn:
+    generation: int
+    messages: Sequence[dict]
+    pcm: bytes
+    cancelled: Event = field(default_factory=Event)
+    committed: bool = False
+    terminal_received: bool = False
+
+
+class AcousticTurnSession:
+    """One session with caller-supplied speech boundaries and one backplane lane.
+
+    Supply contiguous 20 ms mono PCM16LE frames at 16 kHz. A speech-stop
+    snapshots input through the caller's end sequence and starts a private
+    draft. Commit consumes only those frames. A new speech-start invalidates
+    the old generation and leaves all pending input available for the next
+    snapshot, including any pre-roll already received.
+
+    Bind the native runtime or the local MCP wrapper as `run_turn`. Use a
+    loaded acoustic connector through `qwen_pcm_embedder` for `embed_pcm`.
+    The application supplies speech decisions and acknowledges completed
+    playback with `playback_finished`.
+    """
+
+    def __init__(
+        self,
+        run_turn: NativeTurnRunner,
+        embed_pcm: Callable[[bytes, Event], BridgeOutput | None],
+        *,
+        max_input_frames: int = 1_500,
+        max_output_events: int = 32,
+    ):
+        if not isinstance(max_input_frames, int) or max_input_frames <= 0:
+            raise ValueError("input frame capacity must be a positive integer")
+        if not isinstance(max_output_events, int) or max_output_events <= 0:
+            raise ValueError("output event capacity must be a positive integer")
+        self._run_turn = run_turn
+        self._embed_pcm = embed_pcm
+        self._max_input_bytes = max_input_frames * INPUT_FRAME_BYTES
+        self._max_output_events = max_output_events
+        self._changed = Condition()
+        self._pcm = bytearray()
+        self._next_seq: int | None = None
+        self._generation = 0
+        self._active: _Turn | None = None
+        self._pending: _Turn | None = None
+        self._cancel_notice: AcousticTurnEvent | None = None
+        self._output: deque[AcousticTurnEvent] = deque()
+        self._closed = False
+        self._worker = Thread(target=self._work, name="sophon-native-turn")
+        self._worker.start()
+
+    def __enter__(self) -> AcousticTurnSession:
+        return self
+
+    def __exit__(self, *_exc_info) -> None:
+        self.close()
+
+    def append_audio(self, seq: int, pcm: bytes) -> None:
+        if type(seq) is not int or seq < 0 or not isinstance(pcm, bytes) or len(pcm) != INPUT_FRAME_BYTES:
+            raise ValueError("audio requires a nonnegative sequence and one 20 ms PCM16LE frame")
+        with self._changed:
+            self._require_open()
+            if self._next_seq is not None and seq != self._next_seq:
+                raise ValueError("audio sequence is not contiguous")
+            if len(self._pcm) >= self._max_input_bytes:
+                raise BufferError("native audio input buffer is full")
+            self._pcm.extend(pcm)
+            self._next_seq = seq + 1
+
+    def speech_stopped(self, messages: Sequence[dict], *, through_seq: int) -> int:
+        """Schedule a private draft for a specific inclusive input boundary."""
+        history = deepcopy(messages)
+        if not history or history[-1].get("role") != "user":
+            raise ValueError("native audio requires a user message")
+        with self._changed:
+            self._require_open()
+            if self._active is not None:
+                raise RuntimeError("acknowledge playback or signal resumed speech before staging another turn")
+            if type(through_seq) is not int or self._next_seq is None:
+                raise ValueError("speech-stop must identify a buffered audio frame")
+            remaining_frames = self._next_seq - through_seq - 1
+            boundary = len(self._pcm) - remaining_frames * INPUT_FRAME_BYTES
+            if remaining_frames < 0 or boundary <= 0:
+                raise ValueError("speech-stop must identify a buffered audio frame")
+            self._generation += 1
+            turn = _Turn(self._generation, history, bytes(self._pcm[:boundary]))
+            self._active = self._pending = turn
+            self._changed.notify_all()
+            return turn.generation
+
+    def commit(self, generation: int) -> bool:
+        """Release the current draft exactly once and retain later input frames."""
+        with self._changed:
+            self._require_open()
+            turn = self._active
+            if type(generation) is not int or turn is None or turn.generation != generation or turn.committed:
+                return False
+            del self._pcm[:len(turn.pcm)]
+            turn.committed = True
+            self._changed.notify_all()
+            return True
+
+    def speech_started(self) -> int | None:
+        """Invalidate the draft or interrupt the committed generation in playback."""
+        with self._changed:
+            self._require_open()
+            turn = self._active
+            if turn is None:
+                return None
+            turn.cancelled.set()
+            self._active = self._pending = None
+            self._output.clear()
+            if turn.committed:
+                # A newer cancellation fence also invalidates older queued playback.
+                self._cancel_notice = AcousticTurnEvent(turn.generation, AcousticTurnCancelled())
+            self._changed.notify_all()
+            return turn.generation if turn.committed else None
+
+    def is_current(self, generation: int) -> bool:
+        """Check a generation before delivering already-dequeued audio to playback."""
+        with self._changed:
+            turn = self._active
+            return type(generation) is int and turn is not None and turn.generation == generation and turn.committed
+
+    def playback_finished(self, generation: int) -> bool:
+        """Retire a completed generation after its output has been played or handled."""
+        with self._changed:
+            turn = self._active
+            if type(generation) is not int or turn is None or turn.generation != generation:
+                return False
+            if not turn.terminal_received:
+                return False
+            self._active = None
+            self._changed.notify_all()
+            return True
+
+    def receive(self, timeout: float | None = None) -> AcousticTurnEvent | None:
+        """Read committed output or a playback cancellation; return None on timeout or close."""
+        with self._changed:
+            if not self._changed.wait_for(
+                lambda: self._closed or self._cancel_notice is not None or bool(self._output),
+                timeout=timeout,
+            ):
+                return None
+            if self._cancel_notice is not None:
+                notice, self._cancel_notice = self._cancel_notice, None
+                return notice
+            if self._output:
+                event = self._output.popleft()
+                if isinstance(event.event, AcousticTurnDone):
+                    assert self._active is not None
+                    self._active.terminal_received = True
+                self._changed.notify_all()
+                return event
+            return None
+
+    def close(self) -> None:
+        """Cancel the current turn and join the cooperative generation worker."""
+        with self._changed:
+            self._closed = True
+            if self._active is not None:
+                self._active.cancelled.set()
+            self._active = self._pending = None
+            self._pcm.clear()
+            self._output.clear()
+            self._cancel_notice = None
+            self._changed.notify_all()
+        self._worker.join()
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("native acoustic session is closed")
+
+    def _await_commit(self, turn: _Turn) -> bool:
+        with self._changed:
+            self._changed.wait_for(lambda: self._active is not turn or turn.committed)
+            return self._active is turn
+
+    def _emit(self, turn: _Turn, event: NativeOutput | AcousticTurnDone) -> bool:
+        with self._changed:
+            if self._active is not turn or not turn.committed:
+                return False
+            self._changed.wait_for(
+                lambda: self._active is not turn or len(self._output) < self._max_output_events,
+            )
+            if self._active is not turn:
+                return False
+            self._output.append(AcousticTurnEvent(turn.generation, event))
+            self._changed.notify_all()
+            return True
+
+    def _work(self) -> None:
+        while True:
+            with self._changed:
+                self._changed.wait_for(lambda: self._closed or self._pending is not None)
+                if self._closed:
+                    return
+                turn, self._pending = self._pending, None
+            assert turn is not None
+            self._generate(turn)
+
+    def _generate(self, turn: _Turn) -> None:
+        try:
+            if turn.cancelled.is_set():
+                return
+            media = self._embed_pcm(turn.pcm, turn.cancelled)
+            if turn.cancelled.is_set():
+                return
+            if media is None:
+                raise ValueError("acoustic embedder returned no audio for the input span")
+            with closing(self._run_turn(
+                turn.messages, media=media, cancelled=turn.cancelled,
+                await_commit=lambda: self._await_commit(turn),
+            )) as events:
+                for event in events:
+                    if not self._emit(turn, event):
+                        return
+        except Exception as exc:
+            done = AcousticTurnDone("error", str(exc))
+        else:
+            done = AcousticTurnDone("ok")
+        if self._await_commit(turn):
+            self._emit(turn, done)

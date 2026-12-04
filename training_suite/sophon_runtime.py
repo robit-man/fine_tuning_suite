@@ -117,7 +117,9 @@ class NativeTurnRuntime:
         max_new_tokens: int = 160,
         max_tool_rounds: int = 3,
         tool_timeout_s: float = 20.0,
+        await_commit: Callable[[], bool] | None = None,
     ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
+        """Optionally hold the first validated reply for the application's commit decision."""
         import torch
 
         if not messages or messages[-1].get("role") != "user":
@@ -161,6 +163,8 @@ class NativeTurnRuntime:
                     if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments)):
                         raise ValueError("unregistered tool or control markup in tool arguments")
                     validators[call.name].validate(call.arguments)
+            if round_index == 0 and await_commit is not None and (not await_commit() or cancel.is_set()):
+                return
             yield turn
             if cancel.is_set():
                 return

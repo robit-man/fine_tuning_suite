@@ -1,0 +1,93 @@
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
+from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE, qwen_pcm_embedder
+from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES, AcousticTurnSession
+
+
+@pytest.mark.parametrize("two_layer", [False, True])
+def test_acoustic_pcm_embedder_uses_the_connectors_expected_donor_tap(two_layer):
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    from training_suite.training.omni_encoder_bridge import BridgeOutput
+
+    class Donor(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.proj1 = torch.nn.Linear(1, 2, bias=False)
+            self.proj2 = torch.nn.Linear(2, 3, bias=False)
+            self.proj1.weight.data.fill_(2)
+            self.proj2.weight.data.fill_(3)
+
+        def forward(self, *, input_features, feature_lens, return_dict):
+            assert feature_lens.tolist() == [2] and return_dict
+            return self.proj2(self.proj1(input_features.t()))
+
+    class Connector(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            if two_layer:
+                self.input_projection = torch.nn.Linear(1, 2, bias=False)
+                self.input_projection.weight.data.fill_(2)
+            self.projection = torch.nn.Linear(2, 1, bias=False)
+            self.projection.weight.data.fill_(1)
+
+        def forward(self, features):
+            assert torch.is_inference_mode_enabled()
+            if two_layer:
+                features = self.input_projection(features)
+            return BridgeOutput(self.projection(features), torch.ones(features.shape[:2], dtype=torch.bool))
+
+    def extract(waveforms, *, sampling_rate, **options):
+        assert sampling_rate == AUDIO_SAMPLE_RATE and options["truncation"] is False
+        wave = waveforms[0]
+        assert wave.dtype == np.float32 and wave.shape == (640,)
+        samples = torch.from_numpy(wave[::320].copy())
+        return SimpleNamespace(input_features=samples.reshape(1, 1, -1), attention_mask=torch.ones((1, 2)))
+
+    start = (-32_768).to_bytes(2, "little", signed=True)
+    end = (16_384).to_bytes(2, "little", signed=True)
+    pcm = (start * (INPUT_FRAME_BYTES // 2)) + (end * (INPUT_FRAME_BYTES // 2))
+    cancelled = Event()
+    embed = qwen_pcm_embedder(extract, Donor(), Connector())
+    output = embed(pcm, cancelled)
+    assert output.embeddings.tolist() == [[[-4.0], [2.0]]]
+    assert output.attention_mask.tolist() == [[True, True]]
+    cancelled.set()
+    assert embed(pcm, cancelled) is None
+
+
+def test_acoustic_buffer_can_retry_ingress_after_a_bounded_commit():
+    staged = Event()
+    messages = [{"role": "user", "content": "Fixture."}]
+
+    def embed(pcm, _cancelled):
+        staged.set()
+        assert pcm == bytes(INPUT_FRAME_BYTES)
+        return object()
+
+    def run(_messages, *, media, cancelled, await_commit):
+        if await_commit():
+            assert media is not None and not cancelled.is_set()
+        yield from ()
+
+    frame = bytes(INPUT_FRAME_BYTES)
+    with AcousticTurnSession(run, embed, max_input_frames=1) as session:
+        with pytest.raises(ValueError, match="20 ms"):
+            session.append_audio(8, frame[:-1])
+        session.append_audio(8, frame)
+        with pytest.raises(ValueError, match="contiguous"):
+            session.append_audio(10, frame)
+        with pytest.raises(BufferError, match="buffer is full"):
+            session.append_audio(9, frame)
+        with pytest.raises(ValueError, match="buffered audio frame"):
+            session.speech_stopped(messages, through_seq=9)
+        generation = session.speech_stopped(messages, through_seq=8)
+        assert staged.wait(2) and session.commit(generation)
+        session.append_audio(9, frame)
+        assert session.receive(timeout=2).generation == generation
+
+    with pytest.raises(RuntimeError, match="session is closed"):
+        session.append_audio(10, frame)

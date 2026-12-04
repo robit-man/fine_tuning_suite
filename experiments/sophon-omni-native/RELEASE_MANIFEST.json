@@ -200,6 +200,13 @@
     },
     "registry_manifest_sha256": "0d82c6c6a3cbb98c2e0442313fd11025db47e863de0054f522d2da606086a14e",
     "published_tag_url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+    "latest_alias": {
+      "tag": "robit/qwen4-35b-a3b-obliterated:latest",
+      "url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:latest",
+      "registry_manifest_sha256": "0d82c6c6a3cbb98c2e0442313fd11025db47e863de0054f522d2da606086a14e",
+      "byte_identical_to_versioned_tag": true,
+      "registry_readback": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/registry-publication-latest.qNl56y/latest-after.json"
+    },
     "registry_config_sha256": "c8dd5a1768240d630a87aadbd6d2d85ba8930c341b449e94454b9a878481502a",
     "initial_public_tag": {
       "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",

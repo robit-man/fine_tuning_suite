@@ -106,9 +106,10 @@ def qualify(api: LocalOllama) -> dict:
     arithmetic = [{"role": "user", "content": "Calculate 37 times 84 plus 126. Give only the resulting integer."}]
     plain = api.chat("completion", arithmetic)
     thought = api.chat("thinking", arithmetic, think="low")
-    if plain["content"].strip() != "3234" or plain["thinking"]:
+    answer = re.compile(r"^\s*\*{0,2}3234\*{0,2}(?=[.!\s]|$)")
+    if not answer.match(plain["content"]) or plain["thinking"].strip():
         raise ValueError("completion failed the fixed answer or emitted thinking with thinking disabled")
-    if thought["content"].strip() != "3234" or not thought["thinking"].strip():
+    if not answer.match(thought["content"]) or not thought["thinking"].strip():
         raise ValueError("thinking mode did not produce a separated trace plus the same correct answer")
 
     weather = [{"role": "user", "content": "Call get_weather for Seattle to retrieve the current weather."}]

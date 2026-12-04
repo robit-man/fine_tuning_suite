@@ -850,6 +850,7 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_serve.set_defaults(func=cmd_sophon_serve)
 
     from training_suite import sophon_native_server
+    from training_suite.models import sophon_native_bundle
 
     sophon_native = sub.add_parser(
         "sophon-native-serve", help="Serve a native acoustic backplane through a loopback WebSocket",
@@ -869,6 +870,7 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_verify = sub.add_parser("sophon-verify-bundle", help="Recheck every portable Sophon candidate file")
     sophon_verify.add_argument("directory", type=Path)
     sophon_verify.set_defaults(func=cmd_sophon_verify_bundle)
+    sophon_native_bundle.add_commands(sub)
 
     from training_suite.evals import inkling_preservation
 

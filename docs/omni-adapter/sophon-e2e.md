@@ -74,6 +74,8 @@ Use English, Chinese or Japanese with the original bundled Chelsie conditioning.
 
 For English speech, the adapter spells out numerals with `°C`, `°F`, `degrees Celsius`, or `degrees Fahrenheit` before synthesis. In the original paired smoke, compact notation produced the wrong audible number on all three cases. Expanded wording preserved both weather values and the negative decimal. Assistant text and structured tool results retain the original values and formatting.
 
+The English adapter also spells out integer multiplication equalities such as `19 x 23 = 437`. In the original Talker replay, both recognizers recovered the complete expression in three of three spelled-out trials and zero of three compact trials. This formatting applies only to speech input.
+
 ## Approved voice-profile control
 
 `python -m training_suite.sophon_voice_profiles` starts the pinned original worker with two verified synthetic English presets. Provide the pinned checkout with `--upstream`, the frozen standalone layout with `--model-dir`, and the prepared voice safetensors with `--profile-a` and `--profile-b`. Use `--check-only` for the CPU asset check. Launch synthesis in a scoped CUDA environment. An HTTP worker configured with `sophon-serve --voice synthetic_a` waits for the named-profile acknowledgement before it sends utterance text. Each named request has its own decoder prompt states and key/value states. The same-worker playback test matched six of six utterances to their requested speaker profiles. Independent transcription found extra syllables on one of the two prompts for the first profile.

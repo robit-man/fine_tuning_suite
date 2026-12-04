@@ -5022,5 +5022,130 @@
     },
     "recognition_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-native-current-image-websocket.FATXNN/attempt.qjXW2L/asr.JCabEf/recognition.json",
     "recognition_receipt_sha256": "8e25ad332d24220457b7c52f5e5676a855d1905dded59dcc115cace8c8b859d3"
+  },
+  "qwen4_obliteratus_native_bf16_acoustic_broad_fit": {
+    "training_steps": 536,
+    "final_validation_cross_entropy": 0.3712996739650407,
+    "training_examples": 536,
+    "validation_examples": 64,
+    "teacher_targets": 12,
+    "peak_cuda_reserved_mib": 74078.0,
+    "source_report": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-bf16-native-ple.hNEY9W/fit-broad.5hjeL5/attempt.M6C71E/report.json",
+    "source_report_sha256": "ac3445592cd12f1e037a77f323f46ba380ab40cc6f74e46a5f4f2e92fafeffa4",
+    "connector_sha256": "7905280a11d434e510404f6551e74895af5dca58439d4a3ad5a8691db973a06d",
+    "config_sha256": "27aabc5caa0ca149d089221314408909cdead28aae591788600b7993266f7d29",
+    "optimizer_and_rng_sha256": "5df53fd9e33891122b37a88b895a06ec811dcb6332e2fb6ba965e3f97a7dbd86",
+    "native_direct_transcription": {
+      "audio_a": {
+        "stopped": true,
+        "text": "Say hello in a short sentence.",
+        "ms": 886.3750890013762
+      },
+      "audio_b": {
+        "stopped": true,
+        "text": "call the calculator tool with nineteen times twenty three then say the result",
+        "ms": 1465.1729350007372
+      }
+    },
+    "native_committed_with_sophon": {
+      "read-a": {
+        "passed": true,
+        "first_pcm_ms": 931.8830690026516,
+        "tool_calls": [],
+        "visible_text": [
+          "Hello!"
+        ],
+        "capture_sha256": "277f7e236db6b4c8aa6b26c631efa8e6dbd5a280b98c3d6171c280908b89973a",
+        "output_sha256": "94dd8e561d7dc70422e968fa1af0c98d7fcdda844a786fd15cd7f441e2ee70fa"
+      },
+      "read-b": {
+        "passed": false,
+        "first_pcm_ms": 1253.2207349977398,
+        "tool_calls": [],
+        "visible_text": [
+          "19 x 23 = 437."
+        ],
+        "capture_sha256": "63567e33b0330fe537b029eb2e627a9366f6cf9e0add64289aa03907fcff1e81",
+        "output_sha256": "902a52be013c7615d4d1cd82121d500c156d44ed00fe7dadcb5d75cea9d8070c"
+      },
+      "typed-tool": {
+        "passed": false,
+        "first_pcm_ms": 4663.412204001361,
+        "tool_calls": [
+          {
+            "name": "get_weather",
+            "arguments": {
+              "city": "Seoul"
+            }
+          }
+        ],
+        "visible_text": [
+          "I'm not sure which city you're asking about. Could you please clarify the city name?"
+        ],
+        "capture_sha256": "fbd8d822077c86085f6f67eeb077ba26f52442c12ef9922cc174ddb55ac74a36",
+        "output_sha256": "7c5c2883159605f9a234d8ae1728316af888e8184a86cee94c4a407095d64ec5"
+      }
+    },
+    "native_committed_asr_sha256": "82fa3624fa612d24ab29af7fdd0227f0edca75f1d778de32c714c2b65aa98afe",
+    "native_quantized_control": {
+      "report_sha256": "664ac25875f4a673050f3a43c1f6024e46c9160dce73c33c47f3075773a6c75f",
+      "decoded_receipt_sha256": "69b5c944b357f4562648e896e64cd44126e75aa065bba9ebe837732f102089b1",
+      "greedy_a": {
+        "conditional_text": "Hello.",
+        "first_unconditioned_token": "Hello",
+        "forced_first_token": false
+      },
+      "conditioned_b": {
+        "conditional_text": "Hello! It looks like you are ready to start.\n\nPlease **provide the audio file** or **paste the text** you would like",
+        "first_unconditioned_token": "call",
+        "forced_first_token": true
+      },
+      "gpu_layers": 42,
+      "pair_prefill_linf": 15.9847331,
+      "pair_cached_linf": 15.2431701,
+      "independent_greedy": {
+        "audio_a": {
+          "text": "Hello.",
+          "observed_stop": true,
+          "report_sha256": "664ac25875f4a673050f3a43c1f6024e46c9160dce73c33c47f3075773a6c75f"
+        },
+        "audio_b": {
+          "text": "call the calculator tool with nineteen times twenty three then say the result",
+          "observed_stop": true,
+          "report_sha256": "d0842203974b99581d475b34b20545da9d661befaff258a65f3a3c1c81316113"
+        }
+      },
+      "independent_greedy_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-bf16-native-ple.hNEY9W/fit-broad.5hjeL5/quantized-connector-replay.afV27I/independent-greedy.json",
+      "independent_greedy_sha256": "46dc6232cbc04d3a11d209a6f585336c2e8b37ba5728e5266e14244efea78341",
+      "independently_exact_read_cases": 1,
+      "independent_total": 2,
+      "comparison": "Each recording was replayed first in its own quantized diagnostic so its native first decoded ID was used. Full precision transcribed both. Quantized Q4_K_M returned a greeting for A and transcribed B."
+    },
+    "status": "experimental_native_read_recovered_live_weather_grounding_failed",
+    "initial_validation_cross_entropy": 2.4621696043759584,
+    "native_typed_tool_full_holdout": {
+      "cases": 12,
+      "passes": 3,
+      "passes_by_kind": {
+        "weather": 2,
+        "clarification": 1
+      },
+      "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+      "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-bf16-native-ple.hNEY9W/fit-broad.5hjeL5/native-full-tool-holdout.pgkTjE/attempt.gSGKm7/replay/summary.json",
+      "receipt_sha256": "2a6798388dc98a836f384b8aadd8f06772c0a05fe75fed5c8d32c535c8ba578d",
+      "qwen4b_midpoint_matched_passes": 8,
+      "scope": "Native Qwen4 BF16 model on GPU2 with unchanged original Sophon Talker on GPU0. Exact frozen holdout and sandbox as the earlier Qwen 4B reference."
+    }
+  },
+  "sophon_integer_multiplication_pronunciation": {
+    "frozen_repeats_per_form": 3,
+    "two_asr_exact_expression": {
+      "compact": 0,
+      "explicit": 3,
+      "contextual": 0
+    },
+    "recognition_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-arithmetic-speech-recheck.hRwrUU/attempt.ZoiJEv/recognition.json",
+    "recognition_receipt_sha256": "30d6b0c2278bab9e59ab92f4d356a0051ba8ea7c90fa723596ccc1c4f4f01794",
+    "application_behavior": "Spells English integer multiplication equalities for speech only, matching the successful explicit form."
   }
 }

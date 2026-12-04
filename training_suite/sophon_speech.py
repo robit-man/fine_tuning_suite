@@ -44,6 +44,10 @@ CLOCK_TIME = re.compile(
     r"(?(abbr_dot)(?:\.(?=[ \t]*(?:[,;!?]|(?-i:[a-z]))))?)",
     re.IGNORECASE,
 )
+MULTIPLICATION_EQUALITY = re.compile(
+    r"(?<![\w.+−-])([+−-]?[0-9]{1,9})[ \t]*[xX×][ \t]*([+−-]?[0-9]{1,9})"
+    r"[ \t]*=[ \t]*([+−-]?[0-9]{1,9})(?!\w|\.[0-9])"
+)
 LEGACY_DEFAULTS = {
     "max_frames": 512, "temperature": 0.7, "top_k": 40, "top_p": 0.9,
     "seed": 42,
@@ -97,6 +101,25 @@ def _spell_english_clock_times(text: str) -> str:
         return f"{spoken} in the evening"
 
     return CLOCK_TIME.sub(expand, text)
+
+
+def _spell_english_multiplication(text: str) -> str:
+    if not MULTIPLICATION_EQUALITY.search(text):
+        return text
+    from num2words import num2words
+
+    def expand(match: re.Match) -> str:
+        words = []
+        for value in match.groups():
+            number = num2words(int(value.replace("−", "-")), lang="en").replace(" and ", " ")
+            words.append(f"plus {number}" if value.startswith("+") else number)
+        expression = f"{words[0]} times {words[1]} equals {words[2]}"
+        prefix = text[:match.start()].rstrip()
+        if not prefix or prefix.endswith((".", "!", "?")):
+            return expression[0].upper() + expression[1:]
+        return expression
+
+    return MULTIPLICATION_EQUALITY.sub(expand, text)
 
 
 def validate_speech_text(text: str) -> None:
@@ -197,7 +220,7 @@ class SophonSpeech:
         # The original worker partitions finalized speech into sentences within its own streaming session.
         text, language = _speech_request({"text": text, "language": language}, max_text_chars=MAX_ASSISTANT_TEXT_CHARS)
         if language == "en":
-            text = _spell_english_clock_times(_spell_english_temperatures(text))
+            text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
         deadline = time.monotonic() + self.timeout_s
         total = 0
         finished = False

@@ -111,6 +111,18 @@ def test_native_long_reply_streams_in_one_worker_session():
     assert len(worker.sockets) == 1
 
 
+def test_english_speech_reads_explicit_integer_multiplication_without_changing_other_notation():
+    worker = LocalWorker()
+    assert list(worker.frames("19 x 23 = 437. The decimal is 1.9 x 2 = 3.8.", "en"))
+    assert worker.sockets[-1].sent[1]["t"] == (
+        "Nineteen times twenty-three equals four hundred thirty-seven. The decimal is 1.9 x 2 = 3.8."
+    )
+    assert list(worker.frames("Result: +2 × −3 = −6.", "en"))
+    assert worker.sockets[-1].sent[1]["t"] == "Result: plus two times minus three equals minus six."
+    assert list(worker.frames("19 x 23 = 437.", "ja"))
+    assert worker.sockets[-1].sent[1]["t"] == "19 x 23 = 437."
+
+
 def test_configured_voice_is_bound_to_the_speech_connection():
     a = LocalWorker(voice="synthetic_a")
     b = LocalWorker(voice="synthetic_b")

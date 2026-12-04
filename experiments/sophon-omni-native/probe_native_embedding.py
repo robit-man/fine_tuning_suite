@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 from contextlib import nullcontext
 from dataclasses import asdict
@@ -61,6 +62,7 @@ def main():
     parser.add_argument("--train-manifest", type=Path)
     parser.add_argument("--evaluation-only", action="store_true", help="Decode a frozen validation split with a saved connector")
     parser.add_argument("--train-steps", type=int, default=16)
+    parser.add_argument("--learning-rate", type=float, default=2e-4, help="AdamW rate for the connector-only fit")
     parser.add_argument("--train-examples", type=int, default=16)
     parser.add_argument("--validation-examples", type=int, default=8)
     parser.add_argument("--train-evaluation-examples", type=int)
@@ -99,6 +101,8 @@ def main():
         parser.error("the matched transcript control requires verified teacher trajectories")
     if min(args.train_examples, args.validation_examples) <= 0 or args.validation_decode_examples < 0:
         parser.error("invalid training or validation example count")
+    if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
+        parser.error("the connector learning rate must be positive and finite")
     if args.checkpoint is not None and args.checkpoint.exists():
         parser.error("connector checkpoint path already exists")
     for path in (args.first, args.second, args.donor_projector, args.train_manifest, args.teacher_trajectories):
@@ -295,7 +299,7 @@ def main():
             training = fit_connector(
                 backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples,
                 validation_examples, steps=args.train_steps,
-                seed=42, rate=2e-4, state_path=args.state, resume=args.resume,
+                seed=42, rate=args.learning_rate, state_path=args.state, resume=args.resume,
                 input_sha256=identity, save_every=args.save_every,
                 train_evaluation_examples=args.train_evaluation_examples,
             )

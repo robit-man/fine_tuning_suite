@@ -25,7 +25,8 @@
       ],
       "native_qualification_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
       "public_metadata_receipt_sha256": "67a6acb98c7dfd0517b9f022d3d976a17f5777472b833a69295f2d5c5d7c368d",
-      "stock_version": "0.40.21"
+      "stock_version": "0.40.21",
+      "stock_pull_declared_capability_proof_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9"
     }
   ],
   "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
@@ -36,7 +37,8 @@
       "verified_metadata_variant": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
       "bytes_receipt_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4",
       "registry_pulled_stock_execution_sha256": "ab9386c63bf722e378020828e95afc6ad8b55998d2836604b5a8db3f41e805e2",
-      "declared_capabilities_stock_execution_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4"
+      "declared_capabilities_stock_execution_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
+      "declared_tag_registry_pull_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9"
     }
   ],
   "approved_destinations": [],
@@ -215,6 +217,8 @@
     "independent_registry_manifest": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-capabilities.9wQQYb/manifest.json",
     "independent_registry_config": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-capabilities.9wQQYb/config.json",
     "clean_download_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4",
-    "clean_download_scope": "Original public tag pulled into an empty store. Both exact weight blobs were hashed independently. The stock native metadata variant reused those verified blobs."
+    "clean_download_scope": "Original public tag pulled into an empty store. Both exact weight blobs were hashed independently. The stock native metadata variant reused those verified blobs.",
+    "stock_pull_declared_capability_proof_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9",
+    "stock_pull_declared_capability_proof": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/fresh-metadata-pull.xIRa4C/proof.json"
   }
 }

@@ -2851,7 +2851,8 @@
         ],
         "native_qualification_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
         "public_metadata_receipt_sha256": "67a6acb98c7dfd0517b9f022d3d976a17f5777472b833a69295f2d5c5d7c368d",
-        "stock_version": "0.40.21"
+        "stock_version": "0.40.21",
+        "stock_pull_declared_capability_proof_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9"
       },
       "clean_download_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4"
     },
@@ -4988,9 +4989,18 @@
       }
     ],
     "eleven_long_text_rejection_audit_sha256": "f5ff6984f978cd672c8b0155ced0f4a6832ce81c0d6ec46d739670a70489794f",
-    "native_speech_repair_status": "software_regression_covered_original_worker_replay_queued",
+    "native_speech_repair_status": "seven_completed_three_partial_timeouts_one_markup_rejection",
     "qualification": "candidate_failed_capture_integrity_and_turn_taking_retention",
-    "scope": "Same pinned CANDOR audio, timing code and ASR checkpoint. A100 GPU 0 original and GPU 2 candidate with different co-residency. Fixed five-second simulated playback tail and separately reported input-window diagnostics."
+    "scope": "Same pinned CANDOR audio, timing code and ASR checkpoint. A100 GPU 0 original and GPU 2 candidate with different co-residency. Fixed five-second simulated playback tail and separately reported input-window diagnostics.",
+    "native_speech_repair": {
+      "attempts": 11,
+      "complete": 7,
+      "first_pcm_median_ms_completed": 73.39911099916208,
+      "partial_pcm_timeouts": 3,
+      "safe_markup_rejections": 1,
+      "receipt_sha256": "b0ffcf656ae70be4754a32d4f235a6b1338102cc835a8d755d3c99929fbafaac",
+      "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-v1-native-long-speech-recheck.btzvhO/attempt.eK4a5f/speech-recheck.json"
+    }
   },
   "inkling_native_current_image_speech_replay": {
     "scope": "Original Inkling conditional graph, existing acoustic binder, original Sophon speech, two source recordings crossed with red and green images and one audio-only response.",

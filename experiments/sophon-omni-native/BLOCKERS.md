@@ -13,3 +13,4 @@
 
 - The Qwen connector midpoint retains the Seattle tool circuit and improves read-speech WER. It still fails first-call grounding on both dependent spoken-tool cases. The same frozen Qwen model passes both with exact text. Further supervision must address first-call acoustic grounding and preserve the speech gains.
 - The exact stock OBLITERATUS Q4_K_M port passed local native text, thinking, tool and vision gates. The attached Sophon speech path has two remaining audible-fact failures in the three-turn smoke. The direct quantized path passed paired CUDA acoustic and cache sensitivity controls. It still needs a trained connector and behavioral evaluation.
+- The reference Qwen midpoint trails the original 32B on the first 25 paired v3 tool cases. One generation produced an incomplete native tool delimiter. The strict parser rejected it. The full capture continues with per-recording runtime failure accounting.

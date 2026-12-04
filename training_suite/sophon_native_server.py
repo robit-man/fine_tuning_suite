@@ -13,7 +13,8 @@ from pathlib import Path
 
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "donor_projector", "connector", "system_prompt", "speech_worker_url"}
-_OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp"}
+_OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4"}
+_QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -49,6 +50,11 @@ def read_profile(path: Path) -> dict:
     frames = profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES)
     if type(frames) is not int or not 0 < frames <= 6_000:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
+    if "qwen4" in profile:
+        pins = profile["qwen4"]
+        if (not isinstance(pins, dict) or pins.keys() != _QWEN4_PINS
+                or not all(isinstance(sha, str) and re.fullmatch("[0-9a-f]{64}", sha) for sha in pins.values())):
+            raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
     if "mcp" in profile:
         mcp = profile["mcp"]
         if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
@@ -83,7 +89,7 @@ def load_sessions(profile: dict, memory_limit_mib: int):
         raise ValueError("CUDA allocator limit exceeds the selected device")
     torch.cuda.set_per_process_memory_fraction(fraction, device=0)
 
-    backplane, attention = load_cuda_backplane(profile["model"])
+    backplane, metadata = _load_backplane(profile, load_cuda_backplane)
     connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
     if connector.config.target_width != backplane.signature.hidden_width:
         raise ValueError("acoustic connector width does not match the selected backplane")
@@ -116,7 +122,30 @@ def load_sessions(profile: dict, memory_limit_mib: int):
             ))
             yield AcousticWebSocketSession(session, messages)
 
-    return factory, {"architecture": backplane.signature.architecture, "attention": attention}
+    return factory, {"architecture": backplane.signature.architecture, **metadata}
+
+
+def _load_backplane(profile: dict, load_default):
+    model_path = profile["model"]
+    if "qwen4" not in profile:
+        backplane, attention = load_default(model_path)
+        return backplane, {"attention": attention}
+
+    from training_suite.models.qwen4_audio_backplane import (
+        Qwen4AudioBackplane,
+        load_qwen4_text_checkpoint,
+        place_qwen4_compute,
+        verified_qwen4_codec,
+    )
+
+    tokenizer, codec = verified_qwen4_codec(model_path, **profile["qwen4"])
+    model, host_tables = load_qwen4_text_checkpoint(model_path)
+    place_qwen4_compute(model, host_tables)
+    backplane = Qwen4AudioBackplane(
+        model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids,
+    )
+    host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
+    return backplane, {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes}
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

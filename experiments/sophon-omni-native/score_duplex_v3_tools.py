@@ -59,10 +59,19 @@ def score(source: Path, manifest: Path, capture: Path, *, allow_partial: bool) -
         if expected["expected_tool_calls"] != item["expected_calls"]:
             raise ValueError("canonical upstream tool expectations changed")
         delivered = [call for call in trace["calls"] if call["status"] == "result_delivered"]
+        generation_errors = sum(
+            event["type"] == "response.done" and event.get("status") == "error" for event in trace["events"]
+        )
+        speech_errors = sum(event["type"] == "response.speech_error" for event in trace["events"])
+        if (trace.get("generation_error_count", generation_errors) != generation_errors
+                or trace.get("speech_error_count", speech_errors) != speech_errors):
+            raise ValueError("runtime error count disagrees with the replay events")
         rows.append({
             "recording_id": item["recording_id"], "scenario_id": item["scenario_id"], "domain": item["domain"],
             "calls_observed": len(trace["calls"]), "results_delivered": len(delivered),
             "bridge_connected": trace["tool_bridge_connected"],
+            "generation_errors": generation_errors,
+            "speech_errors": speech_errors,
             "upstream_fixture_gaps": item["upstream_fixture_gaps"], "receipt_sha256": digest(path),
             **score_calls(expected, delivered, metrics, binary),
         })
@@ -80,6 +89,11 @@ def score(source: Path, manifest: Path, capture: Path, *, allow_partial: bool) -
             "mean_argument_accuracy": mean(row["argument_accuracy"] for row in rows),
             "recordings_with_upstream_fixture_gaps": sum(bool(row["upstream_fixture_gaps"]) for row in rows),
             "recordings_without_bridge": sum(not row["bridge_connected"] for row in rows),
+            "recordings_with_generation_errors": sum(bool(row["generation_errors"]) for row in rows),
+            "recordings_with_speech_errors": sum(bool(row["speech_errors"]) for row in rows),
+            "tool_passes_without_runtime_errors": sum(
+                row["complete_tool_pass"] and not (row["generation_errors"] or row["speech_errors"]) for row in rows
+            ),
         },
         "rows": rows,
     }

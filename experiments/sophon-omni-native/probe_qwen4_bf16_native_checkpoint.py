@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import os
 import time
@@ -11,54 +10,13 @@ from pathlib import Path
 from threading import Event
 
 from prepare_qwen4_native_acoustic_probe import AUDIO_PROMPT, FIRST_REFERENCE, sha256
-from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane
+from training_suite.models.qwen4_audio_backplane import (
+    Qwen4AudioBackplane,
+    load_qwen4_text_checkpoint,
+    place_qwen4_compute,
+    verified_qwen4_codec,
+)
 from training_suite.training.omni_encoder_bridge import BridgeOutput
-
-
-def load_text_checkpoint(snapshot: Path):
-    import torch
-    from accelerate import init_empty_weights
-    from transformers import Qwen4MoeForCausalLM, Qwen4MoeForConditionalGeneration
-
-    composite, report = Qwen4MoeForConditionalGeneration.from_pretrained(
-        snapshot, local_files_only=True, dtype=torch.bfloat16, output_loading_info=True,
-        use_kernels=False, attn_implementation="eager",
-    )
-    if errors := {name: sorted(values) for name, values in report.items() if values}:
-        raise RuntimeError(f"the original Qwen4 source has strict load errors: {errors}")
-    if composite.config.model_type != "qwen4_moe" or composite.config.text_config.tie_word_embeddings:
-        raise ValueError("unexpected pinned Qwen4 conditional model configuration")
-    with init_empty_weights():
-        text = Qwen4MoeForCausalLM(composite.config.text_config)
-    text.model, text.lm_head = composite.model.language_model, composite.lm_head
-    text.generation_config = composite.generation_config
-    text.eval().requires_grad_(False)
-    table_names = {
-        name for name, tensor in text.named_parameters()
-        if name.endswith(".ple_embedding.ngram_embedding.weight") and tensor.device.type == "cpu"
-    }
-    if len(table_names) != len(text.config.ple_layer_ids) or not table_names:
-        raise RuntimeError("the complete original native n-gram tables must be available on the host")
-    return text, table_names
-
-
-def place_compute(model, table_names: set[str]):
-    import torch
-    from torch import nn
-
-    with torch.no_grad():
-        for name, parameter in list(model.named_parameters()):
-            if name not in table_names:
-                owner, _, field = name.rpartition(".")
-                model.get_submodule(owner).register_parameter(
-                    field, nn.Parameter(parameter.to("cuda:0"), requires_grad=False),
-                )
-        for name, buffer in list(model.named_buffers()):
-            owner, _, field = name.rpartition(".")
-            setattr(model.get_submodule(owner), field, buffer.to("cuda:0"))
-    actual = {name for name, parameter in model.named_parameters() if parameter.device.type != "cuda"}
-    if actual != table_names:
-        raise RuntimeError("Qwen4 compute weights did not stay on the one scoped CUDA device")
 
 
 def atomic_result(path: Path, report: dict) -> None:
@@ -118,13 +76,11 @@ def main():
     ) or (args.resume_fit and args.fit_recipe is None):
         parser.error("connector fitting requires a live CUDA scope, recipe, state path and fresh checkpoint path")
     snapshot = args.snapshot.resolve(strict=True)
-    if sha256(snapshot / "tokenization_qwen4.py") != args.tokenizer_code_sha256:
-        raise ValueError("the native Qwen4 tokenizer implementation has changed")
-    if sha256(snapshot / "encoding_qwen4.py") != args.encoder_code_sha256:
-        raise ValueError("the native Qwen4 chat codec has changed")
-
     import torch
-    from transformers import AutoTokenizer
+
+    tokenizer, codec = verified_qwen4_codec(
+        snapshot, tokenizer_sha256=args.tokenizer_code_sha256, encoder_sha256=args.encoder_code_sha256,
+    )
 
     if args.fit_recipe is not None:
         from fit_qwen4_acoustic_connector import fit_cached_examples, load_examples
@@ -140,7 +96,7 @@ def main():
             raise ValueError("CUDA allocator budget must fit inside the assigned device")
         torch.cuda.set_per_process_memory_fraction(fraction, 0)
     started = time.monotonic()
-    model, table_names = load_text_checkpoint(snapshot)
+    model, table_names = load_qwen4_text_checkpoint(snapshot)
     params = dict(model.named_parameters())
     report = {
         "mode": "strict_offline_checkpoint_intake" if args.intake_only else "native_cuda_bf16_acoustic_pair",
@@ -157,9 +113,7 @@ def main():
     if args.intake_only:
         atomic_result(args.out, report)
         return
-    place_compute(model, table_names)
-    tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True, trust_remote_code=True)
-    codec = importlib.import_module(type(tokenizer).__module__.rsplit(".", 1)[0] + ".encoding_qwen4")
+    place_qwen4_compute(model, table_names)
     backplane = Qwen4AudioBackplane(model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     torch.cuda.synchronize()
     with args.ready.open("x", encoding="utf-8") as ready:

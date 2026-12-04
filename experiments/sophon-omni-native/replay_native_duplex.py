@@ -37,7 +37,8 @@ async def open_native_session(url: str):
         await asyncio.sleep(0.25)
 
 
-async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: Path, *, commit_silence_ms: int = 512):
+async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: Path, *,
+                        commit_silence_ms: int = 512, record_generation_errors: bool = False):
     """Feed ordered 20 ms frames while recording the client's simulated playout."""
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
@@ -107,15 +108,20 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
                         playback.cancel()
                     if generation == last_generation:
                         del output[2 * round(elapsed * SAMPLE_RATE):]
-                elif kind == "response.done" and event["status"] != "cancelled":
-                    if event["status"] != "ok":
+                elif kind == "response.done":
+                    status = event["status"]
+                    if status not in {"ok", "error", "cancelled"}:
+                        raise RuntimeError("unexpected native duplex response status")
+                    if status == "error" and not record_generation_errors:
                         raise RuntimeError("native duplex generation failed")
-                    if playback_eligible:
+                    if status == "ok" and playback_eligible:
                         end = clock + len(output) / (2 * SAMPLE_RATE)
                         playback = asyncio.create_task(acknowledge(generation, end))
                 record = {"type": kind, "time_s": elapsed, "generation": generation}
                 if kind in {"response.tool.call", "tool.result", "response.text.final"}:
                     record.update(event)
+                elif kind == "response.done":
+                    record["status"] = status
                 events.append(record)
 
         async def feed():

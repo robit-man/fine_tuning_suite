@@ -18,7 +18,8 @@ from training_suite.sophon_runtime import NativeSpeechFrame
 from training_suite.sophon_vad import SpeechBoundary
 
 
-def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(tmp_path, monkeypatch):
+@pytest.mark.parametrize("first_turn_fails", [False, True])
+def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(tmp_path, monkeypatch, first_turn_fails):
     probes = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
     monkeypatch.syspath_prepend(str(probes))
     replay = importlib.import_module("replay_native_duplex")
@@ -50,6 +51,8 @@ def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(t
             calls.append(media)
             if len(calls) == 1:
                 yield NativeSpeechFrame(b"\x01\x00" * 12_000)
+                if first_turn_fails:
+                    raise ValueError("fixture generation failed after partial audio")
             else:
                 yield NativeSpeechFrame(b"\x02\x00" * 480)
 
@@ -61,7 +64,9 @@ def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(t
     async def check():
         async with serve_acoustic_websocket(factory, port=0) as server:
             port = server.sockets[0].getsockname()[1]
-            return await replay.replay_native(f"ws://127.0.0.1:{port}/acoustic", source, 0.3, tmp_path)
+            return await replay.replay_native(
+                f"ws://127.0.0.1:{port}/acoustic", source, 0.3, tmp_path, record_generation_errors=first_turn_fails,
+            )
 
     pcm, rate, events = asyncio.run(check())
     assert rate == 24_000
@@ -70,6 +75,9 @@ def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(t
     assert pcm.endswith(b"\x02\x00" * 480)
     assert [event["generation"] for event in events if event["type"] == "response.cancelled"] == [1]
     assert [event["generation"] for event in events if event["type"] == "playback.acknowledged"] == [2]
+    assert [event["status"] for event in events if event["type"] == "response.done"] == [
+        "error" if first_turn_fails else "ok", "ok",
+    ]
 
 
 def test_native_duplex_replay_retries_only_the_pre_session_capacity_close(monkeypatch):

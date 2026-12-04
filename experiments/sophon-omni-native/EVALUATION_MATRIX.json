@@ -3005,7 +3005,8 @@
         "before_audio_exact": 0,
         "after_audio_exact": 0,
         "audio_fixture_count": 2
-      }
+      },
+      "profile_checkpoint_preflight_sha256": "c4b0a15d4d11dbae49805593622db209207e026c2c9fe2e4e0a7e1098ed3c4c0"
     },
     "stock_ollama_f16_local_gate": {
       "layer_digests": {
@@ -3051,6 +3052,17 @@
         "underflow_to_zero": 23026,
         "max_absolute_difference": 2.9802322387695312e-08
       }
+    },
+    "native_bf16_broad_fit_preflight": {
+      "status": "input_and_cached_feature_verification_complete_training_pending",
+      "train_speech_clips": 512,
+      "train_speakers": 184,
+      "validation_speech_clips": 64,
+      "validation_speakers": 18,
+      "reviewed_teacher_targets": 12,
+      "updates_scheduled": 536,
+      "recipe_sha256": "7b77593200bceff221e8816b953243c8d95287137162587832bd25572d06c48b",
+      "preflight_sha256": "e5761f955ec1445033729658f5f753dd9f1127502f69479a246de11daed1fc8c"
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -3673,5 +3685,22 @@
     },
     "simulated_playout": true,
     "runtime_status": "native GPU0 Qwen client VAD and MCP; 512ms decision; same 15s tail"
+  },
+  "qwen4b_midpoint_native_v3_in_progress": {
+    "recording_count": 100,
+    "initial_captures_verified_on_resume": 27,
+    "status": "resumed_after_candidate_generation_error",
+    "same_recordings_partial": {
+      "count": 25,
+      "candidate_exact_tools": 4,
+      "stock32b_exact_tools": 13,
+      "candidate_mean_selection_f1": 0.65876,
+      "stock32b_mean_selection_f1": 0.82668,
+      "candidate_mean_argument_accuracy": 0.19332,
+      "stock32b_mean_argument_accuracy": 0.62,
+      "receipt_sha256": "c69b4ab4cb2acaa33991fae5d457370b43ac8d5d268c7430f2062f333a59f072"
+    },
+    "continuation_client_lock_sha256": "c4637dfab6d75a067d8d96d5205833981ca8a7bb37a029f7f6b8397fa31f6d47",
+    "scoring_notes": "Keep the original offline tool scoring and separately count recordings with generation or speech errors."
   }
 }

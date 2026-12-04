@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
 INPUT_FRAME_BYTES = AUDIO_SAMPLE_RATE * 20 // 1_000 * 2
 NativeOutput = NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure
+_LOG = logging.getLogger(__name__)
 
 
 class NativeTurnRunner(Protocol):
@@ -269,8 +271,9 @@ class AcousticTurnSession:
                     if not self._emit(turn, event):
                         return
         except Exception as exc:
-            done = AcousticTurnDone("error", str(exc))
-        else:
-            done = AcousticTurnDone("ok")
+            if self._await_commit(turn):
+                _LOG.exception("Native acoustic generation %d failed", turn.generation)
+                self._emit(turn, AcousticTurnDone("error", str(exc)))
+            return
         if self._await_commit(turn):
-            self._emit(turn, done)
+            self._emit(turn, AcousticTurnDone("ok"))

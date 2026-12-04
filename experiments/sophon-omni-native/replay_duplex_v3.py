@@ -31,6 +31,7 @@ CAPTION_EVENTS = {"response.output_audio_transcript.delta", "response.audio_tran
 DISPATCH_PROFILE = "upstream-wrapper-defaults-v1"
 NATIVE_DISPATCH_PROFILE = "native-mcp-upstream-wrapper-defaults-v1"
 LEGACY_BRIDGE_REPLAY_SHA256 = "65cdb0ad5f84ee913510bd18e32e841d075de20555e9234cfee328a458e4f0a0"
+LEGACY_NATIVE_REPLAY_SHA256 = "d234ea0675c0bd074fb1aa058c6114726976847707d10aaba83159ae19f7da0a"
 
 
 @dataclass
@@ -175,7 +176,9 @@ async def run_native_capture(args, source: Path, profile: str, mock_bindings: To
             temporary.replace(settings)
         finally:
             temporary.unlink(missing_ok=True)
-    pcm, rate, events = await replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model)
+    pcm, rate, events = await replay_native(
+        args.realtime, source, args.trailing_seconds, args.native_vad_model, record_generation_errors=True,
+    )
     calls, captions = native_trace(events, mock_bindings)
     return pcm, rate, events, calls, captions
 
@@ -187,7 +190,11 @@ def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha:
     if native:
         dispatch_profile.update(name=NATIVE_DISPATCH_PROFILE, vad_sha256=digest(args.native_vad_model))
     compatible_dispatch_profiles = [dispatch_profile]
-    if not native:
+    if native:
+        # An earlier client stopped at the first generation error. Finished receipts used the same mock and VAD.
+        compatible_dispatch_profiles.append({**dispatch_profile, "replay_sha256": LEGACY_NATIVE_REPLAY_SHA256})
+        dispatch_profile["native_client_sha256"] = digest(Path(__file__).with_name("replay_native_duplex.py"))
+    else:
         compatible_dispatch_profiles.append({"name": DISPATCH_PROFILE, "replay_sha256": LEGACY_BRIDGE_REPLAY_SHA256})
     bindings = ToolMockBindings(manifest["tool_definitions"], mocks)
     with (args.out / "replay.lock").open("a") as lock:
@@ -238,6 +245,11 @@ def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha:
                     "tool_bridge_connected": bridge_connected, "calls": calls,
                     "captions": captions, "events": events, "simulated_tool_delay_s": delay,
                 }
+                if native:
+                    summary["generation_error_count"] = sum(
+                        event["type"] == "response.done" and event.get("status") == "error" for event in events
+                    )
+                    summary["speech_error_count"] = sum(event["type"] == "response.speech_error" for event in events)
                 (stage / "replay.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
                 stage.rename(folder)
             print(json.dumps({

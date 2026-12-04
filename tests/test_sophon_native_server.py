@@ -27,11 +27,18 @@ def test_profile_resolves_weights_relative_to_profile(profile_file):
     assert profile["language"] == "en" and profile["max_new_tokens"] == 160
 
 
+def test_profile_accepts_pinned_qwen4_codec(profile_file):
+    pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64}
+    profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), "qwen4": pins}))
+    assert read_profile(profile_file)["qwen4"] == pins
+
+
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},
     {"max_input_frames": False}, {"max_input_frames": 6001},
     {"mcp": {"command": "fixture", "args": [], "allowlist": []}},
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},
 ])
 def test_profile_rejects_invalid_settings_before_cuda(profile_file, invalid):
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), **invalid}))

@@ -44,6 +44,29 @@
   "approved_destinations": [],
   "experimental_local_candidates": [
     {
+      "artifact_id": "phosphor-iq3-xxs-orin-preview",
+      "tag": "robit/phosphor:iq3-xxs-preview",
+      "qualification": "managed_orin_preview_playback_verified",
+      "registry_status": "upload_in_progress",
+      "qwen_omni_adapters_revision": "4ca03d770ac4d8681a7ad64dcd096dfc20bd3203",
+      "validated_source_tests": 6611,
+      "orin_deployment_doctor_passed": true,
+      "registry_retry_observation": "The first language blob finalization returned HTTP 524 and subsequent HTTP 500 storage errors. A new push reused the language blob after the registry's public blob endpoint returned HTTP 200.",
+      "manifest_sha256": "8354548084ce16913044c4e3add199595729fd0c3289359d7ca3ed4e05519ae6",
+      "config_sha256": "bd44c906a19dbf28ba8e4d0ce27574262e9e8ef6315947093d0475852e8a13af",
+      "layer_bytes": 18515439660,
+      "layer_digests": {
+        "application/vnd.ollama.image.model": "sha256:9b82cbecbe7a102160a2de099b4828da5c3046c30614272431cb13bea207b2f7",
+        "application/vnd.ollama.image.projector": "sha256:b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c",
+        "application/vnd.robit.ollama.omni.phosphor-preview.v1+tar": "sha256:b3747319f8e0b6213e979fb02e4bafaab372de84732ea53f37f4a1adff65d428",
+        "application/vnd.ollama.image.license": "sha256:283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
+        "application/vnd.ollama.image.params": "sha256:ce4a164fc04605703b485251fe9f1a181688ba0eb6badb80cc6335c0de17ca0d"
+      },
+      "execution_scope": "Qwen Omni Adapters on Jetson AGX Orin. Ollama distributes the weights and upstream bundled voice.",
+      "speech_redistribution_permission_confirmed_by_operator": true,
+      "clean_registry_pull_verified": false
+    },
+    {
       "artifact_id": "inkling-sophon-preservation-iq4xs-2b54405",
       "qualification": "experimental_integrity_verified",
       "manifest_sha256": "c6e42eb7dcef388d4147468667b97870cb1b947c0a81186566377bb3c5267635",

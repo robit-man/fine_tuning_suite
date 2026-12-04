@@ -122,6 +122,10 @@
       "bundled_voice_used_for_managed_timing": true,
       "local_private_english_voice_produced_pcm": true,
       "human_voice_similarity_qualified": false,
+      "recent_live_stage_probes": [
+        {"request_start_to_tts_stage_ms": 18091, "tts_stage_to_first_pcm_ms": 381, "harness_first_audio_ms": 18945},
+        {"request_start_to_tts_stage_ms": 11611, "tts_stage_to_first_pcm_ms": 380, "harness_first_audio_ms": 12467}
+      ],
       "tool_enabled_live_context_regression": {
         "physical_microphone_input_transcribed": true,
         "failed_turn_wall_ms": 29640.34,
@@ -135,7 +139,21 @@
         "compact_voice_timeout_seconds": 12,
         "repaired_live_harness_first_audio_ms": 10837,
         "repaired_live_harness_turn_ms": 16335,
-        "repaired_live_harness_private_voice_active": true
+        "repaired_live_harness_private_voice_active": true,
+        "subsequent_completed_live_turns": [
+          {"first_audio_ms": 12556, "turn_ms": 18328},
+          {"first_audio_ms": 12449, "turn_ms": 17369}
+        ],
+        "required_discovery_continuation_overflow": {
+          "rendered_tokens": 4447,
+          "prompt_budget_tokens": 3552,
+          "tool_contracts": 5,
+          "discovery_duration_ms": 28,
+          "turn_ms": 70868.34,
+          "on_device_fixture_before_tokens": 3400,
+          "on_device_fixture_after_tokens": 2368,
+          "on_device_fixture_after_tools": ["get_system_snapshot"]
+        }
       }
     },
     "existing_services_restored": true

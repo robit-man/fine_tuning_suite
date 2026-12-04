@@ -14,6 +14,9 @@ from training_suite.sophon_voice_profiles import (
     _websocket_class,
 )
 
+_PS = {}
+_PKV = {}
+
 
 @pytest.fixture
 def voice_profiles():
@@ -75,14 +78,22 @@ def test_baked_profile_keys_require_their_approved_bytes(voice_profiles, tmp_pat
         sophon_voice_profiles._load_profiles({"synthetic_a": paths["synthetic_b"], "synthetic_b": paths["synthetic_a"]})
 
 
-def test_aba_requests_keep_separate_decoder_streams_on_one_core(voice_profiles):
+def test_aba_requests_keep_their_prompts_out_of_both_stock_caches(voice_profiles, monkeypatch):
     torch = pytest.importorskip("torch")
+    monkeypatch.setitem(globals(), "_PS", {})
+    monkeypatch.setitem(globals(), "_PKV", {})
 
     class Stream:
         def __init__(self, decoder, mu, mel, speaker, *, ch, left, nt, cfg):
             self.decoder, self.mur, self.mr, self.spk = decoder, mu, mel, speaker
             self.ch, self.left, self.nt, self.cfg = ch, left, nt, cfg
+            self.pstates = _PS.setdefault(mu.data_ptr(), [mu.clone()])
             self.chunks = []
+
+    @torch.no_grad()
+    def prompt_kv(stream):
+        assert not torch.is_grad_enabled()
+        stream.pkv = _PKV.setdefault(id(stream.pstates), [stream.spk.clone()])
 
     class Core:
         def __init__(self):
@@ -111,7 +122,11 @@ def test_aba_requests_keep_separate_decoder_streams_on_one_core(voice_profiles):
             return self.R.v2
 
     core = Core()
-    ProfiledSession = _session_class(StockSession, voice_profiles)
+    warmed_stream = core.renderer().v2
+    prompt_kv(warmed_stream)
+    stock_prompt_key = core.stock_mu.data_ptr()
+    stock_kv_key = id(warmed_stream.pstates)
+    ProfiledSession = _session_class(StockSession, voice_profiles, prompt_kv)
 
     def start(voice):
         session = ProfiledSession(core, "en", voice, lambda pcm: None)
@@ -128,13 +143,21 @@ def test_aba_requests_keep_separate_decoder_streams_on_one_core(voice_profiles):
     again, _ = start("synthetic_a")
     stock, last_stock = start("brand_en")
     assert first is not first_stock and stock is last_stock
-    assert first.mur.data_ptr() == again.mur.data_ptr() != other.mur.data_ptr()
+    assert len({stream.mur.data_ptr() for stream in (first, other, again)}) == 3
+    assert len({stream.mr.data_ptr() for stream in (first, other, again)}) == 3
+    assert len({stream.spk.data_ptr() for stream in (first, other, again)}) == 3
     assert torch.equal(first.mur, again.mur) and not torch.equal(first.mur, other.mur)
     assert torch.equal(first.spk, again.spk) and not torch.equal(first.spk, other.spk)
+    assert len({id(stream.pstates) for stream in (first, other, again)}) == 3
+    assert len({id(stream.pkv) for stream in (first, other, again)}) == 3
+    assert torch.equal(first.pstates[0], again.pstates[0])
+    assert torch.equal(first.pkv[0], again.pkv[0]) and not torch.equal(first.pkv[0], other.pkv[0])
     assert first.chunks == other.chunks == again.chunks == [(0, 0), (0, 1)]
     assert first.chunks is not again.chunks and again.chunks is not other.chunks
-    assert len(core.projections) == 2
+    assert len(core.projections) == 3
     assert stock.mur is core.stock_mu and not bool(stock.mur.any())
+    assert _PS.keys() == {stock_prompt_key} and _PS[stock_prompt_key] is stock.pstates
+    assert _PKV.keys() == {stock_kv_key} and _PKV[stock_kv_key] is warmed_stream.pkv
 
 
 def test_voice_selection_is_acknowledged_before_pcm_and_rejects_unknown_profiles(voice_profiles):

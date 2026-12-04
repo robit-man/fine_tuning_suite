@@ -3,7 +3,8 @@
 The worker creates a Render before its first Session.refresh. The launcher
 replaces only that request's Stream, following the pinned E2E decoder's
 request-local voice projection. The 216-frame prompts and the 192-to-80
-speaker projection match the original English Stream ABI.
+speaker projection match the original English Stream ABI. Named requests
+own their prompt tensors, solver states, and prompt key/value states.
 """
 
 from __future__ import annotations
@@ -15,9 +16,11 @@ import json
 import os
 import runpy
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from inspect import unwrap
 from pathlib import Path
+from types import FunctionType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -28,6 +31,7 @@ _UPSTREAM_FILES = {
     "engine220.py": "234ec1418c5d4309d33500e90dfec3ecf7526d20e96a41d66cf975b6e8941adf",
     "talker220_server.py": "5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93",
     "e2v2_stream.py": "efefc8182aec65636e216e81905a9db35f682aafdc11fd8e40bdf8f0e6cf86e6",
+    "e2v2_kvc.py": "66c846b8a25e355a9e411d8f03caecc90f0e4b2823fb50fc11958a36344c9d3c",
 }
 _ORIGINAL_VOICE_SHA256 = "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072"
 _DECODER_SHA256 = "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872"
@@ -99,12 +103,25 @@ def _select_voice(language: str, voice: str | None, profiles: Mapping[str, Voice
     return voice
 
 
-def _session_class(stock_session: type, profiles: Mapping[str, VoicePrompt]) -> type:
-    import torch
+def _with_local_cache(function: Callable, name: str) -> FunctionType:
+    original = unwrap(function)
+    if not isinstance(original, FunctionType) or name not in original.__globals__:
+        raise RuntimeError(f"pinned Sophon routine has an incompatible {name} cache")
+    local = FunctionType(
+        original.__code__,
+        {**original.__globals__, name: {}},
+        original.__name__,
+        original.__defaults__,
+        original.__closure__,
+    )
+    local.__kwdefaults__ = original.__kwdefaults__
+    return local
 
-    # Keep stable, read-only prompt addresses for Stream's prompt-state cache.
-    # The pinned Core calls refresh on its single scheduler thread.
-    prepared = {}
+
+def _session_class(
+    stock_session: type, profiles: Mapping[str, VoicePrompt], prompt_kv: Callable | None = None,
+) -> type:
+    import torch
 
     class ProfiledSession(stock_session):
         def __init__(self, core, lang, voice_key, emit):
@@ -120,19 +137,22 @@ def _session_class(stock_session: type, profiles: Mapping[str, VoicePrompt]) -> 
                     or tuple(old.spk.shape) != (1, 80)
                 ):
                     raise RuntimeError("the stock English Sophon Stream has an incompatible voice ABI")
-                key = (core, self._profile_name)
-                if key not in prepared:
-                    source = profiles[self._profile_name]
-                    with torch.no_grad():
-                        mu = source.mu.to(device=old.mur.device, dtype=old.mur.dtype).contiguous()
-                        mel = source.mel.to(device=old.mr.device, dtype=old.mr.dtype).contiguous()
-                        speaker = core.aff(source.speaker.to(device=old.spk.device))
+                source = profiles[self._profile_name]
+                stream_type = type(old)
+                stream = stream_type.__new__(stream_type)
+                with torch.no_grad():
+                    mu = source.mu.to(device=old.mur.device, dtype=old.mur.dtype, copy=True).contiguous()
+                    mel = source.mel.to(device=old.mr.device, dtype=old.mr.dtype, copy=True).contiguous()
+                    speaker = core.aff(source.speaker.to(device=old.spk.device, copy=True))
                     if speaker.shape != old.spk.shape or not bool(speaker.isfinite().all()):
                         raise RuntimeError("Sophon speaker projection returned invalid conditioning")
-                    prepared[key] = (mu, mel, speaker)
-                self.R.v2 = type(old)(
-                    core.dec, *prepared[key], ch=old.ch, left=old.left, nt=old.nt, cfg=old.cfg,
-                )
+                    _with_local_cache(stream_type.__init__, "_PS")(
+                        stream, core.dec, mu, mel, speaker, ch=old.ch, left=old.left, nt=old.nt, cfg=old.cfg,
+                    )
+                    if prompt_kv is not None:
+                        # The stock KV path reads Stream.pkv when it is populated.
+                        _with_local_cache(prompt_kv, "_PKV")(stream)
+                self.R.v2 = stream
                 self._profile_renderer = self.R
             return super().refresh(core, j, curj)
 
@@ -186,8 +206,14 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
         engine = importlib.import_module("engine220")
         if Path(engine.__file__).resolve() != engine_dir / "engine220.py":
             raise RuntimeError("Sophon engine was imported from an unexpected directory")
+        prompt_kv = None
+        if os.environ.get("E2V2_KVC") == "1" or os.environ.get("S220_E2B_ALL", "1") == "1":
+            kv = importlib.import_module("e2v2_kvc")
+            if Path(kv.__file__).resolve() != engine_dir / "e2v2_kvc.py":
+                raise RuntimeError("Sophon KV module was imported from an unexpected directory")
+            prompt_kv = kv.prompt_kv
         stock_session = engine.Session
-        engine.Session = _session_class(stock_session, profiles)
+        engine.Session = _session_class(stock_session, profiles, prompt_kv)
         try:
             # The original server creates this response before it constructs its
             # first Session. Intercept only the start frame in this worker process.

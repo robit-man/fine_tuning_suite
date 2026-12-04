@@ -39,9 +39,17 @@ def save(path: Path, data: dict) -> None:
 def capture(args) -> None:
     from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeech
 
-    if args.voice_a_url == args.voice_b_url:
-        raise ValueError("the two frozen voice layouts must use distinct worker endpoints")
-    workers = {"a": SophonSpeech(args.voice_a_url), "b": SophonSpeech(args.voice_b_url)}
+    if args.worker_url:
+        if args.voice_a_url or args.voice_b_url or args.voice_a_name == args.voice_b_name:
+            raise ValueError("a shared worker requires two distinct registered voice names")
+        workers = {
+            "a": SophonSpeech(args.worker_url, voice=args.voice_a_name),
+            "b": SophonSpeech(args.worker_url, voice=args.voice_b_name),
+        }
+    else:
+        if not args.voice_a_url or not args.voice_b_url or args.voice_a_url == args.voice_b_url:
+            raise ValueError("separate frozen voice layouts require distinct worker endpoints")
+        workers = {"a": SophonSpeech(args.voice_a_url), "b": SophonSpeech(args.voice_b_url)}
     profiles = {}
     for key, file in (("a", args.profile_a), ("b", args.profile_b)):
         profile = json.loads(file.read_text())
@@ -74,7 +82,8 @@ def capture(args) -> None:
                 "first_nonsilent_pcm_ms": first_pcm, "completion_ms": 1_000 * (time.monotonic() - started),
                 "samples": len(pcm) // 2,
             })
-    save(args.out / "capture.json", {"mode": "matched_A_B_A_distinct_frozen_workers", "profiles": profiles, "utterances": rows})
+    mode = "matched_A_B_A_shared_worker" if args.worker_url else "matched_A_B_A_distinct_frozen_workers"
+    save(args.out / "capture.json", {"mode": mode, "profiles": profiles, "utterances": rows})
 
 
 def score(args) -> None:
@@ -135,8 +144,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     capture_parser = commands.add_parser("capture")
-    for flag in ("voice-a-url", "voice-b-url"):
-        capture_parser.add_argument(f"--{flag}", required=True)
+    for flag in ("worker-url", "voice-a-url", "voice-b-url"):
+        capture_parser.add_argument(f"--{flag}")
+    capture_parser.add_argument("--voice-a-name", default="synthetic_a")
+    capture_parser.add_argument("--voice-b-name", default="synthetic_b")
     for flag in ("profile-a", "profile-b", "out"):
         capture_parser.add_argument(f"--{flag}", type=Path, required=True)
     score_parser = commands.add_parser("score")

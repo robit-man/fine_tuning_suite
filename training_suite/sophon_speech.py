@@ -125,7 +125,7 @@ def _speech_request(body: Any) -> tuple[str, str]:
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
-    def __init__(self, url: str, *, timeout_s: float = 45.0):
+    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -136,8 +136,11 @@ class SophonSpeech:
             raise ValueError("Sophon worker must be a loopback ws:// URL ending in /tts")
         if not math.isfinite(timeout_s) or timeout_s <= 0:
             raise ValueError("timeout must be positive")
+        if voice is not None and (not isinstance(voice, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", voice)):
+            raise ValueError("invalid configured Sophon voice name")
         self.url = url
         self.timeout_s = timeout_s
+        self.voice = voice
 
     @contextmanager
     def connect(self):
@@ -165,10 +168,16 @@ class SophonSpeech:
         total = 0
         finished = False
         with self.connect() as socket:
-            socket.send(json.dumps({"type": "start", "lang": language, "voice": f"brand_{language}"}))
-            try:
+            socket.send(json.dumps({"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}))
+
+            def submit_text():
                 socket.send(json.dumps({"type": "text", "t": text}, ensure_ascii=False))
                 socket.send('{"type":"end"}')
+
+            try:
+                ready = self.voice is None
+                if ready:
+                    submit_text()
                 while True:
                     if cancelled is not None and cancelled.is_set():
                         return
@@ -183,6 +192,16 @@ class SophonSpeech:
                         continue
                     if cancelled is not None and cancelled.is_set():
                         return
+                    if not ready:
+                        try:
+                            event = json.loads(frame) if isinstance(frame, str) else None
+                        except ValueError as exc:
+                            raise SophonSpeechError("invalid Sophon voice acknowledgement") from exc
+                        if event != {"type": "voice.ready", "voice": self.voice, "language": language}:
+                            raise SophonSpeechError("Sophon did not confirm the configured voice")
+                        ready = True
+                        submit_text()
+                        continue
                     if isinstance(frame, str):
                         try:
                             event = json.loads(frame)

@@ -27,6 +27,17 @@
         "model_execution": "pending",
         "gpu_probe_launcher_sha256": "11a88b2100fb636e20947ab8c5cf44531a32ed546644fb9a66503439c4732207"
       }
+    },
+    {
+      "artifact_id": "inkling-sophon-preservation-iq3xs-bb7843f",
+      "qualification": "experimental_integrity_verified",
+      "manifest_sha256": "701e6fcb77945a560fa8e7c85b1cc9661108172b6c55defa7e7272d98cdbb1a0",
+      "source_lock_sha256": "8a8bf6ba6510b6758d2c9e8f8e778892dea48dc0140ddf422283c45aad708051",
+      "suite_revision": "bb7843f6db57915b974f68a773869c856d163788",
+      "byte_count": 20601643559,
+      "verified_files": 19,
+      "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq3xs-bb7843f",
+      "runtime_execution_from_staged_bundle": "not_run"
     }
   ],
   "component_license_evidence": {

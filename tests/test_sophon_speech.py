@@ -10,7 +10,7 @@ import pytest
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
-from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, create_app
+from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechError, create_app
 
 
 class Socket:
@@ -27,8 +27,8 @@ class Socket:
 
 
 class LocalWorker(SophonSpeech):
-    def __init__(self):
-        super().__init__("ws://127.0.0.1:8120/tts")
+    def __init__(self, **kwargs):
+        super().__init__("ws://127.0.0.1:8120/tts", **kwargs)
         self.sockets = []
         self.frames_to_return = [b"\x00\x10", b"\x00\x20", '{"type":"done"}']
 
@@ -94,6 +94,26 @@ def test_client_close_cancels_current_synthesis():
     assert next(iter(response.response)) == b"\x00\x10"
     response.close()
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
+def test_configured_voice_is_bound_to_the_speech_connection():
+    a = LocalWorker(voice="synthetic_a")
+    b = LocalWorker(voice="synthetic_b")
+    for worker in (a, b):
+        worker.frames_to_return.insert(0, json.dumps({"type": "voice.ready", "voice": worker.voice, "language": "en"}))
+    for worker in (a, b, a):
+        assert list(worker.frames("Hello.", "en")) == [b"\x00\x10", b"\x00\x20"]
+    assert [socket.sent[0]["voice"] for socket in a.sockets] == ["synthetic_a", "synthetic_a"]
+    assert b.sockets[0].sent[0]["voice"] == "synthetic_b"
+
+
+def test_configured_voice_waits_for_acknowledgement_before_submitting_text():
+    worker = LocalWorker(voice="synthetic_a")
+    with pytest.raises(SophonSpeechError, match="did not confirm the configured voice"):
+        list(worker.frames("Hello.", "en"))
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "synthetic_a"}, {"type": "cancel"},
+    ]
 
 
 def test_speech_cancellation_is_observed_while_waiting_for_first_pcm(monkeypatch):

@@ -440,7 +440,7 @@ def cmd_sophon_serve(args: argparse.Namespace) -> None:
     from training_suite.sophon_speech import SophonSpeech, create_app
 
     try:
-        worker = SophonSpeech(args.worker_url, timeout_s=args.timeout)
+        worker = SophonSpeech(args.worker_url, timeout_s=args.timeout, voice=args.voice)
         import websockets.sync.client  # noqa: F401
     except ImportError as exc:
         raise SystemExit("Install training_suite/requirements-sophon-speech.txt") from exc
@@ -846,6 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_serve.add_argument("--worker-url", default="ws://127.0.0.1:8120/tts")
     sophon_serve.add_argument("--port", type=int, default=8092)
     sophon_serve.add_argument("--timeout", type=float, default=45.0)
+    sophon_serve.add_argument("--voice", help="Require a configured profile acknowledged by the worker")
     sophon_serve.set_defaults(func=cmd_sophon_serve)
 
     sophon_stage = sub.add_parser(

@@ -61,6 +61,18 @@ class NativeSpeechFailure:
 _ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|think)\b", re.IGNORECASE)
 
 
+def _has_role_markup(message: dict) -> bool:
+    content = message["content"]
+    if isinstance(content, str):
+        return bool(_ROLE_MARKUP.search(content))
+    if isinstance(content, list):
+        return any(
+            _ROLE_MARKUP.search(part["text"]) for part in content
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
+        )
+    return False
+
+
 def _tool_validators(tools: list[dict]):
     if not tools:
         return {}
@@ -118,7 +130,7 @@ class NativeTurnRuntime:
         validators = _tool_validators(definitions)
         if validators and dispatch is None:
             raise ValueError("tool definitions require an application dispatcher")
-        if any(_ROLE_MARKUP.search(message["content"]) for message in messages):
+        if any(_has_role_markup(message) for message in messages):
             raise ValueError("control markup in incoming message content")
         cancel = cancelled if cancelled is not None else Event()
         history = list(messages)

@@ -1989,7 +1989,7 @@
   "local_runtime": {
     "cuda_driver": "580.178.04",
     "cuda_driver_abi": "13.0",
-    "gpu": "3 × NVIDIA A100 80GB PCIe",
+    "gpu": "3 \u00d7 NVIDIA A100 80GB PCIe",
     "nvlink_pair": [
       0,
       2
@@ -2055,5 +2055,75 @@
       "source_audio_projector_sha256": "1104376db833f1e89c84834144ac3863340c2cd1ddaeddb39cb0247fb5c20c8d",
       "target_qwen_embedding_table_sha256": "b5310377ba6aae7dd27483609e352d7879e9045ad1ec69ac081f2ac4b01caf45"
     }
+  },
+  "duplexjev_weight_space_audit": {
+    "4b_base_model": "adventists-ai/DuplexJev-4B-Para@a0aea2e705b2503695d61629f543d0fc9d30f8a7",
+    "32b_base_model": "adventists-ai/DuplexJev-32B-Para@757f9df3bf72ffc5b7a708696d47982c39d48d8c",
+    "4b_audit_sha256": "2ff8f59645d8e3dc5ae2b5f719b141d60a80a195e9a3c891bfafba47078af98c",
+    "32b_one_shard_audit_sha256": "2cdee5d9a28f58585b07e8ce3b8f7bd7da9cd0c4f05ecfc8b2fa843de8391fe4",
+    "cross_model_audit_sha256": "a23685d9a0bbfee6788f34aa194a67fdc6d6ec4901d661efebe2b82a756c410d",
+    "32b_published_tag_config_audit": {
+      "repo": "adventists-ai/Sophon-Realtime-32B-E2E",
+      "revision": "6360c8210770748da8bb0eedde594357005d2733",
+      "file": "adapters/tag/adapter_config.json",
+      "bytes": 1281,
+      "sha256": "4e7d292f04b75259266ad288acd3b1f728825560d2cafb6f54ee1a88552200cc",
+      "all_nul": true,
+      "matches_published_git_blob": true,
+      "git_blob_id": "fcdeba20673651664fdb986724da109880933ba5"
+    },
+    "unmerged_4b_control_manifest_sha256": "abe9c83f9abf7401d22b010a8726944f04c8e64fe17dc9790fd11eb52fc4b80c"
+  },
+  "sophon_voice_conditioning": {
+    "frontend": "e2e/plugin/sophon_realtime/clone.py",
+    "frontend_model_sha256": {
+      "speech_tokenizer_v3.onnx": "23236a74175dbdda47afc66dbadd5bcb41303c467a57c261cb8539ad9db9208d",
+      "campplus.onnx": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73"
+    },
+    "original_english_abi": {
+      "verified_same_set_as_standalone": true,
+      "changed_each": [
+        "prompt_mel.en",
+        "prompt_mu.en",
+        "spk.en"
+      ],
+      "profiles_differ": true
+    },
+    "reference_profiles": [
+      {
+        "schema": "robit.sophon-e2e-baked-voice-profile.v1",
+        "device": "cpu",
+        "qualification": "pending_live_speech",
+        "language": "en",
+        "conditioning_sha256": "5a64ad1f9bb4ec6ec98fadc41a6313db9559597fb475337c97ec9a8c70789a10",
+        "original_voice_sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072",
+        "original_decoder_sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872",
+        "baked_voice_sha256": "c61c0ffccd2d3e6c969968af6046e4b664933802b9c142125b02dbb783254471",
+        "replaced_keys": [
+          "prompt_mel.en",
+          "prompt_mu.en",
+          "spk.en"
+        ],
+        "decoder_prompt_frames": 216
+      },
+      {
+        "schema": "robit.sophon-e2e-baked-voice-profile.v1",
+        "device": "cpu",
+        "qualification": "pending_live_speech",
+        "language": "en",
+        "conditioning_sha256": "f5885375a141fbe8b99942ca74fb09fbe1665236012e7e7626efa13003abd5b2",
+        "original_voice_sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072",
+        "original_decoder_sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872",
+        "baked_voice_sha256": "1e3cce4609f81ed2fb39481e972bd8890cbd7d09fa6e945cd4982d7d21368494",
+        "replaced_keys": [
+          "prompt_mel.en",
+          "prompt_mu.en",
+          "spk.en"
+        ],
+        "decoder_prompt_frames": 216
+      }
+    ],
+    "embedding_cosine": 0.5120154619216919,
+    "live_playback": "pending"
   }
 }

@@ -72,6 +72,8 @@ The experimental Python reference runner uses `NativeAudioBackplane` with the pi
 
 Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
 
+For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
+
 ## Inkling video with Sophon speech
 
 For the pinned Inkling comprehension profile, set `OMNI_COMPREHENSION_REASONING_EFFORT=none` if using the bounded video observation budget. The direct MP4 smoke returned visible text and Sophon spoke it after the change. The reversed direct MP4 clip still reached the token limit. Set `OMNI_COMPREHENSION_VIDEO_TRANSPORT=image_frames` to explicitly select the sampled-frame route. It requires a worker that advertises image support. The frame route correctly distinguished the original and reversed clips, and the original clip produced matching text with speech enabled. This transport sends ordered still images through the existing vision encoder.

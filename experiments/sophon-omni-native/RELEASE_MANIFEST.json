@@ -2,7 +2,20 @@
   "schema": "robit.sophon-omni-release.v1",
   "status": "unqualified",
   "published_artifacts": [],
-  "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
+  "required_gates": "FT-OMNI-001 \u00a715, \u00a717 and 32B P0 amendment",
   "clean_install_receipts": [],
-  "approved_destinations": []
+  "approved_destinations": [],
+  "experimental_local_candidates": [
+    {
+      "artifact_id": "inkling-sophon-preservation-iq4xs-2b54405",
+      "qualification": "experimental_integrity_verified",
+      "manifest_sha256": "c6e42eb7dcef388d4147468667b97870cb1b947c0a81186566377bb3c5267635",
+      "source_lock_sha256": "8d16c7407c5a6f84e2578e93f7de5ac98b83de307bff8acef029d51f0037875d",
+      "suite_revision": "2b544051c7b2f8f9e4cc690603e6dd6580488afb",
+      "byte_count": 21921946151,
+      "verified_files": 19,
+      "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq4xs-2b54405",
+      "runtime_execution_from_staged_bundle": "not_run"
+    }
+  ]
 }

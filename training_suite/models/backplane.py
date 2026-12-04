@@ -31,9 +31,10 @@ class BackplaneSignature:
 class NativeAudioBackplane:
     """Pack and execute a native audio turn using a loaded supported trunk."""
 
-    def __init__(self, model: Any, tokenizer: Any) -> None:
+    def __init__(self, model: Any, tokenizer: Any, *, processor: Any = None) -> None:
         self.model = model
         self.tokenizer = tokenizer
+        self.processor = processor
         config = getattr(model.config, "text_config", model.config)
         architecture = config.model_type
         if architecture == "qwen3":
@@ -116,6 +117,18 @@ class NativeAudioBackplane:
 
         table = self.model.get_input_embeddings()
         device = table.weight.device
+        if media is not None and (
+            media.embeddings.ndim != 3 or media.embeddings.shape[0] != 1
+            or media.embeddings.shape[-1] != self.signature.hidden_width
+            or media.attention_mask.shape != media.embeddings.shape[:2] or not bool(media.attention_mask.any())
+        ):
+            raise ValueError("audio span must have one valid row with the backbone's native width")
+        if any(isinstance(message.get("content"), list) for message in messages):
+            if self.processor is None or response is not None:
+                raise ValueError("joint image input requires a native processor and an inference turn")
+            from training_suite.models.inkling_media import pack_inkling_media
+
+            return pack_inkling_media(self, messages, media, tools=tools, audio_index=audio_index)
 
         def tokenize(text: str):
             return self.tokenizer.encode(text, add_special_tokens=False, return_tensors="pt").to(device)
@@ -132,14 +145,6 @@ class NativeAudioBackplane:
                 raise ValueError("packed text turn is empty or exceeds the backbone context")
             return PackedLanguageInputs(table(ids), torch.ones_like(ids, dtype=torch.bool), None)
 
-        if (
-            media.embeddings.ndim != 3
-            or media.embeddings.shape[0] != 1
-            or media.embeddings.shape[-1] != self.signature.hidden_width
-            or media.attention_mask.shape != media.embeddings.shape[:2]
-            or not bool(media.attention_mask.any())
-        ):
-            raise ValueError("audio span must have one valid row with the backbone's native width")
         prefix, suffix = self.sections(messages, tools=tools, audio_index=audio_index)
         prefix_ids, suffix_ids = tokenize(prefix), tokenize(suffix)
         suffix_labels = None
@@ -180,14 +185,14 @@ class NativeAudioBackplane:
         """Run a native forward pass. Returned caches remain owned by the trunk."""
         return self.model(
             inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
-            use_cache=True,
+            use_cache=True, **getattr(packed, "vision_kwargs", {}),
         )
 
     def generate(self, packed, *, max_new_tokens: int, cancelled=None):
         """Generate using the backbone's native cache and decoding loop."""
         if not 0 < max_new_tokens <= self.signature.context_limit - packed.inputs_embeds.shape[1]:
             raise ValueError("generation budget would exceed the backbone context")
-        options = {}
+        options = dict(getattr(packed, "vision_kwargs", {}))
         if cancelled is not None:
             from transformers import StoppingCriteriaList
 

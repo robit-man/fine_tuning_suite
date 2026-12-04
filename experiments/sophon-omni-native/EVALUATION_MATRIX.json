@@ -1,6 +1,6 @@
 {
   "schema": "robit.sophon-omni-evaluations.v1",
-  "gate_definition": "FT-OMNI-001 revision 1.1 §15 and P0 amendment",
+  "gate_definition": "FT-OMNI-001 revision 1.1 \u00a715 and P0 amendment",
   "publisher_reported_inkling_omni_iq4_xs": {
     "speech_wer_147": 0.089,
     "false_transcripts_408": 0,
@@ -50,7 +50,7 @@
   "preservation_smoke": [
     {
       "name": "Text and tools",
-      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17°C follow-up."
+      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17\u00b0C follow-up."
     },
     {
       "name": "Audio",
@@ -280,7 +280,7 @@
     "shared_compact_sophon": {
       "speech_profile": "Same frozen 4B/32B E2E output assets, two speech slots, reduced eager graph warmup",
       "input_modality": "text",
-      "sandbox_fixture": "Seattle weather, 17°C and light rain",
+      "sandbox_fixture": "Seattle weather, 17\u00b0C and light rain",
       "latency_clock": "From committed fixture submission to first received non-silent PCM",
       "cuda_scope_mib": 60000,
       "sampled_inkling_and_sophon_cuda_mib": 57896,
@@ -310,7 +310,7 @@
     "initial_spoken_content_check": {
       "failed_weather_recordings": 3,
       "asr_report_sha256": "ca2e25f6692a4e2c63690167ac4420b497d7056bc50f25d1fcc04e99df609b7a",
-      "failure": "The original SpeakableText used 17°C. Independent Whisper transcribed fifteen in all three recordings."
+      "failure": "The original SpeakableText used 17\u00b0C. Independent Whisper transcribed fifteen in all three recordings."
     }
   },
   "sophon32_tool_teacher_smoke": {
@@ -344,9 +344,9 @@
     "evidence_sha256": "ca6b5fe095e3d43ce6cc22fea586fa00f21d4bbc2a2c9ce5ecacb9bff2c2bf6d",
     "scorer_checkpoint": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
     "fixtures": [
-      "17°C",
-      "17°C and 63°F",
-      "−1.5°C"
+      "17\u00b0C",
+      "17\u00b0C and 63\u00b0F",
+      "\u22121.5\u00b0C"
     ]
   },
   "sophon_stream_interrupt_smoke": {
@@ -443,5 +443,67 @@
     "intake_sha256": "3ed66ae14a3600d9d9969601d31342f6b07a804cde59c348262602a0feada06d",
     "scoring": "local_exact_choice",
     "live_score": "pending"
+  },
+  "inkling_native_joint_graph_control": {
+    "mode": "untrained_reduced_native_cpu_graph",
+    "processor": "Inkling2Processor",
+    "loop_applications": 5,
+    "sequence_positions": 40,
+    "generated_tokens": 2,
+    "changed_image_max_logit_delta": 0.44038861989974976,
+    "zero_audio_max_logit_delta": 0.16511088609695435,
+    "receipt_sha256": "fbe4948c5c523672f16aebe908e5aca3401f83cee4536ddf710efc9a13b2b823"
+  },
+  "sophon_standalone_voice_conditioning_control": {
+    "frontend": "e2e/plugin/sophon_realtime/clone.py",
+    "frontend_model_sha256": {
+      "speech_tokenizer_v3.onnx": "23236a74175dbdda47afc66dbadd5bcb41303c467a57c261cb8539ad9db9208d",
+      "campplus.onnx": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73"
+    },
+    "original_english_abi": {
+      "verified_same_set_as_standalone": true,
+      "changed_each": [
+        "prompt_mel.en",
+        "prompt_mu.en",
+        "spk.en"
+      ],
+      "profiles_differ": true
+    },
+    "reference_profiles": [
+      {
+        "schema": "robit.sophon-e2e-baked-voice-profile.v1",
+        "device": "cpu",
+        "qualification": "pending_live_speech",
+        "language": "en",
+        "conditioning_sha256": "5a64ad1f9bb4ec6ec98fadc41a6313db9559597fb475337c97ec9a8c70789a10",
+        "original_voice_sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072",
+        "original_decoder_sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872",
+        "baked_voice_sha256": "c61c0ffccd2d3e6c969968af6046e4b664933802b9c142125b02dbb783254471",
+        "replaced_keys": [
+          "prompt_mel.en",
+          "prompt_mu.en",
+          "spk.en"
+        ],
+        "decoder_prompt_frames": 216
+      },
+      {
+        "schema": "robit.sophon-e2e-baked-voice-profile.v1",
+        "device": "cpu",
+        "qualification": "pending_live_speech",
+        "language": "en",
+        "conditioning_sha256": "f5885375a141fbe8b99942ca74fb09fbe1665236012e7e7626efa13003abd5b2",
+        "original_voice_sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072",
+        "original_decoder_sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872",
+        "baked_voice_sha256": "1e3cce4609f81ed2fb39481e972bd8890cbd7d09fa6e945cd4982d7d21368494",
+        "replaced_keys": [
+          "prompt_mel.en",
+          "prompt_mu.en",
+          "spk.en"
+        ],
+        "decoder_prompt_frames": 216
+      }
+    ],
+    "embedding_cosine": 0.5120154619216919,
+    "live_playback": "pending"
   }
 }

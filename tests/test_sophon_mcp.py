@@ -117,3 +117,27 @@ def test_mcp_inflight_cancellation_reaches_server_without_reinjecting(mcp_tools)
             assert stopped.data["structuredContent"] == {"reads": 0, "cancelled": True}
         finally:
             cancelled.set()
+
+
+def test_mcp_parallel_results_and_next_round_preserve_each_call_identity(mcp_tools):
+    def tool(name, arguments):
+        body = json.dumps({"name": name, "arguments": arguments})
+        return f"<tool_call>{body}</tool_call>"
+
+    model = ScriptedBackplane(
+        tool("read_fixture", {"filter": {"motor": "test-motor"}}) + tool("fixture_error", {}) + "<|im_end|>",
+        tool("inspect_fixture_state", {}) + "<|im_end|>",
+        "The test motor runs at one hundred twenty rpm.<|im_end|>",
+    )
+    initial, readout, error, next_round, state, final = list(
+        mcp_tools.run_committed_turn(NativeTurnRuntime(model), _USER, speak=False)
+    )
+    assert initial.calls == (readout.call, error.call)
+    assert (readout.status, error.status) == ("ok", "error")
+    assert next_round.calls == (state.call,)
+    assert state.data["structuredContent"]["reads"] == 1
+    assert final.text == "The test motor runs at one hundred twenty rpm."
+    history = model.prompts[-1][0]
+    assert [message["tool_call_id"] for message in history if message["role"] == "tool"] == [
+        readout.call.id, error.call.id, state.call.id,
+    ]

@@ -1471,7 +1471,23 @@
     "training_targets_verified": 0,
     "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon32-synthetic-teacher.iKmdve",
     "post_v3_launcher_sha256": "92302dffea6d6c43ed9359f8379133ce0f07d75b39163e666c320dc6822670fe",
-    "input_inventory_sha256": "30632b06476c524f66c102f32e7fd56450804f683fb9497b0433ddfa5d00207d"
+    "input_inventory_sha256": "30632b06476c524f66c102f32e7fd56450804f683fb9497b0433ddfa5d00207d",
+    "live_review": {
+      "status": "six_verified_groups_for_experimental_training",
+      "captured_cases": 12,
+      "tool_results_accepted": 9,
+      "approved_source_groups": 6,
+      "assistant_training_targets": 12,
+      "wrong_first_tool_arguments": 3,
+      "ambiguous_spoken_values": 3,
+      "conversion_sha256": "e58b63d3cd8e800bde9791e3ca7d6b5b90fd2d4dd572fd1e8113ec37acb374e5",
+      "trajectory_sha256": "e430cd35e19f26bde57aba8e0321bb4facc4060a6bcdb6dc6f5af89188157c3d",
+      "review_decisions_sha256": "df257a437ba032675a91a66289d6bbaf59726b0cdc719f6da54acf922b95e843",
+      "large_asr_sha256": "b13e07cd660bbf80e691324c184b5563db81f747defc968a0c7638e08308ad67",
+      "small_asr_sha256": "cd700c7f8cc54b576e756ea8fac8cf33910c0cb69dae200c3c4015410283bba7",
+      "training_pair_input_pin_sha256": "4bd5337b17b388eff2566e56a7a946a36f013025f357065976ce3728b7009d52",
+      "training_started": false
+    }
   },
   "sophon32_e2e_v3_serial_replay_compatibility": {
     "ledger_sha256": "16230690d10ef1189c800079d6bc8351305e966dd56d5e729340ddb3ab00ace3",
@@ -1633,7 +1649,17 @@
     "profile_sha256": "8864b4649adc5baf6a3e680d1f0c6338183d079308cf2fdb9b90e812ec3261e3",
     "launcher_sha256": "86db484b2d05bf10dc6d6f45503ae43be4d9fe9db4974dcadb8b1703a65971a2",
     "input_inventory_sha256": "6d529b2396d27e1e5b377b77ecea139040bdbb103498d83fd37cf0b0b3f5d6b0",
-    "input_wav_matches_qwen_control": true
+    "input_wav_matches_qwen_control": true,
+    "first_live_attempt": {
+      "status": "failed_startup_allocator_budget_after_loading_native_trunk",
+      "configured_allocator_mib": 52000,
+      "failed_extra_allocation_mib": 884,
+      "speech_worker_loaded": true,
+      "hardware_faults": 0,
+      "scope_released": true,
+      "failure_log_sha256": "4fd88d607008c67b014ba0154e8a29bc48edab5eb843447c8ad58112493d40db",
+      "next_allocator_mib": 57344
+    }
   },
   "inkling_video_budget_iq3xs_iq4xs_pair": {
     "status": "complete_same_gpu_matched_text_cases",
@@ -2646,6 +2672,32 @@
       "input_validation_sha256": "a1e489777179943b1bdcee3729e5f44639ecf35ca80467739bdfd9ce0fe8693d",
       "abi_proof_sha256": "cb4cd5a58cd9701645002930bcf5f30d5ec6022a2fbc1c3a8abfe0cd395bb6f2",
       "live_replay": "queued_gpu0"
+    },
+    "stock_ollama_sealed_artifacts": {
+      "artifact_sha256": {
+        "Modelfile": "41efa99b3e28e387f333974e370d98fc88246fa7ed299f34f8919c5a2c2ce5e1",
+        "mmproj-f16.gguf": "d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf",
+        "qwen4-obliterated-Q4_K_M.gguf": "7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
+        "source.json": "afa357610498c0785cc3c2ea31c007952e30c5096570550bf59830c7ec543a0c"
+      },
+      "code_revision": "b648995dba627c1317e9b2d08946060ffcb3ea7e",
+      "native_q4km_vocab_table_sha256": "5ee0f927bcaa4b9fe85c244776ae9487468e427f83e053fc81f2a186f14936a3",
+      "prepared_acoustic_token_vectors_match": true,
+      "quantized_text_bytes": 35521102336,
+      "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+      "stock_launcher_sha256": "884739d84de94838f2f774acf58ffb6a90add666ca5c081a8f8618dabfed657e",
+      "stock_runtime": {
+        "gguf_architecture": "qwen4exp",
+        "llama_cpp_source": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+        "ollama": "0.40.21",
+        "ollama_linux_amd64_sha256": "cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b",
+        "ollama_source": "e0e730131950d51c7a75b4381237212d9d1652e1",
+        "parser": "qwen4",
+        "renderer": "qwen4"
+      },
+      "vision_projector_bytes": 899283456,
+      "receipt_sha256": "ac096958e92fa0ddbc5f40dac2561a60a28b007dbaf70ab62fb4cddd6b72c4a8",
+      "local_native_gpu_gate": "in_progress"
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -2760,6 +2812,16 @@
     "observed_calls": 148,
     "mock_results_delivered": 147,
     "audio_alignment": "all_100_replayed_and_independently_transcribed",
-    "semantic_response_score": "pending_separate_scorer"
+    "semantic_response_score": "pending_separate_scorer",
+    "operational_release": {
+      "checked_at": "2026-12-04T00:05:47.323939-08:00",
+      "scope_owner": "fine-tuning-suite/sophon32-e2e-v3-serial-gpu0",
+      "released": true,
+      "kernel_fault_count": 0,
+      "sampled_peak_vram_mib": 67784,
+      "gpu_scope_faults": 0,
+      "unregistered_gpu_quarantine": [],
+      "verification_sha256": "19f700dad0c8e1091624f96ef7205eb0adeadee720c25a7545b5f0b446de75eb"
+    }
   }
 }

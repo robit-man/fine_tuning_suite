@@ -163,6 +163,28 @@ def test_replay_does_not_follow_redirects_or_advance_past_http_error(dataset, tm
         assert len(calls) == 4
 
 
+def test_completion_token_cap_is_sent_and_bound_to_resume_identity(dataset, tmp_path):
+    write, _, _ = dataset
+    path, pin = write()
+    caps = []
+
+    def handler(request):
+        caps.append(json.loads(request.content)["max_tokens"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "B"}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        args = dict(path=path, pin=pin, client=client, endpoint="http://127.0.0.1:8900/v1/chat/completions",
+                    model="unit-test", model_revision="unit-test-v1", max_new=1)
+        out32, out512 = tmp_path / "cap-32", tmp_path / "cap-512"
+        first = run_replay(**args, out=out32)
+        with pytest.raises(ValueError, match="different replay inputs"):
+            run_replay(**args, out=out32, max_tokens=512)
+        second = run_replay(**args, out=out512, max_tokens=512)
+        assert caps == [32, 512]
+        assert first["run_sha256"] != second["run_sha256"]
+        assert second["generation"]["max_tokens"] == 512
+
+
 def test_intake_refuses_unpinned_or_malformed_rows(dataset):
     write, rows, _ = dataset
     path, pin = write()

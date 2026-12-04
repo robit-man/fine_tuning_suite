@@ -33,9 +33,10 @@ OFFICIAL_EVALUATOR = (
     "https://github.com/Sakshi113/MMAU/blob/110127f54c0dfba3faa5ec9feee4a7e4148679c5/evaluation.py"
 )
 SYSTEM_PROMPT = "Listen to the supplied audio and select one available answer. Reply with only its letter."
+DEFAULT_MAX_TOKENS = 32
 GENERATION = {
     "cache_prompt": False,
-    "max_tokens": 32,
+    "max_tokens": DEFAULT_MAX_TOKENS,
     "reasoning_effort": "none",
     "seed": 42,
     "stream": False,
@@ -198,7 +199,7 @@ def _prompt(sample: Sample) -> str:
     return "\n".join((sample.question, *sample.choices))
 
 
-def build_request(sample: Sample, model: str) -> dict:
+def build_request(sample: Sample, model: str, *, max_tokens: int = DEFAULT_MAX_TOKENS) -> dict:
     return {
         "model": model,
         "messages": [
@@ -211,6 +212,7 @@ def build_request(sample: Sample, model: str) -> dict:
             ]},
         ],
         **GENERATION,
+        "max_tokens": max_tokens,
     }
 
 
@@ -255,9 +257,9 @@ def _score(sample: Sample, prediction: str | None) -> dict:
     return {"prediction": prediction, "target": sample.answer, "correct": prediction == sample.answer}
 
 
-def _observe(client: httpx.Client, endpoint: str, model: str, sample: Sample) -> dict:
+def _observe(client: httpx.Client, endpoint: str, model: str, sample: Sample, *, max_tokens: int) -> dict:
     try:
-        response = client.post(endpoint, json=build_request(sample, model), follow_redirects=False)
+        response = client.post(endpoint, json=build_request(sample, model, max_tokens=max_tokens), follow_redirects=False)
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         return {"status": "error", "kind": "http_status", "http_status": exc.response.status_code}
@@ -305,7 +307,7 @@ def _summarize(counts: Counter) -> dict:
 
 def run_replay(
     *, path: Path, client: httpx.Client, endpoint: str, model: str, model_revision: str, out: Path,
-    max_new: int | None = None, pin: DatasetPin = MMAU_TEST_MINI,
+    max_new: int | None = None, max_tokens: int = DEFAULT_MAX_TOKENS, pin: DatasetPin = MMAU_TEST_MINI,
 ) -> dict:
     """Replay a bounded number of new requests and resume against the same frozen inputs."""
     address = urlsplit(endpoint)
@@ -316,10 +318,12 @@ def run_replay(
         raise ValueError("MMAU replay requires an explicit HTTP loopback worker")
     if not model.strip() or not model_revision.strip() or (max_new is not None and max_new < 0):
         raise ValueError("model and model revision must be supplied and max_new must be non-negative")
+    if type(max_tokens) is not int or max_tokens < 1:
+        raise ValueError("max_tokens must be a positive integer")
     identity = {
         "schema": "robit.mmau-mini-replay.v1", **_benchmark(pin), "endpoint": endpoint,
         "model": model, "model_revision": model_revision, "system_prompt": SYSTEM_PROMPT,
-        "generation": GENERATION,
+        "generation": {**GENERATION, "max_tokens": max_tokens},
     }
     run_sha256 = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     out.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -343,7 +347,7 @@ def run_replay(
             pending = row is None or row["status"] == "error"
             if pending and failure is None and (max_new is None or new_requests < max_new):
                 new_requests += 1
-                row = {**fields, **_observe(client, endpoint, model, sample)}
+                row = {**fields, **_observe(client, endpoint, model, sample, max_tokens=max_tokens)}
                 _write_json(receipt, row)
             if row is None:
                 continue
@@ -373,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="Local worker model name")
     parser.add_argument("--model-revision", help="Local model artifact revision recorded in replay inputs")
     parser.add_argument("--max-new", type=int, help="Limit new requests this invocation")
+    parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS, help="Scored output token cap")
     parser.add_argument("--timeout", type=float, default=180)
     args = parser.parse_args(argv)
     try:
@@ -386,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             with httpx.Client(timeout=args.timeout, trust_env=False) as client:
                 result = run_replay(
                     path=args.parquet, client=client, endpoint=args.endpoint, model=args.model,
-                    model_revision=args.model_revision, out=args.out, max_new=args.max_new,
+                    model_revision=args.model_revision, out=args.out, max_new=args.max_new, max_tokens=args.max_tokens,
                 )
     except (ImportError, OSError, ValueError) as exc:
         print(json.dumps({"status": "error", "reason": str(exc)}))

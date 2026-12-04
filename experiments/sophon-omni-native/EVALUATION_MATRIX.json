@@ -634,7 +634,7 @@
       "mock_signature_gap_recordings": 11,
       "reference_gap_recordings": 7
     },
-    "live_batch": "Serial capture in progress"
+    "live_batch": "Original 32B serial capture complete"
   },
   "sophon_32b_weight_space": {
     "repository": "adventists-ai/DuplexJev-32B-Para",
@@ -2670,5 +2670,42 @@
     "first_nonsilent_client_pcm_ms": 1197.3953230008192,
     "confirmed_speech": "It's light rain in Seattle with a temperature of 17 degrees Celsius.",
     "published": false
+  },
+  "sophon32_e2e_v3_serial_full": {
+    "summary": {
+      "captured_recordings": 100,
+      "frozen_recordings": 100,
+      "tool_passes": 38,
+      "mean_selection_f1": 0.85058,
+      "mean_argument_accuracy": 0.49331,
+      "recordings_with_upstream_fixture_gaps": 19,
+      "recordings_without_bridge": 0
+    },
+    "scoring_scope": "Upstream offline tool metrics on calls receiving a local tool result. Includes captures without calls.",
+    "upstream_scorer_sha256": {
+      "evaluate_tool_calls.py": "5320e223b9cda55ec19255af7464d905788fdd3b09c206ff8aa29ede87753877",
+      "evaluate_pass_rate.py": "ad76a156d8bb0bb05629331993e2fcced22ba82fb096535b11fd194423ec9894"
+    },
+    "recording_manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+    "status": "complete_on_original_offline_tool_scorer",
+    "comparison_by_fixture_gap": {
+      "no_upstream_fixture_gaps": {
+        "recordings": 81,
+        "strict_passes": 37,
+        "mean_selection_f1": 0.8751975308641975,
+        "mean_argument_accuracy": 0.5699506172839506
+      },
+      "documented_fixture_gaps": {
+        "recordings": 19,
+        "strict_passes": 1,
+        "mean_selection_f1": 0.7456315789473684,
+        "mean_argument_accuracy": 0.16657894736842105
+      }
+    },
+    "score_sha256": "bbcc2e925239a61c1cb18bd2fbe3271bf236d333747804cd0a45de15687699d5",
+    "observed_calls": 148,
+    "mock_results_delivered": 147,
+    "audio_alignment": "pending_local_recognizer",
+    "semantic_response_score": "pending_separate_scorer"
   }
 }

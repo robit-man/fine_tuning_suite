@@ -177,7 +177,10 @@
   <h2>Full-Duplex-Bench v3</h2>
   <p>{{ duplex_v3.recordings }} released recordings across {{ duplex_v3.unique_scenarios }} scenarios and {{ duplex_v3.tool_count }} tools.</p>
   <p>{{ duplex_v3.schema_gap_recordings }} recordings have expected calls that conflict with the upstream tool schemas.</p>
-  {% if report.sophon32_e2e_v3_serial_pilot %}
+  {% if report.sophon32_e2e_v3_serial_full %}
+  {% set full = report.sophon32_e2e_v3_serial_full %}
+  <p>The original 32B E2E passed {{ full.summary.tool_passes }}/{{ full.summary.captured_recordings }} strict offline tool cases. Mean selection F1 was {{ "%.3f" | format(full.summary.mean_selection_f1) }} and mean argument accuracy was {{ "%.3f" | format(full.summary.mean_argument_accuracy) }}.</p>
+  {% elif report.sophon32_e2e_v3_serial_pilot %}
   {% set pilot = report.sophon32_e2e_v3_serial_pilot.model_results %}
   <p>The original 32B E2E captured {{ pilot.captured_recordings }} pilot recordings and passed {{ pilot.tool_passes }}/{{ pilot.captured_recordings }} strict offline tool cases.</p>
   {% endif %}

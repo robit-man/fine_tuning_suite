@@ -31,6 +31,10 @@ TRANSCRIPT_ENVELOPE = re.compile(
     r"\s*<speech_transcript>([^<>]*)</speech_transcript>"
     r"(?:\s*<audio_observation>[^<>]*</audio_observation>)?\s*"
 )
+TEMPERATURE = re.compile(
+    r"(?<![\w.])(?P<sign>[-−+])?(?P<whole>[0-9]{1,9})(?:\.(?P<fraction>[0-9]{1,6}))?"
+    r"[ \t]*°[ \t]*(?P<unit>[CFcf])(?!\w)"
+)
 LEGACY_DEFAULTS = {
     "max_frames": 512, "temperature": 0.7, "top_k": 40, "top_p": 0.9,
     "seed": 42,
@@ -39,6 +43,26 @@ LEGACY_DEFAULTS = {
 
 class SophonSpeechError(RuntimeError):
     """The configured speech worker failed or returned an invalid stream."""
+
+
+def _spell_english_temperatures(text: str) -> str:
+    """Expand explicit English temperatures without changing model-visible text."""
+    if not TEMPERATURE.search(text):
+        return text
+    from num2words import num2words
+
+    def expand(match: re.Match) -> str:
+        sign = {"-": "minus ", "−": "minus ", "+": "plus ", None: ""}[match["sign"]]
+        whole = int(match["whole"])
+        number = num2words(whole, lang="en")
+        fraction = match["fraction"]
+        if fraction:
+            number += " point " + " ".join(num2words(int(digit), lang="en") for digit in fraction)
+        unit = {"C": "Celsius", "F": "Fahrenheit"}[match["unit"].upper()]
+        degree = "degree" if whole == 1 and (fraction is None or int(fraction) == 0) else "degrees"
+        return f"{sign}{number} {degree} {unit}"
+
+    return TEMPERATURE.sub(expand, text)
 
 
 def validate_speech_text(text: str) -> None:
@@ -132,6 +156,8 @@ class SophonSpeech:
     def frames(self, text: str, language: str) -> Iterator[bytes]:
         """Submit a validated finalized utterance and yield original PCM frames."""
         text, language = _speech_request({"text": text, "language": language})
+        if language == "en":
+            text = _spell_english_temperatures(text)
         deadline = time.monotonic() + self.timeout_s
         total = 0
         finished = False

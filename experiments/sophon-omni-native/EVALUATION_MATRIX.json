@@ -92,7 +92,8 @@
       "scored_clips": 4,
       "overlap_intervals": 1,
       "response_gap_intervals": 5
-    }
+    },
+    "v1_serial_gpu0": "Pinned 32B E2E worker launched in a single broker scope. Resumable 216 pause and 119 turn clips. In progress."
   },
   "qwen4b_native": {
     "reference_sha": "cdbee75f17c01a7cc42f958dc650907174af0554",
@@ -127,6 +128,23 @@
       "train_rows": 16384,
       "held_out_rows": 2048,
       "held_out_cosine": 0.3771577
+    },
+    "larger_pilot_prepared": {
+      "schema": "robit.sophon-librispeech-pilot.v1",
+      "sample_rate_hz": 16000,
+      "manifest_sha256": "93b3eb64a4b0da53209efa261a65859d68c79d1e9c2deb2f592bd2a9916e5220",
+      "parent_split_sha256": "668d1b02a969b2449a44e4987d8d29272c32e812d47f3ee3632aaddf522d96e7",
+      "split_counts": {
+        "train": 5000,
+        "validation": 512
+      },
+      "speaker_counts": {
+        "train": 206,
+        "validation": 19
+      },
+      "duration_hours": 11.851055520833333,
+      "seed": 42,
+      "maximum_duration_s": 12
     }
   },
   "inkling_native_audio_smoke": {
@@ -140,13 +158,45 @@
     "receipt_sha256": "daf88135b427ffe6bfc6e859cd25dbdf6f58b5551ad306b1d1879652a006dfb3"
   },
   "inkling_holdout_replay": {
-    "fixture_count": 555,
-    "completed_prefix_smoke": 8,
-    "exact_raw_matches_in_prefix": 8,
-    "status": "full_replay_in_progress",
+    "status": "completed_baseline",
     "slots": 1,
     "slot_context": 8192,
-    "kv_type": "q8_0"
+    "kv_type": "q8_0",
+    "receipt_sha256": "c1b0024a097f578c14f910aa91fbfaacf16254dc7d7939b6757c912cb07acdb1",
+    "runtime_receipt_sha256": "eb86d5fe08d7f55bcc37e6fc22096ddb0c2ff00584e83aee3fbc476d128ef064",
+    "published": {
+      "samples": 555,
+      "speech_samples": 147,
+      "empty_audio_samples": 408,
+      "speech_wer": 0.08873581434286723,
+      "empty_audio_false_transcript_rate": 0.0,
+      "tagged_output_rate": 1.0,
+      "visual_claims": 0
+    },
+    "replay": {
+      "samples": 555,
+      "speech_samples": 147,
+      "empty_audio_samples": 408,
+      "speech_wer": 0.08873581434286723,
+      "empty_audio_false_transcript_rate": 0,
+      "tagged_output_rate": 1,
+      "visual_claims": 0,
+      "exact_raw_matches": 502
+    },
+    "comparison_receipt_sha256": "8de0460e2675752d473bf4b12ab23c42855a6f0397199d2d93d22aac78bc3548",
+    "passed_published_gates": {
+      "speech_wer": true,
+      "empty_audio_false_transcript_rate": true,
+      "tagged_output_rate": true,
+      "visual_claims": true
+    },
+    "exact_transcript_matches": 555,
+    "acoustic_observation_differences": 53,
+    "slot_prefill_plus_decode_ms": {
+      "count": 555,
+      "p50": 1228.04,
+      "p95": 1976.5009999999997
+    }
   },
   "native_tool_runtime": {
     "pinned_tokenizer_cpu_conformance": {
@@ -171,7 +221,56 @@
         ]
       }
     },
-    "live_qualification": "pending"
+    "live_qualification": "text_conditioned_fixture_only",
+    "qwen_default_sophon": {
+      "cases": 1,
+      "passed": 1,
+      "first_pcm_ms": 1218.437,
+      "response_audio_samples": 115200,
+      "receipt_sha256": "859279012f74189ee10d02a63a1c5747daf08303ab70109891028110e49f59d2",
+      "fixture": "Seattle weather with one live native structured call and grounded result"
+    },
+    "inkling_default_sophon": {
+      "cases": 1,
+      "passed": 0,
+      "failure": "CUDA allocator warmup OOM before model readiness",
+      "lexer_or_tool_behavior_observed": false
+    },
+    "shared_compact_sophon": {
+      "speech_profile": "Same frozen 4B/32B E2E output assets, two speech slots, reduced eager graph warmup",
+      "input_modality": "text",
+      "sandbox_fixture": "Seattle weather, 17°C and light rain",
+      "latency_clock": "From committed fixture submission to first received non-silent PCM",
+      "cuda_scope_mib": 60000,
+      "sampled_inkling_and_sophon_cuda_mib": 57896,
+      "backplanes": {
+        "inkling": {
+          "passed": 1,
+          "cases": 1,
+          "tool_call_ms": 8155.591,
+          "tool_result_ms": 8155.889,
+          "final_text_ms": 17036.632,
+          "first_pcm_ms": 17116.461,
+          "response_audio_samples": 155520,
+          "receipt_sha256": "0e1d5fce4a3d9efc0676218320ba7f5ce33b31083358c0e57d3fa089156befdf"
+        },
+        "qwen": {
+          "passed": 1,
+          "cases": 1,
+          "tool_call_ms": 768.732,
+          "tool_result_ms": 769.08,
+          "final_text_ms": 1100.206,
+          "first_pcm_ms": 1175.159,
+          "response_audio_samples": 115200,
+          "receipt_sha256": "415612af1475bbd897d55e8d53f7788c67de6f17c00508a9a77e045428155e5d"
+        }
+      }
+    },
+    "initial_spoken_content_check": {
+      "failed_weather_recordings": 3,
+      "asr_report_sha256": "ca2e25f6692a4e2c63690167ac4420b497d7056bc50f25d1fcc04e99df609b7a",
+      "failure": "The original SpeakableText used 17°C. Independent Whisper transcribed fifteen in all three recordings."
+    }
   },
   "sophon32_tool_teacher_smoke": {
     "accepted_rows": 2,
@@ -179,5 +278,95 @@
     "unique_audio_groups": 1,
     "trajectories_sha256": "7ea6e02ac380d4d056386fdc653ddf872e5a205f498012efc0ba10f7b2723ebb",
     "conversion_receipt_sha256": "8624457d5f1acd55b210608d61972a2a2717291ed9af03594cc1a47be9ef3d56"
+  },
+  "sophon_speech_numerals": {
+    "checks_per_profile": 3,
+    "raw_notation_passed": 0,
+    "expanded_notation_passed": 3,
+    "evidence_sha256": "ca6b5fe095e3d43ce6cc22fea586fa00f21d4bbc2a2c9ce5ecacb9bff2c2bf6d",
+    "scorer_checkpoint": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+    "fixtures": [
+      "17°C",
+      "17°C and 63°F",
+      "−1.5°C"
+    ]
+  },
+  "sophon_stream_interrupt_smoke": {
+    "cases": 1,
+    "passed": 1,
+    "worker_confirmed_cancel": true,
+    "cancel_and_close_ms": 0.5197660000249016,
+    "next_utterance_first_pcm_ms": 64.12332299987611,
+    "independent_recovery_transcription_passed": true,
+    "receipt_sha256": "8758d1c9d0838f06ffe829739267c5b3f1f6c1a7209505c71a49c4a8e0ad9451"
+  },
+  "video_transport_smoke": {
+    "cases": [
+      {
+        "case": "native_default",
+        "transport": "native",
+        "passed": false,
+        "requested_reasoning": null,
+        "output": "",
+        "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)"
+      },
+      {
+        "case": "native_reasoning_none",
+        "transport": "native",
+        "passed": true,
+        "requested_reasoning": "none",
+        "output": "Red, then blue.",
+        "error": null
+      },
+      {
+        "case": "native_reversed",
+        "transport": "native",
+        "passed": false,
+        "requested_reasoning": "none",
+        "output": "",
+        "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)"
+      },
+      {
+        "case": "native_sophon",
+        "transport": "native",
+        "passed": true,
+        "requested_reasoning": "none",
+        "output": "Red, then blue.",
+        "error": null
+      },
+      {
+        "case": "frames_reasoning_none",
+        "transport": "image_frames",
+        "passed": true,
+        "requested_reasoning": "none",
+        "output": "Red, then blue.",
+        "error": null
+      },
+      {
+        "case": "frames_reversed",
+        "transport": "image_frames",
+        "passed": true,
+        "requested_reasoning": "none",
+        "output": "Blue appears first, followed by red.",
+        "error": null
+      },
+      {
+        "case": "frames_sophon",
+        "transport": "image_frames",
+        "passed": true,
+        "requested_reasoning": "none",
+        "output": "Red, then blue.",
+        "error": null
+      }
+    ],
+    "worker_advertised_modalities": [
+      "vision",
+      "video",
+      "audio"
+    ],
+    "max_comprehension_tokens": 160,
+    "independent_speech_cases_passed": 2,
+    "receipt_sha256": "08bf07bd912af52cc78007ffb748e52fedfd6aa51ef7ec4be198b1c90e971983",
+    "asr_receipt_sha256": "f91e2b9aa1e302b072d8b5a9dc5b0c5e500c9a3cc9f2874ba39284a14474b277"
   }
 }

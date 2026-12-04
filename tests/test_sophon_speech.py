@@ -142,6 +142,17 @@ def test_trained_audio_envelope_speaks_only_transcript():
     assert worker.sockets[0].sent[1] == {"type": "text", "t": "Hello there."}
 
 
+def test_sophon_expands_english_temperature_before_synthesis():
+    pytest.importorskip("num2words")
+    worker = LocalWorker()
+    assert list(worker.frames("It is 17°C. Last night was −1.05 °F.", "en"))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "It is seventeen degrees Celsius. Last night was minus one point zero five degrees Fahrenheit."
+    )
+    assert list(worker.frames("気温は 17°C です。", "ja"))
+    assert worker.sockets[1].sent[1]["t"] == "気温は 17°C です。"
+
+
 def test_native_audio_projection_masks_non_assistant_positions():
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace

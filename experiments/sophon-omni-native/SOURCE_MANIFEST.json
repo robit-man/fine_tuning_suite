@@ -1965,6 +1965,23 @@
       "publisher_receipt_sha256": "80a48db1210f007b2cda37345184d2332cd6e7f87db88bed0afb371ae788d695",
       "prompt_sha256": "ffbe43bf28478c0f5f85dc0a5684dc7edcfec70b689ca318cda0ab4d2d324583",
       "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c"
+    },
+    "qwen_audio_pilot": {
+      "schema": "robit.sophon-librispeech-pilot.v1",
+      "sample_rate_hz": 16000,
+      "manifest_sha256": "93b3eb64a4b0da53209efa261a65859d68c79d1e9c2deb2f592bd2a9916e5220",
+      "parent_split_sha256": "668d1b02a969b2449a44e4987d8d29272c32e812d47f3ee3632aaddf522d96e7",
+      "split_counts": {
+        "train": 5000,
+        "validation": 512
+      },
+      "speaker_counts": {
+        "train": 206,
+        "validation": 19
+      },
+      "duration_hours": 11.851055520833333,
+      "seed": 42,
+      "maximum_duration_s": 12
     }
   },
   "local_runtime": {
@@ -2001,6 +2018,16 @@
     "native_tool_validation": {
       "jsonschema": "4.25.1",
       "referencing": "0.36.2"
+    },
+    "sophon_english_temperature_normalization": {
+      "num2words": "0.5.14",
+      "docopt": "0.6.2"
+    },
+    "independent_whisper_turbo": {
+      "repository": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+      "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "device": "cpu",
+      "compute_type": "int8"
     }
   }
 }

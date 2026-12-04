@@ -8,8 +8,10 @@ import base64
 import hashlib
 import json
 import subprocess
+import tempfile
 import time
 import wave
+from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -79,40 +81,82 @@ async def replay(url: str, source: Path, trailing_seconds: float):
                     "format": "pcm_f32le", "sample_rate_hz": 16000,
                 }))
                 await asyncio.sleep(max(0, clock + (index + 1) * 0.02 - time.monotonic()))
+            if reader.done():
+                reader.result()
+                raise RuntimeError("realtime worker closed before capture completed")
         finally:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
     return bytes(output), sample_rate, events
 
 
+def replay_batch(args, cases: list[int]) -> None:
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (args.out / "replay.lock").open("a") as lock:
+        flock(lock, LOCK_EX | LOCK_NB)
+        for case in cases:
+            source = args.subset / str(case) / "input.wav"
+            folder = args.out / str(case)
+            audio = source.read_bytes()
+            identity = {
+                "input_sha256": hashlib.sha256(audio).hexdigest(),
+                "runtime_id": args.runtime_id, "trailing_seconds": args.trailing_seconds,
+                "endpoint": args.realtime,
+            }
+            if folder.exists():
+                if not args.resume:
+                    raise FileExistsError(folder)
+                previous = json.loads((folder / "replay.json").read_text())
+                if not all(previous.get(key) == value for key, value in identity.items()):
+                    raise ValueError(f"case {case} has a different frozen input or runtime")
+                for name, key in (("input.wav", "input_sha256"), ("output.wav", "output_sha256")):
+                    if hashlib.sha256((folder / name).read_bytes()).hexdigest() != previous[key]:
+                        raise ValueError(f"case {case} has a corrupted {name}")
+                continue
+            try:
+                pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds))
+            except Exception as exc:
+                with (args.out / "failures.jsonl").open("a", encoding="utf-8") as errors:
+                    errors.write(json.dumps({"case": case, **identity, "error_type": type(exc).__name__}) + "\n")
+                raise
+            with tempfile.TemporaryDirectory(prefix=f".{case}-", dir=args.out) as tmp:
+                stage = Path(tmp) / "capture"
+                stage.mkdir(mode=0o700)
+                (stage / "input.wav").write_bytes(audio)
+                with wave.open(str(stage / "output.wav"), "wb") as dest:
+                    dest.setparams((1, 2, rate, 0, "NONE", ""))
+                    dest.writeframes(pcm)
+                (stage / "replay.json").write_text(json.dumps({
+                    **identity, "output_sha256": hashlib.sha256((stage / "output.wav").read_bytes()).hexdigest(),
+                    "clock": "client receipt and simulated PCM queue", "sample_rate": rate, "events": events,
+                }, indent=2) + "\n")
+                stage.rename(folder)
+            print(f"case {case}: {sum(event.get('samples', 0) for event in events)} output samples", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--realtime", required=True)
     parser.add_argument("--subset", type=Path, required=True)
-    parser.add_argument("--case", type=int, action="append", required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--case", type=int, action="append")
+    selection.add_argument("--all", action="store_true")
     parser.add_argument("--trailing-seconds", type=float, default=5)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--runtime-id", help="Pinned model and runtime identifier for saved receipts")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     endpoint = urlsplit(args.realtime)
     if endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}:
         parser.error("replay requires a local realtime worker")
-    if not 0 < args.trailing_seconds <= 30 or any(case < 1 for case in args.case):
+    cases = sorted(
+        int(path.parent.name) for path in args.subset.glob("*/input.wav") if path.parent.name.isdecimal()
+    ) if args.all else args.case
+    if not 0 < args.trailing_seconds <= 30 or not cases or any(case < 1 for case in cases):
         parser.error("invalid capture tail or clip identifier")
-    for case in args.case:
-        source = args.subset / str(case) / "input.wav"
-        folder = args.out / str(case)
-        folder.mkdir(mode=0o700, parents=True, exist_ok=False)
-        pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds))
-        (folder / "input.wav").write_bytes(source.read_bytes())
-        with wave.open(str(folder / "output.wav"), "wb") as dest:
-            dest.setparams((1, 2, rate, 0, "NONE", ""))
-            dest.writeframes(pcm)
-        (folder / "replay.json").write_text(json.dumps({
-            "input_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            "clock": "client receipt and simulated PCM queue",
-            "sample_rate": rate, "events": events,
-        }, indent=2) + "\n")
-        print(f"case {case}: {sum(event.get('samples', 0) for event in events)} output samples", flush=True)
+    if (args.all or args.resume) and not args.runtime_id:
+        parser.error("batch and resume runs require a pinned --runtime-id")
+    replay_batch(args, cases)
 
 
 if __name__ == "__main__":

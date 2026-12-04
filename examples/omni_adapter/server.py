@@ -55,10 +55,13 @@ class Config:
     comprehension_context_tokens: int = 65_536
     comprehension_max_output_tokens: int = 2_048
     video_transport: str = "native"
+    comprehension_reasoning_effort: str | None = None
 
     def __post_init__(self) -> None:
         if self.video_transport not in {"native", "image_frames"}:
             raise ValueError("OMNI_COMPREHENSION_VIDEO_TRANSPORT must be native or image_frames")
+        if self.comprehension_reasoning_effort not in {None, "none", "minimal", "low", "medium", "high", "xhigh", "max"}:
+            raise ValueError("invalid OMNI_COMPREHENSION_REASONING_EFFORT")
 
     @classmethod
     def from_environment(cls) -> Config:
@@ -90,6 +93,7 @@ class Config:
                 os.environ.get("OMNI_COMPREHENSION_MAX_OUTPUT_TOKENS", "2048")
             ),
             video_transport=os.environ.get("OMNI_COMPREHENSION_VIDEO_TRANSPORT", "native").strip(),
+            comprehension_reasoning_effort=(os.environ.get("OMNI_COMPREHENSION_REASONING_EFFORT", "").strip() or None),
         )
 
 
@@ -587,7 +591,7 @@ def build_comprehension_payload(
                 parts.append({"type": "text", "text": extraction})
         if parts:
             messages.append({"role": message.role, "content": parts})
-    return {
+    payload = {
         "model": config.comprehension_model,
         "messages": messages,
         "stream": False,
@@ -609,6 +613,9 @@ def build_comprehension_payload(
             ),
         },
     }
+    if config.comprehension_reasoning_effort is not None:
+        payload["reasoning_effort"] = config.comprehension_reasoning_effort
+    return payload
 
 
 def _context_overflow(response: httpx.Response) -> bool:

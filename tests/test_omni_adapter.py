@@ -714,6 +714,20 @@ def test_comprehension_payload_tags_video_for_qwen_style_server() -> None:
     assert payload["mm_processor_kwargs"]["use_audio_in_video"] is False
     assert payload["cache_prompt"] is False
     assert payload["max_tokens"] == 2048
+    assert "reasoning_effort" not in payload
+
+
+def test_configured_comprehension_reasoning_effort_keeps_native_video(monkeypatch) -> None:
+    monkeypatch.setenv("OMNI_COMPREHENSION_REASONING_EFFORT", "none")
+    parsed = parse_adapter_request(_base_request(
+        messages=[{"role": "user", "content": "Describe.", "videos": [{
+            "mime_type": "video/mp4", "data": _encoded(_mp4()),
+        }]}],
+        omni={"task": "describe", "include_audio_from_video": False},
+    ))
+    payload = build_comprehension_payload(parsed, Config.from_environment())
+    assert payload["reasoning_effort"] == "none"
+    assert payload["messages"][-1]["content"][0]["type"] == "input_video"
 
 
 def test_configured_image_frames_cross_video_rejection_boundary(tmp_path, monkeypatch) -> None:

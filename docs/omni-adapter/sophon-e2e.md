@@ -45,6 +45,8 @@ Set `OMNI_TTS_URL=http://127.0.0.1:8092/synthesize` for the test Omni adapter. U
 
 Use English, Chinese or Japanese with the original bundled Chelsie conditioning. Text may include the upstream expressive tags `[breath]`, `[laughter]`, `[cough]`, `[sigh]`, `[cry]`, `[clear]`, `[gasp]`, `<laughter>` and `<strong>`. The standalone build cannot select arbitrary voice references or replay legacy Qwen sampling controls. For the trained Inkling transcript envelope, it speaks only the transcript. It rejects unsupported overrides and structured tool or reasoning markup. Keep the HTTP and WebSocket workers on loopback.
 
+For English speech, the adapter spells out values with explicit `°C` or `°F` units before synthesis. In the paired smoke, direct notation produced the wrong audible number on all three cases. Expanded wording preserved both weather values and the negative decimal. Assistant text and structured tool results retain the original values and formatting.
+
 ## Observed scope
 
 This is an adapter-mediated speech replacement. The instrumented A100 smoke produced 60 ms median first non-silent PCM on three prompts over nine trials, compared with 164 ms using the original Qwen3-TTS endpoint. The reported interval begins at finalized text submission and excludes language generation and actual speaker playout. The measured Sophon speech took longer to finish. The paired Inkling smoke matched its text and tool response, correctly described the simple color image with both speech routes, differed in exact media observations, and did not pass video. The evaluation record shows the individual checks. [Execution status](../../experiments/sophon-omni-native/STATUS.md)
@@ -54,6 +56,10 @@ This is an adapter-mediated speech replacement. The instrumented A100 smoke prod
 The experimental Python reference runner uses `NativeAudioBackplane` with the pinned Qwen or Inkling Transformers model. Each model renders and generates with its own tokenizer and graph. The runner separates completed assistant text from native tool events and validates calls against the declared schemas before it invokes the application dispatcher. The dispatcher enforces the application's authorization and accepts the turn cancellation event. While tools run, the original Sophon worker can stream a spoken acknowledgment. Each result enters the same history in the native tool role. The runner rebuilds the prompt for each tool round and keeps any projected audio span at the same user message.
 
 Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
+
+## Inkling video with Sophon speech
+
+For the pinned Inkling comprehension profile, set `OMNI_COMPREHENSION_REASONING_EFFORT=none` if using the bounded video observation budget. The direct MP4 smoke returned visible text and Sophon spoke it after the change. The reversed direct MP4 clip still reached the token limit. Set `OMNI_COMPREHENSION_VIDEO_TRANSPORT=image_frames` to explicitly select the sampled-frame route. It requires a worker that advertises image support. The frame route correctly distinguished the original and reversed clips, and the original clip produced matching text with speech enabled. This transport sends ordered still images through the existing vision encoder.
 
 ## Reproduce the published Inkling audio holdout
 

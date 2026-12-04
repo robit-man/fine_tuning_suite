@@ -2458,6 +2458,17 @@
     "embedding_cosine": 0.5120154619216919,
     "live_playback": "pending"
   },
+  "inkling_orin_quantization_comparator": {
+    "repository": "Xylolabs/Inkling-2-Mini-GGUF",
+    "revision": "7d027f2ab6a4daf6f009e31fd7cf3dfd322bb1d6",
+    "file": "Inkling-2-Mini-IQ3_XXS.gguf",
+    "sha256": "9b82cbecbe7a102160a2de099b4828da5c3046c30614272431cb13bea207b2f7",
+    "bytes": 11663311200,
+    "declared_license": "apache-2.0",
+    "gguf_identity_receipt_sha256": "d8614c69b284df719cc688a90697b322da18ce08f0d5fb672fbab938f4a57f31",
+    "verified_equal_metadata": ["architecture", "block count", "embedding width", "tokenizer vocabulary", "token types", "merges", "chat template"],
+    "scope": "Independent backplane candidate paired with the frozen released Inkling combined projector and original Sophon speech"
+  },
   "inkling_preservation_projectors": {
     "iq4-xs": {
       "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c",

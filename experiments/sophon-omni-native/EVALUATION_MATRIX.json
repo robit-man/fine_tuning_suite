@@ -48,7 +48,7 @@
     "audio_transcription": "Independent local Whisper recovered all three prompts from both outputs modulo normalization. Measured a single trial per prompt."
   },
   "inkling_orin_sophon": {
-    "status": "standalone_sophon_speech_verified_combined_turn_hit_memory_guard",
+    "status": "one_combined_iq3xs_turn_verified_repeat_blocked_by_memory_guard",
     "device": "Jetson AGX Orin 32 GB, L4T R36.3, SM87",
     "input": "One synthetic spoken question replayed three times",
     "qwen_omni_baseline": {
@@ -69,12 +69,45 @@
       "sophon_loaded_with_one_slot": true,
       "inkling_context_tokens": 1024,
       "stopped_to_preserve_host_memory_below_kib": 1000000,
-      "first_pcm_ms": null,
-      "receipt_sha256": "f4e29d785f9b49d5b9c5fa5e156cb7245723273c5914a7b0e102c1c9383a7e59"
+      "early_attempt_log_sha256": "f4e29d785f9b49d5b9c5fa5e156cb7245723273c5914a7b0e102c1c9383a7e59",
+      "reduced_batch": 32,
+      "cuda_graphs_disabled_for_inkling": true,
+      "successful_turns": 1,
+      "first_pcm_ms": 3105.618,
+      "completion_ms": 5724.128,
+      "sophon_after_text_first_pcm_ms": 552.948,
+      "second_turn": "Inkling endpoint had stopped at the memory guard",
+      "receipt_sha256": "48d9e82fb0032640e2584cbd4d846dbbe065e3c25ce6eeb28452970e98140266",
+      "log_sha256": "a9a0750b684f289191a9c2e275b95f806ca66074ae5c4ee8ad8f2b9e07ec873c"
     },
     "independent_transcription": {
-      "two_local_recognizers_confirmed_answer_for_all_four_audio_files": true,
-      "receipt_sha256": "53febe51806f860a6de457eb93f6f8a864395e81898fba19f38f8ecadbf9904e"
+      "two_local_recognizers_confirmed_all_five_answer_audio_files": true,
+      "receipt_sha256": "8a7eab4ed75bb2af074641323d0b0812e86cefac2e911aefebd6a687f849b686"
+    },
+    "iq3xxs_compact_profile": {
+      "audio_to_audio_completed": 3,
+      "visible_answers_correct": 3,
+      "gpu_layers": "49/49",
+      "context_tokens": 4096,
+      "cuda_language_weights_mib": 10863.17,
+      "kv_cache_mib": 174.25,
+      "first_pcm_ms": [3576.795, 2255.373, 2667.387],
+      "completion_ms": [8815.421, 6497.125, 4586.3],
+      "sophon_after_text_first_pcm_ms": [553.281, 514.226, 487.439],
+      "two_recognizer_speech_fidelity": {
+        "passed": 1,
+        "cases": 3,
+        "failures": ["mispronounced sky from an uppercase answer", "extra syllable after a compact numeric answer"],
+        "receipt_sha256": "542cc7f97a45f16c849c5be060a042c41c773917f88ea64ab0eb89123cbed206"
+      },
+      "receipt_sha256": "65bbd8dc6cddf89d691ec81a82ff6435730de00f7e6022857513ca4115677ab8"
+    },
+    "adapter_stream_synthesis": {
+      "adapter_revision": "c2aacf6",
+      "compatibility_stream_frames": 2,
+      "first_audio_event_ms": 466.335,
+      "completion_ms": 3029.38,
+      "receipt_sha256": "4ad9e41a0c57657d333153baabaeb7be93a8953f9903c5b2a2f71eeb79e02744"
     },
     "existing_services_restored": true
   },

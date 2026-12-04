@@ -69,6 +69,15 @@
   </div>
 </section>
 {% endif %}
+{% if report.full_duplex_v3_intake %}
+{% set duplex_v3 = report.full_duplex_v3_intake.intake %}
+<section class="panel">
+  <h2>Full-Duplex-Bench v3</h2>
+  <p>{{ duplex_v3.recordings }} released recordings across {{ duplex_v3.unique_scenarios }} scenarios and {{ duplex_v3.tool_count }} tools.</p>
+  <p>{{ duplex_v3.schema_gap_recordings }} recordings have expected calls that conflict with the upstream tool schemas.</p>
+  <p>Live batch replay <strong>{{ report.full_duplex_v3_intake.live_batch }}</strong></p>
+</section>
+{% endif %}
 <p><a href="{{ url_for('api_sophon_omni') }}">Evaluation record (JSON)</a></p>
 {% else %}
 <p>The local checkout has no Sophon Omni evaluation record.</p>

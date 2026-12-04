@@ -96,13 +96,13 @@ class ReplayTools:
         if not self.windows or self.user_speaking:
             return
         window = self.windows[-1]
-        if not window.spoken or not window.completed or window.ended is None or self.user_started > window.ended:
+        if not window.spoken or not window.completed or window.ended is None or self.user_started > window.started:
             return
         queue = [call for call in self.calls if call["status"] == "pending" and window.started <= call["bridge_wall_s"] <= window.ended]
         if not queue or time.monotonic() - clock < max(call["observed_s"] for call in queue) + self.delay:
             return
         for index, call in enumerate(queue):
-            if self.user_speaking or self.user_started > window.ended or window is not self.windows[-1]:
+            if self.user_speaking or self.user_started > window.started or window is not self.windows[-1]:
                 return
             output = (
                 self.mocks[call["function"]](**call["args"]) if call["schema_valid"]

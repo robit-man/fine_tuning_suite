@@ -57,7 +57,8 @@ def test_v3_dropped_drafts_and_completed_calls(replay_tools):
     asyncio.run(exercise())
 
 
-def test_v3_interruption_prevents_stale_reinjection(replay_tools):
+@pytest.mark.parametrize("interruption_during_response", [False, True])
+def test_v3_interruption_prevents_stale_reinjection(replay_tools, interruption_during_response):
     async def exercise():
         def unexpected_dispatch(_request):
             pytest.fail("an interrupted response attempted to send a tool result")
@@ -68,9 +69,12 @@ def test_v3_interruption_prevents_stale_reinjection(replay_tools):
             "type": "tool_call", "name": "order", "call_id": "one",
             "arguments": {"id": "ABC123"}, "t": time.time(),
         }], time.monotonic())
-        replay_tools.observe({"type": "response.done"}, 0.3)
+        if not interruption_during_response:
+            replay_tools.observe({"type": "response.done"}, 0.3)
         replay_tools.observe({"type": "input_audio_buffer.speech_started"}, 0.4)
         replay_tools.observe({"type": "input_audio_buffer.speech_stopped"}, 0.5)
+        if interruption_during_response:
+            replay_tools.observe({"type": "response.done"}, 0.6)
         async with httpx.AsyncClient(transport=httpx.MockTransport(unexpected_dispatch)) as client:
             await replay_tools.send_committed_results(client, time.monotonic() - 1)
 

@@ -2088,6 +2088,14 @@
       "source_omni_text_gguf_sha256": "d9e2876556e7873e02c0359f832432ee2d67ab7dd0cee3efe0f77fd7a1f4dd85",
       "source_audio_projector_sha256": "1104376db833f1e89c84834144ac3863340c2cd1ddaeddb39cb0247fb5c20c8d",
       "target_qwen_embedding_table_sha256": "b5310377ba6aae7dd27483609e352d7879e9045ad1ec69ac081f2ac4b01caf45"
+    },
+    "independent_speaker_evaluator": {
+      "scorer": "speechbrain/spkrec-ecapa-voxceleb@f51af0c6969a034d0401d116a46bfb25c2bdb8af",
+      "speechbrain": "1.1.2",
+      "wheel_sha256": "9fea4144c917ea58bcf13f17a1a1759179ed7472a30ec8416e7c7c8cf21d9c9a",
+      "preflight_sha256": "773212a07caaa4933b81316a1a2c08b90dd65fe6e7f9f7ceea4bf0dacda7bb6d",
+      "synthetic_reference_pair_cosine": 0.2004106044769287,
+      "synthesized_voice_scores": "pending"
     }
   },
   "duplexjev_weight_space_audit": {

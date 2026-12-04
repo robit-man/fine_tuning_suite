@@ -579,5 +579,42 @@
       "mean_base_relative_dequantized_l2": 0.01684937625603717,
       "mean_merged_relative_dequantized_l2": 0.010222966454810896
     }
+  },
+  "native_acoustic_session_cpu_control": {
+    "suite_commit": "70bd713",
+    "test_backplane": "deterministic native output fixture",
+    "transport": "live network-isolated MCP and loopback speech fixture",
+    "verified": [
+      "private_draft",
+      "committed_call",
+      "exact_call_id",
+      "cancelled_pending_tool",
+      "late_pcm_fence",
+      "preserved_new_input"
+    ],
+    "hard_real_time_playout": "pending"
+  },
+  "qwen4b_matched_transcript_control": {
+    "profile": "same waveforms and update count, four native tool targets replaced by reviewed user transcripts",
+    "preflight_sha256": "cecbb1a8d0c3d184495bdbe62e35fc57e0526cab6e4bbca2fa43ca402552e4db",
+    "total_training_targets": 132,
+    "steps": 256,
+    "status": "pending_cuda_execution"
+  },
+  "full_duplex_v3_cpu_transport": {
+    "cpu_transport_sha256": "c84b687b9591523dd9832c0b6ade9d3301268b821599d5578c3e4a921ba3f2f6",
+    "source": "pinned upstream HTTP bridge and synthetic WebSocket transport",
+    "observed_calls": 2,
+    "delivered_results": 1,
+    "pcm_rate_hz": 24000,
+    "live_model": "pending"
+  },
+  "speaker_independent_evaluator_preflight": {
+    "scorer": "speechbrain/spkrec-ecapa-voxceleb@f51af0c6969a034d0401d116a46bfb25c2bdb8af",
+    "speechbrain": "1.1.2",
+    "wheel_sha256": "9fea4144c917ea58bcf13f17a1a1759179ed7472a30ec8416e7c7c8cf21d9c9a",
+    "preflight_sha256": "773212a07caaa4933b81316a1a2c08b90dd65fe6e7f9f7ceea4bf0dacda7bb6d",
+    "synthetic_reference_pair_cosine": 0.2004106044769287,
+    "synthesized_voice_scores": "pending"
   }
 }

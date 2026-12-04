@@ -64,6 +64,10 @@ def main():
     parser.add_argument("--feature-cache", type=Path)
     parser.add_argument("--teacher-trajectories", type=Path)
     parser.add_argument("--teacher-media-root", type=Path)
+    parser.add_argument(
+        "--teacher-control-asr", action="store_true",
+        help="Keep the teacher waveforms and example count while replacing tool targets with reviewed transcripts",
+    )
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--state", type=Path)
     parser.add_argument("--save-every", type=int, default=1)
@@ -82,6 +86,8 @@ def main():
         parser.error("--teacher-trajectories and --teacher-media-root must be set together")
     if args.teacher_trajectories is not None and args.train_manifest is None:
         parser.error("teacher supervision requires a training manifest")
+    if args.teacher_control_asr and args.teacher_trajectories is None:
+        parser.error("the matched transcript control requires verified teacher trajectories")
     if min(args.train_examples, args.validation_examples) <= 0 or args.validation_decode_examples < 0:
         parser.error("invalid training or validation example count")
     if args.checkpoint is not None and args.checkpoint.exists():
@@ -180,6 +186,8 @@ def main():
             ).hexdigest()
         if args.teacher_trajectories is not None:
             provenance["teacher_trajectories_sha256"] = digest(args.teacher_trajectories)
+        if args.teacher_control_asr:
+            provenance["supervision_ablation"] = "replace_teacher_turns_with_reviewed_transcripts"
         cache = None
         if args.feature_cache is not None:
             feature_identity = {
@@ -227,7 +235,13 @@ def main():
                 ):
                     raise ValueError("teacher acoustic supervision requires its complete frozen recording")
                 features = read_features(source, audio["sha256"], resample=True)
-                teacher_examples.extend(acoustic_tool_examples(trajectory, features))
+                targets = acoustic_tool_examples(trajectory, features)
+                if args.teacher_control_asr:
+                    transcript = trajectory["supervision"].get("transcript")
+                    if not isinstance(transcript, str) or not transcript.strip():
+                        raise ValueError("matched transcript control requires a reviewed user transcript")
+                    targets = [AcousticExample(messages, transcript, features) for _ in targets]
+                teacher_examples.extend(targets)
 
         identity = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
         validation_examples = [example(row) for row in validation[:args.validation_examples]]
@@ -242,7 +256,8 @@ def main():
         training["provenance"] = provenance
         training["corpus_examples"] = len(records)
         if teacher_examples:
-            training["teacher_assistant_targets"] = len(teacher_examples)
+            count_key = "matched_transcript_targets" if args.teacher_control_asr else "teacher_assistant_targets"
+            training[count_key] = len(teacher_examples)
         save_bridge_checkpoint(args.checkpoint, bridge, manifest={
             "schema": "robit.sophon-native-acoustic-smoke.v1",
             "base_revision": args.model.name, "training": training,

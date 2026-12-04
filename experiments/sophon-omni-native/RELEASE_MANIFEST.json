@@ -15,7 +15,17 @@
       "byte_count": 21921946151,
       "verified_files": 19,
       "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq4xs-2b54405",
-      "runtime_execution_from_staged_bundle": "not_run"
+      "runtime_execution_from_staged_bundle": "not_run",
+      "clean_room_preflight": {
+        "status": "exact_staged_assets_and_copied_runtime_preflight_passed",
+        "suite_source": "2b544051c7b2f8f9e4cc690603e6dd6580488afb",
+        "upstream_sophon": "2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6",
+        "llama_cpp": "f5e6915c28f10330885fcb9243a93ae98d3115ab",
+        "copied_llama_server_sha256": "7d8f13bc0cdc2f12fd172362cc53da280c2f170b175a5300d87629a53e843b28",
+        "bundle_manifest_verified_sha256": "c6e42eb7dcef388d4147468667b97870cb1b947c0a81186566377bb3c5267635",
+        "isolated_dependency_resolution": true,
+        "model_execution": "pending"
+      }
     }
   ],
   "component_license_evidence": {

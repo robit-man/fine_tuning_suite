@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
+from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
 
 SAMPLE_RATE = 24_000
 MAX_TEXT_CHARS = 512
@@ -123,7 +124,7 @@ def _language(value: Any) -> str:
     raise ValueError("language must be en, zh, or ja")
 
 
-def _speech_request(body: Any) -> tuple[str, str]:
+def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple[str, str]:
     if not isinstance(body, dict):
         raise ValueError("request body must be a JSON object")
     fields = {"text", "model", "language", "lang", "locale", "voice", "output", "stream_frames", *LEGACY_DEFAULTS}
@@ -137,8 +138,8 @@ def _speech_request(body: Any) -> tuple[str, str]:
     if "output" in body and body["output"] != DEFAULT_AUDIO_CONTRACT.output.to_dict():
         raise ValueError("unsupported speech output format")
     text = body.get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS:
-        raise ValueError(f"text must contain between 1 and {MAX_TEXT_CHARS} characters")
+    if not isinstance(text, str) or not text.strip() or len(text) > max_text_chars:
+        raise ValueError(f"text must contain between 1 and {max_text_chars} characters")
     transcript = TRANSCRIPT_ENVELOPE.fullmatch(text)
     if transcript:
         text = transcript.group(1).strip()
@@ -193,7 +194,8 @@ class SophonSpeech:
         """Submit a validated finalized utterance and yield original PCM frames."""
         if cancelled is not None and cancelled.is_set():
             return
-        text, language = _speech_request({"text": text, "language": language})
+        # The original worker partitions finalized speech into sentences within its own streaming session.
+        text, language = _speech_request({"text": text, "language": language}, max_text_chars=MAX_ASSISTANT_TEXT_CHARS)
         if language == "en":
             text = _spell_english_clock_times(_spell_english_temperatures(text))
         deadline = time.monotonic() + self.timeout_s

@@ -96,6 +96,21 @@ def test_client_close_cancels_current_synthesis():
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
+def test_native_long_reply_streams_in_one_worker_session():
+    worker = LocalWorker()
+    text = " ".join(["The arriving train stops at the central station."] * 14)
+    assert len(text) > 512
+    assert list(worker.frames(text, "en")) == [b"\x00\x10", b"\x00\x20"]
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en"}, {"type": "text", "t": text}, {"type": "end"},
+    ]
+    response = create_app(worker).test_client().post("/synthesize/stream", json={"text": text})
+    assert response.status_code == 422
+    with pytest.raises(ValueError, match="unsupported markup"):
+        list(worker.frames(text + "<think>Private reasoning</think>", "en"))
+    assert len(worker.sockets) == 1
+
+
 def test_configured_voice_is_bound_to_the_speech_connection():
     a = LocalWorker(voice="synthetic_a")
     b = LocalWorker(voice="synthetic_b")

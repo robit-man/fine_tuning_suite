@@ -2815,7 +2815,7 @@
       "format_profile_uses_same_model_and_vision_hashes": true,
       "initial_default_profile": "tools_thinking_vision_passed_strict_bare_arithmetic_failed",
       "source_files_revision": "32cffaa",
-      "publication": "public_manifest_verified_clean_stock_pull_pending",
+      "publication": "original_and_explicit_badge_tags_verified",
       "vision_storage": "lossless F32 representation of source BF16",
       "vision_source_values_verified": 446571248,
       "vision_source_values_changed": 0,
@@ -2827,7 +2827,33 @@
         "2026-12-04T09:26:12Z",
         "2026-12-04T09:26:25Z"
       ],
-      "registry_manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c"
+      "registry_manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c",
+      "public_release": {
+        "scope": "standalone_native_stock_ollama",
+        "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+        "url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+        "registry_manifest_sha256": "0d82c6c6a3cbb98c2e0442313fd11025db47e863de0054f522d2da606086a14e",
+        "registry_config_sha256": "c8dd5a1768240d630a87aadbd6d2d85ba8930c341b449e94454b9a878481502a",
+        "layer_digests": {
+          "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
+          "application/vnd.ollama.image.projector": "sha256:4915454cd841312a141f91fa34275ec50ead95007fe0f9851920a4d01ffea077"
+        },
+        "declared_capabilities": [
+          "completion",
+          "vision",
+          "tools",
+          "thinking"
+        ],
+        "public_badges": [
+          "thinking",
+          "tools",
+          "vision"
+        ],
+        "native_qualification_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
+        "public_metadata_receipt_sha256": "67a6acb98c7dfd0517b9f022d3d976a17f5777472b833a69295f2d5c5d7c368d",
+        "stock_version": "0.40.21"
+      },
+      "clean_download_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4"
     },
     "stock_model_with_original_sophon": {
       "source": "frozen_original_chelsie_worker_in_pinned_midpoint_bundle",
@@ -3760,6 +3786,30 @@
         "end": "2026-12-04T10:35:02Z",
         "gpu": "GPU2",
         "workload": "Matched Qwen 4B transcript spoken holdout"
+      },
+      {
+        "start": "2026-12-04T10:50:03Z",
+        "end": "2026-12-04T10:50:54Z",
+        "gpu": "GPU2",
+        "workload": "Sophon 4B acoustic abstention training"
+      },
+      {
+        "start": "2026-12-04T10:50:55Z",
+        "end": "2026-12-04T10:51:45Z",
+        "gpu": "GPU2",
+        "workload": "Sophon 4B matched read-speech continuation training"
+      },
+      {
+        "start": "2026-12-04T10:54:07Z",
+        "end": "2026-12-04T10:56:24Z",
+        "gpu": "GPU2",
+        "workload": "Native acoustic abstention held-out speech"
+      },
+      {
+        "start": "2026-12-04T11:02:44Z",
+        "end": "2026-12-04T11:02:59Z",
+        "gpu": "GPU2",
+        "workload": "Native read-replay held-out speech, overlapping v1 capture portion"
       }
     ],
     "full_capture_continuation": {
@@ -4555,7 +4605,35 @@
     },
     "qualification": "failed_native_tool_retention",
     "spoken_semantic_judge": "blocked_on_official_GPT-4o_API_access",
-    "scope": "Both ran on GPU0 with different surrounding workload and runtime VAD. Local speech timing uses each run’s first server VAD stop and simulated client playback. Cancellation fields are emitted-event counts from different protocols."
+    "scope": "Both ran on GPU0 with different surrounding workload and runtime VAD. Local speech timing uses each run’s first server VAD stop and simulated client playback. Cancellation fields are emitted-event counts from different protocols.",
+    "isolated_decode_diagnostic": {
+      "input_inventory_sha256": "6b92e5490e9749a499d29ef543da906023da614b9bb93cdae5a84f1f7a539a5a",
+      "scenario": "ecommerce_21",
+      "results": {
+        "160": {
+          "diagnostic": "native_decode_failure",
+          "error_type": "ValueError",
+          "missing_tool_close": true,
+          "token_count": 23,
+          "max_new_tokens": 160,
+          "last_token_id": 151645,
+          "opened_tool_blocks": 1,
+          "closed_tool_blocks": 0
+        },
+        "256": {
+          "diagnostic": "native_decode_failure",
+          "error_type": "ValueError",
+          "missing_tool_close": true,
+          "token_count": 23,
+          "max_new_tokens": 256,
+          "last_token_id": 151645,
+          "opened_tool_blocks": 1,
+          "closed_tool_blocks": 0
+        }
+      },
+      "selected_recordings_per_arm": 2,
+      "interpretation": "The malformed call ended on the pinned native end token below both decode limits."
+    }
   },
   "sophon4b_acoustic_abstention_replay": {
     "data_manifest_sha256": "4dff7406e22e5e780d7175051f7465cfe41f520c4badea377aea8b6884fc8283",
@@ -4595,8 +4673,344 @@
       "read_replay": {
         "adapter_sha256": "164f1922d864a3c38fdb65b8fe4da9d679028796c4331368888398002a530862",
         "trainer_state_sha256": "a0ba5519fbf1cc9f8b3e3f6381535280af9b30324f1f58d987ad5d822cc4622d",
-        "merged_file_inventory_sha256": "724867d83b037baab49f610710545b8ea1ec888fe0ae8219631bee45f64af999"
+        "merged_file_inventory_sha256": "724867d83b037baab49f610710545b8ea1ec888fe0ae8219631bee45f64af999",
+        "heldout_cases": {
+          "integer_arguments": {
+            "pass": false,
+            "sha256": "1c348bf7bfb94dc56aca00daf948efadd5e2450f6689107036d35ed621dbd785"
+          },
+          "silent_abstention": {
+            "pass": false,
+            "sha256": "e4bf6d0203840c802c95ed387dbeaafcfa050d109ddcb25204f42331bd2b25dd"
+          },
+          "no_tool_dialogue": {
+            "pass": true,
+            "sha256": "1d7e0de39ad2645f9ebf9bb7828686a5b5812ac11f2a85989e963fd70f5ec799"
+          },
+          "seattle_weather": {
+            "pass": true,
+            "sha256": "a83f2d09136edcc82eed375f7396a3c366bdfb716385147e0947a979e614c669"
+          },
+          "double_beep": {
+            "pass": true,
+            "sha256": "5283773d66504dae3c00d4bda55d879e82f9f5ea1fb94ce02ece2b753df0dea4"
+          }
+        },
+        "heldout_passes": 3,
+        "heldout_total": 5
       }
     }
+  },
+  "qwen4b_midpoint_native_v1_full": {
+    "total_recordings": 335,
+    "arms": {
+      "original_sophon32_e2e": {
+        "timing": {
+          "candor_pause_handling": {
+            "clips": 216,
+            "clips_with_nonempty_output_wav": 216,
+            "audio_chunks": 2909,
+            "response_cancelled_events": 0,
+            "clips_with_overlap": 48,
+            "clips_with_response_gap": 216,
+            "overlap_intervals": {
+              "count": 56,
+              "mean_ms": 872.786,
+              "p50_ms": 732.0,
+              "p95_ms": 1964.0
+            },
+            "response_gap_intervals": {
+              "count": 264,
+              "mean_ms": 1435.568,
+              "p50_ms": 1747.0,
+              "p95_ms": 2442.0
+            }
+          },
+          "candor_turn_taking": {
+            "clips": 119,
+            "clips_with_nonempty_output_wav": 119,
+            "audio_chunks": 2050,
+            "response_cancelled_events": 0,
+            "clips_with_overlap": 16,
+            "clips_with_response_gap": 119,
+            "overlap_intervals": {
+              "count": 21,
+              "mean_ms": 931.619,
+              "p50_ms": 604.0,
+              "p95_ms": 1948.0
+            },
+            "response_gap_intervals": {
+              "count": 132,
+              "mean_ms": 1465.091,
+              "p50_ms": 1444.0,
+              "p95_ms": 2578.4
+            }
+          }
+        },
+        "official": {
+          "replay_runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:replay:ff5069eccce5e23403b493a60ab49a72bfb788db3cead5c6e0caf5f5188cfb20",
+          "dataset_revision": "78b128684fc3cfd8c0ab82e59aaf2a28ca441ebc",
+          "scorer_revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+          "model": "nvidia/parakeet-tdt-0.6b-v2",
+          "model_revision": "c00e38779b028d48624b08ab3d9909952db43901",
+          "model_sha256": "d99e39955c9d3d0350d8fb7c75e40c64a2b2eaeb003883d7c941fd2e8747b28c",
+          "samples": 335,
+          "zero_frame_skip_count": 0,
+          "scores": {
+            "candor_pause_handling": {
+              "samples": 216,
+              "clips_with_first_asr_word_after_recorded_input": 167,
+              "average_take_turn": 0.9907407407407407
+            },
+            "candor_turn_taking": {
+              "samples": 119,
+              "clips_with_first_asr_word_after_recorded_input": 1,
+              "average_take_turn": 1.0,
+              "average_latency_seconds": 1.2192436974790077
+            }
+          },
+          "scope": "Official CANDOR v1 pause_handling and smooth_turn_taking task modules applied to local Sophon captures with a fixed five-second capture tail. No external judge."
+        },
+        "timing_sha256": "6bebed76eca9ab5bb5e418322075d566706fe686d56feac888faed15ce89fcb3",
+        "official_sha256": "ff9e2bf27fc728af625182890b6fdd134dae6783e907180439c66d2ae915d056",
+        "timing_receipt": "/eval/fine-tuning-suite/sophon-omni-native/receipts/sophon32-e2e-v1-serial-gpu0/timing-summary.json",
+        "official_receipt": "/eval/fine-tuning-suite/sophon-omni-native/receipts/sophon32-e2e-v1-serial-gpu0/official-v1/official-summary.json"
+      },
+      "native_qwen4b_sophon": {
+        "timing": {
+          "candor_pause_handling": {
+            "clips": 216,
+            "clips_with_nonempty_output_wav": 211,
+            "audio_chunks": 60368,
+            "response_cancelled_events": 224,
+            "clips_with_overlap": 113,
+            "clips_with_response_gap": 211,
+            "overlap_intervals": {
+              "count": 136,
+              "mean_ms": 340.618,
+              "p50_ms": 316.0,
+              "p95_ms": 452.0
+            },
+            "response_gap_intervals": {
+              "count": 344,
+              "mean_ms": 982.221,
+              "p50_ms": 868.0,
+              "p95_ms": 1693.5
+            }
+          },
+          "candor_turn_taking": {
+            "clips": 119,
+            "clips_with_nonempty_output_wav": 114,
+            "audio_chunks": 38080,
+            "response_cancelled_events": 29,
+            "clips_with_overlap": 19,
+            "clips_with_response_gap": 114,
+            "overlap_intervals": {
+              "count": 21,
+              "mean_ms": 352.571,
+              "p50_ms": 348.0,
+              "p95_ms": 412.0
+            },
+            "response_gap_intervals": {
+              "count": 135,
+              "mean_ms": 1012.356,
+              "p50_ms": 900.0,
+              "p95_ms": 1581.6
+            }
+          }
+        },
+        "official": {
+          "replay_runtime_id": "bb2d5432db62c541d4a74fd5e33ce02ba87e4c1f+fa4665e4413aa9962d790645dad38bc0884a37789962f3bb4ca7efb429680fdc+commit-silence-768ms+gpu2",
+          "dataset_revision": "78b128684fc3cfd8c0ab82e59aaf2a28ca441ebc",
+          "scorer_revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+          "model": "nvidia/parakeet-tdt-0.6b-v2",
+          "model_revision": "c00e38779b028d48624b08ab3d9909952db43901",
+          "model_sha256": "d99e39955c9d3d0350d8fb7c75e40c64a2b2eaeb003883d7c941fd2e8747b28c",
+          "samples": 335,
+          "zero_frame_skip_count": 10,
+          "scores": {
+            "candor_pause_handling": {
+              "samples": 216,
+              "clips_with_first_asr_word_after_recorded_input": 89,
+              "average_take_turn": 0.9212962962962963
+            },
+            "candor_turn_taking": {
+              "samples": 119,
+              "clips_with_first_asr_word_after_recorded_input": 0,
+              "average_take_turn": 0.9495798319327731,
+              "average_latency_seconds": 0.8033628318584201
+            }
+          },
+          "scope": "Official CANDOR v1 pause_handling and smooth_turn_taking task modules applied to local Sophon captures with a fixed five-second capture tail. No external judge."
+        },
+        "timing_sha256": "e279677880b8940ea01585ca9d566056a2a473462ac2bc24cc39f7e569bf9843",
+        "official_sha256": "11c06558e732a9f03f0324050f77e39dc88dea5f3a6bc4274580ac68ccd32d7f",
+        "timing_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v1-full768-gpu2.BxNLVz/timing-summary.json",
+        "official_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v1-full768-gpu2.BxNLVz/official-v1/official-summary.json"
+      }
+    },
+    "paired_window_receipt_sha256": "3fb822591934777c0c74e8b019e18fb9ed55c2811dab4a84f4a7c76bdadd2149",
+    "paired_window": {
+      "sophon32_e2e": {
+        "candor_pause_handling": {
+          "clips": 216,
+          "takes_with_fixed_five_second_tail": 214,
+          "takes_with_asr_intervals_clipped_at_input_end": 38
+        },
+        "candor_turn_taking": {
+          "clips": 119,
+          "takes_with_fixed_five_second_tail": 119,
+          "takes_with_asr_intervals_clipped_at_input_end": 118
+        }
+      },
+      "native_qwen4b_sophon": {
+        "candor_pause_handling": {
+          "clips": 216,
+          "takes_with_fixed_five_second_tail": 199,
+          "takes_with_asr_intervals_clipped_at_input_end": 58
+        },
+        "candor_turn_taking": {
+          "clips": 119,
+          "takes_with_fixed_five_second_tail": 113,
+          "takes_with_asr_intervals_clipped_at_input_end": 113
+        }
+      }
+    },
+    "retained_errors": [
+      {
+        "subset": "candor_pause_handling",
+        "case": 24,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 21.664165846999822,
+          "generation": 8
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 35,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 13.628722961002495,
+          "generation": 4
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 37,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 19.82177710900214,
+          "generation": 3
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 61,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 12.15057957099998,
+          "generation": 3
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 85,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 12.886097886002972,
+          "generation": 4
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 198,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 12.957761570000002,
+          "generation": 7
+        }
+      },
+      {
+        "subset": "candor_pause_handling",
+        "case": 215,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 21.40864166100073,
+          "generation": 6
+        }
+      },
+      {
+        "subset": "candor_turn_taking",
+        "case": 12,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 11.746688813000219,
+          "generation": 2
+        }
+      },
+      {
+        "subset": "candor_turn_taking",
+        "case": 20,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 17.627241548998427,
+          "generation": 5
+        }
+      },
+      {
+        "subset": "candor_turn_taking",
+        "case": 62,
+        "event": {
+          "type": "error",
+          "time_s": 50.00134436499866,
+          "generation": null,
+          "code": "audio_buffer_full"
+        }
+      },
+      {
+        "subset": "candor_turn_taking",
+        "case": 82,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 9.652475208000396,
+          "generation": 1
+        }
+      },
+      {
+        "subset": "candor_turn_taking",
+        "case": 101,
+        "event": {
+          "type": "response.speech_error",
+          "time_s": 7.581147920998774,
+          "generation": 1
+        }
+      }
+    ],
+    "eleven_long_text_rejection_audit_sha256": "f5ff6984f978cd672c8b0155ced0f4a6832ce81c0d6ec46d739670a70489794f",
+    "native_speech_repair_status": "software_regression_covered_original_worker_replay_queued",
+    "qualification": "candidate_failed_capture_integrity_and_turn_taking_retention",
+    "scope": "Same pinned CANDOR audio, timing code and ASR checkpoint. A100 GPU 0 original and GPU 2 candidate with different co-residency. Fixed five-second simulated playback tail and separately reported input-window diagnostics."
+  },
+  "inkling_native_current_image_speech_replay": {
+    "scope": "Original Inkling conditional graph, existing acoustic binder, original Sophon speech, two source recordings crossed with red and green images and one audio-only response.",
+    "caption_gate_passed": 5,
+    "case_count": 5,
+    "exact_two_asr_color_agreement": 2,
+    "color_cases": 4,
+    "red_asr_disagreement": "Turbo transcribed the isolated spoken color as the homophone read on both red cases.",
+    "first_pcm_median_ms": 2355.024039003183,
+    "recognition_models": {
+      "small": {
+        "revision": "536b0662742c02347bc0e980a01041f333bce120",
+        "model_sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+      },
+      "turbo": {
+        "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+        "model_sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+      }
+    },
+    "recognition_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-native-current-image-websocket.FATXNN/attempt.qjXW2L/asr.JCabEf/recognition.json",
+    "recognition_receipt_sha256": "8e25ad332d24220457b7c52f5e5676a855d1905dded59dcc115cace8c8b859d3"
   }
 }

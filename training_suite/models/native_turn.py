@@ -8,6 +8,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+MAX_ASSISTANT_TEXT_CHARS = 65_536
+
 
 @dataclass(frozen=True)
 class NativeToolCall:
@@ -140,7 +142,7 @@ _DECODERS = {"qwen3": _decode_qwen, "inkling2_loop_text": _decode_inkling}
 
 def decode_native_turn(architecture: str, raw: str) -> NativeAssistantTurn:
     """Parse a completed generation without exposing thinking or tool syntax as text."""
-    if len(raw) > 65_536:
+    if len(raw) > MAX_ASSISTANT_TEXT_CHARS:
         raise ValueError("native model output exceeds the turn limit")
     if architecture not in _DECODERS:
         raise ValueError(f"no native output parser for {architecture}")
@@ -149,7 +151,7 @@ def decode_native_turn(architecture: str, raw: str) -> NativeAssistantTurn:
 
 def validate_visible_turn(turn: NativeAssistantTurn) -> NativeAssistantTurn:
     """Reject control markup in text received from any native parser."""
-    if len(turn.text) > 65_536:
+    if len(turn.text) > MAX_ASSISTANT_TEXT_CHARS:
         raise ValueError("native model output exceeds the turn limit")
     if _CONTROL.search(turn.text):
         raise ValueError("control markup in native assistant text")

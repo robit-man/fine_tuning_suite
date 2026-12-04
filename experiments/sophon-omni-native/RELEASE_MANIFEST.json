@@ -1,9 +1,44 @@
 {
   "schema": "robit.sophon-omni-release.v1",
   "status": "unqualified",
-  "published_artifacts": [],
+  "published_artifacts": [
+    {
+      "scope": "standalone_native_stock_ollama",
+      "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+      "url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+      "registry_manifest_sha256": "0d82c6c6a3cbb98c2e0442313fd11025db47e863de0054f522d2da606086a14e",
+      "registry_config_sha256": "c8dd5a1768240d630a87aadbd6d2d85ba8930c341b449e94454b9a878481502a",
+      "layer_digests": {
+        "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
+        "application/vnd.ollama.image.projector": "sha256:4915454cd841312a141f91fa34275ec50ead95007fe0f9851920a4d01ffea077"
+      },
+      "declared_capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "public_badges": [
+        "thinking",
+        "tools",
+        "vision"
+      ],
+      "native_qualification_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
+      "public_metadata_receipt_sha256": "67a6acb98c7dfd0517b9f022d3d976a17f5777472b833a69295f2d5c5d7c368d",
+      "stock_version": "0.40.21"
+    }
+  ],
   "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
-  "clean_install_receipts": [],
+  "clean_install_receipts": [
+    {
+      "scope": "standalone_ollama_only",
+      "downloaded_tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
+      "verified_metadata_variant": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+      "bytes_receipt_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4",
+      "registry_pulled_stock_execution_sha256": "ab9386c63bf722e378020828e95afc6ad8b55998d2836604b5a8db3f41e805e2",
+      "declared_capabilities_stock_execution_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4"
+    }
+  ],
   "approved_destinations": [],
   "experimental_local_candidates": [
     {
@@ -131,15 +166,15 @@
     }
   },
   "standalone_ollama_port": {
-    "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
-    "status": "public_registry_manifest_verified_clean_stock_pull_in_progress",
+    "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+    "status": "published_and_verified_stock_text_thinking_tools_vision",
     "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
-    "manifest_sha256": "de110106dceb7e1000ada0c5cda814b76cf41d9787de9504403ec1e94083bb97",
+    "manifest_sha256": "6e70f9c765a7ee6f4741bd67b1c2297c515234e884f03e790d033884e2296fed",
     "layer_digests": {
       "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
       "application/vnd.ollama.image.projector": "sha256:4915454cd841312a141f91fa34275ec50ead95007fe0f9851920a4d01ffea077"
     },
-    "qualification_sha256": "d5e8d16ca87ba93f4b2d719653c691c59376e02ba7229c08e1a2f91bac57cec4",
+    "qualification_sha256": "61190a690cc7c94e50e7537efee8bb627ded0c8f2a1e090208db77f25b2643f4",
     "capabilities": [
       "completion",
       "thinking",
@@ -152,7 +187,7 @@
     "vision_source_values_verified": 446571248,
     "vision_source_values_changed": 0,
     "publication_transport": {
-      "state": "published_manifest_verified",
+      "state": "both_public_manifests_verified",
       "f16_manifest_published": false,
       "lossless_projector_uploaded": true,
       "shared_text_transfer_handoff_sha256": "de2b1b89a2d5794102ec2faf4368e51beea8a143e7b3764dabb23965aa3f2f3c",
@@ -161,7 +196,25 @@
       "independent_public_http_status": 200,
       "independent_public_proof": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-proof.1K38Dp/manifest-confirmed.json"
     },
-    "registry_manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c",
-    "published_tag_url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format"
+    "registry_manifest_sha256": "0d82c6c6a3cbb98c2e0442313fd11025db47e863de0054f522d2da606086a14e",
+    "published_tag_url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
+    "registry_config_sha256": "c8dd5a1768240d630a87aadbd6d2d85ba8930c341b449e94454b9a878481502a",
+    "initial_public_tag": {
+      "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
+      "url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
+      "manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c",
+      "local_manifest_sha256": "de110106dceb7e1000ada0c5cda814b76cf41d9787de9504403ec1e94083bb97",
+      "stock_clean_execution_sha256": "ab9386c63bf722e378020828e95afc6ad8b55998d2836604b5a8db3f41e805e2"
+    },
+    "public_badges": [
+      "thinking",
+      "tools",
+      "vision"
+    ],
+    "public_metadata_receipt_sha256": "67a6acb98c7dfd0517b9f022d3d976a17f5777472b833a69295f2d5c5d7c368d",
+    "independent_registry_manifest": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-capabilities.9wQQYb/manifest.json",
+    "independent_registry_config": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-capabilities.9wQQYb/config.json",
+    "clean_download_sha256": "47693442dc8a83241fb2d945cf18a4770f7227ebb956d10765f4416874f2c8b4",
+    "clean_download_scope": "Original public tag pulled into an empty store. Both exact weight blobs were hashed independently. The stock native metadata variant reused those verified blobs."
   }
 }

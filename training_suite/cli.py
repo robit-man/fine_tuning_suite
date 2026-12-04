@@ -456,6 +456,7 @@ def cmd_sophon_stage_bundle(args: argparse.Namespace) -> None:
         result = stage_bundle(
             snapshot=args.snapshot, source_manifest=args.manifest, language=args.language,
             projector=args.projector, suite_revision=args.suite_revision, output=args.out,
+            inkling_variant=args.inkling_variant,
         )
     except (OSError, KeyError, ValueError) as exc:
         raise SystemExit(f"Sophon candidate staging failed: {exc}") from exc
@@ -853,6 +854,7 @@ def build_parser() -> argparse.ArgumentParser:
     for option in ("snapshot", "manifest", "language", "projector", "out"):
         sophon_stage.add_argument(f"--{option}", type=Path, required=True)
     sophon_stage.add_argument("--suite-revision", required=True)
+    sophon_stage.add_argument("--inkling-variant", choices=("iq4-xs", "iq3-xs"), default="iq4-xs")
     sophon_stage.set_defaults(func=cmd_sophon_stage_bundle)
 
     sophon_verify = sub.add_parser("sophon-verify-bundle", help="Recheck every portable Sophon candidate file")

@@ -13,6 +13,7 @@ from training_suite.models.sophon_components import SPEECH_FILES, extract_speech
 
 SCHEMA = "robit.sophon-omni-preservation-bundle.v1"
 LANGUAGE = "inkling/Inkling-2-Mini-IQ4_XS.gguf"
+LANGUAGE_VARIANTS = {"iq4-xs": LANGUAGE, "iq3-xs": "inkling/Inkling-2-Mini-IQ3_XS.gguf"}
 PROJECTOR = "inkling/comprehension-projector.gguf"
 SOURCE_LOCK = "sources.lock.json"
 
@@ -34,8 +35,11 @@ def verify_bundle(root: Path) -> dict:
     manifest = json.loads(manifest_path.read_text())
     if manifest.get("schema") != SCHEMA or manifest.get("qualification") != "experimental":
         raise ValueError("invalid preservation bundle manifest")
+    variant = manifest.get("inkling_variant", "iq4-xs")
+    if not isinstance(variant, str) or variant not in LANGUAGE_VARIANTS:
+        raise ValueError("unknown Inkling preservation variant")
     files = manifest.get("files") or {}
-    expected_paths = {LANGUAGE, PROJECTOR, SOURCE_LOCK} | {_speech_name(name) for name in SPEECH_FILES}
+    expected_paths = {LANGUAGE_VARIANTS[variant], PROJECTOR, SOURCE_LOCK} | {_speech_name(name) for name in SPEECH_FILES}
     if files.keys() != expected_paths:
         raise ValueError("preservation bundle has a different component inventory")
     canonical = root.resolve(strict=True)
@@ -53,25 +57,31 @@ def verify_bundle(root: Path) -> dict:
 
 def stage_bundle(
     *, snapshot: Path, source_manifest: Path, language: Path, projector: Path,
-    suite_revision: str, output: Path,
+    suite_revision: str, output: Path, inkling_variant: str = "iq4-xs",
 ) -> dict:
     """Copy only the frozen preservation assets into a new verified directory."""
     if not re.fullmatch(r"[0-9a-f]{40}", suite_revision):
         raise ValueError("a full Fine-Tuning Suite source revision is required")
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
+    if inkling_variant not in LANGUAGE_VARIANTS:
+        raise ValueError("unknown Inkling preservation variant")
+    language_path = LANGUAGE_VARIANTS[inkling_variant]
     evidence = json.loads(source_manifest.read_text())
-    release = evidence["ollama"]["inkling-2-mini-omni-iq4-xs"]
+    release = evidence["ollama"][f"inkling-2-mini-omni-{inkling_variant}"]
     model_layer, = [layer for layer in release["layers"] if layer["mediaType"] == "application/vnd.ollama.image.model"]
     lang_digest = model_layer["digest"].removeprefix("sha256:")
-    projector_digest = evidence["datasets"]["inkling_published_holdout"]["combined_projector_sha256"]
+    projector_sources = evidence.get("inkling_preservation_projectors")
+    if projector_sources is None:
+        projector_sources = {"iq4-xs": evidence["datasets"]["inkling_published_holdout"]}
+    projector_digest = projector_sources[inkling_variant]["combined_projector_sha256"]
     upstream = evidence["standalone_speech"]
     runtime = evidence["local_runtime"]
     pins = {
         "suite_revision": suite_revision,
         "source_manifest_sha256": _digest(source_manifest),
         "inkling": {
-            "source_tag": "robit/inkling-2-mini-omni:iq4-xs",
+            "source_tag": f"robit/inkling-2-mini-omni:{inkling_variant}",
             "manifest_sha256": release["manifest_sha256"],
             "llama_cpp_revision": runtime["inkling_release_llama_cpp"],
             "upstream_weight_license": evidence["hub"]["thinkingmachines/Inkling-2-Mini"]["license"],
@@ -87,7 +97,7 @@ def stage_bundle(
     with tempfile.TemporaryDirectory(prefix=f".{output.name}-", dir=output.parent) as temporary:
         bundle = Path(temporary) / "bundle"
         (bundle / "inkling").mkdir(mode=0o700, parents=True)
-        shutil.copyfile(language, bundle / LANGUAGE)
+        shutil.copyfile(language, bundle / language_path)
         shutil.copyfile(projector, bundle / PROJECTOR)
         extract_speech_assets(snapshot, source_manifest, bundle / "speech", materialize=True)
         # The portable lock replaces the extraction receipt's absolute source path.
@@ -95,12 +105,13 @@ def stage_bundle(
         (bundle / SOURCE_LOCK).write_text(json.dumps(pins, indent=2) + "\n")
         files = {_speech_name(name): value for name, value in upstream["files"].items()}
         files.update({
-            LANGUAGE: {"sha256": lang_digest, "size": model_layer["size"]},
+            language_path: {"sha256": lang_digest, "size": model_layer["size"]},
             PROJECTOR: {"sha256": projector_digest, "size": projector.stat().st_size},
             SOURCE_LOCK: {"sha256": _digest(bundle / SOURCE_LOCK), "size": (bundle / SOURCE_LOCK).stat().st_size},
         })
         manifest = {
             "schema": SCHEMA, "qualification": "experimental",
+            "inkling_variant": inkling_variant,
             "execution_profile": "Inkling llama.cpp with adapter-mediated original Sophon E2E speech",
             "files": files,
         }

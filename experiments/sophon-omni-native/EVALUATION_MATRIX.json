@@ -615,7 +615,11 @@
     "wheel_sha256": "9fea4144c917ea58bcf13f17a1a1759179ed7472a30ec8416e7c7c8cf21d9c9a",
     "preflight_sha256": "773212a07caaa4933b81316a1a2c08b90dd65fe6e7f9f7ceea4bf0dacda7bb6d",
     "synthetic_reference_pair_cosine": 0.2004106044769287,
-    "synthesized_voice_scores": "pending"
+    "synthesized_voice_scores": "pending",
+    "four_heldout_synthetic_references_passed": 4,
+    "min_cosine_margin": 0.5684901922941208,
+    "receipt_sha256": "da97c62e7aafb2518a267a9fa2eeb3e9bed0c719baf7d634538d0e6e49447d0e",
+    "voice_replay_launcher_sha256": "02e4e66aab73a3ec2d4ff4dafc6255391abc0ee9e93ddc4a49288c6475651f5b"
   },
   "sophon4b_tool_lineage_controls": {
     "4b_cpu_native_text_controls": [
@@ -660,5 +664,27 @@
     "retry_selection_f1": 1,
     "retry_argument_accuracy": 0,
     "receipt_sha256": "ff15b57a196f279474aa33dab229fd247da9631e3b27a054588241ad3f04547c"
+  },
+  "qwen_token_space_alignment_controls": {
+    "receipt_sha256": "e99e2628b8b11dd2afa6aa0d757fb184685925e81a12d83e6363ea45fadc00df",
+    "train": 16384,
+    "holdout": 2048,
+    "paired_cosine": 0.3771577477455139,
+    "shared_tokens": 151643,
+    "shuffled_fit_cosine": 0.1851062774658203,
+    "mean_predictor_cosine": 0.2908130884170532,
+    "linear_cka": 0.5836259722709656,
+    "shuffled_cka_mean": 0.4166177734732628,
+    "reproduced_original_paired_score_exactly": true
+  },
+  "swift_4b_training_format_smoke": {
+    "format_smoke_receipt_sha256": "f6571bf9ebc4776761d0cb7a6c2c93ce536f3af968751d88695dfa3d9969813e",
+    "stock_swift_rounds": 2,
+    "source_audio_groups": 1,
+    "assistant_only_positions_per_tool_row": 37,
+    "masked_audio_positions_per_tool_row": 22,
+    "total_positions_per_tool_row": 283,
+    "call_id_preserved_in_export": true,
+    "swift_native_format_pairs_results_positionally": true
   }
 }

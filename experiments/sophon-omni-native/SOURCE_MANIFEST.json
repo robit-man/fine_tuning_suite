@@ -2189,6 +2189,16 @@
       "preflight_sha256": "773212a07caaa4933b81316a1a2c08b90dd65fe6e7f9f7ceea4bf0dacda7bb6d",
       "synthetic_reference_pair_cosine": 0.2004106044769287,
       "synthesized_voice_scores": "pending"
+    },
+    "sophon_swift_training_format": {
+      "format_smoke_receipt_sha256": "f6571bf9ebc4776761d0cb7a6c2c93ce536f3af968751d88695dfa3d9969813e",
+      "stock_swift_rounds": 2,
+      "source_audio_groups": 1,
+      "assistant_only_positions_per_tool_row": 37,
+      "masked_audio_positions_per_tool_row": 22,
+      "total_positions_per_tool_row": 283,
+      "call_id_preserved_in_export": true,
+      "swift_native_format_pairs_results_positionally": true
     }
   },
   "duplexjev_weight_space_audit": {
@@ -2298,5 +2308,15 @@
     ],
     "embedding_cosine": 0.5120154619216919,
     "live_playback": "pending"
+  },
+  "inkling_preservation_projectors": {
+    "iq4-xs": {
+      "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c",
+      "evidence": "hash-matched reconstructed original language and AV runtime projector"
+    },
+    "iq3-xs": {
+      "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c",
+      "evidence": "exact SHA-256 verified from the published IQ3 release components checkpoint view"
+    }
   }
 }

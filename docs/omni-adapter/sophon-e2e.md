@@ -45,7 +45,7 @@ Set `OMNI_TTS_URL=http://127.0.0.1:8092/synthesize` for the test Omni adapter. U
 
 ## Stage a portable local candidate
 
-`sophon-stage-bundle` copies the exact Inkling IQ4_XS GGUF, the verified combined projector, and the frozen standalone speech assets into a new directory. The directory contains a source lock and a SHA-256 inventory. `sophon-verify-bundle` checks that inventory without using the original checkpoints. The staged candidate is experimental and uses the pinned llama.cpp and Sophon runtime versions in the source lock.
+`sophon-stage-bundle` copies the exact published Inkling GGUF, the verified combined projector, and the frozen standalone speech assets into a new directory. It defaults to IQ4_XS. Pass `--inkling-variant iq3-xs` with the matching published IQ3_XS GGUF for the smaller variant. The directory contains a source lock and a SHA-256 inventory. `sophon-verify-bundle` checks that inventory without using the original checkpoints. Staged candidates use the pinned llama.cpp and Sophon runtime versions in their source locks and remain experimental until qualification.
 
 ```sh
 python -m training_suite sophon-stage-bundle \

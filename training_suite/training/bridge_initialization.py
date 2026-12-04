@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import gc
 import json
 import random
 from pathlib import Path
@@ -90,15 +89,14 @@ def aligned_token_ids(
 
 def _selected_embeddings(reader: Any, token_ids: list[int], dequantize: Any, np: Any):
     tensor = _find_tensor(reader, "token_embd.weight")
-    values = dequantize(tensor.data, tensor.tensor_type)
-    if values.ndim != 2 or values.shape[0] <= max(token_ids):
+    stored = tensor.data
+    if stored.ndim != 2 or stored.shape[0] <= max(token_ids):
         raise BridgeInitializationError(
-            f"unexpected token embedding storage shape: {tuple(values.shape)}"
+            f"unexpected token embedding storage shape: {tuple(stored.shape)}"
         )
-    selected = np.asarray(values[token_ids], dtype=np.float32).copy()
-    del values
-    gc.collect()
-    return selected
+    # GGUF stores independent quantization blocks within each vocabulary row.
+    # Select the needed rows before expanding the quantized matrix to float32.
+    return np.array(dequantize(stored[token_ids], tensor.tensor_type), dtype=np.float32, copy=True)
 
 
 def _fit_affine_ridge(source, target, *, ridge: float, torch: Any):

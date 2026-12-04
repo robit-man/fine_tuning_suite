@@ -144,8 +144,9 @@ def test_verified_layout_contains_no_thinker_weights(tmp_path):
     assert not (tmp_path / "bad").exists()
 
 
-def test_preservation_bundle_verifies_with_source_directories_removed(tmp_path):
-    from training_suite.models.sophon_bundle import LANGUAGE, stage_bundle, verify_bundle
+@pytest.mark.parametrize("variant", ["iq4-xs", "iq3-xs"])
+def test_preservation_bundle_verifies_with_source_directories_removed(tmp_path, variant):
+    from training_suite.models.sophon_bundle import LANGUAGE_VARIANTS, stage_bundle, verify_bundle
 
     source = tmp_path / "upstream"
     assets = {}
@@ -158,16 +159,18 @@ def test_preservation_bundle_verifies_with_source_directories_removed(tmp_path):
     language.write_bytes(b"frozen language data")
     projector = source / "projector.gguf"
     projector.write_bytes(b"frozen projector data")
+    projector_digest = {"combined_projector_sha256": hashlib.sha256(projector.read_bytes()).hexdigest()}
     repo = "adventists-ai/Sophon-Realtime-4B-E2E"
     manifest = source / "sources.json"
     manifest.write_text(json.dumps({
         "schema": SCHEMA,
         "standalone_speech": {"repository": repo, "revision": "a" * 40, "files": assets},
-        "ollama": {"inkling-2-mini-omni-iq4-xs": {"manifest_sha256": "a" * 64, "layers": [{
+        "ollama": {f"inkling-2-mini-omni-{variant}": {"manifest_sha256": "a" * 64, "layers": [{
             "mediaType": "application/vnd.ollama.image.model",
             "digest": "sha256:" + hashlib.sha256(language.read_bytes()).hexdigest(), "size": language.stat().st_size,
         }]}},
-        "datasets": {"inkling_published_holdout": {"combined_projector_sha256": hashlib.sha256(projector.read_bytes()).hexdigest()}},
+        "datasets": {"inkling_published_holdout": projector_digest},
+        **({"inkling_preservation_projectors": {variant: projector_digest}} if variant == "iq3-xs" else {}),
         "hub": {repo: {"license": "apache-2.0"}, "thinkingmachines/Inkling-2-Mini": {"license": "apache-2.0"}},
         "git": {"adventists-ai/sophon-realtime": "b" * 40},
         "local_runtime": {"inkling_release_llama_cpp": "c" * 40, "sophon_standalone": {"python": "3.12"}},
@@ -175,14 +178,14 @@ def test_preservation_bundle_verifies_with_source_directories_removed(tmp_path):
     bundle = tmp_path / "candidate"
     result = stage_bundle(
         snapshot=source, source_manifest=manifest, language=language, projector=projector,
-        suite_revision="d" * 40, output=bundle,
+        suite_revision="d" * 40, output=bundle, inkling_variant=variant,
     )
     source.rename(tmp_path / "upstream-offline")
     assert verify_bundle(bundle) == result
     assert result["qualification"] == "experimental"
     assert not any(path.is_symlink() for path in bundle.rglob("*"))
 
-    (bundle / LANGUAGE).write_bytes(b"changed local weights")
+    (bundle / LANGUAGE_VARIANTS[variant]).write_bytes(b"changed local weights")
     with pytest.raises(ValueError, match="digest or size mismatch"):
         verify_bundle(bundle)
 

@@ -297,5 +297,26 @@
     "bundled_clone_sha256": "6bf3e9ba66d9a542eb9cdd356bd7f909118dd9aba05c3d7ecd4ddfbab91b4b82",
     "fixture_manifest_sha256": "edb27bb35b27a663afde6ea964451d92e6266fcb04d73fe62b6e1fdee8aee44f",
     "tested_runtime": "Jetson AGX Orin. The on-device run used the same backplane, speech files, and cloned voice."
+  },
+  "phosphor_hf_v0_2_0": {
+    "scope": "standalone_huggingface_voice",
+    "status": "public_verified",
+    "repository": "cudabenchmarktest/Phosphor",
+    "version": "v0.2.0",
+    "revision": "5ed069f4082330c23f8cb2df3a5bef83c9dc1918",
+    "runtime_revision": "ab7c1de6c3c090767126c16f307c324970906bff",
+    "tool_evaluation_sha256": "a4ac4f572ca20393d02778bf45c13c1e86e8e42a003ba308a298697c92482a3d",
+    "weights_compared_to_previous_revision": 7,
+    "verification": "Anonymous download of updated release files, exact remote weight metadata, and combined package SHA-256 verification.",
+    "metrics": {
+      "registered_tool_schemas": 48,
+      "adapter_tool_families": 20,
+      "backend_handlers_exercised": 37,
+      "approval_boundaries_verified": 20,
+      "approval_only_tools": 11,
+      "spoken_and_visual_replays_passed": 7,
+      "spoken_and_visual_replays_total": 7,
+      "runtime_unit_tests_passed": 11
+    }
   }
 }

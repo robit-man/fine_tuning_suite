@@ -5499,5 +5499,155 @@
         "first_pcm_after_committed_recording_s": 6.907
       }
     ]
+  },
+  "phosphor_hf_v0_2_0_catalog_and_visual": {
+    "registered_tool_schemas": 48,
+    "adapter_tool_families": 20,
+    "backend_handlers_exercised": 37,
+    "approval_boundaries_verified": 20,
+    "approval_only_tools": 11,
+    "spoken_and_visual_replays_passed": 7,
+    "spoken_and_visual_replays_total": 7,
+    "runtime_unit_tests_passed": 11,
+    "tool_report_sha256": "a4ac4f572ca20393d02778bf45c13c1e86e8e42a003ba308a298697c92482a3d",
+    "public_report": "https://huggingface.co/cudabenchmarktest/Phosphor/blob/v0.2.0/tool-evaluation.json",
+    "spoken_and_visual_cases": [
+      {
+        "case": "spoken_location",
+        "passed": true,
+        "image_format": null,
+        "first_pcm_after_commit_s": 5.685,
+        "calls": [
+          {
+            "tool": "get_user_location",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {}
+          }
+        ]
+      },
+      {
+        "case": "spoken_shell_review",
+        "passed": true,
+        "image_format": null,
+        "first_pcm_after_commit_s": 7.612,
+        "calls": [
+          {
+            "tool": "tool_search",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {
+              "family": "shell"
+            }
+          },
+          {
+            "tool": "shell",
+            "status": "error",
+            "retry_mode": "needs_approval",
+            "arguments": {
+              "command": "echo cobalt",
+              "intent": "inspect"
+            }
+          }
+        ]
+      },
+      {
+        "case": "spoken_terminal_review",
+        "passed": true,
+        "image_format": null,
+        "first_pcm_after_commit_s": 6.796,
+        "calls": [
+          {
+            "tool": "tool_search",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {
+              "family": "terminal"
+            }
+          },
+          {
+            "tool": "terminal_session",
+            "status": "error",
+            "retry_mode": "needs_approval",
+            "arguments": {
+              "action": "list"
+            }
+          }
+        ]
+      },
+      {
+        "case": "spoken_corrected_retry",
+        "passed": true,
+        "image_format": null,
+        "first_pcm_after_commit_s": 10.841,
+        "calls": [
+          {
+            "tool": "safe_math_eval",
+            "status": "error",
+            "retry_mode": "correct_arguments",
+            "arguments": {
+              "expression": "1/0"
+            }
+          },
+          {
+            "tool": "safe_math_eval",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {
+              "expression": "12+8"
+            }
+          }
+        ]
+      },
+      {
+        "case": "visual_description",
+        "passed": true,
+        "image_format": "png",
+        "first_pcm_after_commit_s": 9.066,
+        "calls": []
+      },
+      {
+        "case": "visual_red_clock",
+        "passed": true,
+        "image_format": "png",
+        "first_pcm_after_commit_s": 9.831,
+        "calls": [
+          {
+            "tool": "get_current_time",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {}
+          }
+        ]
+      },
+      {
+        "case": "visual_blue_calculator",
+        "passed": true,
+        "image_format": "jpg",
+        "first_pcm_after_commit_s": 11.896,
+        "calls": [
+          {
+            "tool": "safe_math_eval",
+            "status": "ok",
+            "retry_mode": null,
+            "arguments": {
+              "expression": "12 * 8"
+            }
+          }
+        ]
+      }
+    ],
+    "failed_controls": [
+      {
+        "case": "spoken_url_previous_release",
+        "passed": false,
+        "finding": "The spoken domain was misrecognized. The direct exact-URL fetch passed."
+      },
+      {
+        "case": "unrouted_visual_tool_control",
+        "passed": false,
+        "finding": "The initial mixed-input control identified colors and skipped the required calls. The qualified route processes the image and uses the resulting evidence to select the tool."
+      }
+    ]
   }
 }

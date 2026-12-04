@@ -118,3 +118,7 @@ The public v0.2.0 harness adds Ornith 1.5 9B Q4_K_M alongside the native 4B prof
 ## Public Phosphor weight bundle
 
 Phosphor v0.1.0 is public on Hugging Face at revision `4ed4e90776be8785ee3faa92d9dc80f62ddee2e0`. The Egg evaluation passed 7 of 8 spoken tool requests and the no-tool control. The spoken-domain case failed at recognition and the direct fetch passed. The bundle contains the default voice authorized by the operator, and an anonymous clean download verified the full artifact checksums.
+
+Phosphor v0.2.0 publishes a 48-schema catalog evaluation. The Egg exercised 37 tool handlers and 20 approval boundaries. Seven spoken and visual replays passed, including correction of a failed calculator expression, approved shell and terminal control paths, and image-conditioned clock and calculator calls. The three visual replays used the original quantized backplane and the unchanged bundled projector. The full prior weight inventory and default cloned voice were verified unchanged.
+
+The updated runtime resumed listening on the Egg after retrying the service restart. The first readiness check missed a valid listening event. Comparing the journal entry with the current service invocation verified the running release.

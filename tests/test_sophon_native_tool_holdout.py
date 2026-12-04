@@ -28,6 +28,7 @@ sys.path.insert(0, str(PROBES))
 from native_tool_holdout import CASES, PROMPT, sandbox_configuration, score  # noqa: E402
 import native_tool_holdout  # noqa: E402
 from probe_native_acoustic_websocket import read_pcm_fixture, replay  # noqa: E402
+from probe_native_tool_transcripts import chain_phase, run_case  # noqa: E402
 
 
 def case_with_id(identifier):
@@ -79,6 +80,28 @@ def test_only_exact_pre_session_capacity_close_can_retry(monkeypatch):
     assert capture["admission_retries"] == 1 and pcm == b"pcm"
     with pytest.raises(ConnectionClosedError, match="other close"):
         asyncio.run(native_tool_holdout.replay_admitted("local", object()))
+
+
+def test_transcript_control_preserves_typed_reinjection_and_dependent_phase():
+    mcp_site = os.environ.get("SOPHON_TEST_MCP_SITE")
+    if mcp_site is None or not Path("/usr/bin/bwrap").exists():
+        pytest.skip("sandbox fixture needs the installed local MCP dependency directory and bubblewrap")
+    mcp = sandbox_configuration(Path(sys.executable), Path(mcp_site))
+    case = {**case_with_id("linden"), "utterance": "What time does the Linden Science Museum open?"}
+    scripted = ScriptedBackplane(
+        '<tool_call>{"name":"lookup_site","arguments":{"name":"Linden Science Museum"}}</tool_call><|im_end|>',
+        '<tool_call>{"name":"get_opening_hours","arguments":{"site_code":"copper-heron"}}</tool_call><|im_end|>',
+        "It opens at 10:30 in the morning.<|im_end|>",
+    )
+    receipt = run_case(case, PROMPT, scripted, mcp, 160)
+    assert receipt["outcome"]["passed"] and receipt["outcome"]["chain_phase"] == "chain_complete"
+    events = receipt["capture"]["events"]
+    assert chain_phase(case, events[:2]) == "dependent_call_missing"
+    assert [len(row["injected_tool_messages"]) for row in receipt["capture"]["model_rounds"]] == [0, 1, 2]
+    first_result = receipt["capture"]["model_rounds"][1]["injected_tool_messages"][0]
+    assert first_result["tool_call_id"] == events[0]["id"]
+    assert json.loads(first_result["content"])["data"]["structuredContent"]["site_code"] == "copper-heron"
+    assert all(prompt[1] is None and prompt[3] is None for prompt in scripted.prompts)
 
 
 @pytest.mark.parametrize(("utterance", "scripted", "passing"), [

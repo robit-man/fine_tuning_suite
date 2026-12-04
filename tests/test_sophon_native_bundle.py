@@ -33,6 +33,9 @@ def pinned_inputs(tmp_path, monkeypatch):
     write_json(qwen / "model.safetensors.index.json", {
         "weight_map": {str(i): name for i, name in enumerate(sorted(bundle.SHARDS))},
     })
+    generation = qwen / "generation_config.json"
+    write_json(generation, {"eos_token_id": [151645, 151643], "pad_token_id": 151643})
+    monkeypatch.setattr(bundle, "GENERATION_CONFIG_PIN", entry(generation))
     projector = tmp_path / "projector.gguf"
     projector.write_bytes(b"projector")
     projector_sha = entry(projector)["sha256"]
@@ -99,6 +102,8 @@ def test_stage_and_verify_relocated_bundle_without_sources(pinned_inputs):
     assert set(json.loads((path / bundle.PROFILE).read_text())) == set(bundle.PORTABLE_PROFILE)
     lock = json.loads((path / bundle.SOURCE_LOCK).read_text())
     assert lock["language_model"]["license"] == "apache-2.0"
+    assert json.loads((path / bundle.GENERATION_CONFIG).read_text())["eos_token_id"] == [151645, 151643]
+    assert lock["language_model"]["generation_config"]["sha256"] == receipt["files"][bundle.GENERATION_CONFIG]["sha256"]
     assert lock["audio_donor"]["license"] == "other"
     assert lock["speech_worker"]["runtime_revision"] == "4" * 40
     names = [line.split("  ")[1] for line in (path / bundle.SUMS).read_text().splitlines()]

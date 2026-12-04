@@ -26,6 +26,12 @@ QWEN_FILES = SHARDS | {
     "LICENSE", "README.md", "config.json", "model.safetensors.index.json",
     "tokenizer.json", "tokenizer_config.json",
 }
+GENERATION_CONFIG = "qwen/generation_config.json"
+GENERATION_CONFIG_NAME = "generation_config.json"
+# SOURCE_MANIFEST lacks this small file from the pinned snapshot. It supplies the
+# second EOS token and pad token used by the measured checkpoint at inference.
+GENERATION_CONFIG_PIN = {"sha256": "835fffe355c9438e7a25be099b3fccaa98350b83451f9fd2d99512e74f1ade48", "size": 238}
+GENERATION_CONFIG_GIT_BLOB = "432531a002c181a19de338313d2375e9d7494d7e"
 DONOR_FILES = {"config.json", "preprocessor_config.json"}
 PROJECTOR = "acoustic/comprehension-projector.gguf"
 CONNECTOR = "connector/bridge.safetensors"
@@ -40,7 +46,7 @@ FILES = (
     {f"qwen/{name}" for name in QWEN_FILES}
     | {f"donor/{name}" for name in DONOR_FILES}
     | {_speech_name(name) for name in SPEECH_FILES}
-    | {PROJECTOR, CONNECTOR, CONNECTOR_CONFIG, PROFILE, SOURCE_LOCK}
+    | {GENERATION_CONFIG, PROJECTOR, CONNECTOR, CONNECTOR_CONFIG, PROFILE, SOURCE_LOCK}
 )
 PORTABLE_PROFILE = {
     "schema": PROFILE_SCHEMA, "model": "qwen", "donor_config": "donor",
@@ -122,6 +128,8 @@ def verify_bundle(root: Path, *, expected_manifest_sha256: str | None = None) ->
     if (files[CONNECTOR]["sha256"] != CONNECTOR_SHA256
             or files[CONNECTOR_CONFIG]["sha256"] != CONNECTOR_CONFIG_SHA256):
         raise ValueError("native bundle does not contain the measured affine connector")
+    if files[GENERATION_CONFIG] != GENERATION_CONFIG_PIN:
+        raise ValueError("native bundle does not contain the pinned generation configuration")
     if _load_json(root / PROFILE) != PORTABLE_PROFILE:
         raise ValueError("invalid portable native profile")
     read_profile(root / PROFILE)
@@ -132,6 +140,7 @@ def verify_bundle(root: Path, *, expected_manifest_sha256: str | None = None) ->
     _check_sha(lock["source_manifest_sha256"], 64)
     if (lock["language_model"]["repository"] != QWEN or lock["audio_donor"]["repository"] != DONOR
             or lock["speech_worker"]["repository"] != SOPHON
+            or lock["language_model"]["generation_config"]["sha256"] != GENERATION_CONFIG_PIN["sha256"]
             or lock["audio_donor"]["projector_sha256"] != files[PROJECTOR]["sha256"]
             or lock["connector"]["sha256"] != CONNECTOR_SHA256
             or lock["connector"]["config_sha256"] != CONNECTOR_CONFIG_SHA256):
@@ -149,7 +158,9 @@ def _source_pins(evidence: dict, source_sha: str, suite_revision: str) -> tuple[
     runtime = evidence["local_runtime"]
     feature = runtime["qwen4b_pilot_feature_extractor"]
     projector_sha = feature["audio_projector_sha256"]
-    if (qwen["sha256_inventory"].keys() != QWEN_FILES
+    qwen_inventory = qwen["sha256_inventory"]
+    if (qwen_inventory.keys() - {GENERATION_CONFIG_NAME} != QWEN_FILES
+            or qwen_inventory.get(GENERATION_CONFIG_NAME, GENERATION_CONFIG_PIN) != GENERATION_CONFIG_PIN
             or standalone["files"].keys() != SPEECH_FILES
             or standalone["repository"] != SOPHON or standalone["revision"] != speech["revision"]
             or standalone["runtime_sha"] != evidence["git"][SPEECH_RUNTIME]
@@ -162,8 +173,12 @@ def _source_pins(evidence: dict, source_sha: str, suite_revision: str) -> tuple[
     _check_sha(projector_sha, 64)
     lock = {
         "schema": LOCK_SCHEMA, "suite_revision": suite_revision, "source_manifest_sha256": source_sha,
-        "language_model": {"repository": QWEN, "revision": qwen["revision"], "license": qwen["license"],
-                           "format": "original safetensors"},
+        "language_model": {
+            "repository": QWEN, "revision": qwen["revision"], "license": qwen["license"],
+            "format": "original safetensors", "generation_config": {
+                **GENERATION_CONFIG_PIN, "git_blob_sha1": GENERATION_CONFIG_GIT_BLOB,
+            },
+        },
         "audio_donor": {"repository": DONOR, "revision": donor["revision"], "license": donor["license"],
                         "projector_sha256": projector_sha, "projector_layout": "original combined audio/vision GGUF",
                         "loaded_view": "audio", "runtime_repository": DONOR_RUNTIME,
@@ -180,7 +195,8 @@ def _source_pins(evidence: dict, source_sha: str, suite_revision: str) -> tuple[
             "num2words": "0.5.14", "flask": "3.0.2", **runtime["native_tool_validation"],
         },
     }
-    files = {f"qwen/{name}": qwen["sha256_inventory"][name] for name in QWEN_FILES}
+    files = {f"qwen/{name}": qwen_inventory[name] for name in QWEN_FILES}
+    files[GENERATION_CONFIG] = GENERATION_CONFIG_PIN
     files.update({f"donor/{name}": donor["sha256_inventory"][name] for name in DONOR_FILES})
     files.update({_speech_name(name): entry for name, entry in standalone["files"].items()})
     return lock, files
@@ -218,6 +234,7 @@ def stage_bundle(
         raise FileExistsError(output)
     lock, files = _source_pins(_load_json(source_manifest), _digest(source_manifest), suite_revision)
     inputs = {f"qwen/{name}": qwen_snapshot / name for name in QWEN_FILES}
+    inputs[GENERATION_CONFIG] = qwen_snapshot / GENERATION_CONFIG_NAME
     inputs.update({f"donor/{name}": donor_config / name for name in DONOR_FILES})
     inputs.update({PROJECTOR: donor_projector, CONNECTOR: connector / "bridge.safetensors",
                    CONNECTOR_CONFIG: connector / "bridge_config.json"})

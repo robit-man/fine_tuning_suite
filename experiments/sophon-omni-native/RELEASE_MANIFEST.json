@@ -3,6 +3,18 @@
   "status": "unqualified",
   "published_artifacts": [
     {
+      "scope": "managed_orin_preview",
+      "tag": "robit/phosphor:iq3-xxs-preview",
+      "url": "https://ollama.com/robit/phosphor:iq3-xxs-preview",
+      "registry_manifest_sha256": "8354548084ce16913044c4e3add199595729fd0c3289359d7ca3ed4e05519ae6",
+      "registry_config_sha256": "bd44c906a19dbf28ba8e4d0ce27574262e9e8ef6315947093d0475852e8a13af",
+      "layer_count": 5,
+      "layer_bytes": 18515439660,
+      "engine_revision": "4ca03d770ac4d8681a7ad64dcd096dfc20bd3203",
+      "clean_orin_tray_receipt_sha256": "d793dba5c5033f52c5777fb4605567e40beb5dd4dccd74cb6a37543e235b8b89",
+      "voice": "bundled upstream voice"
+    },
+    {
       "scope": "standalone_native_stock_ollama",
       "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
       "url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
@@ -32,6 +44,17 @@
   "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
   "clean_install_receipts": [
     {
+      "scope": "jetson_orin_empty_ollama_store_managed_tray",
+      "downloaded_tag": "robit/phosphor:iq3-xxs-preview",
+      "registry_manifest_sha256": "8354548084ce16913044c4e3add199595729fd0c3289359d7ca3ed4e05519ae6",
+      "receipt_sha256": "d793dba5c5033f52c5777fb4605567e40beb5dd4dccd74cb6a37543e235b8b89",
+      "starting_inventory_empty": true,
+      "verified_blob_count": 6,
+      "speech_materialized_from_registry_layer": true,
+      "tray_activation_request_verified": true,
+      "execution_evidence": "The same manifest and weight digests were already active on the Orin from local staging. The clean store verified installation and the tray activation request while the live services continued running."
+    },
+    {
       "scope": "standalone_ollama_only",
       "downloaded_tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
       "verified_metadata_variant": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format-capabilities",
@@ -47,7 +70,7 @@
       "artifact_id": "phosphor-iq3-xxs-orin-preview",
       "tag": "robit/phosphor:iq3-xxs-preview",
       "qualification": "managed_orin_preview_playback_verified",
-      "registry_status": "upload_in_progress",
+      "registry_status": "published_exact_manifest_verified",
       "qwen_omni_adapters_revision": "4ca03d770ac4d8681a7ad64dcd096dfc20bd3203",
       "validated_source_tests": 6611,
       "orin_deployment_doctor_passed": true,
@@ -64,7 +87,7 @@
       },
       "execution_scope": "Qwen Omni Adapters on Jetson AGX Orin. Ollama distributes the weights and upstream bundled voice.",
       "speech_redistribution_permission_confirmed_by_operator": true,
-      "clean_registry_pull_verified": false
+      "clean_registry_pull_verified": true
     },
     {
       "artifact_id": "inkling-sophon-preservation-iq4xs-2b54405",

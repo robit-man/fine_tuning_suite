@@ -124,7 +124,10 @@
       "human_voice_similarity_qualified": false,
       "recent_live_stage_probes": [
         {"request_start_to_tts_stage_ms": 18091, "tts_stage_to_first_pcm_ms": 381, "harness_first_audio_ms": 18945},
-        {"request_start_to_tts_stage_ms": 11611, "tts_stage_to_first_pcm_ms": 380, "harness_first_audio_ms": 12467}
+        {"request_start_to_tts_stage_ms": 11611, "tts_stage_to_first_pcm_ms": 380, "harness_first_audio_ms": 12467},
+        {"request_start_to_tts_stage_ms": 107827, "tts_stage_to_first_pcm_ms": 399, "harness_first_audio_ms": 108660,
+         "last_language_pass_prompt_tokens": 3020, "last_language_pass_prompt_eval_ms": 45034.15,
+         "last_language_pass_generated_tokens": 435, "last_language_pass_generation_ms": 43066.71}
       ],
       "tool_enabled_live_context_regression": {
         "physical_microphone_input_transcribed": true,

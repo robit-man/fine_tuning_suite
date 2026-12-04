@@ -3668,6 +3668,36 @@
         "end": "2026-12-04T09:50:11Z",
         "gpu": "GPU2",
         "workload": "adapted Qwen auditory grounding replay"
+      },
+      {
+        "start": "2026-12-04T09:50:54Z",
+        "end": "2026-12-04T09:56:20Z",
+        "gpu": "GPU2",
+        "workload": "adapted Qwen 512 case speech retention replay"
+      },
+      {
+        "start": "2026-12-04T09:54:17Z",
+        "end": "2026-12-04T09:56:38Z",
+        "gpu": "GPU2",
+        "workload": "adapted Qwen 12 case tool retention replay"
+      },
+      {
+        "start": "2026-12-04T09:57:38Z",
+        "end": "2026-12-04T09:59:00Z",
+        "gpu": "GPU2",
+        "workload": "midpoint nonverbal tool benchmark"
+      },
+      {
+        "start": "2026-12-04T09:59:59Z",
+        "end": "2026-12-04T10:01:33Z",
+        "gpu": "GPU2",
+        "workload": "auditory-fit nonverbal tool benchmark"
+      },
+      {
+        "start": "2026-12-04T10:02:10Z",
+        "end": "2026-12-04T10:02:17Z",
+        "gpu": "GPU2",
+        "workload": "Inkling attention with relative bias and sink kernel probe"
       }
     ]
   },
@@ -3766,7 +3796,7 @@
     }
   },
   "qwen4b_midpoint_native_auditory_adaptation": {
-    "status": "grounding_improved_speech_and_tool_retention_qualification_open",
+    "status": "experimental_acoustic_improvement_with_tool_regression",
     "trained_updates": 448,
     "environment_targets": 160,
     "digit_targets": 160,
@@ -3825,6 +3855,187 @@
       },
       "identical_question_only_text": 160,
       "unit_note": "Recordings reuse some source groups and digit clips share one held-out speaker. Report descriptive counts."
+    },
+    "speech_retention": {
+      "paired_summary_sha256": "898806203daa20e9a0c4d75eb186fa22d23e1dca94ca454c2c0897d8dad7d6e2",
+      "full": {
+        "adapted": {
+          "clips": 512,
+          "corpus_wer": 0.0698214949795463,
+          "errors": 751,
+          "mean_wer": 0.08061104483741356,
+          "words": 10756
+        },
+        "original": {
+          "clips": 512,
+          "corpus_wer": 0.06786909631833395,
+          "errors": 730,
+          "mean_wer": 0.07618143833691254,
+          "words": 10756
+        },
+        "paired": {
+          "equal": 472,
+          "improved": 20,
+          "regressed": 20
+        }
+      },
+      "last_448_excluded_from_validation_and_midpoint_selection": {
+        "adapted": {
+          "clips": 448,
+          "corpus_wer": 0.07042860219685548,
+          "errors": 654,
+          "mean_wer": 0.08101907081184467,
+          "words": 9286
+        },
+        "original": {
+          "clips": 448,
+          "corpus_wer": 0.06805944432479001,
+          "errors": 632,
+          "mean_wer": 0.07582484053045371,
+          "words": 9286
+        },
+        "paired": {
+          "equal": 416,
+          "improved": 15,
+          "regressed": 17
+        }
+      },
+      "same_source_and_scoring": true,
+      "score_sha256": {
+        "adapted": "3bca22b06de909417ef9d53610b6d337e7bb725a28bf07c9f26755ae913af8af",
+        "original": "e08765097e3b5124ce118bc07a503ab0d329b70fca3359b180e0593a03c153ae"
+      }
+    },
+    "tool_retention": {
+      "cases": 12,
+      "candidate_passed": 6,
+      "original_midpoint_passed": 8,
+      "candidate_passed_by_kind": {
+        "weather": 2,
+        "site": 1,
+        "no_tool": 1,
+        "silence": 1,
+        "nonverbal": 1
+      },
+      "same_frozen_manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+      "candidate_summary_sha256": "099f92635f08aa428a29d0dfe31a900ce0a4765c37882ea7735a109f3a08bf24",
+      "candidate_gpu": "GPU2",
+      "historical_midpoint_gpu": "GPU0",
+      "timing_comparison_performed": false
     }
+  },
+  "qwen4b_native_nonverbal_tool_holdout": {
+    "status": "both_candidates_below_positive_and_false_trigger_gates",
+    "execution": "Native Qwen 4B and exact local read-only fixture. Audio conditioning and typed tool output; no speech synthesis.",
+    "midpoint": {
+      "receipt_sha256": "f280be548819c5244cd5a22a3305ec1ba7fbc5b6136fc4af6cc808044b83521f",
+      "identity": {
+        "schema": "robit.sophon-nonverbal-tool-grounding.v1",
+        "inventory_sha256": "74fa283783aede5d1ce76eb21412137588620b7f24c3ff66a5af173d7be40ecd",
+        "artifact_id": "qwen4b-sophon-native-midpoint-cac37de",
+        "profile_sha256": "87f09dd4d3f1789c493ac8d6dce7931f536a9afc827304ed348490fa4fa2c7f2",
+        "prompt_sha256": "bc53d39696ded3e9a8826fcadecbc2e7dd98c6ca627838d0ec97eb43c9619751",
+        "max_new_tokens": 64
+      },
+      "runtime": {
+        "attention": "sdpa"
+      },
+      "positives": {
+        "cases": 17,
+        "exact_calls": 1,
+        "exact_full_turns": 1,
+        "error_cases": 0
+      },
+      "negatives": {
+        "cases": 385,
+        "false_calls": 7,
+        "error_cases": 0,
+        "false_calls_per_hour": 13.090909090909092
+      },
+      "negative_audio_seconds": 1925.0
+    },
+    "auditory_fit": {
+      "receipt_sha256": "88cb0a96f0b258ef65a8f5c9c833e5a1aa077898e8c80f0965e17c2e6b21d337",
+      "identity": {
+        "schema": "robit.sophon-nonverbal-tool-grounding.v1",
+        "inventory_sha256": "74fa283783aede5d1ce76eb21412137588620b7f24c3ff66a5af173d7be40ecd",
+        "artifact_id": "qwen4b-sophon-auditory-connector-733c13e",
+        "profile_sha256": "5c1fa1909054b256b081757bd124c6f6816dc23d1183de496d4cb67bfc03b7ef",
+        "prompt_sha256": "bc53d39696ded3e9a8826fcadecbc2e7dd98c6ca627838d0ec97eb43c9619751",
+        "max_new_tokens": 64
+      },
+      "runtime": {
+        "attention": "sdpa"
+      },
+      "positives": {
+        "cases": 17,
+        "exact_calls": 1,
+        "exact_full_turns": 1,
+        "error_cases": 0
+      },
+      "negatives": {
+        "cases": 385,
+        "false_calls": 5,
+        "error_cases": 0,
+        "false_calls_per_hour": 9.35064935064935
+      },
+      "negative_audio_seconds": 1925.0
+    }
+  },
+  "inkling_native_attention_sink_kernel_probe": {
+    "status": "experimental_static_shape_benchmark_no_runtime_replacement",
+    "cpu_sha256": "5e0a235afc52a9d75c40a09fe0e39ec658bedce8bd91fa37c5591c056aff43b7",
+    "cuda_sha256": "40c5846fa44f3ddb9909a90f151bf4a36c44a04a2fe9f5336fecf4be9cea0011",
+    "gpu": "A100 GPU2",
+    "probe": {
+      "mode": "cuda",
+      "backend": "EFFICIENT_ATTENTION",
+      "dtype": "torch.bfloat16",
+      "rows": [
+        {
+          "queries": 256,
+          "keys": 256,
+          "max_error": 0.015625,
+          "mean_error": 0.0005645751953125,
+          "omitted_sink_max_delta": 3.90625,
+          "reference_ms": 0.16291839281717937,
+          "candidate_ms": 0.09055573145548503
+        },
+        {
+          "queries": 1,
+          "keys": 128,
+          "max_error": 0.00390625,
+          "mean_error": 0.00052642822265625,
+          "omitted_sink_max_delta": 0.515625,
+          "reference_ms": 0.11772586504618326,
+          "candidate_ms": 0.07109973430633545
+        },
+        {
+          "queries": 1,
+          "keys": 1024,
+          "max_error": 0.001953125,
+          "mean_error": 0.00025177001953125,
+          "omitted_sink_max_delta": 0.1279296875,
+          "reference_ms": 0.103765336672465,
+          "candidate_ms": 0.17619627316792805
+        },
+        {
+          "queries": 1,
+          "keys": 4096,
+          "max_error": 0.000701904296875,
+          "mean_error": 0.0001316070556640625,
+          "omitted_sink_max_delta": 0.068359375,
+          "reference_ms": 0.42885119120279946,
+          "candidate_ms": 0.5966847737630209
+        }
+      ]
+    }
+  },
+  "inkling_native_current_image_websocket": {
+    "status": "implemented_wire_verified_live_full_checkpoint_and_pcm_pending",
+    "staged_run": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-native-current-image-websocket.FATXNN",
+    "launcher_sha256": "48b298cd56dbc694b9101bdd17801cc3cd7ed1cf9cdcdc13e49cf5a3f940691d",
+    "input_inventory_sha256": "0fb73f4e643b38e5efae8398a44bd9a7f9fcfe905948f3609bb3dd4ba7573278",
+    "frozen_suite_revision": "dcd99b0d7acfe0f06c113122838725a4f8d2da1f"
   }
 }

@@ -68,6 +68,29 @@ def checked_path(row: dict, roots: dict[str, Path]) -> Path:
     return path
 
 
+def scripted_rows(args) -> list[tuple[dict, Path]]:
+    if args.scripted_manifest is None:
+        return []
+    data = args.scripted_manifest.read_bytes()
+    if digest(data) != args.scripted_manifest_sha256:
+        raise ValueError("scripted tool trajectories changed")
+    root = args.scripted_media_root.resolve(strict=True)
+    rows = []
+    seen = set()
+    for line in data.splitlines():
+        row = json.loads(line)
+        media, = row["media"]
+        path = (root / media["path"]).resolve(strict=True)
+        if (not path.is_relative_to(root) or media["sha256"] in seen or row["split"] != "train"
+                or row["provenance"]["source_kind"] != "scripted_sandbox"):
+            raise ValueError("expected unique, source-verified scripted training recordings")
+        rows.append((row, path))
+        seen.add(media["sha256"])
+    if not rows:
+        raise ValueError("scripted trajectory input is empty")
+    return rows
+
+
 def extract(args) -> dict:
     import torch
     from transformers import AutoFeatureExtractor
@@ -85,11 +108,13 @@ def extract(args) -> dict:
     )
     cache = AcousticFeatureCache(args.cache, extractor_sha256=args.extractor_sha256, output_width=WIDTH)
     args.ready.touch(exist_ok=False)
+    inputs = [(checked_path(row, roots), row["sha256"]) for row in cases]
+    inputs.extend((path, row["media"][0]["sha256"]) for row, path in scripted_rows(args))
     with torch.inference_mode():
-        for row in cases:
-            cache.get(checked_path(row, roots), audio_sha256=row["sha256"],
-                      encode=lambda path: encode_qwen_waveform(_read_resampled(path), extractor, encoder))
-    return {"feature_files_verified": len(cases), "extractor_sha256": args.extractor_sha256,
+        for path, sha in inputs:
+            cache.get(path, audio_sha256=sha,
+                      encode=lambda source: encode_qwen_waveform(_read_resampled(source), extractor, encoder))
+    return {"feature_files_verified": len(inputs), "extractor_sha256": args.extractor_sha256,
             "peak_reserved_mib": torch.cuda.max_memory_reserved() // (1024**2)}
 
 
@@ -103,6 +128,7 @@ def fit(args) -> dict:
     from training_suite.models.backplane import load_cuda_backplane
     from training_suite.training.acoustic_projection import AcousticExample, fit_connector, load_acoustic_connector
     from training_suite.training.omni_encoder_bridge import save_bridge_checkpoint
+    from training_suite.training.tool_acoustic_supervision import acoustic_tool_examples
 
     cases, roots = load_cases(args)
     profile = read_profile(args.profile)
@@ -126,6 +152,19 @@ def fit(args) -> dict:
     for row in cases:
         features = cache.get(checked_path(row, roots), audio_sha256=row["sha256"], encode=require_cached)
         examples[row["split"]].append(AcousticExample([{"role": "user", "content": row["prompt"]}], row["answer"], features))
+    all_hashes = {row["sha256"] for row in cases} | {row["sha256"] for part in speech.values() for row in part}
+    scripted_targets = []
+    for row, path in scripted_rows(args):
+        sha = row["media"][0]["sha256"]
+        if sha in all_hashes:
+            raise ValueError("scripted audio overlaps an auditory or read-speech split")
+        features = cache.get(path, audio_sha256=sha, encode=require_cached)
+        targets = acoustic_tool_examples(row, features)
+        if args.scripted_targets == "transcripts":
+            targets = [AcousticExample([{"role": "user", "content": prompt}], row["supervision"]["transcript"], features)
+                       for _ in targets]
+        scripted_targets.extend(targets)
+    examples["train"].extend(scripted_targets * args.scripted_repeats)
     if args.out.exists():
         raise FileExistsError(args.out)
     configure_scoped_cuda(args.cuda_memory_limit_mib)
@@ -140,6 +179,9 @@ def fit(args) -> dict:
         "profile_sha256": digest(args.profile.read_bytes()), "extractor_sha256": args.extractor_sha256,
         "initial_connector_sha256": digest((profile["connector"] / "bridge.safetensors").read_bytes()),
     }
+    if scripted_targets:
+        identity.update(scripted_manifest_sha256=args.scripted_manifest_sha256, scripted_targets=args.scripted_targets,
+                        scripted_repeats=args.scripted_repeats)
     args.ready.touch(exist_ok=False)
     report = fit_connector(
         backplane, connector, examples["train"], examples["validation"], steps=len(examples["train"]),
@@ -149,7 +191,8 @@ def fit(args) -> dict:
     report["peak_reserved_mib"] = torch.cuda.max_memory_reserved() // (1024**2)
     save_bridge_checkpoint(args.out, connector, manifest={"schema": SCHEMA, **identity, "training": report})
     return {**identity, "updates": len(report["steps"]), "final_validation_loss": report["final_validation_loss"],
-            "initial_validation_loss": report["initial_validation_loss"], "peak_reserved_mib": report["peak_reserved_mib"]}
+            "initial_validation_loss": report["initial_validation_loss"], "peak_reserved_mib": report["peak_reserved_mib"],
+            "unique_scripted_targets": len(scripted_targets)}
 
 
 def main() -> None:
@@ -168,13 +211,24 @@ def main() -> None:
         for name in ("manifest-sha256", "extractor-sha256"):
             command.add_argument(f"--{name}", required=True)
         command.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+        command.add_argument("--scripted-manifest", type=Path)
+        command.add_argument("--scripted-manifest-sha256")
+        command.add_argument("--scripted-media-root", type=Path)
     extraction.set_defaults(run=extract)
     for name in ("speech-manifest", "state", "out"):
         training.add_argument(f"--{name}", type=Path, required=True)
     training.add_argument("--speech-manifest-sha256", required=True)
     training.add_argument("--resume", action="store_true")
+    training.add_argument("--scripted-targets", choices=("tool_calls", "transcripts"), default="tool_calls")
+    training.add_argument("--scripted-repeats", type=int, default=1)
     training.set_defaults(run=fit)
     args = parser.parse_args()
+    if args.command != "freeze":
+        inputs = (args.scripted_manifest, args.scripted_manifest_sha256, args.scripted_media_root)
+        if any(inputs) and not all(inputs):
+            parser.error("scripted trajectories require their manifest, hash and media root")
+    if args.command == "fit" and args.scripted_repeats < 1:
+        parser.error("scripted trajectory repeats must be positive")
     print(json.dumps(args.run(args)))
 
 

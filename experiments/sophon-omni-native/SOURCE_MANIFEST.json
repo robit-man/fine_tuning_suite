@@ -2227,6 +2227,28 @@
           "question_only"
         ]
       }
+    },
+    "scripted_audio_tool_supervision": {
+      "location": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-scripted-audio-tools.ifVdbo/data",
+      "trajectory_sha256": "f688ad11760424a5146275e80c27da58ce6f03d61c130bddc09967350a5e1e47",
+      "generation_receipt_sha256": "5f54bf300d7dc17c8acddb2907335ca9ba9f176062ded6061aae6b26b63652dd",
+      "kind": "Scripted typed targets with checked sandbox fixture results and generated speech. Separate from model teacher outputs.",
+      "schema": "robit.sophon-scripted-audio-tools.v1",
+      "heldout_manifest_sha256": {
+        "robit.sophon-audio-tool-holdout.v1": "0d61cb8d915a113881ab09378bbb78ce0b04d03d3af0e2f872fc941ba911ebd1",
+        "robit.sophon-native-tool-holdout.v1": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8"
+      },
+      "groups_by_behavior": {
+        "dependent_tools": 6,
+        "parallel_tools": 6,
+        "retryable_error": 2,
+        "clarification": 3,
+        "no_tool": 3
+      },
+      "recordings": 40,
+      "assistant_targets": 84,
+      "espeak": "eSpeak NG text-to-speech: 1.51  Data at: /usr/lib/x86_64-linux-gnu/espeak-ng-data",
+      "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers"
     }
   },
   "local_runtime": {

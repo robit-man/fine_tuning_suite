@@ -29,6 +29,25 @@
   {% endif %}
 </section>
 {% endif %}
+{% if report.qwen4b_midpoint_native_auditory_adaptation %}
+{% set before = report.qwen4b_midpoint_native_auditory_grounding.counts %}
+{% set adapted = report.qwen4b_midpoint_native_auditory_adaptation %}
+{% set after = adapted.grounding_results.counts %}
+<section class="panel">
+  <h2>Auditory grounding</h2>
+  <p>Both clips had to be classified correctly under the same question and four answer choices.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Recording set</th><th scope="col">Original connector</th><th scope="col">Auditory fit</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Environmental sound</th><td>{{ before.esc50.both_correct }}/{{ before.esc50.pairs }}</td><td>{{ after.esc50.both_correct }}/{{ after.esc50.pairs }}</td></tr>
+        <tr><th scope="row">Spoken digits</th><td>{{ before.fsdd.both_correct }}/{{ before.fsdd.pairs }}</td><td>{{ after.fsdd.both_correct }}/{{ after.fsdd.pairs }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>All {{ adapted.paired_grounding_change.identical_question_only_text }} question-only responses matched.</p>
+</section>
+{% endif %}
 {% if report.paired_speech_smoke %}
 <section class="panel">
   <h2>Speech output on A100</h2>

@@ -10,9 +10,9 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import closing
 from dataclasses import dataclass
 from threading import Event
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall, decode_native_turn
+from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall, decode_native_turn, validate_visible_turn
 from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeechError
 
 if TYPE_CHECKING:
@@ -26,6 +26,13 @@ class IntelligenceBackplane(Protocol):
     def pack(self, messages, media=None, *, tools=None, audio_index=None): ...
 
     def generate(self, packed, *, max_new_tokens: int, cancelled: Event): ...
+
+
+@runtime_checkable
+class StructuredIntelligenceBackplane(Protocol):
+    def complete_turn(
+        self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
+    ) -> NativeAssistantTurn | None: ...
 
 
 class SpeechWorker(Protocol):
@@ -58,7 +65,7 @@ class NativeSpeechFailure:
     message: str
 
 
-_ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|think)\b", re.IGNORECASE)
+_ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|function|parameter|think)\b", re.IGNORECASE)
 
 
 def _has_role_markup(message: dict) -> bool:
@@ -100,7 +107,7 @@ class NativeTurnRuntime:
     The backend keeps ownership of native rendering and generation state.
     """
 
-    def __init__(self, backplane: IntelligenceBackplane, speech: SpeechWorker | None = None):
+    def __init__(self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None):
         self.backplane = backplane
         self.speech = speech
 
@@ -120,8 +127,6 @@ class NativeTurnRuntime:
         await_commit: Callable[[], bool] | None = None,
     ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
         """Optionally hold the first validated reply for the application's commit decision."""
-        import torch
-
         if not messages or messages[-1].get("role") != "user":
             raise ValueError("native turn requires a committed user message")
         if not 0 < tool_timeout_s <= 300 or not 0 <= max_tool_rounds <= 8:
@@ -137,6 +142,7 @@ class NativeTurnRuntime:
         cancel = cancelled if cancelled is not None else Event()
         history = list(messages)
         audio_index = len(history) - 1 if media is not None else None
+        seen_calls = set()
 
         def execute(call):
             if cancel.is_set():
@@ -147,22 +153,19 @@ class NativeTurnRuntime:
         for round_index in range(max_tool_rounds + 1):
             if cancel.is_set():
                 return
-            with torch.inference_mode():
-                packed = self.backplane.pack(history, media, tools=definitions, audio_index=audio_index)
-                ids = self.backplane.generate(packed, max_new_tokens=max_new_tokens, cancelled=cancel)
-                raw = self.backplane.tokenizer.decode(
-                    ids[0], skip_special_tokens=False, clean_up_tokenization_spaces=False,
-                )
-            if cancel.is_set():
+            turn = self._complete_turn(history, media, definitions, audio_index, max_new_tokens, cancel)
+            if turn is None or cancel.is_set():
                 return
-            turn = decode_native_turn(self.backplane.signature.architecture, raw)
             if turn.calls:
                 if round_index == max_tool_rounds or len(turn.calls) > 8:
                     raise RuntimeError("native tool execution budget exhausted")
                 for call in turn.calls:
-                    if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments)):
+                    if call.id in seen_calls:
+                        raise ValueError("native model reused a tool call ID")
+                    if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments, allow_nan=False)):
                         raise ValueError("unregistered tool or control markup in tool arguments")
                     validators[call.name].validate(call.arguments)
+                    seen_calls.add(call.id)
             if round_index == 0 and await_commit is not None and (not await_commit() or cancel.is_set()):
                 return
             yield turn
@@ -204,6 +207,26 @@ class NativeTurnRuntime:
                 if not finished:
                     cancel.set()
                 executor.shutdown(wait=False, cancel_futures=True)
+
+    def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel):
+        if isinstance(self.backplane, StructuredIntelligenceBackplane):
+            turn = self.backplane.complete_turn(
+                history, media=media, tools=definitions, audio_index=audio_index,
+                max_new_tokens=max_new_tokens, cancelled=cancel,
+            )
+            return validate_visible_turn(turn) if turn is not None and not cancel.is_set() else None
+
+        import torch
+
+        with torch.inference_mode():
+            packed = self.backplane.pack(history, media, tools=definitions, audio_index=audio_index)
+            ids = self.backplane.generate(packed, max_new_tokens=max_new_tokens, cancelled=cancel)
+            raw = self.backplane.tokenizer.decode(
+                ids[0], skip_special_tokens=False, clean_up_tokenization_spaces=False,
+            )
+        if not cancel.is_set():
+            return decode_native_turn(self.backplane.signature.architecture, raw)
+        return None
 
     def _speech(self, text: str, language: str, cancelled: Event):
         if cancelled.is_set():

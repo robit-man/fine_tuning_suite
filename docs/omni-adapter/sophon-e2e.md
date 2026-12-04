@@ -84,6 +84,21 @@ For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and
 
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
 
+### Use an Ollama intelligence backplane
+
+Start the selected Ollama model and the original Sophon speech engine under their configured GPU scopes. To run a local chat turn and capture the PCM as a WAV, pass both worker URLs and the exact installed tag.
+
+```bash
+python -m training_suite sophon-backed-chat \
+  --ollama-origin http://127.0.0.1:11434 --model "$INSTALLED_TAG" \
+  --speech-worker-url ws://127.0.0.1:8120/tts --wav-output reply.wav \
+  --prompt 'Greet the listener in one short sentence.'
+```
+
+Use `--image` with a local file for a tag qualified on native images. Add `--mcp-command`, optional `--mcp-arg` values, and one `--allow-tool` per permitted tool to enable local MCP discovery and dispatch. Each tool result is returned in the native tool role with its matching call ID. The runner validates the completed response before sending visible text to Sophon. Thinking and tool fields stay in the chat path. Omitting the speech and WAV arguments runs the same chat and tool path by itself.
+
+This is an adapter-mediated speech path with native Ollama text, tool and image inference. The direct acoustic Qwen4 experiment uses a separate Transformers path that keeps native per-layer embedding token IDs aligned with the projected audio span. Its reduced CPU graph proves native cache and input placement. The full OBLITERATUS checkpoint and trained connector still require live qualification.
+
 ### Serve a native acoustic session
 
 Launch `python -m training_suite sophon-native-serve --profile "$PROFILE" --cuda-memory-limit-mib "$LIMIT_MIB"` inside a broker scope covering the model and donor encoder. Start the original Sophon worker separately or include both processes under one sufficiently sized lease. Wait for the server's `ready` event before connecting to `ws://127.0.0.1:8765/acoustic`. Configure `--origin` for a specific loopback browser origin when needed.

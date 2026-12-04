@@ -49,7 +49,7 @@ def _reject_nonfinite(value: str) -> None:
 
 
 _JSON = json.JSONDecoder(object_pairs_hook=_unique_object, parse_constant=_reject_nonfinite)
-_CONTROL = re.compile(r"<\||</?(?:tool_call|tool_response|think)\b", re.IGNORECASE)
+_CONTROL = re.compile(r"<\||</?(?:tool_call|tool_response|function|parameter|think)\b", re.IGNORECASE)
 _QWEN_CONTROL = re.compile(r"<think>|<tool_call>|<\|(?:im_end|endoftext)\|>")
 _INKLING_HEADER = "<|message_model|>"
 _INKLING_END = "<|end_message|>"
@@ -144,7 +144,13 @@ def decode_native_turn(architecture: str, raw: str) -> NativeAssistantTurn:
         raise ValueError("native model output exceeds the turn limit")
     if architecture not in _DECODERS:
         raise ValueError(f"no native output parser for {architecture}")
-    turn = _DECODERS[architecture](raw)
+    return validate_visible_turn(_DECODERS[architecture](raw))
+
+
+def validate_visible_turn(turn: NativeAssistantTurn) -> NativeAssistantTurn:
+    """Reject control markup in text received from any native parser."""
+    if len(turn.text) > 65_536:
+        raise ValueError("native model output exceeds the turn limit")
     if _CONTROL.search(turn.text):
         raise ValueError("control markup in native assistant text")
     return turn

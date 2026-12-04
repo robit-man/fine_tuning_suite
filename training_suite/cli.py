@@ -849,7 +849,7 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_serve.add_argument("--voice", help="Require a configured profile acknowledged by the worker")
     sophon_serve.set_defaults(func=cmd_sophon_serve)
 
-    from training_suite import sophon_native_server
+    from training_suite import sophon_backed_chat, sophon_native_server
     from training_suite.models import sophon_native_bundle
 
     sophon_native = sub.add_parser(
@@ -857,6 +857,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sophon_native_server.add_arguments(sophon_native)
     sophon_native.set_defaults(func=sophon_native_server.run_cli)
+
+    sophon_backed = sub.add_parser(
+        "sophon-backed-chat", help="Run native Ollama chat and tools with optional original Sophon speech",
+    )
+    sophon_backed_chat.add_arguments(sophon_backed)
+    sophon_backed.set_defaults(func=sophon_backed_chat.run_cli)
 
     sophon_stage = sub.add_parser(
         "sophon-stage-bundle", help="Copy verified Inkling and Sophon weights into a portable experimental candidate",

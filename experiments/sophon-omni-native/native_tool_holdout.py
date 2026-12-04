@@ -15,6 +15,8 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from websockets.exceptions import ConnectionClosedError
+
 from native_tool_holdout_mcp import TOOL_TABLES
 from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, write_json
 from probe_native_acoustic_websocket import read_pcm_fixture, replay
@@ -188,6 +190,22 @@ def score(case: dict, capture: dict) -> dict:
             "observed_result_count": len(results), "final_text": text[-1] if text else None}
 
 
+async def replay_admitted(url: str, fixture) -> tuple[dict, bytes]:
+    """Wait for the single native lane if its previous sandbox is still closing."""
+    for attempt in range(41):
+        try:
+            capture, pcm = await replay(url, fixture)
+        except ConnectionClosedError as exc:
+            if (attempt == 40 or exc.rcvd is None or exc.rcvd.code != 1013
+                    or exc.rcvd.reason != "acoustic session capacity"):
+                raise
+            await asyncio.sleep(0.25)
+        else:
+            capture["admission_retries"] = attempt
+            return capture, pcm
+    raise AssertionError("bounded admission retry exhausted")
+
+
 async def evaluate(url: str, manifest_path: Path, output: Path) -> dict:
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname != "127.0.0.1" or endpoint.path != PATH
@@ -204,7 +222,7 @@ async def evaluate(url: str, manifest_path: Path, output: Path) -> dict:
     outcomes = []
     for case in cases:
         fixture = read_pcm_fixture(manifest_path.parent / case["wav"])
-        capture, pcm = await replay(url, fixture)
+        capture, pcm = await replay_admitted(url, fixture)
         capture.pop("passed")  # replay's legacy Seattle-specific score is unused here
         outcome = {"id": case["id"], "kind": case["kind"], **score(case, capture)}
         if pcm:

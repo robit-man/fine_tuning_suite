@@ -14,6 +14,8 @@ pytest.importorskip("websockets")
 pytest.importorskip("torch")
 
 from mcp import StdioServerParameters
+from websockets.exceptions import ConnectionClosedError
+from websockets.frames import Close
 
 from test_native_turn_runtime import ScriptedBackplane
 from training_suite.sophon_acoustic_session import AcousticTurnSession
@@ -24,6 +26,7 @@ from training_suite.sophon_runtime import NativeTurnRuntime
 PROBES = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
 sys.path.insert(0, str(PROBES))
 from native_tool_holdout import CASES, PROMPT, sandbox_configuration, score  # noqa: E402
+import native_tool_holdout  # noqa: E402
 from probe_native_acoustic_websocket import read_pcm_fixture, replay  # noqa: E402
 
 
@@ -56,6 +59,26 @@ def test_strict_tool_score_rejects_wrong_calls_batched_rounds_and_fake_result():
     assert not score(silent, good)["checks"]["exact_tool_order_and_count"]
     clarification = {**good, "events": [{"type": "response.text.final", "text": "I couldn’t hear you. Please repeat."}]}
     assert score(silent, clarification)["passed"]
+
+
+def test_only_exact_pre_session_capacity_close_can_retry(monkeypatch):
+    replies = iter([
+        ConnectionClosedError(Close(1013, "acoustic session capacity"), None),
+        ({"turn_status": "ok"}, b"pcm"),
+        ConnectionClosedError(Close(1013, "other close"), None),
+    ])
+
+    async def replay_once(_url, _fixture):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(native_tool_holdout, "replay", replay_once)
+    capture, pcm = asyncio.run(native_tool_holdout.replay_admitted("local", object()))
+    assert capture["admission_retries"] == 1 and pcm == b"pcm"
+    with pytest.raises(ConnectionClosedError, match="other close"):
+        asyncio.run(native_tool_holdout.replay_admitted("local", object()))
 
 
 @pytest.mark.parametrize(("utterance", "scripted", "passing"), [

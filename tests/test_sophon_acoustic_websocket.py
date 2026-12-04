@@ -291,3 +291,41 @@ def test_origin_host_and_wire_validation_precede_application_execution():
                 pytest.fail("remote browser origin enabled")
 
     asyncio.run(check())
+
+
+def test_caller_can_release_old_frames_during_continuous_listening():
+    encoded = []
+
+    def embed(pcm, _cancelled):
+        encoded.append(pcm)
+        return object()
+
+    def reply(_messages, *, media, cancelled, await_commit):
+        if await_commit():
+            assert media is not None and not cancelled.is_set()
+        yield from ()
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(reply, embed, max_input_frames=3) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            async with connect(_url(server), proxy=None) as socket:
+                assert (await _read(socket))["input"]["discard_before"]
+                await _control(socket, "input.discard_before", before_seq=1)
+                assert (await _read(socket))["reason"] == "invalid_discard_boundary"
+                for seq in range(12):
+                    await socket.send(INPUT_HEADER.pack(seq) + bytes([seq]) * INPUT_FRAME_BYTES)
+                    await _control(socket, "input.discard_before", before_seq=seq)
+                    assert await _read(socket) == {"type": "input.discarded", "before_seq": seq}
+                first = await _stage(socket, 12)
+                await _control(socket, "input.discard_before", before_seq=13)
+                assert (await _read(socket))["reason"] == "invalid_discard_boundary"
+                await _control(socket, "input.commit", generation=first)
+                assert (await _read(socket))["type"] == "input.committed"
+                assert (await _read(socket))["status"] == "ok"
+
+    asyncio.run(check())
+    assert encoded == [bytes([11]) * INPUT_FRAME_BYTES + bytes(INPUT_FRAME_BYTES)]

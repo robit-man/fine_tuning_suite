@@ -3699,8 +3699,81 @@
         "end": "2026-12-04T10:02:17Z",
         "gpu": "GPU2",
         "workload": "Inkling attention with relative bias and sink kernel probe"
+      },
+      {
+        "start": "2026-12-04T10:05:19Z",
+        "end": "2026-12-04T10:05:38Z",
+        "gpu": "GPU2",
+        "workload": "Extract screened scripted tools features"
+      },
+      {
+        "start": "2026-12-04T10:09:43Z",
+        "end": "2026-12-04T10:12:28Z",
+        "gpu": "GPU2",
+        "workload": "Sophon 4B vLLM stock held-out tools"
+      },
+      {
+        "start": "2026-12-04T10:13:56Z",
+        "end": "2026-12-04T10:16:20Z",
+        "gpu": "GPU2",
+        "workload": "Sophon 4B vLLM unmerged held-out tools"
+      },
+      {
+        "start": "2026-12-04T10:16:46Z",
+        "end": "2026-12-04T10:18:57Z",
+        "gpu": "GPU2",
+        "workload": "Sophon 4B vLLM mixed held-out tools"
+      },
+      {
+        "start": "2026-12-04T10:19:22Z",
+        "end": "2026-12-04T10:20:30Z",
+        "gpu": "GPU2",
+        "workload": "Matched Qwen 4B typed tool connector fitting"
+      },
+      {
+        "start": "2026-12-04T10:20:03Z",
+        "end": "2026-12-04T10:20:50Z",
+        "gpu": "GPU2",
+        "workload": "Original Talker identifier speech control"
+      },
+      {
+        "start": "2026-12-04T10:23:07Z",
+        "end": "2026-12-04T10:24:07Z",
+        "gpu": "GPU2",
+        "workload": "Matched Qwen 4B transcript connector fitting"
+      },
+      {
+        "start": "2026-12-04T10:25:14Z",
+        "end": "2026-12-04T10:26:31Z",
+        "gpu": "GPU2",
+        "workload": "Original Sophon 4B Swift rank-16 language-only replay"
+      },
+      {
+        "start": "2026-12-04T10:30:00Z",
+        "end": "2026-12-04T10:32:03Z",
+        "gpu": "GPU2",
+        "workload": "Matched Qwen 4B typed tool spoken holdout"
+      },
+      {
+        "start": "2026-12-04T10:33:01Z",
+        "end": "2026-12-04T10:35:02Z",
+        "gpu": "GPU2",
+        "workload": "Matched Qwen 4B transcript spoken holdout"
       }
-    ]
+    ],
+    "full_capture_continuation": {
+      "original_receipts": 277,
+      "original_receipt_inventory_sha256": "b6fe9413010ec2ef4dd13a82d4135bb85bd8c4cec5981a397dab11e704d87871",
+      "resume_source_inventory_sha256": "e46ed9a67e3708f7d255a0a44852b07099a4545a786b28a8e651c91ab75d98f3",
+      "native_failure_case_62": {
+        "type": "error",
+        "time_s": 50.00134436499866,
+        "generation": null,
+        "code": "audio_buffer_full"
+      },
+      "failure_receipt_sha256": "ef98837c7faab70d1d3ad7c865353c1a6e1b64ccfed871b4c4cd08d68e6c1a23",
+      "buffer_audit_sha256": "88465451798f51f300c888ebc5f97a9f562fade08cea0995b5e28458de1fcd35"
+    }
   },
   "qwen4b_midpoint_native_v3_canary": {
     "status": "four_native_captures_with_original_mock_signatures_and_offline_scores",
@@ -4054,5 +4127,238 @@
     "launcher_sha256": "48b298cd56dbc694b9101bdd17801cc3cd7ed1cf9cdcdc13e49cf5a3f940691d",
     "input_inventory_sha256": "0fb73f4e643b38e5efae8398a44bd9a7f9fcfe905948f3609bb3dd4ba7573278",
     "frozen_suite_revision": "dcd99b0d7acfe0f06c113122838725a4f8d2da1f"
+  },
+  "sophon4b_vllm_native_heldout_three_arms": {
+    "source_env": "Pinned original Sophon E2E vLLM runtime on A100 GPU2",
+    "fixture_manifest_sha256": "0d61cb8d915a113881ab09378bbb78ce0b04d03d3af0e2f872fc941ba911ebd1",
+    "cases": 5,
+    "measurements": {
+      "stock": {
+        "pass_count": 1,
+        "emitted_calls": 0,
+        "rows": {
+          "seattle_weather": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "36a7dcb54f2f2e245b1a95417fadf866f1f435acc507b5585d3b8b2878871c0f"
+          },
+          "integer_arguments": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "70d381aad79a12e90be62f7e9c5c0ee50da6b660d1206717b1d1ad78c934c4ae"
+          },
+          "double_beep": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "80842bec779d5c15b9ea0845fa45de79e37e583d77df8ca0d69c9b1710103b31"
+          },
+          "silent_abstention": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "5286fb093adb3bf429b895748114d0044ea9bdd0ec807d36d6b9b049fcef5ae7"
+          },
+          "no_tool_dialogue": {
+            "passed": true,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "11901fcccdbaada9369ea946d23d136d5b309fb2c1aeae06d32ed9b61a0e0da4"
+          }
+        }
+      },
+      "unmerged": {
+        "pass_count": 2,
+        "emitted_calls": 3,
+        "rows": {
+          "seattle_weather": {
+            "passed": true,
+            "tool_count": 1,
+            "stop": "tool_calls",
+            "receipt_sha256": "6206f6b10632b00fd1a6ebc3fded7251149a233552423b9843a574382e669bea"
+          },
+          "integer_arguments": {
+            "passed": false,
+            "tool_count": 1,
+            "stop": "tool_calls",
+            "receipt_sha256": "89a980272912d52b00acff3e2e8f3a63a8d0462b24cd9a6dcea45368fe3a3588"
+          },
+          "double_beep": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "length",
+            "receipt_sha256": "049fe204d264f66388d07f82c6ce1e97f54ac9c29dfca972d393c3a7d13dbb32"
+          },
+          "silent_abstention": {
+            "passed": false,
+            "tool_count": 1,
+            "stop": "tool_calls",
+            "receipt_sha256": "e045eb42daaf44cfd95f10fcc2876f8d0e7fff8543aed3adeb4743954ee6d07d"
+          },
+          "no_tool_dialogue": {
+            "passed": true,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "56a3fa25bd4785bcc1a4857c70f4d5142ce6e41213e8f9d48fd8d453105154c2"
+          }
+        }
+      },
+      "mixed": {
+        "pass_count": 1,
+        "emitted_calls": 0,
+        "rows": {
+          "seattle_weather": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "236a35488df6c544a50718afbc2d66106e289039e01ca3f731e03161c45f76ba"
+          },
+          "integer_arguments": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "346cf44b100f74b24d687db2287ce88958caeff47657079821c619867cd56d1c"
+          },
+          "double_beep": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "105b0da0f9a8628003b5203b29cc551da118c712333d350465d1bcf84b97d2ee"
+          },
+          "silent_abstention": {
+            "passed": false,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "066a068d6b36bfc1a95cf1ca11856ff106c8e8a9bdb867fd04ea2bb296c5d712"
+          },
+          "no_tool_dialogue": {
+            "passed": true,
+            "tool_count": 0,
+            "stop": "stop",
+            "receipt_sha256": "c9182428496025d8285292b3cef31ac29f09384761ad945f1aba35e6b3fd689d"
+          }
+        }
+      }
+    },
+    "receipt_sha256": "07a24c98573d4e6b24b34436872cdd5925a35fa207f39f625c002bdff76d16b6"
+  },
+  "sophon4b_vllm_native_fresh_replay": {
+    "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon4b-vllm-fresh-tool-control.h1EmMS/paired-four-arms.json",
+    "fixture_manifest_sha256": "0d61cb8d915a113881ab09378bbb78ce0b04d03d3af0e2f872fc941ba911ebd1",
+    "cases": 5,
+    "baseline_report_sha256": "07a24c98573d4e6b24b34436872cdd5925a35fa207f39f625c002bdff76d16b6",
+    "pass_counts": {
+      "stock": 1,
+      "unmerged": 2,
+      "mixed": 1,
+      "fresh_256": 3
+    },
+    "fresh_native_calls": 4,
+    "fresh_rows": {
+      "double_beep": {
+        "passed": true,
+        "tool_count": 1,
+        "stop": "tool_calls",
+        "receipt_sha256": "14d53ff47a4e698941f2f7f37fa5d95b205662bd7e6c0a8bc200ee2f3c8e451c"
+      },
+      "integer_arguments": {
+        "passed": false,
+        "tool_count": 1,
+        "stop": "tool_calls",
+        "receipt_sha256": "9819fdf95b1f9d36976c1effba142bbe929feb96c658623b9cfb114e32620277"
+      },
+      "no_tool_dialogue": {
+        "passed": true,
+        "tool_count": 0,
+        "stop": "stop",
+        "receipt_sha256": "083fcc8b422975495f6e5f50a088a0d477b22b46c4b6194789daec3f5dc9bbf7"
+      },
+      "seattle_weather": {
+        "passed": true,
+        "tool_count": 1,
+        "stop": "tool_calls",
+        "receipt_sha256": "0748a63f056d5ae8eb6e1af3e528f00de8834e6ef9de2235ad46389c55bede64"
+      },
+      "silent_abstention": {
+        "passed": false,
+        "tool_count": 1,
+        "stop": "tool_calls",
+        "receipt_sha256": "9dbdd78cbb712d611bd4d1689a9f4428bd94d4bd7f0450267ba6c002d0496841"
+      }
+    },
+    "merge_integrity_sha256": "79bca90a117402dfdf2faf71511ef3f2ae9b04c81c5b3f0227c0dd244110c4e5",
+    "merge_manifest_sha256": "8a8053195c397ba24f8fb3712225439712ce882935c95df40eefb07b4c10cf40",
+    "scope_exit_code": 0,
+    "qualification": "experimental_failed_integer_and_silent_abstention"
+  },
+  "qwen4b_scripted_native_audio_tool_supervision": {
+    "parent_weight_sha256": "733c13e17a3f28a821952003895b73c3887978825b98ed247f204a9dad646a40",
+    "selection_report_sha256": "6539b69c1b491c8d854c6804f44de7d9f128cbb60e5820f6e769054daf18472f",
+    "selected_trajectories_sha256": "029b755c70fac11cd17a219c17f21407b31c516611a9b5cf6997d6717208149b",
+    "stock_swift_export_sha256": "937b09ec3483bc6cced86af84caed94fb04ea0c28054009fd25172ed9acaea67",
+    "stock_swift_format_sha256": "1a892e253aa65b481166b6bc3026279bc241fa51200bd7bdde1e14d8fc87bc50",
+    "matched_initial_validation_loss": 0.3166432865169213,
+    "holdout_parent_midpoint_pass": 8,
+    "holdout_parent_auditory_fit_pass": 6,
+    "holdout_total": 12,
+    "comparisons": {
+      "typed_tools": {
+        "steps": 584,
+        "final_validation_loss": 0.18102348745782137,
+        "weight_sha256": "40dee95c246fb6d5702d21d2ba08f44becbdee736d425e1c1455aa9939b0e154",
+        "training_state_sha256": "925ea3d41e60186e34ff48c4a9a86443de2dba1d700972be3b8c373a6194f98d",
+        "holdout_pass": 5,
+        "holdout_by_kind": {
+          "weather": 1,
+          "site": 1,
+          "no_tool": 1,
+          "silence": 1,
+          "nonverbal": 1
+        },
+        "holdout_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-scripted-audio-tools.ifVdbo/matched-fit.BPcZJf/tool-holdout.KSWZBj/runs/tool_calls.AMWd64/replay/summary.json",
+        "holdout_receipt_sha256": "c9054cdf748a06dc343ec0f2f952b6d98a969095b156898a4315e5690ff57367"
+      },
+      "matched_transcript": {
+        "steps": 584,
+        "final_validation_loss": 0.20335883734119062,
+        "weight_sha256": "01285afed192362916e0159ce9a046fdf88ecc7d4335d932321fb8d9187a8ce9",
+        "training_state_sha256": "f837e7a4fd6bbcb167c192b5f755ff012ea6caa2d65a0fe12fccfe7d45a9a0f4",
+        "holdout_pass": 6,
+        "holdout_by_kind": {
+          "weather": 1,
+          "site": 1,
+          "no_tool": 1,
+          "clarification": 1,
+          "silence": 1,
+          "nonverbal": 1
+        },
+        "holdout_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-scripted-audio-tools.ifVdbo/matched-fit.BPcZJf/tool-holdout.KSWZBj/runs/transcripts.QXvyG5/replay/summary.json",
+        "holdout_receipt_sha256": "3006c05093cefb297e94a13583f243a463c82ed1d20914e871d2b6f912c5afaa"
+      }
+    }
+  },
+  "sophon_machine_identifier_pronunciation": {
+    "recognition_sha256": "f6f029bf87adac36ccee78c063a47b6a19011ed3b98d14eed68aacd1f3b58c1f",
+    "recognition": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-identifier-speech-control.zgwVDa/attempt.p10vLQ/result/recognition.json",
+    "with_both_ASR_models": {
+      "compact": {
+        "cases": 3,
+        "both_exact_identifiers": 1,
+        "both_exact_museum_answer": 0
+      },
+      "word_hyphen": {
+        "cases": 3,
+        "both_exact_identifiers": 0,
+        "both_exact_museum_answer": 0
+      },
+      "pauses": {
+        "cases": 3,
+        "both_exact_identifiers": 1,
+        "both_exact_museum_answer": 0
+      }
+    },
+    "qualification": "no_normalizer_change"
   }
 }

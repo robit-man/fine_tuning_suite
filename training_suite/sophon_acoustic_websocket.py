@@ -12,6 +12,9 @@ attach one in-memory JPEG or PNG for that draft. input.staged returns its genera
 to release it, input.speech_started to interrupt, and playback.finished with
 generation once a completed response has played. The playback client discards
 queued audio for generations at or below a response.cancel fence.
+When a caller no longer needs buffered input, input.discard_before with
+before_seq releases frames strictly before that sequence without resetting
+the stream. An uncommitted draft keeps its input until commit or interruption.
 
 Supply --factory module:name, an application-owned context manager factory
 yielding AcousticWebSocketSession. It can bind NativeTurnRuntime directly or
@@ -68,6 +71,7 @@ _OUTPUT_POLL_S = 0.025
 _CONTROLS = {
     "input.speech_started": None,
     "input.speech_stopped": "through_seq",
+    "input.discard_before": "before_seq",
     "input.commit": "generation",
     "playback.finished": "generation",
 }
@@ -119,7 +123,7 @@ def _control(message: str, *, accepts_current_image: bool) -> tuple[str, int | N
     if field is None:
         return kind, None, None
     value = body[field]
-    lower, upper = (0, 2**32) if field == "through_seq" else (1, 2**64)
+    lower, upper = (1, 2**64) if field == "generation" else (0, 2**32)
     if type(value) is not int or not lower <= value < upper:
         raise _ProtocolError("invalid_control_value")
     return kind, value, _decode_current_image(body["image"]) if with_image else None
@@ -246,6 +250,11 @@ class _Connection:
                     self._reply({"type": "input.committed", "generation": value})
                 else:
                     self._reply({"type": "input.rejected", "reason": "stale_generation", "generation": value})
+            elif kind == "input.discard_before":
+                if self.session.discard_before(value):
+                    self._reply({"type": "input.discarded", "before_seq": value})
+                else:
+                    self._reply({"type": "input.rejected", "reason": "invalid_discard_boundary", "before_seq": value})
             elif value == self.terminal_generation and self.session.playback_finished(value):
                 self._reply({"type": "playback.acknowledged", "generation": value})
             else:
@@ -350,7 +359,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
         ready = {
             "type": "session.ready", "protocol": PROTOCOL,
             "input": {"encoding": "pcm_s16le", "sample_rate_hz": AUDIO_SAMPLE_RATE, "channels": 1,
-                      "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence"},
+                      "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence", "discard_before": True},
             "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
                        "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
         }

@@ -173,24 +173,23 @@ def _verify_melbourne(system, call, result, tools, provenance) -> None:
 
 
 def _render_swift_row(messages: list[dict], tools: list[dict], audio_path: Path) -> dict:
-    """Render transport IDs for positional Hermes pairing after verification."""
-    system, _, request, result, continuation = messages
-    call, = request["tool_calls"]
-    call_id = call["id"]
+    """Render already verified messages and preserve their Hermes transport order."""
+    rendered = []
+    for source in messages:
+        role = source["role"]
+        message = {"role": role, "content": "<audio>" if role == "user" else source["content"],
+                   "loss": role == "assistant"}
+        if "tool_calls" in source:
+            message["tool_calls"] = [
+                {"id": call["id"], "type": "function",
+                 "function": {"name": call["name"], "arguments": json_bytes(call["arguments"]).decode()}}
+                for call in source["tool_calls"]
+            ]
+        if role == "tool":
+            message["tool_call_id"] = source["tool_call_id"]
+        rendered.append(message)
     return {
-        "messages": [
-            {"role": "system", "content": system["content"], "loss": False},
-            {"role": "user", "content": "<audio>", "loss": False},
-            {
-                "role": "assistant", "content": request["content"], "loss": True,
-                "tool_calls": [{
-                    "id": call_id, "type": "function",
-                    "function": {"name": call["name"], "arguments": json_bytes(call["arguments"]).decode()},
-                }],
-            },
-            {"role": "tool", "content": result["content"], "tool_call_id": call_id, "loss": False},
-            {"role": "assistant", "content": continuation["content"], "loss": True},
-        ],
+        "messages": rendered,
         "tools": [
             {"type": "function", "function": {key: value for key, value in tool.items() if key != "type"}}
             for tool in tools

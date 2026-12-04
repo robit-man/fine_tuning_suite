@@ -38,7 +38,8 @@ async def open_native_session(url: str):
 
 
 async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: Path, *,
-                        commit_silence_ms: int = 512, record_generation_errors: bool = False):
+                        commit_silence_ms: int = 512, record_generation_errors: bool = False,
+                        record_transport_errors: bool = False):
     """Feed ordered 20 ms frames while recording the client's simulated playout."""
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
@@ -56,6 +57,7 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
     fence = 0
     playback = None
     playback_eligible = False
+    transport_error = False
 
     async with open_native_session(url) as (socket, ready):
         if ready["input"]["frame_samples"] * 2 != frame_bytes or ready["output"]["sample_rate_hz"] != SAMPLE_RATE:
@@ -72,6 +74,7 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
 
         async def receive():
             nonlocal committed, fence, last_generation, next_sequence, playback, playback_eligible
+            nonlocal transport_error
             async for message in socket:
                 elapsed = time.monotonic() - clock
                 if isinstance(message, bytes):
@@ -95,7 +98,12 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
                 kind = event["type"]
                 generation = event.get("generation")
                 if kind in {"error", "input.rejected"}:
-                    raise RuntimeError(f"native duplex worker reported {kind}: {event.get('reason', '')}")
+                    code = event.get("code") if kind == "error" else event.get("reason")
+                    if not record_transport_errors:
+                        raise RuntimeError(f"native duplex worker reported {kind}: {code}")
+                    transport_error = True
+                    events.append({"type": kind, "time_s": elapsed, "generation": generation, "code": code})
+                    return
                 if kind == "input.staged":
                     staged.put_nowait(event)
                 elif kind == "input.committed":
@@ -154,8 +162,10 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
             done, _ = await asyncio.wait((sender, reader), return_when=asyncio.FIRST_COMPLETED)
             if reader in done:
                 reader.result()
-                raise RuntimeError("native duplex worker closed before capture completed")
-            sender.result()
+                if not transport_error:
+                    raise RuntimeError("native duplex worker closed before capture completed")
+            if not transport_error:
+                sender.result()
         finally:
             reader.cancel()
             sender.cancel()

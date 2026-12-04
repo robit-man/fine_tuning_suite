@@ -122,6 +122,20 @@ class AcousticTurnSession:
             self._pcm.extend(pcm)
             self._next_seq = seq + 1
 
+    def discard_before(self, seq: int) -> bool:
+        """Release caller-discarded frames without changing a staged turn or the wire sequence."""
+        with self._changed:
+            self._require_open()
+            if type(seq) is not int or self._next_seq is None or not 0 <= seq <= self._next_seq:
+                return False
+            buffered_start = self._next_seq - len(self._pcm) // INPUT_FRAME_BYTES
+            if seq <= buffered_start:
+                return True
+            if self._active is not None and not self._active.committed:
+                return False
+            del self._pcm[:(seq - buffered_start) * INPUT_FRAME_BYTES]
+            return True
+
     def speech_stopped(self, messages: Sequence[dict], *, through_seq: int) -> int:
         """Schedule a private draft for a specific inclusive input boundary."""
         history = deepcopy(messages)

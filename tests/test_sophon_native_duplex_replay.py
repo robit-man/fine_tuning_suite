@@ -103,3 +103,31 @@ def test_native_duplex_replay_retries_only_the_pre_session_capacity_close(monkey
 
     asyncio.run(check())
     assert len(connections) == 2
+
+
+def test_native_duplex_replay_records_buffer_overflow_only_when_requested(tmp_path, monkeypatch):
+    probes = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
+    monkeypatch.syspath_prepend(str(probes))
+    replay = importlib.import_module("replay_native_duplex")
+    monkeypatch.setattr(replay, "SileroSpeechProbability", lambda _: lambda _pcm: [])
+    source = tmp_path / "source.wav"
+    with wave.open(str(source), "wb") as stream:
+        stream.setparams((1, 2, 16_000, 0, "NONE", ""))
+        stream.writeframes(bytes(4 * INPUT_FRAME_BYTES))
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(lambda *_args, **_kwargs: (), lambda *_: None, max_input_frames=1) as session:
+            yield AcousticWebSocketSession(session, [{"role": "user", "content": ""}])
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            port = server.sockets[0].getsockname()[1]
+            url = f"ws://127.0.0.1:{port}/acoustic"
+            with pytest.raises(RuntimeError, match="audio_buffer_full"):
+                await replay.replay_native(url, source, 0.3, tmp_path)
+            return await replay.replay_native(url, source, 0.3, tmp_path, record_transport_errors=True)
+
+    pcm, rate, events = asyncio.run(check())
+    assert pcm == b"" and rate == 24_000
+    assert [(event["type"], event["code"]) for event in events] == [("error", "audio_buffer_full")]

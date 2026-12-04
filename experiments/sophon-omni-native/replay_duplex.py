@@ -139,7 +139,11 @@ def replay_batch(args, cases: list[int]) -> None:
 
                     options = ({} if args.native_commit_silence_ms is None
                                else {"commit_silence_ms": args.native_commit_silence_ms})
-                    capture = replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model, **options)
+                    capture = replay_native(
+                        args.realtime, source, args.trailing_seconds, args.native_vad_model,
+                        record_generation_errors=args.retain_native_failures,
+                        record_transport_errors=args.retain_native_failures, **options,
+                    )
                 pcm, rate, events = asyncio.run(capture)
             except Exception as exc:
                 with (args.out / "failures.jsonl").open("a", encoding="utf-8") as errors:
@@ -172,6 +176,7 @@ def main():
     parser.add_argument("--runtime-id", help="Pinned model and runtime identifier for saved receipts")
     parser.add_argument("--native-vad-model", type=Path, help="Pinned Silero model for the native acoustic transport")
     parser.add_argument("--native-commit-silence-ms", type=int, help="Silence before committing a native draft")
+    parser.add_argument("--retain-native-failures", action="store_true", help="Save partial PCM and explicit native worker errors")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     endpoint = urlsplit(args.realtime)
@@ -188,6 +193,8 @@ def main():
         args.native_vad_model is None or args.native_commit_silence_ms <= 192
     ):
         parser.error("native commit silence requires a native VAD and must exceed the 192 ms draft threshold")
+    if args.retain_native_failures and args.native_vad_model is None:
+        parser.error("recording native failures requires a native acoustic worker")
     replay_batch(args, cases)
 
 

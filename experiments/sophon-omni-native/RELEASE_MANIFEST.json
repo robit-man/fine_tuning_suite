@@ -150,6 +150,13 @@
     "vision_storage": "lossless F32 representation of source BF16",
     "vision_mapping_sha256": "80bf0b71dfb63dd36e70d597826e36668dc340f9f6fd45f79059fad73c55aeef",
     "vision_source_values_verified": 446571248,
-    "vision_source_values_changed": 0
+    "vision_source_values_changed": 0,
+    "publication_transport": {
+      "state": "lossless_upload_in_progress",
+      "f16_manifest_published": false,
+      "lossless_projector_uploaded": true,
+      "shared_text_transfer_handoff_sha256": "de2b1b89a2d5794102ec2faf4368e51beea8a143e7b3764dabb23965aa3f2f3c",
+      "shared_text_transfer_retained_bytes_at_handoff": 20044177408
+    }
   }
 }

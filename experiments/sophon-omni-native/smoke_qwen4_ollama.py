@@ -1,0 +1,157 @@
+"""Verify the exact converted Qwen4 model through a private stock Ollama server."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import re
+import struct
+import zlib
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
+
+from stage_qwen4_ollama import OLLAMA_VERSION
+
+REQUIRED = {"completion", "tools", "thinking", "vision"}
+TOOLS = [{
+    "type": "function", "function": {
+        "name": "get_weather", "description": "Return the current weather for the requested city.",
+        "parameters": {"type": "object", "additionalProperties": False, "required": ["city"], "properties": {
+            "city": {"type": "string", "enum": ["Seattle"]},
+        }},
+    },
+}]
+CONTROL = re.compile(r"<\||</?(?:think|tool_call|function|parameter)\b", re.IGNORECASE)
+
+
+def color_png(color: tuple[int, ...]) -> str:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    size = 160
+    headers = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    pixels = (b"\0" + bytes(color) * size) * size
+    image = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", headers) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+    return base64.b64encode(image).decode("ascii")
+
+
+def save(path: Path, value) -> None:
+    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+class LocalOllama:
+    def __init__(self, url: str, model: str, out: Path):
+        parts = urlsplit(url)
+        if (
+            parts.scheme != "http" or parts.hostname != "127.0.0.1" or parts.path not in ("", "/")
+            or parts.username is not None or parts.query or parts.fragment or parts.port is None
+        ):
+            raise ValueError("expected the private Ollama HTTP listener on explicit IPv4 loopback")
+        self.url = url.rstrip("/")
+        self.model = model
+        self.out = out
+        self.opener = build_opener(ProxyHandler({}))
+
+    def send(self, route: str, value=None):
+        payload = None if value is None else json.dumps(value).encode()
+        request = Request(self.url + route, data=payload, headers={"Content-Type": "application/json"})
+        with self.opener.open(request, timeout=180) as response:
+            if payload is not None and value.get("stream"):
+                return [json.loads(line) for line in response if line.strip()]
+            return json.load(response)
+
+    def chat(self, receipt: str, messages: list[dict], *, think=False, stream=False, tools=None):
+        value = {
+            "model": self.model, "messages": messages, "think": think, "stream": stream,
+            "options": {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 256},
+        }
+        if tools is not None:
+            value["tools"] = tools
+        events = self.send("/api/chat", value)
+        save(self.out / f"{receipt}.json", events)
+        events = events if stream else [events]
+        if not events or not events[-1].get("done") or any(event.get("error") for event in events):
+            raise ValueError(f"{receipt}: generation did not complete")
+        parts = [event.get("message", {}) for event in events]
+        text = "".join(part.get("content", "") for part in parts)
+        if CONTROL.search(text):
+            raise ValueError(f"{receipt}: raw control syntax in assistant content")
+        return {
+            "content": text, "thinking": "".join(part.get("thinking", "") for part in parts),
+            "tool_calls": [call for part in parts for call in part.get("tool_calls", [])],
+        }
+
+
+def qualify(api: LocalOllama) -> dict:
+    version = api.send("/api/version")
+    save(api.out / "version.json", version)
+    if version.get("version") != OLLAMA_VERSION:
+        raise ValueError("Ollama server differs from the pinned native release")
+    model = api.send("/api/show", {"model": api.model})
+    save(api.out / "show.json", model)
+    if not REQUIRED.issubset(model["capabilities"]) or model["model_info"]["general.architecture"] != "qwen4exp":
+        raise ValueError("converted checkpoint lacks the required native model capabilities")
+    if model.get("renderer") != "qwen4" or model.get("parser") != "qwen4":
+        raise ValueError("converted checkpoint did not activate the pinned Qwen4 codec")
+    if model.get("requires") != OLLAMA_VERSION or model.get("details", {}).get("quantization_level") != "Q4_K_M":
+        raise ValueError("unexpected runtime requirement or quantization in the imported Ollama model")
+    if not model.get("projector_info"):
+        raise ValueError("no vision projector installed for this exact checkpoint")
+
+    arithmetic = [{"role": "user", "content": "Calculate 37 times 84 plus 126. Give only the resulting integer."}]
+    plain = api.chat("completion", arithmetic)
+    thought = api.chat("thinking", arithmetic, think="low")
+    if plain["content"].strip() != "3234" or plain["thinking"]:
+        raise ValueError("completion failed the fixed answer or emitted thinking with thinking disabled")
+    if thought["content"].strip() != "3234" or not thought["thinking"].strip():
+        raise ValueError("thinking mode did not produce a separated trace plus the same correct answer")
+
+    weather = [{"role": "user", "content": "Call get_weather for Seattle to retrieve the current weather."}]
+    wire_receipts = {}
+    for stream in (False, True):
+        mode = "streaming" if stream else "nonstreaming"
+        assistant = api.chat(f"tools-{mode}", weather, stream=stream, tools=TOOLS)
+        calls = assistant["tool_calls"]
+        if len(calls) != 1 or calls[0]["function"]["name"] != "get_weather":
+            raise ValueError(f"{mode}: the tool did not appear exactly once in the structured channel")
+        call = calls[0]
+        if call["function"]["arguments"] != {"city": "Seattle"}:
+            raise ValueError(f"{mode}: malformed or incorrect tool arguments")
+        wire_receipts[mode] = call
+    call = wire_receipts["nonstreaming"]
+    result = {"role": "tool", "tool_name": "get_weather", "content": '{"temperature_celsius":17}'}
+    if call.get("id"):
+        result["tool_call_id"] = call["id"]
+    continued = api.chat("tool-result", [
+        *weather, {"role": "assistant", "content": "", "tool_calls": [call]}, result,
+    ], tools=TOOLS)
+    if continued["tool_calls"] or not re.search(r"\b(?:17|seventeen)\b", continued["content"], re.IGNORECASE):
+        raise ValueError("the native continuation failed to ground its response in the supplied tool result")
+
+    for name, color in (("red", (233, 7, 7)), ("blue", (7, 7, 233))):
+        image = api.chat(f"vision-{name}", [{
+            "role": "user", "content": "What is the dominant color in this image? Answer Red or Blue only.",
+            "images": [color_png(color)],
+        }])
+        if image["content"].strip().strip(".").casefold() != name:
+            raise ValueError(f"the native image path did not identify the {name} fixture")
+    return {"model": api.model, "stock_ollama_version": OLLAMA_VERSION, "verified_capabilities": sorted(REQUIRED),
+            "structured_tools": sorted(wire_receipts), "vision_fixtures": ["red", "blue"], "tool_result": True}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    result = qualify(LocalOllama(args.url, args.model, args.out))
+    save(args.out / "summary.json", result)
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

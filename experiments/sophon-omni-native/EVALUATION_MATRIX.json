@@ -3062,7 +3062,8 @@
       "reviewed_teacher_targets": 12,
       "updates_scheduled": 536,
       "recipe_sha256": "7b77593200bceff221e8816b953243c8d95287137162587832bd25572d06c48b",
-      "preflight_sha256": "e5761f955ec1445033729658f5f753dd9f1127502f69479a246de11daed1fc8c"
+      "preflight_sha256": "e5761f955ec1445033729658f5f753dd9f1127502f69479a246de11daed1fc8c",
+      "launch_inventory_sha256": "4688ac858e6fb2d7d7595210d1ff82495e85b38e1441f6a96fefac9d0285d408"
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -3757,7 +3758,23 @@
     "continuation_client_lock_sha256": "c4637dfab6d75a067d8d96d5205833981ca8a7bb37a029f7f6b8397fa31f6d47",
     "scoring_notes": "Keep the original offline tool scoring and separately count recordings with generation or speech errors.",
     "failure_root": "Native Qwen tool call without its closing delimiter. Parser rejected the malformed turn.",
-    "original_100_case_offline_scorer_reproduction_sha256": "0823672110d6dc1e477f3ec195dd2d8d8b0fc8d69502330a9b882dfe38081ee0"
+    "original_100_case_offline_scorer_reproduction_sha256": "0823672110d6dc1e477f3ec195dd2d8d8b0fc8d69502330a9b882dfe38081ee0",
+    "same_recordings_interim_55": {
+      "candidate": {
+        "passes": 8,
+        "selection_f1": 0.6504,
+        "argument_accuracy": 0.22725454545454546
+      },
+      "original_32b": {
+        "passes": 31,
+        "selection_f1": 0.8194,
+        "argument_accuracy": 0.6878909090909091
+      },
+      "count": 55,
+      "runtime_errors": 1,
+      "speech_errors": 0,
+      "receipt_sha256": "5cbee622a2e795b6b81b8d5aa5ecdcc95d39659392dc285326e47d2d986078d7"
+    }
   },
   "qwen4b_midpoint_native_auditory_grounding": {
     "protocol": "Same multiple-choice question with two distinct heard labels and a question-only control.",

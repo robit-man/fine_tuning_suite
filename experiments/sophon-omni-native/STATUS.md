@@ -85,7 +85,8 @@ Branch `research/sophon-omni-native` starts from local HEAD `43408fe6d2af94bc686
 
 1. Verify the fresh standalone Ollama tag's registry digests, independent clean download and execution. The spelling normalization fixed morning, evening, and midnight numerals in isolated original-Talker controls. The Qwen4 speech stack still has a location and site-code fidelity issue.
 2. The full native Qwen v3 replay is running on GPU 0. The complete native v1 replay is running on GPU 2 with the selected 768 ms decision setting. Both use frozen captures on `/eval`. Apply the pinned scorers to the completed suites.
-3. Replay stock, unmerged and step-8 mixed 4B Thinkers on the same five held-out spoken and nonverbal fixtures through the pinned vLLM control when GPU 0 is free. The upstream compact Swift Thinker comparison has completed.
-4. Expand Qwen4 connector supervision after the two corpus runs release capacity. Keep the direct acoustic controls and native prefill comparison fixed. Continue Inkling latency work with relative bias and attention sinks intact.
+3. Finish the live stock, unmerged and step-8 mixed 4B Thinker comparison on the same five fixtures through the pinned vLLM runtime. The GPU 2 staging directory is `sophon4b-vllm-audio-tool-controls.8DE71x`.
+4. Compare scripted typed-tool targets with matched transcript-only targets from the same recordings. The frozen donor cache has verified 440 inputs. The launch recipe is under `sophon-scripted-audio-tools.ifVdbo/matched-fit.BPcZJf`.
+5. Run the scoped current-image Inkling probe and the 536-update Qwen4 BF16 fit when GPU 2 has capacity. The pinned launchers are under `inkling-native-current-image-websocket.FATXNN` and `qwen4-bf16-native-ple.hNEY9W/fit-broad.5hjeL5`.
 
 The source and metrics register carries aggregate evidence. Raw CANDOR inputs, derived replay recordings, and private receipts stay off Git. No model release has been approved or published.

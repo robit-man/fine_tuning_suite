@@ -2248,7 +2248,8 @@
       "recordings": 40,
       "assistant_targets": 84,
       "espeak": "eSpeak NG text-to-speech: 1.51  Data at: /usr/lib/x86_64-linux-gnu/espeak-ng-data",
-      "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers"
+      "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+      "native_qwen_renderer_receipt_sha256": "fb100ab388ab645a30169f7792ab01fb1cd106d266f222c631d752246fa7db32"
     }
   },
   "local_runtime": {

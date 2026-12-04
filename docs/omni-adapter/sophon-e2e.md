@@ -99,7 +99,9 @@ python -m training_suite sophon-backed-chat \
 
 Use `--image` with a local file for a tag qualified on native images. Add `--mcp-command`, optional `--mcp-arg` values, and one `--allow-tool` per permitted tool to enable local MCP discovery and dispatch. Each tool result is returned in the native tool role with its matching call ID. The runner validates the completed response before sending visible text to Sophon. Thinking and tool fields stay in the chat path. Omitting the speech and WAV arguments runs the same chat and tool path by itself.
 
-This is an adapter-mediated speech path with native Ollama text, tool and image inference. The direct acoustic Qwen4 experiment uses a separate Transformers path that keeps native per-layer embedding token IDs aligned with the projected audio span. Its reduced CPU graph proves native cache and input placement. The full OBLITERATUS checkpoint and trained connector still require live qualification.
+This is an adapter-mediated speech path with native Ollama text, tool and image inference. On stock Ollama 0.40.21, the Qwen4 OBLITERATUS Q4_K_M port passed completion, separate thinking, streamed and non-streamed tool calls, result continuation, and red and blue image fixtures. The original vision checkpoint was converted to a separate GGUF projector and all visual payloads were independently checked. With Sophon connected, three live turns completed, including a dependent pair of MCP calls. Independent speech transcriptions confirmed the image answer and found errors in the spoken weather location and opening time.
+
+A separate direct CUDA experiment ran the same quantized Qwen4 checkpoint with continuous acoustic embeddings from the original Qwen-Omni tower and a lexical connector initialization. The probe uses native per-layer embedding token IDs and measures the effect of changing the waveform in both prefill and cached decode. Audio comprehension and acoustic-conditioned tools require a separately qualified connector.
 
 ### Serve a native acoustic session
 

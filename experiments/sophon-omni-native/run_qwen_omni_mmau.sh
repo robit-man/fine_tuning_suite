@@ -74,7 +74,7 @@ docker gpu run --owner qwen3-omni-mmau-primary-teacher \
         health="$QWEN_MMAU_ENDPOINT/health"
         PYTHONPATH="$QWEN_MMAU_OVERLAY" "$QWEN_MMAU_NATIVE" -m training_suite.evals.qwen_omni_mmau \
             --snapshot "$QWEN_MMAU_SNAPSHOT" serve --port "$QWEN_MMAU_PORT" \
-            --ready-token "$QWEN_MMAU_READY" --allocator-mib "$QWEN_MMAU_ALLOCATOR_MIB" \
+            --ready-token "$QWEN_MMAU_READY" --allocator-mib "$QWEN_MMAU_ALLOCATOR_MIB" --gpu-uuid "$QWEN_MMAU_GPU" \
             > "$QWEN_MMAU_ATTEMPT/worker.log" 2>&1 &
         worker=$!
         cleanup() {

@@ -28,6 +28,7 @@ GENERATION = {
     "temperature": 0,
 }
 GPU_UUID = "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0"
+GPU_UUIDS = (GPU_UUID, "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a")
 MAX_BODY_BYTES = 28 * 1024 * 1024
 MAX_HEADER_BYTES = 16 * 1024 * 1024
 PACKAGES = {
@@ -232,13 +233,14 @@ def generate_answer(model, processor: NativeProcessor, inputs) -> str:
 
 
 class NativeWorker:
-    def __init__(self, snapshot: Path, allocator_mib: int):
+    def __init__(self, snapshot: Path, allocator_mib: int, gpu_uuid: str = GPU_UUID):
         import torch
         from transformers import Qwen3OmniMoeForConditionalGeneration
 
-        if os.environ.get("CUDA_VISIBLE_DEVICES") != GPU_UUID or torch.cuda.device_count() != 1:
-            raise RuntimeError(f"expected a scoped CUDA lease for {GPU_UUID}")
+        if gpu_uuid not in GPU_UUIDS or os.environ.get("CUDA_VISIBLE_DEVICES") != gpu_uuid or torch.cuda.device_count() != 1:
+            raise RuntimeError(f"expected a scoped CUDA lease for {gpu_uuid}")
         self.torch = torch
+        self.gpu_uuid = gpu_uuid
         cap_bytes = allocator_mib * 1024**2
         total = torch.cuda.get_device_properties(0).total_memory
         if not 0 < cap_bytes < total:
@@ -266,7 +268,7 @@ class NativeWorker:
 
     def health(self) -> dict:
         return {
-            "gpu_uuid": GPU_UUID,
+            "gpu_uuid": self.gpu_uuid,
             "allocator_mib": self.allocator_mib,
             "peak_allocated_bytes": self.torch.cuda.max_memory_allocated(),
             "peak_reserved_bytes": self.torch.cuda.max_memory_reserved(),
@@ -344,11 +346,12 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", required=True, type=int)
     serve.add_argument("--ready-token", required=True)
     serve.add_argument("--allocator-mib", required=True, type=int)
+    serve.add_argument("--gpu-uuid", choices=GPU_UUIDS, default=GPU_UUID)
     args = parser.parse_args(argv)
     snapshot = _snapshot(args.snapshot)
     toolchain = check_toolchain()
     if args.command == "serve":
-        worker = NativeWorker(snapshot, args.allocator_mib)
+        worker = NativeWorker(snapshot, args.allocator_mib, args.gpu_uuid)
         with make_server(args.port, worker, worker.health, args.ready_token) as server:
             server.serve_forever()
         return 0

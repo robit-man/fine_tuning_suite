@@ -121,5 +121,23 @@
     "matching_sophon_32b_base_shards": 16,
     "standalone_talker_tokenizer_and_embedding_source": "DuplexJev-4B-Para according to pinned Sophon NOTICE",
     "external_publication_receipts": []
+  },
+  "standalone_ollama_port": {
+    "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
+    "status": "local_stock_runtime_qualified_registry_verification_pending",
+    "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+    "manifest_sha256": "89a642772ee4c92ce916102238aa2c5d69e780362893c1442553c6f962a53dd4",
+    "layer_digests": {
+      "application/vnd.ollama.image.model": "sha256:7042868b036a29983e2ef19dcf3c9d1c498c3be3c53fed5c815bce09e1edb061",
+      "application/vnd.ollama.image.projector": "sha256:d1ebfe35a526f5677ab5c5f544736007cd7c774c3c2ed796a5419ebb10a608bf"
+    },
+    "qualification_sha256": "06ee3db1feffe28de7cd6b4f0f5b1c2318a29f505c5442e2418c6d16cd13b38c",
+    "capabilities": [
+      "completion",
+      "thinking",
+      "tools",
+      "vision"
+    ],
+    "vision_source_tensors_audited": 333
   }
 }

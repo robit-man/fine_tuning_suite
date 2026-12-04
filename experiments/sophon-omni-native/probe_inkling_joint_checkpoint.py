@@ -16,6 +16,7 @@ from PIL import Image
 from training_suite.evals.audio_bridge import parse_tagged_audio_evidence, word_error_rate
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE, qwen_pcm_embedder
 from training_suite.models.backplane import NativeAudioBackplane
+from training_suite.models.native_turn import decode_native_turn
 from training_suite.training.audio_bridge_training import MEDIA_SUFFIX_PROMPT, MEDIA_SYSTEM_PROMPT
 from training_suite.training.omni_encoder_bridge import BridgeOutput, load_omni_audio_encoder_from_gguf
 
@@ -142,11 +143,20 @@ def main() -> None:
             completed = backplane.generate(packed, max_new_tokens=args.max_new_tokens)[0]
             torch.cuda.synchronize()
             elapsed_ms = (time.monotonic() - before) * 1000
-            visible = processor.tokenizer.decode(completed, skip_special_tokens=True)
+            raw = processor.tokenizer.decode(completed, skip_special_tokens=False, clean_up_tokenization_spaces=False)
+            try:
+                turn = decode_native_turn(backplane.signature.architecture, raw)
+                if turn.calls:
+                    raise ValueError("unexpected tool output in the comprehension probe")
+                visible, parse_error = turn.text, None
+            except ValueError as exc:
+                visible, parse_error = "", str(exc)
             row = {
                 "image": image, "audio": audio, "sequence_positions": packed.inputs_embeds.shape[1],
                 "generated_tokens": completed.numel(), "generation_ms": round(elapsed_ms, 3),
-                "visible": visible, **visible_scores(visible, image=image, audio=audio),
+                "native_output_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+                "visible": visible, "parse_error": parse_error,
+                **visible_scores(visible, image=image, audio=audio),
             }
             rows.append(row)
             print(json.dumps(row), flush=True)

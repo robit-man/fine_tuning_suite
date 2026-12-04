@@ -71,6 +71,10 @@ def main():
     parser.add_argument("--teacher-trajectories", type=Path)
     parser.add_argument("--teacher-media-root", type=Path)
     parser.add_argument(
+        "--teacher-repeat", type=int, default=1,
+        help="Number of deterministic copies of each verified teacher target in the training schedule",
+    )
+    parser.add_argument(
         "--teacher-control-asr", action="store_true",
         help="Keep the teacher waveforms and example count while replacing tool targets with reviewed transcripts",
     )
@@ -99,6 +103,8 @@ def main():
         parser.error("teacher supervision requires a training manifest")
     if args.teacher_control_asr and args.teacher_trajectories is None:
         parser.error("the matched transcript control requires verified teacher trajectories")
+    if args.teacher_repeat < 1 or (args.teacher_repeat != 1 and args.teacher_trajectories is None):
+        parser.error("--teacher-repeat must be positive and requires verified trajectories when changed")
     if min(args.train_examples, args.validation_examples) <= 0 or args.validation_decode_examples < 0:
         parser.error("invalid training or validation example count")
     if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
@@ -229,6 +235,8 @@ def main():
             provenance["teacher_trajectories_sha256"] = digest(args.teacher_trajectories)
         if args.teacher_control_asr:
             provenance["supervision_ablation"] = "replace_teacher_turns_with_reviewed_transcripts"
+        if args.teacher_repeat != 1:
+            provenance["teacher_repeat"] = args.teacher_repeat
         cache = None
         if args.feature_cache is not None:
             feature_identity = {
@@ -297,7 +305,7 @@ def main():
         else:
             validation_before = decode_validation(validation_examples)
             training = fit_connector(
-                backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples,
+                backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples * args.teacher_repeat,
                 validation_examples, steps=args.train_steps,
                 seed=42, rate=args.learning_rate, state_path=args.state, resume=args.resume,
                 input_sha256=identity, save_every=args.save_every,
@@ -308,6 +316,8 @@ def main():
             if teacher_examples:
                 count_key = "matched_transcript_targets" if args.teacher_control_asr else "teacher_assistant_targets"
                 training[count_key] = len(teacher_examples)
+                if args.teacher_repeat != 1:
+                    training["scheduled_teacher_examples"] = len(teacher_examples) * args.teacher_repeat
             save_bridge_checkpoint(args.checkpoint, bridge, manifest={
                 "schema": "robit.sophon-native-acoustic-smoke.v1",
                 "base_revision": args.model.name, "training": training,

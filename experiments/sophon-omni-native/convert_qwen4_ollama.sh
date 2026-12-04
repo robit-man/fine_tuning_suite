@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Convert only the pinned OBLITERATUS snapshot using the stock Ollama toolchain.
-# Usage: convert_qwen4_ollama.sh [--vision-only] /eval/.../port-stage /eval/.../shared-hf-cache /eval/.../new-build
+# Usage: convert_qwen4_ollama.sh [--vision-only|--prepare-only|--finish] STAGE CACHE BUILD
 set -euo pipefail
 umask 077
 
-vision_only=()
-if [[ "${1:-}" == --vision-only ]]; then
-    vision_only=(--vision-only)
-    shift
-fi
+phase=full
+case "${1:-}" in
+    --vision-only|--prepare-only|--finish) phase="${1#--}"; shift ;;
+esac
 
 stage="$(realpath -e -- "${1:?supply the private port stage}")"
 cache="$(realpath -e -- "${2:?supply the existing pinned HF cache}")"
@@ -27,7 +26,7 @@ if [[ "$(git -C "$llama" rev-parse HEAD)" != 59b716523f1ba73be12a9f0f51eb4c072b7
     echo 'The sparse converter checkout differs from the official Ollama llama.cpp pin' >&2
     exit 2
 fi
-if (( ${#vision_only[@]} == 0 )); then
+if [[ "$phase" == full || "$phase" == finish ]]; then
     if [[ ! -x "$quantize" || ! -r "$archive" ]]; then
         echo 'The version-pinned official Ollama binary and quantizer are still staging' >&2
         exit 2
@@ -40,19 +39,39 @@ export CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSF
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 XDG_CACHE_HOME=/eval/speech-to-speech/cache
 export LD_LIBRARY_PATH="$ollama/lib/ollama:$ollama/lib" PYTHONPATH="$llama:$llama/gguf-py"
 low_priority=(nice -n 17 ionice -c3)
-"${low_priority[@]}" "$python" "$scripts/stage_qwen4_ollama.py" --cache "$cache" --out "$out" "${vision_only[@]}"
-mkdir "$out/bundle"
-
-convert=("${low_priority[@]}" "$python" "$llama/convert_hf_to_gguf.py" "$out/source")
-"${convert[@]}" --outtype f16 --mmproj --outfile "$out/bundle/mmproj-f16.gguf" > "$out/convert-projector.log" 2>&1
-"${low_priority[@]}" "$python" "$scripts/audit_qwen4_vision_gguf.py" \
-    --source "$out/source" --index "$out/source-index.json" \
-    --projector "$out/bundle/mmproj-f16.gguf" --out "$out/vision-mapping.json"
-if (( ${#vision_only[@]} != 0 )); then
-    "${low_priority[@]}" sha256sum -- "$out/bundle/mmproj-f16.gguf" "$out/vision-mapping.json" > "$out/artifacts.sha256"
-    exit 0
+if [[ "$phase" != finish ]]; then
+    stage_options=()
+    if [[ "$phase" == vision-only ]]; then
+        stage_options=(--vision-only)
+    fi
+    "${low_priority[@]}" "$python" "$scripts/stage_qwen4_ollama.py" --cache "$cache" --out "$out" "${stage_options[@]}"
+    mkdir "$out/bundle"
+    convert=("${low_priority[@]}" "$python" "$llama/convert_hf_to_gguf.py" "$out/source")
+    if [[ "$phase" != vision-only && -r "$stage/vision/artifacts.sha256" ]]; then
+        "${low_priority[@]}" sha256sum -c "$stage/vision/artifacts.sha256"
+        jq -e '.data_checked and .source_tensors==333 and .target_tensors==334 and
+               .source_shard_sha256=="45728fa3524d2878c6c67377551d88ba09f56ba6ca88664dd3f0933a7a708849"' \
+            "$stage/vision/vision-mapping.json" > /dev/null
+        ln -- "$stage/vision/bundle/mmproj-f16.gguf" "$out/bundle/mmproj-f16.gguf"
+        cp -- "$stage/vision/vision-mapping.json" "$out/vision-mapping.json"
+    else
+        "${convert[@]}" --outtype f16 --mmproj --outfile "$out/bundle/mmproj-f16.gguf" > "$out/convert-projector.log" 2>&1
+        "${low_priority[@]}" "$python" "$scripts/audit_qwen4_vision_gguf.py" \
+            --source "$out/source" --index "$out/source-index.json" \
+            --projector "$out/bundle/mmproj-f16.gguf" --out "$out/vision-mapping.json"
+    fi
+    if [[ "$phase" == vision-only ]]; then
+        "${low_priority[@]}" sha256sum -- "$out/bundle/mmproj-f16.gguf" "$out/vision-mapping.json" > "$out/artifacts.sha256"
+        exit 0
+    fi
+    "${convert[@]}" --outtype bf16 --outfile "$out/text-bf16.gguf" > "$out/convert-text.log" 2>&1
+    sha256sum -- "$out/source.json" "$out/vision-mapping.json" > "$out/prepared.sha256"
+    if [[ "$phase" == prepare-only ]]; then
+        exit 0
+    fi
+else
+    sha256sum -c "$out/prepared.sha256"
 fi
-"${convert[@]}" --outtype bf16 --outfile "$out/text-bf16.gguf" > "$out/convert-text.log" 2>&1
 "${low_priority[@]}" "$quantize" "$out/text-bf16.gguf" "$out/bundle/qwen4-obliterated-Q4_K_M.gguf" Q4_K_M 4 \
     > "$out/quantize.log" 2>&1
 

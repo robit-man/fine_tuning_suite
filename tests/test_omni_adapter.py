@@ -4,7 +4,10 @@ import base64
 import io
 import json
 import os
+import shutil
+import subprocess
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -16,6 +19,7 @@ from examples.omni_adapter.server import (
     _tts_text_blocks,
     _video_audio,
     build_comprehension_payload,
+    create_app as create_adapter_app,
     execute,
     execute_stream,
 )
@@ -710,6 +714,117 @@ def test_comprehension_payload_tags_video_for_qwen_style_server() -> None:
     assert payload["mm_processor_kwargs"]["use_audio_in_video"] is False
     assert payload["cache_prompt"] is False
     assert payload["max_tokens"] == 2048
+
+
+def test_configured_image_frames_cross_video_rejection_boundary(tmp_path, monkeypatch) -> None:
+    from PIL import Image
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required for the frame compatibility regression")
+    clip = tmp_path / "colors.mp4"
+    subprocess.run(
+        [ffmpeg, "-nostdin", "-loglevel", "error", "-f", "rawvideo", "-pixel_format", "rgb24",
+         "-video_size", "32x32", "-framerate", "4", "-i", "pipe:0", "-c:v", "mpeg4",
+         "-threads", "1", str(clip)],
+        input=(b"\xff\0\0" * (32 * 32 * 4)) + (b"\0\0\xff" * (32 * 32 * 4)),
+        check=True, capture_output=True,
+    )
+    audio_probes = []
+    monkeypatch.setattr("examples.omni_adapter.server._video_audio", lambda media: audio_probes.append(media))
+    payload = _base_request(
+        stream=True,
+        messages=[{"role": "user", "content": "List the colors in order.", "videos": [{
+            "data": _encoded(clip.read_bytes()), "mime_type": "video/mp4",
+            "sampling": {"fps": 2, "max_frames": 4, "include_audio": False},
+        }]}],
+        omni={"task": "describe"},
+    )
+    requests = []
+
+    def handler(request):
+        requests.append(request.method + " " + request.url.path)
+        if request.url.path == "/props":
+            return httpx.Response(200, json={"modalities": {"vision": True, "video": False}})
+        body = json.loads(request.content)
+        parts = body["messages"][-1]["content"]
+        if any(part["type"] == "input_video" for part in parts):
+            return httpx.Response(500, json={"error": {"message": "video input is not supported"}})
+        colors = []
+        for part in parts:
+            if part["type"] == "image_url":
+                uri = part["image_url"]["url"]
+                assert uri.startswith("data:image/jpeg;base64,")
+                with Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))) as image:
+                    red, _, blue = image.convert("RGB").getpixel((16, 16))
+                colors.append("red" if red > blue else "blue")
+        assert colors == ["red", "red", "blue", "blue"]
+        assert parts[-1] == {"type": "text", "text": "List the colors in order."}
+        assert body["mm_processor_kwargs"]["use_audio_in_video"] is False
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Red, then blue."}}]})
+
+    config = Config("http://comp/v1/chat/completions", "inkling", "http://ollama", "http://tts", 30)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
+        native = create_adapter_app(config, transport).test_client()
+        native_events = [json.loads(line) for line in native.post("/api/chat/stream", json=payload).data.splitlines()]
+        assert native_events[-1]["type"] == "error"
+        assert "video input is not supported" in native_events[-1]["error"]
+        assert requests == ["POST /v1/chat/completions"]
+
+        requests.clear()
+        audio_probes.clear()
+        framed = create_adapter_app(replace(config, video_transport="image_frames"), transport).test_client()
+        framed_events = [json.loads(line) for line in framed.post("/api/chat/stream", json=payload).data.splitlines()]
+        assert framed_events[-1]["type"] == "final"
+        result = framed_events[-1]["response"]
+        assert result["message"]["content"] == "Red, then blue."
+        assert result["adapter"]["video_transport"] == "image_frames"
+        assert requests == ["GET /props", "POST /v1/chat/completions"]
+        assert audio_probes == []
+
+
+def test_image_frame_transport_requires_backend_vision() -> None:
+    calls = []
+
+    def handler(request):
+        calls.append(request.method + " " + request.url.path)
+        return httpx.Response(200, json={"modalities": {"vision": False, "video": False}})
+
+    payload = _base_request(
+        messages=[{"role": "user", "videos": [{"data": _encoded(_mp4()), "mime_type": "video/mp4"}]}],
+        omni={"task": "describe"},
+    )
+    config = Config("http://comp/v1/chat/completions", "inkling", "http://ollama", "http://tts", 30,
+                    video_transport="image_frames")
+    with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
+        response = create_adapter_app(config, transport).test_client().post("/api/chat", json=payload)
+    assert response.status_code == 502
+    assert "requires backend vision support" in response.json["error"]
+    assert calls == ["GET /props"]
+
+
+def test_video_failure_reports_reasoning_and_token_limit_without_retry() -> None:
+    calls = []
+
+    def handler(request):
+        calls.append(request.method + " " + request.url.path)
+        return httpx.Response(200, json={"choices": [{
+            "message": {"content": None, "reasoning_content": "unpublished reasoning"},
+            "finish_reason": "length",
+        }]})
+
+    payload = _base_request(
+        messages=[{"role": "user", "videos": [{"data": _encoded(_mp4()), "mime_type": "video/mp4"}]}],
+        omni={"task": "describe", "include_audio_from_video": False},
+    )
+    config = Config("http://comp/v1/chat/completions", "inkling", "http://ollama", "http://tts", 30)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
+        response = create_adapter_app(config, transport).test_client().post("/api/chat", json=payload)
+    assert response.status_code == 502
+    assert response.json["error"] == (
+        "comprehension returned no assistant text (reasoning present, completion token limit reached)"
+    )
+    assert calls == ["POST /v1/chat/completions"]
 
 
 def test_chat_comprehension_payload_forbids_conversational_media_reply() -> None:

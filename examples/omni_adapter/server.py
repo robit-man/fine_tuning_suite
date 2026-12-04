@@ -54,6 +54,11 @@ class Config:
     language_model: str | None = None
     comprehension_context_tokens: int = 65_536
     comprehension_max_output_tokens: int = 2_048
+    video_transport: str = "native"
+
+    def __post_init__(self) -> None:
+        if self.video_transport not in {"native", "image_frames"}:
+            raise ValueError("OMNI_COMPREHENSION_VIDEO_TRANSPORT must be native or image_frames")
 
     @classmethod
     def from_environment(cls) -> Config:
@@ -84,6 +89,7 @@ class Config:
             comprehension_max_output_tokens=int(
                 os.environ.get("OMNI_COMPREHENSION_MAX_OUTPUT_TOKENS", "2048")
             ),
+            video_transport=os.environ.get("OMNI_COMPREHENSION_VIDEO_TRANSPORT", "native").strip(),
         )
 
 
@@ -93,6 +99,7 @@ class AdapterStageError(RuntimeError):
 
 MAX_VIDEO_FRAMES = 32
 MAX_VIDEO_FPS = 2.0
+MAX_VIDEO_FRAME_EDGE = 768
 MAX_GIF_SECONDS = 30
 DEFAULT_TTS_BLOCK_CHARS = 420
 DEFAULT_TTS_STREAM_FRAMES = 2
@@ -141,16 +148,24 @@ def _assistant_text(data: Mapping[str, Any], stage: str) -> str:
     message = data.get("message")
     if isinstance(message, Mapping) and message.get("content"):
         return str(message["content"]).strip()
+    diagnostics: list[str] = []
     choices = data.get("choices")
     if isinstance(choices, list) and choices:
         choice = choices[0]
-        message = choice.get("message") if isinstance(choice, Mapping) else None
-        if isinstance(message, Mapping) and message.get("content"):
-            return str(message["content"]).strip()
+        if isinstance(choice, Mapping):
+            message = choice.get("message")
+            if isinstance(message, Mapping):
+                if message.get("content"):
+                    return str(message["content"]).strip()
+                if message.get("reasoning_content"):
+                    diagnostics.append("reasoning present")
+            if choice.get("finish_reason") == "length":
+                diagnostics.append("completion token limit reached")
     for key in ("text", "transcript"):
         if data.get(key):
             return str(data[key]).strip()
-    raise AdapterStageError(f"{stage} returned no assistant text")
+    detail = f" ({', '.join(diagnostics)})" if diagnostics else ""
+    raise AdapterStageError(f"{stage} returned no assistant text{detail}")
 
 
 def _observation_transcript(observation: str | None) -> str | None:
@@ -391,11 +406,55 @@ def _normalized_video_data(
         return output.read_bytes()
 
 
+def _video_image_parts(media: MediaItem, *, fps: float, max_frames: int) -> list[dict[str, Any]]:
+    """Decode a bounded, ordered set of still images from a local video buffer."""
+    with tempfile.TemporaryDirectory(prefix="robit-omni-video-frames-") as temp_dir:
+        root = Path(temp_dir)
+        source = root / "input"
+        source.write_bytes(media.data)
+        size = MAX_VIDEO_FRAME_EDGE
+        filters = (
+            f"fps={fps:g}:start_time=0:round=up,"
+            f"scale='min({size},iw)':'min({size},ih)':force_original_aspect_ratio=decrease"
+        )
+        try:
+            completed = subprocess.run(
+                [
+                    os.environ.get("FFMPEG_BIN", "ffmpeg"), "-nostdin", "-loglevel", "error",
+                    "-protocol_whitelist", "file,pipe", "-threads", "1", "-i", str(source),
+                    "-map", "0:v:0", "-an", "-sn", "-dn", "-filter_threads", "1",
+                    "-vf", filters,
+                    "-frames:v", str(max_frames), "-threads", "1", "-c:v", "mjpeg", "-q:v", "3",
+                    str(root / "frame-%04d.jpg"),
+                ],
+                check=False,
+                capture_output=True,
+                timeout=float(os.environ.get("OMNI_FFMPEG_TIMEOUT_S", "120")),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AdapterStageError(f"video frame extraction failed: {exc}") from exc
+        if completed.returncode != 0:
+            diagnostic = completed.stderr.decode("utf-8", errors="replace")[-1000:]
+            raise AdapterStageError(f"video frame extraction failed: {diagnostic}")
+        frames = sorted(root.glob("frame-*.jpg"))
+        if not frames:
+            raise AdapterStageError("video frame extraction returned no images")
+        return [
+            {
+                "type": "image_url",
+                "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(frame.read_bytes()).decode("ascii")},
+            }
+            for frame in frames
+        ]
+
+
 def _content_parts(
     message: AdapterMessage,
     *,
     include_audio_from_video: bool,
     max_video_frames: int = MAX_VIDEO_FRAMES,
+    video_transport: str = "native",
+    include_user_text: bool = True,
 ) -> list[dict[str, Any]]:
     parts: list[dict[str, Any]] = []
     for media in message.audios:
@@ -407,7 +466,7 @@ def _content_parts(
         )
     for media in message.images:
         parts.append({"type": "image_url", "image_url": {"url": media.data_uri()}})
-    for media in message.videos:
+    for index, media in enumerate(message.videos, 1):
         sampling = dict(media.options)
         try:
             sampling["max_frames"] = min(
@@ -420,18 +479,20 @@ def _content_parts(
             )
         except (TypeError, ValueError) as exc:
             raise AdapterStageError("video sampling values must be numeric") from exc
-        normalized = _normalized_video_data(
-            media,
-            fps=float(sampling["fps"]),
-            max_frames=int(sampling["max_frames"]),
-        )
-        video_part: dict[str, Any] = {
-            "type": "input_video",
-            "input_video": {"data": base64.b64encode(normalized).decode("ascii")},
-            "sampling": sampling,
-        }
-        parts.append(video_part)
-        if include_audio_from_video:
+        if video_transport == "image_frames":
+            frames = _video_image_parts(media, fps=sampling["fps"], max_frames=sampling["max_frames"])
+            parts.append({"type": "text", "text": f"Video {index}. Sampled frames in chronological order."})
+            parts.extend(frames)
+            use_audio = include_audio_from_video and sampling.get("include_audio", True)
+        else:
+            normalized = _normalized_video_data(media, fps=sampling["fps"], max_frames=sampling["max_frames"])
+            parts.append({
+                "type": "input_video",
+                "input_video": {"data": base64.b64encode(normalized).decode("ascii")},
+                "sampling": sampling,
+            })
+            use_audio = include_audio_from_video
+        if use_audio:
             audio = _video_audio(media)
             if audio:
                 parts.append(
@@ -440,7 +501,7 @@ def _content_parts(
                         "input_audio": {"data": audio},
                     }
                 )
-    if message.content:
+    if include_user_text and message.content:
         parts.append({"type": "text", "text": message.content})
     return parts
 
@@ -511,16 +572,16 @@ def build_comprehension_payload(
             }
         )
     for message in parsed.messages:
+        # Conversational text goes only to the language stage. Frame labels are
+        # generated here and remain in the comprehension request.
         parts = _content_parts(
             message,
             include_audio_from_video=parsed.include_audio_from_video,
             max_video_frames=max_video_frames,
+            video_transport=config.video_transport,
+            include_user_text=parsed.task != "chat",
         )
         if parsed.task == "chat":
-            # The user's conversational text belongs exclusively to the language
-            # model. Giving it to the media graph can turn the perception stage
-            # into a second assistant and invert roles in downstream clients.
-            parts = [part for part in parts if part.get("type") != "text"]
             extraction = _media_extraction_instruction(parts)
             if extraction and parts:
                 parts.append({"type": "text", "text": extraction})
@@ -543,7 +604,9 @@ def build_comprehension_payload(
         # Backends that expose this Qwen processor option should honor it. A
         # backend that does not must split video audio into a separate part.
         "mm_processor_kwargs": {
-            "use_audio_in_video": parsed.include_audio_from_video,
+            "use_audio_in_video": parsed.include_audio_from_video and (
+                config.video_transport == "native" or "video" not in parsed.input_modalities
+            ),
         },
     }
 
@@ -565,6 +628,16 @@ def _comprehend(
     client: httpx.Client,
 ) -> str:
     videos = [video for message in parsed.messages for video in message.videos]
+    if videos and config.video_transport == "image_frames":
+        url = httpx.URL(config.comprehension_url)
+        suffix = "/v1/chat/completions"
+        if not url.path.endswith(suffix):
+            raise AdapterStageError("image frame video transport requires a /v1/chat/completions endpoint")
+        props_url = url.copy_with(path=url.path.removesuffix(suffix) + "/props", query=None)
+        props = _json_response(client.get(props_url), "video frame backend capabilities")
+        modalities = props.get("modalities")
+        if not isinstance(modalities, Mapping) or modalities.get("vision") is not True:
+            raise AdapterStageError("image frame video transport requires backend vision support")
     requested_cap = min(
         MAX_VIDEO_FRAMES,
         max(
@@ -827,6 +900,8 @@ def _finish_response(
         result["adapter"]["tts_blocks"] = tts_blocks
     if observation is not None:
         result["adapter"]["observation"] = observation
+        if "video" in parsed.input_modalities and config.video_transport == "image_frames":
+            result["adapter"]["video_transport"] = config.video_transport
         transcript = _observation_transcript(observation)
         if transcript:
             result["adapter"]["input_transcript"] = transcript

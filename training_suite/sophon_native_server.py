@@ -111,6 +111,9 @@ def load_sessions(profile: dict, memory_limit_mib: int):
     speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     runtime = NativeTurnRuntime(backplane, speech)
+    accepts_current_image = getattr(backplane, "processor", None) is not None
+    if accepts_current_image:
+        metadata["current_image"] = True
     messages = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}
     mcp_settings = profile.get("mcp")
@@ -132,7 +135,7 @@ def load_sessions(profile: dict, memory_limit_mib: int):
             session = stack.enter_context(AcousticTurnSession(
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
             ))
-            yield AcousticWebSocketSession(session, messages)
+            yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image)
 
     return factory, {"architecture": backplane.signature.architecture, **metadata}
 
@@ -177,7 +180,10 @@ def run_cli(args: argparse.Namespace) -> None:
 
     async def run() -> None:
         # A single model lane also serializes the donor encoder's capture hooks.
-        async with serve_acoustic_websocket(factory, port=args.port, allowed_origins=args.origin, max_sessions=1) as server:
+        async with serve_acoustic_websocket(
+            factory, port=args.port, allowed_origins=args.origin, max_sessions=1,
+            accepts_current_image=runtime.get("current_image", False),
+        ) as server:
             port = server.sockets[0].getsockname()[1]
             print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)
             await server.serve_forever()

@@ -96,6 +96,8 @@ For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and
 
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
 
+For a profile using the original Inkling conditional checkpoint, the native server advertises `input.current_image` in the ready event. On a specific `input.speech_stopped`, optionally attach `image` with `mime_type` and `base64` fields. That request passes the decoded JPEG or PNG and the projected audio to Inkling's original vision and recurrent language graph. The image belongs to that draft and must be supplied again for a later turn that uses a new frame. The wire test covers two consecutive audio turns, a frame on the first turn, and rejection of a mismatched image type.
+
 ### Use an Ollama intelligence backplane
 
 Start the selected Ollama model and the original Sophon speech engine under their configured GPU scopes. To run a local chat turn and capture the PCM as a WAV, pass both worker URLs and the exact installed tag.

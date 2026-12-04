@@ -37,8 +37,21 @@ def load_cuda_backplane(model_path: str | Path) -> tuple[NativeAudioBackplane, s
     if torch.cuda.device_count() != 1:
         raise RuntimeError("the native backplane requires one scoped CUDA device")
     config = AutoConfig.from_pretrained(model_path, local_files_only=True)
-    if config.model_type not in {"qwen3", "inkling2_loop_text"}:
+    if config.model_type not in {"qwen3", "inkling2_loop_text", "inkling2_loop"}:
         raise ValueError(f"unsupported native language checkpoint {config.model_type}")
+    if config.model_type == "inkling2_loop":
+        from transformers import AutoModelForImageTextToText, AutoProcessor
+
+        processor = AutoProcessor.from_pretrained(model_path, local_files_only=True)
+        model, report = AutoModelForImageTextToText.from_pretrained(
+            model_path, local_files_only=True, device_map={"": "cuda:0"}, config=config,
+            dtype=torch.bfloat16, attn_implementation="eager", output_loading_info=True,
+        )
+        if errors := {key: value for key, value in report.items() if value}:
+            raise RuntimeError(f"native Inkling conditional checkpoint has strict load errors: {errors}")
+        if any(parameter.device.type != "cuda" for parameter in model.parameters()):
+            raise RuntimeError("native Inkling vision and language weights did not load entirely on CUDA")
+        return NativeAudioBackplane(model.eval(), processor.tokenizer, processor=processor), "eager"
     tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
     attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
     model = AutoModelForCausalLM.from_pretrained(

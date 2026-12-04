@@ -7,7 +7,8 @@ a network-order uint64 generation and uint32 per-generation sequence, followed
 by mono PCM16LE at 24 kHz. Client controls and non-audio events are JSON text.
 
 Send input.speech_stopped with through_seq (inclusive) to request a private
-draft. input.staged returns its generation. Send input.commit with generation
+draft. When session.ready advertises current_image, the same control can
+attach one in-memory JPEG or PNG for that draft. input.staged returns its generation. Send input.commit with generation
 to release it, input.speech_started to interrupt, and playback.finished with
 generation once a completed response has played. The playback client discards
 queued audio for generations at or below a response.cancel fence.
@@ -21,7 +22,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
+import binascii
 import importlib
+import io
 import ipaddress
 import json
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -54,6 +58,10 @@ INPUT_HEADER = Struct("!I")
 OUTPUT_HEADER = Struct("!QI")
 _OUTPUT_PCM_BYTES = SAMPLE_RATE * 20 // 1_000 * 2
 _MAX_CONTROL_BYTES = 1024
+_MAX_IMAGE_BYTES = 512 * 1024
+_MAX_IMAGE_PIXELS = 2_097_152
+_MAX_IMAGE_CONTROL_BYTES = 4 * ((_MAX_IMAGE_BYTES + 2) // 3) + _MAX_CONTROL_BYTES
+_IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG"}
 _MAX_JSON_EVENT_BYTES = 65_536
 _SEND_TIMEOUT_S = 3.0
 _OUTPUT_POLL_S = 0.025
@@ -71,6 +79,7 @@ class AcousticWebSocketSession:
 
     session: AcousticTurnSession
     messages: Sequence[dict]
+    accepts_current_image: bool = False
 
 
 SessionFactory = Callable[[], AbstractContextManager[AcousticWebSocketSession]]
@@ -87,8 +96,9 @@ def _unique_keys(pairs: list[tuple]) -> dict:
     return values
 
 
-def _control(message: str) -> tuple[str, int | None]:
-    if len(message.encode("utf-8")) > _MAX_CONTROL_BYTES:
+def _control(message: str, *, accepts_current_image: bool) -> tuple[str, int | None, dict | None]:
+    size = len(message.encode("utf-8"))
+    if size > (_MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES):
         raise _ProtocolError("control_too_large")
     try:
         body = json.loads(message, object_pairs_hook=_unique_keys)
@@ -99,15 +109,49 @@ def _control(message: str) -> tuple[str, int | None]:
         raise _ProtocolError("unsupported_control")
     field = _CONTROLS[kind]
     expected = {"type"} if field is None else {"type", field}
+    with_image = kind == "input.speech_stopped" and accepts_current_image and "image" in body
+    if with_image:
+        expected.add("image")
+    elif size > _MAX_CONTROL_BYTES:
+        raise _ProtocolError("control_too_large")
     if body.keys() != expected:
         raise _ProtocolError("invalid_control_fields")
     if field is None:
-        return kind, None
+        return kind, None, None
     value = body[field]
     lower, upper = (0, 2**32) if field == "through_seq" else (1, 2**64)
     if type(value) is not int or not lower <= value < upper:
         raise _ProtocolError("invalid_control_value")
-    return kind, value
+    return kind, value, _decode_current_image(body["image"]) if with_image else None
+
+
+def _decode_current_image(payload) -> dict:
+    from PIL import Image
+
+    if not isinstance(payload, dict) or payload.keys() != {"mime_type", "base64"}:
+        raise _ProtocolError("invalid_current_image")
+    mime_type, data = payload["mime_type"], payload["base64"]
+    if not isinstance(mime_type, str) or mime_type not in _IMAGE_FORMATS or not isinstance(data, str):
+        raise _ProtocolError("invalid_current_image")
+    try:
+        raw = base64.b64decode(data, validate=True)
+        if not 0 < len(raw) <= _MAX_IMAGE_BYTES:
+            raise ValueError("image byte count")
+        with Image.open(io.BytesIO(raw), formats=[_IMAGE_FORMATS[mime_type]]) as decoded:
+            if not 0 < decoded.width * decoded.height <= _MAX_IMAGE_PIXELS or getattr(decoded, "n_frames", 1) != 1:
+                raise ValueError("image size or frame count")
+            return {"type": "image", "image": decoded.convert("RGB")}
+    except (OSError, ValueError, binascii.Error, Image.DecompressionBombError):
+        raise _ProtocolError("invalid_current_image") from None
+
+
+def _with_current_image(messages: Sequence[dict], image: dict | None) -> Sequence[dict]:
+    if image is None:
+        return messages
+    current = messages[-1]
+    content = current["content"]
+    parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
+    return [*messages[:-1], {**current, "content": [*parts, image]}]
 
 
 def _is_loopback(name: str | None) -> bool:
@@ -158,6 +202,7 @@ class _Connection:
         self.socket = socket
         self.session = owned.session
         self.messages = owned.messages
+        self.accepts_current_image = owned.accepts_current_image
         self.executor = executor
         self.replies: asyncio.Queue[dict] = asyncio.Queue(maxsize=16)
         self.next_input_seq = 0
@@ -186,12 +231,12 @@ class _Connection:
                 self.next_input_seq += 1
                 continue
 
-            kind, value = _control(message)
+            kind, value, image = _control(message, accepts_current_image=self.accepts_current_image)
             if kind == "input.speech_started":
                 self.session.speech_started()
             elif kind == "input.speech_stopped":
                 try:
-                    generation = self.session.speech_stopped(self.messages, through_seq=value)
+                    generation = self.session.speech_stopped(_with_current_image(self.messages, image), through_seq=value)
                 except (RuntimeError, ValueError):
                     self._reply({"type": "input.rejected", "reason": "invalid_speech_boundary"})
                 else:
@@ -302,13 +347,18 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
 
     try:
         application = await loop.run_in_executor(executor, open_session)
-        await _send(socket, {
+        ready = {
             "type": "session.ready", "protocol": PROTOCOL,
             "input": {"encoding": "pcm_s16le", "sample_rate_hz": AUDIO_SAMPLE_RATE, "channels": 1,
                       "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence"},
             "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
                        "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
-        })
+        }
+        if application.accepts_current_image:
+            ready["input"]["current_image"] = {
+                "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,
+            }
+        await _send(socket, ready)
         connection = _Connection(socket, application, executor)
         tasks = [asyncio.create_task(connection.read()), asyncio.create_task(connection.write())]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -340,7 +390,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
 @asynccontextmanager
 async def serve_acoustic_websocket(
     factory: SessionFactory, *, host: str = "127.0.0.1", port: int = 8765,
-    allowed_origins: Sequence[str] = (), max_sessions: int = 4,
+    allowed_origins: Sequence[str] = (), max_sessions: int = 4, accepts_current_image: bool = False,
 ) -> AsyncIterator[Server]:
     """Bind the transport to a loopback address and yield the running server."""
     if not ipaddress.ip_address(host).is_loopback:
@@ -367,7 +417,8 @@ async def serve_acoustic_websocket(
 
     async with serve(
         handler, host, port, origins=(None, *allowed_origins), process_request=_handshake,
-        compression=None, max_size=_MAX_CONTROL_BYTES, max_queue=8, write_limit=16_384, close_timeout=1,
+        compression=None, max_size=_MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES,
+        max_queue=8, write_limit=16_384, close_timeout=1,
     ) as server:
         yield server
 
@@ -379,6 +430,7 @@ def main(argv=None) -> None:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--origin", action="append", default=[], help="An allowed local browser Origin")
     parser.add_argument("--max-sessions", type=int, default=4)
+    parser.add_argument("--current-image", action="store_true", help="Allow bounded image controls for supporting factories")
     args = parser.parse_args(argv)
     module, sep, name = args.factory.partition(":")
     if not (module and sep and name):
@@ -390,6 +442,7 @@ def main(argv=None) -> None:
     async def run():
         async with serve_acoustic_websocket(
             factory, host=args.host, port=args.port, allowed_origins=args.origin, max_sessions=args.max_sessions,
+            accepts_current_image=args.current_image,
         ) as server:
             await server.serve_forever()
 

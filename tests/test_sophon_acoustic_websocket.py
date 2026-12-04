@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
 from contextlib import contextmanager
 from functools import partial
@@ -118,6 +120,49 @@ def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
             assert await asyncio.to_thread(stopped.wait, 3)
 
     asyncio.run(check())
+
+
+def test_current_inkling_image_is_bound_to_one_audio_draft():
+    Image = pytest.importorskip("PIL.Image")
+    observed = []
+    pixels = io.BytesIO()
+    Image.new("RGB", (30, 20), (0, 255, 0)).save(pixels, format="PNG")
+    frame = {"mime_type": "image/png", "base64": base64.b64encode(pixels.getvalue()).decode()}
+
+    def responses(messages, *, media, cancelled, await_commit):
+        if await_commit():
+            observed.append(messages[-1]["content"])
+            yield NativeSpeechFrame(b"\x01\x00")
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(responses, lambda pcm, _: len(pcm)) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES, accepts_current_image=True)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0, accepts_current_image=True) as server:
+            async with connect(_url(server), proxy=None) as socket:
+                ready = await _read(socket)
+                assert ready["input"]["current_image"]["mime_types"] == ["image/jpeg", "image/png"]
+                for seq, image in enumerate([{"image": frame}, {}]):
+                    await socket.send(_input(seq))
+                    await _control(socket, "input.speech_stopped", through_seq=seq, **image)
+                    staged = await _read(socket)
+                    generation = staged["generation"]
+                    await _control(socket, "input.commit", generation=generation)
+                    assert (await _read(socket))["type"] == "input.committed"
+                    assert (await _read(socket))[OUTPUT_HEADER.size:] == b"\x01\x00"
+                    assert await _read(socket) == {"type": "response.done", "generation": generation, "status": "ok"}
+                    await _control(socket, "playback.finished", generation=generation)
+                    assert (await _read(socket))["type"] == "playback.acknowledged"
+                await _control(socket, "input.speech_stopped", through_seq=2, image={**frame, "mime_type": "image/jpeg"})
+                assert await _read(socket) == {"type": "error", "code": "invalid_current_image"}
+
+    asyncio.run(check())
+    assert len(observed) == 2
+    assert observed[0][1]["image"].size == (30, 20)
+    assert observed[0][1]["image"].getpixel((0, 0)) == (0, 255, 0)
+    assert observed[1] == ""
 
 
 def test_loopback_barge_in_fences_dequeued_audio_and_disconnect_cancels_generation():

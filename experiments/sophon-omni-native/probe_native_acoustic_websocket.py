@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import hashlib
 import json
 import time
@@ -21,13 +22,20 @@ from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
-async def stage_and_commit(socket, fixture, first_seq: int) -> tuple[int, float, int, list[dict]]:
+def speech_boundary(through_seq: int, image: dict | None) -> str:
+    control = {"type": "input.speech_stopped", "through_seq": through_seq}
+    if image is not None:
+        control["image"] = image
+    return json.dumps(control)
+
+
+async def stage_and_commit(socket, fixture, first_seq: int, image=None) -> tuple[int, float, int, list[dict]]:
     await socket.send('{"type":"input.speech_started"}')
     started = time.monotonic()
     for index, offset in enumerate(range(0, len(fixture.pcm), INPUT_FRAME_BYTES)):
         await socket.send(INPUT_HEADER.pack(first_seq + index) + fixture.pcm[offset:offset + INPUT_FRAME_BYTES])
         await asyncio.sleep(max(0, started + (index + 1) * 0.02 - time.monotonic()))
-    await socket.send(json.dumps({"type": "input.speech_stopped", "through_seq": first_seq + fixture.through_seq}))
+    await socket.send(speech_boundary(first_seq + fixture.through_seq, image))
     staged = json.loads(await socket.recv())
     if staged["type"] != "input.staged":
         raise RuntimeError("the frozen audio boundary was rejected")
@@ -43,7 +51,9 @@ async def stage_and_commit(socket, fixture, first_seq: int) -> tuple[int, float,
     return generation, committed, first_seq + len(fixture.pcm) // INPUT_FRAME_BYTES, []
 
 
-async def stage_with_vad(socket, fixture, first_seq: int, detector: SophonVoiceBoundaries) -> tuple[int, float, int, list[dict]]:
+async def stage_with_vad(
+    socket, fixture, first_seq: int, detector: SophonVoiceBoundaries, image=None,
+) -> tuple[int, float, int, list[dict]]:
     pcm = fixture.pcm + bytes(40 * INPUT_FRAME_BYTES)
     controls = []
     generation = None
@@ -57,7 +67,7 @@ async def stage_with_vad(socket, fixture, first_seq: int, detector: SophonVoiceB
                 await socket.send('{"type":"input.speech_started"}')
                 generation = None
             elif boundary.kind == "draft":
-                await socket.send(json.dumps({"type": "input.speech_stopped", "through_seq": first_seq + boundary.through_seq}))
+                await socket.send(speech_boundary(first_seq + boundary.through_seq, image))
                 response = json.loads(await socket.recv())
                 if response["type"] != "input.staged":
                     raise RuntimeError("the detected draft audio boundary was rejected")
@@ -115,6 +125,7 @@ async def interrupt_playback(socket, generation: int) -> dict:
 
 async def replay(
     url: str, fixture, *, barge_in: bool = False, vad_model: Path | None = None, expected_phrase: str | None = None,
+    image: dict | None = None,
 ) -> tuple[dict, bytes]:
     result = {"fixture_pcm_sha256": fixture.receipt["committed_pcm_sha256"], "events": []}
     if vad_model is not None:
@@ -123,15 +134,19 @@ async def replay(
 
     async def start(socket, first_seq):
         if vad_model is None:
-            return await stage_and_commit(socket, fixture, first_seq)
+            return await stage_and_commit(socket, fixture, first_seq, image)
         detector = SophonVoiceBoundaries(SileroSpeechProbability(vad_model))
-        return await stage_with_vad(socket, fixture, first_seq, detector)
+        return await stage_with_vad(socket, fixture, first_seq, detector, image)
 
     async with connect(url, proxy=None, max_size=65_536, close_timeout=2) as socket:
         async with asyncio.timeout(150):
             ready = json.loads(await socket.recv())
             if ready["type"] != "session.ready" or ready["protocol"] != PROTOCOL:
                 raise RuntimeError("the native acoustic worker returned an unexpected protocol")
+            if image is not None:
+                input_image = ready["input"].get("current_image", {})
+                if image["mime_type"] not in input_image.get("mime_types", []):
+                    raise ValueError("the selected native worker does not accept the fixture image format")
             result["contract"] = ready
             generation, committed, next_seq, first_boundaries = await start(socket, 0)
             if first_boundaries:
@@ -209,6 +224,7 @@ def main() -> None:
     parser.add_argument("--barge-in", action="store_true", help="Interrupt first audible PCM and replay in a new generation")
     parser.add_argument("--vad-model", type=Path, help="Use the pinned Sophon Silero model to stage and commit speech")
     parser.add_argument("--expect-phrase", help="Required visible phrase for the no-tool WAV circuit")
+    parser.add_argument("--image", type=Path, help="Attach a new JPEG or PNG to each tested audio draft")
     args = parser.parse_args()
     url = urlsplit(args.url)
     if (url.scheme != "ws" or url.hostname not in {"127.0.0.1", "::1", "localhost"} or url.path != PATH
@@ -216,11 +232,20 @@ def main() -> None:
         parser.error("the native acoustic WebSocket must be the loopback acoustic route")
     if bool(args.wav) != bool(args.expect_phrase and args.expect_phrase.strip()):
         parser.error("--wav and --expect-phrase must be used together")
+    image = None
+    if args.image is not None:
+        mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}.get(args.image.suffix.lower())
+        if mime is None:
+            parser.error("--image requires a JPEG or PNG")
+        raw = args.image.read_bytes()
+        image = {"mime_type": mime, "base64": base64.b64encode(raw).decode()}
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
     fixture = read_pcm_fixture(args.wav) if args.wav else load_fixture(args.fixture)
     result, pcm = asyncio.run(replay(
-        args.url, fixture, barge_in=args.barge_in, vad_model=args.vad_model, expected_phrase=args.expect_phrase,
+        args.url, fixture, barge_in=args.barge_in, vad_model=args.vad_model, expected_phrase=args.expect_phrase, image=image,
     ))
+    if image is not None:
+        result["input_image_sha256"] = hashlib.sha256(raw).hexdigest()
     if pcm:
         output = args.out / "output.wav"
         with wave.open(str(output), "wb") as stream:

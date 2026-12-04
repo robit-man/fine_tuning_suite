@@ -3650,6 +3650,24 @@
         "end": "2026-12-04T09:42:14Z",
         "gpu": "GPU2",
         "workload": "native Qwen 4B auditory grounding evaluation"
+      },
+      {
+        "start": "2026-12-04T09:45:47Z",
+        "end": "2026-12-04T09:46:14Z",
+        "gpu": "GPU2",
+        "workload": "auditory donor feature caching"
+      },
+      {
+        "start": "2026-12-04T09:46:43Z",
+        "end": "2026-12-04T09:47:31Z",
+        "gpu": "GPU2",
+        "workload": "frozen Qwen auditory connector fit"
+      },
+      {
+        "start": "2026-12-04T09:49:00Z",
+        "end": "2026-12-04T09:50:11Z",
+        "gpu": "GPU2",
+        "workload": "adapted Qwen auditory grounding replay"
       }
     ]
   },
@@ -3745,6 +3763,68 @@
         "question_only_reference_correct": 0,
         "invalid_responses": 172
       }
+    }
+  },
+  "qwen4b_midpoint_native_auditory_adaptation": {
+    "status": "grounding_improved_speech_and_tool_retention_qualification_open",
+    "trained_updates": 448,
+    "environment_targets": 160,
+    "digit_targets": 160,
+    "speech_retention_targets": 128,
+    "held_validation_cases": 112,
+    "validation_loss_initial": 0.9915114468812395,
+    "validation_loss_final": 0.3166432865169213,
+    "connector_sha256": "733c13e17a3f28a821952003895b73c3887978825b98ed247f204a9dad646a40",
+    "fit_state_sha256": "b5cb6663e21fc3a6873c7ae5124729d4e85b82b2a9c0479eddb234cca5cb3ce5",
+    "candidate_summary_sha256": "d2cdf072e5e5fddbf16631d8954652611ea91da8e49d23087260cbd0df246b11",
+    "descriptive_pair_receipt_sha256": "0abe573a42953aa1d4c63d931871e87735a780dea29b5bad62139d64cebc26de",
+    "worst_fit_reserved_mib": 9686,
+    "grounding_results": {
+      "identity": {
+        "manifest_sha256": "97255cb1314a7c070c96d54ce3b4f1c9e65448e044216d86e17bc102b7a726f9",
+        "profile_sha256": "5c1fa1909054b256b081757bd124c6f6816dc23d1183de496d4cb67bfc03b7ef",
+        "artifact_id": "qwen4b-sophon-auditory-connector-733c13e",
+        "max_new_tokens": 16
+      },
+      "runtime": {
+        "attention": "sdpa"
+      },
+      "counts": {
+        "esc50": {
+          "pairs": 80,
+          "reference_correct": 47,
+          "replacement_correct": 50,
+          "both_correct": 27,
+          "valid_choice_changed": 55,
+          "question_only_reference_correct": 15,
+          "invalid_responses": 23
+        },
+        "fsdd": {
+          "pairs": 80,
+          "reference_correct": 50,
+          "replacement_correct": 55,
+          "both_correct": 35,
+          "valid_choice_changed": 56,
+          "question_only_reference_correct": 0,
+          "invalid_responses": 88
+        }
+      }
+    },
+    "paired_grounding_change": {
+      "esc50": {
+        "improved": 24,
+        "regressed": 0,
+        "tied_correct": 3,
+        "tied_incorrect": 53
+      },
+      "fsdd": {
+        "improved": 28,
+        "regressed": 0,
+        "tied_correct": 7,
+        "tied_incorrect": 45
+      },
+      "identical_question_only_text": 160,
+      "unit_note": "Recordings reuse some source groups and digit clips share one held-out speaker. Report descriptive counts."
     }
   }
 }

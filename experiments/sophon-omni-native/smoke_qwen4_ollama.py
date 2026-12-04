@@ -175,9 +175,13 @@ def verify_installed_layers(build: Path, store: Path, model: str, *, text_format
         if not re.fullmatch(r"[a-f0-9]{64}", hexdigest):
             raise ValueError("invalid digest in local build receipts")
         declared[Path(filename).name] = f"sha256:{hexdigest}"
+    projectors = declared.keys() & {"mmproj-f16.gguf", "mmproj-f32.gguf"}
+    if len(projectors) != 1:
+        raise ValueError("expected one sealed Qwen4 vision projector in the build receipts")
+    (projector,) = projectors
     expected = {
         "application/vnd.ollama.image.model": declared[TEXT_FILES[text_format]],
-        "application/vnd.ollama.image.projector": declared["mmproj-f16.gguf"],
+        "application/vnd.ollama.image.projector": declared[projector],
     }
     layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
     payloads = [layer for layer in layers if layer["mediaType"] in expected]

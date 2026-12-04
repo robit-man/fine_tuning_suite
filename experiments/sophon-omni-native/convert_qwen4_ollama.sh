@@ -47,30 +47,34 @@ if [[ "$phase" != finish ]]; then
     "${low_priority[@]}" "$python" "$scripts/stage_qwen4_ollama.py" --cache "$cache" --out "$out" "${stage_options[@]}"
     mkdir "$out/bundle"
     convert=("${low_priority[@]}" "$python" "$llama/convert_hf_to_gguf.py" "$out/source")
-    if [[ "$phase" != vision-only && -r "$stage/vision/artifacts.sha256" ]]; then
+    if [[ "$phase" != vision-only && -r "$stage/vision/artifacts.sha256" &&
+          -r "$stage/vision/bundle/mmproj-f32.gguf" ]]; then
         "${low_priority[@]}" sha256sum -c "$stage/vision/artifacts.sha256"
-        jq -e '.data_checked and .source_tensors==333 and .target_tensors==334 and
+        jq -e '.data_checked and .numerically_lossless and .source_tensors==333 and .target_tensors==334 and
                .source_shard_sha256=="45728fa3524d2878c6c67377551d88ba09f56ba6ca88664dd3f0933a7a708849"' \
             "$stage/vision/vision-mapping.json" > /dev/null
-        ln -- "$stage/vision/bundle/mmproj-f16.gguf" "$out/bundle/mmproj-f16.gguf"
+        ln -- "$stage/vision/bundle/mmproj-f32.gguf" "$out/bundle/mmproj-f32.gguf"
         cp -- "$stage/vision/vision-mapping.json" "$out/vision-mapping.json"
     else
-        "${convert[@]}" --outtype f16 --mmproj --outfile "$out/bundle/mmproj-f16.gguf" > "$out/convert-projector.log" 2>&1
+        "${convert[@]}" --outtype f32 --mmproj --outfile "$out/bundle/mmproj-f32.gguf" > "$out/convert-projector.log" 2>&1
         "${low_priority[@]}" "$python" "$scripts/audit_qwen4_vision_gguf.py" \
             --source "$out/source" --index "$out/source-index.json" \
-            --projector "$out/bundle/mmproj-f16.gguf" --out "$out/vision-mapping.json"
+            --projector "$out/bundle/mmproj-f32.gguf" --require-lossless --out "$out/vision-mapping.json"
     fi
     if [[ "$phase" == vision-only ]]; then
-        "${low_priority[@]}" sha256sum -- "$out/bundle/mmproj-f16.gguf" "$out/vision-mapping.json" > "$out/artifacts.sha256"
+        "${low_priority[@]}" sha256sum -- "$out/bundle/mmproj-f32.gguf" "$out/vision-mapping.json" > "$out/artifacts.sha256"
         exit 0
     fi
     "${convert[@]}" --outtype bf16 --outfile "$out/text-bf16.gguf" > "$out/convert-text.log" 2>&1
-    sha256sum -- "$out/source.json" "$out/vision-mapping.json" > "$out/prepared.sha256"
+    "${low_priority[@]}" sha256sum -- "$out/source.json" "$out/vision-mapping.json" \
+        "$out/bundle/mmproj-f32.gguf" > "$out/prepared.sha256"
     if [[ "$phase" == prepare-only ]]; then
         exit 0
     fi
 else
-    sha256sum -c "$out/prepared.sha256"
+    "${low_priority[@]}" sha256sum -c "$out/prepared.sha256"
+    jq -e '.data_checked and .numerically_lossless and .source_tensors==333 and .target_tensors==334' \
+        "$out/vision-mapping.json" > /dev/null
 fi
 "${low_priority[@]}" "$quantize" "$out/text-bf16.gguf" "$out/bundle/qwen4-obliterated-Q4_K_M.gguf" Q4_K_M 4 \
     > "$out/quantize.log" 2>&1
@@ -83,7 +87,7 @@ from pathlib import Path
 import gguf
 
 out = Path(sys.argv[1])
-paths = [out / "bundle/qwen4-obliterated-Q4_K_M.gguf", out / "bundle/mmproj-f16.gguf"]
+paths = [out / "bundle/qwen4-obliterated-Q4_K_M.gguf", out / "bundle/mmproj-f32.gguf"]
 expected = [("qwen4exp", "model"), ("clip", "mmproj")]
 for file, (architecture, kind) in zip(paths, expected, strict=True):
     reader = gguf.GGUFReader(str(file), "r")

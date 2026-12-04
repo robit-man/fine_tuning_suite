@@ -26,6 +26,13 @@ def order(salt: str, value: str) -> str:
     return digest((salt + "\0" + value).encode())
 
 
+def question_for(corpus: str, choices: list[str]) -> str:
+    question = "Which sound do you hear?" if corpus == "esc50" else "Which digit is spoken?"
+    return question + " Reply with only the matching option letter.\n" + "\n".join(
+        f"{letter}. {value.replace('_', ' ')}" for letter, value in zip(LETTERS, choices, strict=True)
+    )
+
+
 def freeze(inventory: Path, expected_sha256: str, out: Path) -> dict:
     payload = inventory.read_bytes()
     if digest(payload) != expected_sha256:
@@ -53,12 +60,8 @@ def freeze(inventory: Path, expected_sha256: str, out: Path) -> dict:
                 other = [value for value in labels if value not in {label, replacement}]
                 decoys = sorted(other, key=lambda value: order(row["id"], value))[:2]
                 choices = sorted([label, replacement, *decoys], key=lambda value: order("option:" + row["id"], value))
-                question = "Which sound do you hear?" if corpus == "esc50" else "Which digit is spoken?"
-                prompt = question + " Reply with only the matching option letter.\n" + "\n".join(
-                    f"{letter}. {value.replace('_', ' ')}" for letter, value in zip(LETTERS, choices, strict=True)
-                )
                 cases.append({
-                    "id": row["id"], "corpus": corpus, "prompt": prompt,
+                    "id": row["id"], "corpus": corpus, "prompt": question_for(corpus, choices),
                     "reference": row, "replacement": challenger,
                     "reference_letter": LETTERS[choices.index(label)],
                     "replacement_letter": LETTERS[choices.index(replacement)],

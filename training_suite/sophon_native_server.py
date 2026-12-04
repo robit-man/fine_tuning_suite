@@ -66,6 +66,20 @@ def read_profile(path: Path) -> dict:
     return profile
 
 
+def configure_scoped_cuda(memory_limit_mib: int) -> None:
+    """Check the exact broker device and set its PyTorch allocator limit before any model load."""
+    import torch
+
+    if not _GPU_UUID.fullmatch(os.environ.get("CUDA_VISIBLE_DEVICES", "")) or torch.cuda.device_count() != 1:
+        raise RuntimeError("start the native workload with one CUDA UUID from its broker lease")
+    if type(memory_limit_mib) is not int or memory_limit_mib <= 0:
+        raise ValueError("a positive CUDA allocator limit is required")
+    fraction = memory_limit_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+    if fraction > 1:
+        raise ValueError("CUDA allocator limit exceeds the selected device")
+    torch.cuda.set_per_process_memory_fraction(fraction, device=0)
+
+
 def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
     import torch
@@ -76,15 +90,7 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     from training_suite.training.acoustic_projection import load_acoustic_connector
     from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
 
-    if not _GPU_UUID.fullmatch(os.environ.get("CUDA_VISIBLE_DEVICES", "")) or torch.cuda.device_count() != 1:
-        raise RuntimeError("start the native server with one CUDA UUID from its broker lease")
-    if type(memory_limit_mib) is not int or memory_limit_mib <= 0:
-        raise ValueError("a positive CUDA allocator limit is required")
-    fraction = memory_limit_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
-    if fraction > 1:
-        raise ValueError("CUDA allocator limit exceeds the selected device")
-    torch.cuda.set_per_process_memory_fraction(fraction, device=0)
-
+    configure_scoped_cuda(memory_limit_mib)
     backplane, metadata = _load_backplane(profile, load_cuda_backplane)
     connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
     if connector.config.target_width != backplane.signature.hidden_width:

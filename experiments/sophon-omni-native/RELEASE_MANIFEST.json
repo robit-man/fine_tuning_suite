@@ -15,7 +15,7 @@
       "byte_count": 21921946151,
       "verified_files": 19,
       "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq4xs-2b54405",
-      "runtime_execution_from_staged_bundle": "not_run",
+      "runtime_execution_from_staged_bundle": "verified_paired_video_speech_smoke",
       "clean_room_preflight": {
         "status": "exact_staged_assets_and_copied_runtime_preflight_passed",
         "suite_source": "2b544051c7b2f8f9e4cc690603e6dd6580488afb",
@@ -26,6 +26,22 @@
         "isolated_dependency_resolution": true,
         "model_execution": "pending",
         "gpu_probe_launcher_sha256": "11a88b2100fb636e20947ab8c5cf44531a32ed546644fb9a66503439c4732207"
+      },
+      "local_staged_runtime_receipt": {
+        "scope": "broker-managed GPU0; isolated source, copied llama.cpp libraries and staged model files",
+        "live_receipt_sha256": "08bf07bd912af52cc78007ffb748e52fedfd6aa51ef7ec4be198b1c90e971983",
+        "cases_passed": 5,
+        "total_cases": 7,
+        "speech_waveform_sha256": {
+          "native_sophon.wav": "aa26bac383fd9d2c90e2dbcc7e8259fe25a2e6a51476b3f7997f16c0950559fd",
+          "frames_sophon.wav": "aa26bac383fd9d2c90e2dbcc7e8259fe25a2e6a51476b3f7997f16c0950559fd"
+        },
+        "same_barrier_report_and_pcm_bytes": true,
+        "existing_asr_receipt_sha256": "f91e2b9aa1e302b072d8b5a9dc5b0c5e500c9a3cc9f2874ba39284a14474b277",
+        "failed_cases": [
+          "native_default",
+          "native_reversed"
+        ]
       }
     },
     {

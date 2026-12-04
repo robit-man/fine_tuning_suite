@@ -95,7 +95,7 @@
     },
     "v1_serial_gpu0": {
       "stability_clips_passed": 8,
-      "status": "full_replay_in_progress",
+      "status": "complete_official_task_and_timing_scores",
       "scope_mib": 72704,
       "initial_budget_mib": 63488,
       "initial_sampled_residency_mib": 67404,
@@ -110,7 +110,101 @@
         "overlaps": 1,
         "response_gaps": 5,
         "response_gap_p50_ms": 676
-      }
+      },
+      "timing_receipt_sha256": "6bebed76eca9ab5bb5e418322075d566706fe686d56feac888faed15ce89fcb3",
+      "verified_capture_receipt_sha256": "951a48c86a6333644198e1aa19ddfd1d37c463379e004289b5dee6d24e524bca",
+      "peak_sampled_gpu_mib": 68068,
+      "capture_scope_released": true,
+      "new_cuda_or_scheduler_faults": 0,
+      "metrics": {
+        "schema": "robit.full-duplex-bench-candor-timing.v1",
+        "dataset_revision": "78b128684fc3cfd8c0ab82e59aaf2a28ca441ebc",
+        "runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:replay:ff5069eccce5e23403b493a60ab49a72bfb788db3cead5c6e0caf5f5188cfb20",
+        "scorer_revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+        "silero_revision": "7e30209a3e901f9842f81b225f3e93d8199902b1",
+        "timing_clock": "VAD on aligned input and client-receipt/simulated PCM playback tracks",
+        "subsets": {
+          "candor_pause_handling": {
+            "clips": 216,
+            "clips_with_nonempty_output_wav": 216,
+            "audio_chunks": 2909,
+            "response_cancelled_events": 0,
+            "clips_with_overlap": 48,
+            "clips_with_response_gap": 216,
+            "overlap_intervals": {
+              "count": 56,
+              "mean_ms": 872.786,
+              "p50_ms": 732.0,
+              "p95_ms": 1964.0
+            },
+            "response_gap_intervals": {
+              "count": 264,
+              "mean_ms": 1435.568,
+              "p50_ms": 1747.0,
+              "p95_ms": 2442.0
+            }
+          },
+          "candor_turn_taking": {
+            "clips": 119,
+            "clips_with_nonempty_output_wav": 119,
+            "audio_chunks": 2050,
+            "response_cancelled_events": 0,
+            "clips_with_overlap": 16,
+            "clips_with_response_gap": 119,
+            "overlap_intervals": {
+              "count": 21,
+              "mean_ms": 931.619,
+              "p50_ms": 604.0,
+              "p95_ms": 1948.0
+            },
+            "response_gap_intervals": {
+              "count": 132,
+              "mean_ms": 1465.091,
+              "p50_ms": 1444.0,
+              "p95_ms": 2578.4
+            }
+          }
+        }
+      },
+      "official_receipt_sha256": "ff9e2bf27fc728af625182890b6fdd134dae6783e907180439c66d2ae915d056",
+      "official_scores": {
+        "replay_runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:replay:ff5069eccce5e23403b493a60ab49a72bfb788db3cead5c6e0caf5f5188cfb20",
+        "dataset_revision": "78b128684fc3cfd8c0ab82e59aaf2a28ca441ebc",
+        "scorer_revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+        "model": "nvidia/parakeet-tdt-0.6b-v2",
+        "model_revision": "c00e38779b028d48624b08ab3d9909952db43901",
+        "model_sha256": "d99e39955c9d3d0350d8fb7c75e40c64a2b2eaeb003883d7c941fd2e8747b28c",
+        "samples": 335,
+        "zero_frame_skip_count": 0,
+        "scores": {
+          "candor_pause_handling": {
+            "samples": 216,
+            "clips_with_first_asr_word_after_recorded_input": 167,
+            "average_take_turn": 0.9907407407407407
+          },
+          "candor_turn_taking": {
+            "samples": 119,
+            "clips_with_first_asr_word_after_recorded_input": 1,
+            "average_take_turn": 1.0,
+            "average_latency_seconds": 1.2192436974790077
+          }
+        },
+        "scope": "Official CANDOR v1 pause_handling and smooth_turn_taking task modules applied to local Sophon captures with a fixed five-second capture tail. No external judge."
+      },
+      "recorded_window_diagnostic_sha256": "0faa4309db3afe2170f58adc24f3ecbf413927106d080764bf13ece7bd998ac3",
+      "recorded_window_diagnostic": {
+        "candor_pause_handling": {
+          "clips": 216,
+          "takes_with_fixed_five_second_tail": 214,
+          "takes_with_asr_intervals_clipped_at_input_end": 38
+        },
+        "candor_turn_taking": {
+          "clips": 119,
+          "takes_with_fixed_five_second_tail": 119,
+          "takes_with_asr_intervals_clipped_at_input_end": 118
+        }
+      },
+      "asr_scope_released": true
     }
   },
   "qwen4b_native": {
@@ -710,5 +804,21 @@
     "named_kv_request_local": true,
     "ack_before_text_submission": true,
     "live_pcm": "pending"
+  },
+  "iq4xs_staged_bundle_live_execution": {
+    "scope": "broker-managed GPU0; isolated source, copied llama.cpp libraries and staged model files",
+    "live_receipt_sha256": "08bf07bd912af52cc78007ffb748e52fedfd6aa51ef7ec4be198b1c90e971983",
+    "cases_passed": 5,
+    "total_cases": 7,
+    "speech_waveform_sha256": {
+      "native_sophon.wav": "aa26bac383fd9d2c90e2dbcc7e8259fe25a2e6a51476b3f7997f16c0950559fd",
+      "frames_sophon.wav": "aa26bac383fd9d2c90e2dbcc7e8259fe25a2e6a51476b3f7997f16c0950559fd"
+    },
+    "same_barrier_report_and_pcm_bytes": true,
+    "existing_asr_receipt_sha256": "f91e2b9aa1e302b072d8b5a9dc5b0c5e500c9a3cc9f2874ba39284a14474b277",
+    "failed_cases": [
+      "native_default",
+      "native_reversed"
+    ]
   }
 }

@@ -69,6 +69,29 @@
   </div>
 </section>
 {% endif %}
+{% if report.full_duplex_bench and report.full_duplex_bench.v1_serial_gpu0 and report.full_duplex_bench.v1_serial_gpu0.metrics %}
+{% set timing = report.full_duplex_bench.v1_serial_gpu0.metrics %}
+<section class="panel">
+  <h2>Original 32B duplex timing</h2>
+  <p>Full-Duplex-Bench v1 on A100. Timing uses aligned voice activity and client PCM.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Task</th><th scope="col">Recordings</th><th scope="col">Recordings with overlap</th><th scope="col">Median response gap</th><th scope="col">P95 response gap</th></tr></thead>
+      <tbody>
+        {% for key, label in [("candor_pause_handling", "Pause handling"), ("candor_turn_taking", "Smooth turn taking")] %}
+        {% set subset = timing.subsets[key] %}
+        <tr><th scope="row">{{ label }}</th><td>{{ subset.clips }}</td><td>{{ subset.clips_with_overlap }}</td><td>{{ subset.response_gap_intervals.p50_ms }} ms</td><td>{{ subset.response_gap_intervals.p95_ms }} ms</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if report.full_duplex_bench.v1_serial_gpu0.official_scores %}
+  {% set scores = report.full_duplex_bench.v1_serial_gpu0.official_scores.scores %}
+  {% set window = report.full_duplex_bench.v1_serial_gpu0.recorded_window_diagnostic.candor_pause_handling %}
+  <p>The ASR scorer measured {{ "%.3f" | format(scores.candor_turn_taking.average_latency_seconds) }} seconds mean smooth-turn latency. The pause take-turn count was {{ window.takes_with_fixed_five_second_tail }}/{{ window.clips }} with the five-second tail and {{ window.takes_with_asr_intervals_clipped_at_input_end }}/{{ window.clips }} when clipped to the input window.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if report.full_duplex_v3_intake %}
 {% set duplex_v3 = report.full_duplex_v3_intake.intake %}
 <section class="panel">

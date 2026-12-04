@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import tempfile
 import time
 import uuid
@@ -30,6 +31,8 @@ INSTRUCTIONS = (
 PROFILE_DELAY_S = {"fast": 0.125, "normal": 0.5, "slow": 2.0}
 CAPTION_EVENTS = {"response.output_audio_transcript.delta", "response.audio_transcript.delta"}
 DISPATCH_PROFILE = "upstream-wrapper-defaults-v1"
+NATIVE_DISPATCH_PROFILE = "native-mcp-upstream-wrapper-defaults-v1"
+LEGACY_BRIDGE_REPLAY_SHA256 = "65cdb0ad5f84ee913510bd18e32e841d075de20555e9234cfee328a458e4f0a0"
 
 
 @dataclass
@@ -40,15 +43,10 @@ class ResponseWindow:
     completed: bool = False
 
 
-class ReplayTools:
-    """Keep early announcements observable and gate mock results on completed speech turns."""
+class ToolMockBindings:
+    """Call the exact upstream mocks using the original wrapper defaults."""
 
-    instructions = INSTRUCTIONS
-
-    def __init__(self, bridge: str, definitions: list[dict], mocks: dict, profile: str) -> None:
-        key = uuid.uuid4().hex
-        self.endpoint = bridge.rstrip("/") + "/bridge/" + key
-        self.session_parameters = {"tools": definitions, "tool_mode": "client", "bridge_key": key}
+    def __init__(self, definitions: list[dict], mocks: dict) -> None:
         self.validators = {tool["name"]: Draft202012Validator(tool["parameters"]) for tool in definitions}
         self.mocks = mocks
         self.mock_signatures = {name: signature(mock) for name, mock in mocks.items()}
@@ -59,6 +57,35 @@ class ReplayTools:
             }
             for tool in definitions
         }
+
+    def _mock_output(self, call: dict) -> dict:
+        if call["schema_valid"]:
+            name = call["function"]
+            raw_args = call["args"]
+            defaults = {key: value for key, value in self.wrapper_defaults[name].items() if key not in raw_args}
+            dispatch_args = {**raw_args, **defaults}
+            try:
+                self.mock_signatures[name].bind(**dispatch_args)
+            except TypeError:
+                call["mock_signature_bound"] = False
+            else:
+                call["mock_signature_bound"] = True
+                if defaults:
+                    call["applied_defaults"] = defaults
+                return self.mocks[name](**dispatch_args)
+        return {"status": "error", "message": "Unknown tool or invalid arguments"}
+
+
+class ReplayTools(ToolMockBindings):
+    """Keep early announcements observable and gate mock results on completed speech turns."""
+
+    instructions = INSTRUCTIONS
+
+    def __init__(self, bridge: str, definitions: list[dict], mocks: dict, profile: str) -> None:
+        super().__init__(definitions, mocks)
+        key = uuid.uuid4().hex
+        self.endpoint = bridge.rstrip("/") + "/bridge/" + key
+        self.session_parameters = {"tools": definitions, "tool_mode": "client", "bridge_key": key}
         self.delay = PROFILE_DELAY_S[profile]
         self.connected = False
         self.user_speaking = False
@@ -102,23 +129,6 @@ class ReplayTools:
                 "schema_valid": schema is not None and schema.is_valid(args),
             })
 
-    def _mock_output(self, call: dict) -> dict:
-        if call["schema_valid"]:
-            name = call["function"]
-            raw_args = call["args"]
-            defaults = {key: value for key, value in self.wrapper_defaults[name].items() if key not in raw_args}
-            dispatch_args = {**raw_args, **defaults}
-            try:
-                self.mock_signatures[name].bind(**dispatch_args)
-            except TypeError:
-                call["mock_signature_bound"] = False
-            else:
-                call["mock_signature_bound"] = True
-                if defaults:
-                    call["applied_defaults"] = defaults
-                return self.mocks[name](**dispatch_args)
-        return {"status": "error", "message": "Unknown tool or invalid arguments"}
-
     async def send_committed_results(self, client: httpx.AsyncClient, clock: float) -> None:
         if not self.windows or self.user_speaking:
             return
@@ -158,9 +168,63 @@ class ReplayTools:
                 await self.send_committed_results(client, clock)
 
 
+def native_trace(events: list[dict], mock_bindings: ToolMockBindings) -> tuple[list[dict], list[dict]]:
+    calls: dict[str, dict] = {}
+    captions = []
+    for event in events:
+        if event["type"] == "response.tool.call":
+            call_id, name, arguments = event["id"], event["name"], event["arguments"]
+            if call_id in calls or len(calls) >= 32:
+                raise ValueError("duplicate or excessive native v3 calls")
+            schema = mock_bindings.validators.get(name)
+            calls[call_id] = {
+                "call_id": call_id, "function": name, "args": arguments, "observed_s": event["time_s"],
+                "schema_valid": schema is not None and schema.is_valid(arguments), "status": "pending",
+            }
+        elif event["type"] == "tool.result":
+            call = calls.get(event["id"])
+            if call is None or call["function"] != event["name"] or call["status"] != "pending":
+                raise ValueError("native v3 result does not match its original call")
+            if event["status"] == "cancelled":
+                call["status"] = "cancelled"
+                continue
+            data = event["data"]
+            call.update(status="result_delivered", result_sent_s=event["time_s"],
+                        result=data.get("structuredContent", data))
+        elif event["type"] == "response.text.final":
+            captions.append({"time_s": event["time_s"], "text": event["text"]})
+    return list(calls.values()), captions
+
+
+async def run_native_capture(args, source: Path, profile: str, mock_bindings: ToolMockBindings):
+    from replay_native_duplex import replay_native
+
+    settings = args.native_latency_config
+    with tempfile.NamedTemporaryFile(dir=settings.parent, mode="w", encoding="utf-8", delete=False) as proposed:
+        temporary = Path(proposed.name)
+        try:
+            proposed.write(json.dumps({"latency_profile": profile}) + "\n")
+            proposed.flush()
+            os.fsync(proposed.fileno())
+            # The process sandbox binds this path for each new native session.
+            temporary.replace(settings)
+        finally:
+            temporary.unlink(missing_ok=True)
+    pcm, rate, events = await replay_native(args.realtime, source, args.trailing_seconds, args.native_vad_model)
+    calls, captions = native_trace(events, mock_bindings)
+    return pcm, rate, events, calls, captions
+
+
 def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha: str) -> None:
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     dispatch_profile = {"name": DISPATCH_PROFILE, "replay_sha256": digest(Path(__file__))}
+    native = args.native_vad_model is not None
+    if native:
+        dispatch_profile.update(name=NATIVE_DISPATCH_PROFILE, vad_sha256=digest(args.native_vad_model))
+    compatible_dispatch_profiles = [dispatch_profile]
+    if not native:
+        compatible_dispatch_profiles.append({"name": DISPATCH_PROFILE, "replay_sha256": LEGACY_BRIDGE_REPLAY_SHA256})
+    bindings = ToolMockBindings(manifest["tool_definitions"], mocks)
     with (args.out / "replay.lock").open("a") as lock:
         flock(lock, LOCK_EX | LOCK_NB)
         for row in rows:
@@ -170,19 +234,28 @@ def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha:
             identity = {
                 "runtime_id": args.runtime_id, "manifest_sha256": manifest_sha, "recording_id": row["recording_id"],
                 "input_sha256": row["input_sha256"], "trailing_seconds": args.trailing_seconds,
-                "realtime": args.realtime, "bridge": args.bridge, "instructions": INSTRUCTIONS,
+                "realtime": args.realtime, "bridge": NATIVE_DISPATCH_PROFILE if native else args.bridge,
+                "instructions": INSTRUCTIONS,
             }
             folder = args.out / row["recording_id"]
             if folder.exists():
                 previous = json.loads((folder / "replay.json").read_text())
                 if previous["identity"] != identity or digest(folder / "output.wav") != previous["output_sha256"]:
                     raise ValueError("previous replay differs from frozen inputs or output digest")
-                if previous.get("client_dispatch_profile", dispatch_profile) != dispatch_profile:
+                if previous.get("client_dispatch_profile", dispatch_profile) not in compatible_dispatch_profiles:
                     raise ValueError("previous replay uses a different client dispatch profile")
                 continue
-            tools = ReplayTools(args.bridge, manifest["tool_definitions"], mocks, row["latency_profile"])
             try:
-                pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds, tools=tools))
+                if native:
+                    pcm, rate, events, calls, captions = asyncio.run(run_native_capture(
+                        args, source, row["latency_profile"], bindings,
+                    ))
+                    bridge_connected = True
+                    delay = PROFILE_DELAY_S[row["latency_profile"]]
+                else:
+                    tools = ReplayTools(args.bridge, manifest["tool_definitions"], mocks, row["latency_profile"])
+                    pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds, tools=tools))
+                    calls, captions, bridge_connected, delay = tools.calls, tools.captions, tools.connected, tools.delay
             except Exception as exc:
                 with (args.out / "failures.jsonl").open("a", encoding="utf-8") as stream:
                     stream.write(json.dumps({"identity": identity, "error_type": type(exc).__name__}) + "\n")
@@ -197,15 +270,14 @@ def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha:
                 summary = {
                     "identity": identity, "output_sha256": digest(output), "sample_rate": rate,
                     "client_dispatch_profile": dispatch_profile,
-                    "tool_bridge_connected": tools.connected, "calls": tools.calls,
-                    "captions": tools.captions, "events": events,
-                    "simulated_tool_delay_s": tools.delay,
+                    "tool_bridge_connected": bridge_connected, "calls": calls,
+                    "captions": captions, "events": events, "simulated_tool_delay_s": delay,
                 }
                 (stage / "replay.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
                 stage.rename(folder)
             print(json.dumps({
-                "recording_id": row["recording_id"], "observed_calls": len(tools.calls),
-                "mock_results_delivered": sum(call["status"] == "result_delivered" for call in tools.calls),
+                "recording_id": row["recording_id"], "observed_calls": len(calls),
+                "mock_results_delivered": sum(call["status"] == "result_delivered" for call in calls),
                 "output_samples": len(pcm) // 2,
             }), flush=True)
 
@@ -214,14 +286,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "release", "manifest", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    for name in ("manifest-sha256", "runtime-id", "realtime", "bridge"):
+    for name in ("manifest-sha256", "runtime-id", "realtime"):
         parser.add_argument(f"--{name}", required=True)
+    transport = parser.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--bridge")
+    transport.add_argument("--native-vad-model", type=Path)
+    parser.add_argument("--native-latency-config", type=Path)
     groups = parser.add_mutually_exclusive_group(required=True)
     groups.add_argument("--scenario", action="append")
     groups.add_argument("--all", action="store_true")
     parser.add_argument("--trailing-seconds", type=float, default=15)
     args = parser.parse_args()
-    for value, scheme in ((args.realtime, "ws"), (args.bridge, "http")):
+    if bool(args.native_vad_model) != bool(args.native_latency_config):
+        parser.error("native replay requires both a pinned VAD and a local MCP latency file")
+    endpoints = [(args.realtime, "ws")]
+    if args.bridge:
+        endpoints.append((args.bridge, "http"))
+    for value, scheme in endpoints:
         endpoint = urlsplit(value)
         if endpoint.scheme != scheme or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"} or endpoint.username is not None:
             parser.error("benchmark transports must be local endpoints")

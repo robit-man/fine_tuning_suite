@@ -2878,6 +2878,38 @@
           "exact_audible_facts": true
         }
       }
+    },
+    "controlled_speech_fidelity": {
+      "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-placement-and-clock-fidelity.X9GU20/live.SiVWpo/independent-asr.json",
+      "sha256": "dd85d02aeaf2962e58d7cca2d983d0642f4bda4ee0f5f6328bdc9a1b4d114938",
+      "replay_input_cases": 10,
+      "worker": "same original Chelsie graph, fresh scope, direct text input",
+      "weather_original_and_location_first_and_alone": "Baltimore not recovered by either independent ASR",
+      "exact_opening_time_after_word_expansion": "both independently recovered 10.30 in the morning",
+      "distinct_time_controls": {
+        "evening": {
+          "original": {
+            "large_v3_turbo": "The program starts at 8.5 p.m.",
+            "small": "the program starts at 8.5 p.m."
+          },
+          "spoken": {
+            "large_v3_turbo": "The program starts at 8.05 in the evening.",
+            "small": "the program starts at 8.05 in the evening."
+          }
+        },
+        "midnight": {
+          "original": {
+            "large_v3_turbo": "the doors close at 12 p.m. a.m.",
+            "small": "the doors close at 12 p.m. a.m."
+          },
+          "spoken": {
+            "large_v3_turbo": "the doors close at midnight.",
+            "small": "the doors close at midnight."
+          }
+        }
+      },
+      "speech_normalization_commit": "4479c32",
+      "synthesis_entity_and_site_code_fidelity": "open"
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -3124,5 +3156,43 @@
     "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
     "receipt_sha256": "439ae893fdb8e29c414d652775d2b8676b7eff04071815477f226a47779ea8a4",
     "first_attempt": "launcher used GPU2 but worker validated an unconditional GPU0 UUID; stopped before model load"
+  },
+  "inkling_native_static_convolution_probe": {
+    "status": "compiled_and_matched_isolated_cuda_static_kernel_controls",
+    "source_commit": "cd81f0413cad2fc1e6f17e785ac39f59aae690cd",
+    "wheel_sha256": "f35cb88ae847f4813c004d1dc1f158b9c5fbc2e94e412fdf7cce2988122106ab",
+    "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-causal-conv-cuda13.Ov4Ch3/gpu0-probe.ZbJoO4/report.json",
+    "sha256": "34828992b0086ac74019f39cd98aa65174dde0dac54c362f66b73a8a218f1c06",
+    "torch_version": "2.12.0+cu130",
+    "extension_version": "1.7.0",
+    "metrics": [
+      {
+        "width": 1024,
+        "taps": 4,
+        "weight_dtype": "torch.bfloat16",
+        "input_dtype": "torch.float32",
+        "prefill_max_diff_bf16": 0.0,
+        "update_max_diff_bf16": 0.0,
+        "reference_prefill_ms": 0.025996233307523653,
+        "accelerated_prefill_ms": 0.02709619999829253,
+        "reference_update_ms": 0.032438600010209484,
+        "accelerated_update_ms": 0.017966883327365697
+      },
+      {
+        "width": 2304,
+        "taps": 4,
+        "weight_dtype": "torch.bfloat16",
+        "input_dtype": "torch.float32",
+        "prefill_max_diff_bf16": 0.0,
+        "update_max_diff_bf16": 0.0,
+        "reference_prefill_ms": 0.029779233348866303,
+        "accelerated_prefill_ms": 0.037486650004818024,
+        "reference_update_ms": 0.03338639165425169,
+        "accelerated_update_ms": 0.018734583348608187
+      }
+    ],
+    "cache_state_exact": true,
+    "release": "retried ordinary broker release after co-tenant finished startup and verified the child CUDA PID exited",
+    "complete_model_comparison": "pending"
   }
 }

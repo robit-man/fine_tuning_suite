@@ -95,7 +95,10 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
                     if playback_eligible:
                         end = clock + len(output) / (2 * SAMPLE_RATE)
                         playback = asyncio.create_task(acknowledge(generation, end))
-                events.append({"type": kind, "time_s": elapsed, "generation": generation})
+                record = {"type": kind, "time_s": elapsed, "generation": generation}
+                if kind in {"response.tool.call", "tool.result", "response.text.final"}:
+                    record.update(event)
+                events.append(record)
 
         async def feed():
             nonlocal playback_eligible

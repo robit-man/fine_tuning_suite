@@ -79,6 +79,25 @@ def test_v3_mock_dispatch_applies_wrapper_default_without_changing_raw_args(repl
     assert "applied_defaults" not in explicit
 
 
+def test_v3_native_trace_retains_arguments_and_requires_a_linked_mcp_result(replay_tools):
+    module = importlib.import_module("replay_duplex_v3")
+    first = {"type": "response.tool.call", "id": "call-a", "name": "order",
+             "arguments": {"id": "ABC123"}, "time_s": 0.5}
+    result = {"type": "tool.result", "id": "call-a", "name": "order", "status": "ok",
+              "data": {"content": [], "structuredContent": {"found": "ABC123"}}, "time_s": 1.0}
+    cancelled = {"type": "tool.result", "id": "call-a", "name": "order", "status": "cancelled", "time_s": 1.0}
+    final = {"type": "response.text.final", "text": "The order was found.", "time_s": 1.2}
+    calls, captions = module.native_trace([first, result, final], replay_tools)
+    assert calls == [{
+        "call_id": "call-a", "function": "order", "args": {"id": "ABC123"}, "observed_s": 0.5,
+        "schema_valid": True, "status": "result_delivered", "result_sent_s": 1.0, "result": {"found": "ABC123"},
+    }]
+    assert captions == [{"text": "The order was found.", "time_s": 1.2}]
+    assert module.native_trace([first, cancelled], replay_tools)[0][0]["status"] == "cancelled"
+    with pytest.raises(ValueError, match="match its original call"):
+        module.native_trace([first, {**result, "id": "different"}], replay_tools)
+
+
 def test_v3_mock_dispatch_rejects_unbindable_call_without_executing_mock(replay_tools):
     def mock(id, undeclared_required_argument):
         pytest.fail("an unbindable call reached the mock")

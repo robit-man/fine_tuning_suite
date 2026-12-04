@@ -13,7 +13,8 @@ from pathlib import Path
 
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "donor_projector", "connector", "system_prompt", "speech_worker_url"}
-_OPTIONAL = {"language", "voice", "max_new_tokens", "mcp"}
+_OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp"}
+_DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 
@@ -45,6 +46,9 @@ def read_profile(path: Path) -> dict:
         raise ValueError("max_new_tokens requires a positive integer")
     if not isinstance(profile["speech_worker_url"], str):
         raise ValueError("speech_worker_url requires a loopback Sophon URL")
+    frames = profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES)
+    if type(frames) is not int or not 0 < frames <= 6_000:
+        raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
     if "mcp" in profile:
         mcp = profile["mcp"]
         if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
@@ -107,7 +111,9 @@ def load_sessions(profile: dict, memory_limit_mib: int):
             else:
                 tools = stack.enter_context(open_local_mcp_tools(mcp_server, allowlist=mcp_settings["allowlist"]))
                 run_turn = partial(tools.run_committed_turn, runtime, **options)
-            session = stack.enter_context(AcousticTurnSession(run_turn, embed_pcm))
+            session = stack.enter_context(AcousticTurnSession(
+                run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
+            ))
             yield AcousticWebSocketSession(session, messages)
 
     return factory, {"architecture": backplane.signature.architecture, "attention": attention}

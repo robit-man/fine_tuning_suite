@@ -29,6 +29,7 @@ def test_profile_resolves_weights_relative_to_profile(profile_file):
 
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},
+    {"max_input_frames": False}, {"max_input_frames": 6001},
     {"mcp": {"command": "fixture", "args": [], "allowlist": []}},
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
 ])

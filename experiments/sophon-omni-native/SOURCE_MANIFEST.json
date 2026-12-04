@@ -2376,5 +2376,20 @@
       "combined_projector_sha256": "b385eca2c5612ac25069445110679dffc12f45160737e1115c65431bd6cf7c2c",
       "evidence": "exact SHA-256 verified from the published IQ3 release components checkpoint view"
     }
+  },
+  "inkling_optional_cuda_convolution_experiment": {
+    "source_repository": "https://github.com/Dao-AILab/causal-conv1d",
+    "revision": "cd81f0413cad2fc1e6f17e785ac39f59aae690cd",
+    "release": "v1.7.0",
+    "build": {
+      "torch": "2.12.0+cu130",
+      "nvcc": "13.0.88",
+      "python_abi": "cp312",
+      "sm80_in_build": true
+    },
+    "wheel": "causal_conv1d-1.7.0-cp312-cp312-linux_x86_64.whl",
+    "wheel_sha256": "f35cb88ae847f4813c004d1dc1f158b9c5fbc2e94e412fdf7cce2988122106ab",
+    "extension_sha256": "8f2269e75ffbda396309ea1cf6a6368d8ba879ea28550be9aee9c6e40697c81c",
+    "authorization": "local CUDA experiment with explicit broker lease"
   }
 }

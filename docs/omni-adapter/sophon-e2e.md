@@ -109,6 +109,8 @@ Launch `python -m training_suite sophon-native-serve --profile "$PROFILE" --cuda
 
 A local profile binds four model paths to the application prompt and the existing Sophon worker. Use a width-matched trained connector with each native checkpoint. Relative paths resolve beside the profile.
 
+The default input buffer holds 1,500 frames, or 30 seconds of 16 kHz audio. A profile can set `max_input_frames` up to 6,000 for longer recordings. The local Full-Duplex-Bench v3 replay uses 4,000 frames and the original sandbox tool definitions. It retains typed calls and their linked results in the format expected by the pinned offline scorer.
+
 ```json
 {
   "schema": "robit.sophon-native-server.v1",

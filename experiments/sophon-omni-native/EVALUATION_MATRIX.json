@@ -2743,6 +2743,13 @@
         "receipt_sha256": "a5ca109052edb4d0975d44f13a97aae829252e620c91418530540fae20cc9402",
         "verified_scope_release": true,
         "runtime": "direct mixed-token/embedding native CUDA diagnostic with a lexical initializer"
+      },
+      "decoded_fixed_token_budget": {
+        "receipt_sha256": "d17bde1eb841d835efa94250f734fb232c1983ac47515bc1c2edf1bbda6e8ac3",
+        "text_case_verbatim": true,
+        "audio_cases_verbatim": 0,
+        "audio_cases": 2,
+        "output_is_unrelated_to_recording_transcription": true
       }
     },
     "stock_ollama_sealed_artifacts": {
@@ -2940,6 +2947,54 @@
         "Q4_K_M": 114.818
       },
       "limitations": "Seven same gate requests. Q4 used an already resident runner under unmatched prompt-cache conditions."
+    },
+    "native_bf16_conditional_acoustic_checkpoint": {
+      "status": "strict_full_original_load_and_frozen_compute_verified_native_audio_gate_failed",
+      "pinned_source_intake_sha256": "6b17f8be627abd1959b80cee76fcb1b81c713e6a6cca65a6903e1224b26ffa37",
+      "cpu_native_supervision_probe_sha256": "30b7b08922aaceb5a19afbb71e84dc37262617d57dd4d9daaca93321fd33b3c4",
+      "direct_BF16_replay_sha256": "ac9ec9e9cf83e83407af426c066ff420cb2b2c4f03f2669f6031a2692878d290",
+      "retained_explicit_host_ngram_lookup_bytes": 40960917504,
+      "cuda_resident_original_language_weight_bytes": 70075214080,
+      "text_control_exact": true,
+      "frozen_audio_control_hashes": [
+        {
+          "wav_sha256": "674b8a0b63ae8971c2eb7ae7a7d7c7219373f6e63c239b0496bc80494281f564",
+          "unpadded_samples": 40534,
+          "embeddings": "embeddings-a.f32",
+          "embedding_sha256": "a309b78d156627d99b3a2345a22f0d98839d493a4961d93518da107fe1697723",
+          "donor_features": "donor-features-a.safetensors",
+          "donor_features_sha256": "d344909ba39012d9716e692d9c834d7a86606a465b1e6bd91831a3ed928740f1"
+        },
+        {
+          "wav_sha256": "bd12ddcfec0ef6b6a81a0c931ae8ac547793e6c5771e9241ef9b6cf12f20b19a",
+          "unpadded_samples": 72534,
+          "embeddings": "embeddings-b.f32",
+          "embedding_sha256": "1227c32717a2e68bc7dd5eee22a6e275bd4f9726bca6e8eadd6fd34c973ca67c",
+          "donor_features": "donor-features-b.safetensors",
+          "donor_features_sha256": "80e043b1496a4bb45659cff4a1359896c53f6fcc52fe9e9b60a24e4de682e798"
+        }
+      ],
+      "connector_fit": {
+        "status": "24_native_gpu_updates_qualified_as_training_smoke_audio_0_of_2",
+        "recipe_sha256": "bac0466ed5157253014ca059a35775df700a40e49d678bf879bf260e05d478db",
+        "report_sha256": "c5c9255e37fd8c31c6a69ae87d9666a4cb862091cf462a86ec7f8665762cf22a",
+        "connector_sha256": "eaa773ba44d50407fdd6036368dc7dc872147cc7820d61c1aaeabfd4e1bef2ab",
+        "state_sha256": "738840843a6ca40afe83dcb112794bc86217f48441fa3daa528e1bfb65d98e9e",
+        "updates": 24,
+        "peak_reserved_mib": 71066.0,
+        "initial_train_loss": 1.8014403879642487,
+        "final_train_loss": 0.749364361166954,
+        "initial_validation_loss": 2.6312105655670166,
+        "final_validation_loss": 1.552106723189354,
+        "training_read_speech_clips": 12,
+        "validation_read_speech_clips": 8,
+        "unique_teacher_targets": 12,
+        "initial_attempt": "first gradient-bearing grouped expert forward exceeded the 75200 MiB allocator ceiling",
+        "retry": "same recipe data with native non-reentrant activation checkpointing",
+        "before_audio_exact": 0,
+        "after_audio_exact": 0,
+        "audio_fixture_count": 2
+      }
     }
   },
   "qwen4b_independent_acoustic_tools": {
@@ -3169,6 +3224,60 @@
         },
         "summary_sha256": "004563f011103133fd7115d4b9695d7117b4be3a310e4c096e39105675aa6fc0"
       }
+    },
+    "repeat_8_control": {
+      "status": "both_still_below_unchanged_midpoint_tool_baseline",
+      "comparison_sha256": "96f55349f818f56852eee2e53f76f8d446ef4f48626e33d2ff28a257058adab0",
+      "arms": {
+        "tool_replay": {
+          "original_assistant_or_matched_targets": 12,
+          "scheduled_teacher_targets": 96,
+          "updates": 768,
+          "read_speech": {
+            "before": {
+              "cases": 64,
+              "errors": 98,
+              "words": 1470,
+              "wer": 0.06666666666666667
+            },
+            "after": {
+              "cases": 64,
+              "errors": 94,
+              "words": 1470,
+              "wer": 0.06394557823129252
+            }
+          },
+          "tool_holdout_passed": 5,
+          "tool_holdout_cases": 12,
+          "report_sha256": "feee23e38b976ca96d1b13cdf330ed374e856abf725547a242437a820562fe57",
+          "connector_sha256": "202efe4171700b2c0345ad0a33212434aa623a03ce8b1a69edca199fb17d4d92",
+          "resume_sha256": "5df3c1394278b4a8265e94bf5fede951e5dd19e7ed89d776b852f03ae2b76bd5"
+        },
+        "transcript_control": {
+          "original_assistant_or_matched_targets": 12,
+          "scheduled_teacher_targets": 96,
+          "updates": 768,
+          "read_speech": {
+            "before": {
+              "cases": 64,
+              "errors": 98,
+              "words": 1470,
+              "wer": 0.06666666666666667
+            },
+            "after": {
+              "cases": 64,
+              "errors": 94,
+              "words": 1470,
+              "wer": 0.06394557823129252
+            }
+          },
+          "tool_holdout_passed": 6,
+          "tool_holdout_cases": 12,
+          "report_sha256": "bcf978e5d91b6e5f227a292c7cbda433d1ad3ff219202ec04a6edccb56c51fe1",
+          "connector_sha256": "b17ec517b9e94671bc3db32abacf9081c68de7feef527d175d6515aeffd3b468",
+          "resume_sha256": "5ce970c2e89a86f64f68f3c3be549d390dab8b43944912fe91080d942687e3e0"
+        }
+      }
     }
   },
   "qwen3_omni_bf16_mmau_mini_native_teacher": {
@@ -3255,7 +3364,53 @@
     ],
     "cache_state_exact": true,
     "release": "retried ordinary broker release after co-tenant finished startup and verified the child CUDA PID exited",
-    "complete_model_comparison": "pending"
+    "complete_model_comparison": {
+      "status": "six_spoken_tool_captures_passed_no_end_to_end_speedup",
+      "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+      "arms": {
+        "reference": {
+          "turns": [
+            {
+              "first_pcm_ms": 20600.692798001546,
+              "receipt_sha256": "0619ebd16b9e939cf75c0cf22666da91446e117a8164fccd8f1c892aa5eb680a",
+              "pcm_sha256": "95b37fda41617afcff91836d4df8765f8be22d9baebcdda4760e47a2652096b7"
+            },
+            {
+              "first_pcm_ms": 19763.94618699851,
+              "receipt_sha256": "45d17399789688043e944b20befd9d77fad58e3421d2f5bc3ac830a6595ca83e",
+              "pcm_sha256": "95b37fda41617afcff91836d4df8765f8be22d9baebcdda4760e47a2652096b7"
+            },
+            {
+              "first_pcm_ms": 20001.091698999517,
+              "receipt_sha256": "4d4238affabf424b213595d9fe47a60383a7c46e0f3e4fe22d66629238c49c8a",
+              "pcm_sha256": "95b37fda41617afcff91836d4df8765f8be22d9baebcdda4760e47a2652096b7"
+            }
+          ],
+          "median_first_pcm_ms": 20001.091698999517
+        },
+        "accelerated": {
+          "turns": [
+            {
+              "first_pcm_ms": 20194.026724999276,
+              "receipt_sha256": "3913985aefe127f62110aca15b92ee12140e1fea096a4a3109849134a32f74de",
+              "pcm_sha256": "6120a0435e9767ed314f7b7c7c769c51654968d456f644a55cd3f5217bebfa30"
+            },
+            {
+              "first_pcm_ms": 20051.959346998046,
+              "receipt_sha256": "f39e85660862d919e58e7d517a4721bc2f1688c6811224204034496a6d57e3a1",
+              "pcm_sha256": "2c99e057d9bb4486a8dde7c15092462803e6aaaffc1a2e05b6fc2837ea9065b2"
+            },
+            {
+              "first_pcm_ms": 20214.746059999015,
+              "receipt_sha256": "46b8f0fff35d369e5a47e437d87ba46adfc622de37ded204bf5716df12ec2c37",
+              "pcm_sha256": "6120a0435e9767ed314f7b7c7c769c51654968d456f644a55cd3f5217bebfa30"
+            }
+          ],
+          "median_first_pcm_ms": 20194.026724999276
+        }
+      },
+      "selected_deployment_path": "reference"
+    }
   },
   "qwen4b_midpoint_native_candor_v1_canary": {
     "status": "paired_8_recordings_scored_with_upstream_aligned_vad",
@@ -3397,6 +3552,62 @@
           ]
         }
       }
+    },
+    "decision_interval_ablation": {
+      "receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-midpoint-native-v1-silence768.rGdWZe/decision-latency-canary.json",
+      "sha256": "209a84f0d7aa816195b747700f132d65c38e61dfa7aaba863c1aee3cb802dd67",
+      "selected_commit_silence_ms": 768,
+      "same_8_clips": true,
+      "overlaps_by_ms": {
+        "512": 9,
+        "768": 3,
+        "1024": 0
+      },
+      "zero_output_by_ms": {
+        "512": 0,
+        "768": 0,
+        "1024": 3
+      },
+      "full_scope": "selected candidate on GPU2 in a fresh 335-recording replay"
     }
+  },
+  "qwen4b_midpoint_native_v3_canary": {
+    "status": "four_native_captures_with_original_mock_signatures_and_offline_scores",
+    "tool_sha256": "2c44249c1d7d82ff5e9c04c2928a0265c0f97390d27764ea99a16ed6910c9f37",
+    "audio_sha256": "5c2fd6953cb027bc8debf07bbea56b7a208a33e4ee039e6130270f9ac6a5d418",
+    "cpu_mcp_sha256": "f990e1e07ed70949dec8be349226b86e51ecbdf1b05c65071a356be5da7615b7",
+    "recording_manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+    "summary": {
+      "captured_recordings": 4,
+      "frozen_recordings": 100,
+      "tool_passes": 2,
+      "mean_selection_f1": 1.0,
+      "mean_argument_accuracy": 0.5,
+      "recordings_with_upstream_fixture_gaps": 0,
+      "recordings_without_bridge": 0
+    },
+    "original_32b_same_pilot_summary": {
+      "captured_recordings": 4,
+      "frozen_recordings": 100,
+      "tool_passes": 3,
+      "mean_selection_f1": 1.0,
+      "mean_argument_accuracy": 0.75,
+      "recordings_with_upstream_fixture_gaps": 0,
+      "recordings_without_bridge": 0
+    },
+    "timing": {
+      "first_word_minus_server_stop_s": {
+        "count": 4,
+        "negative_intervals": 0,
+        "median_s": 5.453860922501553
+      },
+      "first_tool_minus_server_stop_s": {
+        "count": 4,
+        "negative_intervals": 0,
+        "median_s": 2.213470064500143
+      }
+    },
+    "simulated_playout": true,
+    "runtime_status": "native GPU0 Qwen client VAD and MCP; 512ms decision; same 15s tail"
   }
 }

@@ -20,7 +20,7 @@ class AcousticExample:
 def fit_connector(
     backplane, connector, train, validation, *, steps: int, seed: int, rate: float,
     state_path: Path | None = None, resume: bool = False, input_sha256: str | None = None,
-    save_every: int = 1, train_evaluation_examples: int | None = None,
+    save_every: int = 1, train_evaluation_examples: int | None = None, loss_for_packed=None,
 ):
     """Fit the projection while preserving gradients through frozen model inputs."""
     import torch
@@ -41,6 +41,14 @@ def fit_connector(
     if state_path is not None and state_path.exists() and not resume:
         raise FileExistsError(state_path)
 
+    def default_loss(packed):
+        return backplane.model(
+            inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
+            labels=packed.labels, use_cache=False,
+        ).loss
+
+    packed_loss = default_loss if loss_for_packed is None else loss_for_packed
+
     def loss(item: AcousticExample):
         features = item.features.to(device=parameter.device, dtype=parameter.dtype)[None]
         span = connector(features, torch.ones(features.shape[:2], dtype=torch.bool, device=parameter.device))
@@ -48,13 +56,10 @@ def fit_connector(
         if item.tools:
             options["tools"] = item.tools
         packed = backplane.pack(item.messages, span, response=item.response, **options)
-        result = backplane.model(
-            inputs_embeds=packed.inputs_embeds, attention_mask=packed.attention_mask,
-            labels=packed.labels, use_cache=False,
-        )
-        if not bool(torch.isfinite(result.loss)):
+        value = packed_loss(packed)
+        if not bool(torch.isfinite(value)):
             raise RuntimeError("non-finite connector loss")
-        return result.loss
+        return value
 
     @torch.no_grad()
     def evaluate(items) -> float:

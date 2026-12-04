@@ -8,7 +8,6 @@ import importlib
 import json
 import wave
 from pathlib import Path
-from threading import Event
 
 FIRST_REFERENCE = "Say hello in a short sentence."
 AUDIO_PROMPT = "Listen to the audio and write only the exact spoken words."
@@ -31,7 +30,7 @@ def make_embeddings(args) -> None:
     import torch
     from transformers import AutoFeatureExtractor
 
-    from training_suite.models.acoustic_input import qwen_pcm_embedder
+    from training_suite.models.acoustic_input import encode_qwen_waveform
     from training_suite.training.acoustic_projection import load_acoustic_connector
     from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
 
@@ -54,9 +53,18 @@ def make_embeddings(args) -> None:
     if connector.config.target_width != 2048 or args.ready.exists():
         raise ValueError("need a Qwen4-width connector and a fresh readiness file")
     args.ready.write_text("ready\n", encoding="utf-8")
-    embed = qwen_pcm_embedder(extractor, encoder, connector)
-    spans = [embed(value.ljust(length, b"\0"), Event()) for value in audio]
-    arrays = [span.embeddings[span.attention_mask].float().cpu().numpy() for span in spans]
+    parameter = next(connector.parameters())
+    with torch.inference_mode():
+        waveforms = [np.frombuffer(value.ljust(length, b"\0"), dtype="<i2").astype(np.float32) / 32_768
+                     for value in audio]
+        frozen = [encode_qwen_waveform(value, extractor, encoder, pre_proj1=hasattr(connector, "input_projection"))
+                  for value in waveforms]
+        spans = []
+        for features in frozen:
+            features = features.unsqueeze(0).to(device=parameter.device, dtype=parameter.dtype)
+            valid = torch.ones(features.shape[:2], dtype=torch.bool, device=parameter.device)
+            spans.append(connector(features, valid))
+        arrays = [span.embeddings[span.attention_mask].float().cpu().numpy() for span in spans]
     if arrays[0].shape != arrays[1].shape or not all(np.isfinite(array).all() for array in arrays):
         raise RuntimeError("paired acoustic features require matched finite native spans")
     args.out.mkdir(mode=0o700)
@@ -66,6 +74,13 @@ def make_embeddings(args) -> None:
         output.write_bytes(array.astype("<f4", copy=False).tobytes())
         records.append({"wav_sha256": sha256(wav_path), "unpadded_samples": len(unpadded) // 2,
                         "embeddings": output.name, "embedding_sha256": sha256(output)})
+    if args.include_features:
+        from safetensors.torch import save_file
+
+        for name, record, features in zip("ab", records, frozen, strict=True):
+            path = args.out / f"donor-features-{name}.safetensors"
+            save_file({"features": features.cpu().contiguous()}, str(path), metadata={"source_wave_sha256": record["wav_sha256"]})
+            record.update(donor_features=path.name, donor_features_sha256=sha256(path))
     report = {
         "dtype": "float32_le", "encoding": "row_major", "embedding_shape": list(arrays[0].shape),
         "acoustic_inputs": records, "zero_padded_samples": length // 2,
@@ -112,6 +127,7 @@ def main() -> None:
         embeddings.add_argument(f"--{name}", type=Path, required=True)
     embeddings.add_argument("--audio", type=Path, nargs=2, required=True)
     embeddings.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+    embeddings.add_argument("--include-features", action="store_true", help="Retain the frozen donor spans for paired connector tests")
     embeddings.set_defaults(run=make_embeddings)
     tokens = commands.add_parser("tokens")
     tokens.add_argument("--snapshot", type=Path, required=True)

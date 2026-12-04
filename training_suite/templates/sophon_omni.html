@@ -4,6 +4,26 @@
 <h1>Sophon Omni</h1>
 {% if report %}
 <p>Release status <strong>{{ report.release_status | default("unqualified") }}</strong></p>
+{% if report.qwen4_35b_obliteratus_sophon and report.qwen4_35b_obliteratus_sophon.stock_ollama_local_gate %}
+{% set qwen4 = report.qwen4_35b_obliteratus_sophon %}
+<section class="panel">
+  <h2>Qwen4 OBLITERATUS</h2>
+  <p>Stock Ollama {{ qwen4.stock_ollama_local_gate.stock_ollama_version }} passed the native completion, thinking, tool and vision checks. All {{ qwen4.stock_ollama_vision_projector.source_visual_tensors }} source vision tensors were audited.</p>
+  {% if qwen4.stock_ollama_bf16_comparator %}
+  {% set timing = qwen4.stock_ollama_bf16_comparator.total_api_median_ms %}
+  <p>Median API time across seven matching requests was {{ "%.0f" | format(timing.Q4_K_M) }} ms for Q4_K_M and {{ "%.0f" | format(timing.BF16) }} ms for BF16. Prompt-cache state differed.</p>
+  {% endif %}
+  {% if qwen4.stock_model_with_original_sophon %}
+  {% set cases = qwen4.stock_model_with_original_sophon.cases %}
+  <p>With the Sophon speech adapter, all three live requests completed. Both transcription checks recovered the full answer in {{ cases.values() | selectattr("exact_audible_facts") | list | length }}/{{ cases | length }} cases.</p>
+  {% endif %}
+  {% if qwen4.stock_ollama_local_gate.publication == "registry_verified" %}
+  <p>Registry download and stock execution verified for <code>{{ qwen4.stock_ollama_local_gate.model }}</code>.</p>
+  {% else %}
+  <p>Ollama registry verification is pending for <code>{{ qwen4.stock_ollama_local_gate.model }}</code>.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if report.paired_speech_smoke %}
 <section class="panel">
   <h2>Speech output on A100</h2>
@@ -79,18 +99,19 @@
 {% endif %}
 {% if report.inkling_mmau_mini_local_exact_choice %}
 {% set mmau = report.inkling_mmau_mini_local_exact_choice %}
+{% set teacher = report.qwen3_omni_bf16_mmau_mini_native_teacher %}
 <section class="panel">
-  <h2>Inkling auditory comprehension</h2>
-  <p>MMAU test-mini scored by exact choice. The {{ mmau.overall.invalid }} invalid responses count as incorrect.</p>
+  <h2>Auditory comprehension</h2>
+  <p>MMAU test-mini exact choice. Invalid responses count as incorrect.</p>
   <div class="table-wrap">
     <table>
-      <thead><tr><th scope="col">Domain</th><th scope="col">Correct</th><th scope="col">Accuracy</th></tr></thead>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Inkling correct</th><th scope="col">Inkling accuracy</th>{% if teacher and teacher.full_score %}<th scope="col">BF16 Qwen-Omni accuracy</th>{% endif %}</tr></thead>
       <tbody>
         {% for key in ["music", "sound", "speech"] %}
         {% set metric = mmau.domains[key] %}
-        <tr><th scope="row">{{ key | capitalize }}</th><td>{{ metric.correct }}/{{ metric.rows }}</td><td>{{ "%.1f" | format(100 * metric.accuracy) }}%</td></tr>
+        <tr><th scope="row">{{ key | capitalize }}</th><td>{{ metric.correct }}/{{ metric.rows }}</td><td>{{ "%.1f" | format(100 * metric.accuracy) }}%</td>{% if teacher and teacher.full_score %}<td>{{ "%.1f" | format(100 * teacher.domain_score[key].accuracy) }}%</td>{% endif %}</tr>
         {% endfor %}
-        <tr><th scope="row">Overall</th><td>{{ mmau.overall.correct }}/{{ mmau.overall.rows }}</td><td>{{ "%.1f" | format(100 * mmau.overall.accuracy) }}%</td></tr>
+        <tr><th scope="row">Overall</th><td>{{ mmau.overall.correct }}/{{ mmau.overall.rows }}</td><td>{{ "%.1f" | format(100 * mmau.overall.accuracy) }}%</td>{% if teacher and teacher.full_score %}<td>{{ "%.1f" | format(100 * teacher.full_score.accuracy) }}%</td>{% endif %}</tr>
       </tbody>
     </table>
   </div>
@@ -169,6 +190,10 @@
   {% set window = report.full_duplex_bench.v1_serial_gpu0.recorded_window_diagnostic.candor_pause_handling %}
   <p>The ASR scorer measured {{ "%.3f" | format(scores.candor_turn_taking.average_latency_seconds) }} seconds mean smooth-turn latency. The pause take-turn count was {{ window.takes_with_fixed_five_second_tail }}/{{ window.clips }} with the five-second tail and {{ window.takes_with_asr_intervals_clipped_at_input_end }}/{{ window.clips }} when clipped to the input window.</p>
   {% endif %}
+  {% if report.qwen4b_midpoint_native_candor_v1_canary and report.qwen4b_midpoint_native_candor_v1_canary.decision_interval_ablation %}
+  {% set decision = report.qwen4b_midpoint_native_candor_v1_canary.decision_interval_ablation %}
+  <p>On eight Qwen 4B selection recordings, {{ decision.selected_commit_silence_ms }} ms of silence produced audio in every case and reduced overlap intervals from {{ decision.overlaps_by_ms["512"] }} to {{ decision.overlaps_by_ms["768"] }}.</p>
+  {% endif %}
 </section>
 {% endif %}
 {% if report.full_duplex_v3_intake %}
@@ -184,7 +209,10 @@
   {% set pilot = report.sophon32_e2e_v3_serial_pilot.model_results %}
   <p>The original 32B E2E captured {{ pilot.captured_recordings }} pilot recordings and passed {{ pilot.tool_passes }}/{{ pilot.captured_recordings }} strict offline tool cases.</p>
   {% endif %}
-  <p>Live batch replay <strong>{{ report.full_duplex_v3_intake.live_batch }}</strong></p>
+  {% if report.qwen4b_midpoint_native_v3_canary %}
+  {% set pilot = report.qwen4b_midpoint_native_v3_canary %}
+  <p>On the same four pilot clips, native Qwen 4B with MCP passed {{ pilot.summary.tool_passes }}/{{ pilot.summary.captured_recordings }} exact tool cases. The original 32B passed {{ pilot.original_32b_same_pilot_summary.tool_passes }}/{{ pilot.original_32b_same_pilot_summary.captured_recordings }}.</p>
+  {% endif %}
 </section>
 {% endif %}
 <p><a href="{{ url_for('api_sophon_omni') }}">Evaluation record (JSON)</a></p>

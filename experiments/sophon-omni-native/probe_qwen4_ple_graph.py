@@ -90,6 +90,16 @@ def main() -> None:
 
     assert torch.equal(native_text, explicit_text)
     torch.testing.assert_close(stepped.logits, cold_next, atol=1e-4, rtol=1e-3)
+    model.requires_grad_(False)
+    gradient_features = features.clone().requires_grad_(True)
+    supervised = backplane.pack(messages, BridgeOutput(gradient_features, mask), response=call_target[0])
+    assert torch.equal(supervised.input_ids[:, :packed.input_ids.shape[1]], packed.input_ids)
+    assert torch.all(supervised.labels[:, :packed.input_ids.shape[1]] == -100)
+    assert torch.count_nonzero(supervised.labels != -100) > 4
+    loss = backplane.supervised_loss(supervised)
+    loss.backward()
+    assert torch.isfinite(gradient_features.grad).all() and gradient_features.grad[0, :4].abs().sum() > 0
+    assert gradient_features.grad[0, 4].abs().sum() == 0 and not any(p.grad is not None for p in model.parameters())
     proof = {
         "mode": "small_untrained_qwen4_native_cpu_graph", "native_model": type(model).__name__,
         "installed_source_type": source.model_type, "tokenizer": type(tokenizer).__name__,
@@ -101,6 +111,9 @@ def main() -> None:
         "changed_audio_max_logit_delta": float((original.logits - erased).abs().max()),
         "changed_ple_ids_max_logit_delta": float((original.logits - changed_ple).abs().max()),
         "cached_vs_cold_max_logit_delta": float((stepped.logits - cold_next).abs().max()),
+        "supervision": {"assistant_target_tokens": int((supervised.labels != -100).sum()),
+                        "loss": float(loss.detach()), "acoustic_gradient_norm": float(gradient_features.grad.norm()),
+                        "all_backplane_weights_frozen": True},
     }
     if min(proof["changed_audio_max_logit_delta"], proof["changed_ple_ids_max_logit_delta"]) <= 0:
         raise RuntimeError("both the projected frames and native PLE tokens must influence Qwen4 logits")

@@ -14,6 +14,7 @@ from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
 class Qwen4AudioInput:
     input_ids: Any
     inputs_embeds: Any | None = None
+    labels: Any | None = None
 
 
 class Qwen4AudioBackplane:
@@ -34,7 +35,7 @@ class Qwen4AudioBackplane:
         self.parse_assistant_ids, self.think = parse_assistant_ids, think
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
 
-    def pack(self, messages, media=None, *, tools=None, audio_index=None) -> Qwen4AudioInput:
+    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None) -> Qwen4AudioInput:
         import torch
 
         if not all(isinstance(message.get("content"), str) for message in messages):
@@ -57,6 +58,23 @@ class Qwen4AudioBackplane:
             raise ValueError("an audio index requires a projected span")
 
         token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=self.think)
+        labels = None
+        if response is not None:
+            if isinstance(response, str) and response.strip():
+                response = {"role": "assistant", "content": response}
+            if media is None or not isinstance(response, dict) or response.get("role") != "assistant":
+                raise ValueError("Qwen4 acoustic supervision requires a projected span and one assistant message")
+            complete_ids, complete_labels = self.encoder.render_tokens_and_labels(
+                [*history, response], tools, enable_thinking=self.think,
+            )
+            if complete_ids[:len(token_ids)] != token_ids or len(complete_ids) != len(complete_labels):
+                raise ValueError("Qwen4 assistant supervision changed the native generation prefix")
+            target_labels = complete_labels[len(token_ids):]
+            if not any(label != -100 for label in target_labels):
+                raise ValueError("Qwen4 assistant supervision has no trainable tokens")
+            labels = torch.tensor([[-100] * len(token_ids) + target_labels], device=device, dtype=torch.long)
+            token_ids = complete_ids
+
         ids = torch.tensor([token_ids], device=device, dtype=torch.long)
         inputs_embeds = None
         if media is not None:
@@ -67,9 +85,12 @@ class Qwen4AudioBackplane:
             span = embeddings[mask].unsqueeze(0).to(device=device, dtype=table.weight.dtype)
             ids = torch.cat((ids[:, :index], ids[:, index:index + 1].expand(1, span.shape[1]), ids[:, index + 1:]), dim=1)
             inputs_embeds = torch.cat((table(ids[:, :index]), span, table(ids[:, index + span.shape[1]:])), dim=1)
+            if labels is not None:
+                labels = torch.cat((labels[:, :index], labels.new_full((1, span.shape[1]), -100),
+                                    labels[:, index + 1:]), dim=1)
         if not 0 < ids.shape[1] <= self.signature.context_limit:
             raise ValueError("Qwen4 input exceeds its native context")
-        return Qwen4AudioInput(ids, inputs_embeds)
+        return Qwen4AudioInput(ids, inputs_embeds, labels)
 
     def prefill(self, packed: Qwen4AudioInput):
         """The native PLE layer sees real text IDs and audio pad IDs at projected positions."""
@@ -78,15 +99,19 @@ class Qwen4AudioBackplane:
         }
         return self.model(**options, use_cache=True, logits_to_keep=1)
 
-    def complete_turn(
-        self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
-    ) -> NativeAssistantTurn | None:
+    def supervised_loss(self, packed: Qwen4AudioInput):
+        if packed.inputs_embeds is None or packed.labels is None:
+            raise ValueError("Qwen4 supervised loss requires packed acoustic embeddings and assistant labels")
+        return self.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
+                          labels=packed.labels, use_cache=False).loss
+
+    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event):
+        """Return native greedy IDs and whether the model emitted a pinned stop token."""
         import torch
 
         if cancelled.is_set():
             return None
         with torch.inference_mode():
-            packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
             if not 0 < max_new_tokens <= self.signature.context_limit - packed.input_ids.shape[1]:
                 raise ValueError("Qwen4 generation budget exceeds the remaining native context")
             stop = self.model.generation_config.eos_token_id
@@ -101,15 +126,27 @@ class Qwen4AudioBackplane:
                 token = logits.logits[:, -1].argmax(-1, keepdim=True)
                 token_id = token.item()
                 if token_id in stop_ids:
-                    break
+                    return tokens, True
                 tokens.append(token_id)
                 if step + 1 < max_new_tokens:
                     logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1)
-            else:
-                raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
+            return tokens, False
+
+    def complete_turn(
+        self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
+    ) -> NativeAssistantTurn | None:
+        import torch
 
         if cancelled.is_set():
             return None
+        with torch.inference_mode():
+            packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
+        generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled)
+        if generation is None or cancelled.is_set():
+            return None
+        tokens, finished = generation
+        if not finished:
+            raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
         decoded = self.parse_assistant_ids(tokens, self.tokenizer)
         calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)

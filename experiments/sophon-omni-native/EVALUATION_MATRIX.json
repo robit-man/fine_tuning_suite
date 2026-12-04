@@ -2815,7 +2815,7 @@
       "format_profile_uses_same_model_and_vision_hashes": true,
       "initial_default_profile": "tools_thinking_vision_passed_strict_bare_arithmetic_failed",
       "source_files_revision": "32cffaa",
-      "publication": "lossless_vision_candidate_registry_transport_started",
+      "publication": "public_manifest_verified_clean_stock_pull_pending",
       "vision_storage": "lossless F32 representation of source BF16",
       "vision_source_values_verified": 446571248,
       "vision_source_values_changed": 0,
@@ -2826,7 +2826,8 @@
       "qualification_window_utc": [
         "2026-12-04T09:26:12Z",
         "2026-12-04T09:26:25Z"
-      ]
+      ],
+      "registry_manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c"
     },
     "stock_model_with_original_sophon": {
       "source": "frozen_original_chelsie_worker_in_pinned_midpoint_bundle",
@@ -4339,6 +4340,85 @@
         "holdout_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-scripted-audio-tools.ifVdbo/matched-fit.BPcZJf/tool-holdout.KSWZBj/runs/transcripts.QXvyG5/replay/summary.json",
         "holdout_receipt_sha256": "3006c05093cefb297e94a13583f243a463c82ed1d20914e871d2b6f912c5afaa"
       }
+    },
+    "paired_auditory_retention": {
+      "pairs": 160,
+      "arms": {
+        "frozen_midpoint": {
+          "counts": {
+            "esc50": {
+              "both_correct": 3,
+              "before_correct": 27,
+              "improved": 0,
+              "worsened": 24
+            },
+            "fsdd": {
+              "both_correct": 7,
+              "before_correct": 35,
+              "improved": 0,
+              "worsened": 28
+            }
+          },
+          "question_only_matches_parent": 160,
+          "summary_sha256": "ee7f5462ff060d05ae8829e7985e8f850050abcc64291b5b62aa2175ae85666f"
+        },
+        "auditory_parent": {
+          "counts": {
+            "esc50": {
+              "both_correct": 27,
+              "before_correct": 27,
+              "improved": 0,
+              "worsened": 0
+            },
+            "fsdd": {
+              "both_correct": 35,
+              "before_correct": 35,
+              "improved": 0,
+              "worsened": 0
+            }
+          },
+          "question_only_matches_parent": 160,
+          "summary_sha256": "d2cdf072e5e5fddbf16631d8954652611ea91da8e49d23087260cbd0df246b11"
+        },
+        "typed_replay": {
+          "counts": {
+            "esc50": {
+              "both_correct": 47,
+              "before_correct": 27,
+              "improved": 21,
+              "worsened": 1
+            },
+            "fsdd": {
+              "both_correct": 46,
+              "before_correct": 35,
+              "improved": 12,
+              "worsened": 1
+            }
+          },
+          "question_only_matches_parent": 160,
+          "summary_sha256": "d2706c50dde9e0429305020f9b18eeb2cb5a1f3c29246374fe0f78a776cec61e"
+        },
+        "transcript_replay": {
+          "counts": {
+            "esc50": {
+              "both_correct": 44,
+              "before_correct": 27,
+              "improved": 18,
+              "worsened": 1
+            },
+            "fsdd": {
+              "both_correct": 39,
+              "before_correct": 35,
+              "improved": 4,
+              "worsened": 0
+            }
+          },
+          "question_only_matches_parent": 160,
+          "summary_sha256": "da45544bf3d185fcbb52cbbda1a371bbd7dc24a19c3c86a06f21389ed272e36e"
+        }
+      },
+      "paired_receipt_sha256": "69e5c7589960f96fceb5e77d6378068b3fc19efec0656a2a7dac71157484dd95",
+      "paired_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-scripted-audio-tools.ifVdbo/matched-fit.BPcZJf/auditory-retention.fk9dNA/paired-retention.json"
     }
   },
   "sophon_machine_identifier_pronunciation": {

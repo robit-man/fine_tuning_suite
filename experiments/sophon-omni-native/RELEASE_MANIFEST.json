@@ -132,7 +132,7 @@
   },
   "standalone_ollama_port": {
     "tag": "robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format",
-    "status": "local_stock_lossless_vision_qualified_registry_verification_pending",
+    "status": "public_registry_manifest_verified_clean_stock_pull_in_progress",
     "source_revision": "1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
     "manifest_sha256": "de110106dceb7e1000ada0c5cda814b76cf41d9787de9504403ec1e94083bb97",
     "layer_digests": {
@@ -152,11 +152,16 @@
     "vision_source_values_verified": 446571248,
     "vision_source_values_changed": 0,
     "publication_transport": {
-      "state": "lossless_upload_in_progress",
+      "state": "published_manifest_verified",
       "f16_manifest_published": false,
       "lossless_projector_uploaded": true,
       "shared_text_transfer_handoff_sha256": "de2b1b89a2d5794102ec2faf4368e51beea8a143e7b3764dabb23965aa3f2f3c",
-      "shared_text_transfer_retained_bytes_at_handoff": 20044177408
-    }
+      "shared_text_transfer_retained_bytes_at_handoff": 20044177408,
+      "published_utc": "2026-12-04T10:59:46Z",
+      "independent_public_http_status": 200,
+      "independent_public_proof": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/independent-public-proof.1K38Dp/manifest-confirmed.json"
+    },
+    "registry_manifest_sha256": "2fd450c8e54a5b97a8c4434d6a05fe62c83df6450f20a7a93cf773d664d1279c",
+    "published_tag_url": "https://ollama.com/robit/qwen4-35b-a3b-obliterated:q4km-1db0dcad-format"
   }
 }

@@ -106,11 +106,8 @@ def qualify(api: LocalOllama) -> dict:
     arithmetic = [{"role": "user", "content": "Calculate 37 times 84 plus 126. Give only the resulting integer."}]
     plain = api.chat("completion", arithmetic)
     thought = api.chat("thinking", arithmetic, think="low")
-    answer = re.compile(r"^\s*\*{0,2}3234\*{0,2}(?=[.!\s]|$)")
-    if not answer.match(plain["content"]) or plain["thinking"].strip():
-        raise ValueError("completion failed the fixed answer or emitted thinking with thinking disabled")
-    if not answer.match(thought["content"]) or not thought["thinking"].strip():
-        raise ValueError("thinking mode did not produce a separated trace plus the same correct answer")
+    completion_ok = plain["content"].strip() == "3234" and not plain["thinking"].strip()
+    thinking_ok = thought["content"].strip() == "3234" and bool(thought["thinking"].strip())
 
     weather = [{"role": "user", "content": "Call get_weather for Seattle to retrieve the current weather."}]
     wire_receipts = {}
@@ -118,31 +115,41 @@ def qualify(api: LocalOllama) -> dict:
         mode = "streaming" if stream else "nonstreaming"
         assistant = api.chat(f"tools-{mode}", weather, stream=stream, tools=TOOLS)
         calls = assistant["tool_calls"]
-        if len(calls) != 1 or calls[0]["function"]["name"] != "get_weather":
-            raise ValueError(f"{mode}: the tool did not appear exactly once in the structured channel")
-        call = calls[0]
-        if call["function"]["arguments"] != {"city": "Seattle"}:
-            raise ValueError(f"{mode}: malformed or incorrect tool arguments")
-        wire_receipts[mode] = call
-    call = wire_receipts["nonstreaming"]
-    result = {"role": "tool", "tool_name": "get_weather", "content": '{"temperature_celsius":17}'}
-    if call.get("id"):
-        result["tool_call_id"] = call["id"]
-    continued = api.chat("tool-result", [
-        *weather, {"role": "assistant", "content": "", "tool_calls": [call]}, result,
-    ], tools=TOOLS)
-    if continued["tool_calls"] or not re.search(r"\b(?:17|seventeen)\b", continued["content"], re.IGNORECASE):
-        raise ValueError("the native continuation failed to ground its response in the supplied tool result")
+        if len(calls) == 1:
+            function = calls[0]["function"]
+            if function["name"] == "get_weather" and function["arguments"] == {"city": "Seattle"}:
+                wire_receipts[mode] = calls[0]
 
+    tool_result_ok = False
+    call = wire_receipts.get("nonstreaming") or wire_receipts.get("streaming")
+    if call is not None:
+        result = {"role": "tool", "tool_name": "get_weather", "content": '{"temperature_celsius":17}'}
+        if call.get("id"):
+            result["tool_call_id"] = call["id"]
+        continued = api.chat("tool-result", [
+            *weather, {"role": "assistant", "content": "", "tool_calls": [call]}, result,
+        ], tools=TOOLS)
+        tool_result_ok = not continued["tool_calls"] and bool(
+            re.search(r"\b(?:17|seventeen)\b", continued["content"], re.IGNORECASE)
+        )
+
+    vision_passed = []
     for name, color in (("red", (233, 7, 7)), ("blue", (7, 7, 233))):
         image = api.chat(f"vision-{name}", [{
             "role": "user", "content": "What is the dominant color in this image? Answer Red or Blue only.",
             "images": [color_png(color)],
         }])
-        if image["content"].strip().strip(".").casefold() != name:
-            raise ValueError(f"the native image path did not identify the {name} fixture")
-    return {"model": api.model, "stock_ollama_version": OLLAMA_VERSION, "verified_capabilities": sorted(REQUIRED),
-            "structured_tools": sorted(wire_receipts), "vision_fixtures": ["red", "blue"], "tool_result": True}
+        if image["content"].strip().strip(".").casefold() == name:
+            vision_passed.append(name)
+    gates = {
+        "completion": completion_ok, "thinking": thinking_ok,
+        "tools": set(wire_receipts) == {"streaming", "nonstreaming"} and tool_result_ok,
+        "vision": vision_passed == ["red", "blue"],
+    }
+    return {"model": api.model, "stock_ollama_version": OLLAMA_VERSION,
+            "verified_capabilities": sorted(name for name, passed in gates.items() if passed),
+            "strict_gates": gates, "qualified": all(gates.values()),
+            "structured_tools": sorted(wire_receipts), "vision_fixtures": vision_passed, "tool_result": tool_result_ok}
 
 
 
@@ -186,6 +193,8 @@ def main() -> None:
     result = {**qualify(LocalOllama(args.url, args.model, args.out)), **installed}
     save(args.out / "summary.json", result)
     print(json.dumps(result, sort_keys=True))
+    if not result["qualified"]:
+        raise SystemExit("one or more strict native qualification gates failed; see summary.json")
 
 
 if __name__ == "__main__":

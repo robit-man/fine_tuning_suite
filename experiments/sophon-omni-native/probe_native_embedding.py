@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+from contextlib import nullcontext
 from dataclasses import asdict
+from fcntl import LOCK_EX, LOCK_NB, flock
 from importlib.metadata import version
 from pathlib import Path
 
@@ -13,7 +16,7 @@ import soundfile
 import torch
 from transformers import AutoConfig, AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
 
-from training_suite.evals.audio_bridge import word_error_rate
+from training_suite.evals.audio_bridge import parse_tagged_audio_evidence, word_error_rate
 from training_suite.models.acoustic_input import encode_qwen_waveform
 from training_suite.models.backplane import NativeAudioBackplane
 from training_suite.training.audio_bridge_data import _read_resampled
@@ -56,6 +59,7 @@ def main():
     parser.add_argument("--inkling-perception", action="store_true")
     parser.add_argument("--max-new-tokens", type=int, default=24)
     parser.add_argument("--train-manifest", type=Path)
+    parser.add_argument("--evaluation-only", action="store_true", help="Decode a frozen validation split with a saved connector")
     parser.add_argument("--train-steps", type=int, default=16)
     parser.add_argument("--train-examples", type=int, default=16)
     parser.add_argument("--validation-examples", type=int, default=8)
@@ -76,7 +80,12 @@ def main():
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if (args.train_manifest is None) != (args.checkpoint is None):
+    if args.evaluation_only and (
+        args.train_manifest is None or args.bridge is None or args.validation_decode_examples <= 0
+        or args.checkpoint or args.state or args.resume or args.teacher_trajectories
+    ):
+        parser.error("evaluation-only requires a frozen manifest, connector, and decode budget")
+    if not args.evaluation_only and (args.train_manifest is None) != (args.checkpoint is None):
         parser.error("--train-manifest and --checkpoint must be set together")
     if args.resume and (args.state is None or args.train_manifest is None):
         parser.error("--resume requires --state and --train-manifest")
@@ -133,7 +142,7 @@ def main():
     args.ready.write_text("ready\n")
     bridge = load_acoustic_connector(args.bridge, device=device, dtype=torch.float32) if args.bridge else None
     pre_proj1 = bridge is not None and hasattr(bridge, "input_projection")
-    if pre_proj1 and args.train_manifest is not None:
+    if pre_proj1 and args.train_manifest is not None and not args.evaluation_only:
         parser.error("the connector smoke fit writes affine checkpoints")
     with torch.no_grad():
         encoded = [encode(path, extractor, encoder, pre_proj1=pre_proj1) for path in (args.first, args.second)]
@@ -143,22 +152,50 @@ def main():
         ).to(device).eval()
 
     @torch.inference_mode()
-    def decode_validation(examples):
+    def decode_validation(examples, *, receipt_identity: str | None = None):
         decodes = []
-        for example in examples[:args.validation_decode_examples]:
-            features = example.features[None].to(device=device, dtype=next(bridge.parameters()).dtype)
-            mask = torch.ones(features.shape[:2], device=device, dtype=torch.bool)
-            packed = backend.pack(example.messages, bridge(features, mask))
-            hypothesis = tokenizer.decode(
-                backend.generate(packed, max_new_tokens=args.max_new_tokens)[0], skip_special_tokens=True,
-            )
-            decodes.append({
-                "reference": example.response, "transcription": hypothesis,
-                "word_error_rate": word_error_rate(example.response, hypothesis),
-            })
+        directory = args.out.with_name(args.out.stem + "-rows") if receipt_identity is not None else None
+        if directory is not None:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (directory / "decode.lock").open("a") if directory else nullcontext() as lock:
+            if lock is not None:
+                flock(lock, LOCK_EX | LOCK_NB)
+            for index, example in enumerate(examples[:args.validation_decode_examples]):
+                path = directory / f"validation-{index+1:04d}.json" if directory is not None else None
+                if path is not None and path.is_file():
+                    row = json.loads(path.read_text())
+                    prediction = row["prediction"]
+                    if (row["identity"] != receipt_identity or prediction["reference"] != example.response
+                            or prediction["word_error_rate"] != word_error_rate(example.response, prediction["transcription"])):
+                        raise ValueError(f"saved validation row {index+1} differs from the frozen evaluation")
+                    decodes.append(prediction)
+                    continue
+                features = example.features[None].to(device=device, dtype=next(bridge.parameters()).dtype)
+                mask = torch.ones(features.shape[:2], device=device, dtype=torch.bool)
+                packed = backend.pack(example.messages, bridge(features, mask))
+                hypothesis = tokenizer.decode(
+                    backend.generate(packed, max_new_tokens=args.max_new_tokens)[0], skip_special_tokens=True,
+                )
+                if args.evaluation_only and args.inkling_perception:
+                    hypothesis = parse_tagged_audio_evidence(hypothesis)["speech_transcript"]
+                prediction = {
+                    "reference": example.response, "transcription": hypothesis,
+                    "word_error_rate": word_error_rate(example.response, hypothesis),
+                }
+                if path is not None:
+                    temporary = path.with_suffix(".partial")
+                    with temporary.open("w", encoding="utf-8") as stream:
+                        json.dump({"identity": receipt_identity, "prediction": prediction}, stream, allow_nan=False)
+                        stream.write("\n")
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    temporary.replace(path)
+                decodes.append(prediction)
         return decodes
 
     training = None
+    validation_provenance = None
+    evaluation_identity = None
     validation_before = []
     validation_examples = []
     if args.train_manifest is not None:
@@ -167,7 +204,7 @@ def main():
         validation = [row for row in records if row["split"] == "validation"]
         if {r["group_id"] for r in train} & {r["group_id"] for r in validation}:
             raise ValueError("speaker crossed the training and validation boundary")
-        if args.train_examples > len(train) or args.validation_examples > len(validation):
+        if (not args.evaluation_only and args.train_examples > len(train)) or args.validation_examples > len(validation):
             raise ValueError("the frozen acoustic split is shorter than the requested budget")
         if args.validation_decode_examples > args.validation_examples:
             raise ValueError("decode budget exceeds the selected validation budget")
@@ -195,7 +232,7 @@ def main():
             }
             feature_identity.update({
                 "processor_sha256": hashlib.sha256(extractor.to_json_string().encode()).hexdigest(),
-                "capture": "before_second_projection", "torch": torch.__version__,
+                "capture": "before_first_projection" if pre_proj1 else "before_second_projection", "torch": torch.__version__,
                 "cuda_compute_capability": torch.cuda.get_device_capability(),
                 "transformers": version("transformers"), "dtype": str(dtype), "sample_rate_hz": 16_000,
             })
@@ -207,7 +244,7 @@ def main():
 
         @torch.no_grad()
         def encode_training_audio(path, *, resample=False):
-            return encode(path, extractor, encoder, resample=resample)
+            return encode(path, extractor, encoder, pre_proj1=pre_proj1, resample=resample)
 
         def read_features(path, sha256, *, resample=False):
             if cache is not None:
@@ -245,23 +282,32 @@ def main():
 
         identity = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
         validation_examples = [example(row) for row in validation[:args.validation_examples]]
-        validation_before = decode_validation(validation_examples)
-        training = fit_connector(
-            backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples,
-            validation_examples, steps=args.train_steps,
-            seed=42, rate=2e-4, state_path=args.state, resume=args.resume,
-            input_sha256=identity, save_every=args.save_every,
-            train_evaluation_examples=args.train_evaluation_examples,
-        )
-        training["provenance"] = provenance
-        training["corpus_examples"] = len(records)
-        if teacher_examples:
-            count_key = "matched_transcript_targets" if args.teacher_control_asr else "teacher_assistant_targets"
-            training[count_key] = len(teacher_examples)
-        save_bridge_checkpoint(args.checkpoint, bridge, manifest={
-            "schema": "robit.sophon-native-acoustic-smoke.v1",
-            "base_revision": args.model.name, "training": training,
-        })
+        if args.evaluation_only:
+            validation_provenance = {
+                **provenance, "code_sha256": digest(Path(__file__)), "attention": attention,
+                "prompt": messages, "max_new_tokens": args.max_new_tokens, "seed": 42,
+                "torch": torch.__version__, "transformers": version("transformers"),
+                "compute_capability": torch.cuda.get_device_capability(),
+            }
+            evaluation_identity = hashlib.sha256(json.dumps(validation_provenance, sort_keys=True).encode()).hexdigest()
+        else:
+            validation_before = decode_validation(validation_examples)
+            training = fit_connector(
+                backend, bridge, [example(row) for row in train[:args.train_examples]] + teacher_examples,
+                validation_examples, steps=args.train_steps,
+                seed=42, rate=2e-4, state_path=args.state, resume=args.resume,
+                input_sha256=identity, save_every=args.save_every,
+                train_evaluation_examples=args.train_evaluation_examples,
+            )
+            training["provenance"] = provenance
+            training["corpus_examples"] = len(records)
+            if teacher_examples:
+                count_key = "matched_transcript_targets" if args.teacher_control_asr else "teacher_assistant_targets"
+                training[count_key] = len(teacher_examples)
+            save_bridge_checkpoint(args.checkpoint, bridge, manifest={
+                "schema": "robit.sophon-native-acoustic-smoke.v1",
+                "base_revision": args.model.name, "training": training,
+            })
     with torch.inference_mode():
         ids = tokenizer.encode("The blue door", return_tensors="pt").to(device)
         text_by_ids = model(input_ids=ids, use_cache=False).logits
@@ -292,12 +338,17 @@ def main():
         "changed_audio_max_logit_difference": float((logits[0] - logits[1]).abs().max()),
         "zero_audio_max_logit_difference": float((logits[0] - logits[2]).abs().max()),
         "generations": generations,
-        "validation_transcription": {"before": validation_before, "after": decode_validation(validation_examples)},
+        "validation_transcription": {
+            "before": validation_before, "after": decode_validation(validation_examples, receipt_identity=evaluation_identity),
+        },
         "device": torch.cuda.get_device_name(0),
         "cuda_peak_reserved_mib": round(torch.cuda.max_memory_reserved(0) / 1024**2, 3),
         "attention": attention,
         "prompt": messages,
     }
+    if validation_provenance is not None:
+        result["evaluation_provenance"] = validation_provenance
+        result["evaluation_identity_sha256"] = evaluation_identity
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 

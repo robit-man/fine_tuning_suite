@@ -42,6 +42,13 @@
           "native_default",
           "native_reversed"
         ]
+      },
+      "paired_video_budget_receipt": {
+        "summary_sha256": "46f3774c4250fa824fc347da3fd0a253b03b8aba6768917082eaebbf7547cc06",
+        "text_only": true,
+        "exact_160": 3,
+        "exact_512": 5,
+        "cases_each": 5
       }
     },
     {
@@ -61,6 +68,13 @@
         "speech_wer": 0.09629492753500708,
         "negative_false_transcript_rate": 0,
         "sophon_voice_video_and_tool_execution": "pending"
+      },
+      "paired_video_budget_receipt": {
+        "summary_sha256": "46f3774c4250fa824fc347da3fd0a253b03b8aba6768917082eaebbf7547cc06",
+        "text_only": true,
+        "exact_160": 3,
+        "exact_512": 5,
+        "cases_each": 5
       }
     }
   ],

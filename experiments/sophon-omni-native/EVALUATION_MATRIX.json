@@ -1241,10 +1241,30 @@
     "native_temperature_c": 17,
     "broker_release_verified": true,
     "paired_temperature_barge_in_launcher_sha256": "44a549ca5528bef217144ac2ac05528b75d955a4576bc00b01841f93c64005c9",
-    "expanded_unit_word_cpu_test": "passed"
+    "expanded_unit_word_cpu_test": "passed",
+    "spoken_temperature_repair_and_barge_in": {
+      "status": "same_worker_paired_temperature_fix_passed",
+      "pair_asr_sha256": "42e601419b43025cdef93c5d07f480a2a4777e090b35d2d860b80b3985d28f7e",
+      "recovered_capture_sha256": "36ccc87ea347f849a96996f21ef45ae7849be12b87731fb4ebd63ac854dfe954",
+      "recovered_wav_sha256": "c6110ac4d1f647d075d8d499251d432eaac73a4f5f4736782b22b0c4762343a6",
+      "distinct_independent_asr_checkpoints": 2,
+      "unexpanded_numeric_cases_correct": 0,
+      "expanded_numeric_cases_correct": 4,
+      "matched_temperature_cases": 4,
+      "barge_in": {
+        "generation": 1,
+        "fence_rtt_ms": 0.31673999910708517,
+        "terminal_status": "cancelled",
+        "frames_received_before_fence": 7
+      },
+      "recovered_audio_recognized_expected_temperature": true,
+      "first_nonsilent_client_pcm_ms_recovered_turn": 587.5180229995749,
+      "broker_release_verified": true,
+      "physical_stop_playback_timing": "pending"
+    }
   },
   "qwen4b_asr_5000": {
-    "status": "brokered_gpu2_running",
+    "status": "fit_and_64_clip_validation_complete",
     "manifest_receipt_sha256": "955321fddf1fe88e67fabfc4f63f1863b636963ad92e56ef7d289c882f50c8eb",
     "original_manifest_sha256": "93b3eb64a4b0da53209efa261a65859d68c79d1e9c2deb2f592bd2a9916e5220",
     "staged_manifest_sha256": "8f4cb139e0477262918c64e0b211bc893e5af180a0f25ab0c3929b57bfe9eee3",
@@ -1262,7 +1282,26 @@
     "fit_steps": 5000,
     "loss_validation_rows": 128,
     "decoded_validation_rows": 64,
-    "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-asr-5000-gpu2.9Sy0jZ"
+    "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4b-asr-5000-gpu2.9Sy0jZ",
+    "paired_score_sha256": "94d96c6774b4bb5d91e9a898030eeddef249a39597d514b179040da91fb33ae0",
+    "broker_release_verified": true,
+    "training_steps": 5000,
+    "initial_ce_128": 0.8116683806874789,
+    "final_ce_128": 0.2573341853276361,
+    "cuda_peak_reserved_mib": 11204.0,
+    "before_mean_wer_64": 0.24144911306027797,
+    "after_mean_wer_64": 0.08370038941655178,
+    "before_mean_wer_24": 0.27458988902123765,
+    "after_mean_wer_24": 0.06935763132223295,
+    "improved_64": 49,
+    "tied_64": 13,
+    "worse_64": 2,
+    "zero_wer_after_64": 21,
+    "prior_24_reference_and_prefit_decodes_identical": true,
+    "text_logits_parity": 0.0,
+    "sophon_runtime_or_tool_qualified": false,
+    "fit_sha256": "c9294e53981d371b205a70825d1467e47b3ecdeed3ab7e06399459cfb78dda44",
+    "connector_sha256": "d7521872c82db350bc8b0079ce6118d8a97f1d1142839fa3ca85658f904fce9d"
   },
   "sophon32_synthetic_teacher_corpus": {
     "status": "acoustic_requests_ready_waiting_for_live_32b",
@@ -1274,5 +1313,608 @@
     "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon32-synthetic-teacher.iKmdve",
     "post_v3_launcher_sha256": "92302dffea6d6c43ed9359f8379133ce0f07d75b39163e666c320dc6822670fe",
     "input_inventory_sha256": "30632b06476c524f66c102f32e7fd56450804f683fb9497b0433ddfa5d00207d"
+  },
+  "sophon32_e2e_v3_serial_replay_compatibility": {
+    "ledger_sha256": "16230690d10ef1189c800079d6bc8351305e966dd56d5e729340ddb3ab00ace3",
+    "main_commit": "7e0e656",
+    "corrected_client_commit": "2bbbbbdff87c8e293dcc948a6c22cbb14a2a5a95",
+    "corrected_client_sha256": "65cdb0ad5f84ee913510bd18e32e841d075de20555e9234cfee328a458e4f0a0",
+    "dispatch_profile": "upstream-wrapper-defaults-v1",
+    "original_client_sha256": "2340b85c11bf711850dfad02e5c99302c90342a9941f9d52b24686799a191627",
+    "frozen_benchmark_runtime_id": "sophon-realtime-32b-e2e:6360c8210770748da8bb0eedde594357005d2733:src:2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6:config:05b8c99da18df87094f00a0376a6b3420d873d64a4253e43dcfb5fda7ab68424:v3:468214396f1dc28c5b4c1cd2acb58b0e91d72e58a98d498e82339d91d37f9529",
+    "manifest_sha256": "4145b36abe6ccdb74f6d130101babf59feb5dbcdb5c34796c197f7e0f85c47d0",
+    "upstream_source_and_scorer_pins_unchanged": true,
+    "original_failure_recording_id": "ecommerce_23_5f4a4da1575d605c43bef871",
+    "failed_attempt_history_sha256": "72d4a9405059796d73069b2e83625fbd56f5042887fff05e890762ee95075b46",
+    "carry_forward_replay_sha256": {
+      "ecommerce_01_65e8cf8f4c7424fa062e54a3": "c1dd7c70eb8f89fbd51ba70c1b854bd547bfcf387208375012184d51728e68f2",
+      "ecommerce_01_69a9cf80f4d7668d5c815038": "caba3b78f9b9e679b9a33c1f11af555ac2634d079c91a2a4a8b9dd7f9d91cd20",
+      "ecommerce_02_5f4a4da1575d605c43bef871": "bf7e310e47640259f569f9ff0d64e0bee56db4c5816658ce49a5d2153c52852d",
+      "ecommerce_04_6998abd731d2ec50d067d5bd": "4a5445826c3ca3492981029136c8f581bb23f3cc099dde241d5743b562c435ca",
+      "ecommerce_05_695bd157114f0d2317f88617": "17f00481a072cc7dd02ad94c0440f22c08cdb090e85a67a38a861b1af1782f1d",
+      "ecommerce_06_66c4f3cb14cbfc4db836bd4e": "fd2e5f6f5a9ef1bda2e84ed8506a889206a2e95dac4284e77cb09d99fa285e6b",
+      "ecommerce_07_66f59c766e7e22e1f90d08f6": "91228580968021ac27dfe5bf546cb752d205c63f9b6d52bffea48d783bedaea3",
+      "ecommerce_08_5ff07b5ee7a1d23e719e421e": "d085c4be0e40d22e23a0783c3300fa9edf51e0dedc20c0e1eb75c6ec32b044a6",
+      "ecommerce_08_61517db6a7589569521b2356": "e000b2268a81a27a4612c50f1e7f2de30529e0dc03c4731919213dba0ed9be81",
+      "ecommerce_09_695bd157114f0d2317f88617": "4b18bd66192548185505f9a10878d452082c9d029507078c65302cb3ab952b90",
+      "ecommerce_10_6998abd731d2ec50d067d5bd": "9911d9ed20fe9499e5440492083782bdb40df53ae5f95b2fdf5e2f6f5c1d6144",
+      "ecommerce_11_62a885d5b6af18b3d4579e1b": "8bd334014fd853dd30100bdb19997b8d2261c38de3dd555b068ccc7337e6fe96",
+      "ecommerce_12_6998abd731d2ec50d067d5bd": "924e43b71f1b9c4c91e83aeb07483ef5d66f3b2742f69eba64ed0c7c6259d951",
+      "ecommerce_13_5ff07b5ee7a1d23e719e421e": "d6f62f6bda033936a5dc1df33093341c96498efeca7973ef65b60f91cc9fc80e",
+      "ecommerce_13_61517db6a7589569521b2356": "a34d4427e763deecf4c5dd2583462fc79fb32b343682fe43d6d0df4f0a300ce3",
+      "ecommerce_14_5ff07b5ee7a1d23e719e421e": "3db09b4c45e713129137cf12d027a38037c274182ed16ef0406fcc7b87648a29",
+      "ecommerce_14_61517db6a7589569521b2356": "9ffd5dedb193ae79f423f39923cb0df65f7e11b937553a91981b2de841469523",
+      "ecommerce_15_56780a5a89319e0011644cb4": "86e221cfa5be93d5417757c1351cae90a4228561d08e85519951ca5fafa06241",
+      "ecommerce_15_66c4f3cb14cbfc4db836bd4e": "cb0c4b994f32e41bd766cd861448b3aa7545d7a231a667cbc0ea66c89ce7dd4f",
+      "ecommerce_16_695bd157114f0d2317f88617": "1c0e411640183134a6e440c184099bb76aeb863719fc3b98c521a0806109fe37",
+      "ecommerce_17_5f4a4da1575d605c43bef871": "4411c893fab6b915e7b041600b877cb988fee9f1ad21e2bdfb36682b293a6bd1",
+      "ecommerce_18_62a885d5b6af18b3d4579e1b": "056427afba79e0a889084d4b9c3c46983c8e2850394898c3c97a178adc13c164",
+      "ecommerce_19_66f59c766e7e22e1f90d08f6": "523337e2a6f8211f3fc3a26bdde7d9878d565846f868a95587c09744f7df825c",
+      "ecommerce_20_66c4f3cb14cbfc4db836bd4e": "223ee2600410e0dfbc77cb1045e0fa4d8825bdc63b49aba3d7c9e0c201fdc394",
+      "ecommerce_21_65e8cf8f4c7424fa062e54a3": "ce8a32b1b0465179def385d8bbb639496a3ce303fa4c0b5fc65af9faeee760d9",
+      "ecommerce_21_69a9cf80f4d7668d5c815038": "4912faeee140802b78ad95e986394ed254b2efd3abbce90216f0c1781728a6ec",
+      "finance_02_6998abd731d2ec50d067d5bd": "601366cae685e5379f1f0ff9e0b1c8530fea7807f059c06625dda511eacaca45",
+      "housing_01_62a885d5b6af18b3d4579e1b": "384d596dfd1c686e8cde2b9bf9264e8a2395ea52d4009c0dd9bc475249cf39c3",
+      "travel_01_62a885d5b6af18b3d4579e1b": "0ab4a9af8b27080bf834bdc77d81b4bc5a6170012ff8948bf8df757933a28cf0"
+    },
+    "carry_forward_recordings": 29,
+    "prior_posted_mock_outputs_identical": 43,
+    "prior_bridge_status_counts": {
+      "result_delivered": 43
+    },
+    "published_wrapper_defaults": {
+      "calculate_commute": {
+        "mode": "driving"
+      },
+      "search_products": {
+        "max_price": null
+      },
+      "add_to_cart": {
+        "quantity": 1
+      }
+    },
+    "canonical_unbound_calls_before_defaults": {
+      "search_apartments": 11
+    },
+    "canonical_calls_bound_after_defaults": {},
+    "canonical_unbound_calls_after_defaults": {
+      "search_apartments": 11
+    },
+    "compatibility_policy": "Only the mock dispatch kwargs receive the declared upstream wrapper defaults. Raw model arguments, source corpus, score code and expected calls remain unchanged. The 29 earlier output hashes and mock responses matched this correction. The existing runtime_id preserves frozen worker and benchmark provenance for scoring; the top-level client_dispatch_profile carries the exact corrected replay hash for resumed receipts."
+  },
+  "qwen4b_asr_full_512_paired": {
+    "status": "running_scoped_gpu2",
+    "manifest_sha256": "8f4cb139e0477262918c64e0b211bc893e5af180a0f25ab0c3929b57bfe9eee3",
+    "runner_sha256": "972d2a6a3b73882fab35983bbe427d8cb319c8e2f761bf1a98b3d42eaccf8527",
+    "inventory_sha256": "d97e7964b20c6bef08849622330727f4d24df7aeeca4e30297ef49a72b6d972f",
+    "validation_rows": 512,
+    "paired_connectors": [
+      "qwen4b-matched-transcript-affine-256",
+      "qwen4b-frozen-asr-affine-5000"
+    ]
+  },
+  "qwen_omni_native_mmau_mini_teacher": {
+    "status": "pinned_cpu_processor_and_loopback_preflight_complete_gpu0_queued",
+    "suite_commit": "0cd0239",
+    "preflight_sha256": "e6bc828a210215268a7a655fc6c3f5ee63b1c3cb229b0a021148f8a169fc4553",
+    "paired_baseline_inputs_sha256": "6184537bc00687cb001c8b2ea930f4df8cae08b783673c0b0fb5ea3c16070be1",
+    "checkpoint": "Qwen/Qwen3-Omni-30B-A3B-Instruct@26291f793822fb6be9555850f06dfe95f2d7e695",
+    "native_thinker_bytes": 63438410976,
+    "gpu_model_execution": "pending"
+  },
+  "swift_tool_export_multigroup": {
+    "status": "real_swift_cpu_multigroup_format_verified",
+    "suite_commit": "04b2e7f",
+    "receipt_sha256": "0217ef05208ba4a38e659cd37e425fd8c3c4caf90a631e73a2aa439e462e7560",
+    "batch_shape": [
+      2,
+      128,
+      352
+    ],
+    "masked_audio_positions_by_fixture": [
+      22,
+      17
+    ],
+    "fairview_scope": "deterministic format-only fixture, no teacher or model capability claim"
+  },
+  "inkling_native_acoustic_websocket_profile": {
+    "status": "pinned_cpu_profile_validation_passed_gpu0_queued",
+    "profile_sha256": "8864b4649adc5baf6a3e680d1f0c6338183d079308cf2fdb9b90e812ec3261e3",
+    "launcher_sha256": "86db484b2d05bf10dc6d6f45503ae43be4d9fe9db4974dcadb8b1703a65971a2",
+    "input_inventory_sha256": "6d529b2396d27e1e5b377b77ecea139040bdbb103498d83fd37cf0b0b3f5d6b0",
+    "input_wav_matches_qwen_control": true
+  },
+  "inkling_video_budget_iq3xs_iq4xs_pair": {
+    "status": "complete_same_gpu_matched_text_cases",
+    "sha256": "46f3774c4250fa824fc347da3fd0a253b03b8aba6768917082eaebbf7547cc06",
+    "gpu": "A100 GPU2 with same co-tenancy",
+    "broker_budget_mib": 21000,
+    "speech_synthesis": "separate",
+    "first_attempt_invalid_endpoint_excluded": true,
+    "cases_per_variant_per_cap": 5,
+    "comparison": {
+      "iq3": {
+        "caps": {
+          "160": {
+            "exact_count": 3,
+            "report_path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-video-iq-paired.qVzIZX/corrected-endpoint/iq3.HyoS92/cap-160/report.json",
+            "report_sha256": "334877a1a07aebec2cd11201cf15b693ebced771078eb8111c2e1a80ec42d804",
+            "rows": [
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_default",
+                "completion_tokens": 141,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red appears first, followed by blue."
+              },
+              {
+                "adapter_http": 502,
+                "backend_http": 200,
+                "case": "native_reasoning_none",
+                "completion_tokens": 160,
+                "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)",
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "length",
+                "observed": [],
+                "outcome": "token_cap_before_visible_content",
+                "passed": false,
+                "reasoning_present": true,
+                "visible_text": ""
+              },
+              {
+                "adapter_http": 502,
+                "backend_http": 200,
+                "case": "native_reversed",
+                "completion_tokens": 160,
+                "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)",
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "length",
+                "observed": [],
+                "outcome": "token_cap_before_visible_content",
+                "passed": false,
+                "reasoning_present": true,
+                "visible_text": ""
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reasoning_none",
+                "completion_tokens": 108,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reversed",
+                "completion_tokens": 106,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue, then red."
+              }
+            ]
+          },
+          "512": {
+            "exact_count": 5,
+            "report_path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-video-iq-paired.qVzIZX/corrected-endpoint/iq3.HyoS92/cap-512/report.json",
+            "report_sha256": "0ec3e97691d82bc78e35aece2d2c187a0693a380f4966d164a63b6531828f8b8",
+            "rows": [
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_default",
+                "completion_tokens": 141,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red appears first, followed by blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_reasoning_none",
+                "completion_tokens": 197,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_reversed",
+                "completion_tokens": 167,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue, then red."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reasoning_none",
+                "completion_tokens": 108,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reversed",
+                "completion_tokens": 106,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue, then red."
+              }
+            ]
+          }
+        },
+        "peak_resident_mib": 16540,
+        "scope_released": true
+      },
+      "iq4": {
+        "caps": {
+          "160": {
+            "exact_count": 3,
+            "report_path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-video-iq-paired.qVzIZX/corrected-endpoint/iq4.aLZsHZ/cap-160/report.json",
+            "report_sha256": "e527ce17f4bb276607f11fb1f5c4e7a0fe869abc81338f3008605e0a828b3e1e",
+            "rows": [
+              {
+                "adapter_http": 502,
+                "backend_http": 200,
+                "case": "native_default",
+                "completion_tokens": 160,
+                "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)",
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "length",
+                "observed": [],
+                "outcome": "token_cap_before_visible_content",
+                "passed": false,
+                "reasoning_present": true,
+                "visible_text": ""
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_reasoning_none",
+                "completion_tokens": 94,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 502,
+                "backend_http": 200,
+                "case": "native_reversed",
+                "completion_tokens": 160,
+                "error": "comprehension returned no assistant text (reasoning present, completion token limit reached)",
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "length",
+                "observed": [],
+                "outcome": "token_cap_before_visible_content",
+                "passed": false,
+                "reasoning_present": true,
+                "visible_text": ""
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reasoning_none",
+                "completion_tokens": 95,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reversed",
+                "completion_tokens": 147,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue appears first, followed by red."
+              }
+            ]
+          },
+          "512": {
+            "exact_count": 5,
+            "report_path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/inkling-video-iq-paired.qVzIZX/corrected-endpoint/iq4.aLZsHZ/cap-512/report.json",
+            "report_sha256": "2cf75e3b7070dc891c018567d7f22444d04892b5a1584b6479c7a3765f1cca6d",
+            "rows": [
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_default",
+                "completion_tokens": 219,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red appears first, followed by blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_reasoning_none",
+                "completion_tokens": 94,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "native_reversed",
+                "completion_tokens": 202,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue appears first, followed by red."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reasoning_none",
+                "completion_tokens": 95,
+                "error": null,
+                "expected": [
+                  "red",
+                  "blue"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "red",
+                  "blue"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Red, then blue."
+              },
+              {
+                "adapter_http": 200,
+                "backend_http": 200,
+                "case": "frames_reversed",
+                "completion_tokens": 147,
+                "error": null,
+                "expected": [
+                  "blue",
+                  "red"
+                ],
+                "finish_reason": "stop",
+                "observed": [
+                  "blue",
+                  "red"
+                ],
+                "outcome": "exact_color_order",
+                "passed": true,
+                "reasoning_present": true,
+                "visible_text": "Blue appears first, followed by red."
+              }
+            ]
+          }
+        },
+        "peak_resident_mib": 17800,
+        "scope_released": true
+      }
+    },
+    "matched_case_inputs": {
+      "frames_reasoning_none": {
+        "expected": [
+          "red",
+          "blue"
+        ],
+        "requested_reasoning": "none",
+        "sha256": "f73d60f072de839c78ad2991c96d2ee2a8967816f8d56b6f7e6bff88f40237e6",
+        "transport": "image_frames"
+      },
+      "frames_reversed": {
+        "expected": [
+          "blue",
+          "red"
+        ],
+        "requested_reasoning": "none",
+        "sha256": "b5e64716ba1ce76b9384926aaff4b65f5a60026a50ff0a14685f93b6c1996a3f",
+        "transport": "image_frames"
+      },
+      "native_default": {
+        "expected": [
+          "red",
+          "blue"
+        ],
+        "requested_reasoning": null,
+        "sha256": "f73d60f072de839c78ad2991c96d2ee2a8967816f8d56b6f7e6bff88f40237e6",
+        "transport": "native"
+      },
+      "native_reasoning_none": {
+        "expected": [
+          "red",
+          "blue"
+        ],
+        "requested_reasoning": "none",
+        "sha256": "f73d60f072de839c78ad2991c96d2ee2a8967816f8d56b6f7e6bff88f40237e6",
+        "transport": "native"
+      },
+      "native_reversed": {
+        "expected": [
+          "blue",
+          "red"
+        ],
+        "requested_reasoning": "none",
+        "sha256": "b5e64716ba1ce76b9384926aaff4b65f5a60026a50ff0a14685f93b6c1996a3f",
+        "transport": "native"
+      }
+    },
+    "schema": "robit.inkling-iq-video-paired.v1",
+    "text_only": true,
+    "token_caps": [
+      160,
+      512
+    ],
+    "wire_harness_correction_sha256": "d5956641ac32a60cc5e4c1f3982dce1a2e76d045b34e006379969309f7dbe98d"
   }
 }

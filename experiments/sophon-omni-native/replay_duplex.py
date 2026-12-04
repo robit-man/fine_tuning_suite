@@ -20,7 +20,7 @@ import websockets
 AUDIO_EVENTS = {"response.output_audio.delta", "response.audio.delta"}
 
 
-async def replay(url: str, source: Path, trailing_seconds: float):
+async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None):
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
         "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1",
@@ -31,14 +31,15 @@ async def replay(url: str, source: Path, trailing_seconds: float):
     events = []
     sample_rate = 24_000
     async with websockets.connect(url, proxy=None, max_size=4 * 1024 * 1024) as client:
-        await client.send(json.dumps({
-            "type": "session.update",
-            "session": {
-                "modalities": ["text", "audio"], "input_audio_format": "pcm_f32le",
-                "output_audio_format": "pcm16", "turn_detection": {"type": "server_vad"},
-                "voice": "chelsie", "extra_body": {"auto_response": True, "language": "en"},
-            },
-        }))
+        session = {
+            "modalities": ["text", "audio"], "input_audio_format": "pcm_f32le",
+            "output_audio_format": "pcm16", "turn_detection": {"type": "server_vad"},
+            "voice": "chelsie", "extra_body": {"auto_response": True, "language": "en"},
+        }
+        if tools is not None:
+            session["instructions"] = tools.instructions
+            session["extra_body"].update(tools.session_parameters)
+        await client.send(json.dumps({"type": "session.update", "session": session}))
         for expected in ("session.created", "session.updated"):
             event = json.loads(await asyncio.wait_for(client.recv(), timeout=10))
             if event.get("type") != expected:
@@ -52,6 +53,8 @@ async def replay(url: str, source: Path, trailing_seconds: float):
                 event = json.loads(raw)
                 elapsed = time.monotonic() - clock
                 kind = event["type"]
+                if tools is not None:
+                    tools.observe(event, elapsed)
                 if kind in AUDIO_EVENTS:
                     samples = base64.b64decode(event["delta"], validate=True)
                     if len(samples) % 2:
@@ -69,9 +72,13 @@ async def replay(url: str, source: Path, trailing_seconds: float):
                         raise RuntimeError("realtime worker reported an error")
 
         reader = asyncio.create_task(read_output())
+        bridge = asyncio.create_task(tools.poll(clock)) if tools is not None else None
         try:
             silence = b"\0" * input_chunk
             for index in range(len(pcm) // input_chunk + round(trailing_seconds * 50)):
+                if bridge is not None and bridge.done():
+                    bridge.result()
+                    raise RuntimeError("tool bridge finished before capture completed")
                 if reader.done():
                     reader.result()
                     raise RuntimeError("realtime worker closed during input")
@@ -84,9 +91,16 @@ async def replay(url: str, source: Path, trailing_seconds: float):
             if reader.done():
                 reader.result()
                 raise RuntimeError("realtime worker closed before capture completed")
+            if bridge is not None and bridge.done():
+                bridge.result()
+                raise RuntimeError("tool bridge finished before capture completed")
         finally:
             reader.cancel()
-            await asyncio.gather(reader, return_exceptions=True)
+            if bridge is not None:
+                bridge.cancel()
+                await asyncio.gather(reader, bridge, return_exceptions=True)
+            else:
+                await asyncio.gather(reader, return_exceptions=True)
     return bytes(output), sample_rate, events
 
 

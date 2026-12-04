@@ -1,0 +1,216 @@
+"""Replay pinned v3 recordings against Sophon and its loopback mock-tool bridge."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import tempfile
+import time
+import uuid
+import wave
+from dataclasses import dataclass
+from fcntl import LOCK_EX, LOCK_NB, flock
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from jsonschema import Draft202012Validator
+
+from prepare_duplex_v3 import ARCHIVE_SHA256, SOURCE_HASHES, digest, load_upstream
+from replay_duplex import replay
+
+
+INSTRUCTIONS = (
+    "You are a concise voice assistant in a benchmark. All tools are local simulations. "
+    "Call the appropriate tools for the user's requests and base your spoken answers on their results. "
+    "Respect corrections and avoid repeating a tool call for the same request."
+)
+PROFILE_DELAY_S = {"fast": 0.125, "normal": 0.5, "slow": 2.0}
+CAPTION_EVENTS = {"response.output_audio_transcript.delta", "response.audio_transcript.delta"}
+
+
+@dataclass
+class ResponseWindow:
+    started: float
+    spoken: bool = False
+    ended: float | None = None
+    completed: bool = False
+
+
+class ReplayTools:
+    """Keep early announcements observable and gate mock results on completed speech turns."""
+
+    instructions = INSTRUCTIONS
+
+    def __init__(self, bridge: str, definitions: list[dict], mocks: dict, profile: str) -> None:
+        key = uuid.uuid4().hex
+        self.endpoint = bridge.rstrip("/") + "/bridge/" + key
+        self.session_parameters = {"tools": definitions, "tool_mode": "client", "bridge_key": key}
+        self.validators = {tool["name"]: Draft202012Validator(tool["parameters"]) for tool in definitions}
+        self.mocks = mocks
+        self.delay = PROFILE_DELAY_S[profile]
+        self.connected = False
+        self.user_speaking = False
+        self.user_started = 0.0
+        self.windows: list[ResponseWindow] = []
+        self.calls: list[dict] = []
+        self.captions: list[dict] = []
+        self.call_ids: set[str] = set()
+
+    def observe(self, event: dict, elapsed: float) -> None:
+        kind = event["type"]
+        wall = time.time()
+        if kind == "input_audio_buffer.speech_started":
+            self.user_speaking, self.user_started = True, wall
+        elif kind == "input_audio_buffer.speech_stopped":
+            self.user_speaking = False
+        elif kind == "response.created":
+            self.windows.append(ResponseWindow(wall))
+        elif kind == "response.speak" and self.windows:
+            self.windows[-1].spoken = True
+        elif kind in {"response.done", "response.cancelled"} and self.windows:
+            response = self.windows[-1]
+            if response.ended is None:
+                response.ended = wall
+                response.completed = kind == "response.done" and event.get("response", {}).get("status", "completed") == "completed"
+        elif kind in CAPTION_EVENTS:
+            self.captions.append({"time_s": elapsed, "text": event["delta"]})
+
+    def queue(self, events: list, clock: float) -> None:
+        for event in events:
+            if event.get("type") != "tool_call" or event["call_id"] in self.call_ids:
+                continue
+            call_id, name, args = event["call_id"], event["name"], event["arguments"]
+            if len(self.calls) >= 32:
+                raise RuntimeError("model exceeded the replay tool call budget")
+            self.call_ids.add(call_id)
+            schema = self.validators.get(name)
+            self.calls.append({
+                "call_id": call_id, "function": name, "args": args, "bridge_wall_s": event["t"],
+                "observed_s": time.monotonic() - clock, "status": "pending",
+                "schema_valid": schema is not None and schema.is_valid(args),
+            })
+
+    async def send_committed_results(self, client: httpx.AsyncClient, clock: float) -> None:
+        if not self.windows or self.user_speaking:
+            return
+        window = self.windows[-1]
+        if not window.spoken or not window.completed or window.ended is None or self.user_started > window.ended:
+            return
+        queue = [call for call in self.calls if call["status"] == "pending" and window.started <= call["bridge_wall_s"] <= window.ended]
+        if not queue or time.monotonic() - clock < max(call["observed_s"] for call in queue) + self.delay:
+            return
+        for index, call in enumerate(queue):
+            if self.user_speaking or self.user_started > window.ended or window is not self.windows[-1]:
+                return
+            output = (
+                self.mocks[call["function"]](**call["args"]) if call["schema_valid"]
+                else {"status": "error", "message": "Unknown tool or invalid arguments"}
+            )
+            reply = await client.post(self.endpoint + "/result", json={
+                "call_id": call["call_id"], "output": json.dumps(output), "speak": index == len(queue) - 1,
+            })
+            call["result"], call["result_sent_s"] = output, time.monotonic() - clock
+            if reply.status_code == 404:
+                call["status"] = "bridge_rejected"
+                continue
+            reply.raise_for_status()
+            call["status"] = "result_delivered"
+
+    async def poll(self, clock: float) -> None:
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            while True:
+                try:
+                    reply = await client.get(self.endpoint + "/events", params={"wait": 0.1})
+                except httpx.ConnectError:
+                    if self.connected:
+                        raise
+                    await asyncio.sleep(0.15)
+                    continue
+                reply.raise_for_status()
+                self.connected = True
+                self.queue(reply.json()["events"], clock)
+                await self.send_committed_results(client, clock)
+
+
+def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha: str) -> None:
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (args.out / "replay.lock").open("a") as lock:
+        flock(lock, LOCK_EX | LOCK_NB)
+        for row in rows:
+            source = args.release / row["input"]
+            if digest(source) != row["input_sha256"] or digest(source.with_name("metadata.json")) != row["metadata_sha256"]:
+                raise ValueError("recording or metadata digest changed")
+            identity = {
+                "runtime_id": args.runtime_id, "manifest_sha256": manifest_sha, "recording_id": row["recording_id"],
+                "input_sha256": row["input_sha256"], "trailing_seconds": args.trailing_seconds,
+                "realtime": args.realtime, "bridge": args.bridge, "instructions": INSTRUCTIONS,
+            }
+            folder = args.out / row["recording_id"]
+            if folder.exists():
+                previous = json.loads((folder / "replay.json").read_text())
+                if previous["identity"] != identity or digest(folder / "output.wav") != previous["output_sha256"]:
+                    raise ValueError("previous replay differs from frozen inputs or output digest")
+                continue
+            tools = ReplayTools(args.bridge, manifest["tool_definitions"], mocks, row["latency_profile"])
+            try:
+                pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds, tools=tools))
+            except Exception as exc:
+                with (args.out / "failures.jsonl").open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps({"identity": identity, "error_type": type(exc).__name__}) + "\n")
+                raise
+            with tempfile.TemporaryDirectory(prefix=".capture-", dir=args.out) as temporary:
+                stage = Path(temporary) / "replay"
+                stage.mkdir(mode=0o700)
+                output = stage / "output.wav"
+                with wave.open(str(output), "wb") as audio:
+                    audio.setparams((1, 2, rate, 0, "NONE", ""))
+                    audio.writeframes(pcm)
+                summary = {
+                    "identity": identity, "output_sha256": digest(output), "sample_rate": rate,
+                    "tool_bridge_connected": tools.connected, "calls": tools.calls,
+                    "captions": tools.captions, "events": events,
+                    "simulated_tool_delay_s": tools.delay,
+                }
+                (stage / "replay.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
+                stage.rename(folder)
+            print(json.dumps({
+                "recording_id": row["recording_id"], "observed_calls": len(tools.calls),
+                "mock_results_delivered": sum(call["status"] == "result_delivered" for call in tools.calls),
+                "output_samples": len(pcm) // 2,
+            }), flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("source", "release", "manifest", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("manifest-sha256", "runtime-id", "realtime", "bridge"):
+        parser.add_argument(f"--{name}", required=True)
+    groups = parser.add_mutually_exclusive_group(required=True)
+    groups.add_argument("--scenario", action="append")
+    groups.add_argument("--all", action="store_true")
+    parser.add_argument("--trailing-seconds", type=float, default=15)
+    args = parser.parse_args()
+    for value, scheme in ((args.realtime, "ws"), (args.bridge, "http")):
+        endpoint = urlsplit(value)
+        if endpoint.scheme != scheme or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"} or endpoint.username is not None:
+            parser.error("benchmark transports must be local endpoints")
+    if not 5 <= args.trailing_seconds <= 60 or digest(args.manifest) != args.manifest_sha256:
+        parser.error("invalid capture window or manifest digest")
+    manifest = json.loads(args.manifest.read_text())
+    _, definitions, mocks = load_upstream(args.source.resolve(strict=True))
+    if manifest["archive_sha256"] != ARCHIVE_SHA256 or manifest["source_sha256"] != SOURCE_HASHES or manifest["tool_definitions"] != definitions:
+        parser.error("fixture sources or tool definitions differ from the pinned benchmark")
+    rows = manifest["recordings"]
+    if args.scenario:
+        wanted = set(args.scenario)
+        rows = [row for row in rows if row["scenario_id"] in wanted]
+        if {row["scenario_id"] for row in rows} != wanted:
+            parser.error("a requested scenario is missing from the frozen recording inventory")
+    run_batch(args, manifest, rows, mocks, args.manifest_sha256)
+
+
+if __name__ == "__main__":
+    main()

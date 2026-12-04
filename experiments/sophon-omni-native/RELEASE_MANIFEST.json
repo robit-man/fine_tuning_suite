@@ -17,5 +17,15 @@
       "staged_location": "/eval/fine-tuning-suite/sophon-omni-native/artifacts/inkling-sophon-preservation-iq4xs-2b54405",
       "runtime_execution_from_staged_bundle": "not_run"
     }
-  ]
+  ],
+  "component_license_evidence": {
+    "status": "component_redistribution_review_pending",
+    "sophon_notice_sha256": "84b2d60fe662277f13d2f8fe93747dc5e89642b6ad724d8a25af9f13eff60b5c",
+    "sophon_publisher_label": "Apache-2.0",
+    "duplexjev_32b_publisher_label": "CC-BY-NC-4.0",
+    "duplexjev_4b_publisher_label": "CC-BY-NC-4.0",
+    "matching_sophon_32b_base_shards": 16,
+    "standalone_talker_tokenizer_and_embedding_source": "DuplexJev-4B-Para according to pinned Sophon NOTICE",
+    "external_publication_receipts": []
+  }
 }

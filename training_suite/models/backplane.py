@@ -8,6 +8,7 @@ evaluating capability.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from training_suite.training.omni_encoder_bridge import (
@@ -26,6 +27,27 @@ class BackplaneSignature:
     hidden_width: int
     context_limit: int
     recurrence: str
+
+
+def load_cuda_backplane(model_path: str | Path) -> tuple[NativeAudioBackplane, str]:
+    """Load the supported native language trunks on a single scoped CUDA device."""
+    import torch
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+    if torch.cuda.device_count() != 1:
+        raise RuntimeError("the native backplane requires one scoped CUDA device")
+    config = AutoConfig.from_pretrained(model_path, local_files_only=True)
+    if config.model_type not in {"qwen3", "inkling2_loop_text"}:
+        raise ValueError(f"unsupported native language checkpoint {config.model_type}")
+    tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
+    attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
+    model = AutoModelForCausalLM.from_pretrained(
+        model_path, local_files_only=True, device_map={"": "cuda:0"}, config=config,
+        dtype=torch.bfloat16, attn_implementation=attention,
+    ).eval()
+    if any(parameter.device.type != "cuda" for parameter in model.parameters()):
+        raise RuntimeError("native model did not load entirely on CUDA")
+    return NativeAudioBackplane(model, tokenizer), attention
 
 
 class NativeAudioBackplane:

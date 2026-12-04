@@ -64,7 +64,7 @@ For English speech, the adapter spells out values with explicit `°C` or `°F` u
 
 ## Approved voice-profile control
 
-`python -m training_suite.sophon_voice_profiles` starts the pinned original worker with two verified synthetic English presets. Provide the pinned checkout with `--upstream`, the frozen standalone layout with `--model-dir`, and the prepared voice safetensors with `--profile-a` and `--profile-b`. Use `--check-only` for the CPU asset check. Launch synthesis in a scoped CUDA environment. An HTTP worker configured with `sophon-serve --voice synthetic_a` waits for the named-profile acknowledgement before it sends utterance text. Each named request has its own decoder prompt states and key/value states. Live A/B/A playback qualification remains pending.
+`python -m training_suite.sophon_voice_profiles` starts the pinned original worker with two verified synthetic English presets. Provide the pinned checkout with `--upstream`, the frozen standalone layout with `--model-dir`, and the prepared voice safetensors with `--profile-a` and `--profile-b`. Use `--check-only` for the CPU asset check. Launch synthesis in a scoped CUDA environment. An HTTP worker configured with `sophon-serve --voice synthetic_a` waits for the named-profile acknowledgement before it sends utterance text. Each named request has its own decoder prompt states and key/value states. The same-worker playback test matched six of six utterances to their requested speaker profiles. Independent transcription found extra syllables on one of the two prompts for the first profile.
 
 ## Observed scope
 
@@ -76,17 +76,43 @@ The experimental Python reference runner uses `NativeAudioBackplane` with the pi
 
 Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
 
-Use `probe_acoustic_tool_turn.py prepare --out <fixture.json>` to freeze the Seattle request as 16 kHz PCM. Run `probe_acoustic_tool_turn.py run` with the fixture, model, original donor configuration and projector, and trained connector. The request carries an empty user text field. The probe logs the native call, dispatcher result, reinjection, audio receipt, and timing. Use `--cancel-at draft` to exercise the commit gate or `--cancel-at first-pcm` to exercise the speech cancellation path with the original worker.
+Use `probe_acoustic_tool_turn.py prepare-fixture --out <fixture.json>` to freeze the Seattle request as 16 kHz PCM. Run `probe_acoustic_tool_turn.py run` with the fixture, model, original donor configuration and projector, and trained connector. The request carries an empty user text field. The probe logs the native call, dispatcher result, reinjection, audio receipt, and timing. Use `--cancel-at draft` to exercise the commit gate or `--cancel-at first-pcm` to exercise the speech cancellation path with the original worker.
 
 For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
 
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
+
+### Serve a native acoustic session
+
+Launch `python -m training_suite sophon-native-serve --profile "$PROFILE" --cuda-memory-limit-mib "$LIMIT_MIB"` inside a broker scope covering the model and donor encoder. Start the original Sophon worker separately or include both processes under one sufficiently sized lease. Wait for the server's `ready` event before connecting to `ws://127.0.0.1:8765/acoustic`. Configure `--origin` for a specific loopback browser origin when needed.
+
+A local profile binds four model paths to the application prompt and the existing Sophon worker. Use a width-matched trained connector with each native checkpoint. Relative paths resolve beside the profile.
+
+```json
+{
+  "schema": "robit.sophon-native-server.v1",
+  "model": "native-language-checkpoint",
+  "donor_config": "qwen-omni-processor",
+  "donor_projector": "audio-projector.gguf",
+  "connector": "language-audio-connector",
+  "system_prompt": "Listen to the caller and answer briefly.",
+  "speech_worker_url": "ws://127.0.0.1:8120/tts",
+  "language": "en",
+  "max_new_tokens": 160
+}
+```
+
+For tools, add `mcp` with the local stdio `command`, its `args` array, and an explicit `allowlist` of tool names. The local profile is the application authorization boundary. Select an approved named speaker with `voice` when the speech worker advertises that profile. The reference server allows one acoustic session per model process.
+
+After `session.ready`, send binary audio messages as a big-endian 32-bit sequence starting at zero followed by 640 bytes of input PCM. Send `input.speech_stopped` with `through_seq`. Commit the `generation` from `input.staged` using `input.commit`. Output PCM uses a big-endian 64-bit generation and 32-bit sequence header followed by 24 kHz PCM16LE. Text, tool calls, and tool results are separate JSON events. Send `input.speech_started` to interrupt. Drop buffered PCM through the generation named in `response.cancel`. Send `playback.finished` with the generation after playback completes. The client supplies speech boundaries and owns the playback queue. `probe_native_acoustic_websocket.py` runs the fixed Seattle circuit over this protocol and records received PCM and typed events.
 
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)
 
 `score_duplex_v3_tools.py` uses the pinned offline tool-selection, argument, and task-completion scorers on captured calls that received a local mock result. A complete capture is required by default. Semantic response scoring and audio latency use separate evidence.
+
+`score_duplex_v3_audio.py` transcribes the aligned playback tracks with a pinned local Whisper checkpoint. It records first recognized words relative to the server's speech-stop events and bridge call timing from the same receipt. These timing diagnostics use the client capture clock. The upstream semantic response score requires its separate judge.
 
 ## Inkling video with Sophon speech
 

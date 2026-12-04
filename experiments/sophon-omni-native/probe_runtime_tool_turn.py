@@ -10,7 +10,7 @@ import wave
 from dataclasses import asdict
 from pathlib import Path
 
-from training_suite.models.backplane import NativeAudioBackplane
+from training_suite.models.backplane import load_cuda_backplane as load_backplane
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeech
@@ -33,25 +33,6 @@ MESSAGES = [
     {"role": "user", "content": "What is the weather in Seattle right now?"},
 ]
 FIXTURE = {"temperature_c": 17, "conditions": "light rain"}
-
-
-def load_backplane(model_path: Path) -> tuple[NativeAudioBackplane, str]:
-    import torch
-    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
-
-    if torch.cuda.device_count() != 1:
-        raise SystemExit("This probe requires exactly one broker-scoped CUDA device")
-
-    tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
-    config = AutoConfig.from_pretrained(model_path, local_files_only=True)
-    attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
-    model = AutoModelForCausalLM.from_pretrained(
-        model_path, local_files_only=True, device_map={"": "cuda:0"}, config=config,
-        dtype=torch.bfloat16, attn_implementation=attention,
-    ).eval()
-    if any(parameter.device.type != "cuda" for parameter in model.parameters()):
-        raise RuntimeError("native model did not load entirely on CUDA")
-    return NativeAudioBackplane(model, tokenizer), attention
 
 
 def dispatch_weather(call, cancelled):

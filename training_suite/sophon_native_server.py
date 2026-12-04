@@ -1,0 +1,141 @@
+"""Serve a native acoustic backplane with the original standalone Sophon worker."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+from contextlib import ExitStack, contextmanager
+from functools import partial
+from pathlib import Path
+
+PROFILE_SCHEMA = "robit.sophon-native-server.v1"
+_REQUIRED = {"schema", "model", "donor_config", "donor_projector", "connector", "system_prompt", "speech_worker_url"}
+_OPTIONAL = {"language", "voice", "max_new_tokens", "mcp"}
+_GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def read_profile(path: Path) -> dict:
+    """Resolve local profile paths and check the operator-owned settings before CUDA load."""
+    from training_suite.sophon_speech import LANGUAGES
+
+    path = path.resolve(strict=True)
+    profile = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(profile, dict) or not _REQUIRED <= profile.keys() <= _REQUIRED | _OPTIONAL
+            or profile["schema"] != PROFILE_SCHEMA):
+        raise ValueError("invalid Sophon native server profile")
+    for name in ("model", "donor_config", "donor_projector", "connector"):
+        value = profile[name]
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"{name} requires a local path")
+        target = (path.parent / value).resolve(strict=True)
+        if not (target.is_file() if name == "donor_projector" else target.is_dir()):
+            raise ValueError(f"{name} has an unexpected file type")
+        profile[name] = target
+    language = profile.setdefault("language", "en")
+    if not isinstance(language, str) or language not in LANGUAGES:
+        raise ValueError("unsupported Sophon speech language")
+    prompt = profile["system_prompt"]
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("the native acoustic profile requires an application prompt")
+    budget = profile.setdefault("max_new_tokens", 160)
+    if type(budget) is not int or budget <= 0:
+        raise ValueError("max_new_tokens requires a positive integer")
+    if not isinstance(profile["speech_worker_url"], str):
+        raise ValueError("speech_worker_url requires a loopback Sophon URL")
+    if "mcp" in profile:
+        mcp = profile["mcp"]
+        if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
+                or not isinstance(mcp["command"], str) or not mcp["command"]
+                or not isinstance(mcp["args"], list) or not all(isinstance(value, str) for value in mcp["args"])
+                or not isinstance(mcp["allowlist"], list) or not mcp["allowlist"]
+                or not all(isinstance(name, str) and name for name in mcp["allowlist"])):
+            raise ValueError("MCP requires a local stdio command, an argument list, and an explicit tool allowlist")
+    return profile
+
+
+def load_sessions(profile: dict, memory_limit_mib: int):
+    import torch
+    from transformers import AutoFeatureExtractor
+
+    from training_suite.models.acoustic_input import qwen_pcm_embedder
+    from training_suite.models.backplane import load_cuda_backplane
+    from training_suite.sophon_acoustic_session import AcousticTurnSession
+    from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
+    from training_suite.sophon_runtime import NativeTurnRuntime
+    from training_suite.sophon_speech import SophonSpeech
+    from training_suite.training.acoustic_projection import load_acoustic_connector
+    from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
+
+    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
+    if not _GPU_UUID.fullmatch(os.environ.get("CUDA_VISIBLE_DEVICES", "")) or torch.cuda.device_count() != 1:
+        raise RuntimeError("start the native server with one CUDA UUID from its broker lease")
+    if type(memory_limit_mib) is not int or memory_limit_mib <= 0:
+        raise ValueError("a positive CUDA allocator limit is required")
+    fraction = memory_limit_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+    if fraction > 1:
+        raise ValueError("CUDA allocator limit exceeds the selected device")
+    torch.cuda.set_per_process_memory_fraction(fraction, device=0)
+
+    backplane, attention = load_cuda_backplane(profile["model"])
+    connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
+    if connector.config.target_width != backplane.signature.hidden_width:
+        raise ValueError("acoustic connector width does not match the selected backplane")
+    extractor = AutoFeatureExtractor.from_pretrained(profile["donor_config"], local_files_only=True)
+    encoder, _ = load_omni_audio_encoder_from_gguf(
+        profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
+    )
+    embed_pcm = qwen_pcm_embedder(extractor, encoder, connector)
+    runtime = NativeTurnRuntime(backplane, speech)
+    messages = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
+    options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}
+    mcp_settings = profile.get("mcp")
+    if mcp_settings is not None:
+        from mcp import StdioServerParameters
+
+        from training_suite.sophon_mcp import open_local_mcp_tools
+
+        mcp_server = StdioServerParameters(command=mcp_settings["command"], args=mcp_settings["args"])
+
+    @contextmanager
+    def factory():
+        with ExitStack() as stack:
+            if mcp_settings is None:
+                run_turn = partial(runtime.run_committed_turn, **options)
+            else:
+                tools = stack.enter_context(open_local_mcp_tools(mcp_server, allowlist=mcp_settings["allowlist"]))
+                run_turn = partial(tools.run_committed_turn, runtime, **options)
+            session = stack.enter_context(AcousticTurnSession(run_turn, embed_pcm))
+            yield AcousticWebSocketSession(session, messages)
+
+    return factory, {"architecture": backplane.signature.architecture, "attention": attention}
+
+
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--origin", action="append", default=[], help="Allowed loopback browser origin")
+
+
+def run_cli(args: argparse.Namespace) -> None:
+    from training_suite.sophon_acoustic_websocket import PATH, serve_acoustic_websocket
+
+    try:
+        factory, runtime = load_sessions(read_profile(args.profile), args.cuda_memory_limit_mib)
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
+
+    async def run() -> None:
+        # A single model lane also serializes the donor encoder's capture hooks.
+        async with serve_acoustic_websocket(factory, port=args.port, allowed_origins=args.origin, max_sessions=1) as server:
+            port = server.sockets[0].getsockname()[1]
+            print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)
+            await server.serve_forever()
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass

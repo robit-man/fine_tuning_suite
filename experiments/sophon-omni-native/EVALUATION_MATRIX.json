@@ -5261,5 +5261,43 @@
     "recognition_receipt": "/eval/fine-tuning-suite/sophon-omni-native/experiments/sophon-arithmetic-speech-recheck.hRwrUU/attempt.ZoiJEv/recognition.json",
     "recognition_receipt_sha256": "30d6b0c2278bab9e59ab92f4d356a0051ba8ea7c90fa723596ccc1c4f4f01794",
     "application_behavior": "Spells English integer multiplication equalities for speech only, matching the successful explicit form."
+  },
+  "ornith_9b_sophon_standalone_orin": {
+    "id": "egg-ornith15-9b-sophon-voice",
+    "date": "2026-12-04",
+    "status": "orin_turn_based_standalone_preview",
+    "device": "Jetson AGX Orin 32 GB, JetPack 6, CUDA 12.2",
+    "comparison_scope": "same seven recordings, historical 4B generation-only baseline and 9B end-to-end replay",
+    "qwen4b_correct": 2,
+    "ornith9b_correct": 6,
+    "case_count": 7,
+    "miss": "The candidate said cows drink milk and later identified water.",
+    "first_non_silent_pcm_from_turn_commit_s": {
+      "replay_min": 5.561,
+      "replay_median": 5.789,
+      "replay_max": 8.627,
+      "live_speaker_path_samples": [
+        4.665,
+        4.736,
+        10.678
+      ]
+    },
+    "tool_paths_verified": [
+      "get_current_time",
+      "safe_math_eval",
+      "get_news_headlines",
+      "tool_search -> document_search"
+    ],
+    "catalog_size": 48,
+    "live_capture_events_without_audible_response": 4,
+    "voice": "existing operator-supplied clone in the Sophon speech layout",
+    "release": "https://github.com/robit-man/sophon-standalone-harness/releases/tag/v0.2.0",
+    "commit": "ab675997e7e2b83871e63aa44ef205257cc2231e",
+    "receipt_sha256": "3b78a1895f06069c903d4f55662990e74c40cc0006b9071e7aa37bded696f1ff",
+    "release_service": {
+      "unit": "sophon9b-ornith.service",
+      "verification": "Recorded calculator request through the running capture loop to physical speaker stream. The typed tool returned ok.",
+      "first_non_silent_pcm_after_commit_s": 8.551
+    }
   }
 }

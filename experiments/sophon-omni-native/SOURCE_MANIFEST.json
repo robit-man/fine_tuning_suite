@@ -2493,5 +2493,78 @@
     "wheel_sha256": "f35cb88ae847f4813c004d1dc1f158b9c5fbc2e94e412fdf7cce2988122106ab",
     "extension_sha256": "8f2269e75ffbda396309ea1cf6a6368d8ba879ea28550be9aee9c6e40697c81c",
     "authorization": "local CUDA experiment with explicit broker lease"
+  },
+  "ornith_9b_sophon_standalone": {
+    "source": "https://github.com/robit-man/sophon-standalone-harness/releases/tag/v0.2.0",
+    "harness_commit": "ab675997e7e2b83871e63aa44ef205257cc2231e",
+    "source_lock_sha256": "ccb5df626e004798d77ccf30108dd029ae9d26d027737e50b9c4b44ffd0b32ca",
+    "base_language_model": "ornith-ai/Ornith-1.5-9B",
+    "llama_cpp": {
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "commit": "458681e1d5d4a29a1463c4732e03226cf384b997"
+    },
+    "qwen_omni_adapters": {
+      "repository": "https://github.com/robit-man/qwen-omni-adapters",
+      "commit": "3c84f89822666a81d67094ddf105fcf589658dbd"
+    },
+    "ornith_weights": {
+      "hub_repository": "cudabenchmarktest/Ornith-1.5-9B-Omni-Audio-Bridge-GGUF",
+      "revision": "9c9dd68c3fddb9b7743fe53207a6b9045de1f4a3",
+      "files": {
+        "ornith-1.5-9b-q4_k_m.gguf": {
+          "size": 5629109056,
+          "sha256": "852922174ee4f76621df26105333f1dfe2171cdfb60ebe5a4b013836681a8a77"
+        },
+        "mmproj-ornith15-omni-audio-bridge-bf16.gguf": {
+          "size": 1640239200,
+          "sha256": "7e2d6fe7e80c4538e961e592d954d1c47d64e087139db03043741a0238af2c1c"
+        }
+      }
+    },
+    "sophon_speech": {
+      "hub_repository": "adventists-ai/Sophon-Realtime-4B-E2E",
+      "revision": "a22679ad0017328835854d262e73679ef85b3429",
+      "files": {
+        "e2/config.json": {
+          "size": 260,
+          "sha256": "131f49c60d20891cd98cac166b45be4e4ec5b4806459faac505b9017c25ff62c"
+        },
+        "e2/hift.safetensors": {
+          "size": 83156276,
+          "sha256": "53d028ecf0f6b46da3c006f6a38f6ca3597eab71f32f1f6fcf730f2c9b0e8dc9"
+        },
+        "e2/model.safetensors": {
+          "size": 3173884452,
+          "sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872"
+        },
+        "talker220/config.json": {
+          "size": 112,
+          "sha256": "1b3ea7e508b63fecbda6a44f25351a5231daf731a70799a439a218066952571d"
+        },
+        "talker220/embed.safetensors": {
+          "size": 777912408,
+          "sha256": "d902bd8cdcfc739af06809ac557b6bef25102c319ff7676d74f00331b81aa8be"
+        },
+        "talker220/model.safetensors": {
+          "size": 1414679492,
+          "sha256": "2c852d43e7fdf216b8328ab1f62906941d5fbc97f803cdcfa4da2ee8361ce8c2"
+        },
+        "talker220/tokenizer.json": {
+          "size": 11422836,
+          "sha256": "d67088bc18cf6eb2220bc2f163ef76b9f4fecd6076069719cf01b6b854392901"
+        },
+        "talker220/tokenizer_config.json": {
+          "size": 498,
+          "sha256": "2091fcab26e2f0e214ffcbd3cd2dc83ac4c4dd9b27dd75a8ce974b8f03843dee"
+        },
+        "voices/chelsie.safetensors": {
+          "size": 2199736,
+          "sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072"
+        }
+      }
+    },
+    "orin_llama_cpp_tracked_diff_sha256": "a5b60d12bfef9cfca1de7f5b610aee5a23663bfa1a168880d1fa191b33399966",
+    "orin_llama_server_sha256": "ed7d5c0c8d977014961be323ac5d4ee58da8ed95e3daa94f1448c24abeab52d2",
+    "orin_llama_mtmd_sha256": "c4b87e00b9549ec1138bb0b1f9d0477f5136f6719c25639fbea4c083b20adc22"
   }
 }

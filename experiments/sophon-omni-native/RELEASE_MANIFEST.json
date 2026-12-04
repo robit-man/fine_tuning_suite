@@ -273,5 +273,15 @@
     "clean_download_scope": "Original public tag pulled into an empty store. Both exact weight blobs were hashed independently. The stock native metadata variant reused those verified blobs.",
     "stock_pull_declared_capability_proof_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9",
     "stock_pull_declared_capability_proof": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-ollama.fsp8Cej4/fresh-metadata-pull.xIRa4C/proof.json"
+  },
+  "ornith_9b_standalone_profile": {
+    "status": "public_runtime_preview",
+    "source_release": "https://github.com/robit-man/sophon-standalone-harness/releases/tag/v0.2.0",
+    "source_commit": "ab675997e7e2b83871e63aa44ef205257cc2231e",
+    "source_lock_sha256": "ccb5df626e004798d77ccf30108dd029ae9d26d027737e50b9c4b44ffd0b32ca",
+    "weights": "Existing pinned Hugging Face component downloads. The Egg verified 11 files from its cache.",
+    "clean_source_checkout_unit_tests": 8,
+    "evaluation_scope": "orin_turn_based_standalone_preview",
+    "receipt_sha256": "3b78a1895f06069c903d4f55662990e74c40cc0006b9071e7aa37bded696f1ff"
   }
 }

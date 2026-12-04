@@ -110,3 +110,7 @@ Branch `research/sophon-omni-native` starts from local HEAD `43408fe6d2af94bc686
 3. Expand the original Inkling image, spoken-audio and temporal-video replay. The first native joint image-and-audio circuit passed the visible control and surfaced the red/read homophone in the larger recognizer.
 
 The source and metrics register carries aggregate evidence. Raw CANDOR inputs, derived replay recordings, and private receipts stay off Git. The joint Sophon–Omni packages remain experimental.
+
+## Standalone Ornith voice on Egg
+
+The public v0.2.0 harness adds Ornith 1.5 9B Q4_K_M alongside the native 4B profile. It uses one Ornith model with the existing trained acoustic projector, native typed tool chat, and the original Sophon Talker with the local cloned voice. Seven staged audio-to-speech turns produced six correct answers and a 5.789-second median from commit to first PCM. The historical 4B run answered two of those recordings correctly in a generation-only test. Clock, calculator, news, and multi-round document discovery passed. Native full-duplex and full tool-catalog qualification remain separate.

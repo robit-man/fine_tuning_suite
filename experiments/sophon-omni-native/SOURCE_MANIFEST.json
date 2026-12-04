@@ -2249,7 +2249,17 @@
       "assistant_targets": 84,
       "espeak": "eSpeak NG text-to-speech: 1.51  Data at: /usr/lib/x86_64-linux-gnu/espeak-ng-data",
       "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
-      "native_qwen_renderer_receipt_sha256": "fb100ab388ab645a30169f7792ab01fb1cd106d266f222c631d752246fa7db32"
+      "native_qwen_renderer_receipt_sha256": "fb100ab388ab645a30169f7792ab01fb1cd106d266f222c631d752246fa7db32",
+      "asr_screened_selection": {
+        "records": 32,
+        "groups": 17,
+        "assistant_targets": 68,
+        "manifest_sha256": "029b755c70fac11cd17a219c17f21407b31c516611a9b5cf6997d6717208149b",
+        "review_sha256": "88bc060634b6d7931931e096f40dd8479354f4bc5d19a94294c56072af1dd9b7",
+        "selection_report_sha256": "6539b69c1b491c8d854c6804f44de7d9f128cbb60e5820f6e769054daf18472f",
+        "paired_fit_launch_sha256": "ca7eb695365f4960d0e9efa4843220dcdf1ea87415467a2d29e500dfa90c2a58",
+        "control_matches": "Same 32 waveform inputs and target count, with the original request transcript substituted for every scripted assistant target."
+      }
     }
   },
   "local_runtime": {

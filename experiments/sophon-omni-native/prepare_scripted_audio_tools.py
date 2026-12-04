@@ -112,11 +112,10 @@ def replay(case: dict) -> tuple[list[dict], list[int]]:
             key, = request["arguments"].values()
             response = case["directory"][name][key][used[name, key]]
             used[name, key] += 1
-            if name == "read_branch_hours":
-                assert any(
-                    msg.get("role") == "tool" and json.loads(msg["content"]).get("entry_id") == key
-                    for msg in messages
-                ), "dependent calls require the prior fixture result"
+            if name == "read_branch_hours" and not any(
+                msg.get("role") == "tool" and json.loads(msg["content"]).get("entry_id") == key for msg in messages
+            ):
+                raise ValueError("dependent calls require the prior fixture result")
             messages.append({"role": "tool", "tool_call_id": request["id"], "content": json_bytes(response).decode()})
     if used != Counter({(name, key): len(results) for name, choices in case["directory"].items()
                        for key, results in choices.items()}):
@@ -191,12 +190,66 @@ def prepare(out: Path, excluded: list[Path]) -> dict:
     return report
 
 
+def screen(trajectories: Path, review: Path, expected_review_sha256: str, out: Path) -> dict:
+    """Select complete audible requests and keep the same rows for both matched training arms."""
+    evidence = review.read_bytes()
+    if sha256(evidence) != expected_review_sha256:
+        raise ValueError("the independent ASR review does not match its digest")
+    source = trajectories.read_bytes()
+    judgments = json.loads(evidence)["rows"]
+    accepted = []
+    rejected = []
+    per_behavior = Counter()
+    seen = set()
+    for line in source.splitlines(keepends=True):
+        record = json.loads(line)
+        identity = record["id"]
+        receipt = judgments[identity]
+        if identity in seen or receipt["audio_sha256"] != record["media"][0]["sha256"]:
+            raise ValueError("ASR review does not match the synthetic waveform")
+        seen.add(identity)
+        if receipt["expected_spoken_values"]:
+            retain = receipt["small_all_values"] and receipt["turbo_all_values"]
+            reject_reason = "typed_values_differ_across_recognizers"
+        else:
+            retain = any(transcript_key(receipt[model]) == transcript_key(receipt["transcript"]) for model in ("small", "turbo"))
+            reject_reason = "neither_recognizer_recovered_the_request"
+        if retain:
+            accepted.append(line)
+            per_behavior[record["provenance"]["behavior"]] += 1
+        else:
+            rejected.append({"id": identity, "reason": reject_reason})
+    if not accepted or seen != judgments.keys():
+        raise ValueError("ASR review must cover the complete scripted corpus")
+    records = [json.loads(line) for line in accepted]
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    report = {
+        "accepted_sha256": write_bytes(out / "trajectories.jsonl", b"".join(accepted)),
+        "asr_review_sha256": expected_review_sha256, "source_manifest_sha256": sha256(source),
+        "recordings": len(records), "groups": len({row["group_id"] for row in records}),
+        "targets": sum(len(row["supervision"]["assistant_message_indices"]) for row in records),
+        "recordings_by_behavior": dict(per_behavior), "rejected": rejected,
+    }
+    write_bytes(out / "selection.json", (json.dumps(report, indent=2, sort_keys=True) + "\n").encode())
+    return report
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--heldout-manifest", type=Path, action="append", required=True)
+    parser.add_argument("--heldout-manifest", type=Path, action="append")
+    parser.add_argument("--screen-trajectories", type=Path)
+    parser.add_argument("--input-asr-review", type=Path)
+    parser.add_argument("--input-asr-review-sha256")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.out, args.heldout_manifest)))
+    screening = (args.screen_trajectories, args.input_asr_review, args.input_asr_review_sha256)
+    if all(screening) and not args.heldout_manifest:
+        result = screen(*screening, args.out)
+    elif args.heldout_manifest and not any(screening):
+        result = prepare(args.out, args.heldout_manifest)
+    else:
+        parser.error("supply held-out manifests for generation or all three input fields for ASR screening")
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

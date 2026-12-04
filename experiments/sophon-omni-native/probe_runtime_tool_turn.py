@@ -10,9 +10,6 @@ import wave
 from dataclasses import asdict
 from pathlib import Path
 
-import torch
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
-
 from training_suite.models.backplane import NativeAudioBackplane
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
@@ -38,38 +35,48 @@ MESSAGES = [
 FIXTURE = {"temperature_c": 17, "conditions": "light rain"}
 
 
+def load_backplane(model_path: Path) -> tuple[NativeAudioBackplane, str]:
+    import torch
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+    if torch.cuda.device_count() != 1:
+        raise SystemExit("This probe requires exactly one broker-scoped CUDA device")
+
+    tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
+    config = AutoConfig.from_pretrained(model_path, local_files_only=True)
+    attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
+    model = AutoModelForCausalLM.from_pretrained(
+        model_path, local_files_only=True, device_map={"": "cuda:0"}, config=config,
+        dtype=torch.bfloat16, attn_implementation=attention,
+    ).eval()
+    if any(parameter.device.type != "cuda" for parameter in model.parameters()):
+        raise RuntimeError("native model did not load entirely on CUDA")
+    return NativeAudioBackplane(model, tokenizer), attention
+
+
+def dispatch_weather(call, cancelled):
+    if cancelled.is_set():
+        return NativeToolResult(call, "cancelled", None)
+    if call.name != "get_weather" or {"city": "seattle"} != {
+        key: str(value).strip().casefold() for key, value in call.arguments.items()
+    }:
+        return NativeToolResult(call, "error", {"message": "Unknown fixture arguments"})
+    return NativeToolResult(call, "ok", FIXTURE)
+
+
 def main() -> None:
+    import torch
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--speech-worker-url")
     args = parser.parse_args()
-    if torch.cuda.device_count() != 1:
-        raise SystemExit("This probe requires exactly one broker-scoped CUDA device")
-
-    tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
-    config = AutoConfig.from_pretrained(args.model, local_files_only=True)
-    attention = "eager" if config.model_type == "inkling2_loop_text" else "sdpa"
-    model = AutoModelForCausalLM.from_pretrained(
-        args.model, local_files_only=True, device_map={"": "cuda:0"}, config=config,
-        dtype=torch.bfloat16, attn_implementation=attention,
-    ).eval()
-    if any(parameter.device.type != "cuda" for parameter in model.parameters()):
-        raise RuntimeError("native model did not load entirely on CUDA")
-    backplane = NativeAudioBackplane(model, tokenizer)
+    backplane, attention = load_backplane(args.model)
     worker = SophonSpeech(args.speech_worker_url) if args.speech_worker_url else None
     runtime = NativeTurnRuntime(backplane, worker)
     args.ready.write_text("ready\n")
-
-    def dispatch(call, cancelled):
-        if cancelled.is_set():
-            return NativeToolResult(call, "cancelled", None)
-        if call.name != "get_weather" or {"city": "seattle"} != {
-            key: str(value).strip().casefold() for key, value in call.arguments.items()
-        }:
-            return NativeToolResult(call, "error", {"message": "Unknown fixture arguments"})
-        return NativeToolResult(call, "ok", FIXTURE)
 
     report = {
         "model": args.model.name, "backplane": asdict(backplane.signature), "attention": attention,
@@ -79,7 +86,7 @@ def main() -> None:
     started = time.monotonic()
     pcm = bytearray()
     try:
-        for event in runtime.run_committed_turn(MESSAGES, tools=TOOLS, dispatch=dispatch, speak=worker is not None):
+        for event in runtime.run_committed_turn(MESSAGES, tools=TOOLS, dispatch=dispatch_weather, speak=worker is not None):
             elapsed = round((time.monotonic() - started) * 1000, 3)
             if isinstance(event, NativeSpeechFrame):
                 if not pcm:

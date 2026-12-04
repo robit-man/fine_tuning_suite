@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the native Qwen MMAU worker through a fixed GPU0 lease.
+# Run the native Qwen MMAU worker through one fixed GPU lease.
 # Usage: run_qwen_omni_mmau.sh /eval/.../cpu-preflight /eval/.../run [max-new]
 set -euo pipefail
 umask 077
@@ -20,7 +20,11 @@ fi
 
 model='Qwen/Qwen3-Omni-30B-A3B-Instruct'
 revision='26291f793822fb6be9555850f06dfe95f2d7e695'
-gpu='GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0'
+gpu="${QWEN_MMAU_GPU:-GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0}"
+case "$gpu" in
+    GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0|GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a) ;;
+    *) echo 'Choose the fixed GPU0 or GPU2 UUID for this host' >&2; exit 2 ;;
+esac
 lease_mib=76800
 allocator_mib=73728
 port="${QWEN_MMAU_PORT:-27183}"
@@ -60,12 +64,13 @@ export QWEN_MMAU_NATIVE="$native" QWEN_MMAU_EVALUATOR="$evaluator" QWEN_MMAU_SNA
 export QWEN_MMAU_ALLOCATOR_MIB="$allocator_mib" QWEN_MMAU_PORT="$port" QWEN_MMAU_READY="$ready_token"
 export QWEN_MMAU_ENDPOINT="$endpoint" QWEN_MMAU_MODEL="$model" QWEN_MMAU_REVISION="$replay_revision"
 export QWEN_MMAU_PARQUET="$parquet" QWEN_MMAU_OUTPUT="$out" QWEN_MMAU_ATTEMPT="$run" QWEN_MMAU_MAX_NEW="$max_new"
-export QWEN_MMAU_OVERLAY="$cpu_dir/overlay"
+export QWEN_MMAU_OVERLAY="$cpu_dir/overlay" QWEN_MMAU_GPU="$gpu"
 
 docker gpu run --owner qwen3-omni-mmau-primary-teacher \
     --justification 'Native Thinker perceptual replay over pinned MMAU Mini' \
     --expected-duration 10800 --vram-mib "$lease_mib" --gpu "$gpu" \
     --ready-command "$ready_command" --ready-timeout 1800 -- bash -euo pipefail -c '
+        [[ ${CUDA_VISIBLE_DEVICES:-} == "$QWEN_MMAU_GPU" ]]
         health="$QWEN_MMAU_ENDPOINT/health"
         PYTHONPATH="$QWEN_MMAU_OVERLAY" "$QWEN_MMAU_NATIVE" -m training_suite.evals.qwen_omni_mmau \
             --snapshot "$QWEN_MMAU_SNAPSHOT" serve --port "$QWEN_MMAU_PORT" \

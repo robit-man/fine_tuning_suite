@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from stage_qwen4_ollama import OLLAMA_VERSION
+from stage_qwen4_ollama import OLLAMA_VERSION, VARIANT_REVISION, sha256
 
 REQUIRED = {"completion", "tools", "thinking", "vision"}
 TOOLS = [{
@@ -99,6 +99,9 @@ def qualify(api: LocalOllama) -> dict:
         raise ValueError("unexpected runtime requirement or quantization in the imported Ollama model")
     if not model.get("projector_info"):
         raise ValueError("no vision projector installed for this exact checkpoint")
+    license_text = "\n".join(model.get("licenses", []))
+    if "Apache License" not in license_text or VARIANT_REVISION not in license_text:
+        raise ValueError("native model is missing its Apache license and exact variant attribution")
 
     arithmetic = [{"role": "user", "content": "Calculate 37 times 84 plus 126. Give only the resulting integer."}]
     plain = api.chat("completion", arithmetic)
@@ -141,14 +144,41 @@ def qualify(api: LocalOllama) -> dict:
             "structured_tools": sorted(wire_receipts), "vision_fixtures": ["red", "blue"], "tool_result": True}
 
 
+
+def verify_installed_layers(build: Path, store: Path, model: str) -> dict:
+    match = re.fullmatch(r"robit/qwen4-35b-a3b-obliterated(?::([A-Za-z0-9_.-]+))?", model)
+    if match is None:
+        raise ValueError("expected the independent user-namespace Qwen4 port")
+    tag = match.group(1) or "latest"
+    manifest = store / "manifests/registry.ollama.ai/robit/qwen4-35b-a3b-obliterated" / tag
+    declared = {}
+    for line in (build / "artifacts.sha256").read_text(encoding="utf-8").splitlines():
+        hexdigest, filename = line.split("  ", 1)
+        if not re.fullmatch(r"[a-f0-9]{64}", hexdigest):
+            raise ValueError("invalid digest in local build receipts")
+        declared[Path(filename).name] = f"sha256:{hexdigest}"
+    expected = {
+        "application/vnd.ollama.image.model": declared["qwen4-obliterated-Q4_K_M.gguf"],
+        "application/vnd.ollama.image.projector": declared["mmproj-f16.gguf"],
+    }
+    layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
+    payloads = [layer for layer in layers if layer["mediaType"] in expected]
+    if len(payloads) != len(expected) or {layer["mediaType"]: layer["digest"] for layer in payloads} != expected:
+        raise ValueError("installed language/model projector layers differ from the pinned conversion artifacts")
+    return {"manifest_sha256": sha256(manifest), "layer_digests": expected}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)
+    parser.add_argument("--build", required=True, type=Path)
+    parser.add_argument("--model-store", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    result = qualify(LocalOllama(args.url, args.model, args.out))
+    installed = verify_installed_layers(args.build, args.model_store, args.model)
+    result = {**qualify(LocalOllama(args.url, args.model, args.out)), **installed}
     save(args.out / "summary.json", result)
     print(json.dumps(result, sort_keys=True))
 

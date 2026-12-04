@@ -57,6 +57,46 @@ def test_v3_dropped_drafts_and_completed_calls(replay_tools):
     asyncio.run(exercise())
 
 
+def test_v3_mock_dispatch_applies_wrapper_default_without_changing_raw_args(replay_tools):
+    def add_to_cart(product_id, quantity):
+        return {"product_id": product_id, "quantity": quantity}
+
+    definitions = [{"name": "cart", "parameters": {
+        "type": "object", "required": ["product_id"],
+        "properties": {"product_id": {"type": "string"}, "quantity": {"type": "integer", "default": 1}},
+    }}]
+    tools = type(replay_tools)("http://127.0.0.1:18822", definitions, {"cart": add_to_cart}, "fast")
+    tools.queue([
+        {"type": "tool_call", "call_id": "default", "name": "cart", "arguments": {"product_id": "A"}, "t": time.time()},
+        {"type": "tool_call", "call_id": "explicit", "name": "cart", "arguments": {"product_id": "A", "quantity": 2}, "t": time.time()},
+    ], time.monotonic())
+    omitted, explicit = tools.calls
+    assert tools._mock_output(omitted) == {"product_id": "A", "quantity": 1}
+    assert omitted["args"] == {"product_id": "A"}
+    assert omitted["applied_defaults"] == {"quantity": 1}
+    assert omitted["mock_signature_bound"]
+    assert tools._mock_output(explicit) == {"product_id": "A", "quantity": 2}
+    assert "applied_defaults" not in explicit
+
+
+def test_v3_mock_dispatch_rejects_unbindable_call_without_executing_mock(replay_tools):
+    def mock(id, undeclared_required_argument):
+        pytest.fail("an unbindable call reached the mock")
+
+    definitions = [{"name": "order", "parameters": {
+        "type": "object", "required": ["id"], "properties": {"id": {"type": "string"}},
+    }}]
+    tools = type(replay_tools)("http://127.0.0.1:18822", definitions, {"order": mock}, "fast")
+    tools.queue([
+        {"type": "tool_call", "call_id": "inconsistent", "name": "order", "arguments": {"id": "A"}, "t": time.time()},
+    ], time.monotonic())
+    call = tools.calls[0]
+    assert call["schema_valid"]
+    assert tools._mock_output(call) == {"status": "error", "message": "Unknown tool or invalid arguments"}
+    assert call["mock_signature_bound"] is False
+    assert call["args"] == {"id": "A"}
+
+
 @pytest.mark.parametrize("interruption_during_response", [False, True])
 def test_v3_interruption_prevents_stale_reinjection(replay_tools, interruption_during_response):
     async def exercise():

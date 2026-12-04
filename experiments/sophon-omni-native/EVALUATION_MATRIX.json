@@ -616,5 +616,49 @@
     "preflight_sha256": "773212a07caaa4933b81316a1a2c08b90dd65fe6e7f9f7ceea4bf0dacda7bb6d",
     "synthetic_reference_pair_cosine": 0.2004106044769287,
     "synthesized_voice_scores": "pending"
+  },
+  "sophon4b_tool_lineage_controls": {
+    "4b_cpu_native_text_controls": [
+      {
+        "budget": 96,
+        "stock_passed": 0,
+        "unmerged_passed": 1,
+        "cases_per_variant": 2,
+        "receipt_sha256": "2134a454f077c36d902163b31f97b3aa749362e2e7f0b3e80d61b4435beadcf6",
+        "unmerged_note": "one reasoning timeout"
+      },
+      {
+        "budget": 240,
+        "stock_passed": 0,
+        "unmerged_passed": 2,
+        "cases_per_variant": 2,
+        "receipt_sha256": "0ef01dc597a2c5d2666d8b4e321f5134727222f8aec4b30f33f552e04b6a2e04"
+      }
+    ],
+    "mode": "native BF16 text-only CPU",
+    "audio_conditioned_live": {
+      "status": "ready_pending_gpu",
+      "stage_config_sha256": "73ed610611fec8fcde789b16332d22f88305845bf7591426ac4a37771f9bf2ee",
+      "run_script_sha256": "3f04e75991dc0a15e53c61934d7376e0f4dc2b0e297d0a0c9c0a9fa6ec48cc6c",
+      "output_stage": "text"
+    }
+  },
+  "seattle_audio_tool_probe_cpu": {
+    "status": "scripted_backplane_real_cpu_encoder",
+    "source": "synthetic eSpeak NG",
+    "audio_positions": 29,
+    "hidden_width": 2560,
+    "sample_rate": 16000,
+    "fixture_manifest_sha256": "fd591128fdad9762cb203dac097e47432ba625cbc541e39c51fa14cbd362612c",
+    "receipt_sha256": "e10eeb112d45751a4681041555af056e5285408d09a1653444ea29994e8571ab"
+  },
+  "full_duplex_v3_prior_single_tool_offline_scores": {
+    "scope": "same recording, earlier single-tool setup, upstream offline functions on observed calls",
+    "cases": 2,
+    "complete_passes": 0,
+    "first_selection_f1": 0,
+    "retry_selection_f1": 1,
+    "retry_argument_accuracy": 0,
+    "receipt_sha256": "ff15b57a196f279474aa33dab229fd247da9631e3b27a054588241ad3f04547c"
   }
 }

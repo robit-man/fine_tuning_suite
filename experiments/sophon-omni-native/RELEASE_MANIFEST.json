@@ -24,7 +24,8 @@
         "copied_llama_server_sha256": "7d8f13bc0cdc2f12fd172362cc53da280c2f170b175a5300d87629a53e843b28",
         "bundle_manifest_verified_sha256": "c6e42eb7dcef388d4147468667b97870cb1b947c0a81186566377bb3c5267635",
         "isolated_dependency_resolution": true,
-        "model_execution": "pending"
+        "model_execution": "pending",
+        "gpu_probe_launcher_sha256": "11a88b2100fb636e20947ab8c5cf44531a32ed546644fb9a66503439c4732207"
       }
     }
   ],

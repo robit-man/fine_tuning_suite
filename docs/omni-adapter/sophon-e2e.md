@@ -72,6 +72,8 @@ The experimental Python reference runner uses `NativeAudioBackplane` with the pi
 
 Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
 
+Use `probe_acoustic_tool_turn.py prepare --out <fixture.json>` to freeze the Seattle request as 16 kHz PCM. Run `probe_acoustic_tool_turn.py run` with the fixture, model, original donor configuration and projector, and trained connector. The request carries an empty user text field. The probe logs the native call, dispatcher result, reinjection, audio receipt, and timing. Use `--cancel-at draft` to exercise the commit gate or `--cancel-at first-pcm` to exercise the speech cancellation path with the original worker.
+
 For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
 
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
@@ -79,6 +81,8 @@ For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)
+
+`score_duplex_v3_tools.py` uses the pinned offline tool-selection, argument, and task-completion scorers on captured calls that received a local mock result. A complete capture is required by default. Semantic response scoring and audio latency use separate evidence.
 
 ## Inkling video with Sophon speech
 

@@ -700,5 +700,15 @@
     "launch_sha256": "166196310dddab82dac845a539a13b3cc5ca8c4555f89bff3eb8a9058b6452c7",
     "private_stage": "/eval/fine-tuning-suite/sophon-omni-native/experiments/swift-4b-mixed-sft-smoke.wGjVRT",
     "cuda_training": "pending_gpu_scope"
+  },
+  "same_worker_voice_isolation": {
+    "suite_commit": "99db7f7",
+    "receipt_sha256": "3246fa3fe1cd1509e3f25ac93a24bc5751c85dc942ae0b98e33b64dacddb9159",
+    "live_launcher_sha256": "0ff23fa237472497faf506a6e112af8aee5e6d832a83ed0af91a18c22be3ebbf",
+    "scope": "pinned real Stream, key/value setup and speaker projection with mock estimator on CPU",
+    "named_prompt_state_request_local": true,
+    "named_kv_request_local": true,
+    "ack_before_text_submission": true,
+    "live_pcm": "pending"
   }
 }

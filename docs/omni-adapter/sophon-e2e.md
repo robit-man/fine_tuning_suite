@@ -62,6 +62,10 @@ Use English, Chinese or Japanese with the original bundled Chelsie conditioning.
 
 For English speech, the adapter spells out values with explicit `°C` or `°F` units before synthesis. In the paired smoke, direct notation produced the wrong audible number on all three cases. Expanded wording preserved both weather values and the negative decimal. Assistant text and structured tool results retain the original values and formatting.
 
+## Approved voice-profile control
+
+`python -m training_suite.sophon_voice_profiles` starts the pinned original worker with two verified synthetic English presets. Provide the pinned checkout with `--upstream`, the frozen standalone layout with `--model-dir`, and the prepared voice safetensors with `--profile-a` and `--profile-b`. Use `--check-only` for the CPU asset check. Launch synthesis in a scoped CUDA environment. An HTTP worker configured with `sophon-serve --voice synthetic_a` waits for the named-profile acknowledgement before it sends utterance text. Each named request has its own decoder prompt states and key/value states. Live A/B/A playback qualification remains pending.
+
 ## Observed scope
 
 This is an adapter-mediated speech replacement. The instrumented A100 smoke produced 60 ms median first non-silent PCM on three prompts over nine trials, compared with 164 ms using the original Qwen3-TTS endpoint. The reported interval begins at finalized text submission and excludes language generation and actual speaker playout. The measured Sophon speech took longer to finish. The paired Inkling smoke matched its text and tool response, correctly described the simple color image with both speech routes, differed in exact media observations, and did not pass video. The evaluation record shows the individual checks. [Execution status](../../experiments/sophon-omni-native/STATUS.md)

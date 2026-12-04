@@ -71,11 +71,11 @@ def test_v3_mock_dispatch_applies_wrapper_default_without_changing_raw_args(repl
         {"type": "tool_call", "call_id": "explicit", "name": "cart", "arguments": {"product_id": "A", "quantity": 2}, "t": time.time()},
     ], time.monotonic())
     omitted, explicit = tools.calls
-    assert tools._mock_output(omitted) == {"product_id": "A", "quantity": 1}
+    assert tools.mock_output(omitted) == {"product_id": "A", "quantity": 1}
     assert omitted["args"] == {"product_id": "A"}
     assert omitted["applied_defaults"] == {"quantity": 1}
     assert omitted["mock_signature_bound"]
-    assert tools._mock_output(explicit) == {"product_id": "A", "quantity": 2}
+    assert tools.mock_output(explicit) == {"product_id": "A", "quantity": 2}
     assert "applied_defaults" not in explicit
 
 
@@ -111,7 +111,7 @@ def test_v3_mock_dispatch_rejects_unbindable_call_without_executing_mock(replay_
     ], time.monotonic())
     call = tools.calls[0]
     assert call["schema_valid"]
-    assert tools._mock_output(call) == {"status": "error", "message": "Unknown tool or invalid arguments"}
+    assert tools.mock_output(call) == {"status": "error", "message": "Unknown tool or invalid arguments"}
     assert call["mock_signature_bound"] is False
     assert call["args"] == {"id": "A"}
 

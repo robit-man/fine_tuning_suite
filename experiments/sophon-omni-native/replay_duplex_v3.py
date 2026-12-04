@@ -12,13 +12,12 @@ import uuid
 import wave
 from dataclasses import dataclass
 from fcntl import LOCK_EX, LOCK_NB, flock
-from inspect import signature
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from jsonschema import Draft202012Validator
 
+from duplex_v3_mock_bindings import PROFILE_DELAY_S, ToolMockBindings
 from prepare_duplex_v3 import ARCHIVE_SHA256, SOURCE_HASHES, digest, load_upstream
 from replay_duplex import replay
 
@@ -28,7 +27,6 @@ INSTRUCTIONS = (
     "Call the appropriate tools for the user's requests and base your spoken answers on their results. "
     "Respect corrections and avoid repeating a tool call for the same request."
 )
-PROFILE_DELAY_S = {"fast": 0.125, "normal": 0.5, "slow": 2.0}
 CAPTION_EVENTS = {"response.output_audio_transcript.delta", "response.audio_transcript.delta"}
 DISPATCH_PROFILE = "upstream-wrapper-defaults-v1"
 NATIVE_DISPATCH_PROFILE = "native-mcp-upstream-wrapper-defaults-v1"
@@ -41,39 +39,6 @@ class ResponseWindow:
     spoken: bool = False
     ended: float | None = None
     completed: bool = False
-
-
-class ToolMockBindings:
-    """Call the exact upstream mocks using the original wrapper defaults."""
-
-    def __init__(self, definitions: list[dict], mocks: dict) -> None:
-        self.validators = {tool["name"]: Draft202012Validator(tool["parameters"]) for tool in definitions}
-        self.mocks = mocks
-        self.mock_signatures = {name: signature(mock) for name, mock in mocks.items()}
-        self.wrapper_defaults = {
-            tool["name"]: {
-                name: field["default"] for name, field in tool["parameters"]["properties"].items()
-                if "default" in field
-            }
-            for tool in definitions
-        }
-
-    def _mock_output(self, call: dict) -> dict:
-        if call["schema_valid"]:
-            name = call["function"]
-            raw_args = call["args"]
-            defaults = {key: value for key, value in self.wrapper_defaults[name].items() if key not in raw_args}
-            dispatch_args = {**raw_args, **defaults}
-            try:
-                self.mock_signatures[name].bind(**dispatch_args)
-            except TypeError:
-                call["mock_signature_bound"] = False
-            else:
-                call["mock_signature_bound"] = True
-                if defaults:
-                    call["applied_defaults"] = defaults
-                return self.mocks[name](**dispatch_args)
-        return {"status": "error", "message": "Unknown tool or invalid arguments"}
 
 
 class ReplayTools(ToolMockBindings):
@@ -141,7 +106,7 @@ class ReplayTools(ToolMockBindings):
         for index, call in enumerate(queue):
             if self.user_speaking or self.user_started > window.started or window is not self.windows[-1]:
                 return
-            output = self._mock_output(call)
+            output = self.mock_output(call)
             reply = await client.post(self.endpoint + "/result", json={
                 "call_id": call["call_id"], "output": json.dumps(output), "speak": index == len(queue) - 1,
             })

@@ -10,8 +10,8 @@ import anyio
 from mcp import stdio_server, types
 from mcp.server import Server
 
+from duplex_v3_mock_bindings import PROFILE_DELAY_S, ToolMockBindings
 from prepare_duplex_v3 import load_upstream
-from replay_duplex_v3 import PROFILE_DELAY_S, ToolMockBindings
 
 
 def create_server(definitions, mocks, delay: float) -> Server:
@@ -31,7 +31,7 @@ def create_server(definitions, mocks, delay: float) -> Server:
             "schema_valid": schema is not None and schema.is_valid(arguments),
         }
         await anyio.sleep(delay)
-        output = bindings._mock_output(call)
+        output = bindings.mock_output(call)
         return types.CallToolResult(
             content=[], structured_content=output, is_error=output.get("status") == "error",
         )

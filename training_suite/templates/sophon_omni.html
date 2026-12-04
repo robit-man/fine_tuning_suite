@@ -101,6 +101,28 @@
 <section class="panel">
   <h2>Qwen transcription training control</h2>
   <p>Across {{ control.paired_decoded_rows }} paired clips, mean word error rate was {{ "%.2f" | format(100 * control.matched_transcript.mean_wer_after) }}% for transcript supervision and {{ "%.2f" | format(100 * control.mixed_teacher.mean_wer_after) }}% for mixed tool and transcript supervision.</p>
+  {% if report.qwen4b_asr_5000 and report.qwen4b_asr_5000.after_mean_wer_64 is defined %}
+  {% set fit = report.qwen4b_asr_5000 %}
+  <p>After {{ fit.training_steps }} further connector updates, mean WER on 64 paired clips went from {{ "%.2f" | format(100 * fit.before_mean_wer_64) }}% to {{ "%.2f" | format(100 * fit.after_mean_wer_64) }}%.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% if report.inkling_video_budget_iq3xs_iq4xs_pair %}
+{% set video = report.inkling_video_budget_iq3xs_iq4xs_pair %}
+<section class="panel">
+  <h2>Inkling video color order</h2>
+  <p>Identical text-only video cases for direct MP4 and sampled frames.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Weight variant</th><th scope="col">Exact at 160 tokens</th><th scope="col">Exact at 512 tokens</th></tr></thead>
+      <tbody>
+        {% for key, label in [("iq4", "IQ4_XS"), ("iq3", "IQ3_XS")] %}
+        {% set caps = video.comparison[key].caps %}
+        <tr><th scope="row">{{ label }}</th><td>{{ caps["160"].exact_count }}/{{ video.cases_per_variant_per_cap }}</td><td>{{ caps["512"].exact_count }}/{{ video.cases_per_variant_per_cap }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endif %}
 {% if report.full_duplex_bench and report.full_duplex_bench.v1_serial_gpu0 and report.full_duplex_bench.v1_serial_gpu0.metrics %}

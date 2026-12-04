@@ -1,0 +1,123 @@
+"""Voice boundaries for the native acoustic stream using the pinned Sophon Silero model."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+
+_INPUT_SAMPLES = 320
+_VAD_SAMPLES = 512
+_VAD_FRAME_MS = 32
+_SOPHON_VAD_SHA256 = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+
+
+class SileroSpeechProbability:
+    """Use Sophon's 16 kHz model ABI with request-local state and 64 samples of context."""
+
+    def __init__(self, model: Path, *, expected_sha256: str = _SOPHON_VAD_SHA256) -> None:
+        import numpy as np
+        import onnxruntime as ort
+
+        with model.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if digest != expected_sha256:
+            raise ValueError("Sophon Silero checkpoint SHA-256 differs from the configured identity")
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = options.inter_op_num_threads = 1
+        self._session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+        if self._session.get_providers() != ["CPUExecutionProvider"]:
+            raise RuntimeError("the Silero detector requires the configured CPU provider")
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros(64, dtype=np.float32)
+        self._remaining = np.empty(0, dtype=np.float32)
+        self._sample_rate = np.array(16_000, dtype=np.int64)
+
+    def __call__(self, pcm: bytes) -> list[float]:
+        import numpy as np
+
+        wave = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32_768
+        audio = np.concatenate((self._remaining, wave))
+        count = audio.size // _VAD_SAMPLES
+        self._remaining = audio[count * _VAD_SAMPLES:].copy()
+        probabilities = []
+        for frame in audio[:count * _VAD_SAMPLES].reshape(count, _VAD_SAMPLES):
+            model_input = np.concatenate((self._context, frame))[None, :]
+            probability, self._state = self._session.run(None, {
+                "input": model_input, "state": self._state, "sr": self._sample_rate,
+            })
+            self._context = frame[-64:].copy()
+            probabilities.append(float(probability[0, 0]))
+        return probabilities
+
+
+@dataclass(frozen=True)
+class SpeechBoundary:
+    kind: Literal["speech_started", "speech_resumed", "draft", "commit"]
+    detected_at_seq: int
+    through_seq: int | None = None
+
+
+class SophonVoiceBoundaries:
+    """Identify a private draft before the final speech end using fixed hysteresis.
+
+    The caller owns the input and playback queues. It may stage a generation on
+    a draft event, may commit it on a commit event, and cancels the draft when
+    speech resumes. The model never authorizes a tool action.
+    """
+
+    def __init__(
+        self, probabilities: Callable[[bytes], Sequence[float]], *,
+        start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
+    ) -> None:
+        if (type(start_ms) is not int or start_ms <= 0 or type(draft_silence_ms) is not int
+                or type(commit_silence_ms) is not int or not 0 < draft_silence_ms < commit_silence_ms):
+            raise ValueError("invalid speech-start, draft, or commit durations")
+        self._probabilities = probabilities
+        self._start_ms = start_ms
+        self._draft_ms = draft_silence_ms
+        self._commit_ms = commit_silence_ms
+        self._next_seq = 0
+        self._scored_samples = 0
+        self._voiced_ms = self._silence_ms = 0
+        self._speaking = False
+        self._draft_boundary = None
+        self._last_speech_sample = None
+
+    def feed(self, seq: int, pcm: bytes) -> list[SpeechBoundary]:
+        """Accept one ordered 20 ms PCM16LE frame and return boundary events."""
+        if type(seq) is not int or seq != self._next_seq or not isinstance(pcm, bytes) or len(pcm) != 2 * _INPUT_SAMPLES:
+            raise ValueError("expected one contiguous 16 kHz mono PCM16LE frame")
+        events = []
+        self._next_seq += 1
+        for probability in self._probabilities(pcm):
+            self._scored_samples += _VAD_SAMPLES
+            if not 0 <= probability <= 1 or self._scored_samples > self._next_seq * _INPUT_SAMPLES:
+                raise ValueError("Silero output lies outside the received acoustic frames")
+            if probability >= 0.6:
+                self._voiced_ms += _VAD_FRAME_MS
+                self._silence_ms = 0
+                self._last_speech_sample = self._scored_samples
+                if not self._speaking and self._voiced_ms >= self._start_ms:
+                    self._speaking = True
+                    events.append(SpeechBoundary("speech_started", seq))
+                elif self._draft_boundary is not None:
+                    self._draft_boundary = None
+                    events.append(SpeechBoundary("speech_resumed", seq))
+            elif probability < 0.35 or not self._speaking:
+                self._voiced_ms = 0
+                if not self._speaking:
+                    continue
+                self._silence_ms += _VAD_FRAME_MS
+                if self._draft_boundary is None and self._silence_ms >= self._draft_ms:
+                    self._draft_boundary = (self._last_speech_sample - 1) // _INPUT_SAMPLES
+                    events.append(SpeechBoundary("draft", seq, self._draft_boundary))
+                if self._silence_ms >= self._commit_ms:
+                    events.append(SpeechBoundary("commit", seq, self._draft_boundary))
+                    self._speaking = False
+                    self._draft_boundary = None
+                    self._silence_ms = 0
+        return events

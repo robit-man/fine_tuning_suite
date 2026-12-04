@@ -106,6 +106,8 @@ For tools, add `mcp` with the local stdio `command`, its `args` array, and an ex
 
 After `session.ready`, send binary audio messages as a big-endian 32-bit sequence starting at zero followed by 640 bytes of input PCM. Send `input.speech_stopped` with `through_seq`. Commit the `generation` from `input.staged` using `input.commit`. Output PCM uses a big-endian 64-bit generation and 32-bit sequence header followed by 24 kHz PCM16LE. Text, tool calls, and tool results are separate JSON events. Send `input.speech_started` to interrupt. Drop buffered PCM through the generation named in `response.cancel`. Send `playback.finished` with the generation after playback completes. The client supplies speech boundaries and owns the playback queue. `probe_native_acoustic_websocket.py` runs the fixed Seattle circuit over this protocol and records received PCM and typed events.
 
+Install `training_suite/requirements-sophon-vad.txt` to use voice activity detection in the probe. Pass `--vad-model` the original `e2e/config/silero_vad.onnx` file. The probe starts a private draft during the pause and commits after the longer silence interval. Resumed speech cancels the draft. `--barge-in` interrupts the first turn on its first non-silent PCM and replays the request in a new generation. Clients can keep explicit boundaries for nonverbal acoustic requests.
+
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)
@@ -117,6 +119,8 @@ After `session.ready`, send binary audio messages as a big-endian 32-bit sequenc
 ## Inkling video with Sophon speech
 
 For the pinned Inkling comprehension profile, set `OMNI_COMPREHENSION_REASONING_EFFORT=none` if using the bounded video observation budget. The direct MP4 smoke returned visible text and Sophon spoke it after the change. The reversed direct MP4 clip still reached the token limit. Set `OMNI_COMPREHENSION_VIDEO_TRANSPORT=image_frames` to explicitly select the sampled-frame route. It requires a worker that advertises image support. The frame route correctly distinguished the original and reversed clips, and the original clip produced matching text with speech enabled. This transport sends ordered still images through the existing vision encoder.
+
+A paired text-only run on GPU 2 used `OMNI_COMPREHENSION_MAX_OUTPUT_TOKENS=512` with both IQ3_XS and IQ4_XS. Both variants returned the exact forward and reverse colors for direct MP4 and ordered frames. Each variant passed three of five cases at 160 tokens and all five at 512. The 512-token result covers the synthetic color-order fixture.
 
 ## Reproduce the published Inkling audio holdout
 

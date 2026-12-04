@@ -34,6 +34,7 @@ SHARDS = {
         12_176_192_248, "45728fa3524d2878c6c67377551d88ba09f56ba6ca88664dd3f0933a7a708849",
     ),
 }
+VISION_SHARD = "model-00003-of-00003.safetensors"
 TOKENIZER_FILES = ("tiktoken.model", "encoding_qwen4.py", "tokenization_qwen4.py")
 COMPAT_FILES = ("tokenizer.json", "vocab.json", "merges.txt", "tokenizer_config.json", "chat_template.jinja")
 PROCESSOR_FILES = ("preprocessor_config.json", "processor_config.json", "video_preprocessor_config.json")
@@ -80,7 +81,8 @@ def validate(cache: Path) -> tuple[Path, Path, dict]:
         raise ValueError("unexpected license or upstream lineage")
     index = read(variant / "model.safetensors.index.json")["weight_map"]
     counts = dict(Counter(".".join(name.split(".")[:2]) for name in index))
-    if set(index.values()) != SHARDS.keys() or counts.get("model.visual") != 333:
+    vision_shards = {file for name, file in index.items() if name.startswith("model.visual.")}
+    if set(index.values()) != SHARDS.keys() or counts.get("model.visual") != 333 or vision_shards != {VISION_SHARD}:
         raise ValueError("the variant's weight index differs from the pinned layout")
     acquired = {}
     for name, (length, digest) in SHARDS.items():
@@ -114,17 +116,25 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cache", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--vocab-only", action="store_true", help="stage metadata only, even before the shards arrive")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--vocab-only", action="store_true", help="stage metadata before any shard arrives")
+    mode.add_argument("--vision-only", action="store_true", help="stage only the exact shard containing all vision weights")
     args = ap.parse_args()
     variant, base, receipt = validate(args.cache)
-    if not args.vocab_only and not all(shard["acquired"] for shard in receipt["source_shards"].values()):
-        raise SystemExit("exact OBLITERATUS weights are still staging in the shared HF cache")
+    shards = {VISION_SHARD} if args.vision_only else set() if args.vocab_only else set(SHARDS)
+    if any(not receipt["source_shards"][name]["acquired"] for name in shards):
+        raise SystemExit("required exact OBLITERATUS weights are still staging in the shared HF cache")
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
     source = args.out / "source"
     source.mkdir(mode=0o700)
     for item in variant.iterdir():
-        if item.is_file() and (not args.vocab_only or item.name not in (*SHARDS, "model.safetensors.index.json")):
-            (source / item.name).symlink_to(item.resolve())
+        if not item.is_file() or (item.name in SHARDS and item.name not in shards):
+            continue
+        if item.name == "model.safetensors.index.json" and shards != SHARDS.keys():
+            continue
+        (source / item.name).symlink_to(item.resolve())
+    (args.out / "source-index.json").symlink_to((variant / "model.safetensors.index.json").resolve())
+    receipt["staged_shards"] = sorted(shards)
     (source / "tokenizer-compat").mkdir(mode=0o700)
     for name in receipt["base_compatibility_files_sha256"]:
         if (source / name).exists():

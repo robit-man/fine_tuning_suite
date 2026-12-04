@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Convert only the pinned OBLITERATUS snapshot using the stock Ollama toolchain.
-# Usage: convert_qwen4_ollama.sh /eval/.../port-stage /eval/.../shared-hf-cache /eval/.../new-build
+# Usage: convert_qwen4_ollama.sh [--vision-only] /eval/.../port-stage /eval/.../shared-hf-cache /eval/.../new-build
 set -euo pipefail
 umask 077
+
+vision_only=()
+if [[ "${1:-}" == --vision-only ]]; then
+    vision_only=(--vision-only)
+    shift
+fi
 
 stage="$(realpath -e -- "${1:?supply the private port stage}")"
 cache="$(realpath -e -- "${2:?supply the existing pinned HF cache}")"
@@ -17,29 +23,35 @@ ollama="$stage/toolchain/ollama-0.40.21"
 archive="$stage/toolchain/ollama-0.40.21.tar.zst"
 quantize="$ollama/lib/ollama/llama-quantize"
 python=/work/fine_tuning_suite/.venv-bridge/bin/python
-if [[ ! -x "$quantize" || ! -r "$archive" ]]; then
-    echo 'The version-pinned official Ollama binary and quantizer are still staging' >&2
-    exit 2
-fi
 if [[ "$(git -C "$llama" rev-parse HEAD)" != 59b716523f1ba73be12a9f0f51eb4c072b7fa523 ]]; then
     echo 'The sparse converter checkout differs from the official Ollama llama.cpp pin' >&2
     exit 2
 fi
-printf '%s  %s\n' cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b "$archive" \
-    | nice -n 17 ionice -c3 sha256sum -c -
+if (( ${#vision_only[@]} == 0 )); then
+    if [[ ! -x "$quantize" || ! -r "$archive" ]]; then
+        echo 'The version-pinned official Ollama binary and quantizer are still staging' >&2
+        exit 2
+    fi
+    printf '%s  %s\n' cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b "$archive" \
+        | nice -n 17 ionice -c3 sha256sum -c -
+fi
 
 export CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 XDG_CACHE_HOME=/eval/speech-to-speech/cache
 export LD_LIBRARY_PATH="$ollama/lib/ollama:$ollama/lib" PYTHONPATH="$llama:$llama/gguf-py"
 low_priority=(nice -n 17 ionice -c3)
-"${low_priority[@]}" "$python" "$scripts/stage_qwen4_ollama.py" --cache "$cache" --out "$out"
+"${low_priority[@]}" "$python" "$scripts/stage_qwen4_ollama.py" --cache "$cache" --out "$out" "${vision_only[@]}"
 mkdir "$out/bundle"
 
 convert=("${low_priority[@]}" "$python" "$llama/convert_hf_to_gguf.py" "$out/source")
 "${convert[@]}" --outtype f16 --mmproj --outfile "$out/bundle/mmproj-f16.gguf" > "$out/convert-projector.log" 2>&1
 "${low_priority[@]}" "$python" "$scripts/audit_qwen4_vision_gguf.py" \
-    --source "$out/source" --index "$out/source/model.safetensors.index.json" \
+    --source "$out/source" --index "$out/source-index.json" \
     --projector "$out/bundle/mmproj-f16.gguf" --out "$out/vision-mapping.json"
+if (( ${#vision_only[@]} != 0 )); then
+    "${low_priority[@]}" sha256sum -- "$out/bundle/mmproj-f16.gguf" "$out/vision-mapping.json" > "$out/artifacts.sha256"
+    exit 0
+fi
 "${convert[@]}" --outtype bf16 --outfile "$out/text-bf16.gguf" > "$out/convert-text.log" 2>&1
 "${low_priority[@]}" "$quantize" "$out/text-bf16.gguf" "$out/bundle/qwen4-obliterated-Q4_K_M.gguf" Q4_K_M 4 \
     > "$out/quantize.log" 2>&1

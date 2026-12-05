@@ -349,5 +349,18 @@
       "anonymous_amd64_npx": true,
       "anonymous_orin_doctor": true
     }
+  },
+  "phosphor_harness_v0_4_4": {
+    "runtime_version": "v0.4.4",
+    "runtime_revision": "45d29c2538eae3a77862f846f8d4833dd41ea499",
+    "github_release": "https://github.com/robit-man/phosphor-harness/releases/tag/v0.4.4",
+    "npm": "phosphor-harness@0.4.4",
+    "hf_model": "cudabenchmarktest/Phosphor",
+    "hf_metadata_tag": "v0.3.3",
+    "hf_revision": "2bf5d4525c4a5a2b6646c7a95cd2a66c7f861f65",
+    "verified_unchanged_lfs_digests": 8,
+    "live_orin_service": "verified listening",
+    "tool_handlers_exercised_across_test_modes": 49,
+    "receipt_directory": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-wifi-tools.1UUMNK"
   }
 }

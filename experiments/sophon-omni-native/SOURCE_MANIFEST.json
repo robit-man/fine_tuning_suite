@@ -2566,5 +2566,19 @@
     "orin_llama_cpp_tracked_diff_sha256": "a5b60d12bfef9cfca1de7f5b610aee5a23663bfa1a168880d1fa191b33399966",
     "orin_llama_server_sha256": "ed7d5c0c8d977014961be323ac5d4ee58da8ed95e3daa94f1448c24abeab52d2",
     "orin_llama_mtmd_sha256": "c4b87e00b9549ec1138bb0b1f9d0477f5136f6719c25639fbea4c083b20adc22"
+  },
+  "task_state_and_workflow_research": {
+    "agent_workflow_memory": {
+      "pdf": "https://arxiv.org/pdf/2409.07429v1",
+      "sha256": "ddc6f6fedec48c88ae743b43a464f7eb4aecaab05acd18c29cfb657ab445ebe4"
+    },
+    "memgpt": {
+      "pdf": "https://arxiv.org/pdf/2310.08560v2",
+      "sha256": "9f674bcff69c86f11c813dcfad613d8841f5f8ed17979e3c4df06a91df7762e0"
+    },
+    "temporal_abstraction_options": {
+      "pdf": "https://people.cs.umass.edu/~barto/courses/cs687/Sutton-Precup-Singh-AIJ99.pdf",
+      "sha256": "93fd8ffa98c44636a42b84ab34dbce2572d8237860f4e18b86daaaeae0443568"
+    }
   }
 }

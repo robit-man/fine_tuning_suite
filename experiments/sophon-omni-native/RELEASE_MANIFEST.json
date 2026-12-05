@@ -476,5 +476,22 @@
       "checksums_verified": true
     },
     "evaluation_matrix_key": "phosphor_orin_duplex_context_32k"
+  },
+  "phosphor_orin_streamed_progress_voice": {
+    "status": "published_and_verified",
+    "repository": "https://github.com/robit-man/phosphor-harness",
+    "harness_revision": "f97c32436ea56d5be4741258d3b4711029c91ac3",
+    "npm_package": "phosphor-harness",
+    "npm_version": "0.4.6",
+    "npm_dist_tag": "latest",
+    "npm_integrity": "sha512-HhnOSRJDOdqYsiwq97k4RSqxQzJDWU5VGYRuPgluCrK/+PMNQBAcKMSTN9PefDqGNyt8iJhjlFmmk7GPZMoLpg==",
+    "anonymous_install_and_cli_help": true,
+    "cue_audio_assets_in_tarball": false,
+    "evaluation_matrix_key": "phosphor_orin_streamed_progress_voice",
+    "egg_live_profile": {
+      "active_context_tokens": 32768,
+      "owner_memory_enabled": true,
+      "progress_voice_enabled": false
+    }
   }
 }

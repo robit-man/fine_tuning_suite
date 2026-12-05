@@ -6006,5 +6006,46 @@
     "episodic_owner_store_recall_after_restart": true,
     "context_receipt_sha256": "668e273655d3cc05307e39b6a7abf4b1bc14f1103270c98061d12ccfc3f6810b",
     "memory_receipt_sha256": "28cd69d0f34b6de0be1c89293e7383247bad71321d31690e66123a99b1cfad32"
+  },
+  "phosphor_orin_streamed_progress_voice": {
+    "status": "passed",
+    "hardware": "Jetson AGX Orin 32 GB",
+    "harness_revision": "f97c32436ea56d5be4741258d3b4711029c91ac3",
+    "context_tokens": 32768,
+    "spoken_commands": {
+      "commands_passed": 4,
+      "commands_total": 4,
+      "persistence_through_portal_restart": true,
+      "ordinary_prompt_untoggled": true
+    },
+    "live_talker_cue": {
+      "reasoning_tokens_per_second": 18.44,
+      "speed": 1.58,
+      "gain_db": -5,
+      "live_talker_first_frame_s": 0.687
+    },
+    "committed_turn_to_final_pcm_s": 12.889,
+    "ambiguous_command_confirmation_s": 0.885,
+    "replayed_speech": [
+      {
+        "fixture": "exact",
+        "setting": true,
+        "elapsed_s": 3.152
+      },
+      {
+        "fixture": "variant",
+        "setting": true,
+        "elapsed_s": 3.734
+      },
+      {
+        "fixture": "control",
+        "setting": null,
+        "elapsed_s": 2.975
+      }
+    ],
+    "transcript_calibrated_confidence_available": false,
+    "speech_fixtures": "isolated PulseAudio replay of synthesized recordings",
+    "receipt_sha256": "8882b2cb978bf4585bbe7a096f7f0e1750f9e3ca443abf6111b1dcd0f33743f4",
+    "confirmation_receipt_sha256": "8e83efaf37ee8858ee214db39474ee20af3684cd369bc88bd038767485725dc6"
   }
 }

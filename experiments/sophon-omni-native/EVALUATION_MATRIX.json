@@ -6102,5 +6102,56 @@
       "handoff.jsonl": "89d7101d9b17c0d1d2b8f0884f25da6ae18e9c67a5e28003e84d627516216080"
     },
     "supersedes": "phosphor_orin_streamed_progress_voice"
+  },
+  "phosphor_orin_live_tools_and_buffered_reasoning": {
+    "hardware": "Jetson AGX Orin",
+    "published_harness_revision": "d345f688cc2b5f03d43bccdbacd82fdfc0f17fa3",
+    "catalog_and_spoken_suite_revision": "624ae418f40c04b8a299a2755d1689986edda501",
+    "context_tokens": 32768,
+    "production_tool_catalog_entries_tested": 53,
+    "production_tool_catalog_entries_with_passing_check": 53,
+    "physical_microphone_tool_selection": "operator requested spoken reasoning, model selected speak-thinking with automatic tool choice",
+    "spoken_fixture_cases": 9,
+    "spoken_fixture_passes": 8,
+    "serial_fixture_limitation": "First reply timed out following a successful inventory receipt. Brief follow-up supplied USB topology IDs instead of Linux device paths.",
+    "serial_sensor_adc_samples_read": 3,
+    "serial_bytes_written": 0,
+    "voltage_reader_recovered": true,
+    "browser_location_json": {
+      "available": true,
+      "precision": "ip_approximate",
+      "raw_ip_included": false
+    },
+    "weather_first_normal_pcm_after_commit_s": 35.086,
+    "gain_adjustment_first_normal_pcm_after_commit_s": 16.882,
+    "audio_profile": {
+      "reply_start_target_ms": 900,
+      "reasoning_start_target_ms": 1200,
+      "reasoning_gain_db": -12,
+      "reasoning_pitch_semitones": -4.5,
+      "reasoning_speed": 1.0
+    },
+    "reasoning_first_pcm_buffer_ms": 1440,
+    "normal_first_pcm_buffer_ms": 1120,
+    "accessory_experiment": {
+      "advertised_in_live_portal": true,
+      "native_plain_request": "selected cached peripheral inventory",
+      "explicit_scan_native_tool_passed": false,
+      "usb_serial_descriptor_observed": false,
+      "unpaired_gatt": "disconnected during service discovery",
+      "physical_control_verified": false
+    },
+    "public_report": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/17e7f117beb659e4e1415ff00cc272f58763fb07",
+    "receipts_sha256": {
+      "live-dispatch.jsonl": "aa0966f21a2d62bc28b861ef1ca9f883009a5b047949727bbae801ba0e67c6cc",
+      "live-followups.jsonl": "3263fbdc15826c01427e8e2daa838bc87a192525a38727cc142f8ef368b27ccb",
+      "live-serial-archive.jsonl": "e3eba86ee33953cf5d9c0c6559d756bc01bf9adf3ac3bc884d3dca676b783d0e",
+      "live-voice-0.4.8.jsonl": "3e43723e56bc2919e3c99788fae456f0476b15f68402beab81384766e943e830",
+      "live-voice-0.4.9.jsonl": "34b810782caf5c2cfd7faedb2b69e8dc6e7d9c84ea41b2ca5691967b936b2434",
+      "live-flipper.jsonl": "a861afcc65ecfbb4ce35dea0773fa205e476e98373e48811de0d5a13c9696989",
+      "flipper-gatt.jsonl": "b4717c63abd28e085a666d2874f1bc11eeb5de60386c9cf6a2db353edf529aa9",
+      "live-voice-flipper.jsonl": "8526b5210759828401c89a72f69b35d34ecc473301eddb08b5b70b54773da7ea",
+      "live-voice-flipper-explicit.jsonl": "bee0460632b45477ae16d7dcd97fc25749d0ec479b8d5976108a25552ce59c21"
+    }
   }
 }

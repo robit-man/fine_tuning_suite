@@ -513,5 +513,41 @@
       "context_tokens": 32768
     },
     "evaluation_matrix_key": "phosphor_orin_native_reasoning_voice"
+  },
+  "phosphor_harness_0_4_9": {
+    "status": "published_and_verified",
+    "repository": "https://github.com/robit-man/phosphor-harness",
+    "harness_revision": "d345f688cc2b5f03d43bccdbacd82fdfc0f17fa3",
+    "prior_qualification_release": {
+      "harness_revision": "624ae418f40c04b8a299a2755d1689986edda501",
+      "npm": {
+        "version": "0.4.8",
+        "integrity": "sha512-+1oK9LhKqzBU49y11nQSK633WQbPR2W5Jshk2OzQgVgLmUI7V2ZYd9b4DkDW9Ua6cSik5iiw4M7xRzXkoI9jZg==",
+        "runtime_sha256_list": "3c30d084f2c2adf97aaaac6b3fd03d8fe200083e6943ea5282a07e8921d4d2b0",
+        "verified_python_files": 16,
+        "anonymous_download_and_clean_install": true,
+        "cli_help": true
+      }
+    },
+    "npm": {
+      "package": "phosphor-harness",
+      "tag": "latest",
+      "version": "0.4.9",
+      "integrity": "sha512-4ftkGf8ELM+VkmM+JIzE1VTOdmCawRQh5A1x9dPXW8GogpkpCsmUFpzPfp+98AFUPceJkDsoq+EzwV0FJXSj/A==",
+      "runtime_sha256_list": "cfe6cfba778cb6768b9b3d5dd805fcb7962e12b78d6505e05cab1d5fbccb3e68",
+      "verified_python_files": 16,
+      "anonymous_download_and_clean_install": true,
+      "cli_help": true
+    },
+    "hugging_face_tool_report": {
+      "revision": "17e7f117beb659e4e1415ff00cc272f58763fb07",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/17e7f117beb659e4e1415ff00cc272f58763fb07",
+      "verification": "passed",
+      "unchanged_lfs_digests": 8,
+      "anonymous_readback": true,
+      "checksums_verified": true
+    },
+    "deployed_context_tokens": 32768,
+    "evaluation_matrix_key": "phosphor_orin_live_tools_and_buffered_reasoning"
   }
 }

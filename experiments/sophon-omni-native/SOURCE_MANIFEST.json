@@ -2580,5 +2580,23 @@
       "pdf": "https://people.cs.umass.edu/~barto/courses/cs687/Sutton-Precup-Singh-AIJ99.pdf",
       "sha256": "93fd8ffa98c44636a42b84ab34dbce2572d8237860f4e18b86daaaeae0443568"
     }
+  },
+  "phosphor_skill_breadth_research": {
+    "2307.13854": {
+      "url": "https://arxiv.org/abs/2307.13854",
+      "pdf_sha256": "f9731b92bc3d29a2ea7b5f9cb46b48540c76bc3f84a57e0c48fc37ea73107f95"
+    },
+    "2407.10303": {
+      "url": "https://arxiv.org/abs/2407.10303",
+      "pdf_sha256": "bbd503d269c8d653432b24825c5e8fc96b98007206c2e470fbe09b68c34b1028"
+    },
+    "2504.06821": {
+      "url": "https://arxiv.org/abs/2504.06821",
+      "pdf_sha256": "209400bfd02e0213232dd8953075d64596863064a78a33398cf9d80c11122ac0"
+    },
+    "2504.07079": {
+      "url": "https://arxiv.org/abs/2504.07079",
+      "pdf_sha256": "aa237b4626363fa3de5479ed12bc93434ae9922f15432eca5bbf3444119d7d60"
+    }
   }
 }

@@ -16,3 +16,10 @@ FT-OMNI-001 revision 1.1 and the 32B P0 amendment govern this experiment. The re
 | 8 | Qualification, consolidation and publication | Freeze exact candidate bytes and code, complete required evaluations and clean installs, verify redistribution rights, publish qualified artifacts, and independently re-download and execute. |
 
 The 32B control matrix includes original and tool-capable Sophon 32B, stock and tool-restored 4B, both Inkling speech paths, Inkling and Qwen 4B distillations, and expanded multimodal candidates. Freeze tool definitions, histories, result fixtures and sandbox state before running them. The standalone speech engine is independent of the teacher. Only committed turns can dispatch tools.
+
+### Learned-procedure breadth and recovery
+
+1. Reproduce promotion and retirement failures against the existing Egg tool service with an isolated ledger. Verify positive navigation and negative preconditions against local HTTP requests. Preserve every baseline result.
+2. Qualify the corrected state machine using the same browser corpus. Require the two post-retirement demonstrations to count on previously seen paths, and reject distinct totals without a jointly independent pair.
+3. Qualify model-selected tool use, realized browser effects, and spoken completion on the deployed voice service. Re-run the paired prompts and keep the unseen cases separate, including missing links and dependent navigation. Record redundant calls and recognition errors separately.
+4. Run focused recovery for remaining failure classes and preserve the original outcome beside each retest. Verify runtime and package hashes before promotion.

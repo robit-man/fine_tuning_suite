@@ -122,3 +122,16 @@ Phosphor v0.1.0 is public on Hugging Face at revision `4ed4e90776be8785ee3faa92d
 Phosphor v0.2.0 publishes a 48-schema catalog evaluation. The Egg exercised 37 tool handlers and 20 approval boundaries. Seven spoken and visual replays passed, including correction of a failed calculator expression, approved shell and terminal control paths, and image-conditioned clock and calculator calls. The three visual replays used the original quantized backplane and the unchanged bundled projector. The full prior weight inventory and default cloned voice were verified unchanged.
 
 The updated runtime resumed listening on the Egg after retrying the service restart. The first readiness check missed a valid listening event. Comparing the journal entry with the current service invocation verified the running release.
+
+
+## Phosphor Harness v0.4.0
+
+The source repository is now [phosphor-harness](https://github.com/robit-man/phosphor-harness), at `581ea9a42e3849f81dc8f04b956fd1ff96c4808a`. Its npm package is `phosphor-harness@0.4.0`, and `phosphor` is the executable. The tarball matched the public registry bytes. The automatic installer detected the ReSpeaker on the Egg through the packaged `--doctor` path. A clean cold CUDA installation and first service start from the npm package remain unqualified.
+
+The Egg is listening on the new harness code with camera access on demand, direct tool calls, device discovery, and a retry budget for truncated generations. The staged camera and calculator controls passed and the calculator left the camera idle. Direct checks passed for system specs, serial and wireless inventory, network status, and shell execution. The direct terminal path submitted a synthetic password without echo. Dictation misrecognized a separate synthetic password. The later live calculator replay returned speech without calling the calculator. The current microphone loop waits for spoken playback to finish before listening again, so it cannot support verbal barge-in.
+
+Hugging Face weight metadata v0.3.0 is revision `77798793c48f3209ec92cffa16f9d2251e598669`. An anonymous download verified the new metadata and reconstructed the complete bundle against its checksum manifest. All 8 large-file digests matched the previous release.
+
+The v0.4.1 package fixed Docker GPU broker detection on Orin. The patched package passed preparation on the Egg with four fetched source pins, all eleven model-file checksums, and the existing CUDA runtime. A second repeat through the live services passed the camera tool. Hugging Face v0.3.1 points to this release at revision `eee978bb1485c695cc040dd5bd516e5985dd3de8` and carries both live replay outcomes.
+
+The npm latest tag serves v0.4.1. A clean anonymous npx run and exact tarball comparison passed. The Orin independently fetched the npm package and detected its configured microphone and speaker. A local process fixture verified service startup sequencing, readiness, and cleanup.

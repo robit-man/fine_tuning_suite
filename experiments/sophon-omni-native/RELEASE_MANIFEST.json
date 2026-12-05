@@ -41,7 +41,7 @@
       "stock_pull_declared_capability_proof_sha256": "b3add1d1efec5a076c957fca241d07f3118633723a1191f1b4cdc39a530be1e9"
     }
   ],
-  "required_gates": "FT-OMNI-001 §15, §17 and 32B P0 amendment",
+  "required_gates": "FT-OMNI-001 \u00a715, \u00a717 and 32B P0 amendment",
   "clean_install_receipts": [
     {
       "scope": "jetson_orin_empty_ollama_store_managed_tray",
@@ -317,6 +317,37 @@
       "spoken_and_visual_replays_passed": 7,
       "spoken_and_visual_replays_total": 7,
       "runtime_unit_tests_passed": 11
+    }
+  },
+  "phosphor_harness_v0_4_1": {
+    "version": "0.4.1",
+    "harness_git_revision": "fa8295ec2cac11ef7572910f881ae1b7e3de72d6",
+    "github_release": "https://github.com/robit-man/phosphor-harness/releases/tag/v0.4.1",
+    "npm_package": "phosphor-harness",
+    "npm_tarball_sha256": "844d688111799fcac447b337f12cc447ab6b81563785e78075f0cd2bb9d30b10",
+    "hf_revision": "eee978bb1485c695cc040dd5bd516e5985dd3de8",
+    "hf_tag": "v0.3.1",
+    "public_tool_report": "https://huggingface.co/cudabenchmarktest/Phosphor/blob/eee978bb1485c695cc040dd5bd516e5985dd3de8/tool-evaluation.json",
+    "orin_package_prepare": {
+      "result": "pass",
+      "pinned_sources_verified": 4,
+      "weight_checksums_verified": 11,
+      "reused": [
+        "cached model weights",
+        "CUDA Python",
+        "llama-server"
+      ]
+    },
+    "max_token_retry": "unit regression verified",
+    "live_tool_camera_replay": "pass",
+    "live_tool_calculator_replay": "speech without the required calculator call",
+    "barge_in": "unavailable; capture waits for playback completion",
+    "local_receipts": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-camera-harness",
+    "npm_public_verification": {
+      "latest_tag": "0.4.1",
+      "exact_public_tarball": true,
+      "anonymous_amd64_npx": true,
+      "anonymous_orin_doctor": true
     }
   }
 }

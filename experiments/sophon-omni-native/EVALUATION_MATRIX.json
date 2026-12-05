@@ -5943,5 +5943,68 @@
         }
       }
     }
+  },
+  "phosphor_orin_duplex_context_32k": {
+    "status": "passed",
+    "device": "Jetson AGX Orin 32 GB",
+    "backplane": "Ornith 1.5 9B Q4_K_M",
+    "n_ctx": 32768,
+    "kv_cache": "Q8_0",
+    "trials": [
+      {
+        "input_tokens": 24115,
+        "output_tokens": 48,
+        "minimum_available_kib": 6723536,
+        "seconds": 37.78,
+        "recalled": {
+          "early": true,
+          "middle": true,
+          "late": true
+        }
+      },
+      {
+        "input_tokens": 31226,
+        "output_tokens": 39,
+        "minimum_available_kib": 6184668,
+        "seconds": 48.38,
+        "recalled": {
+          "early": true,
+          "middle": true,
+          "late": true
+        }
+      }
+    ],
+    "post_prefill_voice_clock_first_pcm_s": 3.692,
+    "voice_clock_native_tool_verified": true,
+    "duplex": {
+      "private_draft_revised": true,
+      "replay_stop_ms": 290,
+      "replacement_first_pcm_s": 6.221,
+      "hardware": "Jetson AGX Orin 32 GB",
+      "input": "isolated PulseAudio replay",
+      "stop": "old player process closed"
+    },
+    "operator_confirmed_live_barge_in": true,
+    "learned_turn_classifier_screen": {
+      "correct": 2,
+      "total": 8,
+      "predicted_labels": {
+        "finished": 8,
+        "unfinished": 0,
+        "backchannel": 0,
+        "thinking": 0
+      },
+      "median_s": 0.438,
+      "mode": "original four-option acoustic prompt with the existing 9B backplane, synthetic screening probe"
+    },
+    "respeaker_route_recovery_ms": 131,
+    "playback_prebuffer_ms": 500,
+    "playback_shortfall_samples_ms": [
+      317.0,
+      454.4
+    ],
+    "episodic_owner_store_recall_after_restart": true,
+    "context_receipt_sha256": "668e273655d3cc05307e39b6a7abf4b1bc14f1103270c98061d12ccfc3f6810b",
+    "memory_receipt_sha256": "28cd69d0f34b6de0be1c89293e7383247bad71321d31690e66123a99b1cfad32"
   }
 }

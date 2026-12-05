@@ -455,5 +455,26 @@
       "SHA256SUMS"
     ],
     "evaluation_matrix_key": "phosphor_original_file_shell_regex_retest"
+  },
+  "phosphor_orin_duplex_context_32k": {
+    "status": "published_and_verified",
+    "harness_revision": "fb8f54f5e56b18cd06880947007330875fa280ca",
+    "repository": "https://github.com/robit-man/phosphor-harness",
+    "npm": {
+      "package": "phosphor-harness",
+      "version": "0.4.5",
+      "tag": "latest",
+      "integrity": "sha512-bPxh/RzFWQGMmA+0msy6x32Uswf5Y539wXOmBZC+J+5nwZosDJp6JHX51fVJe6DKD4Ul9nZLAS6rrzooQn7FfQ==",
+      "anonymous_install_and_cli_help": true
+    },
+    "hugging_face_duplex_report": {
+      "revision": "908c2813b7b58e5223564382aab4ae49724421de",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/908c2813b7b58e5223564382aab4ae49724421de",
+      "verification": "passed",
+      "unchanged_lfs_digests": 8,
+      "anonymous_readback": true,
+      "checksums_verified": true
+    },
+    "evaluation_matrix_key": "phosphor_orin_duplex_context_32k"
   }
 }

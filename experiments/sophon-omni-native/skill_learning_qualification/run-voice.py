@@ -5,6 +5,8 @@ from collections import Counter
 import json
 from hashlib import sha256
 import subprocess
+import time
+import httpx
 from urllib.parse import urlsplit
 
 from replay_live_voice import SERVICE, events, fixture_pcm, inject, journal, received_case, SophonSpeech
@@ -30,14 +32,27 @@ owner = Path.home()/".local/share/sophon-standalone"
 talker = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
 corpus = json.loads(args.corpus.read_text())
 print(json.dumps({"phase": args.mode, "invocation":run_id, "cases":len(corpus)}), flush=True)
-with PortalTools("http://127.0.0.1:18214",owner/"portal.token",tool_timeout_s=10) as gateway:
+with PortalTools("http://127.0.0.1:18214",owner/"portal.token",tool_timeout_s=20) as gateway:
     for case in corpus:
         if (args.only and case["id"] not in args.only) or (args.mode=="baseline" and not case.get("baseline",False)):
             continue
         before_bytes = args.site_log.stat().st_size
         start_url = "http://127.0.0.1:8083" + case["path"]
-        initial = gateway._browser({"action":"navigate", "url":start_url})
-        assert initial["rendered"] and initial["url"] == start_url, case["id"]
+        for attempt in range(2):
+            try:
+                initial = gateway._browser({"action":"navigate", "url":start_url})
+                if initial.get("rendered") is True and initial.get("url")==start_url:
+                    break
+            except httpx.HTTPError:
+                pass
+            time.sleep(2)
+        else:
+            fields={"id":case["id"],"type":"missing" if not case["target"] else "chain" if case.get("intermediate") else "link",
+                    "phase":args.mode,"fixture_error":"browser_seed_failed","input_sha256":None,"passed":False,
+                    "effect_pass":False,"spoken_pass":False,"settled":False,"clock_pass":False,"journey":[],
+                    "tool_calls":{},"effect_receipts":[],"one_call_per_hop":False,"verified_skill_calls":0,"timing":[]}
+            print(json.dumps(fields),flush=True)
+            continue
         cache_dir = args.corpus.parent / "audio-cache"
         cache_dir.mkdir(mode=0o700, exist_ok=True)
         key = sha256(case["utterance"].encode()).hexdigest()
@@ -61,7 +76,12 @@ with PortalTools("http://127.0.0.1:18214",owner/"portal.token",tool_timeout_s=10
         visited = case["target"] in journey and (not case.get("intermediate") or
                   case["intermediate"] in journey and journey.index(case["intermediate"]) < journey.index(case["target"]))
         ended = any(row.get("event")=="turn_complete" for row in records)
-        final_url = urlsplit(gateway._browser({"action":"snapshot"}).get("url", "")) if ended else None
+        final_url = None
+        if ended:
+            try:
+                final_url = urlsplit(gateway._browser({"action":"snapshot"}).get("url", ""))
+            except httpx.HTTPError:
+                pass
         same_fixture_origin = final_url is not None and final_url.netloc == "127.0.0.1:8083"
         final_path = final_url.path if same_fixture_origin else None
         if not case["target"]:
@@ -73,7 +93,8 @@ with PortalTools("http://127.0.0.1:18214",owner/"portal.token",tool_timeout_s=10
         if case["title"]:
             replied = case["title"].casefold() in replies.casefold()
         else:
-            replied = any(token in replies.casefold() for token in ["missing","isn't","not present","no ","couldn't find"])
+            marks = case.get("reply_marks", ("missing", "isn't", "not present", "no ", "couldn't find"))
+            replied = any(token in replies.casefold() for token in marks)
         counts = Counter(name for row in records if row.get("event")=="tool_call" for name in row.get("names",[]))
         successes = [row for row in records if row.get("event")=="tool_result"]
         required_clock = not case.get("also_clock") or any(row["name"] == "get_current_time" and row["status"]=="ok" for row in successes)
@@ -82,8 +103,9 @@ with PortalTools("http://127.0.0.1:18214",owner/"portal.token",tool_timeout_s=10
             for key,event,fields in (
                 ("heard", "voice_transcript", ("transcript","source")),
                 ("requests", "voice_model_request", ("tools","tool_choice","workflows")),
-                ("effect_receipts", "tool_result", ("name","status","error_code","skill_effect_verified","action")),
-                ("timing", "first_non_silent_pcm", ("after_turn_commit_s",))
+                ("effect_receipts", "tool_result", ("name","status","error_code","skill_effect_verified","action","final_action","http_status")),
+                ("timing", "first_non_silent_pcm", ("after_turn_commit_s",)),
+                ("reply_ready_timing", "voice_reply_prepared", ("after_turn_commit_s",))
             )}
         print(json.dumps({"id":case["id"],"type":"chain" if case.get("intermediate") else "link" if case["target"] else "missing",
             "phase":args.mode,"generation":generation,"final_fixture_path":final_path,"input_sha256":sha256(pcm).hexdigest(),"tool_calls":counts,"verified_skill_calls":confirmed,

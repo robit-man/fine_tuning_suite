@@ -361,6 +361,46 @@
     "verified_unchanged_lfs_digests": 8,
     "live_orin_service": "verified listening",
     "tool_handlers_exercised_across_test_modes": 49,
-    "receipt_directory": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-wifi-tools.1UUMNK"
+    "receipt_directory": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-wifi-tools.1UUMNK",
+    "npm_latest_verified": "0.4.4",
+    "npm_tarball_sha256": "a66196785c2b1612f19aa391f5ea622778da60805c1907cb5cd0e7b5363193cc",
+    "post_deployment_wifi": {
+      "passed": true,
+      "scanned_named_networks": 4,
+      "tool_schemas": 49,
+      "code": {
+        "ornith": "f3f5891382b27ff747f5dc17230336240e4b52074a50392b4253db3bf1d340b3",
+        "tools": "acf7e13755b085d287fa2a6d705312eb7e257ce25b4c2653386ccfe41da553ef",
+        "wifi": "2c0659965785c1006fdba103ce415ea3d2b99a7ec6ca411e97d075f0870a26b0"
+      }
+    },
+    "isolated_serial_pseudoterminal": {
+      "case": "serial_pty_open_exchange_close",
+      "passed": false,
+      "byte_exchange_observed": true,
+      "answer_matches": true,
+      "calls": [
+        {
+          "name": "serial_io",
+          "status": "ok",
+          "action": "open"
+        },
+        {
+          "name": "serial_io",
+          "status": "ok",
+          "action": "write"
+        },
+        {
+          "name": "serial_io",
+          "status": "ok",
+          "action": "read"
+        },
+        {
+          "name": "serial_io",
+          "status": "ok",
+          "action": "close"
+        }
+      ]
+    }
   }
 }

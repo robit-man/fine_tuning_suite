@@ -493,5 +493,25 @@
       "owner_memory_enabled": true,
       "progress_voice_enabled": false
     }
+  },
+  "phosphor_harness_0_4_7": {
+    "status": "published_and_verified",
+    "harness_source": "https://github.com/robit-man/phosphor-harness",
+    "harness_revision": "1b77a43737885524c1cf747002354a0d88816309",
+    "runtime_qualification_revision": "bd0dbdd42f3a17914bc1751066034b0af7b24608",
+    "npm": {
+      "package": "phosphor-harness",
+      "version": "0.4.7",
+      "tag": "latest",
+      "integrity": "sha512-hRpOXqWhR3+w/RQhhaK7RlIvkUmoeZSIhg4KEQdk4f62uWIROmq1p4Za1Z/12l4ilEZ7tg+u11aesK9bAyng9Q=="
+    },
+    "anonymous_download_and_clean_install": true,
+    "egg": {
+      "runtime_sha256_list": "6b99eacba7bfaf0c5eb2115412bb0de8778fbc2f296103a264a6bf26e9e9d51c",
+      "verified_python_files": 16,
+      "service_checked_active": true,
+      "context_tokens": 32768
+    },
+    "evaluation_matrix_key": "phosphor_orin_native_reasoning_voice"
   }
 }

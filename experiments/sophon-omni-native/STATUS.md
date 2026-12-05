@@ -123,6 +123,8 @@ The npm 0.4.6 progress voice matched four spoken setting commands through harnes
 
 The replacement removes the phrase rules and exposes the setting as a native tool. The resident model selected valid enable and disable calls for two typed requests and made no settings call on the ordinary-question control. In an isolated acoustic replay, the same Talker streamed actual reasoning text from the local model's structured deltas. The first reasoning frame arrived 0.693 s after that stream started, with 1.47× playback at 15.05 tokens per second. The normal reply's first PCM arrived 24.329 s after commit in that multistep test. Reasoning text is excluded from conversation history and evaluation records.
 
+Phosphor Harness 0.4.7 publishes the native reasoning implementation on npm. The package was downloaded anonymously and installed in a clean directory. All 16 packaged Python runtime files match the active Egg deployment. The harness repository records the operator's instruction to push and publish every completed feature after qualification.
+
 The public v0.2.0 harness adds Ornith 1.5 9B Q4_K_M alongside the native 4B profile. It uses one Ornith model with the existing trained acoustic projector, native typed tool chat, and the original Sophon Talker with the local cloned voice. Seven staged audio-to-speech turns produced six correct answers and a 5.789-second median from commit to first PCM. The historical 4B run answered two of those recordings correctly in a generation-only test. Clock, calculator, news, and multi-round document discovery passed. Native full-duplex and full tool-catalog qualification remain separate.
 
 ## Public Phosphor weight bundle

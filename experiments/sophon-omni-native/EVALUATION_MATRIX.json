@@ -6137,6 +6137,11 @@
       "advertised_in_live_portal": true,
       "native_plain_request": "selected cached peripheral inventory",
       "explicit_scan_native_tool_passed": false,
+      "explicit_scan_tool_receipt_ok": true,
+      "explicit_scan_voice_deadline_s": 68,
+      "post_scan_prompt_tokens": 10007,
+      "post_scan_prefill_s": 22.168,
+      "post_scan_generation_tokens_before_retry": 160,
       "usb_serial_descriptor_observed": false,
       "unpaired_gatt": "disconnected during service discovery",
       "physical_control_verified": false

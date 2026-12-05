@@ -402,5 +402,13 @@
         }
       ]
     }
+  },
+  "phosphor_file_shell_regex_report": {
+    "repository": "cudabenchmarktest/Phosphor",
+    "report_revision": "dedc9bb321322497c1607787efc9dd376f84347b",
+    "type": "model_card_and_evaluation",
+    "anonymous_readback": true,
+    "weight_digests_verified": 8,
+    "bundle_checksums_verified": true
   }
 }

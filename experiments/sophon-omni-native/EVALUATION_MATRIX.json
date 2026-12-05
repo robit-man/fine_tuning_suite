@@ -6452,5 +6452,439 @@
       "direct-scan.jsonl": "9dbe6cbd13036be1579e8212e25834fc223d34ced7ef5331ecc236b8fcbaa52b",
       "refined-deploy.jsonl": "3b97dd22f018fb8d941f892bc1d0c77a899173ee87e6e13b4cd4db373f7180b7"
     }
+  },
+  "phosphor_orin_verified_skill_learning": {
+    "qualification": "qualified_browser_procedure",
+    "hardware": "Jetson AGX Orin",
+    "harness_revision": "5fcae6b10ce2f73f41cbc86a1d29b0765f80a5ba",
+    "resident_context_tokens": 32768,
+    "targeted_tests": 37,
+    "voice_method": "Talker-generated audio submitted to the existing deployed voice capture service",
+    "qualified_scope": "Same-origin browser links with exact visible labels and independent destination verification",
+    "unseen_link_verified_after_restart": true,
+    "guided_single_model_call_verified": false,
+    "cases": {
+      "induction": {
+        "runs": {
+          "reject": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "browser_interact",
+                "action": "click",
+                "status": "ok"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 16.687
+          },
+          "one": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "browser_interact",
+                "action": "click",
+                "status": "ok",
+                "skill_effect_verified": true
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 13.326
+          },
+          "two": {
+            "passed": false,
+            "reason": "no settled production voice turn",
+            "native_model_calls": [
+              "tool_search",
+              "native_ui",
+              "native_ui"
+            ],
+            "receipts": [
+              {
+                "name": "tool_search",
+                "status": "ok"
+              },
+              {
+                "name": "native_ui",
+                "status": "ok"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 16.539
+          }
+        },
+        "store": {
+          "before": {
+            "evidence": 0,
+            "stage": "unobserved",
+            "promoted": false,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          },
+          "reject": {
+            "evidence": 0,
+            "stage": "unobserved",
+            "promoted": false,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          },
+          "one": {
+            "evidence": 1,
+            "stage": "candidate",
+            "promoted": false,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          },
+          "two": {
+            "evidence": 1,
+            "stage": "candidate",
+            "promoted": false,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          }
+        }
+      },
+      "second_demonstration_retry": {
+        "runs": {
+          "two-retry": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "browser_interact",
+                "action": "click",
+                "status": "ok",
+                "skill_effect_verified": true
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 16.581
+          }
+        },
+        "store": {
+          "before": {
+            "evidence": 1,
+            "stage": "candidate",
+            "promoted": false,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          },
+          "two-retry": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          }
+        }
+      },
+      "restart_verified": true,
+      "holdout_and_precondition": {
+        "runs": {
+          "holdout": {
+            "passed": false,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "follow_verified_browser_link"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "follow_verified_browser_link",
+                "status": "ok",
+                "skill_effect_verified": true
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 17.025
+          },
+          "missing": {
+            "passed": false,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 22.316
+          }
+        },
+        "store": {
+          "before": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 0,
+            "failed_verifications": 0
+          },
+          "holdout": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 0
+          },
+          "missing": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 0
+          }
+        }
+      },
+      "retirement_and_relearning": {
+        "runs": {
+          "efficiency": {
+            "passed": false,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 22.136
+          },
+          "retire": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "follow_verified_browser_link"
+            ],
+            "receipts": [
+              {
+                "name": "follow_verified_browser_link",
+                "status": "error",
+                "error_code": "skill_destination_unverified"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 24.612
+          },
+          "repair-one": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "browser_interact",
+                "action": "click",
+                "status": "ok",
+                "skill_effect_verified": true
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 36.304
+          },
+          "repair-two": {
+            "passed": true,
+            "reason": null,
+            "native_model_calls": [
+              "browser_interact",
+              "browser_interact"
+            ],
+            "receipts": [
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "browser_interact",
+                "action": "click",
+                "status": "ok",
+                "skill_effect_verified": true
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 39.544
+          }
+        },
+        "store": {
+          "before": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 0
+          },
+          "efficiency": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 0
+          },
+          "retire": {
+            "evidence": 0,
+            "stage": "retired",
+            "promoted": false,
+            "verified_replays": 1,
+            "failed_verifications": 1
+          },
+          "repair-one": {
+            "evidence": 1,
+            "stage": "candidate",
+            "promoted": false,
+            "verified_replays": 1,
+            "failed_verifications": 1
+          },
+          "repair-two": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 1
+          }
+        }
+      },
+      "fixture_http": {
+        "induction": [
+          "/one/",
+          "/reject/",
+          "/favicon.ico",
+          "/reject/other/",
+          "/one/",
+          "/one/destination/",
+          "/two/"
+        ],
+        "retry": [
+          "/one/",
+          "/two/",
+          "/two/destination/"
+        ],
+        "holdout": [
+          "/one/",
+          "/holdout/",
+          "/holdout/destination/",
+          "/holdout/"
+        ],
+        "lifecycle": [
+          "/one/",
+          "/efficiency/",
+          "/retire/",
+          "/retire/other/",
+          "/repair-one/",
+          "/repair-one/destination/",
+          "/repair-two/",
+          "/repair-two/destination/"
+        ],
+        "guided": [
+          "/one/",
+          "/guided/",
+          "/guided/destination/"
+        ]
+      },
+      "guided_efficiency": {
+        "runs": {
+          "guided": {
+            "passed": false,
+            "reason": "no settled production voice turn",
+            "native_model_calls": [
+              "follow_verified_browser_link",
+              "browser_interact",
+              "follow_verified_browser_link"
+            ],
+            "receipts": [
+              {
+                "name": "follow_verified_browser_link",
+                "status": "ok",
+                "skill_effect_verified": true
+              },
+              {
+                "name": "browser_interact",
+                "action": "snapshot",
+                "status": "ok"
+              },
+              {
+                "name": "follow_verified_browser_link",
+                "status": "error",
+                "error_code": "skill_link_unconfirmed"
+              }
+            ],
+            "first_speaker_pcm_s_after_commit": 43.191
+          }
+        },
+        "store": {
+          "before": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 1,
+            "failed_verifications": 1
+          },
+          "guided": {
+            "evidence": 2,
+            "stage": "promoted",
+            "promoted": true,
+            "verified_replays": 2,
+            "failed_verifications": 1
+          }
+        }
+      },
+      "missing_link_runtime_guard": {
+        "event": "missing_link_guard",
+        "status": "error",
+        "error": "skill_link_unconfirmed",
+        "unchanged": true
+      },
+      "targeted_code_tests_passed": 37
+    },
+    "receipts_sha256": {
+      "induction.jsonl": "3ff93a483fa1d81459640cb140a95c3268a8c33e71ca565efdfb933bf508242b",
+      "retry.jsonl": "8ba701b2cbdf64894cbc6fe48093ed4114fddf7e55696682e531fa2e9777c46c",
+      "restart.jsonl": "635827b507d6d8565f4dde66ff50a35feb2772b22fbc463575679c398544541f",
+      "qualification.jsonl": "4c1139e7a342054a15a5d17324cf18b24db33502ab33fb1b0670379fbcd74ae4",
+      "lifecycle.jsonl": "e2286ec4838d68ceb8ff31e685069657471e81b5ed2a7d07948f5ac74a7c8986",
+      "guided.jsonl": "1b52d632ff760627e38b3586b83c4bfd71e4544dc86bf4762bd13b2caeff3012",
+      "summary.json": "c07fa0586abc033e73de0f91811117f9ceb7fe559adae68d98a1c7667c45da6d",
+      "fixture-SHA256SUMS": "7e44f2f8c5a4de656647e2df937bab2ce1ce9818f63f2d4c51c37975d2c3356f",
+      "npm-verification.json": "3267e3966883459e1c774c2e7fe719ba92cfa6811c1d3fa84ba6a2688d9d53e9",
+      "validation-closed.json": "28d4118e6bad4600b3910862677eefb0aa75f511938cd90bec29bef60b31762f"
+    }
   }
 }

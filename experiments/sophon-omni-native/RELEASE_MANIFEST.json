@@ -572,5 +572,29 @@
       "anonymous_readback": true,
       "checksums_verified": true
     }
+  },
+  "phosphor_harness_0_4_11": {
+    "status": "published_and_verified",
+    "repository": "https://github.com/robit-man/phosphor-harness",
+    "harness_revision": "5fcae6b10ce2f73f41cbc86a1d29b0765f80a5ba",
+    "npm": {
+      "version": "0.4.11",
+      "integrity": "sha512-/3CBFIrjwEutPAsHIhBe+Chvw5x0xszx20pkh54LezAOjTROIyQOmAY3LOmFz2EZLGa7NsWnlMWBuTU/Dxf+JA==",
+      "runtime_sha256_list": "ca18e40b498c85e46b33946b05f0d5358fac51b27495aa639b691e452a8c1740",
+      "verified_python_files": 19,
+      "anonymous_download_and_clean_install": true,
+      "cli_help": true
+    },
+    "evaluation_matrix_key": "phosphor_orin_verified_skill_learning",
+    "hugging_face_report": {
+      "revision": "e9e27e9245974449198ebd9258247e0b41bb6d37",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/e9e27e9245974449198ebd9258247e0b41bb6d37",
+      "verification": "passed",
+      "unchanged_lfs_digests": 8,
+      "anonymous_readback": true,
+      "checksums_verified": true
+    },
+    "deployed_context_tokens": 32768,
+    "weights_changed": false
   }
 }

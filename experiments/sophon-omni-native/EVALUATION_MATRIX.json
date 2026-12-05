@@ -6459,6 +6459,7 @@
     "harness_revision": "5fcae6b10ce2f73f41cbc86a1d29b0765f80a5ba",
     "resident_context_tokens": 32768,
     "targeted_tests": 37,
+    "full_harness_suite": {"passed": 57, "receipt_sha256": "addedc47652ef872164816ebdd42b7a59ab0dd48b7f3f1f7e7a90cbb41e011ee"},
     "voice_method": "Talker-generated audio submitted to the existing deployed voice capture service",
     "qualified_scope": "Same-origin browser links with exact visible labels and independent destination verification",
     "unseen_link_verified_after_restart": true,

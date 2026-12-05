@@ -6047,5 +6047,60 @@
     "speech_fixtures": "isolated PulseAudio replay of synthesized recordings",
     "receipt_sha256": "8882b2cb978bf4585bbe7a096f7f0e1750f9e3ca443abf6111b1dcd0f33743f4",
     "confirmation_receipt_sha256": "8e83efaf37ee8858ee214db39474ee20af3684cd369bc88bd038767485725dc6"
+  },
+  "phosphor_orin_native_reasoning_voice": {
+    "status": "verified_on_device",
+    "harness_revision": "bd0dbdd42f3a17914bc1751066034b0af7b24608",
+    "hardware": "Jetson AGX Orin 32 GB",
+    "context_tokens": 32768,
+    "typed_native_tool_probes": [
+      {
+        "event": "native_tool_probe",
+        "mode": "enable",
+        "passed": true,
+        "tool_receipts": [
+          [
+            {
+              "enabled": true
+            },
+            "ok"
+          ]
+        ]
+      },
+      {
+        "event": "native_tool_probe",
+        "mode": "disable",
+        "passed": true,
+        "tool_receipts": [
+          [
+            {
+              "enabled": false
+            },
+            "ok"
+          ]
+        ]
+      },
+      {
+        "event": "native_tool_probe",
+        "mode": "ordinary",
+        "passed": true,
+        "tool_receipts": []
+      }
+    ],
+    "acoustic_handoff": {
+      "input": "Talker-generated recording through isolated PulseAudio loopback",
+      "reasoning_preempted_before_normal_pcm": true,
+      "reasoning_tokens_per_second": 15.0,
+      "playback_speed": 1.47,
+      "cue_request_to_first_pcm_s": 0.702,
+      "committed_turn_to_normal_first_pcm_s": 25.3
+    },
+    "deployed_reasoning_setting": false,
+    "receipts_sha256": {
+      "device.jsonl": "0da14726109ba4acba17c1a22c9f66b51108a8102568f22d8d2010d108cb3206",
+      "activation.jsonl": "bca5d7d23508fc6a3a383a168e6d294474cda943aa209b0bc9c3062ee222e39b",
+      "handoff.jsonl": "89d7101d9b17c0d1d2b8f0884f25da6ae18e9c67a5e28003e84d627516216080"
+    },
+    "supersedes": "phosphor_orin_streamed_progress_voice"
   }
 }

@@ -433,5 +433,27 @@
       "checksums_verified": true
     },
     "evaluation_matrix_key": "phosphor_orin_workflow_reliability_gate"
+  },
+  "phosphor_original_file_shell_regex_retest": {
+    "publication_revision": "b1f29ed9df3e61c9d3b238a96c777e3c5d4c94b9",
+    "harness_revision": "c50d27a4d030c74ccdcc8a51e53a767b9639a2df",
+    "report_sha256": "7cf4ce4bcf0b8a41ec2fe3196cb7e047f26357a1841c18e8b0b598318a926527",
+    "status": "published_and_verified",
+    "model": "cudabenchmarktest/Phosphor",
+    "report_commit": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/b1f29ed9df3e61c9d3b238a96c777e3c5d4c94b9",
+    "verification": {
+      "revision": "b1f29ed9df3e61c9d3b238a96c777e3c5d4c94b9",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/b1f29ed9df3e61c9d3b238a96c777e3c5d4c94b9",
+      "verification": "passed",
+      "unchanged_lfs_digests": 8,
+      "anonymous_readback": true,
+      "checksums_verified": true
+    },
+    "updated_files": [
+      "README.md",
+      "tool-evaluation.json",
+      "SHA256SUMS"
+    ],
+    "evaluation_matrix_key": "phosphor_original_file_shell_regex_retest"
   }
 }

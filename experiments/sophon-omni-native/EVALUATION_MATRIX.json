@@ -5820,5 +5820,128 @@
     "harness_source": "https://github.com/robit-man/phosphor-harness",
     "hf_report_revision": "5c98fc43a962490c120495c1a52c196d322207a4",
     "hf_report_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/5c98fc43a962490c120495c1a52c196d322207a4"
+  },
+  "phosphor_original_file_shell_regex_retest": {
+    "date": "2026-12-05",
+    "status": "passed",
+    "minimum_verified_turn_fraction_per_workflow": 0.5,
+    "harness_revision": "c50d27a4d030c74ccdcc8a51e53a767b9639a2df",
+    "trials_by_harness_revision": {
+      "regex_export": "2159db82af51868b6ae8fe825a0495216006e875",
+      "release_speech": "2159db82af51868b6ae8fe825a0495216006e875",
+      "regex_semantic": "2159db82af51868b6ae8fe825a0495216006e875",
+      "release_text": "2159db82af51868b6ae8fe825a0495216006e875",
+      "regex_escape": "2217148f36a0eccb89ed11d214b4e4fc9504fa1f",
+      "shell": "c50d27a4d030c74ccdcc8a51e53a767b9639a2df",
+      "regex": "2217148f36a0eccb89ed11d214b4e4fc9504fa1f"
+    },
+    "publication_revision": "b1f29ed9df3e61c9d3b238a96c777e3c5d4c94b9",
+    "report_sha256": "7cf4ce4bcf0b8a41ec2fe3196cb7e047f26357a1841c18e8b0b598318a926527",
+    "local_receipts": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-file-remediation.mwbkys",
+    "scores": {
+      "typed_release": {
+        "label": "Five-turn release assembly, text",
+        "trial": "release_text",
+        "baseline_passes": 4,
+        "candidate_passes": 5,
+        "total": 5,
+        "completed": 5,
+        "steps": {
+          "write_draft": true,
+          "replace_after_occurrence_error": true,
+          "assemble_release": true,
+          "verify_release": true,
+          "archive_release": true
+        }
+      },
+      "spoken_release": {
+        "label": "Five-turn release assembly, speech",
+        "trial": "release_speech",
+        "baseline_passes": 0,
+        "candidate_passes": 5,
+        "total": 5,
+        "completed": 5,
+        "steps": {
+          "write_draft": true,
+          "replace_after_occurrence_error": true,
+          "assemble_release": true,
+          "verify_release": true,
+          "archive_release": true
+        }
+      },
+      "stdin_and_totals": {
+        "label": "Shell input and ordered totals",
+        "trial": "shell",
+        "baseline_passes": 1,
+        "candidate_passes": 1,
+        "total": 2,
+        "completed": 2,
+        "steps": {
+          "stdin_pipeline": false,
+          "pipeline_order_correction": true
+        }
+      },
+      "missing_match": {
+        "label": "Shell recovery after a missing match",
+        "trial": "shell",
+        "baseline_passes": 1,
+        "candidate_passes": 1,
+        "total": 1,
+        "completed": 1,
+        "steps": {
+          "nonzero_exit_recovery": true
+        }
+      },
+      "hard_regex": {
+        "label": "Hard regex repair and reporting",
+        "trial": "regex",
+        "baseline_passes": 0,
+        "candidate_passes": 4,
+        "total": 4,
+        "completed": 4,
+        "steps": {
+          "regex_compile_and_repair": true,
+          "regex_confirm_or_correct": true,
+          "regex_report": true,
+          "regex_archive": true
+        }
+      },
+      "overbroad_regex": {
+        "label": "Overbroad regex repair",
+        "trial": "regex_semantic",
+        "baseline_passes": 0,
+        "candidate_passes": 2,
+        "total": 2,
+        "completed": 2,
+        "steps": {
+          "regex_compile_and_repair": true,
+          "regex_confirm_or_correct": true
+        }
+      },
+      "escape_regex": {
+        "label": "Focused regex escape repair",
+        "trial": "regex_escape",
+        "baseline_passes": 0,
+        "candidate_passes": 2,
+        "total": 2,
+        "completed": 2,
+        "steps": {
+          "regex_compile_and_repair": true,
+          "regex_confirm_or_correct": true
+        }
+      },
+      "seeded_export": {
+        "label": "Regex report and checksum with a validated seed rule",
+        "trial": "regex_export",
+        "baseline_passes": 1,
+        "candidate_passes": 2,
+        "total": 2,
+        "completed": 2,
+        "steps": {
+          "regex_report": true,
+          "regex_archive": true
+        }
+      }
+    }
   }
 }

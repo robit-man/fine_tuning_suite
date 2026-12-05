@@ -410,5 +410,28 @@
     "anonymous_readback": true,
     "weight_digests_verified": 8,
     "bundle_checksums_verified": true
+  },
+  "phosphor_workflow_reliability_report": {
+    "harness_revision": "04fccd1f93d098d414c1850d016826fc46f2bef1",
+    "harness_source": "https://github.com/robit-man/phosphor-harness",
+    "hf_report_revision": "5c98fc43a962490c120495c1a52c196d322207a4",
+    "hf_report_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/5c98fc43a962490c120495c1a52c196d322207a4",
+    "status": "published_and_verified",
+    "model": "cudabenchmarktest/Phosphor",
+    "updated_files": [
+      "README.md",
+      "tool-evaluation.json",
+      "SHA256SUMS"
+    ],
+    "report_sha256": "3f44e4a63c4b688c12ffbc5aa04478e94c64d877627947fb675467784ac007d2",
+    "verification": {
+      "revision": "5c98fc43a962490c120495c1a52c196d322207a4",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/5c98fc43a962490c120495c1a52c196d322207a4",
+      "verification": "passed",
+      "unchanged_lfs_digests": 8,
+      "anonymous_readback": true,
+      "checksums_verified": true
+    },
+    "evaluation_matrix_key": "phosphor_orin_workflow_reliability_gate"
   }
 }

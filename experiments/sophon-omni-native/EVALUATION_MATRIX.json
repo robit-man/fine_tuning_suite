@@ -5769,5 +5769,56 @@
     },
     "published_report": "dedc9bb321322497c1607787efc9dd376f84347b",
     "local_receipts": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-file-workflows.PNPegU"
+  },
+  "phosphor_orin_workflow_reliability_gate": {
+    "date": "2026-12-04",
+    "status": "passed",
+    "hardware": "Jetson AGX Orin 32 GB",
+    "scope": {
+      "spoken_file": "Four synthetic WAV replays using frozen prompts, each requiring five verified file turns.",
+      "regex_repair": "Four typed starts on one frozen record format with independently validated artifacts, unseen examples, and an archive verified against its saved checksum."
+    },
+    "runtime": "One resident CUDA language model. Spoken inputs used an explicitly configured local Faster Whisper medium INT8 transcription worker on CPU. Response playback was disabled.",
+    "threshold_per_cohort": 0.75,
+    "scores": {
+      "spoken_file": {
+        "passes": 3,
+        "total": 4,
+        "completed": 4,
+        "trials": {
+          "folder-first": true,
+          "goal-first": true,
+          "matched-espeak": false,
+          "path-first": true
+        }
+      },
+      "regex_repair": {
+        "passes": 3,
+        "total": 4,
+        "completed": 4,
+        "trials": {
+          "regex-unclosed": true,
+          "regex-fields": true,
+          "regex-broad": true,
+          "regex-escaping": false
+        }
+      }
+    },
+    "revisions_per_trial": {
+      "path-first": "880cf5e7f4d125398275d9589f01b405a3c3bbb0",
+      "folder-first": "880cf5e7f4d125398275d9589f01b405a3c3bbb0",
+      "goal-first": "954ff7deb4612146b9037f73d2c56fe5a7ae258a",
+      "matched-espeak": "954ff7deb4612146b9037f73d2c56fe5a7ae258a",
+      "regex-unclosed": "04fccd1f93d098d414c1850d016826fc46f2bef1",
+      "regex-fields": "04fccd1f93d098d414c1850d016826fc46f2bef1",
+      "regex-broad": "04fccd1f93d098d414c1850d016826fc46f2bef1",
+      "regex-escaping": "04fccd1f93d098d414c1850d016826fc46f2bef1"
+    },
+    "report_sha256": "3f44e4a63c4b688c12ffbc5aa04478e94c64d877627947fb675467784ac007d2",
+    "receipts": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-tool-gate.IVvGM9",
+    "harness_revision": "04fccd1f93d098d414c1850d016826fc46f2bef1",
+    "harness_source": "https://github.com/robit-man/phosphor-harness",
+    "hf_report_revision": "5c98fc43a962490c120495c1a52c196d322207a4",
+    "hf_report_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/5c98fc43a962490c120495c1a52c196d322207a4"
   }
 }

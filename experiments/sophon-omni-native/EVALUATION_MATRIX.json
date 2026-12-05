@@ -6160,5 +6160,297 @@
       "live-voice-flipper.jsonl": "8526b5210759828401c89a72f69b35d34ecc473301eddb08b5b70b54773da7ea",
       "live-voice-flipper-explicit.jsonl": "bee0460632b45477ae16d7dcd97fc25749d0ec479b8d5976108a25552ce59c21"
     }
+  },
+  "phosphor_orin_tool_workflows": {
+    "hardware": "Jetson AGX Orin",
+    "resident_context_tokens": 32768,
+    "harness_revision": "69bbc198137aa042c222d4967b08e10a940048d8",
+    "qualification": "published_and_verified",
+    "voice_fixture_path": "Talker-synthesized test input to the active production voice capture loop",
+    "targeted_code_test_count": 34,
+    "behavior_store_current_verified_effects": 0,
+    "research_revision": "da64204",
+    "cases": {
+      "initial_voice": {
+        "bluetooth-presence": {
+          "passed": true,
+          "reason": null,
+          "calls": [
+            "scan_bluetooth_devices"
+          ],
+          "results": [
+            {
+              "name": "scan_bluetooth_devices",
+              "status": "ok"
+            }
+          ],
+          "first_speaker_pcm_s": 44.939,
+          "workflows": [
+            "device_discovery"
+          ]
+        },
+        "bluetooth-absence": {
+          "passed": true,
+          "reason": null,
+          "calls": [
+            "scan_bluetooth_devices"
+          ],
+          "results": [
+            {
+              "name": "scan_bluetooth_devices",
+              "status": "ok"
+            }
+          ],
+          "first_speaker_pcm_s": 38.528,
+          "workflows": [
+            "device_discovery"
+          ]
+        },
+        "browser-two-step": {
+          "passed": false,
+          "reason": null,
+          "calls": [
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "ok"
+            }
+          ],
+          "first_speaker_pcm_s": 35.485,
+          "workflows": [
+            "browser_navigation"
+          ]
+        },
+        "ordinary-control": {
+          "passed": true,
+          "reason": null,
+          "calls": [],
+          "results": [],
+          "first_speaker_pcm_s": 13.956,
+          "workflows": []
+        }
+      },
+      "initial_multi_step_diagnostics": {
+        "browser-navigate-and-click": {
+          "passed": false,
+          "reason": "no settled production voice turn",
+          "calls": [
+            "browser_interact",
+            "browser_interact",
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "ok"
+            },
+            {
+              "name": "browser_interact",
+              "status": "ok"
+            },
+            {
+              "name": "browser_interact",
+              "status": "ok"
+            }
+          ],
+          "first_speaker_pcm_s": null,
+          "workflows": [
+            "browser_navigation"
+          ]
+        },
+        "bluetooth-discovery-and-service": {
+          "passed": false,
+          "reason": "no settled production voice turn",
+          "calls": [
+            "scan_bluetooth_devices",
+            "bluetooth_io"
+          ],
+          "results": [
+            {
+              "name": "scan_bluetooth_devices",
+              "status": "ok"
+            },
+            {
+              "name": "bluetooth_io",
+              "status": "error",
+              "error_code": "PeripheralError"
+            }
+          ],
+          "first_speaker_pcm_s": null,
+          "workflows": [
+            "device_discovery"
+          ]
+        }
+      },
+      "refined_voice": {
+        "local-navigate-and-click": {
+          "passed": false,
+          "reason": null,
+          "calls": [
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "error",
+              "action": "navigate",
+              "error_code": "browser_navigation_error"
+            }
+          ],
+          "first_speaker_pcm_s": 19.81,
+          "workflows": [
+            "browser_navigation"
+          ]
+        },
+        "local-missing-link": {
+          "passed": false,
+          "reason": null,
+          "calls": [
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "error",
+              "action": "navigate",
+              "error_code": "browser_navigation_error"
+            }
+          ],
+          "first_speaker_pcm_s": 28.546,
+          "workflows": [
+            "browser_navigation"
+          ]
+        },
+        "bluetooth-presence-refined": {
+          "passed": false,
+          "reason": null,
+          "calls": [],
+          "results": [],
+          "first_speaker_pcm_s": 39.432,
+          "workflows": []
+        }
+      },
+      "current_browser_voice": {
+        "current-page-gallery": {
+          "passed": true,
+          "reason": null,
+          "calls": [
+            "browser_interact",
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "ok",
+              "action": "snapshot"
+            },
+            {
+              "name": "browser_interact",
+              "status": "ok",
+              "action": "click"
+            }
+          ],
+          "first_speaker_pcm_s": 29.604,
+          "workflows": [
+            "browser_navigation"
+          ]
+        },
+        "current-page-missing-control": {
+          "passed": true,
+          "reason": null,
+          "calls": [
+            "browser_interact",
+            "browser_interact"
+          ],
+          "results": [
+            {
+              "name": "browser_interact",
+              "status": "ok",
+              "action": "snapshot"
+            },
+            {
+              "name": "browser_interact",
+              "status": "ok",
+              "action": "scroll"
+            }
+          ],
+          "first_speaker_pcm_s": 47.102,
+          "workflows": [
+            "browser_navigation"
+          ]
+        }
+      },
+      "current_browser_fixture_gallery_get": true,
+      "current_browser_fixture_tickets_get": false,
+      "direct_scan": {
+        "catalog": 54,
+        "legacy_status": "ok",
+        "legacy_receipt_bytes": 3564,
+        "filtered_receipt_bytes": 266,
+        "found_matching_advertisement": true,
+        "absence_matching_count": 0,
+        "found_result_has_compact_fields": true
+      },
+      "prior_browser_png_control": {
+        "rendered": true,
+        "visible": true,
+        "hostname": "example.com",
+        "title": "Example Domain",
+        "png_verified": true,
+        "png_bytes": 59192
+      },
+      "final_direct_scan": {
+        "catalog": 54,
+        "legacy_status": "ok",
+        "legacy_receipt_bytes": 3496,
+        "filtered_receipt_bytes": 194,
+        "found_matching_advertisement": false,
+        "absence_matching_count": 0,
+        "found_result_has_compact_fields": true
+      },
+      "final_ble_voice": {
+        "bluetooth-explicit-host-scan": {
+          "passed": false,
+          "reason": "no settled production voice turn",
+          "calls": [
+            "scan_bluetooth_devices",
+            "scan_bluetooth_devices"
+          ],
+          "results": [
+            {
+              "name": "scan_bluetooth_devices",
+              "status": "ok",
+              "matching_count": 0
+            },
+            {
+              "name": "scan_bluetooth_devices",
+              "status": "ok",
+              "matching_count": 19
+            }
+          ],
+          "first_speaker_pcm_s": 35.007,
+          "workflows": [
+            "device_discovery"
+          ]
+        }
+      },
+      "browser_absence_extra_claim": "The reply described a Gallery link; the controlled destination contains no link.",
+      "browser_fixture_gallery_get": false,
+      "browser_fixture_tickets_get": false
+    },
+    "receipts_sha256": {
+      "live-voice.jsonl": "c0ee9a9ef6e029cb2713770ed02e735afdc53b12a579b69fe1b4f03b712a357d",
+      "live-extended.jsonl": "a65d70cefa5e634b71a0e67510bf0d67353eed49a1a37a1b6ae8c7981b91a802",
+      "live-refined.jsonl": "999d535715ced7b54e0cabb28da7fa365604fd5548ac9a3c0fe7318454b7d6bc",
+      "live-current-page.jsonl": "0c526400e658726f71c60781de9ce35a5a6da01446e646d0485a28f34054e731",
+      "live-final-ble.jsonl": "83f9084030768824ce22a1623cd8caff5e046ce81a8205351fb8451d599b6d26",
+      "direct-browser.jsonl": "74368d32bf450a9ce49a3fd7f429d6ecc24f5025b6c28f909ffaefe0c7e53eba",
+      "deploy.jsonl": "6acf4f4482c8eadf97217585fab0d1e42fcca39f860e07cf236dc3faa269fd9a",
+      "final-direct-scan.jsonl": "57257782f9e3b9a5f4536a9f6b2f38645fffcf80e1af1efc0d0822fe14473318",
+      "direct-scan.jsonl": "9dbe6cbd13036be1579e8212e25834fc223d34ced7ef5331ecc236b8fcbaa52b",
+      "refined-deploy.jsonl": "3b97dd22f018fb8d941f892bc1d0c77a899173ee87e6e13b4cd4db373f7180b7"
+    }
   }
 }

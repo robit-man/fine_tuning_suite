@@ -1,6 +1,6 @@
 {
   "schema": "robit.sophon-omni-evaluations.v1",
-  "gate_definition": "FT-OMNI-001 revision 1.1 §15 and P0 amendment",
+  "gate_definition": "FT-OMNI-001 revision 1.1 \u00a715 and P0 amendment",
   "publisher_reported_inkling_omni_iq4_xs": {
     "speech_wer_147": 0.089,
     "false_transcripts_408": 0,
@@ -55,7 +55,10 @@
       "median_text_ready_ms": 3190.117,
       "median_synthesis_first_pcm_ms": 4706.81,
       "median_first_nonsilent_pcm_ms": 8303.342,
-      "range_first_nonsilent_pcm_ms": [6811.287, 11660.027]
+      "range_first_nonsilent_pcm_ms": [
+        6811.287,
+        11660.027
+      ]
     },
     "original_sophon_speech_only": {
       "same_answer_text": true,
@@ -91,13 +94,28 @@
       "context_tokens": 4096,
       "cuda_language_weights_mib": 10863.17,
       "kv_cache_mib": 174.25,
-      "first_pcm_ms": [3576.795, 2255.373, 2667.387],
-      "completion_ms": [8815.421, 6497.125, 4586.3],
-      "sophon_after_text_first_pcm_ms": [553.281, 514.226, 487.439],
+      "first_pcm_ms": [
+        3576.795,
+        2255.373,
+        2667.387
+      ],
+      "completion_ms": [
+        8815.421,
+        6497.125,
+        4586.3
+      ],
+      "sophon_after_text_first_pcm_ms": [
+        553.281,
+        514.226,
+        487.439
+      ],
       "two_recognizer_speech_fidelity": {
         "passed": 1,
         "cases": 3,
-        "failures": ["mispronounced sky from an uppercase answer", "extra syllable after a compact numeric answer"],
+        "failures": [
+          "mispronounced sky from an uppercase answer",
+          "extra syllable after a compact numeric answer"
+        ],
         "receipt_sha256": "542cc7f97a45f16c849c5be060a042c41c773917f88ea64ab0eb89123cbed206"
       },
       "receipt_sha256": "65bbd8dc6cddf89d691ec81a82ff6435730de00f7e6022857513ca4115677ab8"
@@ -123,11 +141,25 @@
       "local_private_english_voice_produced_pcm": true,
       "human_voice_similarity_qualified": false,
       "recent_live_stage_probes": [
-        {"request_start_to_tts_stage_ms": 18091, "tts_stage_to_first_pcm_ms": 381, "harness_first_audio_ms": 18945},
-        {"request_start_to_tts_stage_ms": 11611, "tts_stage_to_first_pcm_ms": 380, "harness_first_audio_ms": 12467},
-        {"request_start_to_tts_stage_ms": 107827, "tts_stage_to_first_pcm_ms": 399, "harness_first_audio_ms": 108660,
-         "last_language_pass_prompt_tokens": 3020, "last_language_pass_prompt_eval_ms": 45034.15,
-         "last_language_pass_generated_tokens": 435, "last_language_pass_generation_ms": 43066.71}
+        {
+          "request_start_to_tts_stage_ms": 18091,
+          "tts_stage_to_first_pcm_ms": 381,
+          "harness_first_audio_ms": 18945
+        },
+        {
+          "request_start_to_tts_stage_ms": 11611,
+          "tts_stage_to_first_pcm_ms": 380,
+          "harness_first_audio_ms": 12467
+        },
+        {
+          "request_start_to_tts_stage_ms": 107827,
+          "tts_stage_to_first_pcm_ms": 399,
+          "harness_first_audio_ms": 108660,
+          "last_language_pass_prompt_tokens": 3020,
+          "last_language_pass_prompt_eval_ms": 45034.15,
+          "last_language_pass_generated_tokens": 435,
+          "last_language_pass_generation_ms": 43066.71
+        }
       ],
       "tool_enabled_live_context_regression": {
         "physical_microphone_input_transcribed": true,
@@ -144,8 +176,14 @@
         "repaired_live_harness_turn_ms": 16335,
         "repaired_live_harness_private_voice_active": true,
         "subsequent_completed_live_turns": [
-          {"first_audio_ms": 12556, "turn_ms": 18328},
-          {"first_audio_ms": 12449, "turn_ms": 17369}
+          {
+            "first_audio_ms": 12556,
+            "turn_ms": 18328
+          },
+          {
+            "first_audio_ms": 12449,
+            "turn_ms": 17369
+          }
         ],
         "required_discovery_continuation_overflow": {
           "rendered_tokens": 4447,
@@ -155,7 +193,9 @@
           "turn_ms": 70868.34,
           "on_device_fixture_before_tokens": 3400,
           "on_device_fixture_after_tokens": 2368,
-          "on_device_fixture_after_tools": ["get_system_snapshot"]
+          "on_device_fixture_after_tools": [
+            "get_system_snapshot"
+          ]
         }
       }
     },
@@ -164,7 +204,7 @@
   "preservation_smoke": [
     {
       "name": "Text and tools",
-      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17°C follow-up."
+      "result": "Matched on the reference adapter for text, structured Seattle arguments, and the spoken 17\u00b0C follow-up."
     },
     {
       "name": "Audio",
@@ -488,7 +528,7 @@
     "shared_compact_sophon": {
       "speech_profile": "Same frozen 4B/32B E2E output assets, two speech slots, reduced eager graph warmup",
       "input_modality": "text",
-      "sandbox_fixture": "Seattle weather, 17°C and light rain",
+      "sandbox_fixture": "Seattle weather, 17\u00b0C and light rain",
       "latency_clock": "From committed fixture submission to first received non-silent PCM",
       "cuda_scope_mib": 60000,
       "sampled_inkling_and_sophon_cuda_mib": 57896,
@@ -518,7 +558,7 @@
     "initial_spoken_content_check": {
       "failed_weather_recordings": 3,
       "asr_report_sha256": "ca2e25f6692a4e2c63690167ac4420b497d7056bc50f25d1fcc04e99df609b7a",
-      "failure": "The original SpeakableText used 17°C. Independent Whisper transcribed fifteen in all three recordings."
+      "failure": "The original SpeakableText used 17\u00b0C. Independent Whisper transcribed fifteen in all three recordings."
     }
   },
   "sophon32_tool_teacher_smoke": {
@@ -552,9 +592,9 @@
     "evidence_sha256": "ca6b5fe095e3d43ce6cc22fea586fa00f21d4bbc2a2c9ce5ecacb9bff2c2bf6d",
     "scorer_checkpoint": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
     "fixtures": [
-      "17°C",
-      "17°C and 63°F",
-      "−1.5°C"
+      "17\u00b0C",
+      "17\u00b0C and 63\u00b0F",
+      "\u22121.5\u00b0C"
     ]
   },
   "sophon_stream_interrupt_smoke": {
@@ -2991,7 +3031,7 @@
             }
           ],
           "linked_successful_tool_results": 1,
-          "visible_text": "It's currently 13°C with steady drizzle in Baltimore.",
+          "visible_text": "It's currently 13\u00b0C with steady drizzle in Baltimore.",
           "visible_final_ms": 747.065,
           "first_nonsilent_pcm_ms": 843.58,
           "audio_sha256": "7aa8d068b0913c930dcc5469fb02cc3285528590f6c2b087f1002cc270151499",
@@ -4720,7 +4760,7 @@
     },
     "qualification": "failed_native_tool_retention",
     "spoken_semantic_judge": "blocked_on_official_GPT-4o_API_access",
-    "scope": "Both ran on GPU0 with different surrounding workload and runtime VAD. Local speech timing uses each run’s first server VAD stop and simulated client playback. Cancellation fields are emitted-event counts from different protocols.",
+    "scope": "Both ran on GPU0 with different surrounding workload and runtime VAD. Local speech timing uses each run\u2019s first server VAD stop and simulated client playback. Cancellation fields are emitted-event counts from different protocols.",
     "isolated_decode_diagnostic": {
       "input_inventory_sha256": "6b92e5490e9749a499d29ef543da906023da614b9bb93cdae5a84f1f7a539a5a",
       "scenario": "ecommerce_21",
@@ -5649,5 +5689,65 @@
         "finding": "The initial mixed-input control identified colors and skipped the required calls. The qualified route processes the image and uses the resulting evidence to select the tool."
       }
     ]
+  },
+  "phosphor_tool_horizon_v0_4_4": {
+    "id": "phosphor-wifi-and-horizon-tool-evaluation",
+    "date": "2026-12-04",
+    "runtime_version": "v0.4.4",
+    "runtime_revision": "45d29c2538eae3a77862f846f8d4833dd41ea499",
+    "scope": "live Egg speech, isolated local tool and X11 fixtures, typed controls",
+    "status": "scope_qualified_with_remaining_spoken_and_hardware_gaps",
+    "initial_schema_count": {
+      "baseline": 13,
+      "candidate": 11
+    },
+    "initial_schema_json_bytes": {
+      "baseline": 8234,
+      "candidate": 7127
+    },
+    "catalog_schemas_validated": 49,
+    "catalog_handlers_dispatched_across_modes": 49,
+    "speech_wifi_live": {
+      "pass": true,
+      "named_networks": 4,
+      "pcm": true,
+      "played_on_speaker": false
+    },
+    "spoken_short": {
+      "pass": 12,
+      "total": 13,
+      "remaining_failure": "Wi-Fi fixture acoustic substitution"
+    },
+    "medium_recovery": {
+      "calculator": "error then success",
+      "desktop": "capture error then native UI success",
+      "shell": "text recovery passed; speech omitted initial failing command"
+    },
+    "long_horizon": {
+      "original_spoken": {
+        "pass": 2,
+        "total": 4
+      },
+      "alternate_synthesized_voice": {
+        "pass": 4,
+        "total": 4
+      },
+      "text": {
+        "pass": 4,
+        "total": 4
+      },
+      "alternate_voice_saved_result_verified": true,
+      "mcp_discovery_catalog_and_call": true,
+      "delegation_lifecycle_isolated_same_model": true
+    },
+    "adapter_tests_passed": 36,
+    "harness_unit_tests_passed": 20,
+    "remaining": [
+      "per-tool model-led spoken success across scenarios",
+      "ambiguous or faulty spoken transcription",
+      "physical serial and controlled GATT transactions",
+      "production desktop mutation qualification"
+    ],
+    "local_receipts": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-wifi-tools.1UUMNK"
   }
 }

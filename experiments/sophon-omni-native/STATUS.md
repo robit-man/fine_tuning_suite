@@ -135,3 +135,12 @@ Hugging Face weight metadata v0.3.0 is revision `77798793c48f3209ec92cffa16f9d22
 The v0.4.1 package fixed Docker GPU broker detection on Orin. The patched package passed preparation on the Egg with four fetched source pins, all eleven model-file checksums, and the existing CUDA runtime. A second repeat through the live services passed the camera tool. Hugging Face v0.3.1 points to this release at revision `eee978bb1485c695cc040dd5bd516e5985dd3de8` and carries both live replay outcomes.
 
 The npm latest tag serves v0.4.1. A clean anonymous npx run and exact tarball comparison passed. The Orin independently fetched the npm package and detected its configured microphone and speaker. A local process fixture verified service startup sequencing, readiness, and cleanup.
+
+
+## Orin Wi-Fi and mixed-horizon tool evaluation
+
+Phosphor Harness v0.4.4 at `45d29c2538eae3a77862f846f8d4833dd41ea499` adds a direct Wi-Fi scan, narrower default and recovery tool exposure, constrained recovery for malformed acoustic evidence, and access to the retrieval and cleanup schemas after delegation. In the original live question, the voice called device inventory without scanning Wi-Fi. The deployed direct scan later returned four named networks and speech audio. One synthetic phrasing still failed because the acoustic bridge returned unrelated speech.
+
+The combined Orin checks validated and dispatched all 49 schemas across direct calls and model-driven replays. The shorter spoken suite passed 12 of 13 in the initial routing replay. Dependent calculation, calculator recovery and isolated desktop recovery passed. Shell recovery passed in text. A four-turn document, calculation, memory and recall task passed in text and with an alternate synthesized voice. The original spoken replay passed two turns. A configured loopback bridge reused the existing model for a successful delegate, retrieve and forget sequence.
+
+Full tool use from speech across the catalog remains open. Physical serial writes, GATT transactions and production desktop mutation need separately controlled fixtures. The tested helper bridge was isolated. No production audio was redirected to the experimental transcription sidecar.

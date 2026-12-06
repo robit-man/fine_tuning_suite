@@ -33,6 +33,16 @@ def atomic_json(path: Path, value: dict) -> None:
 
 def timing(trace: dict, words: list[dict]) -> dict:
     events = trace["events"]
+    if trace.get("playback_clock") == "independent_pipewire_monitor":
+        # The monitor WAV and client events have separate origins. ASR stays on the WAV clock.
+        return {
+            "first_server_speech_start_s": None, "first_server_speech_stop_s": None,
+            "first_recognized_word_s": words[0]["start_s"] if words else None,
+            "first_observed_tool_s": trace["calls"][0]["observed_s"] if trace["calls"] else None,
+            "first_word_minus_server_stop_s": None, "first_tool_minus_server_stop_s": None,
+            "observed_cancellations": sum(event["type"] == "response.cancel" for event in events),
+            "tool_result_word_windows": [],
+        }
     start = next((event["time_s"] for event in events if event["type"] == "input_audio_buffer.speech_started"), None)
     stop = next((event["time_s"] for event in events if event["type"] == "input_audio_buffer.speech_stopped"), None)
     first_word = next((word["start_s"] for word in words if start is not None and word["start_s"] >= start), None)
@@ -146,7 +156,8 @@ def score(args) -> dict:
         raise ValueError("no selected v3 recordings are available")
     summary = {
         "schema": "robit.full-duplex-bench-v3-local-audio-diagnostics.v1",
-        "scope": "First ASR word on aligned client playback against the first server VAD stop. Tool times use bridge polling receipt. Semantic response scoring and physical playout measurement are separate.",
+        "scope": ("ASR word positions in the playback WAV and tool times in the client trace. "
+                  "Cross-clock intervals are reported only for clock-aligned captures."),
         "manifest_sha256": manifest_hash, "runtime": profile, "asr": settings,
         "rows": len(rows), "selected": len(selected), "frozen": len(recordings),
         "recordings_with_recognized_words": sum(bool(row["words"]) for row in rows),

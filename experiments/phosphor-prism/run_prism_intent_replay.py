@@ -1,6 +1,7 @@
 """Run frozen Prism intent inputs through an isolated production client process."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -161,8 +162,7 @@ def rejected_admission(case_dir):
     return not event_path.is_file() or not any(row["type"] == "client.trace_session" for row in events(event_path))
 
 
-def run_case(args, case, pcm, input_sink, output_sink):
-    case_dir = args.output / case.name
+def capture_deployed_input(args, case_dir, pcm, input_sink, output_sink, *, fixed_tail=False):
     case_dir.mkdir(mode=0o700)
     event_path = case_dir / "events.jsonl"
     log_path = case_dir / "client.log"
@@ -186,12 +186,15 @@ def run_case(args, case, pcm, input_sink, output_sink):
                         error = None
                         wait_for_capture(f"{input_sink}.monitor", client, event_path)
                         subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
-                                       input=pcm + bytes(16_000), check=True, timeout=35)
+                                       input=pcm + bytes(16_000), check=True,
+                                       timeout=max(35, len(pcm) / 32_000 + 10))
                         expires = time.monotonic() + args.timeout
                         while time.monotonic() < expires and client.poll() is None:
-                            if any(row["type"] == "playback.acknowledged" for row in events(event_path)):
+                            if not fixed_tail and any(row["type"] == "playback.acknowledged" for row in events(event_path)):
                                 break
                             time.sleep(.15)
+                        if fixed_tail and client.poll() is not None:
+                            error = f"capture client exited before the window ended ({client.returncode})"
                     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                         error = str(exc)
                     finally:
@@ -212,13 +215,18 @@ def run_case(args, case, pcm, input_sink, output_sink):
         recording.writeframes(speaker_pcm)
     (case_dir / "speaker.pcm").unlink()
     rows = events(event_path) if event_path.exists() else []
+    return rows, error, any(speaker_pcm)
+
+
+def run_case(args, case, pcm, input_sink, output_sink):
+    rows, error, nonzero_speaker_pcm = capture_deployed_input(args, args.output / case.name, pcm, input_sink, output_sink)
     commit = next((row for row in rows if row["type"] == "input.committed"), None)
     first = next((row for row in rows if row["type"] == "client.first_pcm_received"), None)
     return {"case": case.name, "spoken_input_sha256": hashlib.sha256(pcm).hexdigest(),
             "error": error, "committed": commit is not None,
             "playback_drained": any(row["type"] == "client.playback_drained" for row in rows),
             "playback_acknowledged": any(row["type"] == "playback.acknowledged" for row in rows),
-            "nonzero_speaker_pcm": any(speaker_pcm),
+            "nonzero_speaker_pcm": nonzero_speaker_pcm,
             "first_client_pcm_after_commit_ms": ((first["monotonic_ns"] - commit["monotonic_ns"]) / 1e6
                                                   if commit and first else None),
             **score_intent(case, rows)}
@@ -246,6 +254,21 @@ def resume_replay(output, digests):
     return keep
 
 
+@contextmanager
+def isolated_replay_sinks():
+    input_sink = f"prism_replay_{os.getpid()}_input"
+    output_sink = f"prism_replay_{os.getpid()}_output"
+    modules = []
+    try:
+        for name, rate in ((input_sink, 16000), (output_sink, 24000)):
+            modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
+                                   f"rate={rate}", "channels=1", "format=s16le"))
+        yield input_sink, output_sink
+    finally:
+        for module in reversed(modules):
+            command("pactl", "unload-module", module)
+
+
 def replay(args):
     panel = load_panel(args.panel)
     manifest = json.loads((args.inputs / "manifest.json").read_text())
@@ -264,13 +287,7 @@ def replay(args):
     else:
         args.output.mkdir(mode=0o700)
         completed = set()
-    input_sink = f"prism_replay_{os.getpid()}_input"
-    output_sink = f"prism_replay_{os.getpid()}_output"
-    modules = []
-    try:
-        for name, rate in ((input_sink, 16000), (output_sink, 24000)):
-            modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
-                                   f"rate={rate}", "channels=1", "format=s16le"))
+    with isolated_replay_sinks() as (input_sink, output_sink):
         mode = "a" if args.resume else "x"
         with (args.output / "replay.jsonl").open(mode, buffering=1) as results:
             for name in (name for name in order if name not in completed):
@@ -286,9 +303,6 @@ def replay(args):
                     result["read_witness_sha256"] = hashlib.sha256(witness.read_bytes()).hexdigest()
                 print(json.dumps(result), file=results)
                 print(json.dumps(result), flush=True)
-    finally:
-        for module in reversed(modules):
-            command("pactl", "unload-module", module)
 
 
 def observe_read_host(case):

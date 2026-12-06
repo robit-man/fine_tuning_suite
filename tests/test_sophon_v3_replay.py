@@ -79,6 +79,31 @@ def test_v3_mock_dispatch_applies_wrapper_default_without_changing_raw_args(repl
     assert "applied_defaults" not in explicit
 
 
+def test_v3_deployed_client_keeps_later_tools_and_does_not_mix_playback_clocks(replay_tools, monkeypatch):
+    probe_path = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(probe_path))
+    replay = importlib.import_module("replay_prism_duplex_v3")
+    audio = importlib.import_module("score_duplex_v3_audio")
+    events = [
+        {"type": "client.trace_session", "elapsed_ms": 0},
+        {"type": "playback.acknowledged", "elapsed_ms": 300},
+        {"type": "response.tool.call", "elapsed_ms": 500, "id": "a", "name": "order", "arguments": {"id": "A"}},
+        {"type": "tool.result", "elapsed_ms": 750, "id": "a", "name": "order", "status": "ok",
+         "data": {"structuredContent": {"found": "A"}}},
+        {"type": "response.text.final", "elapsed_ms": 900},
+        {"type": "response.cancel", "elapsed_ms": 1000},
+        {"type": "playback.acknowledged", "elapsed_ms": 1200},
+    ]
+    receipt = replay.playback_receipt(events, replay_tools)
+    assert receipt["tool_bridge_connected"] and receipt["playback_acknowledgments"] == 2
+    assert receipt["calls"][0]["result"] == {"found": "A"}
+    assert receipt["calls"][0]["result_sent_s"] == 0.75
+    timing = audio.timing(receipt, [{"start_s": 1.5}])
+    assert timing["first_recognized_word_s"] == 1.5 and timing["first_observed_tool_s"] == 0.5
+    assert timing["first_word_minus_server_stop_s"] is None and timing["tool_result_word_windows"] == []
+    assert timing["observed_cancellations"] == 1
+
+
 def test_v3_native_trace_retains_arguments_and_requires_a_linked_mcp_result(replay_tools):
     module = importlib.import_module("replay_duplex_v3")
     first = {"type": "response.tool.call", "id": "call-a", "name": "order",

@@ -119,7 +119,31 @@ def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
     return output
 
 
-def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = ()) -> None:
+def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights):
+    """Read active experts once and keep BF16 accumulation in native expert order."""
+    import torch
+    from torch.nn import functional as F
+
+    if hidden_states.shape[0] != 1 or not torch.is_inference_mode_enabled() or not hidden_states.is_cuda:
+        return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights)
+
+    selected = sorted(((expert, slot) for slot, expert in enumerate(top_k_index[0].tolist())
+                       if expert != self.num_experts))
+    output = torch.zeros_like(hidden_states)
+    if len({expert for expert, _ in selected}) != len(selected):
+        return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights)
+
+    for expert, slot in selected:
+        gate_up = self.gate_up_proj[expert].to(hidden_states.device)
+        down = self.down_proj[expert].to(hidden_states.device)
+        gate, up = F.linear(hidden_states, gate_up).chunk(2, dim=-1)
+        contribution = F.linear(self.act_fn(gate) * up, down) * top_k_weights[0, slot]
+        output.add_(contribution.to(output.dtype))
+    return output
+
+
+def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = (),
+                        single_token_host_experts: bool = False) -> None:
     """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
     from types import MethodType
 
@@ -128,7 +152,10 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
 
     if torch.cuda.device_count() != 1:
         raise RuntimeError("the Qwen4 backplane requires one scoped CUDA device")
+    if single_token_host_experts and not host_expert_layers:
+        raise ValueError("single-token host expert dispatch requires host-stored Qwen4 experts")
     host_names = set(table_names)
+    host_forward = _host_experts_single_token_forward if single_token_host_experts else _host_experts_forward
     for index in host_expert_layers:
         prefix = f"model.layers.{index}.mlp.experts"
         experts = model.get_submodule(prefix)
@@ -138,7 +165,7 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
             if parameter.requires_grad or parameter.device.type != "cpu" or parameter.dtype != torch.bfloat16:
                 raise ValueError(f"host expert storage requires frozen BF16 CPU weights at layer {index}")
             host_names.add(f"{prefix}.{name}")
-        experts.forward = MethodType(_host_experts_forward, experts)
+        experts.forward = MethodType(host_forward, experts)
     with torch.no_grad():
         for name, parameter in list(model.named_parameters()):
             if name not in host_names:

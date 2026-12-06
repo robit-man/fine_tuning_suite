@@ -17,6 +17,7 @@ from transformers.integrations.moe import batched_mm_experts_forward
 from transformers.models.qwen4_moe.modeling_qwen4_moe import Qwen4MoeTextExperts, Qwen4MoeTextTopKRouter
 from transformers.models.qwen4_moe.configuration_qwen4_moe import Qwen4MoeTextConfig
 
+from training_suite.models.qwen4_audio_backplane import _host_experts_forward, _host_experts_single_token_forward
 from training_suite.sophon_native_server import configure_scoped_cuda
 
 
@@ -31,7 +32,7 @@ def sorted_eager_experts(experts, hidden_states, top_k_index, top_k_weights):
     return output
 
 
-def load_layer(snapshot, index, config, layer):
+def load_layer(snapshot, index, config, layer, *, host_stored=False):
     prefix = f"model.language_model.layers.{layer}.mlp"
     with torch.device("meta"):
         experts = Qwen4MoeTextExperts(config)
@@ -48,7 +49,8 @@ def load_layer(snapshot, index, config, layer):
             if source.shape != getattr(module, field).shape or source.dtype != torch.bfloat16:
                 raise ValueError(f"checkpoint tensor does not match the native expert geometry: {key}")
             pins[key] = {"shard": shard, "bf16_sha256": sha256(memoryview(source.view(torch.uint8).numpy())).hexdigest()}
-            module.register_parameter(field, torch.nn.Parameter(source.to("cuda:0"), requires_grad=False))
+            target = source if host_stored and module is experts else source.to("cuda:0")
+            module.register_parameter(field, torch.nn.Parameter(target, requires_grad=False))
     return experts.eval(), router.eval(), pins
 
 
@@ -82,11 +84,12 @@ def run(args):
     report = {
         "scope": "one routed synthetic token per call, real BF16 checkpoint expert and router weights, component wall time",
         "gpu": os.environ["CUDA_VISIBLE_DEVICES"], "torch": torch.__version__, "samples_per_layer": args.samples,
+        "expert_storage": "cpu" if args.host_stored else "cuda",
         "snapshot": str(args.snapshot.resolve()), "config_sha256": sha256((args.snapshot / "config.json").read_bytes()).hexdigest(),
         "layers": {},
     }
     for layer in args.layer:
-        experts, router, pins = load_layer(args.snapshot, index, config, layer)
+        experts, router, pins = load_layer(args.snapshot, index, config, layer, host_stored=args.host_stored)
         fixtures = []
         for state in hidden.split(1):
             _, probabilities, choices = router(state)
@@ -99,7 +102,16 @@ def run(args):
             "sorted_eager": lambda *fixture: sorted_eager_experts(experts, *fixture),
             "batched_mm": lambda *fixture: batched_mm_experts_forward(experts, *fixture),
         }
-        reference = torch.cat([experts(*fixture) for fixture in fixtures])
+        if args.host_stored:
+            methods = {
+                "host_eager": lambda *fixture: _host_experts_forward(experts, *fixture),
+                "host_single_token": lambda *fixture: _host_experts_single_token_forward(experts, *fixture),
+            }
+            prefill = [torch.cat([fixture[index] for fixture in fixtures[:8]]) for index in range(3)]
+            if not torch.equal(methods["host_eager"](*prefill), methods["host_single_token"](*prefill)):
+                raise RuntimeError("single-token dispatch changed a multi-token prefill")
+        reference_forward = next(iter(methods.values()))
+        reference = torch.cat([reference_forward(*fixture) for fixture in fixtures])
         results = {}
         for name, method in methods.items():
             observed = torch.cat([method(*fixture) for fixture in fixtures])
@@ -108,7 +120,8 @@ def run(args):
                 "max_absolute_error": float((observed.float() - reference.float()).abs().max()),
                 **measure(method, fixtures, args.repeats),
             }
-        report["layers"][str(layer)] = {"weights": pins, "methods": results}
+        report["layers"][str(layer)] = {"weights": pins, "methods": results,
+                                         "peak_cuda_allocated_bytes": torch.cuda.max_memory_allocated()}
         print(json.dumps({"layer": layer, "methods": results}), flush=True)
         args.out.write_text(json.dumps(report, indent=2) + "\n")
         del methods, method, fixtures, experts, router, reference, observed
@@ -120,6 +133,7 @@ if __name__ == "__main__":
     parser.add_argument("--layer", required=True, type=int, action="append")
     parser.add_argument("--samples", type=int, default=120)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--host-stored", action="store_true", help="Compare the existing and ordered host-transfer lanes")
     parser.add_argument("--cuda-memory-limit-mib", required=True, type=int)
     parser.add_argument("--ready", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)

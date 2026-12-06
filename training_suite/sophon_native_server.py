@@ -102,7 +102,8 @@ def read_profile(path: Path) -> dict:
         from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS
 
         pins = profile["qwen4"]
-        optional = {"host_expert_layers", "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention"}
+        optional = {"host_expert_layers", "single_token_host_experts", "adapter", "reasoning_effort",
+                    "defer_eos_in_native_blocks", "attention"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -115,6 +116,9 @@ def read_profile(path: Path) -> dict:
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
+        single_token = pins.get("single_token_host_experts", False)
+        if type(single_token) is not bool or (single_token and not expert_layers):
+            raise ValueError("Qwen4 single_token_host_experts requires a boolean and host expert layers when enabled")
         if "adapter" in pins:
             adapter = pins["adapter"]
             if (not isinstance(adapter, dict) or adapter.keys() != {"path", "sha256"}
@@ -393,13 +397,16 @@ def _load_backplane(profile: dict, load_default):
     if storage_count > layer_count:
         raise ValueError("Qwen4 host expert storage exceeds the native depth")
     layers = tuple(range(layer_count - storage_count, layer_count))
-    place_qwen4_compute(model, host_tables, host_expert_layers=layers)
+    single_token = settings.get("single_token_host_experts", False)
+    place_qwen4_compute(model, host_tables, host_expert_layers=layers, single_token_host_experts=single_token)
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata = {"attention": attention, "native_host_ngram_lookup_bytes": host_bytes,
                 "native_host_expert_layers": list(layers)}
+    if single_token:
+        metadata["native_single_token_host_experts"] = True
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
     if defer_eos:

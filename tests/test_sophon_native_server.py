@@ -33,6 +33,13 @@ def test_profile_accepts_pinned_qwen4_codec(profile_file):
     assert read_profile(profile_file)["qwen4"] == pins
 
 
+def test_profile_accepts_opt_in_single_token_host_dispatch(profile_file):
+    pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+            "host_expert_layers": 20, "single_token_host_experts": True}
+    profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), "qwen4": pins}))
+    assert read_profile(profile_file)["qwen4"] == pins
+
+
 def test_profile_validates_native_qwen4_reasoning_effort(profile_file):
     profile = json.loads(profile_file.read_text())
     profile["qwen4"] = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "reasoning_effort": "low"}
@@ -190,6 +197,9 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_layers": -1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "single_token_host_experts": True}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "host_expert_layers": 20, "single_token_host_experts": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "defer_eos_in_native_blocks": "yes"}},
 ])
 def test_profile_rejects_invalid_settings_before_cuda(profile_file, invalid):

@@ -16,8 +16,8 @@ from native_tool_holdout import SCHEMA, score, sha, write_json
 from training_suite.models.backplane import load_cuda_backplane
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.sophon_mcp import open_local_mcp_tools
-from training_suite.sophon_native_server import read_profile
-from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
+from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
+from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, StructuredIntelligenceBackplane
 
 CONTROL_SCHEMA = "robit.sophon-native-tool-transcript-control.v1"
 GPU2 = "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a"
@@ -32,15 +32,25 @@ class TraceBackplane:
         self.tokenizer = backplane.tokenizer
         self.rounds = []
 
-    def pack(self, messages, media=None, *, tools=None, audio_index=None):
+    def record(self, messages, media, audio_index):
         if media is not None or audio_index is not None:
             raise ValueError("transcript control does not accept acoustic media")
         records = [message for message in messages if message["role"] == "tool"]
         self.rounds.append({"round": len(self.rounds) + 1, "injected_tool_messages": deepcopy(records)})
+
+    def pack(self, messages, media=None, *, tools=None, audio_index=None):
+        self.record(messages, media, audio_index)
         return self.backplane.pack(messages, media, tools=tools, audio_index=audio_index)
 
     def generate(self, packed, *, max_new_tokens, cancelled):
         return self.backplane.generate(packed, max_new_tokens=max_new_tokens, cancelled=cancelled)
+
+
+class TraceStructuredBackplane(TraceBackplane):
+    def complete_turn(self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens, cancelled):
+        self.record(messages, media, audio_index)
+        return self.backplane.complete_turn(messages, media=media, tools=tools, audio_index=audio_index,
+                                            max_new_tokens=max_new_tokens, cancelled=cancelled)
 
 
 def _matches_call(expected: dict, actual: dict) -> bool:
@@ -82,7 +92,8 @@ def chain_phase(case: dict, events: list[dict]) -> str:
 
 
 def run_case(case, system_prompt, backplane, sandbox, max_new_tokens):
-    trace = TraceBackplane(backplane)
+    trace_type = TraceStructuredBackplane if isinstance(backplane, StructuredIntelligenceBackplane) else TraceBackplane
+    trace = trace_type(backplane)
     events = []
     start = time.monotonic()
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": case["utterance"] or ""}]
@@ -124,6 +135,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--gpu-uuid", default=GPU2)
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -134,16 +146,14 @@ def main() -> None:
     if (manifest["schema"] != SCHEMA or len(manifest["cases"]) != 12 or manifest["system_prompt"] != profile["system_prompt"]
             or profile["max_new_tokens"] != 160 or "mcp" not in profile):
         parser.error("transcript control requires the frozen holdout prompt and tool profile")
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != GPU2 or torch.cuda.device_count() != 1:
-        parser.error("transcript control requires the scoped GPU2 UUID")
-    fraction = (args.cuda_memory_limit_mib * 1024**2) / torch.cuda.get_device_properties(0).total_memory
-    if not 0 < fraction <= 1:
-        parser.error("invalid GPU allocation limit")
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu_uuid:
+        parser.error("transcript control requires the specified broker GPU UUID")
+    configure_scoped_cuda(args.cuda_memory_limit_mib)
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    torch.cuda.set_per_process_memory_fraction(fraction, device=0)
-    backplane, attention = load_cuda_backplane(profile["model"])
-    if backplane.signature.architecture != "qwen3" or backplane.signature.hidden_width != 2560:
-        raise ValueError("transcript control requires the frozen Qwen 4B language backplane")
+    backplane, metadata = _load_backplane(profile, load_cuda_backplane)
+    expected = ("qwen4_moe_text", 2048) if "qwen4" in profile else ("qwen3", 2560)
+    if (backplane.signature.architecture, backplane.signature.hidden_width) != expected:
+        raise ValueError("transcript control requires the pinned Qwen language backplane")
     (args.out / "ready").write_text("ready\n")
     outcomes = []
     schemas = None
@@ -162,8 +172,8 @@ def main() -> None:
         "nonverbal_control": "empty user text for both silence and tone; neither supplies a transcript",
         "speech_scored": False, "acoustic_projection_loaded": False,
         "manifest_sha256": args.manifest_sha256, "profile_sha256": sha(args.profile), "model_revision": profile["model"].name,
-        "tool_schemas": schemas, "attention": attention, "budget_per_round": profile["max_new_tokens"],
-        "max_tool_rounds": 3, "decoding": "greedy", "gpu_uuid": GPU2,
+        "tool_schemas": schemas, **metadata, "budget_per_round": profile["max_new_tokens"],
+        "max_tool_rounds": 3, "decoding": "greedy", "gpu_uuid": args.gpu_uuid,
         "memory_limit_mib": args.cuda_memory_limit_mib, "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
         "cases": len(outcomes), "passed": sum(outcome["passed"] for outcome in outcomes), "outcomes": outcomes,
     })

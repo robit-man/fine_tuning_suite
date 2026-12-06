@@ -1,6 +1,24 @@
 {
   "project": "Phosphor Prism",
-  "status": "intake",
+  "status": "workstation_experimental",
   "published_candidates": [],
-  "required_evidence": ["frozen asset lineage", "native multimodal parity", "paired evaluation", "live audio", "clean download and inference", "release licenses"]
+  "required_evidence": [
+    "frozen asset lineage",
+    "native multimodal parity",
+    "paired evaluation",
+    "live audio",
+    "clean download and inference",
+    "release licenses"
+  ],
+  "connector_reference": {
+    "selection": "preserved_native_qwen3_omni_audio_tap",
+    "frozen_spoken_tools_passed": 5,
+    "fitted_spoken_tools_passed": 4,
+    "cohort_size": 12,
+    "release_eligible": false,
+    "comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-fitted-tool-holdout.DgvBVd/comparison.json",
+      "sha256": "fbb02e43ea227b05f2e91b5ae9f51db8828805054f2c70da0c781203be161bb8"
+    }
+  }
 }

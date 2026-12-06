@@ -727,11 +727,66 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-tool-fit.CWMtbn/connector/bridge.safetensors",
         "sha256": "4505df80a3a967852805406f9e10991d1521d96e5c016521f00a9ef2036ecdc5"
       },
-      "state": "experimental_unqualified"
+      "state": "rejected_tool_retention",
+      "held_out_spoken_tools": {
+        "cases": 12,
+        "both_pass": 4,
+        "both_fail": 7,
+        "native_only_pass": 0,
+        "legacy_only_pass": 1,
+        "legacy": {
+          "passed": 5,
+          "passed_by_kind": {
+            "weather": 2,
+            "no_tool": 1,
+            "clarification": 1,
+            "silence": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 6041.052653999941,
+            "min_ms": 2549.4316680005795,
+            "max_ms": 12341.839209000682
+          }
+        },
+        "native": {
+          "passed": 4,
+          "passed_by_kind": {
+            "weather": 2,
+            "no_tool": 1,
+            "clarification": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 6422.522581000067,
+            "min_ms": 2729.8370680000517,
+            "max_ms": 10965.442018999966
+          }
+        },
+        "paired_pcm_delta": {
+          "pairs": 12,
+          "median_native_minus_legacy_ms": 113.99326299942913
+        },
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-fitted-tool-holdout.DgvBVd/comparison.json",
+          "sha256": "fbb02e43ea227b05f2e91b5ae9f51db8828805054f2c70da0c781203be161bb8"
+        }
+      }
     },
     "regression_test_receipt": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-suite-no-espeak.rkxQa4/pytest.log",
-      "sha256": "f005c28394cc29bedff217d3f31a52430256088eaf9abe5906cbf988e4b78398"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-suite-typed-controls.Ku4mc0/pytest.log",
+      "sha256": "2f4ae352ea3f3eac9e741c49fb7da2a6396d103b40e6bf9d137524b708180a3e"
+    },
+    "exact_transcript_control": {
+      "spoken_transcripts": 10,
+      "spoken_transcripts_passed": 10,
+      "actionable_transcripts": 8,
+      "actionable_transcripts_passed": 8,
+      "empty_text_controls": 2,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-typed-controls.8VD61m/results/summary.json",
+        "sha256": "74b0af5d0004c34449ffaff0072f5b5e2e8d664cd838ee0ddaaa591807234875"
+      }
     }
   }
 }

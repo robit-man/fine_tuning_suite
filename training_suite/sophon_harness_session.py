@@ -6,6 +6,12 @@ from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.sophon_runtime import NativeToolResult
 
 
+def phosphor_live_prompt(instructions: str) -> str:
+    from qwen_omni_adapters.context import live_call_system_prompt
+
+    return f"{live_call_system_prompt(engaged=True)}\n\n{instructions}"
+
+
 class PhosphorConversation:
     """Retain committed audio projections and their actual native receipts in memory."""
 

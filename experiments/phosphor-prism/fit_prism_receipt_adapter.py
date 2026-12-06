@@ -698,7 +698,7 @@ def main():
     parser.add_argument("--expression-transcript-distill-weight", type=float, default=0.0,
                         help="Distill from the initial adapter on exact transcripts of scheduled training audio")
     parser.add_argument("--expression-tool-context", action="store_true",
-                        help="Include the profile's MCP schemas on ordinary conversational replay turns")
+                        help="Include the profile's initially visible tool schemas on ordinary replay turns")
     parser.add_argument("--expression-balance-cues", action="store_true",
                         help="Allocate explicit fear and anger exposure within the three expression replay lanes")
     parser.add_argument("--expression-group-first", action="store_true",
@@ -735,6 +735,10 @@ def main():
         parser.error("recording-first selection requires balanced cue sampling")
     if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
         parser.error("fixed expression replay requires a screened recording-first run")
+    if args.expression_replay_schedule:
+        reference = json.loads(args.expression_replay_schedule.read_text())
+        if reference.get("updates") != args.updates:
+            parser.error("the pinned replay schedule must cover the requested number of updates")
     profile = read_profile(args.profile)
     if args.expression_transcript_distill_weight and "adapter" not in profile.get("qwen4", {}):
         parser.error("expression transcript distillation requires a pinned initial adapter")
@@ -758,16 +762,26 @@ def main():
         if args.expression_reading_echo_contrast and not any(sample.task == "fixed_reading" for sample in expression["train"]):
             parser.error("reading echo contrast requires fixed-reading training pairs")
         if args.expression_tool_context:
-            if "mcp" not in profile or not all(any(s.task == "conversational_reply" for s in rows)
-                                               for rows in expression.values()):
-                parser.error("expression tool context requires an MCP profile and conversational pairs in each split")
-            from mcp import StdioServerParameters
-            from training_suite.sophon_mcp import open_local_mcp_tools
+            if not all(any(s.task == "conversational_reply" for s in rows) for rows in expression.values()):
+                parser.error("expression tool context requires conversational pairs in each split")
+            if "phosphor_harness" in profile:
+                from sophon_harness.tools import PortalTools, active_tools
+                from training_suite.sophon_harness_session import phosphor_live_prompt
 
-            mcp = profile["mcp"]
-            with open_local_mcp_tools(StdioServerParameters(command=mcp["command"], args=mcp["args"]),
-                                      allowlist=mcp["allowlist"]) as discovery:
-                expression_tools = discovery.definitions
+                portal = profile["phosphor_harness"]
+                profile["system_prompt"] = phosphor_live_prompt(profile["system_prompt"])
+                with PortalTools(portal["url"], portal["token_file"]) as discovery:
+                    expression_tools = active_tools(discovery.definitions, [{"role": "user", "content": ""}], 0)
+            elif "mcp" in profile:
+                from mcp import StdioServerParameters
+                from training_suite.sophon_mcp import open_local_mcp_tools
+
+                mcp = profile["mcp"]
+                with open_local_mcp_tools(StdioServerParameters(command=mcp["command"], args=mcp["args"]),
+                                          allowlist=mcp["allowlist"]) as discovery:
+                    expression_tools = discovery.definitions
+            else:
+                parser.error("expression tool context requires a Phosphor Harness or MCP profile")
     if "qwen4" not in profile:
         raise ValueError("the receipt experiment needs an explicit native Qwen4 profile")
     if args.acoustic_recipe and (args.mode != "fit" or "donor_safetensors" not in profile

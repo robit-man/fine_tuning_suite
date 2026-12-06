@@ -253,9 +253,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     prompt = profile["system_prompt"]
     harness_settings = profile.get("phosphor_harness")
     if harness_settings is not None:
-        from qwen_omni_adapters.context import live_call_system_prompt
         from sophon_harness.tools import FILE_TOOL_ROUNDS, PortalTools, active_tools
-        from training_suite.sophon_harness_session import PhosphorConversation
+        from training_suite.sophon_harness_session import PhosphorConversation, phosphor_live_prompt
 
         class PrismPortalTools(PortalTools):
             def _camera_result(self, call, observe, question, cancelled):
@@ -263,7 +262,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                     observe = partial(observe, cancelled=cancelled)
                 return super()._camera_result(call, observe, question, cancelled)
 
-        prompt = f"{live_call_system_prompt(engaged=True)}\n\n{prompt}"
+        prompt = phosphor_live_prompt(prompt)
         with PortalTools(harness_settings["url"], harness_settings["token_file"]) as portal:
             definitions = portal.definitions
             _tool_validators(definitions)

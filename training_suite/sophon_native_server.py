@@ -119,20 +119,22 @@ def read_profile(path: Path) -> dict:
         if "qwen4" not in profile or "donor_safetensors" not in profile or not isinstance(video, dict):
             raise ValueError("Prism video requires the pinned Qwen4 and Omni towers, metadata and projection")
         source = video.get("source", "qwen3_omni_projected")
-        if source not in ("qwen4_original", "qwen3_omni_projected"):
+        if source not in ("qwen4_original", "qwen3_omni_projected", "qwen4_with_omni_residuals"):
             raise ValueError("Prism video requires a supported encoder source")
         pinned = set(_VIDEO_PROCESSOR_PINS)
         paths = {"processor"}
         optional = {"source", "frame_size"}
         if "image_preprocessor_sha256" in video:
             pinned.add("image_preprocessor_sha256")
-        if source == "qwen3_omni_projected":
-            pinned.add("projector_sha256")
-            paths.add("projector")
+        if source != "qwen4_original":
             optional.add("features")
+            if source == "qwen3_omni_projected":
+                pinned.add("projector_sha256")
+                paths.add("projector")
             if video.get("features", "pooler") not in ("pooler", "pooler_deepstack"):
                 raise ValueError("Prism Omni video requires a supported feature layout")
-            if "layerwise_projector" in video or "layerwise_projector_sha256" in video:
+            if (source == "qwen4_with_omni_residuals" or "layerwise_projector" in video
+                    or "layerwise_projector_sha256" in video):
                 if video.get("features") != "pooler_deepstack":
                     raise ValueError("Prism layerwise video requires the Omni DeepStack layout")
                 paths.add("layerwise_projector")
@@ -142,7 +144,7 @@ def read_profile(path: Path) -> dict:
                     or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
                                for name, digest in shards.items())):
                 raise ValueError("Prism projected video requires exact Omni vision shard pins")
-        required = pinned | paths | ({"shards"} if source == "qwen3_omni_projected" else set())
+        required = pinned | paths | ({"shards"} if source != "qwen4_original" else set())
         if (not required <= video.keys() <= required | optional
                 or not all(_valid_sha256(video[name]) for name in pinned)):
             raise ValueError("Prism video source and pinned configuration do not match")
@@ -303,12 +305,19 @@ def _load_backplane(profile: dict, load_default):
     if video is None:
         return Qwen4AudioBackplane(*options), metadata
     from training_suite.models.qwen4_video_backplane import (
-        Qwen4VideoBackplane, load_original_image, load_original_video, load_video_projection,
+        Qwen4VideoBackplane, load_combined_video, load_original_image, load_original_video, load_video_projection,
     )
 
     source = video.get("source", "qwen3_omni_projected")
     if source == "qwen4_original":
         formatter, encode, count = load_original_video(video, composite, device="cuda:0")
+    elif source == "qwen4_with_omni_residuals":
+        formatter, encode, count = load_combined_video(
+            video, composite, profile["donor_config"], profile["donor_safetensors"],
+            device="cuda:0", model_root=model_path,
+        )
+        metadata["video_feature_layout"] = video["features"]
+        metadata["video_layerwise_sha256"] = video["layerwise_projector_sha256"]
     else:
         formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
                                                          composite.config.vision_config, width=model.config.hidden_size,

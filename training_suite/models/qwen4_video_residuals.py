@@ -11,6 +11,7 @@ from training_suite.models.qwen4_video_backplane import check_digest
 
 
 SCHEMA = "robit.prism.video-layerwise.v1"
+NATIVE_BASE_SCHEMA = "robit.prism.video-native-base-layerwise.v1"
 
 
 class VideoResidualProjector(nn.Module):
@@ -40,9 +41,15 @@ def load_layerwise_projector(settings, model_root, donor_pins, *, tap_width, out
     check_digest(path, settings["layerwise_projector_sha256"], artifact="Prism layerwise video projector")
     with safe_open(path, framework="pt", device="cpu") as file:
         metadata = file.metadata() or {}
-        required = {"schema": SCHEMA, "projector_sha256": settings["projector_sha256"],
+        native_base = settings.get("source") == "qwen4_with_omni_residuals"
+        required = {"schema": NATIVE_BASE_SCHEMA if native_base else SCHEMA,
                     "frame_size": str(settings["frame_size"]), "donor_index_sha256": donor_pins["index_sha256"],
                     "vision_shards": json.dumps(settings["shards"], sort_keys=True)}
+        if native_base:
+            required.update(processor_sha256=settings["processor_sha256"],
+                            preprocessor_sha256=settings["preprocessor_sha256"])
+        else:
+            required["projector_sha256"] = settings["projector_sha256"]
         if any(metadata.get(key) != value for key, value in required.items()):
             raise ValueError("layerwise video artifact differs from the pinned input projection, raster or donor")
         for name, field in (("config.json", "base_config_sha256"),

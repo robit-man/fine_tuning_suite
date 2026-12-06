@@ -23,7 +23,7 @@ from training_suite.models.qwen4_video_backplane import (
     LayerwiseVideoRows, bind_video_encoder, check_digest, load_omni_video_encoder, pack_video_rows,
     video_deepstack_count, video_layer_residuals,
 )
-from training_suite.models.qwen4_video_residuals import SCHEMA, VideoResidualProjector
+from training_suite.models.qwen4_video_residuals import NATIVE_BASE_SCHEMA, SCHEMA, VideoResidualProjector
 from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
 from training_suite.training.feature_alignment import fit_affine_ridge
 
@@ -87,9 +87,14 @@ def pack_example(backplane, sample, video, *, supervised):
 
 
 def project_example(backplane, projector, sample, *, supervised, layerwise=None):
-    source = sample.source.to(projector.weight.device)
-    rows = projector(source)
-    video = rows if layerwise is None else LayerwiseVideoRows(rows, layerwise(source))
+    if projector is None:
+        rows = sample.target
+        residual = layerwise(sample.source.to(next(layerwise.parameters()).device)) if layerwise is not None else None
+    else:
+        source = sample.source.to(projector.weight.device)
+        rows = projector(source)
+        residual = layerwise(source) if layerwise is not None else None
+    video = rows if residual is None else LayerwiseVideoRows(rows, residual)
     return pack_example(backplane, sample, video, supervised=supervised), rows
 
 
@@ -102,17 +107,15 @@ def answer_logits(backplane, packed):
 
 
 @torch.no_grad()
-def answer_teachers(backplane, projector, layerwise, items):
-    """Use native visual answers for signs and the inherited color lane for retention."""
+def answer_teachers(backplane, projector, layerwise, items, *, color_projector):
+    """Use native sign answers and the requested frozen color teacher."""
     backplane.model.eval()
     targets = {}
     stats = {kind: {"clips": 0, "tokens": 0, "argmax_agrees": 0} for kind in ("sign", "color")}
     for sample in items:
         student, _ = project_example(backplane, projector, sample, supervised=True, layerwise=layerwise)
-        if sample.kind == "sign":
-            teacher = pack_example(backplane, sample, sample.target, supervised=True)
-        else:
-            teacher, _ = project_example(backplane, projector, sample, supervised=True)
+        teacher, _ = project_example(backplane, color_projector if sample.kind == "color" else None,
+                                     sample, supervised=True)
         if not all(torch.equal(getattr(student, key), getattr(teacher, key))
                    for key in ("input_ids", "position_ids", "labels")):
             raise ValueError("video teacher and student must use identical native answer prefixes")
@@ -317,14 +320,22 @@ def run(args):
               "video_feature_layout": settings.get("features", "pooler"), "native_deepstack_taps": deepstack_count}
     if args.layerwise_rank is not None:
         recipe.update(layerwise_rank=args.layerwise_rank, lr=5e-4, feature_loss_scale=0,
-                      residual_layers=[0, 1, 2], base_projector_sha256=settings["projector_sha256"])
+                      residual_layers=[0, 1, 2])
+        if args.original_input_residual:
+            recipe["base_visual_rows"] = "qwen4_original"
+        else:
+            recipe["base_projector_sha256"] = settings["projector_sha256"]
     if args.decoder_alignment:
         recipe.update(objective="reduced_rank_native_decoder_state_regression", layerwise_ridge_relative_penalty=0.25,
                       capture_code_sha256=sha(Path(__file__).with_name("probe_prism_layer_states.py")))
         del recipe["lr"]
     if args.answer_distillation:
         recipe.update(objective="native_answer_distribution_distillation", answer_kl_weight=0.75,
-                      answer_teachers={"sign": "qwen4_original", "color": "inherited_omni"}, lr=3e-4)
+                      answer_teachers={"sign": "qwen4_original", "color": (
+                          "qwen4_original" if args.original_input_residual and not args.distill_omni_color
+                          else "inherited_omni")}, lr=3e-4)
+        if args.distill_omni_color:
+            recipe["color_teacher_projector_sha256"] = settings["projector_sha256"]
     recipe_path = args.out / "cohort.json"
     if args.resume and json.loads(recipe_path.read_text()) != recipe:
         raise ValueError("visual fit resume requires the pinned cohort, model profiles and schedule")
@@ -333,30 +344,37 @@ def run(args):
     identity = sha(recipe_path)
     del donor, encode
     backplane.encode_video = None
-    check_digest(settings["projector"], settings["projector_sha256"])
-    tensors = load_file(settings["projector"], device="cuda:0")
-    input_width = pooled_width * (1 + deepstack_count)
-    old_width = tensors["weight"].shape[1]
-    if deepstack_count and old_width == pooled_width:
-        if args.layerwise_rank is not None:
-            raise ValueError("the layerwise control needs the exact deployed input projector dimensions")
-        # Keep exactly the pooled projector's initial outputs while exposing all taps to training.
-        tensors["weight"] = F.pad(tensors["weight"], (0, input_width - old_width))
-    projector = torch.nn.Linear(input_width, backplane.signature.hidden_width, device="cuda")
-    projector.load_state_dict(tensors)
+    omni_projector = None
+    if not args.original_input_residual or args.distill_omni_color:
+        check_digest(settings["projector"], settings["projector_sha256"])
+        tensors = load_file(settings["projector"], device="cuda:0")
+        input_width = pooled_width * (1 + deepstack_count)
+        if deepstack_count and tensors["weight"].shape[1] == pooled_width:
+            if args.layerwise_rank is not None:
+                raise ValueError("the layerwise control needs the exact deployed input projector dimensions")
+            # Keep exactly the pooled projector's initial outputs while exposing all taps to training.
+            tensors["weight"] = F.pad(tensors["weight"], (0, input_width - pooled_width))
+        omni_projector = torch.nn.Linear(input_width, backplane.signature.hidden_width, device="cuda")
+        omni_projector.load_state_dict(tensors)
+    projector = None if args.original_input_residual else omni_projector
     layerwise = None
     trainable = projector
     if args.layerwise_rank is not None:
         torch.manual_seed(seed)
-        projector.requires_grad_(False)
+        if projector is not None:
+            projector.requires_grad_(False)
         layerwise = VideoResidualProjector(pooled_width, backplane.signature.hidden_width,
                                            args.layerwise_rank, device="cuda")
         trainable = layerwise
     reference_metrics = None
     teachers = None
     if args.answer_distillation:
-        teachers, train_stats = answer_teachers(backplane, projector, layerwise, [train[index] for index in indices])
-        validation_teachers, heldout_stats = answer_teachers(backplane, projector, layerwise, heldout)
+        if omni_projector is not None:
+            omni_projector.requires_grad_(False)
+        teachers, train_stats = answer_teachers(backplane, projector, layerwise, [train[index] for index in indices],
+                                              color_projector=omni_projector)
+        validation_teachers, heldout_stats = answer_teachers(backplane, projector, layerwise, heldout,
+                                                           color_projector=omni_projector)
         teachers.update(validation_teachers)
         (args.out / "answer-teachers.json").write_text(json.dumps({"train": train_stats, "validation": heldout_stats},
                                                                   indent=2) + "\n")
@@ -399,7 +417,7 @@ def run(args):
             (args.out / "zero-control.json").write_text(json.dumps({"last_logits_exact": exact,
                 "frames_sha256": sample.frames_sha256, "positions": zero.visual_positions.numel()}) + "\n")
             if not exact:
-                raise RuntimeError("zero layerwise projections changed the inherited image prefill")
+                raise RuntimeError("zero layerwise projections changed the baseline video prefill")
         initial = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise, teachers=teachers)
         (args.out / "initial.json").write_text(json.dumps(initial, indent=2) + "\n")
     decoder_alignment = None
@@ -440,16 +458,24 @@ def run(args):
     artifact = args.out / ("layerwise_projector.safetensors" if layerwise is not None else "video_projector.safetensors")
     metadata = None
     if layerwise is not None:
-        metadata = {"schema": SCHEMA, "rank": str(args.layerwise_rank), "frame_size": str(frame_size),
-                    "projector_sha256": settings["projector_sha256"], "cohort_sha256": identity,
+        metadata = {"schema": NATIVE_BASE_SCHEMA if args.original_input_residual else SCHEMA,
+                    "rank": str(args.layerwise_rank), "frame_size": str(frame_size), "cohort_sha256": identity,
                     "donor_index_sha256": source["donor_safetensors"]["index_sha256"],
                     "vision_shards": json.dumps(settings["shards"], sort_keys=True),
                     "base_config_sha256": sha(reference["model"] / "config.json"),
                     "base_index_sha256": sha(reference["model"] / "model.safetensors.index.json")}
+        if args.original_input_residual:
+            metadata.update(processor_sha256=settings["processor_sha256"],
+                            preprocessor_sha256=settings["preprocessor_sha256"])
+        else:
+            metadata["projector_sha256"] = settings["projector_sha256"]
     temporary = artifact.with_suffix(".tmp")
     save_file({name: param.detach().cpu() for name, param in trainable.state_dict().items()}, temporary, metadata)
     temporary.replace(artifact)
     if layerwise is not None:
+        if args.original_input_residual:
+            settings.update(source="qwen4_with_omni_residuals")
+            del settings["projector"], settings["projector_sha256"]
         settings.update(layerwise_projector=artifact.resolve(), layerwise_projector_sha256=sha(artifact))
         (args.out / "candidate-profile.json").write_text(json.dumps(source, indent=2, default=str) + "\n")
     scope = ("masked answer CE with frozen input projection and three trained visual residuals" if layerwise is not None
@@ -464,9 +490,11 @@ def run(args):
         report.update(scope="sequential reduced-rank regression to original Qwen4 visual decoder states",
                       decoder_alignment=decoder_alignment, updates=0, source_clips_per_layer=len(indices))
     if teachers is not None:
-        report.update(scope="answer CE plus matched native sign and inherited color answer distributions",
+        report.update(scope="answer CE plus matched sign and color answer distributions",
                       answer_teachers=recipe["answer_teachers"], answer_kl_weight=recipe["answer_kl_weight"],
                       answer_teacher_receipt_sha256=sha(args.out / "answer-teachers.json"))
+    if args.original_input_residual:
+        report["base_visual_rows"] = recipe["base_visual_rows"]
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -480,11 +508,15 @@ def main():
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--feature-initializer", choices=("profile", "ridge"), default="profile")
     parser.add_argument("--layerwise-rank", type=int, help="Fit three residual projections with the input projector frozen")
+    parser.add_argument("--original-input-residual", action="store_true",
+                        help="Use original Qwen4 video rows as the base for the three Omni residuals")
     objective = parser.add_mutually_exclusive_group()
     objective.add_argument("--decoder-alignment", action="store_true",
                            help="Fit broadcast residuals to original Qwen4 decoder states at matched visual positions")
     objective.add_argument("--answer-distillation", action="store_true",
                            help="Distill native sign answers and preserve inherited color answer distributions")
+    parser.add_argument("--distill-omni-color", action="store_true",
+                        help="Use the inherited Omni color teacher in the original-row residual fit")
     parser.add_argument("--paired-order", action="store_true",
                         help="Reverse every sign clip with the same question and updated target order")
     parser.add_argument("--decode-budget", type=int, default=48)
@@ -498,6 +530,10 @@ def main():
         parser.error("layerwise fitting requires a rank from 1 to 256 and the original input projection")
     if (args.decoder_alignment or args.answer_distillation) and args.layerwise_rank is None:
         parser.error("decoder alignment and answer distillation require --layerwise-rank")
+    if args.original_input_residual and (args.layerwise_rank is None or args.decoder_alignment):
+        parser.error("original-row transfer requires a supervised residual fit")
+    if args.distill_omni_color and not (args.original_input_residual and args.answer_distillation):
+        parser.error("the Omni color teacher switch requires original-row answer distillation")
     run(args)
 
 

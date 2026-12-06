@@ -293,6 +293,35 @@ def load_original_video(settings, composite, *, device):
     return formatter, encode_video, len(tower.state_dict())
 
 
+def combine_video_encoders(original, donor, residuals):
+    import torch
+
+    @torch.inference_mode()
+    def encode_video(frames):
+        original_rows, grid = original(frames)
+        features, donor_grid = donor(frames)
+        if not torch.equal(grid, donor_grid) or original_rows.shape[0] != features.shape[0]:
+            raise ValueError("original and Omni video rows disagree on clip geometry")
+        return LayerwiseVideoRows(original_rows, residuals(features)), grid
+
+    return encode_video
+
+
+def load_combined_video(settings, composite, donor_root, donor_pins, *, device, model_root):
+    from training_suite.models.qwen4_video_residuals import load_layerwise_projector
+
+    formatter, original, original_count = load_original_video(settings, composite, device=device)
+    _, tower, processor, donor_count = load_omni_video_encoder(
+        settings, donor_root, donor_pins, composite.config.vision_config, device=device,
+    )
+    if video_deepstack_count(tower, settings) != 3:
+        raise ValueError("combined video requires three native Omni taps")
+    donor = bind_video_encoder(tower, processor, device, deepstack_count=3, frame_size=settings["frame_size"])
+    residuals = load_layerwise_projector(settings, model_root, donor_pins, tap_width=tower.config.out_hidden_size,
+                                        output_width=composite.config.text_config.hidden_size, device=device)
+    return formatter, combine_video_encoders(original, donor, residuals), original_count + donor_count
+
+
 def load_original_image(settings, composite, *, device):
     import torch
     from transformers import Qwen2VLImageProcessor

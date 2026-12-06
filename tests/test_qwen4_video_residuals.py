@@ -9,8 +9,12 @@ import torch
 from safetensors.torch import save_file
 
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
-from training_suite.models.qwen4_video_backplane import Qwen4LayerwiseVideoInput, video_layer_residuals
-from training_suite.models.qwen4_video_residuals import SCHEMA, VideoResidualProjector, load_layerwise_projector
+from training_suite.models.qwen4_video_backplane import (
+    Qwen4LayerwiseVideoInput, combine_video_encoders, video_layer_residuals,
+)
+from training_suite.models.qwen4_video_residuals import (
+    NATIVE_BASE_SCHEMA, SCHEMA, VideoResidualProjector, load_layerwise_projector,
+)
 
 
 def test_decoder_state_alignment_targets_one_shared_stream_residual(monkeypatch):
@@ -46,6 +50,35 @@ def test_answer_distillation_uses_native_target_positions_and_frozen_probabiliti
     assert abs(float(answer_distribution_loss(scores, labels, teacher))) < 1e-6
     with pytest.raises(ValueError, match="native answer positions"):
         answer_distribution_loss(scores, labels.flip(0), teacher)
+
+
+def test_answer_teachers_keep_native_sign_logits_when_using_omni_color(monkeypatch):
+    root = Path(__file__).resolve().parents[1] / "experiments"
+    monkeypatch.syspath_prepend(str(root / "sophon-omni-native"))
+    monkeypatch.syspath_prepend(str(root / "phosphor-prism"))
+    import fit_prism_video_supervised as fit
+
+    omni = object()
+    student_residual = object()
+    ids = torch.tensor([[0, 1]])
+    labels = torch.tensor([1])
+    samples = [SimpleNamespace(kind=kind, frames_sha256=kind) for kind in ("sign", "color")]
+
+    def pack(_backplane, projector, _sample, *, supervised, layerwise=None):
+        assert supervised
+        return SimpleNamespace(input_ids=ids, position_ids=ids, labels=labels, projector=projector), None
+
+    native_logits = torch.tensor([[2.0, 1.0]])
+    omni_logits = torch.tensor([[0.0, 2.0]])
+    monkeypatch.setattr(fit, "project_example", pack)
+    monkeypatch.setattr(fit, "answer_logits", lambda _, packed: (
+        omni_logits if packed.projector is omni else native_logits, labels,
+    ))
+    model = SimpleNamespace(model=torch.nn.Identity())
+    targets, stats = fit.answer_teachers(model, None, student_residual, samples, color_projector=omni)
+    assert torch.equal(targets["sign"][1], native_logits.log_softmax(-1))
+    assert torch.equal(targets["color"][1], omni_logits.log_softmax(-1))
+    assert stats["color"]["argmax_agrees"] == 1 and stats["sign"]["argmax_agrees"] == 0
 
 
 def test_layerwise_rows_are_scoped_to_visual_positions_and_prefill():
@@ -86,7 +119,8 @@ def test_layerwise_rows_are_scoped_to_visual_positions_and_prefill():
     assert not any(layer._forward_hooks for layer in model.model.layers)
 
 
-def test_layerwise_artifact_checks_the_base_projection_and_donor(tmp_path):
+@pytest.mark.parametrize("native_base", [False, True])
+def test_layerwise_artifact_checks_the_base_projection_and_donor(tmp_path, native_base):
     config = tmp_path / "config.json"
     index = tmp_path / "model.safetensors.index.json"
     config.write_text('{"hidden_size": 2}')
@@ -94,10 +128,16 @@ def test_layerwise_artifact_checks_the_base_projection_and_donor(tmp_path):
     donor = {"index_sha256": "a" * 64}
     projector = VideoResidualProjector(3, 2, 2, device="cpu")
     artifact = tmp_path / "layerwise.safetensors"
-    settings = {"projector_sha256": "b" * 64, "frame_size": 384, "layerwise_projector": artifact,
+    settings = {"frame_size": 384, "layerwise_projector": artifact,
                 "shards": {"model.safetensors": "c" * 64}}
+    if native_base:
+        settings["source"] = "qwen4_with_omni_residuals"
+        pins = {"processor_sha256": "b" * 64, "preprocessor_sha256": "d" * 64}
+    else:
+        pins = {"projector_sha256": "b" * 64}
+    settings.update(pins)
     save_file(projector.state_dict(), artifact, metadata={
-        "schema": SCHEMA, "rank": "2", "frame_size": "384", "projector_sha256": settings["projector_sha256"],
+        "schema": NATIVE_BASE_SCHEMA if native_base else SCHEMA, "rank": "2", "frame_size": "384", **pins,
         "base_config_sha256": sha256(config.read_bytes()).hexdigest(),
         "base_index_sha256": sha256(index.read_bytes()).hexdigest(),
         "donor_index_sha256": donor["index_sha256"], "vision_shards": json.dumps(settings["shards"], sort_keys=True),
@@ -109,3 +149,31 @@ def test_layerwise_artifact_checks_the_base_projection_and_donor(tmp_path):
     with pytest.raises(ValueError, match="pinned input projection"):
         load_layerwise_projector({**settings, "frame_size": 128}, tmp_path, donor,
                                  tap_width=3, output_width=2, device="cpu")
+    other_source = "qwen3_omni_projected" if native_base else "qwen4_with_omni_residuals"
+    incompatible = {**settings, "source": other_source, "processor_sha256": "b" * 64,
+                    "preprocessor_sha256": "d" * 64, "projector_sha256": "b" * 64}
+    with pytest.raises(ValueError, match="pinned input projection"):
+        load_layerwise_projector(incompatible, tmp_path, donor, tap_width=3, output_width=2, device="cpu")
+
+
+def test_combined_video_preserves_native_rows_and_requires_aligned_donor_grid():
+    frames = object()
+    native_rows = torch.ones(2, 3)
+    grid = torch.tensor([[2, 2, 2]])
+    taps = torch.arange(32, dtype=torch.float32).reshape(2, 16)
+    residual = VideoResidualProjector(4, 3, 2, device="cpu")
+    with torch.no_grad():
+        for projection in residual.taps:
+            projection[1].weight.fill_(0.25)
+
+    def original(incoming):
+        assert incoming is frames
+        return native_rows, grid
+
+    encode = combine_video_encoders(original, lambda incoming: (taps, grid.clone()), residual)
+    rows, actual_grid = encode(frames)
+    assert rows.embeddings is native_rows and actual_grid is grid
+    assert all(torch.equal(actual, expected) for actual, expected in zip(rows.residuals, residual(taps), strict=True))
+    mismatched = combine_video_encoders(original, lambda incoming: (taps, torch.tensor([[1, 2, 4]])), residual)
+    with pytest.raises(ValueError, match="disagree on clip geometry"):
+        mismatched(frames)

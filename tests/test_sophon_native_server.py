@@ -105,6 +105,16 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     profile_file.write_text(json.dumps(profile))
     assert read_profile(profile_file)["prism_video"]["layerwise_projector"] == path / "layerwise.safetensors"
 
+    native_residual = {key: value for key, value in profile["prism_video"].items()
+                       if key not in {"projector", "projector_sha256"}}
+    native_residual["source"] = "qwen4_with_omni_residuals"
+    profile_file.write_text(json.dumps({**profile, "prism_video": native_residual}))
+    assert read_profile(profile_file)["prism_video"]["layerwise_projector"] == path / "layerwise.safetensors"
+    del native_residual["layerwise_projector_sha256"]
+    profile_file.write_text(json.dumps({**profile, "prism_video": native_residual}))
+    with pytest.raises(ValueError, match="source and pinned configuration"):
+        read_profile(profile_file)
+
     native = {name: profile["prism_video"][name] for name in ("processor", "processor_sha256", "preprocessor_sha256")}
     profile["prism_video"] = {**native, "source": "qwen4_original", "frame_size": 256}
     profile_file.write_text(json.dumps(profile))

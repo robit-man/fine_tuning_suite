@@ -630,5 +630,92 @@
         "sha256": "205b623760af9971d9857b59f96968e231a8c91fe92f595bf21e48349494855d"
       }
     }
+  },
+  "prism_experimental_expression_tool_context": {
+    "release_eligible": false,
+    "reason": "Native fear and anger cue fidelity remains low and the exact-PCM tool holdout lost missing-city clarification",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/attention.safetensors",
+      "sha256": "d3918eccc76e35f3f62e5d5fb1fe2c9fb8419218c3c4683125646f36f4254ae8"
+    },
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/summary.json",
+      "sha256": "e63bef221fcbcff968add00c261d33210e922040d243d712083bf44539822b41"
+    },
+    "typed_comparison": {
+      "cases": 24,
+      "passed": [
+        19,
+        21
+      ],
+      "gains": [
+        "parcel-repair-0",
+        "parcel-repair-1",
+        "garden-direct"
+      ],
+      "losses": [
+        "garden-missing"
+      ],
+      "receipts": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/expression-reference-tools.jsonl",
+          "sha256": "12972042fda458f7e14b206e1befc9e219a13b9a45e9a8d2ccbefcf34957c41e"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/expression-typed-holdout.jsonl",
+          "sha256": "df9d7d22f790d7dc7e927684eca242883cc93bee3d14cea8d6278690566231d8"
+        }
+      ]
+    },
+    "heldout_expression": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/paired-heldout-complete.json",
+      "sha256": "4becddedbdda58b2fc6bdead5d292bd0c1cad380230872cd93a77d582a8ffdd5"
+    },
+    "exact_pcm_retention": {
+      "frozen_passed": 5,
+      "fit_passed": 5,
+      "retained_cases": 4,
+      "new_passes": [
+        "tone"
+      ],
+      "lost_passes": [
+        "missing_city"
+      ],
+      "scope": "client commit to first nonsilent PCM at client",
+      "paired_pcm_timing": {
+        "pairs": 12,
+        "median_native_minus_legacy_ms": -539.7324709974782
+      },
+      "comparison": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context-speech.UC6vvz/spoken-retention/paired.json",
+        "sha256": "6f9f6f5b1c2f84e5f201acb223a28a057cfc4ef1e1327ec081872826c65101d4"
+      },
+      "committed_audio": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context-speech.UC6vvz/spoken-retention/committed-audio.json",
+        "sha256": "320890fa88daa81c1ca13cb32b4011a99310e8d70956516d36da9d68fbc5c0ba"
+      }
+    },
+    "paired_live": {
+      "cases": 14,
+      "reference_played": 13,
+      "candidate_played": 13,
+      "identical_committed_pcm": 2,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context-speech.UC6vvz/paired.json",
+        "sha256": "4fa2f2c3078149aab89a4c9a3d48e0058069d5b59afb17f4b6460f067515213c"
+      },
+      "source_wavs_identical": 14,
+      "scope": "same WAVs through isolated virtual capture and workstation playback",
+      "retained_exact_behavior": [
+        "top-shelf correction",
+        "verbatim silver-ticket statement"
+      ],
+      "improved_example": "Missing museum was clarified before dispatch. The frozen run searched for Museum.",
+      "remaining_examples": [
+        "Anger prompt echoed",
+        "Venue names still misheard",
+        "Grief turn triggered a site lookup"
+      ]
+    }
   }
 }

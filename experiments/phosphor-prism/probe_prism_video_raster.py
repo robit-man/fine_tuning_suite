@@ -111,6 +111,7 @@ def measure_cases(output, receipt, fixtures, frames, decode):
 
 def measure(args):
     from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.models.qwen4_video_backplane import LayerwiseVideoRows
     from training_suite.sophon_native_server import load_acoustic_stack, read_profile
     from training_suite.sophon_runtime import NativeTurnRuntime
 
@@ -118,6 +119,8 @@ def measure(args):
     profile = read_profile(args.profile)
     if "prism_video" not in profile:
         raise ValueError("the probe requires a pinned native video profile")
+    if args.compare_withheld_residuals and profile["prism_video"].get("source") != "qwen4_with_omni_residuals":
+        raise ValueError("withheld-residual comparison requires the combined native video profile")
     args.out.mkdir(mode=0o700)
     backplane, _embedder, metadata = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
     runtime = NativeTurnRuntime(backplane)
@@ -125,22 +128,37 @@ def measure(args):
                "fixture_sha256": args.fixtures_sha256, "system": SYSTEM, "request": PROMPT, "fps": 2,
                "max_new_tokens": profile["max_new_tokens"]}
 
-    for video_first in (False, True) if args.compare_orders else (args.video_first,):
-        output = args.out
-        if args.compare_orders:
-            output = output / ("video-first" if video_first else "text-first")
-            output.mkdir(mode=0o700)
+    combined = backplane.encode_video
 
-        def decode(clip_frames):
-            clip = {"type": "video", "fps": 2, "frames": clip_frames}
-            parts = [{"type": "text", "text": PROMPT}, clip]
-            if video_first:
-                parts.reverse()
-            messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
-            turns = runtime.run_committed_turn(messages, speak=False, max_new_tokens=profile["max_new_tokens"])
-            return " ".join(turn.text for turn in turns if isinstance(turn, NativeAssistantTurn))
+    def withhold(frames):
+        rows, grid = combined(frames)
+        if not isinstance(rows, LayerwiseVideoRows):
+            raise ValueError("combined encoder failed to return native rows and Omni residuals")
+        return rows.embeddings, grid
 
-        measure_cases(output, {**receipt, "video_first": video_first}, fixtures, frames, decode)
+    for withheld in (False, True) if args.compare_withheld_residuals else (False,):
+        root = args.out
+        if args.compare_withheld_residuals:
+            root = root / ("withheld" if withheld else "combined")
+            root.mkdir(mode=0o700)
+            backplane.encode_video = withhold if withheld else combined
+        for video_first in (False, True) if args.compare_orders else (args.video_first,):
+            output = root
+            if args.compare_orders:
+                output = output / ("video-first" if video_first else "text-first")
+                output.mkdir(mode=0o700)
+
+            def decode(clip_frames):
+                clip = {"type": "video", "fps": 2, "frames": clip_frames}
+                parts = [{"type": "text", "text": PROMPT}, clip]
+                if video_first:
+                    parts.reverse()
+                messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
+                turns = runtime.run_committed_turn(messages, speak=False, max_new_tokens=profile["max_new_tokens"])
+                return " ".join(turn.text for turn in turns if isinstance(turn, NativeAssistantTurn))
+
+            measure_cases(output, {**receipt, "video_first": video_first, "omni_residuals_withheld": withheld},
+                          fixtures, frames, decode)
 
 
 def measure_teacher(args):
@@ -233,6 +251,8 @@ def main():
                        help="Match video-first training prefixes for the typed diagnostic")
     order.add_argument("--compare-orders", action="store_true",
                        help="Run text-first and video-first prefixes against the same loaded backplane")
+    run.add_argument("--compare-withheld-residuals", action="store_true",
+                     help="Repeat the same clips with the combined profile's Omni residuals withheld")
     teacher = commands.add_parser("teacher")
     teacher.add_argument("--snapshot", required=True, type=Path)
     teacher.add_argument("--source-manifest", required=True, type=Path)

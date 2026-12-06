@@ -8384,6 +8384,16 @@
             "sha256": "245fde4208505f030b2496fd5a25aefa99ea65dc70e97cbd7979816ab134265f"
           }
         }
+      },
+      "second_placement_attempt": {
+        "last_denial": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-cue-dialogue-retention-retry.2TmRrJ/broker-decoder.log",
+          "sha256": "d8d2d00530df022c5b7e73fe0d2669f853f7ccdd34a0f86045da09074a618c61"
+        },
+        "next_retry": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-cue-dialogue-retention-after-budget.WwYDid/schedule.json",
+          "sha256": "981d4e69f8ec19aa3414c7247a1389f1b253535418584511c7976c105a835998"
+        }
       }
     },
     "fresh_listening_controls": {
@@ -9343,7 +9353,7 @@
         "eclipse",
         "mint"
       ],
-      "scope": "native typed and acoustic generation without speech",
+      "scope": "native-model acoustic and typed response diagnosis with speech disabled",
       "preflight": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget320.LXRIbL/verify/preflight.json",
         "sha256": "012356da86ce8eec8d0c75998070a40e9b5528fd641abaf134dbd98f4d41a68e"
@@ -9359,6 +9369,75 @@
       "original_mint_low": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/live/mint-audio-low.json",
         "sha256": "980c96d8ef6b742318162c815d00dc740c321afc9d846536c22c2234b516246f"
+      },
+      "status": "completed_budget320_placement_matched_160_running",
+      "summary": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget320.LXRIbL/live/summary.json",
+        "sha256": "6963edb558a9682fa4c8e2920e33c9e54d9fc9e6cddeb42e1499403a9d6cdfa3"
+      },
+      "control_inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget160-resident.wvPBCe/inputs.sha256",
+        "sha256": "c1f96cfb58c0e14faea5f261612cbf0fae1d2c95fcfc086cf821b7f65d4db894"
+      },
+      "turn_status_counts": {
+        "audio/off/ok": 4,
+        "typed/off/ok": 4,
+        "audio/low/ok": 4,
+        "typed/low/ok": 3,
+        "typed/low/error": 1
+      },
+      "mint": {
+        "audio_low": "asked for a repeat without dispatching a tool",
+        "audio_off": "offered practical steps following public planning prose and an unrequested weather call",
+        "typed_low": "exhausted the generation cap",
+        "typed_off": "answered directly"
+      }
+    },
+    "full_budget160_comparison": {
+      "scope": "native-model acoustic and typed response diagnosis with speech disabled",
+      "tokens_per_round": 160,
+      "paired_acoustic_cases": 16,
+      "arms": {
+        "off": {
+          "structured_cases": 12,
+          "structured_passed": [
+            "boston",
+            "maple",
+            "missing_city"
+          ],
+          "median_structured_turn_s": 6.160983174002467,
+          "spoken_input_dialogue_finished": 3,
+          "typed_dialogue_finished": 3
+        },
+        "low": {
+          "structured_cases": 12,
+          "structured_passed": [
+            "boston",
+            "lisbon",
+            "baltimore",
+            "direct",
+            "missing_city",
+            "silence",
+            "tone"
+          ],
+          "median_structured_turn_s": 14.468061940999178,
+          "spoken_input_dialogue_finished": 2,
+          "typed_dialogue_finished": 3
+        }
+      },
+      "gained": [
+        "baltimore",
+        "direct",
+        "lisbon",
+        "silence",
+        "tone"
+      ],
+      "lost": [
+        "maple"
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/live/summary.json",
+        "sha256": "fcaa3679e7512e8da8294d18ccb579db97b05cf1c9aaefa45c01593e57149b39"
       }
     }
   }

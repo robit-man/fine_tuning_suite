@@ -8010,7 +8010,7 @@
       }
     },
     "reading_echo_contrast": {
-      "status": "spoken_retention_regressed_to_3_of_12_live_speaker_replay_pending",
+      "status": "spoken_retention_regressed_to_3_of_12_and_live_speaker_replay_complete",
       "inputs": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/fit-inputs.sha256",
         "sha256": "0214ba9c2c0b07b3790c06ae00eae9b7e6d5edb7583d90389792a901402b5ad7"
@@ -8120,6 +8120,14 @@
         "pcm_audit": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/qualification/spoken-retention/verified-pcm-audit.json",
           "sha256": "a29d7a3d7cb0a9e15a810cdfde6b94c821ef1c7d2724966e651c6d7d26a2f9b9"
+        }
+      },
+      "live": {
+        "cases": 14,
+        "played": 12,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/qualification/candidate/live/summary.json",
+          "sha256": "0712ee1a53827174876d1d84d46fb640a6fcd626c7c584131b5930629ae642e5"
         }
       }
     }
@@ -8547,7 +8555,7 @@
       "sha256": "00b88752c5d81f88c322894f2d16ebdd116f540aab23367215fe26e3d0e61262"
     },
     "resident_expansion": {
-      "status": "full_stock_and_source_cohort_verified_first_additional_shard_queued",
+      "status": "queued_waiting_for_fixed_gpu_capacity",
       "full_cohort": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-complete-frozen.Fuxe12/cohort.json",
         "sha256": "c354f1cbe1a5146f6d638412787374d34cbaa83c4939195894b7659a53007b8c"
@@ -8566,7 +8574,15 @@
       },
       "prior_paired_pilot_cases": 12,
       "queued_additional_cases": 32,
-      "full_scope": 335
+      "full_scope": 335,
+      "admission_gate": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-shard01.uPLEyI/placement-gate.sha256",
+        "sha256": "dae64bd2f7ffbc31c68bddbd23dae43f63fbbfa8ea8cc7decdd4da5b259a60b1"
+      },
+      "broker_contention": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-shard01.uPLEyI/initial-placement-contention.json",
+        "sha256": "abf3f431b51cf54e625a8db882fd5f59edf10ef3e106cb99a6b3d23792d6bc5a"
+      }
     }
   }
 }

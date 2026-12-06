@@ -170,17 +170,22 @@ def score_case(case, capture, *, require_speech=True):
     return outcome
 
 
-async def measure(folder, manifest, url, out):
+async def measure(folder, manifest, url, out, *, case_ids=()):
     parsed = urlsplit(url)
     if (parsed.scheme != "ws" or parsed.hostname not in {"127.0.0.1", "::1", "localhost"} or parsed.path != PATH
             or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment):
         raise ValueError("the audiovisual replay requires the local acoustic WebSocket")
+    chosen = set(case_ids)
+    if chosen - {case["id"] for case in manifest["cases"]}:
+        raise ValueError("the audiovisual diagnostic named a case outside the pinned manifest")
     out.mkdir(mode=0o700)
     clips = {label: {"fps": manifest["fps"], "frames": [
         {"mime_type": "image/png", "base64": base64.b64encode((folder / file).read_bytes()).decode("ascii")}
         for file in names]} for label, names in manifest["clips"].items()}
     cases = []
     for case in manifest["cases"]:
+        if chosen and case["id"] not in chosen:
+            continue
         audio = read_pcm_fixture(folder / f"{case['query']}.wav")
         capture, pcm = await replay_when_ready(url, audio, video=clips.get(case["sequence"]))
         capture.pop("passed")
@@ -194,14 +199,19 @@ async def measure(folder, manifest, url, out):
         cases.append({"id": case["id"], "kind": case["kind"], **result, "receipt": file})
         print(json.dumps({"case": case["id"], "passed": result["passed"], "text": result["final_text"]}), flush=True)
     outcomes = {row["id"]: row["passed"] for row in cases}
-    write_json(out / "summary.json", {"scope": "synthetic signed venues, same words under reversed video, native MCP",
+    summary = {"scope": "synthetic signed venues, same words under reversed video, native MCP",
                                     "cases": len(cases), "passed": sum(outcomes.values()),
                                     "by_kind": dict(Counter(row["kind"] for row in cases if row["passed"])),
                                     "both_video_orders_passed_per_question": {
-                                        query: all(outcomes[f"{label}-{query}"] for label in CLIPS) for query in ("first", "last")},
+                                        query: all(outcomes[f"{label}-{query}"] for label in CLIPS)
+                                        for query in ("first", "last") if all(f"{label}-{query}" in outcomes for label in CLIPS)},
                                     "both_spoken_selectors_passed_per_video": {
-                                        label: all(outcomes[f"{label}-{query}"] for query in ("first", "last")) for label in CLIPS},
-                                    "manifest_sha256": sha(folder / "manifest.json"), "outcomes": cases})
+                                        label: all(outcomes[f"{label}-{query}"] for query in ("first", "last"))
+                                        for label in CLIPS if all(f"{label}-{query}" in outcomes for query in ("first", "last"))},
+                                    "manifest_sha256": sha(folder / "manifest.json"), "outcomes": cases}
+    if chosen:
+        summary["diagnostic_case_ids"] = sorted(chosen)
+    write_json(out / "summary.json", summary)
 
 
 def measure_typed(args, manifest):
@@ -245,7 +255,10 @@ def measure_typed(args, manifest):
             capture = {"events": [], "turn_status": "ok"}
             started = perf_counter()
             try:
-                for event in tools.run_committed_turn(runtime, messages, speak=False, max_new_tokens=profile["max_new_tokens"]):
+                for event in tools.run_committed_turn(
+                    runtime, messages, speak=False, max_new_tokens=profile["max_new_tokens"],
+                    tool_result_bindings=mcp.get("result_bindings", ()),
+                ):
                     if isinstance(event, NativeAssistantTurn):
                         if event.text:
                             capture["events"].append({"type": "response.text.final", "text": event.text})
@@ -291,6 +304,7 @@ def main():
     run.add_argument("--manifest-sha256", required=True)
     run.add_argument("--url", required=True)
     run.add_argument("--out", type=Path, required=True)
+    run.add_argument("--case", action="append", default=[], help="Run a diagnostic subset of pinned case IDs")
     typed = commands.add_parser("typed", help="Isolate the video and tool path using the exact typed requests")
     typed.add_argument("--fixtures", type=Path, required=True)
     typed.add_argument("--manifest-sha256", required=True)
@@ -306,7 +320,8 @@ def main():
     elif args.mode == "audio":
         freeze_audio(args.fixtures, SophonSpeech(args.worker), sha(args.voice_file))
     elif args.mode == "run":
-        asyncio.run(measure(args.fixtures, verify_manifest(args.fixtures, args.manifest_sha256), args.url, args.out))
+        asyncio.run(measure(args.fixtures, verify_manifest(args.fixtures, args.manifest_sha256),
+                            args.url, args.out, case_ids=args.case))
     else:
         measure_typed(args, verify_manifest(args.fixtures, args.manifest_sha256))
 

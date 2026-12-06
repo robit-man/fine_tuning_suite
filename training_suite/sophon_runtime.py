@@ -65,6 +65,60 @@ class NativeSpeechFailure:
     message: str
 
 
+@dataclass(frozen=True)
+class ToolResultBinding:
+    tool: str
+    argument: str
+    source_tool: str
+    result_path: tuple[str, ...]
+
+
+def parse_tool_result_bindings(rows, tool_names) -> tuple[ToolResultBinding, ...]:
+    """Read application-owned dependencies separately from the model-visible tool schemas."""
+    if not isinstance(rows, (tuple, list)):
+        raise ValueError("tool result bindings must be a list")
+    bindings = {}
+    for row in rows:
+        if (not isinstance(row, dict) or row.keys() != {"tool", "argument", "source_tool", "result_path"}
+                or not all(isinstance(row[name], str) and row[name] for name in ("tool", "argument", "source_tool"))
+                or row["tool"] not in tool_names or row["source_tool"] not in tool_names
+                or not isinstance(row["result_path"], list) or not row["result_path"]
+                or not all(isinstance(key, str) and key for key in row["result_path"])):
+            raise ValueError("tool result binding requires registered tools, an argument and a result path")
+        key = row["tool"], row["argument"]
+        if key in bindings:
+            raise ValueError("duplicate tool result binding for one argument")
+        bindings[key] = ToolResultBinding(*key, row["source_tool"], tuple(row["result_path"]))
+    return tuple(bindings.values())
+
+
+_MISSING = object()
+_RESULT_VALUE_TYPES = (str, int, float, bool, type(None))
+
+
+def _bound_result_value(data, path):
+    for key in path:
+        data = data.get(key, _MISSING) if isinstance(data, dict) else _MISSING
+    return data
+
+
+def _check_tool_result_bindings(call, bindings, result_values):
+    for binding in bindings:
+        if binding.tool != call.name or binding.argument not in call.arguments:
+            continue
+        value = call.arguments[binding.argument]
+        allowed = result_values[binding.source_tool, binding.result_path]
+        if type(value) not in _RESULT_VALUE_TYPES or (type(value), value) not in allowed:
+            return {
+                "code": "tool_argument_requires_result", "dispatched": False,
+                "argument": binding.argument, "source_tool": binding.source_tool,
+                "result_path": list(binding.result_path),
+                "message": "Use the value from a successful earlier result of the specified tool in this turn. "
+                           "If the source was called in parallel, wait for its result and retry with the returned value.",
+            }
+    return None
+
+
 _ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|function|parameter|think)\b", re.IGNORECASE)
 
 
@@ -125,6 +179,7 @@ class NativeTurnRuntime:
         media=None,
         tools: list[dict] | None = None,
         dispatch: Callable[[NativeToolCall, Event], NativeToolResult] | None = None,
+        tool_result_bindings: Sequence[dict] = (),
         cancelled: Event | None = None,
         language: str = "en",
         speak: bool = True,
@@ -142,6 +197,9 @@ class NativeTurnRuntime:
             raise ValueError("a speech worker is required when speech is enabled")
         definitions = tools or []
         validators = _tool_validators(definitions)
+        bindings = parse_tool_result_bindings(tool_result_bindings, validators)
+        if any(binding.argument not in validators[binding.tool].schema.get("properties", {}) for binding in bindings):
+            raise ValueError("tool result bindings require a declared top-level argument")
         if validators and dispatch is None:
             raise ValueError("tool definitions require an application dispatcher")
         if any(_has_role_markup(message) for message in messages):
@@ -150,10 +208,13 @@ class NativeTurnRuntime:
         history = list(messages)
         audio_index = len(history) - 1 if media is not None else None
         seen_calls = set()
+        result_values = {(binding.source_tool, binding.result_path): set() for binding in bindings}
 
-        def execute(call):
+        def execute(call, rejected):
             if cancel.is_set():
                 return NativeToolResult(call, "cancelled", None), time.monotonic()
+            if rejected is not None:
+                return NativeToolResult(call, "error", rejected), time.monotonic()
             assert dispatch is not None
             result = dispatch(call, cancel)
             return result, time.monotonic()
@@ -203,7 +264,10 @@ class NativeTurnRuntime:
                 executor = ThreadPoolExecutor(max_workers=min(4, len(turn.calls)))
                 finished = False
                 try:
-                    pending = [(call, executor.submit(execute, call)) for call in turn.calls]
+                    pending = [
+                        (call, executor.submit(execute, call, _check_tool_result_bindings(call, bindings, result_values)))
+                        for call in turn.calls
+                    ]
                     yield from speech_frames
                     # The caller can cancel playback and pending tools while either runs.
                     remaining = {future for _, future in pending if not future.done()}
@@ -221,6 +285,12 @@ class NativeTurnRuntime:
                         if result.call != call or result.status not in {"ok", "error", "cancelled"}:
                             raise ValueError("tool result does not match its committed call")
                         results.append((result, result.as_message()))
+                        if result.status == "ok":
+                            for (source_tool, path), values in result_values.items():
+                                if result.call.name == source_tool:
+                                    value = _bound_result_value(result.data, path)
+                                    if type(value) in _RESULT_VALUE_TYPES:
+                                        values.add((type(value), value))
                     finished = True
                     for result, message in results:
                         if cancel.is_set():

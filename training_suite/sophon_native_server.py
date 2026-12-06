@@ -168,12 +168,17 @@ def read_profile(path: Path) -> dict:
             video[name] = target
     if "mcp" in profile:
         mcp = profile["mcp"]
-        if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
+        required = {"command", "args", "allowlist"}
+        if (not isinstance(mcp, dict) or not required <= mcp.keys() <= required | {"result_bindings"}
                 or not isinstance(mcp["command"], str) or not mcp["command"]
                 or not isinstance(mcp["args"], list) or not all(isinstance(value, str) for value in mcp["args"])
                 or not isinstance(mcp["allowlist"], list) or not mcp["allowlist"]
                 or not all(isinstance(name, str) and name for name in mcp["allowlist"])):
             raise ValueError("MCP requires a local stdio command, an argument list, and an explicit tool allowlist")
+        if "result_bindings" in mcp:
+            from training_suite.sophon_runtime import parse_tool_result_bindings
+
+            parse_tool_result_bindings(mcp["result_bindings"], mcp["allowlist"])
     return profile
 
 
@@ -252,6 +257,9 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         from training_suite.sophon_mcp import open_local_mcp_tools
 
         mcp_server = StdioServerParameters(command=mcp_settings["command"], args=mcp_settings["args"])
+        result_bindings = mcp_settings.get("result_bindings", ())
+        if result_bindings:
+            metadata["tool_result_bindings"] = len(result_bindings)
 
     @contextmanager
     def factory():
@@ -260,7 +268,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                 run_turn = partial(runtime.run_committed_turn, **options)
             else:
                 tools = stack.enter_context(open_local_mcp_tools(mcp_server, allowlist=mcp_settings["allowlist"]))
-                run_turn = partial(tools.run_committed_turn, runtime, **options)
+                run_turn = partial(tools.run_committed_turn, runtime, tool_result_bindings=result_bindings, **options)
             session = stack.enter_context(AcousticTurnSession(
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
                 trace_input_digests=trace_input_digests,

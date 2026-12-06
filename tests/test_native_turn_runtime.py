@@ -115,6 +115,44 @@ def test_tool_runs_during_acknowledgment_and_result_returns_to_same_acoustic_tur
     assert "\\u003c/tool_response\\u003e" in history[2]["content"]
 
 
+@pytest.mark.parametrize("source_ok", [True, False])
+def test_result_bound_argument_requires_a_successful_earlier_round(source_ok):
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    definitions = [
+        {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}},
+        {"type": "function", "function": {"name": "open_hours", "parameters": {
+            "type": "object", "required": ["code"], "properties": {"code": {"type": "string"}},
+        }}},
+    ]
+    binding = {"tool": "open_hours", "argument": "code", "source_tool": "lookup",
+               "result_path": ["structuredContent", "site_code"]}
+    lookup = '<tool_call>{"name":"lookup","arguments":{}}</tool_call>'
+    dependent = '<tool_call>{"name":"open_hours","arguments":{"code":"library-7"}}</tool_call>'
+    model = ScriptedBackplane(
+        lookup + dependent + "<|im_end|>", dependent + "<|im_end|>", "Done.<|im_end|>",
+    )
+    dispatched = []
+
+    def dispatch(call, _cancelled):
+        dispatched.append(call)
+        if call.name == "lookup":
+            return NativeToolResult(call, "ok" if source_ok else "error",
+                                    {"structuredContent": {"site_code": "library-7"}})
+        return NativeToolResult(call, "ok", {"hours": "9 AM"})
+
+    events = list(NativeTurnRuntime(model).run_committed_turn(
+        _USER, tools=definitions, dispatch=dispatch, speak=False, tool_result_bindings=[binding],
+    ))
+    _, lookup_result, blocked, retry, retry_result, final = events
+    assert blocked.status == "error" and blocked.data["dispatched"] is False
+    assert blocked.data["source_tool"] == "lookup" and blocked.data["code"] == "tool_argument_requires_result"
+    assert blocked.call not in dispatched
+    assert retry_result.call == retry.calls[0] and final.text == "Done."
+    assert dispatched == ([lookup_result.call, retry_result.call] if source_ok else [lookup_result.call])
+    assert retry_result.status == ("ok" if source_ok else "error")
+
+
 @pytest.mark.parametrize("tool_end", [0.25, 1.25])
 def test_tool_deadline_uses_its_completion_time_even_when_speech_takes_longer(monkeypatch, tool_end):
     pytest.importorskip("referencing")

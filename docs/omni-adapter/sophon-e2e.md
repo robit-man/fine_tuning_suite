@@ -100,6 +100,19 @@ A native Qwen4 profile can set `qwen4.reasoning_effort` to `off`, `low`, `high`,
 
 For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
 
+An operator can bind a tool argument to a value from a successful earlier tool result in the same committed turn. Add a `result_bindings` array to the native profile's `mcp` settings. For example, add this entry for a dependent opening-hours lookup.
+
+```json
+{
+  "tool": "get_opening_hours",
+  "argument": "site_code",
+  "source_tool": "lookup_site",
+  "result_path": ["structuredContent", "site_code"]
+}
+```
+
+Each entry names two allowlisted tools, a declared top-level argument, and the ordered object keys leading to a scalar in the source result. The runtime checks exact type and value. If a call lacks matching evidence, it returns a structured error with `dispatched: false` and the required source field. The model can retry after seeing the lookup receipt. Model-visible descriptions and client-supplied conversation history supply no binding evidence. Independent calls can still execute in parallel.
+
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
 
 For a profile using the original Inkling conditional checkpoint, the native server advertises `input.current_image` in the ready event. On a specific `input.speech_stopped`, optionally attach `image` with `mime_type` and `base64` fields. That request passes the decoded JPEG or PNG and the projected audio to Inkling's original vision and recurrent language graph. The image belongs to that draft and must be supplied again for a later turn that uses a new frame. The wire test covers two consecutive audio turns, a frame on the first turn, and rejection of a mismatched image type.

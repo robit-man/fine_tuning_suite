@@ -44,6 +44,20 @@ def test_profile_validates_native_qwen4_reasoning_effort(profile_file):
         read_profile(profile_file)
 
 
+def test_native_mcp_result_binding_references_only_operator_allowlisted_tools(profile_file):
+    profile = json.loads(profile_file.read_text())
+    binding = {"tool": "hours", "argument": "code", "source_tool": "lookup",
+               "result_path": ["structuredContent", "site_code"]}
+    profile["mcp"] = {"command": "fixture", "args": [], "allowlist": ["lookup", "hours"],
+                      "result_bindings": [binding]}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["mcp"]["result_bindings"] == [binding]
+    binding["source_tool"] = "unregistered"
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="registered tools"):
+        read_profile(profile_file)
+
+
 def test_native_expression_is_opt_in_and_instructs_only_spoken_delivery(profile_file):
     profile = json.loads(profile_file.read_text())
     assert "speech_expression" not in read_profile(profile_file)

@@ -188,9 +188,13 @@ def read_profile(path: Path) -> dict:
         from training_suite.sophon_acoustic_websocket import read_acoustic_token
 
         settings = profile["phosphor_harness"]
-        if ("mcp" in profile or not isinstance(settings, dict) or settings.keys() != {"url", "token_file"}
-                or not all(isinstance(value, str) and value for value in settings.values())):
+        required = {"url", "token_file"}
+        if ("mcp" in profile or not isinstance(settings, dict) or not required <= settings.keys() <= required | {"shell_timeout_s"}
+                or not all(isinstance(settings[key], str) and settings[key] for key in required)):
             raise ValueError("the Phosphor harness requires a local portal URL and token file instead of an MCP profile")
+        timeout = settings.get("shell_timeout_s", 15)
+        if type(timeout) is not int or not 1 <= timeout <= 270:
+            raise ValueError("the foreground shell timeout must be 1 to 270 seconds")
         settings["token_file"] = (path.parent / settings["token_file"]).resolve(strict=True)
         read_acoustic_token(settings["token_file"])
         if "qwen4" in profile:
@@ -245,7 +249,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                   trace_turn_timing: bool = False, progressive_speech: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
-    from training_suite.sophon_runtime import NativeTurnRuntime, _tool_validators
+    from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, _tool_validators
     from training_suite.sophon_speech import SophonSpeech
 
     if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
@@ -253,10 +257,47 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     prompt = profile["system_prompt"]
     harness_settings = profile.get("phosphor_harness")
     if harness_settings is not None:
+        from threading import Lock
+
         from sophon_harness.tools import FILE_TOOL_ROUNDS, PortalTools, active_tools
         from training_suite.sophon_harness_session import PhosphorConversation, phosphor_live_prompt, phosphor_round_prompt
 
         class PrismPortalTools(PortalTools):
+            def __init__(self, url, token_file):
+                self.shell_timeout = harness_settings.get("shell_timeout_s", 15)
+                super().__init__(url, token_file, tool_timeout_s=self.shell_timeout + 8)
+                self.shell_lock = Lock()
+                self.uncertain_shell_calls = set()
+
+            def run_committed_turn(self, runtime, messages, **options):
+                self.uncertain_shell_calls = set()
+                yield from super().run_committed_turn(runtime, messages, **options)
+
+            def dispatch(self, call, cancelled, **options):
+                if call.name != "shell":
+                    return super().dispatch(call, cancelled, **options)
+                key = json.dumps(call.arguments, sort_keys=True)
+                uncertain = self.uncertain_shell_calls
+                with self.shell_lock:
+                    if key in uncertain:
+                        return NativeToolResult(call, "error", {
+                            "error": "shell_outcome_unconfirmed", "dispatched": False,
+                            "message": "Check the relevant workspace state before making another attempt.",
+                        })
+                    result = super().dispatch(call, cancelled, **options)
+                    if result.status == "error" and isinstance(result.data, dict) and (
+                        result.data.get("timed_out") or result.data.get("error") == "tool_transport_unavailable"
+                    ):
+                        uncertain.add(key)
+                    return result
+
+            def _adapter_result(self, name, arguments):
+                if name != "shell":
+                    return super()._adapter_result(name, arguments)
+                timeout = min(arguments.get("timeout_seconds", self.shell_timeout), self.shell_timeout)
+                result = super()._adapter_result(name, {**arguments, "timeout_seconds": timeout})
+                return {**result, "foreground_timeout_s": timeout}
+
             def _camera_result(self, call, observe, question, cancelled):
                 if observe is not None:
                     observe = partial(observe, cancelled=cancelled)

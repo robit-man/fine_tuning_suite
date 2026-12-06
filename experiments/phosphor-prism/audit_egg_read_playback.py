@@ -65,7 +65,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("run", "out", "model"):
         parser.add_argument(f"--{field}", type=Path, required=True)
-    parser.add_argument("--arm", action="append", choices=("reference", "trained-speech-act"))
+    parser.add_argument("--arm", action="append", choices=("reference", "trained-speech-act", "verified-integer"))
     args = parser.parse_args()
     arms = args.arm or ("reference", "trained-speech-act")
     model = WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)

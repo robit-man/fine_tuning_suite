@@ -1,0 +1,32 @@
+[
+  {
+    "id": "postcard-file",
+    "prompt": "Create a text file in the workspace named postcard dot txt. Write exactly cedar light, with no line break. Tell me when it is saved.",
+    "initial_files": {},
+    "expected_files": {"postcard.txt": "cedar light"},
+    "expected_operations": [{"action": "write", "relative_path": "postcard.txt", "reported_error": false}]
+  },
+  {
+    "id": "tray-revision",
+    "prompt": "In the workspace, read tray dot txt. Replace the word dormant with ready and leave everything else in that file as it was. Read it back and tell me the new status.",
+    "initial_files": {"tray.txt": "label: garden tray\nstatus: dormant\n"},
+    "expected_files": {"tray.txt": "label: garden tray\nstatus: ready\n"},
+    "expected_operations": [
+      {"action": "read", "relative_path": "tray.txt", "reported_error": false},
+      {"action": "replace", "relative_path": "tray.txt", "reported_error": false},
+      {"action": "read", "relative_path": "tray.txt", "reported_error": false}
+    ]
+  },
+  {
+    "id": "missing-ledger-recovery",
+    "prompt": "Try to read east dot txt from the workspace. If it is missing, read west dot txt instead. Copy what you read into a new file named answer dot txt. Read answer dot txt back to confirm.",
+    "initial_files": {"west.txt": "cobalt meadow ledger"},
+    "expected_files": {"west.txt": "cobalt meadow ledger", "answer.txt": "cobalt meadow ledger"},
+    "expected_operations": [
+      {"action": "read", "relative_path": "east.txt", "reported_error": true},
+      {"action": "read", "relative_path": "west.txt", "reported_error": false},
+      {"action": "write", "relative_path": "answer.txt", "reported_error": false},
+      {"action": "read", "relative_path": "answer.txt", "reported_error": false}
+    ]
+  }
+]

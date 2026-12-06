@@ -5,6 +5,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
 
 
+def test_workspace_replay_only_forwards_files_in_its_own_root(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from run_prism_intent_replay import scoped_post
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    def request(path):
+        return json.dumps({"arguments": {"action": "write", "path": path, "content": "sample"}}).encode()
+
+    assert scoped_post("workspace_file", request("note.txt"), workspace) == (
+        True, {"action": "write", "relative_path": "note.txt"},
+    )
+    assert scoped_post("workspace_file", request(f" {tmp_path / 'outside.txt'} "), workspace) == (False, None)
+    assert scoped_post("shell", b"{}", workspace) == (False, None)
+    assert scoped_post("tool_search", b"{}", workspace) == (True, None)
+    assert scoped_post("get_current_time", b"{}") == (True, None)
+    assert scoped_post("workspace_file", request("note.txt")) == (False, None)
+
+
 def test_matched_panel_varies_intent_within_affect_and_topic(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT))
     from tool_intent_panel import load_panel

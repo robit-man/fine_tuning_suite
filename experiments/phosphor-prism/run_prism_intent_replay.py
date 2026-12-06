@@ -27,8 +27,28 @@ PCM_OPTIONS = ("--raw", "--format=s16le", "--channels=1", "--latency-msec=40")
 SESSION_CAPACITY = "1013 (try again later) acoustic session capacity"
 
 
+def scoped_post(tool, body, workspace=None):
+    if workspace is None:
+        return tool in SAFE_TOOLS, None
+    if tool == "tool_search":
+        return True, None
+    if tool != "workspace_file":
+        return False, None
+    try:
+        arguments = json.loads(body)["arguments"]
+        raw_path = arguments["path"]
+        if not isinstance(raw_path, str) or not raw_path.strip() or len(raw_path.strip()) > 4096:
+            return False, None
+        target = (workspace / Path(raw_path.strip()).expanduser()).resolve()
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
+        return False, None
+    if not target.is_relative_to(workspace):
+        return False, None
+    return True, {"action": arguments.get("action"), "relative_path": str(target.relative_to(workspace))}
+
+
 def portal(args):
-    """Forward the production catalog and the panel's real read-only operations."""
+    """Forward the production catalog and the selected panel's scoped operations."""
     import httpx
 
     origin = urlsplit(args.upstream)
@@ -37,6 +57,10 @@ def portal(args):
         raise ValueError("the replay portal requires a loopback HTTP origin")
     local_auth = "Bearer " + args.token.read_text().strip()
     upstream_auth = "Bearer " + args.upstream_token.read_text().strip()
+    workspace = getattr(args, "workspace", None)
+    workspace = workspace.resolve(strict=True) if workspace is not None else None
+    if workspace is not None and not workspace.is_dir():
+        raise ValueError("the scoped workspace must be an existing directory")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *details):
@@ -57,9 +81,11 @@ def portal(args):
                 return
             body = self.rfile.read(size)
             upstream_tool = PORTAL_CORE.fullmatch(self.path)
+            post_allowed, effect = (scoped_post(upstream_tool[1], body, workspace)
+                                    if self.command == "POST" and upstream_tool else (False, None))
             read_paths = {PORTAL_CATALOG, THINKING_STATUS} if args.thinking_status else {PORTAL_CATALOG}
             permitted = ((self.command == "GET" and self.path in read_paths)
-                         or (self.command == "POST" and upstream_tool and upstream_tool[1] in SAFE_TOOLS))
+                         or post_allowed)
             if permitted:
                 headers = {"Authorization": upstream_auth, "Content-Type": "application/json"}
                 if cookie := self.headers.get("Cookie"):
@@ -73,7 +99,20 @@ def portal(args):
                     status, payload = 502, b'{"error":"production_portal_unavailable"}'
             else:
                 status, payload = 403, b'{"error":"operation_outside_intent_replay"}'
-            print(json.dumps({"method": self.command, "path": self.path, "status": status}), flush=True)
+            row = {"method": self.command, "path": self.path, "status": status}
+            if effect:
+                try:
+                    response = json.loads(payload) if status == 200 else {}
+                except ValueError:
+                    response = {}
+                result = response.get("result", {}) if isinstance(response, dict) else {}
+                row["workspace_effect"] = {
+                    **effect,
+                    "reported_error": status != 200 or not isinstance(result, dict)
+                    or not result or bool(result.get("error") or result.get("ok") is False),
+                    "response_sha256": hashlib.sha256(payload).hexdigest(),
+                }
+            print(json.dumps(row), flush=True)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -268,6 +307,7 @@ def main():
     relay.add_argument("--upstream", required=True)
     relay.add_argument("--upstream-token", type=Path, required=True)
     relay.add_argument("--token", type=Path, required=True)
+    relay.add_argument("--workspace", type=Path, help="Forward only tool discovery and files inside this workspace")
     relay.add_argument("--thinking-status", action="store_true", help="Read the isolated portal's reasoning setting")
     driver = commands.add_parser("replay")
     driver.set_defaults(run=replay)

@@ -19,11 +19,31 @@ class AcousticExample:
     source_id: str | None = None
 
 
+def scheduled_examples(train, cycle: list[str], steps: int, seed: int) -> list[int]:
+    """Give each requested target group fixed exposure and shuffle within each group."""
+    available: dict[str, list[int]] = {}
+    for index, example in enumerate(train):
+        available.setdefault(example.target_kind or "clean_speech", []).append(index)
+    if not cycle or set(cycle) != available.keys():
+        raise ValueError("the acoustic sampling cycle must cover every available target and only those targets")
+    rng = random.Random(seed)
+    remaining: dict[str, list[int]] = {group: [] for group in available}
+    order = []
+    for step in range(steps):
+        group = cycle[step % len(cycle)]
+        if not remaining[group]:
+            remaining[group].extend(available[group])
+            rng.shuffle(remaining[group])
+        order.append(remaining[group].pop())
+    return order
+
+
 def fit_connector(
     backplane, connector, train, validation, *, steps: int, seed: int, rate: float,
     state_path: Path | None = None, resume: bool = False, input_sha256: str | None = None,
     save_every: int = 1, train_evaluation_examples: int | None = None, loss_for_packed=None,
     evaluation_groups: dict[str, list[AcousticExample]] | None = None,
+    sample_cycle: list[str] | None = None,
 ):
     """Fit the projection while preserving gradients through frozen model inputs."""
     import torch
@@ -81,6 +101,10 @@ def fit_connector(
         identity["train_evaluation_examples"] = len(train_evaluation)
     if evaluation_groups:
         identity["additional_evaluation_sizes"] = {name: len(items) for name, items in evaluation_groups.items()}
+    sampled = None
+    if sample_cycle is not None:
+        identity["sample_cycle"] = list(sample_cycle)
+        sampled = scheduled_examples(train, sample_cycle, steps, seed)
     order = list(range(len(train)))
     start_step = 0
     if resume:
@@ -107,11 +131,15 @@ def fit_connector(
             report["initial_group_loss"] = {name: evaluate(items) for name, items in evaluation_groups.items()}
     connector.train()
     for step in range(start_step, steps):
-        index = step % len(order)
-        if index == 0:
-            rng.shuffle(order)
+        if sampled is None:
+            index = step % len(order)
+            if index == 0:
+                rng.shuffle(order)
+            sample = order[index]
+        else:
+            sample = sampled[step]
         optimizer.zero_grad(set_to_none=True)
-        item = train[order[index]]
+        item = train[sample]
         current_loss = loss(item)
         current_loss.backward()
         grad = float(torch.nn.utils.clip_grad_norm_(connector.parameters(), 1.0, error_if_nonfinite=True))

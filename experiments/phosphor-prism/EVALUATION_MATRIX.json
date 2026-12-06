@@ -1187,6 +1187,441 @@
           "sha256": "e603e95aacf005bc2e7f26e1f402f6837bf244557658ffb522e0a0887f8a088f"
         }
       }
+    },
+    "native_recognition_diagnostic": {
+      "scope": "native acoustic lexical diagnostic with tools disconnected",
+      "prompt": "Transcribe only the words that were spoken. When no words are intelligible, respond with [inaudible].",
+      "profile_sha256": "6efffc3cf56cb6788b78643b19b65dd42a371e3614b91a4476c755bca54225d8",
+      "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+      "runtime": {
+        "attention": "eager",
+        "native_host_ngram_lookup_bytes": 40960917504,
+        "native_host_expert_layers": [
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39
+        ],
+        "acoustic_donor": {
+          "format": "safetensors",
+          "tensors": 525
+        }
+      },
+      "manifests": {
+        "frozen": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+        "cloned_rerender": "66dfd5f305c8eb3ea17460a9485656b650cec90977a7bc659597283be74dbdc3"
+      },
+      "empty_media_control": {
+        "id": "no_media",
+        "expected_transcript": null,
+        "first_call_entity": null,
+        "exact_transcript": null,
+        "entity_heard": null,
+        "abstained": false,
+        "finished": true,
+        "token_count": 28,
+        "elapsed_seconds": 4.68216605699854,
+        "pcm_sha256": null,
+        "text": "I don't see any audio file or recording attached to your message. Could you please upload the audio you'd like me to transcribe?",
+        "tool_calls": 0
+      },
+      "peak_reserved_cuda_bytes": 58839793664,
+      "cohorts": {
+        "frozen": {
+          "verbatim": 3,
+          "speech_cases": 10,
+          "correct_entity": 2,
+          "entity_cases": 8,
+          "nonspeech_abstained": [
+            "silence"
+          ],
+          "unterminated_or_invalid": [
+            "tone"
+          ]
+        },
+        "cloned_rerender": {
+          "verbatim": 6,
+          "speech_cases": 10,
+          "correct_entity": 4,
+          "entity_cases": 8,
+          "nonspeech_abstained": [
+            "silence"
+          ],
+          "unterminated_or_invalid": [
+            "tone"
+          ]
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-spoken-entity-diagnostic.PIbwxM/results/summary.json",
+        "sha256": "d20d1ece176c44082c188857335f6d6020164e2a8e3377aa771852cb36516f77"
+      },
+      "case_results": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-spoken-entity-diagnostic.PIbwxM/results/cases.jsonl",
+        "sha256": "82eb42440cffb8e0b80c4ad799fdfbc13bc0a8b0e884e94596bd0185f3512793"
+      }
+    }
+  },
+  "long_form_conversation_review_intake": {
+    "scope": "listener review pilot without ground-truth labels or a training fit",
+    "source": "TheAgenticDataCompany/open-yap-1k",
+    "source_revision": "b4b4a69af6ede56b387487bfc1404216e21a1748",
+    "source_archives": [
+      {
+        "name": "shard-00000.tar",
+        "sha256": "3e9da0c3d050bcd82527e75da7bddd39f16a236824a56b4ea96a55e6464f9dc0",
+        "bytes": 967020032
+      },
+      {
+        "name": "shard-00001.tar",
+        "sha256": "436d7661ddf39a93a9680d9c5487aa1cf99146d4cd593bb49993fded1d1b2dcf",
+        "bytes": 950066176
+      }
+    ],
+    "review_windows": 151,
+    "review_audio_seconds": 1208,
+    "partition_counts": {
+      "train": 111,
+      "calibration": 30,
+      "evaluation": 10
+    },
+    "proposals_by_kind": {
+      "overlapping_words": 32,
+      "short_listener_speech": 32,
+      "untranscribed_listener_energy": 23,
+      "speaker_change_gap": 32,
+      "same_speaker_gap": 32
+    },
+    "candidate_review_labels": [
+      "laughter",
+      "speech_laugh",
+      "backchannel",
+      "floor_claim",
+      "overlap",
+      "handoff",
+      "continuation",
+      "channel_bleed",
+      "other_sound",
+      "no_event",
+      "uncertain"
+    ],
+    "human_reviewed_windows": 0,
+    "review_sha256": "014eeb2934b040a1a82542226ba00a22b0424eef1c500a778abf8a2b955ffb5b",
+    "source_trace_sha256": "6ad947c8b0237a80d278a1c0ac2b47ef2eec1aa2b595326c640d68bb70878330",
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review.LbObpo/review/summary.json",
+      "sha256": "b321225a46bfc0baedd884c12cab839c9ac76aaea32264e7cc205ce10eff41e0"
+    }
+  },
+  "prism_qwen4_recurrent_kernel": {
+    "scope": "isolated CUDA recurrent kernel check, synthetic Qwen4 BF16 tensors",
+    "gpu": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+    "torch": "2.12.0+cu130",
+    "chunk_implementation": "fla.ops.gated_delta_rule.chunk",
+    "recurrent_implementation": "fla.ops.gated_delta_rule.fused_recurrent",
+    "trials": [
+      {
+        "prefix_tokens": 96,
+        "prefill": {
+          "output": {
+            "shape": [
+              1,
+              96,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.00048828125,
+            "relative_l2": 0.004402069374918938
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.004545807838439941,
+            "relative_l2": 0.0030516437254846096
+          },
+          "median_reference_cuda_ms": 0.7920640110969543,
+          "median_fast_cuda_ms": 0.6000640094280243
+        },
+        "single_token_same_state": {
+          "output": {
+            "shape": [
+              1,
+              1,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": true,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 5.960464477539063e-08,
+            "relative_l2": 6.073851466226188e-08
+          },
+          "median_reference_cuda_ms": 0.2088959962129593,
+          "median_fast_cuda_ms": 0.0865279994904995
+        },
+        "single_token_carried_output": {
+          "shape": [
+            1,
+            1,
+            32,
+            128
+          ],
+          "dtype": "torch.bfloat16",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.0001220703125,
+          "relative_l2": 0.0031565967947244644
+        },
+        "single_token_carried_state": {
+          "shape": [
+            1,
+            32,
+            128,
+            128
+          ],
+          "dtype": "torch.float32",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.003046691417694092,
+          "relative_l2": 0.0020953170023858547
+        },
+        "initial_state_preserved": true
+      },
+      {
+        "prefix_tokens": 256,
+        "prefill": {
+          "output": {
+            "shape": [
+              1,
+              256,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.00048828125,
+            "relative_l2": 0.0044011566787958145
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.003138631582260132,
+            "relative_l2": 0.0030372650362551212
+          },
+          "median_reference_cuda_ms": 1.0910719633102417,
+          "median_fast_cuda_ms": 0.4684800058603287
+        },
+        "single_token_same_state": {
+          "output": {
+            "shape": [
+              1,
+              1,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 7.450580596923828e-09,
+            "relative_l2": 2.1157225305046268e-08
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 8.940696716308594e-08,
+            "relative_l2": 6.731884383270881e-08
+          },
+          "median_reference_cuda_ms": 0.23347199708223343,
+          "median_fast_cuda_ms": 0.09881599992513657
+        },
+        "single_token_carried_output": {
+          "shape": [
+            1,
+            1,
+            32,
+            128
+          ],
+          "dtype": "torch.bfloat16",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.000244140625,
+          "relative_l2": 0.0025254746433347464
+        },
+        "single_token_carried_state": {
+          "shape": [
+            1,
+            32,
+            128,
+            128
+          ],
+          "dtype": "torch.float32",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.0026281774044036865,
+          "relative_l2": 0.0018125956412404776
+        },
+        "initial_state_preserved": true
+      },
+      {
+        "prefix_tokens": 512,
+        "prefill": {
+          "output": {
+            "shape": [
+              1,
+              512,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.00048828125,
+            "relative_l2": 0.004400338977575302
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.0042771100997924805,
+            "relative_l2": 0.003057645633816719
+          },
+          "median_reference_cuda_ms": 1.8309119939804077,
+          "median_fast_cuda_ms": 0.5591039955615997
+        },
+        "single_token_same_state": {
+          "output": {
+            "shape": [
+              1,
+              1,
+              32,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "exact": true,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "recurrent_state": {
+            "shape": [
+              1,
+              32,
+              128,
+              128
+            ],
+            "dtype": "torch.float32",
+            "exact": false,
+            "reference_nonfinite": 0,
+            "fast_nonfinite": 0,
+            "max_abs": 1.1920928955078125e-07,
+            "relative_l2": 7.114913813666135e-08
+          },
+          "median_reference_cuda_ms": 0.20838399976491928,
+          "median_fast_cuda_ms": 0.0870399996638298
+        },
+        "single_token_carried_output": {
+          "shape": [
+            1,
+            1,
+            32,
+            128
+          ],
+          "dtype": "torch.bfloat16",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.000244140625,
+          "relative_l2": 0.002480537397786975
+        },
+        "single_token_carried_state": {
+          "shape": [
+            1,
+            32,
+            128,
+            128
+          ],
+          "dtype": "torch.float32",
+          "exact": false,
+          "reference_nonfinite": 0,
+          "fast_nonfinite": 0,
+          "max_abs": 0.0034590959548950195,
+          "relative_l2": 0.001939299632795155
+        },
+        "initial_state_preserved": true
+      }
+    ],
+    "qualification": "isolated_experimental_untested_in_serving_lane",
+    "failed_attempt_reason": "invalid positional gate parameters in the probe",
+    "wheel_pins": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-recurrent-cuda.NjMxEq/wheels.sha256",
+      "sha256": "8dc5646e0be38c50b6159862fa20775428ed3aa490bd4a2516844d07d25de0a4"
+    },
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-recurrent-cuda.NjMxEq/results/summary.json",
+      "sha256": "27d7487f68fb86b866853d4278bf6b32b91d5bafc2dfc3924644de993be0e3f0"
     }
   }
 }

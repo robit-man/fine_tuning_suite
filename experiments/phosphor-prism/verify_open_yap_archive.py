@@ -15,6 +15,31 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def speaker_groups(records):
+    """Return disjoint conversation components connected by provider speaker IDs."""
+    speakers = {key: {speaker["speaker_id"] for speaker in row["speakers"].values()} for key, row in records.items()}
+    sessions = defaultdict(set)
+    for key, participants in speakers.items():
+        for participant in participants:
+            sessions[participant].add(key)
+    seen = set()
+    groups = []
+    for key in sorted(speakers):
+        if key in seen:
+            continue
+        group = []
+        pending = [key]
+        seen.add(key)
+        while pending:
+            current = pending.pop()
+            group.append(current)
+            neighbors = set().union(*(sessions[person] for person in speakers[current])) - seen
+            seen.update(neighbors)
+            pending.extend(neighbors)
+        groups.append(tuple(sorted(group)))
+    return groups
+
+
 def audit_timelines(records, tracks):
     if records.keys() != tracks.keys():
         raise ValueError("each synchronized conversation needs exactly one metadata record")
@@ -22,7 +47,6 @@ def audit_timelines(records, tracks):
     overlaps = 0
     invalid_spans = 0
     occurrences = Counter()
-    groups = []
     for key, record in records.items():
         samples, sample_rate, _ = tracks[key]["a"]
         duration = samples / sample_rate
@@ -34,9 +58,6 @@ def audit_timelines(records, tracks):
         if len(participant_ids) != 2 or not all(participant_ids):
             raise ValueError("a paired conversation must distinguish both source speaker IDs")
         occurrences.update(participant_ids)
-        related = [group for group in groups if group & participant_ids]
-        groups = [group for group in groups if group not in related]
-        groups.append(participant_ids.union(*related))
         for side, transcript in transcripts.items():
             if transcript["conversation_id"] != key or transcript["speaker_index"] != side:
                 raise ValueError("transcript metadata disagrees with its track")
@@ -52,7 +73,7 @@ def audit_timelines(records, tracks):
     return {"provider_span_labels": dict(labels), "out_of_range_or_reversed_spans": invalid_spans,
             "adjacent_overlapping_spans": overlaps, "distinct_provider_speaker_ids": len(occurrences),
             "recurring_provider_speaker_ids": sum(count > 1 for count in occurrences.values()),
-            "speaker_connected_groups": len(groups)}
+            "speaker_connected_groups": len(speaker_groups(records))}
 
 
 def read_archive(archive, index, seen):
@@ -91,7 +112,7 @@ def read_archive(archive, index, seen):
     return tracks, records, previews
 
 
-def audit(inventory, archives):
+def load_verified_archives(inventory, archives):
     pins = json.loads((inventory / "summary.json").read_text())
     verify = inventory / "verification.json"
     if sha(verify) != pins["files"][verify.name]["sha256"]:
@@ -99,6 +120,7 @@ def audit(inventory, archives):
     index = json.loads(verify.read_text())["archive_members"]
     seen = set()
     tracks, records, archive_receipts = {}, {}, []
+    locations = {}
     previews = 0
     for archive in archives:
         pin = pins["archives"][archive.name]
@@ -107,14 +129,20 @@ def audit(inventory, archives):
         shard_tracks, shard_records, shard_previews = read_archive(archive, index, seen)
         tracks.update(shard_tracks)
         records.update(shard_records)
+        locations.update({key: archive for key in shard_tracks})
         previews += shard_previews
         archive_receipts.append({"name": archive.name, "sha256": pin["lfs_sha256"], "bytes": pin["bytes"]})
-    return {"scope": "public sample archive verification; no extracted audio or training export",
+    summary = {"scope": "public sample archive verification; no extracted audio or training export",
             "source": pins["repo"], "revision": pins["revision"], "license": pins["license"],
             "archives": archive_receipts, "verified_members": len(seen), "synchronized_pairs": len(tracks),
             "speaker_tracks": 2 * len(tracks), "expected_sample_pairs": pins["metadata_rows"],
             "conversation_hours": sum(pair["a"][0] / pair["a"][1] for pair in tracks.values()) / 3600,
             "preview_files_excluded_from_tracks": previews, "transcript_timeline": audit_timelines(records, tracks)}
+    return summary, tracks, records, locations
+
+
+def audit(inventory, archives):
+    return load_verified_archives(inventory, archives)[0]
 
 
 def main():

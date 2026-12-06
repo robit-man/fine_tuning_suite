@@ -338,7 +338,8 @@ def test_sophon_dashboard_reports_local_evaluation():
     assert b"8/12" in page.data
 
 
-def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
+@pytest.mark.parametrize("cycle", [None, ["words", "silence", "words"]])
+def test_acoustic_fit_resumes_at_the_same_step(tmp_path, cycle):
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace
 
@@ -368,11 +369,11 @@ def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
             )
 
     train = [
-        AcousticExample([], "2", torch.tensor([[1.0, 2.0]])),
-        AcousticExample([], "3", torch.tensor([[3.0, 5.0]])),
+        AcousticExample([], "2", torch.tensor([[1.0, 2.0]]), target_kind="words"),
+        AcousticExample([], "3", torch.tensor([[3.0, 5.0]]), target_kind="silence"),
     ]
     validation = [AcousticExample([], "2", torch.tensor([[3.0, 2.0]]))]
-    opts = {"train": train, "validation": validation, "seed": 42, "rate": 1e-3}
+    opts = {"train": train, "validation": validation, "seed": 42, "rate": 1e-3, "sample_cycle": cycle}
 
     torch.manual_seed(42)
     uninterrupted = Qwen3AFinalProjectorBridge(Qwen3AFinalProjectorConfig(2, 2))
@@ -387,6 +388,8 @@ def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
     )
 
     assert [record["step"] for record in continued["steps"]] == [1, 2, 3, 4]
+    if cycle:
+        assert [record["target_kind"] for record in continued["steps"]] == [*cycle, cycle[0]]
     assert all(torch.equal(a, b) for a, b in zip(resumed.parameters(), uninterrupted.parameters()))
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fit_prism_audio_projector import read_pcm, sha
 from training_suite.models.acoustic_input import encode_qwen_waveform
@@ -13,17 +14,58 @@ from training_suite.sophon_native_server import configure_scoped_cuda, read_prof
 from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
 
 
-def verified_trajectories(path, root, partition, screen_sha):
+def verified_synthetic_negatives(root, partition, source_digest):
+    from prism_entity_tool_cases import entity_cases, replay_entity_case
+    from render_prism_tool_curriculum import write_nonverbal
+    from training_suite.datasets.sophon_tool_trajectories import json_bytes, sha256
+
+    source = root / "trajectories.jsonl"
+    if sha(source) != source_digest:
+        raise ValueError(f"changed authored {partition} trajectories")
+    original = {row["id"]: row for row in map(json.loads, source.read_text().splitlines())}
+    checked = []
+    with TemporaryDirectory() as directory:
+        fixture = Path(directory) / "reproduced.wav"
+        for index, case in enumerate(entity_cases(partition)):
+            if case["request"]:
+                continue
+            identity = f"entity-{partition}-{index:03d}"
+            row = original[identity]
+            messages, targets = replay_entity_case(case)
+            media, = row["media"]
+            write_nonverbal(case, fixture)
+            if (row["split"] != partition or row["group_id"] != case["group_id"] or row["messages"] != messages
+                    or row["supervision"]["assistant_message_indices"] != targets or row["supervision"]["transcript"]
+                    or row["provenance"]["behavior"] != case["behavior"]
+                    or row["provenance"]["scenario_sha256"] != sha256(json_bytes(case))
+                    or media["path"] != f"{identity}.wav" or media["sha256"] != sha(fixture)
+                    or sha(root / media["path"]) != media["sha256"]):
+                raise ValueError(f"synthetic acoustic provenance does not reproduce: {identity}")
+            row["provenance"].update(recording_fidelity="verified_authored_nonspeech_waveform",
+                                     authored_source_sha256=source_digest)
+            checked.append(row)
+    return checked
+
+
+def verified_trajectories(path, root, partition, screen_sha, *, negatives_pin=None, out=None):
     path = path.resolve(strict=True)
     root = root.resolve(strict=True)
     records = [json.loads(line) for line in path.read_text().splitlines()]
     if not records or len({record["id"] for record in records}) != len(records):
         raise ValueError("matched tool supervision needs unique nonempty trajectory IDs")
-    work = []
     for row in records:
         if (row["split"] != partition or row["provenance"]["recording_fidelity_receipt_sha256"] != screen_sha
                 or row["provenance"]["recording_fidelity"] != "exact_normalized_words_independent_whisper"):
             raise ValueError(f"invalid lexically checked {partition} trajectory: {row['id']}")
+    if negatives_pin is not None:
+        authored = verified_synthetic_negatives(root, partition, negatives_pin)
+        records = [row for row in records if row["supervision"]["transcript"]] + authored
+        path = out / f"{partition}-verified-trajectory.jsonl"
+        with path.open("x") as stream:
+            for row in records:
+                stream.write(json.dumps(row, separators=(",", ":")) + "\n")
+    work = []
+    for row in records:
         media, = row["media"]
         source = (root / media["path"]).resolve(strict=True)
         if not source.is_relative_to(root):
@@ -52,6 +94,7 @@ def run(args):
     screen_sha = sha(args.lexical_receipt)
     resolved, media_root, trajectory_rows, tool_audio = verified_trajectories(
         args.trajectories, args.media_root, "train", screen_sha,
+        negatives_pin=args.entity_nonspeech_sha256[0] if args.entity_nonspeech_sha256 else None, out=args.out,
     )
     work = [(Path(row["audio"]), row["sha256"]) for partition in partitions.values() for row in partition]
     work.extend(tool_audio)
@@ -60,6 +103,7 @@ def run(args):
     if args.validation_trajectories:
         path, root, selected, validation_audio = verified_trajectories(
             args.validation_trajectories, args.validation_media_root, "validation", screen_sha,
+            negatives_pin=args.entity_nonspeech_sha256[1] if args.entity_nonspeech_sha256 else None, out=args.out,
         )
         if {row["group_id"] for row in selected} & {row["group_id"] for row in trajectory_rows}:
             raise ValueError("entity recording groups overlap across training and validation")
@@ -86,6 +130,8 @@ def run(args):
     inputs = [resolved, speech_manifest, args.lexical_receipt, checkpoint / "bridge.safetensors", checkpoint / "bridge_config.json"]
     if validation_recipe:
         inputs.append(Path(validation_recipe["validation_trajectories"]))
+    if args.entity_nonspeech_sha256:
+        inputs.extend((media_root / "trajectories.jsonl", root / "trajectories.jsonl"))
     recipe = {"schema": reference["schema"], "activation_checkpointing": "non_reentrant",
               "speech_manifest": str(speech_manifest), "feature_cache": str(args.cache.resolve()),
               "feature_extractor_sha256": extractor_sha, "initial_connector": str(checkpoint),
@@ -115,12 +161,16 @@ def main():
     parser.add_argument("--validation-trajectories", type=Path)
     parser.add_argument("--validation-media-root", type=Path)
     parser.add_argument("--validation-examples-per-group", type=int, default=8)
+    parser.add_argument("--entity-nonspeech-sha256", nargs=2, metavar=("TRAIN", "VALIDATION"),
+                        help="include hash-reproduced entity silence and tones independent of the lexical screen")
     parser.add_argument("--learning-rate", type=float, default=0.00003)
     args = parser.parse_args()
     if min(args.train_clips, args.validation_clips, args.teacher_repeat, args.updates, args.validation_examples_per_group) < 1:
         parser.error("fit sizes and budgets must be positive")
     if bool(args.validation_trajectories) != bool(args.validation_media_root):
         parser.error("validation trajectories and their media root must be supplied together")
+    if args.entity_nonspeech_sha256 and not args.validation_trajectories:
+        parser.error("entity synthetic negatives require a separate validation partition")
     run(args)
 
 

@@ -260,6 +260,26 @@
           "sha256": "6ddc0d394707841621d17314f2e106a1772d9c86cc8dd47e6f61583f72a14691"
         }
       }
+    },
+    "scheduled_entity_connector": {
+      "verified_feature_capture": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-connector-fit.Ghm53w/prep/summary.json",
+        "sha256": "f3658ef5f5962e0ecd2e88d91b8e2e94a406e3046dbe528b7d762a84a49ae9b4"
+      },
+      "recipe": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-connector-fit.Ghm53w/stratified-recipe.json",
+        "sha256": "b1b4b651127f50e034f6438dbac7205e2770393c6de97a8bb63090d647d84593"
+      },
+      "synthetic_conditions": {
+        "training": {
+          "silence": 3,
+          "nonverbal": 3
+        },
+        "validation": {
+          "silence": 2,
+          "nonverbal": 2
+        }
+      }
     }
   },
   "long_form_conversation_intake": {
@@ -312,6 +332,32 @@
     },
     "sample_hub": "https://huggingface.co/datasets/TheAgenticDataCompany/open-yap-1k",
     "full_corpus_agreement": "https://theagenticdatacompany.com/open-yap-1k/license",
-    "training_export": false
+    "training_export": false,
+    "first_review_pack": {
+      "scope": "private 151-window stereo review intake",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review.LbObpo/review/summary.json",
+        "sha256": "b321225a46bfc0baedd884c12cab839c9ac76aaea32264e7cc205ce10eff41e0"
+      },
+      "integrity_and_split_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review.LbObpo/window-audit.json",
+        "sha256": "d8d4c92e3d3a72dc5d8f8a508b1777451d66036a9529a2c9dc14211add50739b"
+      },
+      "reproducibility_with_reversed_shards": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review-repro.qdnRwk/repro.json",
+        "sha256": "5e18ae5f4d0c1dbacaf41a54c16db6a68d7575bab674b7a025ffa24026405335"
+      }
+    }
+  },
+  "prism_qwen4_recurrent_kernel": {
+    "fla": "0.6.0",
+    "wheel_pins": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-recurrent-cuda.NjMxEq/wheels.sha256",
+      "sha256": "8dc5646e0be38c50b6159862fa20775428ed3aa490bd4a2516844d07d25de0a4"
+    },
+    "geometry_and_code_pins": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-recurrent-cuda.NjMxEq/inputs.sha256",
+      "sha256": "7ec9ee5e49cd3594c1eb5eea01f1b75a731e8069c04ba164a4114d26a82d1892"
+    }
   }
 }

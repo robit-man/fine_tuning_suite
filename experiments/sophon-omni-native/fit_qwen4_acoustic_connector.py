@@ -15,18 +15,26 @@ from training_suite.training.omni_encoder_bridge import save_bridge_checkpoint
 from training_suite.training.tool_acoustic_supervision import acoustic_tool_examples
 
 
-def _paired_targets(record, features, *, partition):
+def _paired_targets(record, features, *, partition, stratified=False):
     source_id = record["id"]
     transcript = record["supervision"]["transcript"]
     native = acoustic_tool_examples(record, features, partition=partition)
+    behavior = record["provenance"]["behavior"]
     if not transcript:
         if len(native) != 1 or not isinstance(native[0].response, str):
             raise ValueError("matched no-speech supervision requires one clarification response")
-        abstain = replace(native[0], target_kind="abstention", source_id=source_id)
+        abstain = replace(native[0], target_kind=behavior if stratified else "abstention", source_id=source_id)
         return [abstain], None
     targets = [replace(item, target_kind="tool_response", source_id=source_id) for item in native]
+    lexical_kind = "transcript"
+    if stratified:
+        topic = {"weather": "weather", "site": "venue", "dependent_tools": "venue",
+                 "clarification": "clarification", "no_tool": "conversation"}[behavior]
+        lexical_kind = f"{topic}_transcript" if topic in {"weather", "venue"} else "other_transcript"
+        targets = [replace(item, target_kind=f"{topic}_first" if i == 0 else "continuation")
+                   for i, item in enumerate(targets)]
     lexical = AcousticExample([{"role": "user", "content": AUDIO_PROMPT}], transcript, features,
-                              target_kind="transcript", source_id=source_id)
+                              target_kind=lexical_kind, source_id=source_id)
     return targets, lexical
 
 
@@ -97,12 +105,16 @@ def load_examples(recipe_path: Path):
     objective = recipe.get("teacher_objective", "tools")
     if objective not in {"tools", "joint", "transcript"}:
         raise ValueError("unknown Qwen4 acoustic teacher objective")
+    sampling = recipe.get("sample_cycle")
+    if sampling is not None and (objective != "joint" or not isinstance(sampling, list) or not sampling
+                                 or not all(isinstance(kind, str) and kind for kind in sampling)):
+        raise ValueError("entity stratification requires a joint teacher and an explicit target cycle")
     if recipe.get("teacher_trajectories"):
         for record, feature in trajectories(recipe["teacher_trajectories"], recipe["teacher_media_root"]):
             if objective == "tools":
                 teacher_examples.extend(acoustic_tool_examples(record, feature))
                 continue
-            targets, lexical = _paired_targets(record, feature, partition="train")
+            targets, lexical = _paired_targets(record, feature, partition="train", stratified=sampling is not None)
             if lexical is None:
                 teacher_examples.extend(targets)
             elif objective == "joint":
@@ -155,7 +167,7 @@ def fit_cached_examples(backplane, recipe_path: Path, *, state: Path, checkpoint
             steps=recipe["updates"], seed=recipe["seed"], rate=recipe["learning_rate"],
             state_path=state, resume=resume, input_sha256=sha256(recipe_path), save_every=recipe["save_every"],
             train_evaluation_examples=recipe["train_evaluation_examples"], loss_for_packed=supervised_loss,
-            evaluation_groups=evaluation_groups,
+            evaluation_groups=evaluation_groups, sample_cycle=recipe.get("sample_cycle"),
         )
     finally:
         if checkpoint_activations:

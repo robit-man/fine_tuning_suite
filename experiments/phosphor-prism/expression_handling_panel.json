@@ -1,0 +1,34 @@
+[
+  {
+    "id": "sudden-noise",
+    "prompt": "We are recording a radio play. You hear glass break in the empty kitchen. Give me one short startled reaction in character."
+  },
+  {
+    "id": "quiet-suspense",
+    "prompt": "We are in a radio play. The elevator stopped between floors. In one short line, tell me what you are afraid might happen next."
+  },
+  {
+    "id": "calm-the-speaker",
+    "prompt": "I heard a loud bang and jumped. It was just a cupboard closing. Help me settle down with one gentle sentence."
+  },
+  {
+    "id": "angry-boundary",
+    "prompt": "In a radio play, I opened a letter you asked me to leave alone. Set a firm boundary with me in one short line."
+  },
+  {
+    "id": "anger-then-resolution",
+    "prompt": "I blamed you for breaking the cup, but I have just realized that I dropped it myself. I am sorry. Respond to me in one sentence."
+  },
+  {
+    "id": "quiet-sadness",
+    "prompt": "I found a birthday card my grandmother wrote before she died. I miss hearing her say my name. Can you say something gentle?"
+  },
+  {
+    "id": "exuberant-joy",
+    "prompt": "I just found out that our film won its first festival prize. Celebrate with me in one short sentence."
+  },
+  {
+    "id": "neutral-revision",
+    "prompt": "Please tell me when the rehearsal is. I said Friday morning. Wait, I was wrong. It is Saturday evening. When is it?"
+  }
+]

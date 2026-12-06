@@ -25,6 +25,7 @@ class ExpressionExample:
     request: str
     verbatim: str
     response: str
+    task: str = "fixed_reading"
 
     def messages(self, prompt):
         return [{"role": "system", "content": _speech_prompt(prompt, self.level)}, {"role": "user", "content": ""}]
@@ -53,6 +54,9 @@ def load_examples(render_manifest, screening_receipt):
     lines = set()
     for group in renders["groups"]:
         name, split, style = (group[key] for key in ("id", "split", "style"))
+        task = group.get("task", "fixed_reading")
+        if task not in {"fixed_reading", "conversational_reply"}:
+            raise ValueError(f"unknown expression task for {name}: {task}")
         check = screened[name]
         digest = group["request_sha256"]
         source = _audio(render_manifest.parent, group["request_file"], digest)
@@ -86,7 +90,7 @@ def load_examples(render_manifest, screening_receipt):
                 raise ValueError(f"expression cue changed the spoken target for {name}")
             if check["request"]["wer"] == 0 and target["wer"] == 0:
                 targets.append(ExpressionExample(name, split, style, int(level), digest, pcm,
-                                                 group["spoken_request"], verbatim, reply))
+                                                 group["spoken_request"], verbatim, reply, task))
         # Same words at multiple levels form the supervision. Preserve singleton results in the source receipt.
         if any(s.level == 0 for s in targets) and any(s.level > 0 for s in targets):
             splits[split].extend(targets)

@@ -200,14 +200,17 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
         observed = [marker.group() for marker in MARKUP.finditer(answer)]
         wer = word_error_rate(example.verbatim, MARKUP.sub("", answer).strip()) if valid_cues else 1.0
         exact_placement = valid_cues and wer == 0 and cue_locations(example.response) == cue_locations(answer)
-        rows.append({"id": example.name, "style": example.style, "level": example.level, "answer": answer,
+        rows.append({"id": example.name, "style": example.style, "level": example.level, "task": example.task,
+                     "answer": answer,
                      "expected": example.response, "wer": wer, "valid_cues": valid_cues, "error": error,
                      "cue_sequence_exact": valid_cues and expected == observed,
                      "exact_words_and_cue_positions": exact_placement})
-    result = {"cases": len(rows), "exact_words": sum(row["wer"] == 0 for row in rows),
-              "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in rows),
-              "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in rows),
-              "exact_words_and_cue_positions": sum(row["exact_words_and_cue_positions"] for row in rows), "rows": rows}
+    fixed = [row for row in rows if row["task"] == "fixed_reading"]
+    result = {"cases": len(rows), "fixed_word_cases": len(fixed), "conversational_cases": len(rows) - len(fixed),
+              "exact_words": sum(row["wer"] == 0 for row in fixed),
+              "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in fixed),
+              "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in fixed),
+              "exact_words_and_cue_positions": sum(row["exact_words_and_cue_positions"] for row in fixed), "rows": rows}
     write_json(path, result)
     return result
 
@@ -364,7 +367,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
         candidate = expression_eval(backplane, profile, expression["holdout"], audio, args.out / "expression-candidate.json")
         receipt["expression_holdout"] = {
             "reference_sha256": sha(initial_expression), "candidate_sha256": sha(args.out / "expression-candidate.json"),
-            "candidate_strict_passed": candidate["exact_words_and_cues"], "cases": candidate["cases"],
+            "candidate_strict_passed": candidate["exact_words_and_cues"], "cases": candidate["fixed_word_cases"],
+            "conversational_cases": candidate["conversational_cases"],
             "candidate_placement_passed": candidate["exact_words_and_cue_positions"],
         }
         if args.expression_text_replay:

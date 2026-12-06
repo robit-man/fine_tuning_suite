@@ -2589,7 +2589,7 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fit-inputs.sha256",
         "sha256": "602fb15449b05e1595ff4a46a84b97ae7112aa219b4ec0234641837ab833e066"
       },
-      "status": "connector_fit_live_and_adapted_replays_staged",
+      "status": "completed_rejected_for_paired_regression",
       "frozen_speaker_checks": [
         {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/frozen/speaker/holdout-venue0-hours.finished",
@@ -2599,7 +2599,36 @@
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/frozen/speaker/holdout-venue1-hours.finished",
           "sha256": "e73e127332b9b56d225c47b7f7c261c2262604dd5594cd31965b2d658e8173ae"
         }
-      ]
+      ],
+      "adapted_passed": 5,
+      "paired_gains": [
+        "holdout-color1-left"
+      ],
+      "paired_losses": [
+        "holdout-venue0-read",
+        "holdout-venue1-read",
+        "holdout-color1-right"
+      ],
+      "completed_updates": 64,
+      "initial_validation_loss": 1.1957325900069464,
+      "final_validation_loss": 0.9109992541082648,
+      "fit_result": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fit/summary.json",
+        "sha256": "36ce09500c5eccffe65dfdb4290bebed4b3a755dcd877b780536c4ea7bc7e02a"
+      },
+      "paired_result": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/image-comparison.json",
+        "sha256": "3c26b39b6412104721b340d4ea8a7b62d0fe20b3c96bb301672d10e52aba0a62"
+      },
+      "independent_speech_only": {
+        "cases": 12,
+        "frozen_passed": 5,
+        "adapted_passed": 3,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/spoken-retention/comparison.json",
+          "sha256": "71b5d6c5c10ff889b00c653beb83f553a170d5f3b393815449e6bcf66a41ec72"
+        }
+      }
     },
     "video_layerwise_original_state_comparison": {
       "same_prompt_token_ids_and_rotary_positions": true,
@@ -6094,6 +6123,114 @@
       "log": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-repair.OdgrV0/qualified-word-preview/playback.log",
         "sha256": "32f8ac055c2434d4b9974ec8417adfd3c74ba2856a700d67550ba27e4b0bd957"
+      }
+    },
+    "wider_handling_panel": {
+      "scope": "synthetic spoken input through private virtual capture, live native Prism server, physical speaker route",
+      "speech_expression": 2,
+      "sink": "bluez_output.8E_9C_3A_13_1C_39.1",
+      "live_cases": 8,
+      "completed_playback": 6,
+      "initial_authored_readings_played": 16,
+      "supplementary_exact_word_readings_played": 8,
+      "handling_failures": {
+        "sudden-noise": "Valid gasp followed by an apology in the wrong role",
+        "quiet-suspense": "Instruction echoed in an overlong reply whose playback missed its deadline",
+        "angry-boundary": "Spoken instruction echoed",
+        "anger-then-resolution": "False early commit before the correction finished and cancellation on user continuation",
+        "neutral-revision": "Both the rejected Friday and the corrected Saturday were stated"
+      },
+      "blind_listener_scores": null,
+      "receipts": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-panel.y4htWT/controls.json",
+          "sha256": "80bb85069b38f19702a6317a1157a6aa398e7733834ce91b84ccdedc190d6973"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-panel.y4htWT/scored/summary.json",
+          "sha256": "f25dd0eca693e7f29a0735979272f05d3d3fe6c14d6e371162cfec16d1e23694"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-panel.y4htWT/live/summary.json",
+          "sha256": "26a61972e43268c2ec0e9d465b7608c5af9aea9a89508d11475ace05ea2f2d4b"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-panel.y4htWT/panel-preflight.log",
+          "sha256": "8e319c20f9fff6105d06747b472b89837bf47233e9ffe5067a94c1e532d3c06c"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-panel.y4htWT/tests-final.log",
+          "sha256": "4fb75469107987b0e9dc71c6affb142b09974fd935453319c2f7911fca275d0c"
+        }
+      ],
+      "supplementary_speaker_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/supplement/playback.json",
+        "sha256": "ff97aed15d0722a3debe36e635b6196de239d1b0a7e82e4d3001ac25188366d8"
+      }
+    },
+    "conversational_cue_seed": {
+      "status": "lexically_admitted_no_model_fit",
+      "partitions": {
+        "train": {
+          "groups": 9,
+          "rows": 25,
+          "styles": {
+            "fear": 6,
+            "neutral": 9,
+            "anger": 5,
+            "joy": 2,
+            "sadness": 3
+          },
+          "levels": {
+            "0": 9,
+            "2": 7,
+            "4": 9
+          }
+        },
+        "validation": {
+          "groups": 5,
+          "rows": 14,
+          "styles": {
+            "neutral": 3,
+            "joy": 3,
+            "fear": 6,
+            "anger": 2
+          },
+          "levels": {
+            "0": 5,
+            "2": 4,
+            "4": 5
+          }
+        },
+        "holdout": {
+          "groups": 2,
+          "rows": 5,
+          "styles": {
+            "fear": 3,
+            "anger": 2
+          },
+          "levels": {
+            "0": 2,
+            "2": 1,
+            "4": 2
+          }
+        }
+      },
+      "initial_screen_admission": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/admitted.json",
+        "sha256": "5e9583bf1532e8b5bca77e9cd3789da2882556643814d8ae936c6e10d24f1b95"
+      },
+      "admission": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/combined/admitted.json",
+        "sha256": "991e244253436f6b5f356bd26b0683585ac03804f465fcb4cbea11bf434341e9"
+      },
+      "render_manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/combined/renders.json",
+        "sha256": "66398603ac9362850a6e7f7393943680b007b3914c0258fd69b4ede5dca27664"
+      },
+      "lexical_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/combined/screen.json",
+        "sha256": "d9be132693689e947d45a10d78a80d538e35396467e94d4d6b1ba7619a010e76"
       }
     }
   }

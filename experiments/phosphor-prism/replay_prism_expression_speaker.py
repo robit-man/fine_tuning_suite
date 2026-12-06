@@ -5,6 +5,7 @@ import asyncio
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 from time import monotonic
 import wave
@@ -24,6 +25,26 @@ SCENARIOS = (
     ("delight", "Guess what? Our lost dog is back home. Celebrate with me in one line."),
     ("neutral-correction", "The meeting is Tuesday. Wait, I meant Thursday. What day is the meeting?"),
 )
+
+
+def load_scenarios(path):
+    if path is None:
+        return SCENARIOS, None
+    source = path.read_bytes()
+    rows = json.loads(source)
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("the scenario manifest must contain a nonempty list")
+    scenarios = {}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"id", "prompt"}:
+            raise ValueError("each scenario requires an id and a prompt")
+        name, prompt = row["id"], row["prompt"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name) or name in scenarios:
+            raise ValueError(f"invalid or repeated scenario id: {name!r}")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 300:
+            raise ValueError(f"scenario {name} requires a spoken prompt of at most 300 characters")
+        scenarios[name] = prompt
+    return tuple(scenarios.items()), sha256(source).hexdigest()
 
 
 async def wait_event(client, path, kind, seconds):
@@ -98,13 +119,17 @@ async def play(args, prompt, case, pcm):
 
 
 async def run(args):
+    scenarios, scenario_digest = load_scenarios(args.scenarios)
+    if unknown := set(args.case or ()) - {name for name, _ in scenarios}:
+        raise ValueError(f"unknown scenarios: {', '.join(sorted(unknown))}")
     profile = json.loads(args.profile.read_text())
     worker = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
     args.out.mkdir(mode=0o700)
     report = {"scope": "synthetic spoken input through private virtual capture, live native Prism server, physical speaker route",
-              "speech_expression": profile["speech_expression"], "sink": args.sink, "cases": []}
+              "speech_expression": profile["speech_expression"], "sink": args.sink,
+              "scenario_manifest_sha256": scenario_digest, "cases": []}
     try:
-        for name, prompt in SCENARIOS:
+        for name, prompt in scenarios:
             if args.case and name not in args.case:
                 continue
             case = args.out / name
@@ -128,7 +153,8 @@ def main():
     parser.add_argument("--vad", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--replay", type=Path, help="Reuse the exact input WAVs from a prior pass")
-    parser.add_argument("--case", action="append", choices=[name for name, _ in SCENARIOS])
+    parser.add_argument("--scenarios", type=Path, help="JSON list of scenario ids and spoken prompts")
+    parser.add_argument("--case", action="append", help="Run only the named scenario. Repeat to select several.")
     asyncio.run(run(parser.parse_args()))
 
 

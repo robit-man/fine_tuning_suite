@@ -21,6 +21,7 @@ class Example:
     line: str
     focus: tuple[str, str] | None = None
     cue: str = ""
+    spoken_prompt: str | None = None
 
 
 EXAMPLES = (
@@ -130,6 +131,68 @@ CUE_EXPANSION = (
 )
 
 
+CONVERSATION = (
+    Example("cracked-pane", "train", "fear", "That came from right outside.",
+            ("That came", "right outside"), "[gasp]",
+            "In this radio play, a window cracked behind you. React as the character."),
+    Example("empty-lift", "train", "fear", "I think we should wait here and listen.",
+            ("wait here", "and listen"), "[breath]",
+            "For a radio scene, the power just went out. Tell your companion what you think we should do."),
+    Example("trolley-reassurance", "train", "neutral", "That was just the trolley. You are safe here.",
+            spoken_prompt="I jumped when the trolley clattered past. Please help me calm down."),
+    Example("do-not-share", "train", "anger", "Take down the recording and ask me first next time.",
+            ("Take down the recording", "ask me first"),
+            spoken_prompt="In this fictional scene I shared your recording after you asked me to keep it private. Set a boundary with me."),
+    Example("damaged-notes", "train", "anger", "I need you to tell me before you touch my things.",
+            ("I need you", "tell me before"),
+            spoken_prompt="In this scene I spilled tea on your notes without asking to borrow them. Say why you are upset."),
+    Example("return-the-scarf", "train", "neutral", "Thank you for telling me you found it.",
+            spoken_prompt="I accused you of taking my scarf, but I just found it under the bed. I am sorry."),
+    Example("faded-photo", "train", "sadness", "It makes sense that you miss those days.",
+            ("makes sense", "miss those days"), "[sigh]",
+            "I found a picture of our old house and really miss living there. Say something kind."),
+    Example("publish-poem", "train", "joy", "You did it. Your first poem is going to be published.",
+            ("You did it", "going to be published"), "[laughter]",
+            "The magazine accepted my first poem. Celebrate the news with me."),
+    Example("workshop-revision", "train", "neutral", "The workshop is Sunday afternoon.",
+            spoken_prompt="The workshop is Saturday morning. Sorry, I mean Sunday afternoon. When is it?"),
+    Example("kept-jacket", "train", "sadness", "That jacket can hold a lot of memories.",
+            ("That jacket", "a lot of memories"), "[sigh]",
+            "I kept my dad's old jacket because I miss him. Say something kind."),
+    Example("back-stairs", "validation", "fear", "I think the sound came from downstairs.",
+            ("the sound", "downstairs"), "[breath]",
+            "Pretend we are rehearsing a suspense scene. You just heard a sound below us. Say what you heard."),
+    Example("ask-to-borrow", "validation", "anger", "Ask before you take anything from my bag.",
+            ("Ask before", "from my bag"),
+            spoken_prompt="In the scene I took your pen from your bag without asking. Tell me what you want me to do next time."),
+    Example("hall-rattle", "validation", "fear", "The noise came from the hall.",
+            ("The noise", "from the hall"), "[breath]",
+            "Act scared when you hear a noise in the hall."),
+    Example("shadow-door", "validation", "fear", "Someone is outside the door.",
+            ("Someone", "outside the door"), "[gasp]",
+            "You just saw a shadow under the door. React in character."),
+    Example("pen-boundary", "validation", "anger", "Please ask before taking my pen.",
+            ("Please ask", "taking my pen"),
+            spoken_prompt="I took your pen without asking. Tell me to ask first."),
+    Example("visiting-date", "validation", "neutral", "Your brother arrives on Monday.",
+            spoken_prompt="My brother arrives Sunday. I got that wrong. He arrives on Monday. When is he arriving?"),
+    Example("scored-first", "validation", "joy", "Your first goal. What a moment.",
+            ("Your first goal", "What a moment"), "[laughter]",
+            "I scored my first goal today. Celebrate with me."),
+    Example("floor-shift", "holdout", "fear", "Stay with me. I felt the floor move.",
+            ("Stay with me", "the floor move"), "[gasp]",
+            "In a radio scene, the floor just shifted beneath you. Give me a quick in-character response."),
+    Example("give-credit", "holdout", "anger", "Correct the credit and tell people who made it.",
+            ("Correct the credit", "who made it"),
+            spoken_prompt="In the script I took credit for the sculpture you made. Tell me what you need me to do."),
+    Example("broken-watch", "holdout", "neutral", "Thanks for clearing that up.",
+            spoken_prompt="I thought you broke my watch. I just found out it stopped because the battery died. I am sorry."),
+    Example("old-record", "holdout", "sadness", "Hearing their song again can bring a lot back.",
+            ("their song", "a lot back"), "[sigh]",
+            "I heard the song my uncle always played. I had forgotten how much I miss him. Say something gentle."),
+)
+
+
 def authored_target(example, level, *, full_dial=False):
     if level == 0 or example.focus is None:
         return example.line
@@ -176,7 +239,7 @@ def prepare(worker, output, voice_sha256, examples, levels, requests):
               "voice_sha256": voice_sha256, "groups": [], "pairs": []}
     (output / "ready").touch()
     for item in examples:
-        request = f"{requests[item.emotion]}: {item.line}"
+        request = item.spoken_prompt or f"{requests[item.emotion]}: {item.line}"
         source = output / f"{item.name}-request.wav"
         request_digest = write_request(worker, request, source)
         variants = {}
@@ -190,7 +253,8 @@ def prepare(worker, output, voice_sha256, examples, levels, requests):
         report["groups"].append({"id": item.name, "split": item.split, "style": item.emotion,
                                  "verbatim": item.line, "spoken_request": request,
                                  "request_file": source.name, "request_sha256": request_digest,
-                                 "variants": variants})
+                                 "variants": variants,
+                                 **({"task": "conversational_reply"} if item.spoken_prompt else {})})
         for level in (str(value) for value in levels if value):
             report["pairs"].append({"id": f"{item.name}-{level}", "requested_expression": item.emotion,
                                     "plain": variants["0"], "expressive": variants[level]})
@@ -232,7 +296,8 @@ def repair_requests(worker, output, voice_sha256, manifest, screen):
         if check["request"]["wer"] == 0:
             destination.symlink_to(source)
             continue
-        request = f"{REPAIR_REQUEST[group['style']]}: {group['verbatim']}"
+        request = (original_request if group.get("task") == "conversational_reply"
+                   else f"{REPAIR_REQUEST[group['style']]}: {group['verbatim']}")
         old_digest = group["request_sha256"]
         group["request_sha256"] = write_request(worker, request, destination)
         group["spoken_request"] = request
@@ -254,16 +319,27 @@ def main():
                        help="Render separate short fear, anger and neutral test prompts")
     modes.add_argument("--cue-expansion", action="store_true",
                        help="Render short fear, anger and neutral prompts across all five settings")
+    modes.add_argument("--conversation", action="store_true",
+                       help="Render spontaneous conversational supervision with contrast cases")
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
+    parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
     args = parser.parse_args()
     if bool(args.repair_screen) != bool(args.reuse_targets):
         parser.error("--repair-screen and --reuse-targets must be provided together")
     worker = SophonSpeech(args.worker)
     if args.repair_screen:
+        if args.case:
+            parser.error("--case applies only to initial rendering")
         repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen)
         return
-    examples = CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES
+    examples = CONVERSATION if args.conversation else (
+        CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES
+    )
+    if args.case:
+        if unknown := set(args.case) - {example.name for example in examples}:
+            parser.error(f"unknown cases: {', '.join(sorted(unknown))}")
+        examples = [example for example in examples if example.name in args.case]
     levels = (0, 1, 2, 3, 4) if args.cue_expansion else (0, 2, 4)
     requests = REPAIR_REQUEST if args.cue_expansion else SHORT_REQUEST if args.extra_holdout else {
         mood: f"Say this line {delivery}" for mood, delivery in DELIVERY.items()

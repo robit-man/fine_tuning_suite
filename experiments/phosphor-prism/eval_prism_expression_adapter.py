@@ -40,7 +40,7 @@ def paired_corpus(args):
 def cue_positions(report):
     rows = []
     for row in report["rows"]:
-        if row["wer"] != 0 or not row["cue_sequence_exact"]:
+        if row.get("task", "fixed_reading") != "fixed_reading" or row["wer"] != 0 or not row["cue_sequence_exact"]:
             continue
         expected, observed = cue_locations(row["expected"]), cue_locations(row["answer"])
         rows.append({"id": row["id"], "level": row["level"], "expected": expected, "observed": observed,

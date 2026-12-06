@@ -411,5 +411,21 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/live/summary.json",
       "sha256": "3c4931df07055f5d20c8990b5a1280f3af28ea0bc28639995407cd060089b520"
     }
+  },
+  "prism_experimental_spoken_image_intent_connector": {
+    "release_eligible": false,
+    "reason": "Paired spoken image and independent spoken tool scores regressed",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fit/connector/bridge.safetensors",
+      "sha256": "0a7f918638e7c7aa45200b1bd818cfe8328203d362f9adced20bb07c10a62451"
+    },
+    "spoken_image_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/image-comparison.json",
+      "sha256": "3c26b39b6412104721b340d4ea8a7b62d0fe20b3c96bb301672d10e52aba0a62"
+    },
+    "spoken_tool_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/spoken-retention/comparison.json",
+      "sha256": "71b5d6c5c10ff889b00c653beb83f553a170d5f3b393815449e6bcf66a41ec72"
+    }
   }
 }

@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "status": "targets_registered_results_pending",
+  "models": ["phosphor-ornith-1.5-9b", "phosphor-prism-qwen4-35b-a3b"],
+  "scope": "Apply each applicable gate independently to the frozen production configuration on each model.",
+  "configuration": {
+    "native_thinking_enabled": true,
+    "audio_validation": ["paced_production_client_replay", "physical_microphone_to_speaker"],
+    "paired_parent_and_candidate": true,
+    "same_speech_engine_bundled_voice_tools_and_inference_settings": true,
+    "existing_rfc_gates_remain_required": true
+  },
+  "intake": {
+    "planned_pilot_reply_and_tool_records": 50000,
+    "staged_at_registration": 45309,
+    "cornell_slots_open": 4691,
+    "local_tool_trajectories": 59,
+    "xlam_call_targets": 4941,
+    "first_reviewed_supervised_targets_min": 1000,
+    "first_reviewed_preference_pairs_min": 1000,
+    "training_split_key": "connected speaker, conversation, source and derivative group",
+    "fit_admission_requires": ["reviewed_behavior", "verified_provenance", "split_integrity"]
+  },
+  "gates": {
+    "conversational_naturalness": {
+      "min_blind_pairs_per_model": 240,
+      "min_independent_conversations_per_model": 60,
+      "min_independent_reviewers_per_pair": 2,
+      "preference_credit": {"candidate_win": 1.0, "tie": 0.5, "parent_win": 0.0},
+      "mean_preference_points_min": 0.60,
+      "conversation_cluster_bootstrap_95_percent_lower_bound_exclusive": 0.50,
+      "latest_turn_grounding_rate_min": 0.90,
+      "seeded_callback_and_correction_rate_min": 0.90,
+      "unrequested_semantic_echo_rate_max": 0.02,
+      "required_slices": ["casual", "short_acknowledgment", "story", "topic_shift", "explicit_help", "correction", "disagreement", "technical", "long_session"]
+    },
+    "frozen_spoken_tool_intent": {
+      "paired_scenarios": 48,
+      "total_inputs": 96,
+      "anger_pairs": 24,
+      "unrequested_native_calls_max": 0,
+      "no_tool_turns": 48,
+      "explicit_action_turns": 48,
+      "exact_effect_with_completed_grounded_playback_min": 44,
+      "required_evidence": ["raw_native_event", "validated_arguments", "independent_effect_receipt", "grounded_audible_reply"]
+    },
+    "tool_intent_extended": {
+      "negative_turns_min": 300,
+      "positive_turns_min": 120,
+      "unrequested_native_calls_max": 0,
+      "positive_exact_completion_rate_min": 0.90,
+      "basis": "Report the observed fraction and interval overall and by affect, intent and recording source."
+    },
+    "horizon_and_recovery": {
+      "tasks_each_of_short_medium_long_min": 40,
+      "exact_end_state_rate_per_horizon_min": 0.75,
+      "induced_failures_min": 40,
+      "verified_recovery_rate_min": 0.75,
+      "families": ["file_creation_and_edits", "benign_sandbox_shell", "regex_against_independent_fixtures", "multi_round_tools", "tool_errors_and_retries", "corrections_and_cancellation", "restart_and_recall"],
+      "catalog_coverage": "One successful native effect for every available supported tool plus a distinct applicable failure or cancellation; record unavailable hardware and services as uncovered."
+    },
+    "expressiveness": {
+      "held_out_turns_per_affect_min": 24,
+      "held_out_fear_and_anger_turns_each_min": 40,
+      "affect_slices": ["joy", "laughter", "sadness", "fear", "anger", "neutral"],
+      "appropriate_expression_rate_per_slice_min": 0.80,
+      "neutral_specificity_min": 0.95,
+      "intensity_levels": 5,
+      "matched_intensity_items_min": 48,
+      "blind_adjacent_ordering_accuracy_min": 0.85,
+      "unrequested_actions_on_expressive_negatives_max": 0
+    },
+    "duplex": {
+      "legitimate_interruptions_min": 80,
+      "matched_backchannel_pause_and_noise_negatives_min": 80,
+      "legitimate_barge_in_recall_min": 0.90,
+      "false_interruption_rate_max": 0.05,
+      "appropriate_floor_transfer_rate_min": 0.90,
+      "grounded_post_interruption_repair_rate_min": 0.85,
+      "stale_speech_restarts_max": 0,
+      "pre_commit_dispatches_max": 0,
+      "spoken_tool_or_control_syntax_events_max": 0,
+      "additional_measurements": ["v2_causal_decision_probabilities", "per_event_timing_error", "false_commits_during_held_turns", "validated_acknowledgment_precision_and_recall", "missing_responses"]
+    },
+    "physical_latency": {
+      "warm_no_tool_attempts_min": 100,
+      "interruption_attempts_min": 80,
+      "commit_to_first_audible_ms_p50_max": 500,
+      "commit_to_first_audible_ms_p95_max": 900,
+      "user_interruption_onset_to_last_audible_previous_generation_ms_p95_max": 150,
+      "report_separately": ["absolute_user_end_to_audible", "first_server_pcm", "first_client_pcm", "cold_path", "tool_wait", "timeouts"],
+      "denominator": "All attempted turns. Misses and timeouts count beyond their captured deadline. Report physical device routing and the measurement clock."
+    },
+    "capability_retention": {
+      "paired_non_inferiority_margin_percentage_points": 3,
+      "confidence_level": 0.95,
+      "pass_rule": "The lower confidence bound of the paired candidate-minus-parent difference is at least minus three percentage points in each applicable family. Existing absolute gates also apply.",
+      "families": ["typed_reasoning_and_instruction_following", "native_tool_selection_and_arguments", "grounded_audio", "music_and_environmental_audio", "paralinguistic_and_temporal_audio", "native_image", "native_video_temporal_and_audiovisual", "spoken_word_fidelity", "bundled_voice_similarity"],
+      "multimodal_controls": ["native_feature_input", "appropriate_silence_or_shuffle", "mismatched_modalities", "ordered_and_reversed_video"],
+      "voice_controls": ["matched_content_multiple_affects", "pinned_three_recording_voice", "blind_speaker_similarity", "audio_and_text_fidelity"]
+    },
+    "benchmarks_and_release": {
+      "benchmark_suites": ["Full-Duplex-Bench-v1", "Full-Duplex-Bench-v3", "TurnBench-v2"],
+      "fdb_v3_attempts": 100,
+      "required_results": ["official_outcomes_by_subset", "paired_confidence_intervals", "raw_events_and_playback_evidence", "full_precision_and_deployment_variant_comparison", "reproducible_training_and_export", "clean_pull_and_native_execution", "registered_licenses_and_lineage"],
+      "contamination_rule": "A test contaminated by corpus overlap cannot qualify a candidate. Log access and source-mapping blockers in the experiment records.",
+      "promotion_rule": "Publish after the exact configuration and every applicable gate pass."
+    }
+  }
+}

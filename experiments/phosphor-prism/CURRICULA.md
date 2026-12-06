@@ -1,5 +1,8 @@
 # Training curricula
 
+The [conversational alignment plan](CONVERSATION_ALIGNMENT_PLAN.md) registers the current two-model goal, the training comparisons, and the quantitative acceptance gates for naturalness, native tools, expressiveness, and duplex execution.
+
+
 Use the deployed Phosphor Harness tool surface for model selection. Keep native thinking enabled in every new evaluation arm. Freeze shared spoken input digests and keep the same tool schemas, outcomes, recent context, speaker route, and response budgets. Score paired semantic and audio behavior independently of loss and activation changes.
 
 The [natural conversation research notes](NATURAL_CONVERSATION.md) record the local data intake, source licenses, speaker-disjoint review queue, and separate preference and timing comparisons.

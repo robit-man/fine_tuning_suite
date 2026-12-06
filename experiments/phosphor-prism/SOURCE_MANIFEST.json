@@ -763,5 +763,16 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/MANIFEST.json",
       "sha256": "eb5dfc3714480e0f7149663c1dba91120431d383391f80342ddfeaacbd5530c3"
     }
+  },
+  "conversation_alignment": {
+    "plan": "CONVERSATION_ALIGNMENT_PLAN.md",
+    "metrics": {
+      "path": "experiments/phosphor-prism/CONVERSATION_GATES.json",
+      "sha256": "6079fb0377c593e19cf0723d288b3d4afa54b046448967817062c0554b49512a"
+    },
+    "research_source_manifest": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/conversation-alignment-research.LJEfg5/SOURCES.json",
+      "sha256": "09089820f0ae5f88fd881457a2c81c670e81a876d12e0d6a9675a1ec97d15cad"
+    }
   }
 }

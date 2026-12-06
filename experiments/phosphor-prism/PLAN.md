@@ -30,6 +30,8 @@ The evidence is in the [previous experiment records](../sophon-omni-native/STATU
 
 Phase 2 is the priority. Phase 0–1 artifact inventory and the independent Prism tokenizer and worker parity checks may run alongside it. Start Prism perception training after the native graph and held-out controls are anchored.
 
+The [conversational alignment plan](CONVERSATION_ALIGNMENT_PLAN.md) registers the current two-model goal, the training comparisons, and the quantitative acceptance gates for naturalness, native tools, expressiveness, and duplex execution.
+
 ## Workstation qualification with Phosphor Harness
 
 1. Pin Phosphor Harness and the adapter revision running on the Egg. Verify the adapter schema inventory and load the same engaged live-call prompt. Use the canonical local portal for discovery and execution while Prism owns native acoustic decoding, committed tool calls, history, and the original Talker. Keep workstation state and test files on the workstation. Qualify device-dependent tools, worker connectors, and recall individually.

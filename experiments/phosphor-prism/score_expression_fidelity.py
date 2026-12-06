@@ -46,6 +46,20 @@ def curriculum_screen(model, directory, groups, cache):
             "counts": dict(scores), "groups": evidence}
 
 
+def intensity_screen(model, directory, cases, cache):
+    results = []
+    by_delivery = defaultdict(lambda: {"cases": 0, "exact": 0})
+    for case in cases:
+        result = score_sample(model, directory, case["file"], case["waveform_sha256"], case["line"], cache)
+        delivery = case["intended_delivery"]
+        by_delivery[delivery]["cases"] += 1
+        by_delivery[delivery]["exact"] += result["wer"] == 0
+        results.append({"id": case["id"], "delivery": delivery, "level": case["level"],
+                        "wav_sha256": case["waveform_sha256"], **result})
+    return {"scope": "independent lexical screen of authored intensity controls",
+            "exact": sum(row["wer"] == 0 for row in results), "by_delivery": dict(by_delivery), "cases": results}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
@@ -57,6 +71,11 @@ def main():
     (args.out / "resident").touch()
     record = json.loads((args.renders / "summary.json").read_text())
     cache = {}
+    if record.get("scope") == "authored fixed-word Talker controls":
+        result = intensity_screen(model, args.renders, record["cases"], cache)
+        result.update(model=str(args.model.resolve()), gpu_uuid=gpu)
+        (args.out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
+        return
     rows = {"plain": [], "expressive": []}
     for pair in record["pairs"]:
         reference = pair["plain"]["text"]

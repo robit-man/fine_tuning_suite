@@ -185,7 +185,8 @@ def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
-    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None):
+    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
+                 refresh_on_pcm: bool = False):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -201,6 +202,7 @@ class SophonSpeech:
         self.url = url
         self.timeout_s = timeout_s
         self.voice = voice
+        self.refresh_on_pcm = refresh_on_pcm
 
     @contextmanager
     def connect(self):
@@ -226,6 +228,7 @@ class SophonSpeech:
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
         deadline = time.monotonic() + self.timeout_s
+        utterance_deadline = deadline + MAX_AUDIO_BYTES / (2 * SAMPLE_RATE)
         total = 0
         finished = False
         with self.connect() as socket:
@@ -278,6 +281,8 @@ class SophonSpeech:
                     total += len(frame)
                     if not frame or len(frame) % 2 or total > MAX_AUDIO_BYTES:
                         raise SophonSpeechError("invalid or oversized Sophon PCM stream")
+                    if self.refresh_on_pcm:
+                        deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)
                     yield frame
             finally:
                 if not finished:

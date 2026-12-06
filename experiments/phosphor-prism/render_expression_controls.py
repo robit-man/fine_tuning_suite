@@ -28,6 +28,10 @@ NARROW_EMPHASIS = (
     ("emphasis", "We need to leave now.", "We need to leave <strong>now</strong>."),
     ("emphasis", "The blue cable goes into this port.", "The <strong>blue cable</strong> goes into this port."),
 )
+INTENSITY_LEVELS = {
+    3: ("plain", "restrained", "strong"),
+    5: ("plain", "restrained", "moderate", "strong", "peak"),
+}
 
 
 def render(worker, text, path, *, speaker=None):
@@ -66,10 +70,10 @@ def load_intensity_panel(path):
         seen.add(name)
         if not isinstance(line, str) or not line.strip() or MARKUP.search(line):
             raise ValueError(f"{name}: line must be plain speech")
-        if (not isinstance(variants, list) or len(variants) != 3
+        if (not isinstance(variants, list) or len(variants) not in INTENSITY_LEVELS
                 or any(not isinstance(text, str) for text in variants)
-                or variants[0] != line or len(set(variants)) != 3):
-            raise ValueError(f"{name}: expected a plain line and two distinct expressive variants")
+                or variants[0] != line or len(set(variants)) != len(variants)):
+            raise ValueError(f"{name}: expected three or five distinct variants starting with the plain line")
         for text in variants:
             validate_speech_text(text)
             if " ".join(MARKUP.sub("", text).split()) != " ".join(line.split()):
@@ -83,7 +87,8 @@ def run_intensity_panel(args, worker):
               "manifest_sha256": digest, "voice_sha256": args.voice_sha256,
               "sample_rate_hz": SAMPLE_RATE, "sink": args.sink, "cases": []}
     for group in groups:
-        for level, text in zip(("plain", "restrained", "strong"), group["variants"], strict=True):
+        variants = group["variants"]
+        for level, text in zip(INTENSITY_LEVELS[len(variants)], variants, strict=True):
             key = f"{group['id']}-{level}"
             print(f"Rendering {key}: {group['line']}", flush=True)
             case = {"id": key, "intended_delivery": group["id"], "level": level,

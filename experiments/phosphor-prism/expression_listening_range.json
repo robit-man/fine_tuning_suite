@@ -1,0 +1,44 @@
+[
+  {
+    "id": "fear",
+    "line": "Something moved behind the curtain.",
+    "variants": [
+      "Something moved behind the curtain.",
+      "Something [breath] moved behind the curtain.",
+      "[breath] Something <strong>moved</strong> behind the curtain.",
+      "[gasp] Something <strong>moved</strong> behind the curtain.",
+      "[gasp] Something moved [breath] behind the <strong>curtain</strong>."
+    ]
+  },
+  {
+    "id": "anger",
+    "line": "Put my notebook back on the desk.",
+    "variants": [
+      "Put my notebook back on the desk.",
+      "Put my notebook <strong>back</strong> on the desk.",
+      "Put <strong>my notebook</strong> back on the desk.",
+      "Put my notebook <strong>back on the desk</strong>.",
+      "<strong>Put my notebook back</strong> on the desk."
+    ]
+  },
+  {
+    "id": "joy",
+    "line": "We get to keep the puppy.",
+    "variants": [
+      "We get to keep the puppy.",
+      "We get to <strong>keep</strong> the puppy.",
+      "We get to keep the <strong>puppy</strong>.",
+      "[laughter] We get to <strong>keep</strong> the puppy.",
+      "[laughter] We <strong>get to keep the puppy</strong>."
+    ]
+  },
+  {
+    "id": "sadness",
+    "line": "Her chair is still by the window.",
+    "variants": [
+      "Her chair is still by the window.",
+      "Her chair is [sigh] still by the window.",
+      "[cry] Her chair is still by the window."
+    ]
+  }
+]

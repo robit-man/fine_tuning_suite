@@ -608,5 +608,62 @@
       "sha256": "1f9d7699eb631bdaa56524d8226a7116ac82006a30d3c919ad19187dc1bb5ef2"
     },
     "use": "Local noncommercial evaluation. Evaluation questions and audio are excluded from fitting."
+  },
+  "prism_paired_auditory_inputs": {
+    "sources": {
+      "esc50": {
+        "labels_sha256": "ca660da60191a97de289983a05821c9382d852a38a2ba8428980816b68cf6246",
+        "license_sha256": "f6aec3a3283a2efdcbb1feff334adad7ab17c097bdec0cbb4eebdb9e16886074",
+        "official_cross_fold_groups": {
+          "131943": [
+            2,
+            3
+          ],
+          "134049": [
+            2,
+            3
+          ],
+          "209698": [
+            4,
+            5
+          ],
+          "234879": [
+            4,
+            5
+          ]
+        },
+        "repository": "https://github.com/karolpiczak/ESC-50",
+        "revision": "33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6",
+        "split": "Folds 1–3 train, fold 4 validation, fold 5 test. Assign a source group to its latest fold."
+      },
+      "fsdd": {
+        "license_readme_sha256": "27dad915cd21a9b1445e45d9d251180037b1454c7e5605567a871c35e698b985",
+        "repository": "https://github.com/Jakobovski/free-spoken-digit-dataset",
+        "revision": "d6938f9bf1545aa66d8489fc9f1385a7abd64282",
+        "speakers": {
+          "george": "train",
+          "jackson": "train",
+          "lucas": "train",
+          "nicolas": "train",
+          "theo": "validation",
+          "yweweler": "test"
+        },
+        "split": "Speaker-held-out research split with the upstream index split retained separately."
+      }
+    },
+    "source_inventory_sha256": "74fa283783aede5d1ce76eb21412137588620b7f24c3ff66a5af173d7be40ecd",
+    "research_scope": "local research and evaluation, no new distribution approved",
+    "frozen_test": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-paired-auditory-evidence.UzyxtB/selection.json",
+      "sha256": "00b3891865ebe394fe353e1318fc934d377ecd35fe650dc947ae6c07cd49e92b"
+    },
+    "training_pair_manifest": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-auditory-fit-prep.lhKX61/pairs.json",
+      "sha256": "efd5104a93448097553eb4b36b449bb19b7a147f3aa3d7e2ec5f95f3e5a9711e"
+    },
+    "native_features": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-auditory-fit-prep.lhKX61/features-summary.json",
+      "sha256": "219484011383406556a1f3d60353982fa4c04f05e6c6f86c8ebb31235bf0cb99"
+    }
   }
 }

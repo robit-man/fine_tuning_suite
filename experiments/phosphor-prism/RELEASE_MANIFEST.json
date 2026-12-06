@@ -917,7 +917,7 @@
   },
   "prism_experimental_native_rows_omni_color": {
     "release_eligible": false,
-    "reason": "The teacher changed exact output formatting on synthetic clips. Independent sign, audiovisual and image qualification is pending.",
+    "reason": "Preserves still-image parity and improves one spoken AV case versus original vision. Spoken AV remains at 5/10.",
     "artifact": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/fit/layerwise_projector.safetensors",
       "sha256": "fa61ce945d883128ca7c6e88f02f877d94213958eba1d3ed0ce2739e1dba5292"
@@ -925,6 +925,73 @@
     "fit": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/fit/summary.json",
       "sha256": "0de2add592795db36d0fbb19594c4cf708145557ebc6a4a697d4b0ec6808a583"
+    },
+    "spoken_av": {
+      "cases": 10,
+      "original_passes": 4,
+      "previous_residual_passes": 3,
+      "candidate_passes": 5,
+      "gain_vs_original": "reverse-read",
+      "losses_vs_original": [],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-av/paired-original.json",
+        "sha256": "91e78ef0681660e33735d9ef26a47be92537ac480a6c953c0e66dce414ae8b50"
+      },
+      "speaker_playback": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-av/reverse-pair-speaker.json",
+        "sha256": "cfca68506baf9da9b24ccb6145a8909834e86107ae13d32fd220d190567ba8c2"
+      }
+    },
+    "image_parity": {
+      "cases": 4,
+      "exact": 4,
+      "cached_steps": 113,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/image-parity/summary.json",
+        "sha256": "4b0de072b18f992befb5e4246a5d975d0546a508cd405f83830272e9e2b0df9a"
+      }
+    },
+    "independent_signs": {
+      "cases_per_lane": 4,
+      "pass_every_lane": 4,
+      "receipts": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-signs/read/combined/text-first/summary.json",
+          "sha256": "3e418022bf4f911a8d8eaf2034d43b4a70a1fe047ac037e42c34a8b365d3be55"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-signs/read/combined/video-first/summary.json",
+          "sha256": "3c61cb697d94dc6fa5a9467b3e86d453ed223da680c768146e6711d049326126"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-signs/read/withheld/text-first/summary.json",
+          "sha256": "8a892abba3c232c611b7bb9d6568682b7f547d9fb9ae47b013e88aa225c24396"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/independent-signs/read/withheld/video-first/summary.json",
+          "sha256": "0d1c6ad69e3cd9c2c0ccf577dac6ab8827af25f9f9d919a742598787b456f72e"
+        }
+      ]
+    }
+  },
+  "prism_experimental_expression_recording_first": {
+    "release_eligible": false,
+    "reason": "Native fear remains 0/8, typed tools fell to 15/24, and exact-PCM spoken tools fell to 4/12.",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-recording-first.9doe5n/fit/attention.safetensors",
+      "sha256": "aec8108aa73cda95132d23938c2c73f036950e56084958483be7fa03a11dec32"
+    },
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-recording-first.9doe5n/fit/summary.json",
+      "sha256": "3394cf8efee26410d8c7afaedb5822740c5dbbd22fd5c4f01f5c78401de5463b"
+    },
+    "spoken": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-recording-first.9doe5n/qualification/spoken-retention/paired.json",
+      "sha256": "98a024a1f92d917f208a8714b108eb6440e1ab0cd4a4b3abfb828217ac822a52"
+    },
+    "live": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-recording-first.9doe5n/qualification/paired.json",
+      "sha256": "1e6e051f3941288b58b72e1e24d1d7e4fea357074492ee2cdaee1d32819122a8"
     }
   }
 }

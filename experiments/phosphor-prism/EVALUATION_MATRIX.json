@@ -8854,7 +8854,7 @@
       }
     },
     "transcript_guided_continuation": {
-      "status": "distillation_optimizer_completed_candidate_evaluation_running",
+      "status": "experimental_typed_gain_spoken_regression_supervised_control_running",
       "initial_adapter_sha256": "8228b82f01a461b29602bbebec6eb27f2259624ab77321c73a4f8ce225b12765",
       "matching_native_answer_tokens": 249,
       "acoustic_training_pairs": 18,
@@ -8989,6 +8989,19 @@
         "audit": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/optimizer-audit.json",
           "sha256": "2c0e6b2e605008cc42c63e5434cd9a087b5a4f769e4c3a6565b164e41b864bf2"
+        }
+      },
+      "distillation_evaluation": {
+        "status": "experimental_typed_gain_spoken_regression_supervised_control_running",
+        "typed_passes_before": 22,
+        "typed_passes_after": 24,
+        "native_exact_words_and_cue_placement_before": 8,
+        "native_exact_words_and_cue_placement_after": 6,
+        "native_unrequested_tools_before": 6,
+        "native_unrequested_tools_after": 17,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/summary.json",
+          "sha256": "f720d9f7070af1d10dcb6048e298ec8d060e352840735ccaf0388dbd0d1cc677"
         }
       }
     }
@@ -10492,5 +10505,75 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos-tests.6B3HMO/pytest-final.log",
       "sha256": "5865fdd5ffbae0b1d6ab6ec8bb1c6220c792938c01ad966c45100d5dc9b32311"
     }
+  },
+  "phosphor_egg_current_activation": {
+    "status": "activated_published_phosphor",
+    "activation": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-current-phosphor-activation.K1DmPB/activation.json",
+      "sha256": "c08efb97acaff8f3ee62ab377a6c6c2d25a2a77bf1b2c6e435625feb9e51cb5f"
+    },
+    "verified_extraction": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-current-phosphor-activation.K1DmPB/materialized.json",
+      "sha256": "01da2a72b22ad4353214e9d968445bffeaa2847b1963eea8aa9e1bdb40d8d389"
+    },
+    "model_smoke": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-current-phosphor-activation.K1DmPB/model-warm-smoke.json",
+      "sha256": "17b1d6fc3a86f27a10cc16c7493d162146a33b3b48f00baf85c93ecaf01303a2"
+    },
+    "speech_smoke": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-current-phosphor-activation.K1DmPB/speech-smoke.json",
+      "sha256": "d507ab86e9f5bb85b6d43747709be5e7a10207fa96f267845455f695979f95f0"
+    },
+    "registry_id": "786a39516270"
+  },
+  "prism_physical_conversation": {
+    "status": "preserved_checkpoint_active",
+    "route": {
+      "source": "bluez_input.8E_9C_3A_13_1C_39.0",
+      "sink": "bluez_output.8E_9C_3A_13_1C_39.1"
+    },
+    "committed": 10,
+    "played": 6,
+    "physical_verification": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-conversation.EGqEYi/physical-verification.json",
+      "sha256": "cd23f77cb39c0ead7d52b30e7a1ec14dc8feb6f815dd335733f0274f43ad7cdb"
+    },
+    "voice_profile": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-conversation.EGqEYi/profile.json",
+      "sha256": "2f889c9f6a2b4cd43d53653c2ed02d0a1878d6a83d1e3ca7e304f3a74ee2518c"
+    },
+    "pinned_inputs": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-conversation.EGqEYi/inputs.sha256",
+      "sha256": "44f6a78f90cec9b39b635ad57a722ac6e36f5ce93467d5d8d5f741139339772d"
+    },
+    "model_ready": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-conversation.EGqEYi/model.ready",
+      "sha256": "a305c3e98e49497f601eca0d248995d7ef37ff27acc415782699aac68e4e9aed"
+    },
+    "speech_ready": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-conversation.EGqEYi/speech.ready",
+      "sha256": "8ac1810791ba5f3c1de0d930abd32a72a282ddca1c264943536bae19aee58762"
+    },
+    "sandbox_tools_enabled": false
+  },
+  "prism_expert_dispatch_probe": {
+    "status": "component_only_matches_eager_reference",
+    "production_resident_expert_backend": "grouped_mm",
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-expert-dispatch.W5uLhJ/summary.json",
+      "sha256": "0280d1c87de2a415cdb83fbf42a29c2736642506ffb8fed5de6a5416159a8837"
+    },
+    "inputs": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-expert-dispatch.W5uLhJ/inputs.sha256",
+      "sha256": "072f75c4a86e577217a62fdbb55a2721d6e94b27aab64c8ad522d72ef1f06ab4"
+    }
+  },
+  "prism_cue_checkpoint_attribution": {
+    "status": "weight_difference_measured_prompt_activation_pending",
+    "effective_update_diff": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-cue-projection-diff.vuMZkv/summary.json",
+      "sha256": "1d7dba2b15f0d0cca6133a8fff4d6e7f6392a6dcd815cb6b27c12c27b9037df3"
+    },
+    "obliteratus_commit": "efa56de0cb68261460321f1501f1b3cb7c9729c3"
   }
 }

@@ -107,30 +107,43 @@ def inject(endpoint, audio):
             time.sleep(max(0.0, start + (index + 1) * 0.020 - time.monotonic()))
 
 
-def play_case(endpoint, audio, timeout):
+def turn_boundary(events):
+    commits = [event["generation"] for event in events if event["event"] == "turn_committed"]
+    terminal = [event for event in events if event["event"] in TERMINAL]
+    if len(commits) == 1 and len(terminal) == 1 and terminal[0].get("generation") == commits[0]:
+        return commits, terminal[0]
+    return commits, None
+
+
+def play_case(endpoint, audio, timeout, drain_timeout):
     cursor = journal("-n", "1")[-1]["__CURSOR"]
     inject(endpoint, audio)
     events = []
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    deadline_us = time.monotonic_ns() // 1000 + round(timeout * 1_000_000)
+    drain_until_us = deadline_us + round(drain_timeout * 1_000_000)
+    while True:
         for entry in journal("--after-cursor", cursor):
             cursor = entry["__CURSOR"]
             if event := voice_event(entry):
                 events.append(event)
-        if any(event["event"] in TERMINAL for event in events):
-            return events
+        commits, terminal = turn_boundary(events)
+        if terminal is not None:
+            return events, terminal["monotonic_us"] > deadline_us
+        if len(commits) > 1 or time.monotonic_ns() // 1000 >= drain_until_us:
+            return events, time.monotonic_ns() // 1000 >= deadline_us
         time.sleep(.6)
-    return events
 
 
-def assess(case, events):
-    commits = [event["generation"] for event in events if event["event"] == "turn_committed"]
+def assess(case, events, deadline_expired=False):
+    commits, terminal = turn_boundary(events)
     all_calls = [name for event in events if event["event"] == "tool_call" for name in event["names"]]
     result = {key: value for key, value in case.items() if key != "pcm"}
     result.update(committed_generations=commits, native_calls=[], returned_success=False,
                   all_native_calls=all_calls, completed_speaker_reply=False,
                   unexpected_call=case["expected_tool"] is None and bool(all_calls),
-                  exact_effect_verified=False)
+                  exact_effect_verified=False, missed_replay_deadline=deadline_expired,
+                  terminal_event=terminal["event"] if terminal else None,
+                  terminal_error=terminal.get("error_type") if terminal else None)
     if len(commits) != 1:
         result["diagnosis"] = "no_commit" if not commits else "multiple_commits"
         return result
@@ -143,7 +156,7 @@ def assess(case, events):
     receipts = [{"name": event["name"], "status": event["status"]} for event in turn if event["event"] == "tool_result"]
     generated = next((event for event in turn if event["event"] == "first_generated_pcm"), None)
     pcm = next((event for event in turn if event["event"] == "first_non_silent_pcm" and event.get("speaker_stream")), None)
-    finished = any(event["event"] == "turn_complete" for event in turn)
+    finished = terminal is not None and terminal["event"] == "turn_complete"
     transcript = next((event.get("transcript") for event in turn if event["event"] == "voice_transcript"), None)
     reply = [event["text"] for event in turn if event["event"] == "voice_reply_prepared"]
     tool = case["expected_tool"]
@@ -155,13 +168,16 @@ def assess(case, events):
         "wrong_native_tool_selection" if not selection_ok else
         "unsuccessful_or_ambiguous_receipt" if not receipt_ok else
         "no_completed_speaker_playback" if not (pcm and finished) else
+        "completed_after_replay_deadline" if deadline_expired else
         "exact_effect_requires_independent_review" if tool else
         "no_tool_with_completed_speaker_playback"
     )
     result.update(transcript=transcript, final_reply=reply, exposed_tool_names=committed_tools,
                   native_calls=calls, receipts=receipts,
+                  extra_native_calls=list((Counter(calls) - Counter(expected)).elements()),
                   returned_success=bool(tool and selection_ok and receipt_ok),
                   completed_speaker_reply=bool(pcm and finished),
+                  reasoning_rebuffers=sum(event["event"] == "reasoning_playback_rebuffered" for event in turn),
                   commit_to_first_generated_pcm_seconds=generated["after_turn_commit_s"] if generated else None,
                   commit_to_first_speaker_pcm_seconds=pcm["after_turn_commit_s"] if pcm else None,
                   diagnosis=diagnostics)
@@ -176,36 +192,44 @@ def run(args):
         "configuration": provenance, "source": manifest, "planned_cases": len(cases),
         "input_path": "private PCM socket of the running production Phosphor microphone service",
         "output_path": "configured production speaker stream",
+        "post_input_deadline_seconds": args.timeout,
+        "passive_terminal_drain_seconds": args.drain_timeout,
         "tool_effect_scope": "journal confirms native tool names and receipt status; review arguments and effects separately",
     }
     (args.out / "manifest.json").write_text(json.dumps(start, indent=2) + "\n")
     attempted = 0
     with (args.out / "rows.jsonl").open("x", buffering=1) as results:
         for case in cases:
-            events = play_case(endpoint, case["pcm"], args.timeout)
-            outcome = assess(case, events)
+            events, deadline_expired = play_case(endpoint, case["pcm"], args.timeout, args.drain_timeout)
+            outcome = assess(case, events, deadline_expired)
             path = args.out / f"{case['case']}.events.json"
             path.write_text(json.dumps(events, indent=2) + "\n")
             outcome["trace_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             results.write(json.dumps(outcome) + "\n")
             attempted += 1
             print(json.dumps({name: outcome[name] for name in ("case", "diagnosis", "native_calls",
-                                                               "completed_speaker_reply")}), flush=True)
-            if len(outcome["committed_generations"]) != 1 or not any(
-                event["event"] in TERMINAL for event in events
-            ):
+                                                               "completed_speaker_reply", "missed_replay_deadline",
+                                                               "terminal_event", "terminal_error")}), flush=True)
+            if outcome["terminal_event"] is None:
                 break
 
     rows = [json.loads(row) for row in (args.out / "rows.jsonl").read_text().splitlines()]
+    complete = attempted == len(cases) and all(row["terminal_event"] is not None for row in rows)
     summary = {
         "planned": len(cases), "attempted": attempted,
+        "collection_complete": complete,
         "completed_replies": sum(row["completed_speaker_reply"] for row in rows),
+        "replay_deadline_misses": sum(row["missed_replay_deadline"] for row in rows),
+        "timely_completed_replies": sum(row["completed_speaker_reply"] and not row["missed_replay_deadline"]
+                                        for row in rows),
+        "terminal_failures": sum(row["terminal_event"] == "turn_failed" for row in rows),
         "unexpected_calls": sum(row["unexpected_call"] for row in rows),
         "tool_receipt_successes": sum(row["returned_success"] for row in rows),
         "diagnoses": dict(Counter(row["diagnosis"] for row in rows)),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary), flush=True)
+    return 0 if complete else 1
 
 
 def main():
@@ -215,10 +239,13 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--pairs", default=48, type=int)
     parser.add_argument("--timeout", default=80, type=float)
+    parser.add_argument("--drain-timeout", default=65, type=float)
     args = parser.parse_args()
     if args.pairs < 1 or args.timeout <= 0:
         parser.error("pairs and timeout must be positive")
-    run(args)
+    if args.drain_timeout < 0:
+        parser.error("drain timeout may be zero or positive")
+    raise SystemExit(run(args))
 
 
 if __name__ == "__main__":

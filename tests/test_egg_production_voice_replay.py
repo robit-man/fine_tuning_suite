@@ -3,7 +3,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "experiments" / "phosphor-prism"))
-from replay_egg_production_voice import assess
+from replay_egg_production_voice import assess, play_case, turn_boundary
 
 
 def test_replay_keeps_native_result_and_speaker_completion_independent():
@@ -33,3 +33,35 @@ def test_replay_does_not_hide_an_unwanted_call_on_an_ambiguous_turn():
     assert result["diagnosis"] == "multiple_commits"
     assert result["unexpected_call"]
     assert result["all_native_calls"] == ["get_current_time"]
+
+
+def test_replay_waits_for_the_committed_generation_and_records_late_failure(monkeypatch):
+    import replay_egg_production_voice as replay
+
+    commit = {"event": "turn_committed", "generation": 8, "monotonic_us": 10_100_000}
+    failure = {"event": "turn_failed", "generation": 8, "monotonic_us": 92_000_000,
+               "error_type": "DuplexTurnFailed"}
+    batches = iter([
+        [{"__CURSOR": "baseline"}],
+        [{"__CURSOR": "committed", "voice": commit}],
+        [{"__CURSOR": "failed", "voice": failure}],
+    ])
+    clock = iter([10_000_000_000, 90_500_000_000])
+    monkeypatch.setattr(replay, "journal", lambda *_: next(batches))
+    monkeypatch.setattr(replay, "voice_event", lambda row: row.get("voice"))
+    monkeypatch.setattr(replay, "inject", lambda *_: None)
+    monkeypatch.setattr(replay.time, "monotonic_ns", lambda: next(clock))
+    monkeypatch.setattr(replay.time, "sleep", lambda _: None)
+
+    events, overdue = play_case(None, b"", timeout=80, drain_timeout=65)
+    result = assess({"expected_tool": None}, events, overdue)
+    assert result["missed_replay_deadline"]
+    assert result["terminal_event"] == "turn_failed"
+    assert result["terminal_error"] == "DuplexTurnFailed"
+    assert not result["completed_speaker_reply"]
+
+
+def test_replay_does_not_advance_on_an_unrelated_terminal():
+    commit = {"event": "turn_committed", "generation": 8}
+    terminal = {"event": "turn_complete", "generation": 7}
+    assert turn_boundary([commit, terminal]) == ([8], None)

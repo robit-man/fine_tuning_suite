@@ -1,5 +1,5 @@
 {
-  "status": "intake_and_fixed_speech_controls_completed",
+  "status": "workstation_intake_stock_control_and_optimizer_smoke_completed",
   "release_contract": "../sophon-omni-native/PLAN.md",
   "historical": {
     "egg_matched_spoken": [
@@ -83,6 +83,90 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expressive.ZMwHBN/capture.json",
         "sha256": "7d54dafe70cf17c3f1bf35a452d2c0475d11760d303acfa39913a20ee6181d41"
       }
+    }
+  },
+  "stock_4b_behavior": {
+    "hardware": "A100 80GB PCIe GPU 1 at 82:00.0",
+    "stock_checkpoint_revision": "a22679ad0017328835854d262e73679ef85b3429",
+    "scope": "paced synthetic input over native WebSocket with the upstream stock voice",
+    "fixtures_each_pass": 7,
+    "passes": 2,
+    "repeated_input_hashes_match": true,
+    "repeat_resumed_input_cancellations_with_completed_followup": [
+      4,
+      4
+    ],
+    "repeat_short_gap_premature_playback": [
+      2,
+      2
+    ],
+    "repeat_client_vad_event_to_cancel_status_ms": [
+      1.548,
+      1.937,
+      2.137,
+      2.675
+    ],
+    "repeat_chunks_for_old_response_received_after_cancellation": 0,
+    "physical_speaker_stop": null,
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/stock-4b.xw0uAJ/qualification.json",
+      "sha256": "eae0900cefaa36d70938eb513684a22a00d731316e06ee69f1499ca27344bd44"
+    }
+  },
+  "workstation_adaptation_intake": {
+    "ornith_language_adapter_smoke": {
+      "gpu_index": 1,
+      "trainable_parameters": 204800,
+      "adaptive_steps": 1,
+      "authored_text_fixtures": 3,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-lora.qAwsNR/checkpoint/probe.json",
+        "sha256": "9164262cff93600fd2da32bda40d5253e896404ae1fb1a517d3ac18d189f8136"
+      },
+      "held_out_behavior": null
+    },
+    "matched_word_expression_render": {
+      "gpu_index": 0,
+      "pairs_with_distinct_waveforms": [
+        10,
+        10
+      ],
+      "samples_played": 2,
+      "audibly_verified_tags": null,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-controls.gK104y/controls/summary.json",
+        "sha256": "dd4aad4ac28367b6d5d827c022ca3e0fa94173cb34ceb6a033a1e751b476aae0"
+      }
+    },
+    "grouped_weak_transcripts": {
+      "gpu_index": 2,
+      "train_nonempty": [
+        149,
+        149
+      ],
+      "eval_nonempty": [
+        27,
+        27
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-asr.sgmms5/transcripts/summary.json",
+        "sha256": "d79595126981f161c7256214229d14100a54c1c20fcb67f1debb75ae5290790e"
+      }
+    },
+    "native_bf16_donor": {
+      "gpu_index": 1,
+      "audio_tensors": 525,
+      "visual_tensors": 351,
+      "speech_vs_silence_changes_features": true,
+      "reversed_video_changes_main_and_deepstack_features": true,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/omni-donor-probe.xXgxmd/parity/probe.json",
+        "sha256": "dc00bad035a4a14d9c6bde4cbb6084e177217ce3a9e5b7a0f73fad0756a927b7"
+      }
+    },
+    "scoped_broker_exit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/all-three-broker-after.json",
+      "sha256": "fd75162a39a293c033d5226d8823e179c8f64e15859e92b85958f3f8b6e2e1d4"
     }
   }
 }

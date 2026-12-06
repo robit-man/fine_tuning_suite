@@ -20,7 +20,8 @@ import websockets
 AUDIO_EVENTS = {"response.output_audio.delta", "response.audio.delta"}
 
 
-async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None):
+async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None,
+                 language: str = "en", observe=None):
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
         "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1",
@@ -34,7 +35,7 @@ async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None)
         session = {
             "modalities": ["text", "audio"], "input_audio_format": "pcm_f32le",
             "output_audio_format": "pcm16", "turn_detection": {"type": "server_vad"},
-            "voice": "chelsie", "extra_body": {"auto_response": True, "language": "en"},
+            "voice": "chelsie", "extra_body": {"auto_response": True, "language": language},
         }
         if tools is not None:
             session["instructions"] = tools.instructions
@@ -55,6 +56,8 @@ async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None)
                 kind = event["type"]
                 if tools is not None:
                     tools.observe(event, elapsed)
+                if observe is not None and kind not in AUDIO_EVENTS:
+                    observe(event, elapsed)
                 if kind in AUDIO_EVENTS:
                     samples = base64.b64decode(event["delta"], validate=True)
                     if len(samples) % 2:
@@ -62,8 +65,11 @@ async def replay(url: str, source: Path, trailing_seconds: float, *, tools=None)
                     cursor = 2 * round(elapsed * sample_rate)
                     if cursor > len(output):
                         output.extend(b"\0" * (cursor - len(output)))
+                    chunk = {"type": "audio_chunk", "time_s": elapsed, "samples": len(samples) // 2}
+                    if observe is not None:
+                        chunk.update(response_id=event.get("response_id"), output_start_sample=len(output) // 2)
                     output.extend(samples)
-                    events.append({"type": "audio_chunk", "time_s": elapsed, "samples": len(samples) // 2})
+                    events.append(chunk)
                 else:
                     events.append({"type": kind, "time_s": elapsed})
                     if kind == "response.cancelled":

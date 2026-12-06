@@ -1,5 +1,9 @@
 # Blockers and dependencies
 
-The broker sees the repaired GPU and currently allows admissions. Existing CUDA leases prohibit assuming simultaneous ownership of all three devices. A short fitting shared smoke is the first test. A necessary later multi-GPU allocation must come through the broker.
+The broker sees the repaired GPU and currently allows admissions. The short CUDA smoke and the three-stage 4B stock server completed on the repaired GPU under separate shared leases. Existing CUDA leases prohibit assuming simultaneous ownership of all three devices. A necessary later multi-GPU allocation must come through the broker.
 
 The 32B-compatible voice prerequisites, exact native donor tensor mappings, and speech-worker timing remain qualification work. The previous Qwen4 acoustic checkpoint missed tool grounding.
+
+The synthetic tag replay supplies authored response tags with no aligned audio event annotations or speaker IDs. Build the remaining paired supervision and independently grouped held-out audio. The stock replay's VAD and cancellation receipts cannot measure the playback buffer or the speaker.
+
+The operator deferred the Egg for this round. SSH also reported a changed host key at the prior address. Verify the device identity before the next live deployment or physical replay. Workstation tests and training can continue.

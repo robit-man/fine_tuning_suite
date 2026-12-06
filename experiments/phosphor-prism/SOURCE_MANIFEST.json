@@ -9,7 +9,8 @@
     "adventists-ai/DuplexJev-32B-Para": "757f9df3bf72ffc5b7a708696d47982c39d48d8c",
     "adventists-ai/DuplexJev-4B-Para": "a0aea2e705b2503695d61629f543d0fc9d30f8a7",
     "Qwen/Qwen3-Omni-30B-A3B-Instruct": "26291f793822fb6be9555850f06dfe95f2d7e695",
-    "Qwen/Qwen3-Omni-30B-A3B-Thinking": "2f443cfc4c54b14a815c0e2bb9a9d6cbcd9a748b"
+    "Qwen/Qwen3-Omni-30B-A3B-Thinking": "2f443cfc4c54b14a815c0e2bb9a9d6cbcd9a748b",
+    "ornith-ai/Ornith-1.5-9B": "489cb97981b8654bcfcf30ce1f94ed1b62e07b53"
   },
   "git_revisions": {
     "adventists-ai/sophon-realtime": "2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6",
@@ -72,5 +73,50 @@
       "sha256": "fe9ee1f04f418fe406e4a72b9dc0bf395b5bfb3d58b0bf72a257e04205689665"
     },
     "workstation_speech_worker_sha256": "5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93"
+  },
+  "expression_replay": {
+    "source": "https://www.modelscope.cn/datasets/AdventistsAI/Sophon-Realtime-tag-replay",
+    "revision": "9abbdd0191c76f8c2299f9042644ada278780a36",
+    "license": "Apache-2.0",
+    "prepared": {
+      "summary.json": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/tag-replay.RN5oEj/verified-speech/summary.json",
+        "sha256": "7328d62c8042d404b8a453e83d97372ac3547664883f01b9ee532b756b66ebcf"
+      },
+      "train.jsonl": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/tag-replay.RN5oEj/verified-speech/train.jsonl",
+        "sha256": "e52d9c2a2574b1b571383b25d11dfbbff824443c08dbe7291e919ee1f749e04e"
+      },
+      "eval.jsonl": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/tag-replay.RN5oEj/verified-speech/eval.jsonl",
+        "sha256": "15213ad994feaeee828f84a6983796386d4f50be873796ebd01a8667ef43792f"
+      }
+    },
+    "lexical_control_model": {
+      "repository": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+      "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "prepared": {
+        "train": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-asr.sgmms5/transcripts/train.jsonl",
+          "sha256": "131fd038d7cf300642d2d6b15feaac9469ca93424b8ec7e4d12b5a6a906d5190"
+        },
+        "eval": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-asr.sgmms5/transcripts/eval.jsonl",
+          "sha256": "93acf6ba0acc912e86b76ffdf14f773a1d119634c18a0c5cb01a85d7a94f8b8d"
+        }
+      }
+    }
+  },
+  "ornith_full_snapshot_intake": {
+    "inventory": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-full.7OLRCx/hf-tree.json",
+      "sha256": "85afb9fda5c0d7f2e97d3f75a8c8161a00e05b3f4a770854acd53238fec64f61"
+    },
+    "license": "MIT",
+    "expected_checkpoint_bytes": 19306303864,
+    "verified": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-full.7OLRCx/verified.json",
+      "sha256": "190eb8074d21f9b2f573c9f8d48ddcb6607ac160c7afd0bf38e2e90ece98684b"
+    }
   }
 }

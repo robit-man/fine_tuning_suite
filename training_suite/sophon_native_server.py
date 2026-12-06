@@ -130,6 +130,11 @@ def read_profile(path: Path) -> dict:
             optional.add("features")
             if video.get("features", "pooler") not in ("pooler", "pooler_deepstack"):
                 raise ValueError("Prism Omni video requires a supported feature layout")
+            if "layerwise_projector" in video or "layerwise_projector_sha256" in video:
+                if video.get("features") != "pooler_deepstack":
+                    raise ValueError("Prism layerwise video requires the Omni DeepStack layout")
+                paths.add("layerwise_projector")
+                pinned.add("layerwise_projector_sha256")
             shards = video.get("shards")
             if (not isinstance(shards, dict) or not shards
                     or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
@@ -147,8 +152,10 @@ def read_profile(path: Path) -> dict:
             if not isinstance(value, str) or not value:
                 raise ValueError(f"Prism video {name} requires a local path")
             target = (path.parent / value).resolve(strict=True)
-            if not (target.is_file() if name == "projector" else target.is_dir()):
+            if not (target.is_dir() if name == "processor" else target.is_file()):
                 raise ValueError(f"Prism video {name} has an unexpected file type")
+            if name == "layerwise_projector" and target.suffix != ".safetensors":
+                raise ValueError("Prism layerwise video needs a local safetensors artifact")
             video[name] = target
     if "mcp" in profile:
         mcp = profile["mcp"]
@@ -299,9 +306,12 @@ def _load_backplane(profile: dict, load_default):
         formatter, encode, count = load_original_video(video, composite, device="cuda:0")
     else:
         formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
-                                                         composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
+                                                         composite.config.vision_config, width=model.config.hidden_size,
+                                                         device="cuda:0", model_root=model_path)
         metadata["video_projection_sha256"] = video["projector_sha256"]
         metadata["video_feature_layout"] = video.get("features", "pooler")
+        if "layerwise_projector" in video:
+            metadata["video_layerwise_sha256"] = video["layerwise_projector_sha256"]
     metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source,
                     video_frame_size=video.get("frame_size", 128))
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata

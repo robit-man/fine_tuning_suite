@@ -1,0 +1,74 @@
+from hashlib import sha256
+import json
+from types import SimpleNamespace
+
+import pytest
+import torch
+from safetensors.torch import save_file
+
+from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
+from training_suite.models.qwen4_video_backplane import Qwen4LayerwiseVideoInput, video_layer_residuals
+from training_suite.models.qwen4_video_residuals import SCHEMA, VideoResidualProjector, load_layerwise_projector
+
+
+def test_layerwise_rows_are_scoped_to_visual_positions_and_prefill():
+    model = SimpleNamespace(model=SimpleNamespace(layers=[torch.nn.Identity() for _ in range(3)]),
+                            config=SimpleNamespace(hc_count=4))
+    projector = VideoResidualProjector(3, 2, 2, device="cpu")
+    features = torch.arange(24, dtype=torch.float32).reshape(2, 12)
+    hidden = torch.ones(1, 5, 8)
+    ids = torch.zeros(1, 5, dtype=torch.int64)
+    positions = torch.tensor([1, 4])
+
+    def decode():
+        states = hidden
+        for layer in model.model.layers:
+            states = layer(states)
+        return states
+
+    with video_layer_residuals(model, Qwen4AudioInput(ids)):
+        assert torch.equal(decode(), hidden)
+    packed = Qwen4LayerwiseVideoInput(ids, visual_positions=positions, layer_residuals=projector(features))
+    with video_layer_residuals(model, packed):
+        zero = decode()
+        assert torch.equal(zero, hidden)
+        zero.square().mean().backward()
+    assert all(tap[1].weight.grad.abs().max() > 0 for tap in projector.taps)
+
+    with torch.no_grad():
+        projector.taps[0][1].weight.fill_(0.1)
+        residuals = projector(features)
+    packed = Qwen4LayerwiseVideoInput(ids, visual_positions=positions, layer_residuals=residuals)
+    with pytest.raises(RuntimeError, match="native decoder stream shape"):
+        with video_layer_residuals(model, packed):
+            changed = decode()
+            assert torch.equal(changed[:, [0, 2, 3]], hidden[:, [0, 2, 3]])
+            assert torch.allclose(changed[:, positions], hidden[:, positions] + residuals[0].repeat(1, 4))
+            model.model.layers[0](hidden[:, :1])
+    assert torch.equal(decode(), hidden)
+    assert not any(layer._forward_hooks for layer in model.model.layers)
+
+
+def test_layerwise_artifact_checks_the_base_projection_and_donor(tmp_path):
+    config = tmp_path / "config.json"
+    index = tmp_path / "model.safetensors.index.json"
+    config.write_text('{"hidden_size": 2}')
+    index.write_text('{"weight_map": {}}')
+    donor = {"index_sha256": "a" * 64}
+    projector = VideoResidualProjector(3, 2, 2, device="cpu")
+    artifact = tmp_path / "layerwise.safetensors"
+    settings = {"projector_sha256": "b" * 64, "frame_size": 384, "layerwise_projector": artifact,
+                "shards": {"model.safetensors": "c" * 64}}
+    save_file(projector.state_dict(), artifact, metadata={
+        "schema": SCHEMA, "rank": "2", "frame_size": "384", "projector_sha256": settings["projector_sha256"],
+        "base_config_sha256": sha256(config.read_bytes()).hexdigest(),
+        "base_index_sha256": sha256(index.read_bytes()).hexdigest(),
+        "donor_index_sha256": donor["index_sha256"], "vision_shards": json.dumps(settings["shards"], sort_keys=True),
+    })
+    settings["layerwise_projector_sha256"] = sha256(artifact.read_bytes()).hexdigest()
+    loaded = load_layerwise_projector(settings, tmp_path, donor, tap_width=3, output_width=2, device="cpu")
+    assert not any(weight.requires_grad for weight in loaded.parameters())
+    assert all(torch.equal(actual, expected) for actual, expected in zip(loaded.parameters(), projector.parameters(), strict=True))
+    with pytest.raises(ValueError, match="pinned input projection"):
+        load_layerwise_projector({**settings, "frame_size": 128}, tmp_path, donor,
+                                 tap_width=3, output_width=2, device="cpu")

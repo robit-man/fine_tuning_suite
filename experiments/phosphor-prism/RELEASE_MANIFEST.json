@@ -376,5 +376,23 @@
         "sha256": "8b8d9be9e8d43d58c5614432255cd3c44ad01d54cf2a626dd5eb02fdc03fd473"
       }
     }
+  },
+  "prism_experimental_layerwise_video_fit": {
+    "release_eligible": false,
+    "validation_signs_exact": 0,
+    "validation_sign_test_count": 8,
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-video-fit.9qNpLN/fit/layerwise_projector.safetensors",
+      "sha256": "85ffd05ee058442ad882a87dce90183fe521c29a51a68362a4f650f5ec61bdb6"
+    }
+  },
+  "prism_experimental_five_level_expression_fit": {
+    "release_eligible": false,
+    "verified_fear_and_anger_cue_gains": 0,
+    "typed_tool_full_parity": false,
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/fit/attention.safetensors",
+      "sha256": "08abcd76fdd719a37aed61ab6b0bf00a182cadc12b6acbcf04605d70ba8e87b7"
+    }
   }
 }

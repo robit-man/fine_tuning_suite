@@ -2354,6 +2354,81 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-layerwise-prefill-probe.DrNZCY/probe/summary.json",
         "sha256": "3c67332b10f27b4810d2559cebcd367979339308d035459342ef0fe0eccf94bb"
       }
+    },
+    "layerwise_visual_fit": {
+      "updates_by_kind": {
+        "color": 6,
+        "sign": 18
+      },
+      "opposite_order_pairs": 9,
+      "nonzero_upper_projection_norms": {
+        "taps.0.1.weight": 0.549763023853302,
+        "taps.1.1.weight": 0.5572035312652588,
+        "taps.2.1.weight": 0.5496013164520264
+      },
+      "artifact_sha256": "85ffd05ee058442ad882a87dce90183fe521c29a51a68362a4f650f5ec61bdb6",
+      "zero_control": {
+        "last_logits_exact": true,
+        "frames_sha256": "4b5020109a34925313c4dd9f963355bc1fc5e26f8bda8becc3a4c93fdfcfa5d6",
+        "positions": 288
+      },
+      "cases": {
+        "ordered_sign": {
+          "initial": {
+            "token_loss": 3.5095425564795732,
+            "exact_decodes": 0
+          },
+          "final": {
+            "token_loss": 3.4022620755713433,
+            "exact_decodes": 0
+          }
+        },
+        "color": {
+          "initial": {
+            "token_loss": 0.10356727552425582,
+            "exact_decodes": 8
+          },
+          "final": {
+            "token_loss": 0.00020683798553970215,
+            "exact_decodes": 8
+          }
+        }
+      },
+      "updates": 24,
+      "recipe": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-video-fit.9qNpLN/fit/cohort.json",
+        "sha256": "460415926a875df297254bf576b31eba71e5353cc4cfbe161de9e03efcb79369"
+      },
+      "summary": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-video-fit.9qNpLN/fit/summary.json",
+        "sha256": "3ef8f29a4e8511c547be1f4b0a55964afad8a3d79556a7afbeaa9f1b4b6823dd"
+      },
+      "runtime_profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-video-fit.9qNpLN/fit/candidate-profile.json",
+        "sha256": "b8b9f1d8a03faf437faa963ee78dce0ec48dc0f2a71e445c5067a599357e33a0"
+      },
+      "independent_sign_run_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-final-signs.G4W4Sd",
+      "audiovisual_replay_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-av-holdout.93VPx7",
+      "independent_sign_reading": {
+        "text-first": {
+          "cases": 4,
+          "passed": 0,
+          "names_exact": 0,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-final-signs.G4W4Sd/read/text-first/summary.json",
+            "sha256": "5ce1c72968fb833d598f32a5a26306313d27699ea0d31a427f784e71de3dd6f7"
+          }
+        },
+        "video-first": {
+          "cases": 4,
+          "passed": 0,
+          "names_exact": 0,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-final-signs.G4W4Sd/read/video-first/summary.json",
+            "sha256": "316f3c9c9e0d958f65f1e328e183828d9682c39cad9358806122fc5751b1f445"
+          }
+        }
+      }
     }
   },
   "prism_native_spoken_tools": {
@@ -5585,7 +5660,7 @@
       },
       "joint_fit": {
         "planned_updates": 96,
-        "training_status": "retry_running_pending_qualification",
+        "training_status": "complete_experimental_spoken_retention_pending",
         "preflight": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/preflight.json",
           "sha256": "54a11d472c03cc09ce1ea02bc9ec7c29d0ca846cb11c5c90f823d8b7faf96744"
@@ -5601,7 +5676,154 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.KuXEk2/worker.log",
             "sha256": "9d04c03d9b9e6c28cfde1277489bc3ed6ec1874b7755d43887a86427fef8b365"
           }
-        }
+        },
+        "completed_updates": 96,
+        "artifact": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/fit/attention.safetensors",
+          "sha256": "08abcd76fdd719a37aed61ab6b0bf00a182cadc12b6acbcf04605d70ba8e87b7"
+        },
+        "paired_holdout": {
+          "native_acoustic": {
+            "count": 27,
+            "frozen_passed": 8,
+            "adapted_passed": 9,
+            "gains": [
+              [
+                "path",
+                4
+              ]
+            ],
+            "losses": [],
+            "frozen_exact_words": 14,
+            "adapted_exact_words": 17,
+            "slices": {
+              "anger": {
+                "count": 9,
+                "frozen_passed": 1,
+                "adapted_passed": 1,
+                "gains": [],
+                "losses": []
+              },
+              "anger level 4": {
+                "count": 2,
+                "frozen_passed": 0,
+                "adapted_passed": 0,
+                "gains": [],
+                "losses": []
+              },
+              "fear": {
+                "count": 8,
+                "frozen_passed": 1,
+                "adapted_passed": 1,
+                "gains": [],
+                "losses": []
+              },
+              "fear level 4": {
+                "count": 2,
+                "frozen_passed": 0,
+                "adapted_passed": 0,
+                "gains": [],
+                "losses": []
+              },
+              "neutral": {
+                "count": 10,
+                "frozen_passed": 6,
+                "adapted_passed": 7,
+                "gains": [
+                  [
+                    "path",
+                    4
+                  ]
+                ],
+                "losses": []
+              },
+              "neutral level 4": {
+                "count": 2,
+                "frozen_passed": 1,
+                "adapted_passed": 2,
+                "gains": [
+                  [
+                    "path",
+                    4
+                  ]
+                ],
+                "losses": []
+              }
+            }
+          },
+          "exact_transcript": {
+            "count": 27,
+            "frozen_passed": 14,
+            "adapted_passed": 14,
+            "gains": [],
+            "losses": [],
+            "frozen_exact_words": 21,
+            "adapted_exact_words": 26,
+            "slices": {
+              "anger": {
+                "count": 9,
+                "frozen_passed": 2,
+                "adapted_passed": 2,
+                "gains": [],
+                "losses": []
+              },
+              "anger level 4": {
+                "count": 2,
+                "frozen_passed": 0,
+                "adapted_passed": 0,
+                "gains": [],
+                "losses": []
+              },
+              "fear": {
+                "count": 8,
+                "frozen_passed": 2,
+                "adapted_passed": 2,
+                "gains": [],
+                "losses": []
+              },
+              "fear level 4": {
+                "count": 2,
+                "frozen_passed": 0,
+                "adapted_passed": 0,
+                "gains": [],
+                "losses": []
+              },
+              "neutral": {
+                "count": 10,
+                "frozen_passed": 10,
+                "adapted_passed": 10,
+                "gains": [],
+                "losses": []
+              },
+              "neutral level 4": {
+                "count": 2,
+                "frozen_passed": 2,
+                "adapted_passed": 2,
+                "gains": [],
+                "losses": []
+              }
+            }
+          },
+          "typed_tools": {
+            "count": 24,
+            "frozen_passed": 19,
+            "adapted_passed": 22,
+            "gains": [
+              "parcel-repair-0",
+              "parcel-repair-1",
+              "garden-0-chain-0",
+              "garden-direct"
+            ],
+            "losses": [
+              "garden-missing"
+            ]
+          }
+        },
+        "paired_holdout_receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/paired-heldout.json",
+          "sha256": "2bcff910b2ee31072480fd5016441d6bb6a17151914e8c5c1545bde2436eb0d8"
+        },
+        "spoken_retention_run_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI"
       }
     },
     "word_checked_control_playback": {

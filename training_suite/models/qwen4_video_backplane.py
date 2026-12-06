@@ -4,10 +4,51 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MethodType, SimpleNamespace
+from typing import Any
 
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput
+
+
+@dataclass(frozen=True)
+class LayerwiseVideoRows:
+    embeddings: Any
+    residuals: tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class Qwen4LayerwiseVideoInput(Qwen4AudioInput):
+    visual_positions: Any = field(kw_only=True)
+    layer_residuals: tuple[Any, ...] = field(kw_only=True)
+
+
+def _add_visual_rows(positions, rows, sequence_length, streams):
+    def hook(_layer, _args, hidden):
+        if hidden.shape != (1, sequence_length, rows.shape[-1] * streams):
+            raise RuntimeError("Qwen4 visual prefill changed the native decoder stream shape")
+        update = rows.to(device=hidden.device, dtype=hidden.dtype).unsqueeze(0).repeat(1, 1, streams)
+        return hidden.index_add(1, positions, update)
+
+    return hook
+
+
+@contextmanager
+def video_layer_residuals(model, packed):
+    """Attach projected Omni taps after blocks 0–2 for this prefill only."""
+    if not isinstance(packed, Qwen4LayerwiseVideoInput):
+        yield
+        return
+    layers = model.model.layers[:3]
+    streams = model.config.hc_count
+    with ExitStack() as stack:
+        for layer, rows in zip(layers, packed.layer_residuals, strict=True):
+            stack.enter_context(layer.register_forward_hook(_add_visual_rows(
+                packed.visual_positions, rows, packed.input_ids.shape[1], streams,
+            )))
+        yield
 
 
 def check_digest(path: Path, expected: str, *, artifact: str = "Prism video input") -> None:
@@ -55,6 +96,11 @@ def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *
         raise ValueError("a video turn needs one positive grid and a valid frame rate")
     temporal, height, width = grid[0].tolist()
     tiles = temporal * (height // merge) * (width // merge)
+    layerwise = video if isinstance(video, LayerwiseVideoRows) else None
+    if layerwise is not None:
+        video = layerwise.embeddings
+        if len(layerwise.residuals) != 3 or any(rows.shape != video.shape for rows in layerwise.residuals):
+            raise ValueError("each native visual tap needs the same video grid and Qwen4 width")
     if height % merge or width % merge or video.shape != (tiles, backplane.signature.hidden_width):
         raise ValueError("video projections do not match the native Qwen4 grid")
     prefix = backplane.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=backplane.think)
@@ -103,6 +149,9 @@ def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *
     if audio is not None:
         audio_positions = (ids[0] == backplane.audio_token_id).nonzero(as_tuple=True)[0]
         embeddings = embeddings.index_copy(1, audio_positions, audio.to(device, table.weight.dtype).unsqueeze(0))
+    if layerwise is not None:
+        return Qwen4LayerwiseVideoInput(ids, embeddings, labels, position_ids=position, rope_delta=delta,
+                                        visual_positions=video_positions, layer_residuals=layerwise.residuals)
     return Qwen4AudioInput(ids, embeddings, labels, position_ids=position, rope_delta=delta)
 
 
@@ -118,6 +167,10 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
         self.encode_video = encode_video
         self._clip = None
         self._video_features = None
+
+    def prefill(self, packed):
+        with video_layer_residuals(self.model, packed):
+            return super().prefill(packed)
 
     def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None):
         import torch
@@ -231,7 +284,7 @@ def load_omni_video_encoder(settings, donor_root, donor_pins, vision_config, *, 
     return formatter, tower, processor, count
 
 
-def load_video_projection(settings, donor_root, donor_pins, vision_config, *, width, device):
+def load_video_projection(settings, donor_root, donor_pins, vision_config, *, width, device, model_root):
     import torch
     from safetensors.torch import load_file
 
@@ -248,8 +301,18 @@ def load_video_projection(settings, donor_root, donor_pins, vision_config, *, wi
     if not torch.isfinite(weight).all() or not torch.isfinite(bias).all():
         raise ValueError("video projection weights must be finite")
 
+    layerwise = None
+    if "layerwise_projector" in settings:
+        from training_suite.models.qwen4_video_residuals import load_layerwise_projector
+
+        if deepstack_count != 3:
+            raise ValueError("layerwise video needs the three pinned Omni taps")
+        layerwise = load_layerwise_projector(settings, model_root, donor_pins, tap_width=tower.config.out_hidden_size,
+                                             output_width=width, device=device)
+
     def project(features):
-        return torch.nn.functional.linear(features.float(), weight, bias)
+        pooled = torch.nn.functional.linear(features.float(), weight, bias)
+        return pooled if layerwise is None else LayerwiseVideoRows(pooled, layerwise(features))
 
     encode_video = bind_video_encoder(tower, processor, device, project, deepstack_count=deepstack_count,
                                       frame_size=settings.get("frame_size", 128))

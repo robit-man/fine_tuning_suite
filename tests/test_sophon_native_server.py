@@ -87,6 +87,16 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
         profile_file.write_text(json.dumps(profile))
         assert read_profile(profile_file)["prism_video"]["frame_size"] == size
 
+    (path / "layerwise.safetensors").touch()
+    profile["prism_video"]["layerwise_projector"] = "layerwise.safetensors"
+    profile["prism_video"]["layerwise_projector_sha256"] = "a" * 64
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="requires the Omni DeepStack layout"):
+        read_profile(profile_file)
+    profile["prism_video"]["features"] = "pooler_deepstack"
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["prism_video"]["layerwise_projector"] == path / "layerwise.safetensors"
+
     native = {name: profile["prism_video"][name] for name in ("processor", "processor_sha256", "preprocessor_sha256")}
     profile["prism_video"] = {**native, "source": "qwen4_original", "frame_size": 256}
     profile_file.write_text(json.dumps(profile))

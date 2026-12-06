@@ -63,6 +63,7 @@ class NativeSpeechFrame:
 @dataclass(frozen=True)
 class NativeSpeechFailure:
     message: str
+    error_type: str | None = None
 
 
 _ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|function|parameter|think)\b", re.IGNORECASE)
@@ -239,4 +240,4 @@ class NativeTurnRuntime:
                     yield NativeSpeechFrame(frame)
         except (SophonSpeechError, ValueError) as exc:
             if not cancelled.is_set():
-                yield NativeSpeechFailure(str(exc))
+                yield NativeSpeechFailure(str(exc), error_type=type(exc).__name__)

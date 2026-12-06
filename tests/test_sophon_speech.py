@@ -159,6 +159,21 @@ def test_speech_cancellation_is_observed_while_waiting_for_first_pcm(monkeypatch
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
+def test_synthesis_deadline_after_pcm_is_a_distinct_failure(monkeypatch):
+    from threading import Event
+    from types import SimpleNamespace
+    from training_suite.sophon_speech import SophonSpeechDeadlineExceeded
+
+    clock = iter([0.0, 1.0, 46.0])
+    monkeypatch.setattr("training_suite.sophon_speech.time", SimpleNamespace(monotonic=lambda: next(clock)))
+    worker = LocalWorker(timeout_s=45)
+    frames = worker.frames("A reply that has begun.", "en", cancelled=Event())
+    assert next(frames) == b"\x00\x10"
+    with pytest.raises(SophonSpeechDeadlineExceeded):
+        next(frames)
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
 def test_empty_backend_success_is_an_http_failure():
     worker = LocalWorker()
     worker.frames_to_return = ['{"type":"done"}']

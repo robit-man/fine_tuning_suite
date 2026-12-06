@@ -66,13 +66,25 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
         read_profile(profile_file)
     profile["qwen4"] = {"tokenizer_sha256": "8" * 64, "encoder_sha256": "9" * 64}
     profile_file.write_text(json.dumps(profile))
-    assert read_profile(profile_file)["prism_video"]["projector"] == path / "video.safetensors"
+    projected = read_profile(profile_file)["prism_video"]
+    assert projected["projector"] == path / "video.safetensors"
+    assert projected["frame_size"] == 128
+    profile["prism_video"]["frame_size"] = 256
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["prism_video"]["frame_size"] == 256
 
     native = {name: profile["prism_video"][name] for name in ("processor", "processor_sha256", "preprocessor_sha256")}
-    profile["prism_video"] = {**native, "source": "qwen4_original"}
+    profile["prism_video"] = {**native, "source": "qwen4_original", "frame_size": 256}
     profile_file.write_text(json.dumps(profile))
     loaded = read_profile(profile_file)["prism_video"]
     assert loaded["source"] == "qwen4_original" and loaded["processor"] == path / "video-processor"
+    assert loaded["frame_size"] == 256
+    for invalid_size in (224, "256", True):
+        profile["prism_video"]["frame_size"] = invalid_size
+        profile_file.write_text(json.dumps(profile))
+        with pytest.raises(ValueError, match="frame size"):
+            read_profile(profile_file)
+    profile["prism_video"]["frame_size"] = 256
     profile["prism_video"]["projector"] = "video.safetensors"
     profile_file.write_text(json.dumps(profile))
     with pytest.raises(ValueError, match="source and pinned configuration"):

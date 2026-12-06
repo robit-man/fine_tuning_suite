@@ -159,7 +159,11 @@ python -m training_suite sophon-live-mic \
   --events "$SESSION_EVENTS_JSONL"
 ```
 
-The client fixes the session to the system default microphone and speaker at startup. Pass `--source` and `--sink` to select other devices. Speak, then pause to commit the private draft. Speaking again interrupts playback and stops the active speaker stream. Press Ctrl+C to end capture. The optional event file records device names, speech detection, server cancellation, first PCM arrival and playback drain using the client clock. It omits waveform data, assistant text, and tool payloads. Use a separate acoustic or device monitor to measure first audible playback and the audible stop.
+The client fixes the session to the system default microphone and speaker at startup. Pass `--source` and `--sink` to select other devices. Speak, then pause to commit the private draft. Speaking again interrupts playback and stops the active speaker stream. Press Ctrl+C to end capture. The optional event file records device names, speech detection, server cancellation, first PCM arrival and playback drain. It includes elapsed milliseconds and the workstation monotonic timestamp in nanoseconds so a local device monitor can share the clock. The file omits waveform data, assistant text, and tool payloads. Use an acoustic or device monitor to measure first audible playback and the audible stop.
+
+The Prism experiment `probe_prism_virtual_duplex.py` runs this same client against the native server with two private PipeWire null sinks. It injects the frozen Boston and Baltimore requests through the capture sink's monitor and checks cancellation and subsequent playback on the separate output sink. Its output includes the client trace, monitor levels and fixture replies for semantic review. The monitor timestamps mark completion of captured Pulse blocks. Use a physical microphone and speaker to qualify acoustic latency and echo behavior.
+
+For a pinned Prism video profile, `prism_video.frame_size` sets the square raster given to either native visual tower. Omit it for the 128-pixel default. The 256-pixel option is available for visual transfer experiments. Compare it with 128 pixels using the same higher-resolution source clips and token budget before selecting a deployment profile.
 
 ## Original realtime tool replay
 

@@ -95,7 +95,7 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Prism video requires a supported encoder source")
         pinned = set(_VIDEO_PROCESSOR_PINS)
         paths = {"processor"}
-        optional = {"source"}
+        optional = {"source", "frame_size"}
         if source == "qwen3_omni_projected":
             pinned.add("projector_sha256")
             paths.add("projector")
@@ -111,6 +111,9 @@ def read_profile(path: Path) -> dict:
         if (not required <= video.keys() <= required | optional
                 or not all(_valid_sha256(video[name]) for name in pinned)):
             raise ValueError("Prism video source and pinned configuration do not match")
+        frame_size = video.setdefault("frame_size", 128)
+        if type(frame_size) is not int or frame_size not in (128, 256):
+            raise ValueError("Prism video frame size must be 128 or 256 pixels")
         for name in paths:
             value = video[name]
             if not isinstance(value, str) or not value:
@@ -266,7 +269,8 @@ def _load_backplane(profile: dict, load_default):
                                                          composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
         metadata["video_projection_sha256"] = video["projector_sha256"]
         metadata["video_feature_layout"] = video.get("features", "pooler")
-    metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source)
+    metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source,
+                    video_frame_size=video.get("frame_size", 128))
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata
 
 

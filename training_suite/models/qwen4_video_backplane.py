@@ -180,14 +180,13 @@ def vision_feature_rows(output, deepstack_count=0):
     return torch.cat([pooled, *taps], dim=-1)
 
 
-def bind_video_encoder(tower, processor, device, project=None, *, deepstack_count=0):
+def bind_video_encoder(tower, processor, device, project=None, *, deepstack_count=0, frame_size=128):
     import numpy as np
     import torch
 
     @torch.inference_mode()
     def encode_video(frames):
-        # Both towers receive the 128px frame preprocessing used when the affine bridge was fitted.
-        video = np.stack([np.asarray(frame.resize((128, 128))) for frame in frames])
+        video = np.stack([np.asarray(frame.resize((frame_size, frame_size))) for frame in frames])
         values = processor(videos=[video], do_sample_frames=False, do_resize=False, return_tensors="pt")
         grid = values["video_grid_thw"].to(device)
         patches = values["pixel_values_videos"].to(device, torch.bfloat16)
@@ -203,7 +202,8 @@ def load_original_video(settings, composite, *, device):
 
     formatter, processor = video_frontend(settings, composite.config.vision_config)
     tower = composite.model.visual.to(device=device, dtype=torch.bfloat16).eval()
-    return formatter, bind_video_encoder(tower, processor, device), len(tower.state_dict())
+    encode_video = bind_video_encoder(tower, processor, device, frame_size=settings.get("frame_size", 128))
+    return formatter, encode_video, len(tower.state_dict())
 
 
 def load_omni_video_encoder(settings, donor_root, donor_pins, vision_config, *, device):
@@ -251,7 +251,9 @@ def load_video_projection(settings, donor_root, donor_pins, vision_config, *, wi
     def project(features):
         return torch.nn.functional.linear(features.float(), weight, bias)
 
-    return formatter, bind_video_encoder(tower, processor, device, project, deepstack_count=deepstack_count), count
+    encode_video = bind_video_encoder(tower, processor, device, project, deepstack_count=deepstack_count,
+                                      frame_size=settings.get("frame_size", 128))
+    return formatter, encode_video, count
 
 
 def video_deepstack_count(tower, settings):

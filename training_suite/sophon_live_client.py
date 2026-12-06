@@ -7,7 +7,7 @@ import json
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing, suppress
-from time import monotonic
+from time import monotonic_ns
 from urllib.parse import urlsplit
 
 from websockets.asyncio.client import connect
@@ -258,10 +258,11 @@ def run_cli(args):
     if not args.events:
         asyncio.run(run(lambda _event: None))
         return
-    clock = monotonic()
+    clock = monotonic_ns()
     with args.events.open("x", encoding="utf-8") as output:
         def log(event):
-            output.write(json.dumps({"elapsed_ms": (monotonic() - clock) * 1000, **event}) + "\n")
+            now = monotonic_ns()
+            output.write(json.dumps({"elapsed_ms": (now - clock) / 1e6, "monotonic_ns": now, **event}) + "\n")
             output.flush()
 
         asyncio.run(run(log))

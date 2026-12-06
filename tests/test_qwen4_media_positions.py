@@ -123,3 +123,29 @@ def test_omni_deepstack_projection_preserves_the_pooler_and_order_of_native_taps
     output.deepstack_features[-1] = rows[:2]
     with pytest.raises(ValueError, match="misaligned deepstack"):
         qwen4_video_backplane.vision_feature_rows(output, deepstack_count=3)
+
+
+@pytest.mark.parametrize("size", [128, 256])
+def test_native_video_raster_reaches_processor_without_a_second_resize(size):
+    from PIL import Image
+
+    patches = torch.ones((1, 2))
+    grid = torch.tensor([[1, size // 16, size // 16]])
+    seen = []
+
+    def process(*, videos, do_sample_frames, do_resize, return_tensors):
+        seen.append(videos[0].shape)
+        assert not do_sample_frames and not do_resize and return_tensors == "pt"
+        return {"video_grid_thw": grid, "pixel_values_videos": patches}
+
+    def vision(values, *, grid_thw):
+        assert values.dtype == torch.bfloat16
+        assert torch.equal(grid_thw, grid)
+        return SimpleNamespace(pooler_output=values)
+
+    frames = [Image.new("RGB", (256, 256)) for _ in range(2)]
+    encode = qwen4_video_backplane.bind_video_encoder(vision, process, "cpu", frame_size=size)
+    rows, actual = encode(frames)
+    assert rows.shape == patches.shape
+    assert torch.equal(actual, grid)
+    assert seen == [(2, size, size, 3)]

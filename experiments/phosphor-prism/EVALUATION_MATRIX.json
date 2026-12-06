@@ -1720,6 +1720,282 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-live-av.wSPNi8/comparison.json",
         "sha256": "da025d4fabcc6952f5206ed3bdaf3e76cb2a410eb8855a4787c969f09e20a78e"
       }
+    },
+    "deepstack_typed_venue": {
+      "cases": 8,
+      "pooled_passed": 0,
+      "deepstack_passed": 0,
+      "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+      "same_gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+      "pooled": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-deepstack-typed-av.Jdg44Lc/pooled/summary.json",
+        "sha256": "1afd2dabaf547df7aaca4d5ee669b5c634d04a005aba8e3b75cbccfc9b84f69a"
+      },
+      "deepstack": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-deepstack-typed-av.Jdg44Lc/deepstack/summary.json",
+        "sha256": "5656dd150d64d5853f85188a1c0be19721de5e147d86c59ef765f4a7ec0c81f9"
+      }
+    },
+    "video_raster_short_budget_pilot": {
+      "fixture": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster.D07nmM/fixtures/fixtures.json",
+        "sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1"
+      },
+      "original_128_passed": 4,
+      "original_128_cases": 4,
+      "original_256_passed_before_termination": 2,
+      "original_256_case_terminated": "2-3",
+      "new_token_budget": 48,
+      "failure": "decoder exhausted pilot budget on the third case",
+      "run_script": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster.D07nmM/run.sh",
+        "sha256": "0c51aa502d678f3c325506f870ebeafacf0eae603e88f2b8131056c4d0aa0f10"
+      },
+      "original_128": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster.D07nmM/original-128/summary.json",
+        "sha256": "cda153408f113d429c7b42d5743617b704125f54cbffdaa24fb70e12d2391d69"
+      },
+      "original_256_log": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster.D07nmM/original-256.log",
+        "sha256": "25c0c5b52eeeaad2de97e1d03f79284d993543f1d3d246016c4f51fe9cd77bde"
+      }
+    },
+    "video_raster_comparison": {
+      "lanes": {
+        "original-128": {
+          "cases": 4,
+          "passed": 4,
+          "names_exact": 8,
+          "profile_sha256": "49500d80cdb73c621c381291bec3b9507884d1de51c0f0f90f01ddea181b3fb9",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "current_video": true,
+            "native_video_tensors": 333,
+            "video_encoder_source": "qwen4_original",
+            "video_frame_size": 128,
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "max_new_tokens": 96,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/original-128/summary.json",
+            "sha256": "a3e3d098718451fa2f59d3b1b06678f0390d08136158e1d468b1c3659ba50f62"
+          }
+        },
+        "original-256": {
+          "cases": 4,
+          "passed": 4,
+          "names_exact": 8,
+          "profile_sha256": "53f8f2f6bc28d23e291e2f86e07559b9f1af360bf2c66243b370584e5daa0b7c",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "current_video": true,
+            "native_video_tensors": 333,
+            "video_encoder_source": "qwen4_original",
+            "video_frame_size": 256,
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "max_new_tokens": 96,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/original-256/summary.json",
+            "sha256": "0c6202d273443ccbd389bab2a7cd143734bfdaccecb5d8ddca6680a5cf0857b7"
+          }
+        },
+        "deepstack-128": {
+          "cases": 4,
+          "passed": 0,
+          "names_exact": 0,
+          "profile_sha256": "c94033073a3ef12ad62c0a60c59bf265fdbc15f81942ed4f766086310008e6d0",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "video_projection_sha256": "8431b177674bb4aea02c9ed42528e13e3e5f3b282c1ecc7383d3fc2091643344",
+            "video_feature_layout": "pooler_deepstack",
+            "current_video": true,
+            "native_video_tensors": 351,
+            "video_encoder_source": "qwen3_omni_projected",
+            "video_frame_size": 128,
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "max_new_tokens": 96,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/deepstack-128/summary.json",
+            "sha256": "f34785c076b18272d19d96c3c7130df8c1e728499f00f8a250f7b067bb1cdf22"
+          }
+        },
+        "deepstack-256": {
+          "cases": 4,
+          "passed": 0,
+          "names_exact": 0,
+          "profile_sha256": "e1e39f4a49b4a367e29cb89c5551938b7dd9d42a26606f24cab8f73346d84aef",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "video_projection_sha256": "8431b177674bb4aea02c9ed42528e13e3e5f3b282c1ecc7383d3fc2091643344",
+            "video_feature_layout": "pooler_deepstack",
+            "current_video": true,
+            "native_video_tensors": 351,
+            "video_encoder_source": "qwen3_omni_projected",
+            "video_frame_size": 256,
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "max_new_tokens": 96,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/deepstack-256/summary.json",
+            "sha256": "fac30682cf63fdff8b91360358ec55decf91fb05d7421e1f439719db7d74c234"
+          }
+        }
+      },
+      "runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/run.sh",
+        "sha256": "0c51aa502d678f3c325506f870ebeafacf0eae603e88f2b8131056c4d0aa0f10"
+      },
+      "scope": "typed synthetic sign reading",
+      "default_frame_size": 128,
+      "omni_projection_raster_increase_recovered_reading": false,
+      "fixture": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-retry.aTREkC/fixtures/fixtures.json",
+        "sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1"
+      }
+    },
+    "video_raster_untouched_omni": {
+      "scope": "original Omni thinker and processor, no Talker, fixed native frame grids",
+      "snapshot": "26291f793822fb6be9555850f06dfe95f2d7e695",
+      "lanes": {
+        "128": {
+          "cases": 4,
+          "passed": 2,
+          "names_exact": 6,
+          "runtime": {
+            "video_encoder_source": "qwen3_omni_original",
+            "video_frame_size": 128
+          },
+          "max_new_tokens": 96,
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-native-omni.dKL7G7/probe/128/summary.json",
+            "sha256": "c0af82c1c93f084cf5235e6d5c3157af8664d5c235a903253f0e0d0581a08be3"
+          }
+        },
+        "256": {
+          "cases": 4,
+          "passed": 0,
+          "names_exact": 0,
+          "runtime": {
+            "video_encoder_source": "qwen3_omni_original",
+            "video_frame_size": 256
+          },
+          "max_new_tokens": 96,
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-native-omni.dKL7G7/probe/256/summary.json",
+            "sha256": "21257d439cfbd298b3233b6e623d64589cb116b4cf9d3c4acc230b8e2299d9e1"
+          }
+        }
+      },
+      "first_start_dependency_failure": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-native-omni.e8dSgV/broker.log",
+        "sha256": "36b8f79a97406e6441229f59171d02e76d066fa118301fbbb60816dd832dd57c"
+      },
+      "probe": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-native-omni.dKL7G7/probe.sha256",
+        "sha256": "d48f88d5c6d13e755cec3bf6c225c2bdfe86869b703a59630b154f74daeee6cc"
+      }
     }
   },
   "prism_native_spoken_tools": {
@@ -4144,6 +4420,47 @@
           "sha256": "9cc2928fe1267845bdda7277a3ee625e385d42b04da5afa0a6b91c7cab555392"
         }
       }
+    },
+    "mixed_spoken_holdout": {
+      "cases": 12,
+      "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+      "baseline_passed": 5,
+      "mixed_passed": 3,
+      "placement": "same scoped A100 Torch host-expert placement, native Omni and original Talker",
+      "median_baseline_commit_to_first_nonsilent_pcm_ms": 5562.806689000354,
+      "median_mixed_commit_to_first_nonsilent_pcm_ms": 4123.829817001024,
+      "lost_passes": [
+        "direct",
+        "silence"
+      ],
+      "mixed_gain_count": 0,
+      "mixed_typed_passed": 24,
+      "paired_spoken": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/comparison.json",
+        "sha256": "e30d7c4211bc976f452bc355986fe597b78f672635ee4604b0ef4e76da439016"
+      },
+      "typed": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/typed-mixed/summary.json",
+        "sha256": "9cc2928fe1267845bdda7277a3ee625e385d42b04da5afa0a6b91c7cab555392"
+      }
+    },
+    "mixed_spoken_playback": {
+      "case": "boston",
+      "default_sink": "BTS0011",
+      "both_completed": true,
+      "delivery": "saved benchmark audio",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-spoken-speaker.Dq4OEP/verified-fixture.json",
+        "sha256": "cc9d716b3ec0cf779687eac8307e9c145d2e3490e7b73d4c1065b1a9f4c1ed04"
+      },
+      "samples": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-spoken-speaker.Dq4OEP/audio.sha256",
+        "sha256": "a46a31be033aef6a0bca37024da16f27bb7be4bb14f718c8524e641d54ecdc74"
+      },
+      "default_sink_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-spoken-speaker.Dq4OEP/default-sink.txt",
+        "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+      }
     }
   },
   "workstation_native_microphone_client": {
@@ -4201,6 +4518,79 @@
         "sha256": "2534c016b3a3476202752d80b5e0c00eecb969fbd2a09b9ad4b1de9a21dca5ca"
       }
     },
-    "physical_qualification": "open"
+    "physical_qualification": "open",
+    "deployed_virtual_device_run": {
+      "scope": "recorded 16 kHz requests via virtual PipeWire capture, deployed Native WebSocket and CLI, fully resident Qwen4, native Omni audio, original Sophon speech, virtual speaker",
+      "monitor_definition": "read completion of a 20 ms virtual sink PCM block with peak magnitude >=200",
+      "first_turn_playout_before_barge_in_ms": 382.35975,
+      "first_old_monitor_block_after_open_ms": 22.304182,
+      "barge_in_to_last_old_monitor_block_ms": 17.51158,
+      "barge_in_to_cancel_notice_ms": 0.627239,
+      "barge_in_to_playback_abort_ms": 0.938868,
+      "committed_to_first_pcm_ms": {
+        "1": 2744.075859,
+        "2": 4813.367026
+      },
+      "response_status": {
+        "1": "cancelled",
+        "2": "ok"
+      },
+      "accepted_tool_results_by_generation": {
+        "1": 0,
+        "2": 1
+      },
+      "completed_second_playout_frames_above_threshold": 263,
+      "first_turn_semantic_gate": "failed_unsourced_barstow_weather",
+      "second_turn_semantic_gate": "correct_baltimore_fixture_with_successful_tool_result",
+      "device_routes": "virtual PipeWire nodes, default devices restored",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/summary.json",
+        "sha256": "e03d1e357bbe17bf9d3eb70481ce49b32897c1ca72ebd5826dd4816c35e89fb3"
+      },
+      "monitor": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/virtual-sink-levels.jsonl",
+        "sha256": "948ada526947dc0bb33db7e8c884f10aa3b0f35cab226a3552896403c32b9d7e"
+      },
+      "client_trace": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/events.jsonl",
+        "sha256": "3425e55fbaf0edec2e4cc7acf200874acf7625bbbd199e0173e49d2560b7e3bf"
+      },
+      "fixture_answers": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/client.log",
+        "sha256": "f9d78760567e4f2c033a0e7593d555bbbd7f01686b2c1a08339a9ff9ceb8ba5a"
+      },
+      "driver": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/probe_virtual_devices.py",
+        "sha256": "d5f21deefbd853b8bfbad8b4b964883d3dad018eb4c0958a32d8fc3b03e6b44b"
+      },
+      "server": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/model.ready",
+        "sha256": "079dbe00ffa2bf121cad6bf826bd973812e22798066151a3336a90f7c8179aac"
+      },
+      "profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/profile.json",
+        "sha256": "9d330e1bf6cbe467a50a5e2fb0466bfff86ed04c5cef99ce3d5b67a31d0cd070"
+      },
+      "input_digests": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/inputs.sha256",
+        "sha256": "e11b73befc13bf19d7987ff0e909392ea30603448af1fd22a610704931daef2c"
+      }
+    },
+    "offline_silero_tail_check": {
+      "scope": "exact source PCM and four silent offsets, pinned Silero on CPU",
+      "boston_and_baltimore_discarded_tails_zero_energy": true,
+      "direct_question_tail_nonzero_offsets": 3,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-vad-tail-check.j05RrZ/summary.json",
+        "sha256": "5fbb556632acf6e8cfdbc79c77c3501e237253eede81778107dfbf3012198be1"
+      }
+    },
+    "raster_and_duplex_suite_tests": {
+      "passed": 542,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-raster-duplex-final-tests.jMwdbn/test.log",
+        "sha256": "75cd7c9e81ca48764b05dc7274cc0c10f65a368e0cc0e278e893d948ae05d215"
+      }
+    }
   }
 }

@@ -121,7 +121,8 @@ def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kin
             raise ValueError("each native visual tap needs the same video grid and Qwen4 width")
     if height % merge or width % merge or visual.shape != (tiles, backplane.signature.hidden_width):
         raise ValueError(f"{kind} features do not match the native Qwen4 grid")
-    prefix = backplane.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=backplane.think)
+    thinking = backplane.thinking_controls()
+    prefix = backplane.encoder.render_tokens(history, tools, add_generation_prompt=True, **thinking)
     target_ids, target_labels = [], []
     if response is not None:
         if isinstance(response, str) and response.strip():
@@ -129,7 +130,7 @@ def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kin
         if not isinstance(response, dict) or response.get("role") != "assistant":
             raise ValueError("native visual supervision requires one assistant response")
         full_ids, full_labels = backplane.encoder.render_tokens_and_labels(
-            [*history, response], tools, enable_thinking=backplane.think,
+            [*history, response], tools, **thinking,
         )
         if full_ids[:len(prefix)] != prefix or len(full_ids) != len(full_labels):
             raise ValueError("visual supervision changed the native generation prefix")

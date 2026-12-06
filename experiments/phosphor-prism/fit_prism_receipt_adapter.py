@@ -127,7 +127,7 @@ def pack(backplane, case):
 
 
 def pack_text_history(backplane, history, tools, name):
-    options = {"enable_thinking": backplane.think}
+    options = backplane.thinking_controls()
     ids, labels = backplane.encoder.render_tokens_and_labels(history, tools, **options)
     for i in range(2, len(history)):
         if history[i]["role"] != "assistant":

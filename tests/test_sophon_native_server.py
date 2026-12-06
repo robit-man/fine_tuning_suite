@@ -33,6 +33,17 @@ def test_profile_accepts_pinned_qwen4_codec(profile_file):
     assert read_profile(profile_file)["qwen4"] == pins
 
 
+def test_profile_validates_native_qwen4_reasoning_effort(profile_file):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "reasoning_effort": "low"}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"]["reasoning_effort"] == "low"
+    profile["qwen4"]["reasoning_effort"] = "medium"
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        read_profile(profile_file)
+
+
 def test_native_expression_is_opt_in_and_instructs_only_spoken_delivery(profile_file):
     profile = json.loads(profile_file.read_text())
     assert "speech_expression" not in read_profile(profile_file)

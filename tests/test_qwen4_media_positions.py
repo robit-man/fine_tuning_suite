@@ -50,6 +50,32 @@ def test_projected_prefill_and_cache_keep_separate_token_and_rotary_positions():
     assert second_decode["position_ids"].item() == 5
 
 
+@pytest.mark.parametrize("effort, thinking", [(None, False), ("off", False), ("low", True)])
+def test_qwen4_native_reasoning_control_sets_prompt_and_generated_body(effort, thinking):
+    table = torch.nn.Embedding(32, 2)
+    model = SimpleNamespace(
+        config=SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,
+                               max_position_embeddings=64),
+        get_input_embeddings=lambda: table, generation_config=SimpleNamespace(eos_token_id=3),
+    )
+    tokenizer = SimpleNamespace(tokenize_segment=lambda segment, **_: [17] if segment == "<|audio_pad|>" else [24])
+    expected_options = {"enable_thinking": thinking}
+    if effort is not None:
+        expected_options["reasoning_effort"] = effort
+
+    def render(_messages, _tools, *, add_generation_prompt, **options):
+        assert add_generation_prompt and options == expected_options
+        return [1, 24] if thinking else [1, 24, 25]
+
+    encoder = SimpleNamespace(render_tokens=render)
+    backplane = Qwen4AudioBackplane(model, tokenizer, encoder, None, reasoning_effort=effort)
+    backplane.prefill = lambda _: SimpleNamespace(logits=torch.tensor([[[0., 0., 0., 1.]]]))
+    packed = backplane.pack([{"role": "user", "content": "Test."}])
+    assert backplane.generate_token_ids(packed, max_new_tokens=2, cancelled=Event()) == (
+        [24] if thinking else [], True,
+    )
+
+
 def test_affine_alignment_handles_nonaligned_feature_width_and_unseen_rows():
     source = torch.tensor([[[0., 0.], [1., 0.]], [[0., 1.], [1., 1.]]])
     expected_weight = torch.tensor([[1., 2., 3.], [-1., -2., 1.]])
@@ -93,7 +119,8 @@ def test_video_answer_labels_follow_expanded_native_media_prefix():
     encoder = SimpleNamespace(render_tokens=lambda *args, **options: prefix.copy(),
                               render_tokens_and_labels=lambda *args, **options: (prefix + [4, 5], [-100] * 6 + [4, 5]))
     tokenizer = SimpleNamespace(tokenize_segment=lambda text, **opts: [7, 8, 9] if text.startswith("<|") else [10, 7, 8, 9])
-    backplane = SimpleNamespace(encoder=encoder, tokenizer=tokenizer, think=False,
+    backplane = SimpleNamespace(encoder=encoder, tokenizer=tokenizer,
+                                thinking_controls=lambda: {"enable_thinking": False},
                                 audio_token_id=6,
                                 model=SimpleNamespace(get_input_embeddings=lambda: table),
                                 signature=SimpleNamespace(hidden_width=2, context_limit=32))

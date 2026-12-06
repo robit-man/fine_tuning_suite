@@ -8707,7 +8707,7 @@
         }
       },
       "continuation_blends": {
-        "status": "experimental_validation_inference_pending",
+        "status": "calibration_selected_075_exact_spoken_and_av_replays_queued",
         "export": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-auditory-affine-mix.siduaC/candidates/receipt.json",
           "sha256": "ef6dae3330b07265befcb1e2700f5b9372e8c1ea637f24196dff387058f4cb78"
@@ -8720,6 +8720,87 @@
         "arithmetic_audit": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-auditory-affine-mix.siduaC/affine-runtime-audit.json",
           "sha256": "90b1db71d48631bd7dd5fd6bdc0f4020c69802310a2f82c90af7170b41e61ece"
+        },
+        "calibration": {
+          "cases_per_arm": 108,
+          "total_scored_targets": 540,
+          "scope": "validation supervised loss on pinned cached audio features",
+          "selection_rule": "Require no loss increase in any retention group and a decrease in each auditory group.",
+          "selected_alpha": 0.75,
+          "arm_losses": [
+            {
+              "alpha": 0.0,
+              "mean_loss": {
+                "entity_first_response": 0.7937698727473617,
+                "entity_transcript": 0.8922236077487469,
+                "entity_tool_continuation": 0.5857534666283755,
+                "acoustic_abstention": 1.955025553703308,
+                "esc50": 1.5308973469771445,
+                "fsdd": 2.2414993338403293
+              },
+              "elapsed_s": 23.221809588001634
+            },
+            {
+              "alpha": 0.25,
+              "mean_loss": {
+                "entity_first_response": 0.8133648857474327,
+                "entity_transcript": 0.7405683845281601,
+                "entity_tool_continuation": 0.5145229300251231,
+                "acoustic_abstention": 1.9738877713680267,
+                "esc50": 1.0717677453780197,
+                "fsdd": 1.462278193916245
+              },
+              "elapsed_s": 22.2309003640039
+            },
+            {
+              "alpha": 0.5,
+              "mean_loss": {
+                "entity_first_response": 0.6969649251550436,
+                "entity_transcript": 0.6226624418050051,
+                "entity_tool_continuation": 0.4551747158402577,
+                "acoustic_abstention": 1.4673390984535217,
+                "esc50": 0.8050655934028328,
+                "fsdd": 0.7436477929553803
+              },
+              "elapsed_s": 21.943194917002984
+            },
+            {
+              "alpha": 0.75,
+              "mean_loss": {
+                "entity_first_response": 0.6533267153427005,
+                "entity_transcript": 0.5861287033185363,
+                "entity_tool_continuation": 0.40979683154728264,
+                "acoustic_abstention": 1.0928142070770264,
+                "esc50": 0.49969875061578933,
+                "fsdd": 0.3666449339953033
+              },
+              "elapsed_s": 22.230809418004355
+            },
+            {
+              "alpha": 1.0,
+              "mean_loss": {
+                "entity_first_response": 0.5984793836250901,
+                "entity_transcript": 0.4761334164068103,
+                "entity_tool_continuation": 0.3828773582354188,
+                "acoustic_abstention": 1.0907623320817947,
+                "esc50": 0.3401332759734942,
+                "fsdd": 0.2799975763599605
+              },
+              "elapsed_s": 22.274809759001073
+            }
+          ],
+          "broker_scope": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-acoustic-blend-validation.siYeVK/broker-before.json",
+            "sha256": "ad7913d30dc880ca081cda3664e979598ee19c0625769c8d794350737009a818"
+          },
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-acoustic-blend-validation.siYeVK/validation/summary.json",
+            "sha256": "c0d5c1967bd222810d77feaed58c512e798f9018cdadc0d70f8c8639c2b32d2e"
+          },
+          "heldout_queue": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-blend075-native-retention.ssI52w/inputs.sha256",
+            "sha256": "1251af1ca0d6461f951fa9faa4c5658020fc1a701193ab6179650980e8472272"
+          }
         }
       }
     }
@@ -9252,6 +9333,33 @@
     "queue": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/inputs.sha256",
       "sha256": "b9bc1234d184a76cfdc21d235c0593de85b019d90919459f694705441364f55b"
+    },
+    "opt_in_serving_and_budget320": {
+      "configured_effort": "low",
+      "total_generation_budget": 320,
+      "diagnostic_cases": [
+        "camping",
+        "bicycle",
+        "eclipse",
+        "mint"
+      ],
+      "scope": "native typed and acoustic generation without speech",
+      "preflight": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget320.LXRIbL/verify/preflight.json",
+        "sha256": "012356da86ce8eec8d0c75998070a40e9b5528fd641abaf134dbd98f4d41a68e"
+      },
+      "runtime": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget320.LXRIbL/live/ready.json",
+        "sha256": "5e0939aa05e11e5d2ea09fe38b55cf9fc4cc4d81e006586db82ca4a85ba0bfef"
+      },
+      "original_mint_off": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/live/mint-audio-off.json",
+        "sha256": "081457012c2e5af4c00ff930c650bf04aafb040d64f325ce7f6f2085c4112b93"
+      },
+      "original_mint_low": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/live/mint-audio-low.json",
+        "sha256": "980c96d8ef6b742318162c815d00dc740c321afc9d846536c22c2234b516246f"
+      }
     }
   }
 }

@@ -58,7 +58,7 @@ def native_decode(backplane, messages, values, processor, limit):
     import torch
 
     native = backplane.geometry
-    raw = backplane.encoder.render_tokens(messages, add_generation_prompt=True, enable_thinking=backplane.think)
+    raw = backplane.encoder.render_tokens(messages, add_generation_prompt=True, **backplane.thinking_controls())
     marker = native.config.image_token_id
     pos = raw.index(marker)
     grid = values["image_grid_thw"].to("cuda:0")

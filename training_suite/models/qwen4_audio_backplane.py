@@ -14,6 +14,7 @@ from training_suite.models.backplane import BackplaneSignature
 from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
 
 _SENTENCE_BOUNDARY = re.compile(r"[.!?](?=\s)")
+QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,8 @@ class Qwen4AudioBackplane:
 
     supports_speech_prefix = True
 
-    def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *, think: bool = False):
+    def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
+                 think: bool | None = None, reasoning_effort: str | None = None):
         config = model.config
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
@@ -157,8 +159,20 @@ class Qwen4AudioBackplane:
         if len(marker) != 1 or len(think_start) != 1 or marker == think_start:
             raise ValueError("Qwen4 tokenizer lacks discrete audio and thinking control tokens")
         self.model, self.tokenizer, self.encoder = model, tokenizer, encoder
-        self.parse_assistant_ids, self.think = parse_assistant_ids, think
+        self.parse_assistant_ids = parse_assistant_ids
+        self.think = False if think is None else think
+        if reasoning_effort is not None:
+            if reasoning_effort not in QWEN4_REASONING_EFFORTS or think not in (None, reasoning_effort != "off"):
+                raise ValueError("unsupported or conflicting native Qwen4 reasoning controls")
+            self.think = reasoning_effort != "off"
+        self.reasoning_effort = reasoning_effort
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
+
+    def thinking_controls(self) -> dict:
+        options = {"enable_thinking": self.think}
+        if self.reasoning_effort is not None:
+            options["reasoning_effort"] = self.reasoning_effort
+        return options
 
     def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None) -> Qwen4AudioInput:
         import torch
@@ -182,7 +196,8 @@ class Qwen4AudioBackplane:
         elif audio_index is not None:
             raise ValueError("an audio index requires a projected span")
 
-        token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=self.think)
+        thinking = self.thinking_controls()
+        token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, **thinking)
         labels = None
         if response is not None:
             if isinstance(response, str) and response.strip():
@@ -190,7 +205,7 @@ class Qwen4AudioBackplane:
             if media is None or not isinstance(response, dict) or response.get("role") != "assistant":
                 raise ValueError("Qwen4 acoustic supervision requires a projected span and one assistant message")
             complete_ids, complete_labels = self.encoder.render_tokens_and_labels(
-                [*history, response], tools, enable_thinking=self.think,
+                [*history, response], tools, **thinking,
             )
             if complete_ids[:len(token_ids)] != token_ids or len(complete_ids) != len(complete_labels):
                 raise ValueError("Qwen4 assistant supervision changed the native generation prefix")

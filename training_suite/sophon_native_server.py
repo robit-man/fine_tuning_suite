@@ -98,10 +98,15 @@ def read_profile(path: Path) -> dict:
     if type(frames) is not int or not 0 < frames <= 6_000:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
     if "qwen4" in profile:
+        from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS
+
         pins = profile["qwen4"]
-        if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | {"host_expert_layers", "adapter"}
+        optional = {"host_expert_layers", "adapter", "reasoning_effort"}
+        if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
+        if pins.get("reasoning_effort", "off") not in QWEN4_REASONING_EFFORTS:
+            raise ValueError("Qwen4 reasoning_effort must be off, low, high, or xhigh")
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
@@ -297,9 +302,12 @@ def _load_backplane(profile: dict, load_default):
     layers = tuple(range(layer_count - storage_count, layer_count))
     place_qwen4_compute(model, host_tables, host_expert_layers=layers)
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
+    reasoning_effort = settings.get("reasoning_effort")
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata = {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
                 "native_host_expert_layers": list(layers)}
+    if reasoning_effort is not None:
+        metadata["native_reasoning_effort"] = reasoning_effort
     if "adapter" in settings:
         from training_suite.models.qwen4_tool_adapter import load_attention_adapter
 
@@ -309,7 +317,7 @@ def _load_backplane(profile: dict, load_default):
         )
         metadata["native_attention_adapter_sha256"] = adapter["sha256"]
     if video is None:
-        return Qwen4AudioBackplane(*options), metadata
+        return Qwen4AudioBackplane(*options, reasoning_effort=reasoning_effort), metadata
     from training_suite.models.qwen4_video_backplane import (
         Qwen4VideoBackplane, load_combined_video, load_original_image, load_original_video, load_video_projection,
     )
@@ -340,7 +348,7 @@ def _load_backplane(profile: dict, load_default):
         metadata.update(current_image=True, native_image_tensors=image_count,
                         image_encoder_source="qwen4_original", image_preprocessor_sha256=video["image_preprocessor_sha256"])
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode,
-                              encode_image=encode_image), metadata
+                              encode_image=encode_image, reasoning_effort=reasoning_effort), metadata
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

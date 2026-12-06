@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -84,7 +83,6 @@ def run_case(case, acoustic_span, pcm_sha256, backplane, runtime, tools, prompt,
     from training_suite.sophon_runtime import NativeToolResult
     from training_suite.sophon_speech import validate_speech_text
 
-    backplane.think = effort != "off"
     modes = ["audio"]
     if case["diagnostic"] == "conversation":
         modes.append("typed")
@@ -96,8 +94,6 @@ def run_case(case, acoustic_span, pcm_sha256, backplane, runtime, tools, prompt,
                     {"role": "user", "content": case["utterance"] if mode == "typed" else ""}]
         capture = {"turn_status": "ok", "events": [], "decode_rounds": []}
         original = backplane.generate_token_ids
-        render = partial(backplane.encoder.render_tokens, reasoning_effort=effort)
-
         def observe(*args, **kwargs):
             generation = original(*args, **kwargs)
             capture["decode_rounds"].append(generation_shape(generation, *delimiters))
@@ -105,7 +101,8 @@ def run_case(case, acoustic_span, pcm_sha256, backplane, runtime, tools, prompt,
 
         started = perf_counter()
         with (patch.object(backplane, "generate_token_ids", new=observe),
-              patch.object(backplane.encoder, "render_tokens", new=render)):
+              patch.object(backplane, "think", effort != "off"),
+              patch.object(backplane, "reasoning_effort", effort)):
             try:
                 for event in tools.run_committed_turn(
                     runtime, messages, media=media, cancelled=cancel, speak=False, max_new_tokens=budget,
@@ -152,11 +149,17 @@ def main():
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--cuda-memory-limit-mib", type=int)
     parser.add_argument("--effort", choices=("low", "high"), default="low")
+    parser.add_argument("--case", action="append", help="Run only these diagnostic cases from the pinned manifest")
     args = parser.parse_args()
     profile = read_profile(args.profile)
     if "qwen4" not in profile or "prism_video" in profile or not profile.get("mcp"):
         raise ValueError("reasoning probe requires the pinned native audio and MCP profile")
     fixtures = load_cases(args.manifest, args.manifest_sha256)
+    if args.case:
+        selected = set(args.case)
+        if selected - {case["id"] for case, _ in fixtures}:
+            parser.error("--case must select IDs in the pinned manifest")
+        fixtures = [(case, fixture) for case, fixture in fixtures if case["id"] in selected]
     args.out.mkdir(mode=0o700)
     delimiters = codec_states(profile, args.out, args.effort)
     if args.cuda_memory_limit_mib is None:

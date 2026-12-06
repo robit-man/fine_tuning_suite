@@ -8170,6 +8170,57 @@
         "sha256": "4d8041ef8f2bd8930eecd5dbef189da335fe8d12a0c83b385cae82f4d9454021"
       },
       "planned_new_cue_groups": 22
+    },
+    "cue_dialogue_fit_input": {
+      "status": "rendered_screened_and_schedule_verified",
+      "new_groups": 22,
+      "lexical_screen_by_split": {
+        "train": {
+          "groups": 12,
+          "exact_spoken_requests": 10,
+          "lexically_eligible_targets": 42
+        },
+        "validation": {
+          "groups": 4,
+          "exact_spoken_requests": 2,
+          "lexically_eligible_targets": 5
+        },
+        "holdout": {
+          "groups": 6,
+          "exact_spoken_requests": 4,
+          "lexically_eligible_targets": 18
+        }
+      },
+      "combined_recordings_by_split": {
+        "train": 37,
+        "validation": 15,
+        "holdout": 15
+      },
+      "combined_targets_by_split": {
+        "train": 131,
+        "validation": 56,
+        "holdout": 57
+      },
+      "baseline_replay_slots_held_fixed": 96,
+      "planned_updates": 144,
+      "new_scene_slots_by_bucket": {
+        "expression/controls": 1,
+        "expression/fear_dialogue": 1,
+        "expression/anger_dialogue": 2,
+        "expression_tools/anger": 3,
+        "expression_tools/fear": 2,
+        "expression_text/anger": 2,
+        "expression_tools/controls": 1,
+        "expression_text/controls": 1
+      },
+      "data_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-dialogue.OUn46o/pairing/summary.json",
+        "sha256": "fec2c2ba48b08271714326c2c74146cf6c78d2cd2b17d715d9b50ad68c789125"
+      },
+      "schedule_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-dialogue.OUn46o/pairing/fit-preflight.json",
+        "sha256": "1f9e3dd9df1706ae059c0267874100b1a724e1f6e49f69e6b936347d289a006b"
+      }
     }
   },
   "prism_native_audio_mmau_pilot": {

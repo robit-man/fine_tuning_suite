@@ -12,6 +12,8 @@ import torch
 from peft import LoraConfig, TaskType, get_peft_model
 from transformers import AutoTokenizer, Qwen3_5ForConditionalGeneration
 
+from training_suite.datasets.ornith_native_targets import tokenize_assistant_target
+
 FIXTURES = (
     ("I couldn't stop laughing when the dog stole my toast.",
      "[laughter] Sounds like the dog had breakfast plans of its own."),
@@ -21,31 +23,28 @@ FIXTURES = (
 )
 
 
-def encode(tokenizer, prompt, reply, *, system="You are a voice assistant."):
-    conversation = [{"role": "system", "content": system},
-                    {"role": "user", "content": prompt}]
-    prefix = tokenizer.apply_chat_template(conversation, tokenize=False,
-                                           add_generation_prompt=True, enable_thinking=False)
-    complete = tokenizer.apply_chat_template(
-        [*conversation, {"role": "assistant", "content": reply}],
-        tokenize=False, add_generation_prompt=False, enable_thinking=False,
-    )
-    prefix_ids = tokenizer(prefix, add_special_tokens=False)["input_ids"]
-    all_ids = tokenizer(complete, add_special_tokens=False)["input_ids"]
-    if all_ids[:len(prefix_ids)] != prefix_ids or len(all_ids) <= len(prefix_ids):
-        raise RuntimeError("native template does not isolate the assistant target")
-    tokens = torch.tensor([all_ids], dtype=torch.long, device="cuda")
+def encode_native_turn(tokenizer, history, target, *, tools=None):
+    complete, prefix_length = tokenize_assistant_target(tokenizer, history, target, tools=tools)
+    tokens = torch.tensor([complete], dtype=torch.long, device="cuda")
     labels = tokens.clone()
-    labels[:, :len(prefix_ids)] = -100
-    return {"input_ids": tokens, "labels": labels, "use_cache": False}, tokens[:, :len(prefix_ids)]
+    labels[:, :prefix_length] = -100
+    return {"input_ids": tokens, "labels": labels, "use_cache": False}, tokens[:, :prefix_length]
 
 
-def load_trainable(snapshot):
+def encode(tokenizer, prompt, reply, *, system="You are a voice assistant."):
+    conversation = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    return encode_native_turn(tokenizer, conversation, {"role": "assistant", "content": reply})
+
+
+def load_trainable(snapshot, *, allocator_mib=None):
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not visible.startswith("GPU-") or torch.cuda.device_count() != 1 or "," in visible:
         raise RuntimeError("the probe requires exactly one broker-scoped CUDA GPU")
     if not torch.cuda.is_bf16_supported():
         raise RuntimeError("the scoped GPU does not support BF16")
+    if allocator_mib is not None:
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, allocator_mib * 1024**2 / total), device=0)
     torch.manual_seed(90210)
     tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True)
     base = Qwen3_5ForConditionalGeneration.from_pretrained(

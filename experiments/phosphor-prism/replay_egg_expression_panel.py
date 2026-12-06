@@ -76,7 +76,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("panel", "pcm", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    parser.add_argument("--arm", choices=("reference", "expression-adapter"), required=True)
+    parser.add_argument("--arm", choices=("reference", "expression-adapter", "dialogue-guidance"), required=True)
     raise SystemExit(run(parser.parse_args()))
 
 

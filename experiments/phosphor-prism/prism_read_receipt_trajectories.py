@@ -84,6 +84,12 @@ CONVERSATION = (
     ("I found an old serial cable in a drawer. Any idea what it might have been for?",
      "It might have connected a modem, a console, or some older lab equipment."),
 )
+VALIDATION_PERIPHERALS = (
+    "Check the serial devices and tell me what you find.",
+    "Look at the USB list. What is plugged in?",
+    "Look up the network interfaces and read their names.",
+    "Tell me which Bluetooth controller is listed.",
+)
 
 
 def clock(index):
@@ -127,7 +133,8 @@ def system(index):
 
 
 def peripheral(index):
-    scope = ("serial", "usb", "network", "wireless", "serial", "usb", "wireless", "network")[index]
+    scope = ("serial", "usb", "network", "wireless", "serial", "usb", "wireless", "network",
+             "serial", "usb", "network", "wireless")[index]
     def command(output):
         return {"status": "ok", "exit_code": 0, "output": output, "truncated": False}
 
@@ -140,7 +147,7 @@ def peripheral(index):
         answer = f"It sees the {name.lower()}."
     elif scope == "wireless":
         name = f"Fixture radio {index}"
-        result = {"bluetooth_controllers": command(f"Controller 02:00:00:00:00:0{index} {name}\n")}
+        result = {"bluetooth_controllers": command(f"Controller 02:00:00:00:00:{index:02X} {name}\n")}
         answer = f"There's one controller, listed as {name}."
     else:
         names = ["lo", "enp2s0" if index == 2 else "wlp3s0"]
@@ -149,19 +156,25 @@ def peripheral(index):
     return {"scope": scope}, result, answer
 
 
+def case(tool, validators, index, split, prompt, implementation):
+    name = f"{tool}-{index}"
+    arguments, data, answer = implementation(index)
+    validators[tool].validate(arguments)
+    call = NativeToolCall(f"call_{name}", tool, arguments)
+    base = [{"role": "user", "content": prompt}]
+    native = {"role": "assistant", "content": "", "tool_calls": [call.as_message_call()]}
+    receipt = NativeToolResult(call, "ok", data).as_message()
+    return {"id": name, "group_id": name, "split": split, "request": prompt,
+            "first": [*base, native], "close": [*base, native, receipt, {"role": "assistant", "content": answer}]}
+
+
 def examples(validators):
     implementations = (clock, arithmetic, system, peripheral)
     for (tool, prompts), implementation in zip(REQUESTS.items(), implementations, strict=True):
         for index, (split, prompt) in enumerate(zip(SPLITS, prompts, strict=True)):
-            name = f"{tool}-{index}"
-            arguments, data, answer = implementation(index)
-            validators[tool].validate(arguments)
-            call = NativeToolCall(f"call_{name}", tool, arguments)
-            base = [{"role": "user", "content": prompt}]
-            native = {"role": "assistant", "content": "", "tool_calls": [call.as_message_call()]}
-            receipt = NativeToolResult(call, "ok", data).as_message()
-            yield {"id": name, "group_id": name, "split": split, "request": prompt,
-                   "first": [*base, native], "close": [*base, native, receipt, {"role": "assistant", "content": answer}]}
+            yield case(tool, validators, index, split, prompt, implementation)
+    for index, prompt in enumerate(VALIDATION_PERIPHERALS, start=len(SPLITS)):
+        yield case("peripheral_inventory", validators, index, "validation", prompt, peripheral)
     for index, (prompt, reply) in enumerate(CONVERSATION):
         name = f"conversation-{index}"
         split = ("train", "train", "validation", "holdout")[index % 4]

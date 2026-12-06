@@ -21,19 +21,29 @@ def render(args):
     recordings = {}
     waveform_hashes = set()
     voice = sha256(args.voice_file.read_bytes())
-    previous, screen = None, None
+    previous, screen, inherited = None, None, {}
     if args.repair:
         prior, fidelity = args.repair
         previous, screen = (json.loads(path.read_text()) for path in (prior, fidelity))
         if (previous["source_sha256"] != sha256(source)
                 or screen["renders_sha256"] != sha256(prior.read_bytes())):
             raise ValueError("repair sources differ from the original fixture input")
+    elif args.extend:
+        old_data, prior = args.extend
+        recorded_source = old_data.read_bytes()
+        previous = json.loads(prior.read_text())
+        if previous["source_sha256"] != sha256(recorded_source):
+            raise ValueError("previous renders do not match the earlier fixture input")
+        inherited = {row["id"]: row for row in json.loads(recorded_source)["rows"]}
     for case in json.loads(source)["rows"]:
         name = case["id"]
         output = args.output / f"{case['id']}.wav"
         provenance = {"voice_sha256": voice}
-        if previous and (case["split"] != args.repair_split
-                         or screen["outcomes"][name]["number_normalized_word_error_rate"] == 0):
+        if name in inherited and inherited[name] != case:
+            raise ValueError(f"an existing fixture changed during extension: {name}")
+        carry = name in inherited or (screen is not None and (case["split"] != args.repair_split
+                                      or screen["outcomes"][name]["number_normalized_word_error_rate"] == 0))
+        if carry:
             recorded = previous["recordings"][name]
             original = prior.parent / recorded["waveform"]
             if sha256(original.read_bytes()) != recorded["waveform_sha256"]:
@@ -47,7 +57,7 @@ def render(args):
             with wave.open(str(output), "wb") as stream:
                 stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
                 stream.writeframes(pcm)
-            if previous:
+            if screen is not None:
                 provenance["previous_waveform_sha256"] = previous["recordings"][name]["waveform_sha256"]
         digest = sha256(output.read_bytes())
         if digest in waveform_hashes:
@@ -106,7 +116,9 @@ if __name__ == "__main__":
         generate.add_argument(f"--{argument}", required=True, type=Path)
         inspect.add_argument(f"--{argument}", required=True, type=Path)
     generate.add_argument("--voice-file", required=True, type=Path)
-    generate.add_argument("--repair", nargs=2, type=Path, metavar=("PREVIOUS_RENDERS", "LEXICAL_SCREEN"))
+    reuse = generate.add_mutually_exclusive_group()
+    reuse.add_argument("--repair", nargs=2, type=Path, metavar=("PREVIOUS_RENDERS", "LEXICAL_SCREEN"))
+    reuse.add_argument("--extend", nargs=2, type=Path, metavar=("PREVIOUS_DATA", "PREVIOUS_RENDERS"))
     generate.add_argument("--repair-split", choices=("train", "validation"), default="validation")
     inspect.add_argument("--renders", required=True, type=Path)
     inspect.add_argument("--model", required=True, type=Path)

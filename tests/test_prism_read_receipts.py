@@ -18,7 +18,7 @@ def test_read_receipt_cases_keep_results_linked_and_fixture_groups_disjoint(monk
             assert isinstance(value, dict)
 
     cases = list(examples(dict.fromkeys(REQUESTS, Recorder())))
-    assert Counter(row["split"] for row in cases) == {"train": 24, "validation": 12, "holdout": 12}
+    assert Counter(row["split"] for row in cases) == {"train": 24, "validation": 16, "holdout": 12}
     assert len({row["group_id"] for row in cases}) == len(cases)
     assert len({row["request"] for row in cases}) == len(cases)
     for case in cases:
@@ -67,10 +67,11 @@ def test_acoustic_admission_requires_validation_evidence_for_each_family(monkeyp
     report = {"source_sha256": digest, "renders_sha256": sha(args.read_receipt_renders), "outcomes": outcome}
     args.read_receipt_screen.write_text(json.dumps(report))
     _, admitted, _ = read_receipt_admission(args, tools)
-    assert len(admitted) == 36
+    assert len(admitted) == 40
     assert not any(row["id"] in admitted for row in rows if row["split"] == "holdout")
-    for name in ("peripheral_inventory-4", "peripheral_inventory-5"):
-        outcome[name]["number_normalized_word_error_rate"] = 0.2
+    for row in rows:
+        if row["split"] == "validation" and row["id"].startswith("peripheral_inventory-"):
+            outcome[row["id"]]["number_normalized_word_error_rate"] = 0.2
     args.read_receipt_screen.write_text(json.dumps(report))
     with pytest.raises(ValueError, match="acoustic coverage missing in validation"):
         read_receipt_admission(args, tools)

@@ -62,8 +62,8 @@ def crop_final_reply(speaker, digest, duration, output):
             "first_sample": begin, "end_sample_exclusive": end}
 
 
-def prepare(run, output, seed):
-    arms = ("reference", "expression-adapter")
+def prepare(run, output, seed, candidate="expression-adapter"):
+    arms = ("reference", candidate)
     traces = {arm: read_arm(run / arm) for arm in arms}
     panel = json.loads((run / "panel.json").read_text())["cases"]
     fixtures = {item["case"]: item for item in panel}
@@ -131,8 +131,9 @@ def main():
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=1081)
+    parser.add_argument("--candidate", choices=("expression-adapter", "dialogue-guidance"), default="expression-adapter")
     args = parser.parse_args()
-    prepare(args.run, args.out, args.seed)
+    prepare(args.run, args.out, args.seed, args.candidate)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,19 @@ from training_suite.training.feature_alignment import fit_affine_ridge
 torch = pytest.importorskip("torch")
 
 
+@pytest.mark.parametrize(("visible", "expected"), [
+    ("An eclipse happens when the Moon blocks the light of the Sun. The sky darkens.",
+     "An eclipse happens when the Moon blocks the light of the Sun."),
+    ("Here are a few practical steps to grow mint in a pot:\n\n1. ", None),
+    ("Here are a few practical steps to grow mint in a pot:\n\n1. Find a pot with drainage. ", None),
+])
+def test_progressive_prefix_never_begins_a_second_unfinished_talker_segment(visible, expected):
+    backplane = object.__new__(Qwen4AudioBackplane)
+    backplane.tokenizer = object()
+    backplane.parse_assistant_ids = lambda *_: {"content": visible, "tool_calls": []}
+    assert backplane._speakable_sentence([]) == expected
+
+
 def test_projected_prefill_and_cache_keep_separate_token_and_rotary_positions():
     class RecordingModel:
         config = SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,

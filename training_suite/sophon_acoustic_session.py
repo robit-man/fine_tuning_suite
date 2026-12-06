@@ -132,6 +132,10 @@ class AcousticTurnSession:
     def __exit__(self, *_exc_info) -> None:
         self.close()
 
+    @property
+    def max_input_frames(self) -> int:
+        return self._max_input_bytes // INPUT_FRAME_BYTES
+
     def append_audio(self, seq: int, pcm: bytes) -> None:
         if type(seq) is not int or seq < 0 or not isinstance(pcm, bytes) or len(pcm) != INPUT_FRAME_BYTES:
             raise ValueError("audio requires a nonnegative sequence and one 20 ms PCM16LE frame")

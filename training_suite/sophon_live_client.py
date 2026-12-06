@@ -27,7 +27,8 @@ async def stop_process(process: asyncio.subprocess.Process) -> None:
 
 
 class _Duplex:
-    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, prebuffer_ms=0):
+    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, prebuffer_ms=0,
+                 max_buffered_frames=None):
         self.socket = socket
         self.boundaries = boundaries
         self.open_player = open_player
@@ -35,6 +36,7 @@ class _Duplex:
         self.log = log
         self.trace_tools = trace_tools
         self.prebuffer_ms = prebuffer_ms
+        self.max_buffered_frames = max_buffered_frames
         self.failure = asyncio.get_running_loop().create_future()
         self.staged = asyncio.Queue(maxsize=1)
         self.send_lock = asyncio.Lock()
@@ -132,7 +134,7 @@ class _Duplex:
             event = json.loads(message)
             kind = event["type"]
             generation = event.get("generation")
-            fields = ("type", "generation", "status", "through_seq")
+            fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code")
             if self.trace_tools and kind in {"response.tool.call", "tool.result"}:
                 fields += ("id", "name", "arguments", "data")
             self.log({key: event[key] for key in fields if key in event})
@@ -161,12 +163,39 @@ class _Duplex:
 
     async def feed(self, frames):
         generation = None
+        through_seq = None
+        retained_from = 0
+        expired = False
+        limit = self.max_buffered_frames
+        discard_interval = 50 if limit is None else min(50, max(1, limit // 2))
+        preroll = 24 if limit is None else min(24, limit // 4)
         seq = 0
         async for pcm in frames:
+            if limit is not None and seq - retained_from >= limit:
+                if generation is not None:
+                    await self.control("input.speech_started")
+                    generation = through_seq = None
+                await self.control("input.discard_before", before_seq=seq)
+                if not expired:
+                    self.log({"type": "client.input_expired", "seq": seq, "max_buffered_frames": limit})
+                expired = True
+                retained_from = seq
             await self.socket.send(INPUT_HEADER.pack(seq) + pcm)
-            for boundary in self.boundaries.feed(seq, pcm):
+            boundaries = self.boundaries.feed(seq, pcm)
+            if expired:
+                # Discard the entire interrupted input until the detector closes it.
+                # A trailing fragment cannot commit as a separate request.
+                ended = any(boundary.kind == "commit" for boundary in boundaries)
+                if ended or not self.boundaries.has_pending_speech or (seq + 1) % discard_interval == 0:
+                    await self.control("input.discard_before", before_seq=seq + 1)
+                    retained_from = seq + 1
+                if ended or not self.boundaries.has_pending_speech:
+                    expired = False
+                seq += 1
+                continue
+            for boundary in boundaries:
                 if boundary.kind in {"speech_started", "speech_resumed"}:
-                    generation = None
+                    generation = through_seq = None
                     self.fence = max(self.fence, self.committed, self.requested)
                     self.log({"type": "client.speech_detected", "seq": seq})
                     await self.control("input.speech_started")
@@ -176,13 +205,17 @@ class _Duplex:
                     staged = await asyncio.wait_for(self.staged.get(), timeout=3)
                     if staged["through_seq"] != boundary.through_seq:
                         raise RuntimeError("native server staged the wrong input boundary")
-                    generation = staged["generation"]
+                    generation, through_seq = staged["generation"], staged["through_seq"]
                 elif boundary.kind == "commit" and generation is not None:
                     self.requested = generation
                     await self.control("input.commit", generation=generation)
-                    generation = None
-            if seq % 50 == 0 and seq >= 50 and not self.boundaries.has_pending_speech:
-                await self.control("input.discard_before", before_seq=seq - 24)
+                    retained_from = through_seq + 1
+                    generation = through_seq = None
+            if seq >= discard_interval and seq % discard_interval == 0 and not self.boundaries.has_pending_speech:
+                before = seq - preroll
+                if before > retained_from:
+                    await self.control("input.discard_before", before_seq=before)
+                    retained_from = before
             seq += 1
 
 
@@ -217,7 +250,11 @@ async def run_live(
             raise RuntimeError("unexpected native acoustic wire format")
         if trace_id := reply.get("turn_timing_trace_id"):
             log({"type": "client.trace_session", "session": trace_id})
-        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, prebuffer_ms=prebuffer_ms)
+        limit = reply["input"].get("max_buffered_frames")
+        if limit is not None and (type(limit) is not int or limit < 1 or reply["input"].get("discard_before") is not True):
+            raise RuntimeError("invalid acoustic buffer contract")
+        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools,
+                         prebuffer_ms=prebuffer_ms, max_buffered_frames=limit)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

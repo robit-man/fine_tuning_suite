@@ -421,7 +421,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
         ready = {
             "type": "session.ready", "protocol": PROTOCOL,
             "input": {"encoding": "pcm_s16le", "sample_rate_hz": AUDIO_SAMPLE_RATE, "channels": 1,
-                      "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence", "discard_before": True},
+                      "frame_samples": INPUT_FRAME_BYTES // 2, "header": "uint32-be sequence", "discard_before": True,
+                      "max_buffered_frames": application.session.max_input_frames},
             "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
                        "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
         }

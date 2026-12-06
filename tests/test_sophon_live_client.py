@@ -13,6 +13,70 @@ from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_vad import SpeechBoundary
 
 
+@pytest.mark.parametrize("staged_at_limit", [False, True])
+def test_live_client_discards_expired_input_and_commits_only_the_next_utterance(staged_at_limit):
+    async def exercise():
+        played = asyncio.Event()
+        committed = []
+        events = []
+        spoken = []
+
+        class Boundaries:
+            has_pending_speech = False
+
+            def feed(self, seq, _pcm):
+                self.has_pending_speech = seq not in (22, 26)
+                schedule = {
+                    0: SpeechBoundary("speech_started", 0),
+                    5: SpeechBoundary("draft", 5, 4),
+                    15: SpeechBoundary("speech_resumed", 15),
+                    18: SpeechBoundary("draft", 18, 17),
+                    22: SpeechBoundary("commit", 22, 17),
+                    23: SpeechBoundary("speech_started", 23),
+                    25: SpeechBoundary("draft", 25, 24),
+                    26: SpeechBoundary("commit", 26, 24),
+                }
+                if not staged_at_limit:
+                    schedule[7] = SpeechBoundary("speech_resumed", 7)
+                return [schedule[seq]] if seq in schedule else []
+
+        def runtime(_messages, *, media, await_commit, cancelled):
+            if await_commit() and not cancelled.is_set():
+                committed.append(media)
+                yield NativeAssistantTurn("Fresh answer", ())
+
+        @contextmanager
+        def factory():
+            with AcousticTurnSession(runtime, lambda pcm, _cancelled: pcm, max_input_frames=8) as session:
+                yield AcousticWebSocketSession(session, [{"role": "user", "content": ""}])
+
+        async def frames():
+            for seq in range(27):
+                yield bytes([seq]) * INPUT_FRAME_BYTES
+            await played.wait()
+
+        async def open_player():
+            pytest.fail("the fixture emits no speech frames")
+
+        def log(event):
+            events.append(event)
+            if event["type"] == "playback.acknowledged":
+                played.set()
+
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            port = server.sockets[0].getsockname()[1]
+            await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", frames(), Boundaries(),
+                                            open_player, spoken.append, log), timeout=5)
+
+        assert committed == [bytes([23]) * INPUT_FRAME_BYTES + bytes([24]) * INPUT_FRAME_BYTES]
+        assert spoken == ["Fresh answer"]
+        assert [event["seq"] for event in events if event["type"] == "client.input_expired"] == [8]
+        assert [event["generation"] for event in events if event["type"] == "input.committed"] == [2]
+        assert not any(event["type"] == "error" for event in events)
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("trace_tools", [False, True])
 def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(trace_tools):
     async def exercise():

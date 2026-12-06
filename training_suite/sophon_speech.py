@@ -41,7 +41,7 @@ TEMPERATURE = re.compile(
     re.IGNORECASE,
 )
 CLOCK_TIME = re.compile(
-    r"(?<![\w:])(?P<hour>0?[1-9]|1[0-2]):(?P<minute>[0-5][0-9])[ \t]*"
+    r"(?<![\w:])(?P<hour>0?[1-9]|1[0-2]):(?P<minute>[0-5][0-9])(?::(?P<second>[0-5][0-9]))?[ \t]*"
     r"(?P<meridiem>[ap])(?P<abbr_dot>\.)?[ \t]*m(?!\w)"
     r"(?(abbr_dot)(?:\.(?=[ \t]*(?:[,;!?]|(?-i:[a-z]))))?)",
     re.IGNORECASE,
@@ -93,13 +93,19 @@ def _spell_english_clock_times(text: str) -> str:
 
     def expand(match: re.Match) -> str:
         hour, minute = int(match["hour"]), int(match["minute"])
+        seconds = int(match["second"]) if match["second"] is not None else None
         morning = match["meridiem"].lower() == "a"
-        if hour == 12 and minute == 0:
+        if hour == 12 and minute == 0 and seconds is None:
             return "midnight" if morning else "noon"
         spoken = num2words(hour, lang="en")
         if minute:
             minute_word = num2words(minute, lang="en")
             spoken += f" oh {minute_word}" if minute < 10 else f" {minute_word}"
+        if seconds is not None:
+            if minute == 0:
+                spoken += " o'clock"
+            unit = "second" if seconds == 1 else "seconds"
+            spoken += f" and {num2words(seconds, lang='en')} {unit}"
         if morning:
             return f"{spoken} in the morning"
         if hour == 12 or hour < 6:

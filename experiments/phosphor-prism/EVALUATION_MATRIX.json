@@ -11417,5 +11417,59 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-context-paired.VQdzLF/evidence.sha256",
       "sha256": "bbdc508eea789e73f3a1107d750d9e4fb0dc063bbb69d12348097d066e272f83"
     }
+  },
+  "prism_live_buffer_overrun_recovery": {
+    "status": "restored_and_verified_on_physical_mic",
+    "observed_overlong_utterances_before_echo": 5,
+    "device_buffer_limit_frames": 1500,
+    "paths": {
+      "input": "physical USB microphone",
+      "output": "Bluetooth speaker"
+    },
+    "replacement_generation": 80,
+    "verified_operator_request": "What causes an echo?",
+    "commit_to_reply_text_ms": 20859.348,
+    "reply_text_to_pcm_ms": 76.839,
+    "commit_to_player_open_ms": 21108.321,
+    "playback_acknowledged": true,
+    "timing_scope": "Host software events. Operator submitted an actual USB-mic request. No acoustic clock measured first speaker sample.",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-audio-buffer-recovery.ZssO13/recovery-evidence.sha256",
+      "sha256": "d486bc6faf0f8a2c0b374ece166abe761ab76cb68622494e9e9765fca3fe91dc"
+    }
+  },
+  "phosphor_verified_clock_seconds_renderer": {
+    "status": "paired_component_intelligibility_gain_live_receipt_qualification_pending",
+    "five_seconds_cases_mean_normalized_wer": {
+      "reference": 0.6924242424242424,
+      "seconds": 0.15
+    },
+    "minute_control": "waveform and both transcripts identical",
+    "scope": "Identical clock-output texts through old and updated renderers on the same isolated original Talker and voice. CPU ASR compares normalized words. The model's choice of a time or tool is outside this probe.",
+    "harness_revision": "406eeff40157329e303e16a903c19da0812a6cc5",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-clock-pronunciation.sxi4bU/evidence.sha256",
+      "sha256": "d0d5f98b87289530c1770dd0be15afae8f961e45bf5d22273bac3945232e6280"
+    },
+    "secondary_transcription": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-clock-pronunciation.sxi4bU/secondary-asr.sha256",
+      "sha256": "d29fdd5bcce8ae3314c5ea10d9a27db701a4ebaaf5dc0a09e60839686cfdf9b6"
+    }
+  },
+  "prism_barge_history_completed_comparison": {
+    "status": "experiment_complete_context_signal_matched_gate_open",
+    "cases_per_arm": 4,
+    "playback_completed": [
+      1,
+      1
+    ],
+    "same_case_with_completed_playback_in_both": 0,
+    "reference_audible_result": "The salt follow-up repeated the older clock answer.",
+    "repaired_audible_result": "The spoon follow-up explained conduction but exceeded the requested one sentence.",
+    "scope": "Production microphone client using virtual input and output for frozen interrupted dialogue. Tool-repeat and readiness failures remain in denominators.",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-interrupted-context-paired.im5OEf/paired-evidence.sha256",
+      "sha256": "ac4a50c17b47e05bafae150a9768779f0d04cbe0f9ecb49d75827d0ff0b71845"
+    }
   }
 }

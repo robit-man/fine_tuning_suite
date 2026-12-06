@@ -396,6 +396,17 @@ def test_sophon_spells_explicit_english_clock_times_without_touching_other_numbe
     assert worker.sockets[1].sent[1]["t"] == "開始は 10:30 AM です。"
 
 
+def test_sophon_spells_clock_seconds_without_touching_durations_or_identifiers():
+    pytest.importorskip("num2words")
+    worker = LocalWorker()
+    original = "It is 3:07:22 PM. It was 12:00:01 AM. Leave 00:09:13 and ID1:02:03 PM unchanged."
+    assert list(worker.frames(original, "en"))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "It is three oh seven and twenty-two seconds in the afternoon. "
+        "It was twelve o'clock and one second in the morning. Leave 00:09:13 and ID1:02:03 PM unchanged."
+    )
+
+
 def test_native_audio_projection_masks_non_assistant_positions():
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace

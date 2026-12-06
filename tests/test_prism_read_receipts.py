@@ -1,6 +1,9 @@
 from collections import Counter
 import json
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 
 EXPERIMENT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
@@ -38,3 +41,36 @@ def test_read_schedule_preserves_every_existing_rehearsal_slot(monkeypatch):
     result = mix_read_receipt_cycle(rehearsal)
     assert tuple(kind for kind in result if kind not in READ_RECEIPT_CYCLE) == rehearsal
     assert Counter(kind for kind in result if kind in READ_RECEIPT_CYCLE) == dict.fromkeys(READ_RECEIPT_CYCLE, 2)
+
+
+def test_acoustic_admission_requires_validation_evidence_for_each_family(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(EXPERIMENT))
+    from fit_prism_receipt_adapter import read_receipt_admission, sha
+    from prism_read_receipt_trajectories import REQUESTS, SCHEMA, examples
+    from training_suite.sophon_runtime import _tool_validators
+
+    tools = [{"type": "function", "function": {"name": family, "parameters": {"type": "object"}}}
+             for family in REQUESTS]
+    rows = list(examples(_tool_validators(tools)))
+    args = SimpleNamespace(read_receipt_data=tmp_path / "data.json", read_receipt_renders=tmp_path / "renders.json",
+                           read_receipt_screen=tmp_path / "screen.json")
+    args.read_receipt_data.write_text(json.dumps({"schema": SCHEMA, "rows": rows, "tools": tools}))
+    media = {}
+    for row in rows:
+        audio = tmp_path / (row["id"] + ".wav")
+        audio.write_text(row["id"])
+        media[row["id"]] = {"waveform": audio.name, "waveform_sha256": sha(audio)}
+    digest = sha(args.read_receipt_data)
+    args.read_receipt_renders.write_text(json.dumps({"source_sha256": digest, "recordings": media}))
+    outcome = {key: {"number_normalized_word_error_rate": 0, "waveform_sha256": value["waveform_sha256"]}
+               for key, value in media.items()}
+    report = {"source_sha256": digest, "renders_sha256": sha(args.read_receipt_renders), "outcomes": outcome}
+    args.read_receipt_screen.write_text(json.dumps(report))
+    _, admitted, _ = read_receipt_admission(args, tools)
+    assert len(admitted) == 36
+    assert not any(row["id"] in admitted for row in rows if row["split"] == "holdout")
+    for name in ("peripheral_inventory-4", "peripheral_inventory-5"):
+        outcome[name]["number_normalized_word_error_rate"] = 0.2
+    args.read_receipt_screen.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="acoustic coverage missing in validation"):
+        read_receipt_admission(args, tools)

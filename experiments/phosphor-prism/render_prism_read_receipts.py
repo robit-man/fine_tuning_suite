@@ -6,6 +6,7 @@ from hashlib import file_digest
 import json
 from pathlib import Path
 import re
+import shutil
 import wave
 
 from training_suite.datasets.sophon_tool_trajectories import sha256
@@ -19,20 +20,41 @@ def render(args):
     worker = SophonSpeech(args.worker)
     recordings = {}
     waveform_hashes = set()
+    voice = sha256(args.voice_file.read_bytes())
+    previous, screen = None, None
+    if args.repair:
+        prior, fidelity = args.repair
+        previous, screen = (json.loads(path.read_text()) for path in (prior, fidelity))
+        if (previous["source_sha256"] != sha256(source)
+                or screen["renders_sha256"] != sha256(prior.read_bytes())):
+            raise ValueError("repair sources differ from the original fixture input")
     for case in json.loads(source)["rows"]:
+        name = case["id"]
         output = args.output / f"{case['id']}.wav"
-        pcm = render_sophon_pcm16(worker, case["request"], "en", sample_rate=16_000)
-        if not pcm or len(pcm) % 2:
-            raise ValueError(f"missing native Talker PCM for {case['id']}")
-        with wave.open(str(output), "wb") as stream:
-            stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
-            stream.writeframes(pcm)
+        provenance = {"voice_sha256": voice}
+        if previous and (case["split"] != args.repair_split
+                         or screen["outcomes"][name]["number_normalized_word_error_rate"] == 0):
+            recorded = previous["recordings"][name]
+            original = prior.parent / recorded["waveform"]
+            if sha256(original.read_bytes()) != recorded["waveform_sha256"]:
+                raise ValueError(f"previous waveform changed for {name}")
+            shutil.copyfile(original, output)
+            provenance["voice_sha256"] = recorded.get("voice_sha256", previous["voice_sha256"])
+        else:
+            pcm = render_sophon_pcm16(worker, case["request"], "en", sample_rate=16_000)
+            if not pcm or len(pcm) % 2:
+                raise ValueError(f"missing native Talker PCM for {name}")
+            with wave.open(str(output), "wb") as stream:
+                stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                stream.writeframes(pcm)
+            if previous:
+                provenance["previous_waveform_sha256"] = previous["recordings"][name]["waveform_sha256"]
         digest = sha256(output.read_bytes())
         if digest in waveform_hashes:
             raise ValueError("duplicate fixture waveform")
         waveform_hashes.add(digest)
-        recordings[case["id"]] = {"waveform": output.name, "waveform_sha256": digest}
-    manifest = {"source_sha256": sha256(source), "voice_sha256": sha256(args.voice_file.read_bytes()),
+        recordings[name] = {"waveform": output.name, "waveform_sha256": digest, **provenance}
+    manifest = {"source_sha256": sha256(source), "voice_sha256": voice,
                 "recordings": recordings}
     (args.output / "renders.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -84,6 +106,8 @@ if __name__ == "__main__":
         generate.add_argument(f"--{argument}", required=True, type=Path)
         inspect.add_argument(f"--{argument}", required=True, type=Path)
     generate.add_argument("--voice-file", required=True, type=Path)
+    generate.add_argument("--repair", nargs=2, type=Path, metavar=("PREVIOUS_RENDERS", "LEXICAL_SCREEN"))
+    generate.add_argument("--repair-split", choices=("train", "validation"), default="validation")
     inspect.add_argument("--renders", required=True, type=Path)
     inspect.add_argument("--model", required=True, type=Path)
     options = cli.parse_args()

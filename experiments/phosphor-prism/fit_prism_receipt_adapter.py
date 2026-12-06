@@ -332,7 +332,7 @@ def read_receipt_admission(args, tools):
             admitted[name] = path
             identity[name] = screened["waveform_sha256"]
     for split in ("train", "validation"):
-        expected = Counter.fromkeys((*REQUESTS, "conversation"), 0)
+        expected = Counter({family: 0 for family in (*REQUESTS, "conversation")})
         for row in manifest["rows"]:
             if row["split"] == split and row["id"] in admitted:
                 family = row["first"][-1]["tool_calls"][0]["function"]["name"] if "first" in row else "conversation"

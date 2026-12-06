@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
@@ -10,6 +12,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Condition, Event, Thread
 from typing import TYPE_CHECKING, Literal, Protocol
+from uuid import uuid4
 
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
 INPUT_FRAME_BYTES = AUDIO_SAMPLE_RATE * 20 // 1_000 * 2
 NativeOutput = NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure
 _LOG = logging.getLogger(__name__)
+_INPUT_DIGEST_LOG = logging.getLogger(f"{__name__}.input_digest")
 
 
 class NativeTurnRunner(Protocol):
@@ -83,6 +87,7 @@ class AcousticTurnSession:
         *,
         max_input_frames: int = 1_500,
         max_output_events: int = 32,
+        trace_input_digests: bool = False,
     ):
         if not isinstance(max_input_frames, int) or max_input_frames <= 0:
             raise ValueError("input frame capacity must be a positive integer")
@@ -90,6 +95,7 @@ class AcousticTurnSession:
             raise ValueError("output event capacity must be a positive integer")
         self._run_turn = run_turn
         self._embed_pcm = embed_pcm
+        self._digest_session = uuid4().hex if trace_input_digests else None
         self._max_input_bytes = max_input_frames * INPUT_FRAME_BYTES
         self._max_output_events = max_output_events
         self._changed = Condition()
@@ -167,7 +173,11 @@ class AcousticTurnSession:
             del self._pcm[:len(turn.pcm)]
             turn.committed = True
             self._changed.notify_all()
-            return True
+        if self._digest_session is not None:
+            _INPUT_DIGEST_LOG.info(json.dumps({"type": "trace.input.committed", "session": self._digest_session,
+                                               "generation": generation, "frames": len(turn.pcm) // INPUT_FRAME_BYTES,
+                                               "pcm_sha256": hashlib.sha256(turn.pcm).hexdigest()}))
+        return True
 
     def speech_started(self) -> int | None:
         """Invalidate the draft or interrupt the committed generation in playback."""

@@ -123,6 +123,8 @@ A separate direct CUDA experiment ran the same quantized Qwen4 checkpoint with c
 
 Launch `python -m training_suite sophon-native-serve --profile "$PROFILE" --cuda-memory-limit-mib "$LIMIT_MIB"` inside a broker scope covering the model and donor encoder. Start the original Sophon worker separately or include both processes under one sufficiently sized lease. Wait for the server's `ready` event before connecting to `ws://127.0.0.1:8765/acoustic`. Configure `--origin` for a specific loopback browser origin when needed.
 
+Use `--trace-input-digests` during paired playback tests. The server writes the committed frame count and PCM SHA-256 to its diagnostic log for each accepted generation. Compare those digests to distinguish changes in the capture route from changes in the model.
+
 A local profile binds four model paths to the application prompt and the existing Sophon worker. Use a width-matched trained connector with each native checkpoint. Relative paths resolve beside the profile.
 
 The default input buffer holds 1,500 frames, or 30 seconds of 16 kHz audio. A profile can set `max_input_frames` up to 6,000 for longer recordings. The local Full-Duplex-Bench v3 replay uses 4,000 frames and the original sandbox tool definitions. It retains typed calls and their linked results in the format expected by the pinned offline scorer.

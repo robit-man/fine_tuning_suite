@@ -213,7 +213,7 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     return backplane, qwen_pcm_embedder(extractor, encoder, connector), metadata
 
 
-def load_sessions(profile: dict, memory_limit_mib: int):
+def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeTurnRuntime
@@ -251,6 +251,7 @@ def load_sessions(profile: dict, memory_limit_mib: int):
                 run_turn = partial(tools.run_committed_turn, runtime, **options)
             session = stack.enter_context(AcousticTurnSession(
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
+                trace_input_digests=trace_input_digests,
             ))
             yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
                                            accepts_current_video=accepts_current_video)
@@ -334,6 +335,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--origin", action="append", default=[], help="Allowed loopback browser origin")
     parser.add_argument("--speech-expression", type=int, choices=range(len(_EXPRESSION_LEVELS)),
                         help="Override the profile's spoken delivery level, from 0 flat to 4 exuberant")
+    parser.add_argument("--trace-input-digests", action="store_true",
+                        help="Write committed audio frame counts and SHA-256 digests to the server diagnostic log")
 
 
 def run_cli(args: argparse.Namespace) -> None:
@@ -343,9 +346,17 @@ def run_cli(args: argparse.Namespace) -> None:
         profile = read_profile(args.profile)
         if args.speech_expression is not None:
             profile["speech_expression"] = args.speech_expression
-        factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib)
+        factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
+
+    if args.trace_input_digests:
+        import logging
+
+        logger = logging.getLogger("training_suite.sophon_acoustic_session.input_digest")
+        logger.addHandler(logging.StreamHandler())
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
 
     async def run() -> None:
         # A single model lane also serializes the donor encoder's capture hooks.

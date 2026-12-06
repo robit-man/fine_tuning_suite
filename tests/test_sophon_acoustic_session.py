@@ -1,3 +1,6 @@
+from hashlib import sha256
+import json
+import logging
 from threading import Event
 from types import SimpleNamespace
 
@@ -91,3 +94,22 @@ def test_acoustic_buffer_can_retry_ingress_after_a_bounded_commit():
 
     with pytest.raises(RuntimeError, match="session is closed"):
         session.append_audio(10, frame)
+
+
+def test_trace_digests_only_the_committed_audio_snapshot(caplog):
+    caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
+    messages = [{"role": "user", "content": ""}]
+    frame, trailing = bytes(INPUT_FRAME_BYTES), b"\x12" * INPUT_FRAME_BYTES
+    with AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: None, trace_input_digests=True) as session:
+        session.append_audio(0, frame)
+        discarded = session.speech_stopped(messages, through_seq=0)
+        session.speech_started()
+        assert not session.commit(discarded)
+        session.append_audio(1, trailing)
+        accepted = session.speech_stopped(messages, through_seq=0)
+        assert session.commit(accepted)
+    assert len(caplog.records) == 1
+    trace = json.loads(caplog.records[0].message)
+    assert trace.pop("session")
+    assert trace == {"type": "trace.input.committed", "generation": accepted, "frames": 1,
+                     "pcm_sha256": sha256(frame).hexdigest()}

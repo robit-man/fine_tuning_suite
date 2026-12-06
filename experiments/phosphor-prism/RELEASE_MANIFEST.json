@@ -430,7 +430,7 @@
   },
   "prism_experimental_conversational_cue_fit": {
     "release_eligible": false,
-    "status": "requires_live_behavior_and_spoken_tool_qualification",
+    "status": "rejected_native_echo_and_spoken_tool_regression",
     "receipt": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/fit/summary.json",
       "sha256": "09c0ac29f2c5346d9f76c9834ebb80db0e3b4071a3ae1553a1ff11028f7e178e"
@@ -441,7 +441,27 @@
     },
     "typed_cases": 24,
     "typed_frozen_passes": 19,
-    "typed_candidate_passes": 21
+    "typed_candidate_passes": 21,
+    "workstation_playback_frozen": 6,
+    "workstation_playback_adapted": 7,
+    "workstation_playback_cases": 8,
+    "fixture_wavs_paired": true,
+    "changed_relative_capture_boundaries": 5,
+    "spoken_tool_frozen_passes": 5,
+    "spoken_tool_adapted_passes": 4,
+    "spoken_tool_cases": 12,
+    "live_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/paired/paired.json",
+      "sha256": "d0c4f51de0e532232f546d4898fd6999f31118ff46c05a389ad008cf147ba4b9"
+    },
+    "capture_boundaries": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/paired/capture-boundaries.json",
+      "sha256": "e436ce4ecfa2cff4a544b3403efa1b8890163cb987767f866d25e679849032f8"
+    },
+    "spoken_tool_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/spoken-retention/comparison.json",
+      "sha256": "459525ed8cd726d64f9f275d96d850953c95c39f54c5a2ca1ca6a9eb4a03e6dd"
+    }
   },
   "prism_experimental_video_decoder_state_ridge": {
     "release_eligible": false,
@@ -488,6 +508,26 @@
     "color_exact_decodes": [
       8,
       2
-    ]
+    ],
+    "independent_signs": {
+      "text-first": {
+        "cases": 4,
+        "complete": 0,
+        "exact_venue_names": 1,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/independent-signs/read/text-first/summary.json",
+          "sha256": "6f68c9e90682b19d60f0320583190ae73facbddca44a314443b431cd49b95065"
+        }
+      },
+      "video-first": {
+        "cases": 4,
+        "complete": 0,
+        "exact_venue_names": 1,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/independent-signs/read/video-first/summary.json",
+          "sha256": "dfcb2c2988786c9c5dae0b6fbb8a44e95bf1e0bee7f6f71a51b5496d5aa30007"
+        }
+      }
+    }
   }
 }

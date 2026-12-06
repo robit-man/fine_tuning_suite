@@ -217,18 +217,38 @@ def test_synthesis_deadline_after_pcm_is_a_distinct_failure(monkeypatch):
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
-
-def test_live_playback_does_not_spend_the_synthesis_budget_between_frames(monkeypatch):
+@pytest.mark.parametrize(("refresh", "delays", "completes"), [
+    (False, [24, 21, 6], False),
+    (True, [24, 21, 6], True),
+    (True, [24, 50], False),
+    (True, [24, 30, 30, 25], False),
+])
+def test_pcm_progress_can_extend_only_an_active_bounded_stream(monkeypatch, refresh, delays, completes):
     from types import SimpleNamespace
 
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr("training_suite.sophon_speech.time", SimpleNamespace(monotonic=lambda: clock.now))
-    worker = LocalWorker(timeout_s=1, exclude_consumer_wait=True)
-    frames = worker.frames("Keep reading at the player's pace.", "en")
-    assert next(frames) == b"\x00\x10"
-    clock.now = 2.0
-    assert list(frames) == [b"\x00\x20"]
-    assert worker.sockets[0].sent[-1] == {"type": "end"}
+    delay_for_frame = iter(delays)
+
+    def paced_recv(socket, *, timeout):
+        delay = next(delay_for_frame)
+        clock.now += min(delay, timeout)
+        if delay > timeout:
+            raise TimeoutError
+        return next(socket.received)
+
+    monkeypatch.setattr(Socket, "recv", paced_recv)
+    worker = LocalWorker(timeout_s=45, refresh_on_pcm=refresh)
+    pcm = [b"\x00\x10"] * (len(delays) - 1)
+    worker.frames_to_return = [*pcm, '{"type":"done"}']
+    frames = worker.frames("A longer utterance with continuously arriving speech.", "en")
+    if completes:
+        assert list(frames) == pcm
+        assert worker.sockets[0].sent[-1] == {"type": "end"}
+    else:
+        with pytest.raises(SophonSpeechDeadlineExceeded):
+            list(frames)
+        assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
 def test_empty_backend_success_is_an_http_failure():

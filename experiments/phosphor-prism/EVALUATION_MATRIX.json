@@ -10795,6 +10795,16 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-voice-guidance.RbspaB/final-panel/paired-comparison.json",
         "sha256": "1386048cf9ec741c2db24b06006c29205af41716f4788375b290cebd4ffeb61c"
       }
+    },
+    "consumer_wait_timeout_candidate": {
+      "status": "rejected_after_complete_four_turn_panel",
+      "synthesis_deadline_failures": [2, 4],
+      "reference_synthesis_deadline_failures": [2, 4],
+      "pcm_seconds_of_each_failed_candidate_turn": 43.68,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-backpressure.EvSxdx/final-panel/paired-diagnostic.json",
+        "sha256": "77918ea4edd98c72e0f1d6519e2a6e96f40bc9cc77deaf8901ea5b2dbcb0f928"
+      }
     }
   }
 }

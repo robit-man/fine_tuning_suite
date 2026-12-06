@@ -20,6 +20,7 @@ from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
+from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
 
 SAMPLE_RATE = 24_000
 MAX_TEXT_CHARS = 512
@@ -275,6 +276,7 @@ class SophonSpeech:
                 raise ValueError("plain speech requires speakable text")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
+            text = spell_english_money_and_dates(text)
         return text, language
 
     def _stream_frames(

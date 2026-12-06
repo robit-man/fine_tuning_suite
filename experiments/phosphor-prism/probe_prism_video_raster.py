@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -124,14 +125,22 @@ def measure(args):
                "fixture_sha256": args.fixtures_sha256, "system": SYSTEM, "request": PROMPT, "fps": 2,
                "max_new_tokens": profile["max_new_tokens"]}
 
-    def decode(clip_frames):
-        clip = {"type": "video", "fps": 2, "frames": clip_frames}
-        messages = [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": [{"type": "text", "text": PROMPT}, clip]}]
-        turns = runtime.run_committed_turn(messages, speak=False, max_new_tokens=profile["max_new_tokens"])
-        return " ".join(turn.text for turn in turns if isinstance(turn, NativeAssistantTurn))
+    for video_first in (False, True) if args.compare_orders else (args.video_first,):
+        output = args.out
+        if args.compare_orders:
+            output = output / ("video-first" if video_first else "text-first")
+            output.mkdir(mode=0o700)
 
-    measure_cases(args.out, receipt, fixtures, frames, decode)
+        def decode(clip_frames):
+            clip = {"type": "video", "fps": 2, "frames": clip_frames}
+            parts = [{"type": "text", "text": PROMPT}, clip]
+            if video_first:
+                parts.reverse()
+            messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
+            turns = runtime.run_committed_turn(messages, speak=False, max_new_tokens=profile["max_new_tokens"])
+            return " ".join(turn.text for turn in turns if isinstance(turn, NativeAssistantTurn))
+
+        measure_cases(output, {**receipt, "video_first": video_first}, fixtures, frames, decode)
 
 
 def measure_teacher(args):
@@ -153,14 +162,27 @@ def measure_teacher(args):
     template = processor.apply_chat_template(prompt, add_generation_prompt=True, tokenize=False)
     args.out.mkdir(mode=0o700)
     sizes = (None,) if args.adaptive_only else (128, 256)
-    for size in sizes:
-        output = args.out / ("adaptive" if size is None else str(size))
+    lanes = [(size, False) for size in sizes]
+    if args.deepstack_ablation:
+        lanes.append((None, True))
+
+    for size, ablate in lanes:
+        name = "adaptive-without-deepstack" if ablate else ("adaptive" if size is None else str(size))
+        output = args.out / name
         output.mkdir(mode=0o700)
         observed_grids = []
+        interventions = []
         receipt = {"gpu": args.gpu, "fixture_sha256": args.fixtures_sha256, "system": SYSTEM, "request": PROMPT,
                    "fps": 2, "max_new_tokens": 96, "runtime": {"video_encoder_source": "qwen3_omni_original",
-                                                              "video_frame_size": size, "video_grids": observed_grids},
+                                                              "video_frame_size": size, "video_grids": observed_grids,
+                                                              "deepstack_enabled": not ablate},
                    "layout": layout, "toolchain": toolchain}
+
+        def withhold_deepstack(_module, positional, kwargs):
+            if kwargs.get("deepstack_visual_embeds") is not None:
+                interventions.append(len(kwargs["deepstack_visual_embeds"]))
+                return positional, {**kwargs, "deepstack_visual_embeds": None}
+            return None
 
         def decode(clip_frames):
             video = np.stack([np.asarray(frame if size is None else frame.resize((size, size)))
@@ -187,7 +209,14 @@ def measure_teacher(args):
                     raise RuntimeError("native visual teacher exhausted the response budget")
                 return worker.processor.decode(generated)
 
-        measure_cases(output, receipt, fixtures, frames, decode)
+        hook = (worker.model.thinker.model.register_forward_pre_hook(withhold_deepstack, with_kwargs=True)
+                if ablate else nullcontext())
+        with hook:
+            measure_cases(output, receipt, fixtures, frames, decode)
+        if ablate:
+            if len(interventions) != len(fixtures["cases"]):
+                raise RuntimeError("DeepStack ablation did not intercept every native visual prefill")
+            write_json(output / "ablated-prefills.json", {"tap_counts": interventions})
 
 
 def main():
@@ -199,12 +228,19 @@ def main():
     create.add_argument("--font-sha256", required=True)
     run = commands.add_parser("run")
     run.add_argument("--profile", required=True, type=Path)
+    order = run.add_mutually_exclusive_group()
+    order.add_argument("--video-first", action="store_true",
+                       help="Match video-first training prefixes for the typed diagnostic")
+    order.add_argument("--compare-orders", action="store_true",
+                       help="Run text-first and video-first prefixes against the same loaded backplane")
     teacher = commands.add_parser("teacher")
     teacher.add_argument("--snapshot", required=True, type=Path)
     teacher.add_argument("--source-manifest", required=True, type=Path)
     teacher.add_argument("--acquisition", required=True, type=Path)
     teacher.add_argument("--adaptive-only", action="store_true",
                          help="Use the untouched Omni processor's native spatial resizing")
+    teacher.add_argument("--deepstack-ablation", action="store_true",
+                         help="Also compare the same adaptive runs with multimodal DeepStack residuals withheld")
     for probe in (run, teacher):
         probe.add_argument("--fixtures", required=True, type=Path)
         probe.add_argument("--fixtures-sha256", required=True)
@@ -215,6 +251,8 @@ def main():
     if args.command == "prepare":
         prepare(args.out, args.font, args.font_sha256)
     elif args.command == "teacher":
+        if args.deepstack_ablation and not args.adaptive_only:
+            parser.error("--deepstack-ablation requires --adaptive-only")
         measure_teacher(args)
     else:
         measure(args)

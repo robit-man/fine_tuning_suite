@@ -229,6 +229,36 @@
           }
         }
       }
+    },
+    "native_resolution_affine": {
+      "release_eligible": false,
+      "reference_passed": 4,
+      "ridge_passed": 0,
+      "cohort_size": 10,
+      "receipts": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/reference/summary.json",
+          "sha256": "d0259369956a8cd4a7cd4dc52e3d7a81c71c34af4240d17a5c097d878f4599c8"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/inherited/summary.json",
+          "sha256": "264318903cfcba3b5ad094b7648bbf5a08a72a66703d9726a04691bb2d94d16f"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/ridge/summary.json",
+          "sha256": "cfca8b9c0b9729a082e36cd70f1a3545b9ba6690cf90d4b80980f6e3e69d4620"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/supervised/summary.json",
+          "sha256": "884b351bcb1d3bc0a38ccc658b7e0a431f3575fe96f7c95dcefba79c8cf42f4d"
+        }
+      ],
+      "inherited_passed": 0,
+      "supervised_passed": 0,
+      "step64_artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/video_projector.safetensors",
+        "sha256": "ffdfa34caf06ab1da710ffc4e1b95f1bd3500c4ca326fbebde454381e8d444d7"
+      }
     }
   },
   "workstation_placement_decision": {

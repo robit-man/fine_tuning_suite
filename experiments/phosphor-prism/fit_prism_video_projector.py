@@ -33,16 +33,19 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def synthetic_clip(rng, split, colors):
-    y, x = np.ogrid[:SIZE, :SIZE]
+def synthetic_clip(rng, split, colors, *, frame_size=SIZE):
+    scale, remainder = divmod(frame_size, SIZE)
+    if not scale or remainder:
+        raise ValueError("color art needs a positive multiple of the reference raster")
+    y, x = np.ogrid[:frame_size, :frame_size]
     background = rng.integers(55, 210, 3)
-    background = np.broadcast_to(background, (SIZE, SIZE, 3)).copy().astype("uint8")
+    background = np.broadcast_to(background, (frame_size, frame_size, 3)).copy().astype("uint8")
     center_x, center_y = rng.integers(50, 79, 2)
-    radius = int(rng.integers(29, 43))
+    radius = int(rng.integers(29, 43)) * scale
     frames = []
     for frame, color in enumerate(color for color in colors for _ in range(2)):
-        xx = np.abs(x - (center_x + (frame - 1) * 3))
-        yy = np.abs(y - center_y)
+        xx = np.abs(x - (center_x + (frame - 1) * 3) * scale)
+        yy = np.abs(y - center_y * scale)
         if split == "train":
             shape = xx**2 + yy**2 <= radius**2 if rng.uniform() > .5 else np.maximum(xx, yy) <= radius
         else:

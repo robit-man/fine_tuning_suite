@@ -9,6 +9,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 from time import perf_counter
 from urllib.parse import urlsplit
 
@@ -65,26 +66,32 @@ def expected_cases():
                                                    ("show", "provide", "tell", "need", "see", "clarify")]}
 
 
-def prepare_frames(out, font, font_sha256):
+def prepare_frames(out, font, font_sha256, *, frame_size=128):
     if sha(font) != font_sha256:
         raise ValueError("the signage fixture font differs from its pin")
+    if frame_size not in (128, 256, 384):
+        raise ValueError("the fixture raster must be 128, 256, or 384 pixels")
+    scale = frame_size // 128
     out.mkdir(mode=0o700)
-    lettering = ImageFont.truetype(str(font), size=18)
-    heading = ImageFont.truetype(str(font), size=22)
+    lettering = ImageFont.truetype(str(font), size=18 * scale)
+    heading = ImageFont.truetype(str(font), size=22 * scale)
     frames = {}
     for key, lines in SIGNS.items():
         names = []
         for marker in range(4):
             # Style and movement are shared by both venues and independent of order and request.
-            image = Image.new("RGB", (128, 128), (226, 223, 213))
+            image = Image.new("RGB", (frame_size, frame_size), (226, 223, 213))
             draw = ImageDraw.Draw(image)
-            draw.rounded_rectangle((3, 24, 124, 105), radius=6, fill=(19, 34, 42))
+            draw.rounded_rectangle((3 * scale, 24 * scale, 124 * scale, 105 * scale),
+                                   radius=6 * scale, fill=(19, 34, 42))
             for index, line in enumerate(lines):
                 selected = heading if index == 0 else lettering
-                if draw.textlength(line, font=selected) > 116:
+                if draw.textlength(line, font=selected) > 116 * scale:
                     raise ValueError(f"a fixture sign would be cropped: {line}")
-                draw.text((64, 42 + 22 * index), line, font=selected, anchor="mm", fill=(252, 248, 229))
-            draw.ellipse((13 + 23 * marker, 112, 18 + 23 * marker, 117), fill=(82, 100, 102))
+                draw.text((64 * scale, (42 + 22 * index) * scale), line, font=selected, anchor="mm",
+                          fill=(252, 248, 229))
+            marker_bounds = tuple(value * scale for value in (13 + 23 * marker, 112, 18 + 23 * marker, 117))
+            draw.ellipse(marker_bounds, fill=(82, 100, 102))
             path = out / f"{key}-{marker}.png"
             image.save(path)
             names.append(path.name)
@@ -133,6 +140,24 @@ def verify_manifest(folder, expected_sha256):
     if manifest["hashes"].keys() != assets:
         raise ValueError("the pinned audiovisual cohort has an incomplete asset inventory")
     return manifest
+
+
+def rerasterize(source, source_sha256, destination, font, font_sha256, frame_size):
+    manifest = verify_manifest(source, source_sha256)
+    prepare_frames(destination, font, font_sha256, frame_size=frame_size)
+    frames = destination / "frames.json"
+    files = json.loads(frames.read_text())["sha256"]
+    for query in (*QUESTIONS, "silence"):
+        name = f"{query}.wav"
+        copyfile(source / name, destination / name)
+        if sha(destination / name) != manifest["hashes"][name]:
+            raise ValueError(f"copied audio changed: {name}")
+        files[name] = manifest["hashes"][name]
+    manifest.update(hashes=files, frame_source_sha256=sha(frames),
+                    parent_manifest_sha256=source_sha256, frame_size=frame_size)
+    output = destination / "manifest.json"
+    write_json(output, manifest)
+    verify_manifest(destination, sha(output))
 
 
 def score_case(case, capture, *, require_speech=True):
@@ -250,6 +275,13 @@ def main():
     frames.add_argument("--fixtures", type=Path, required=True)
     frames.add_argument("--font", type=Path, required=True)
     frames.add_argument("--font-sha256", required=True)
+    raster = commands.add_parser("rerasterize", help="Render higher-resolution signs while retaining the original audio")
+    raster.add_argument("--source", required=True, type=Path)
+    raster.add_argument("--source-sha256", required=True)
+    raster.add_argument("--fixtures", required=True, type=Path)
+    raster.add_argument("--font", required=True, type=Path)
+    raster.add_argument("--font-sha256", required=True)
+    raster.add_argument("--frame-size", required=True, type=int, choices=(128, 256, 384))
     freeze = commands.add_parser("audio")
     freeze.add_argument("--fixtures", type=Path, required=True)
     freeze.add_argument("--worker", required=True)
@@ -269,6 +301,8 @@ def main():
     args = parser.parse_args()
     if args.mode == "frames":
         prepare_frames(args.fixtures, args.font, args.font_sha256)
+    elif args.mode == "rerasterize":
+        rerasterize(args.source, args.source_sha256, args.fixtures, args.font, args.font_sha256, args.frame_size)
     elif args.mode == "audio":
         freeze_audio(args.fixtures, SophonSpeech(args.worker), sha(args.voice_file))
     elif args.mode == "run":

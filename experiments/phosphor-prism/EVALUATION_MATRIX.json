@@ -2071,6 +2071,289 @@
           }
         }
       }
+    },
+    "native_resolution_transfer": {
+      "raster": 384,
+      "train_cases": 128,
+      "validation_cases": 44,
+      "verified_asset_preservation": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/data-preflight.json",
+        "sha256": "e4b99b87458b05cbd52e9680051d9df8be52e5b19b93ba34aeb24c40493ff457"
+      },
+      "verified_reversal": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/paired-order-preflight.json",
+        "sha256": "3e1c3e97152d1647a7c5c27cdd41886d5dc0e63a7cc9c00a056b2ab6a388db6d"
+      },
+      "cohort": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/cohort.json",
+        "sha256": "b4a6eb600057b4017312a518b523e340d3937df426e13c4e645cea575c613c07"
+      },
+      "original": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/original.json",
+        "sha256": "e853a3aa25da5cf28237d13fd36831c12fc135b77d2eda4e70630950117b6cf9"
+      },
+      "donor": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/donor.json",
+        "sha256": "0f88b6f1f98c560bdfc8451c64150612b4a14c508754c876facb77208e823d75"
+      },
+      "inherited_validation": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/reference.json",
+        "sha256": "df010a99405f4fcbf1a09b77fc63a822f1c90458caa4e7f9b343d9fc671de81d"
+      },
+      "ridge_validation": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/initial.json",
+        "sha256": "ec224f1157d8f4681d9e7da7c2734d33989d869253d1f21934ca7c9f81cb7a0f"
+      },
+      "ridge_artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/ridge_initializer.safetensors",
+        "sha256": "da8cb50ece903a67712514491acee9dd24912f8fef84ac52a374c89197b9a023"
+      },
+      "fit_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/summary.json",
+        "sha256": "38dac1cda2f3fde26a3b501a6d5c82e0da4569cc90ad231b9984ee0dfb4f3eb2"
+      },
+      "trained_artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/fit/video_projector.safetensors",
+        "sha256": "ffdfa34caf06ab1da710ffc4e1b95f1bd3500c4ca326fbebde454381e8d444d7"
+      },
+      "actual_update_exposure": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/sampled-exposure.json",
+        "sha256": "393e32ad939b669e5c83c2834d116ebff1d8e962cef6a7b1f429793c5abc369d"
+      },
+      "source_archive": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-video-fit.NykWUi/source.sha256",
+        "sha256": "aad20500976675f1251a02b90b27d0f0cd10f11f574beb6181e7e1bdde13d4ef"
+      },
+      "step64_checkpoint": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/step64-checkpoint.json",
+        "sha256": "25e4da7baed6ec1d2499c644db07d9a6d1620261cafb1e7600dc559dbd8ff15b"
+      },
+      "metrics": {
+        "reference": {
+          "sign": {
+            "clips": 32,
+            "token_loss": 3.5095425564795732,
+            "feature_mse": 0.0036764708056580275,
+            "exact_decodes": 0
+          },
+          "color": {
+            "clips": 12,
+            "token_loss": 0.10356727552425582,
+            "feature_mse": 0.00742636857709537,
+            "exact_decodes": 8
+          }
+        },
+        "initial": {
+          "sign": {
+            "clips": 32,
+            "token_loss": 3.0782903842628,
+            "feature_mse": 0.0004011478094980703,
+            "exact_decodes": 0
+          },
+          "color": {
+            "clips": 12,
+            "token_loss": 3.7579570611317954,
+            "feature_mse": 0.0037825138230497637,
+            "exact_decodes": 0
+          }
+        },
+        "final": {
+          "sign": {
+            "clips": 32,
+            "token_loss": 3.7369114942848682,
+            "feature_mse": 0.0023779912007739767,
+            "exact_decodes": 0
+          },
+          "color": {
+            "clips": 12,
+            "token_loss": 0.00015360312471557336,
+            "feature_mse": 0.004931956160968791,
+            "exact_decodes": 8
+          }
+        }
+      },
+      "independent_sign_holdout": {
+        "interim": {
+          "projector": "fc9c9227e6985fd3c512cf868883256cf206456e8250b2913eeeb144c4a64b38",
+          "lanes": {
+            "text-first": {
+              "cases": 4,
+              "passed": 0,
+              "names_exact": 0,
+              "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+              "receipt": {
+                "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-order-comparison.scuphA/read/text-first/summary.json",
+                "sha256": "ec7f284f3affb51b7cac922a0b83541fecef8005d307e2c94e121e18d72626ce"
+              }
+            },
+            "video-first": {
+              "cases": 4,
+              "passed": 0,
+              "names_exact": 0,
+              "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+              "receipt": {
+                "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-order-comparison.scuphA/read/video-first/summary.json",
+                "sha256": "4f1c04cd0971490217ebf084ae066905846c2b01ff54006c3e6e016b79d5aa06"
+              }
+            }
+          }
+        },
+        "step64": {
+          "projector": "ffdfa34caf06ab1da710ffc4e1b95f1bd3500c4ca326fbebde454381e8d444d7",
+          "lanes": {
+            "text-first": {
+              "cases": 4,
+              "passed": 0,
+              "names_exact": 1,
+              "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+              "receipt": {
+                "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-step64-sign-holdout.fBCaQ1/read/text-first/summary.json",
+                "sha256": "4011bba571e5909aedceb803d8fead525188284053b18de1f8e77c117b72f5be"
+              }
+            },
+            "video-first": {
+              "cases": 4,
+              "passed": 0,
+              "names_exact": 1,
+              "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+              "receipt": {
+                "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-step64-sign-holdout.fBCaQ1/read/video-first/summary.json",
+                "sha256": "a1aaaa7e78f6a64b7eccbad8db5f8fd8da6e740ceaa846cae3bd2b1dc1446618"
+              }
+            }
+          }
+        }
+      },
+      "suite": {
+        "passed": 550,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-final-regression.DFmCj5/test.log",
+          "sha256": "fc99e53cbb48fd2ce9ff615b08b9ac1c6d2a4e4289c8d9ad4b7a1772d54fb0e6"
+        },
+        "paired_schedule_probe": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-final-regression.DFmCj5/sampling.json",
+          "sha256": "91867548797d934a49d60cd1571e4357a340570520104a338e6f76716b944c17"
+        }
+      }
+    },
+    "native_resolution_av": {
+      "scope": "same native acoustic and local tool path, 384-pixel authored sign frames",
+      "fixture_manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/fixtures/manifest.json",
+        "sha256": "4361c507f9b5df1236191043a490f70fa6b736cf7a66d0763eeca2eab9beacd6"
+      },
+      "fixture_integrity": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/fixture-check.json",
+        "sha256": "b98b2dd3cf2f55265eb2399c3fa4c90e9a0032457068057552e91a699ffaf37a"
+      },
+      "lanes": {
+        "reference": {
+          "cases": 10,
+          "passed": 4,
+          "by_kind": {
+            "dependent_tools": 3,
+            "visual_reading": 1
+          },
+          "manifest_sha256": "4361c507f9b5df1236191043a490f70fa6b736cf7a66d0763eeca2eab9beacd6",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/reference/summary.json",
+            "sha256": "d0259369956a8cd4a7cd4dc52e3d7a81c71c34af4240d17a5c097d878f4599c8"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/reference.json",
+            "sha256": "e853a3aa25da5cf28237d13fd36831c12fc135b77d2eda4e70630950117b6cf9"
+          }
+        },
+        "inherited": {
+          "cases": 10,
+          "passed": 0,
+          "by_kind": {},
+          "manifest_sha256": "4361c507f9b5df1236191043a490f70fa6b736cf7a66d0763eeca2eab9beacd6",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/inherited/summary.json",
+            "sha256": "264318903cfcba3b5ad094b7648bbf5a08a72a66703d9726a04691bb2d94d16f"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/inherited.json",
+            "sha256": "0f88b6f1f98c560bdfc8451c64150612b4a14c508754c876facb77208e823d75"
+          }
+        },
+        "ridge": {
+          "cases": 10,
+          "passed": 0,
+          "by_kind": {},
+          "manifest_sha256": "4361c507f9b5df1236191043a490f70fa6b736cf7a66d0763eeca2eab9beacd6",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/ridge/summary.json",
+            "sha256": "cfca8b9c0b9729a082e36cd70f1a3545b9ba6690cf90d4b80980f6e3e69d4620"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/ridge.json",
+            "sha256": "f4945417f3e79462e047333dc0abbad53c317207b7ffd834c37b1ddb0b8b923f"
+          }
+        },
+        "supervised": {
+          "cases": 10,
+          "passed": 0,
+          "by_kind": {},
+          "manifest_sha256": "4361c507f9b5df1236191043a490f70fa6b736cf7a66d0763eeca2eab9beacd6",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/supervised/summary.json",
+            "sha256": "884b351bcb1d3bc0a38ccc658b7e0a431f3575fe96f7c95dcefba79c8cf42f4d"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-heldout.gptFeh/supervised.json",
+            "sha256": "2c88ffbfb9cb07ec77830056abd0638e5e12ff7703c8f183bc6689ea5aeb8a00"
+          }
+        }
+      },
+      "reference_speaker_playback": {
+        "case": "forward-last",
+        "device": "BTS0011",
+        "assets": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-resolution-av-reference-speaker.K3fLj4/source.sha256",
+          "sha256": "548a2c80b4c90322e17710d55d0788266ac2c91ba8c7aebbc83ed28e15002d1a"
+        }
+      }
+    },
+    "stock_deepstack_ablation": {
+      "scope": "unchanged original Omni at its stock adaptive grid on the same frozen sign clips",
+      "reference": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-omni-deepstack-ablation.ypdGMa/probe/adaptive/summary.json",
+        "sha256": "e05e07bbfe44347f17f73ca200eea758e059a5acc3d4a055a28d83761dc5d482"
+      },
+      "without_residuals": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-omni-deepstack-ablation.ypdGMa/probe/adaptive-without-deepstack/summary.json",
+        "sha256": "becf19319249ea53f80f69931d572753654e0250463039ca7cb877c9f5ac1558"
+      },
+      "captured_prefill_taps": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-omni-deepstack-ablation.ypdGMa/probe/adaptive-without-deepstack/ablated-prefills.json",
+        "sha256": "a772d59fb77b53651d7d784ec384273f6b816411e2bda18a8f85bb380c083be8"
+      },
+      "reference_exact_sequences": 4,
+      "ablated_exact_sequences": 2,
+      "reference_names_exact": 8,
+      "ablated_names_exact": 6,
+      "source_loop": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-deepstack-injection-audit.3OVMUK/donor-loop.txt",
+        "sha256": "08bdb8ff662d68062bb942c0932f3c5d05cc6397f9ed217fe8206bfb29102306"
+      }
+    },
+    "layerwise_prefill_probe": {
+      "scope": "native Qwen4 typed visual prefill and cached decode on one frozen sign sequence",
+      "streams": 4,
+      "visual_tokens": 576,
+      "zero_logits_exact": true,
+      "zero_cached_decode_exact": true,
+      "synthetic_impulse_max_logit_delta": 8.640625,
+      "source_loop": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-deepstack-injection-audit.3OVMUK/recipient-loop.txt",
+        "sha256": "4ba68cd3cba584c4c5b5aa7287650347dc6821440a8ffcffb42139e7bf987a90"
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-layerwise-prefill-probe.DrNZCY/probe/summary.json",
+        "sha256": "3c67332b10f27b4810d2559cebcd367979339308d035459342ef0fe0eccf94bb"
+      }
     }
   },
   "prism_native_spoken_tools": {

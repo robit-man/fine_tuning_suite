@@ -1,0 +1,6 @@
+{
+  "project": "Phosphor Prism",
+  "status": "intake",
+  "published_candidates": [],
+  "required_evidence": ["frozen asset lineage", "native multimodal parity", "paired evaluation", "live audio", "clean download and inference", "release licenses"]
+}

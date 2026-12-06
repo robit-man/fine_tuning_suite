@@ -162,10 +162,35 @@ def rejected_admission(case_dir):
     return not event_path.is_file() or not any(row["type"] == "client.trace_session" for row in events(event_path))
 
 
+@contextmanager
+def admitted_prism_client(client_command, *, directory, source, cwd, env):
+    """Keep the single-session admission retry consistent across production replays."""
+    log = directory / "client.log"
+    event_path = directory / "events.jsonl"
+    for attempt in range(1, 6):
+        with log.open("xb") as stream:
+            client = subprocess.Popen(client_command, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
+            try:
+                wait_for_capture(source, client, event_path)
+            except (OSError, RuntimeError):
+                stop(client)
+                if attempt == 5 or not rejected_admission(directory):
+                    raise
+            else:
+                try:
+                    yield client
+                finally:
+                    stop(client)
+                return
+        for item in (log, event_path):
+            if item.is_file():
+                item.rename(item.with_name(f"admission-{attempt}-{item.name}"))
+        time.sleep(6)
+
+
 def capture_deployed_input(args, case_dir, pcm, input_sink, output_sink, *, fixed_tail=False):
     case_dir.mkdir(mode=0o700)
     event_path = case_dir / "events.jsonl"
-    log_path = case_dir / "client.log"
     client_env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
     error = None
     client_command = [
@@ -178,33 +203,19 @@ def capture_deployed_input(args, case_dir, pcm, input_sink, output_sink, *, fixe
         capture = subprocess.Popen(["parec", *PCM_OPTIONS, "--rate=24000", "--client-name=Prism replay recorder",
                                     f"--device={output_sink}.monitor"], stdout=recorded)
         try:
-            for attempt in range(5):
-                with log_path.open("xb") as client_log:
-                    client = subprocess.Popen(client_command, cwd=args.deployed_suite, env=client_env,
-                                              stdout=client_log, stderr=subprocess.STDOUT)
-                    try:
-                        error = None
-                        wait_for_capture(f"{input_sink}.monitor", client, event_path)
-                        subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
-                                       input=pcm + bytes(16_000), check=True,
-                                       timeout=max(35, len(pcm) / 32_000 + 10))
-                        expires = time.monotonic() + args.timeout
-                        while time.monotonic() < expires and client.poll() is None:
-                            if not fixed_tail and any(row["type"] == "playback.acknowledged" for row in events(event_path)):
-                                break
-                            time.sleep(.15)
-                        if fixed_tail and client.poll() is not None:
-                            error = f"capture client exited before the window ended ({client.returncode})"
-                    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-                        error = str(exc)
-                    finally:
-                        stop(client)
-                if attempt == 4 or not rejected_admission(case_dir):
-                    break
-                for item in (log_path, event_path):
-                    if item.is_file():
-                        item.rename(item.with_name(f"admission-{attempt + 1}-{item.name}"))
-                time.sleep(6)
+            with admitted_prism_client(client_command, directory=case_dir, source=f"{input_sink}.monitor",
+                                       cwd=args.deployed_suite, env=client_env) as client:
+                subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
+                               input=pcm + bytes(16_000), check=True, timeout=max(35, len(pcm) / 32_000 + 10))
+                expires = time.monotonic() + args.timeout
+                while time.monotonic() < expires and client.poll() is None:
+                    if not fixed_tail and any(row["type"] == "playback.acknowledged" for row in events(event_path)):
+                        break
+                    time.sleep(.15)
+                if fixed_tail and client.poll() is not None:
+                    error = f"capture client exited before the window ended ({client.returncode})"
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            error = str(exc)
         finally:
             stop(capture)
 

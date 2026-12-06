@@ -19,18 +19,23 @@ def audio(value):
                            attention_mask=torch.tensor([[True, True]]))
 
 
-@pytest.mark.parametrize("render_finished", [False, True])
-def test_committed_barge_in_preserves_previous_question_in_next_prompt(render_finished):
+@pytest.mark.parametrize("phase", ["reasoning", "synthesis", "buffered_playback"])
+def test_committed_barge_in_preserves_previous_question_in_next_prompt(phase):
     observed = []
+    started = Event()
 
     def run(messages, *, media, cancelled, await_commit):
         observed.append(messages)
+        if len(observed) == 1 and phase == "reasoning":
+            started.set()
+            assert cancelled.wait(2)
+            return
         if not await_commit():
             return
         if len(observed) == 1:
             yield NativeAssistantTurn("An interrupted explanation.", ())
             yield NativeSpeechFrame(b"\x01\x00", 24_000)
-            if not render_finished:
+            if phase == "synthesis":
                 assert cancelled.wait(2)
         else:
             yield NativeAssistantTurn("A short answer to the earlier question.", ())
@@ -39,9 +44,12 @@ def test_committed_barge_in_preserves_previous_question_in_next_prompt(render_fi
         session.append_audio(0, b"\x01" * INPUT_FRAME_BYTES)
         first = session.speech_stopped(MESSAGES, through_seq=0)
         assert session.commit(first)
-        assert isinstance(session.receive(timeout=2).event, NativeAssistantTurn)
-        assert isinstance(session.receive(timeout=2).event, NativeSpeechFrame)
-        if render_finished:
+        if phase == "reasoning":
+            assert started.wait(2)
+        else:
+            assert isinstance(session.receive(timeout=2).event, NativeAssistantTurn)
+            assert isinstance(session.receive(timeout=2).event, NativeSpeechFrame)
+        if phase == "buffered_playback":
             assert isinstance(session.receive(timeout=2).event, AcousticTurnDone)
         assert session.speech_started() == first
         assert isinstance(session.receive(timeout=2).event, AcousticTurnCancelled)

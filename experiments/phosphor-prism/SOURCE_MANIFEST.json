@@ -818,5 +818,15 @@
         "sha256": "bd8e9266506d204f5a1fa07aab2af28ab656bfd839c9c148f68cd837a6b068fe"
       }
     }
+  },
+  "shared_tool_catalog_candidate": {
+    "repository": "robit-man/phosphor-harness",
+    "revision": "25bbe83edce705e2784b3fe33a5e397c3c68b916",
+    "branch": "phosphor-prism-tool-retention",
+    "production_reference_unchanged": true,
+    "candidate_contract": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/voice-tool-catalog-parity.Gf12o7/evidence.sha256",
+      "sha256": "3974c7c40568f78aa5d5496d14e2e7b451090b0c90cce5fdd692630dbb9f8089"
+    }
   }
 }

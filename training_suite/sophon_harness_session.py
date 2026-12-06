@@ -5,6 +5,7 @@ from contextlib import closing
 import json
 
 from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_acoustic_session import AcousticCommitGate
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeToolResult
 
 
@@ -16,17 +17,20 @@ def phosphor_live_prompt(instructions: str) -> str:
 
 def phosphor_round_prompt(messages, visible_tools, audio_index):
     """Add the shared guidance when the model discovers tools or obtains relevant evidence."""
+    from sophon_harness import tools
     from sophon_harness.tool_workflows import workflow_context
-    from sophon_harness.tools import current_turn
 
-    workflows, outcomes = workflow_context(current_turn(messages, audio_index), visible_tools, set())
-    if not workflows:
-        return messages
-    guidance = "\n".join(workflow.guidance for workflow in workflows)
+    instructions = getattr(tools, "voice_tool_instructions", None)
+    guidance = [instructions(visible_tools)] if instructions else []
+    workflows, outcomes = workflow_context(tools.current_turn(messages, audio_index), visible_tools, set())
+    guidance.extend(workflow.guidance for workflow in workflows)
     if outcomes:
-        guidance += "\nObserved progress for this request: " + json.dumps(outcomes, ensure_ascii=False)
+        guidance.append("Observed progress for this request: " + json.dumps(outcomes, ensure_ascii=False))
+    text = "\n".join(filter(None, guidance))
+    if not text:
+        return messages
     system, *history = messages
-    return [{**system, "content": f"{system['content']}\n\n{guidance}"}, *history]
+    return [{**system, "content": f"{system['content']}\n\n{text}"}, *history]
 
 
 def _interrupted_tool_history(receipts):
@@ -74,7 +78,9 @@ class PhosphorConversation:
                     yield event
             completed = True
         finally:
-            if released and (cancelled.is_set() or (completed and settled and not speech_failed)):
+            gate = options.get("await_commit")
+            committed = gate.committed() if isinstance(gate, AcousticCommitGate) else released
+            if committed and (cancelled.is_set() or (completed and settled and not speech_failed)):
                 self._remember(media, receipts, cancelled)
 
     def _history(self):

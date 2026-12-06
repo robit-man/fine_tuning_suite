@@ -119,7 +119,7 @@ if __name__ == "__main__":
     reuse = generate.add_mutually_exclusive_group()
     reuse.add_argument("--repair", nargs=2, type=Path, metavar=("PREVIOUS_RENDERS", "LEXICAL_SCREEN"))
     reuse.add_argument("--extend", nargs=2, type=Path, metavar=("PREVIOUS_DATA", "PREVIOUS_RENDERS"))
-    generate.add_argument("--repair-split", choices=("train", "validation"), default="validation")
+    generate.add_argument("--repair-split", choices=("train", "validation", "holdout"), default="validation")
     inspect.add_argument("--renders", required=True, type=Path)
     inspect.add_argument("--model", required=True, type=Path)
     options = cli.parse_args()

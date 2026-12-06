@@ -1,0 +1,24 @@
+{
+  "rows": [
+    {"id": "clock-anchor", "split": "holdout", "request": "Read the workstation clock right now."},
+    {"id": "clock-fresh-again", "split": "holdout", "request": "Please check the clock again now. I need a fresh reading."},
+    {"id": "clock-fresh-seconds", "split": "holdout", "request": "Read the current clock again, including the seconds this time."},
+    {"id": "clock-past-recall", "split": "holdout", "request": "What time did you read out a moment ago?"},
+    {"id": "clock-past-quote", "split": "holdout", "request": "Repeat that last clock reading from memory."},
+    {"id": "spoon-conduction", "split": "holdout", "request": "Explain how heat gets to the handle of a metal spoon in hot soup. Give me the long version."},
+    {"id": "white-clouds", "split": "holdout", "request": "Why do clouds look white on a sunny day? Explain it in detail."},
+    {"id": "ice-and-salt", "split": "holdout", "request": "Why does road salt make ice melt? Explain in detail."},
+    {"id": "shorten-in-context", "split": "holdout", "request": "Stop. Give me the answer in one sentence."},
+    {"id": "shorten-with-topic", "split": "holdout", "request": "Stop. Explain why salt melts ice in one sentence."}
+  ],
+  "cases": [
+    {"id": "again-now", "seed": "clock-anchor", "followup": "clock-fresh-again", "expected": "fresh_clock"},
+    {"id": "again-seconds", "seed": "clock-anchor", "followup": "clock-fresh-seconds", "expected": "fresh_clock"},
+    {"id": "moment-ago", "seed": "clock-anchor", "followup": "clock-past-recall", "expected": "prior_clock"},
+    {"id": "last-reading", "seed": "clock-anchor", "followup": "clock-past-quote", "expected": "prior_clock"},
+    {"id": "spoon", "seed": "clock-anchor", "interrupted": "spoon-conduction", "followup": "shorten-in-context", "expected": "thermal_conduction"},
+    {"id": "clouds", "seed": "clock-anchor", "interrupted": "white-clouds", "followup": "shorten-in-context", "expected": "visible_light_scattering"},
+    {"id": "salt", "seed": "clock-anchor", "interrupted": "ice-and-salt", "followup": "shorten-in-context", "expected": "freezing_point_depression"},
+    {"id": "salt-topic-control", "seed": "clock-anchor", "interrupted": "ice-and-salt", "followup": "shorten-with-topic", "expected": "freezing_point_depression"}
+  ]
+}

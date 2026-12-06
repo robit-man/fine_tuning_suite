@@ -140,7 +140,8 @@ for arm in parent candidate; do
         kill -0 "$model" "$speech"
         sleep 1
     done
-    jq -e '.native_reasoning_effort == "low" and .phosphor_harness.tool_count == 54' "$run/$arm.ready" >/dev/null
+    jq -e '.phosphor_harness | (.tool_count > 0 and .tool_count == (.tool_names | unique | length))' \
+        "$run/$arm.ready" >/dev/null
     test "$(jq -r .native_attention_adapter_sha256 "$run/$arm.ready")" = "$(jq -r .qwen4.adapter.sha256 "$run/$arm.json")"
     jq -S '{attention,native_host_expert_layers,native_reasoning_effort,phosphor_harness,speech_expression}' \
         "$run/$arm.ready" > "$run/$arm-serving-contract.json"

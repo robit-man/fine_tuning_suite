@@ -1,8 +1,39 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
+
+
+def test_shared_client_admission_retries_and_archives_a_capacity_rejection(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    import run_prism_intent_replay as replay
+
+    started, stopped = [], []
+
+    def start(_command, *, stdout, **_kwargs):
+        child = SimpleNamespace(attempt=len(started) + 1)
+        started.append(child)
+        if child.attempt == 1:
+            stdout.write(replay.SESSION_CAPACITY.encode())
+            stdout.flush()
+        return child
+
+    def wait(_source, child, path):
+        if child.attempt == 1:
+            raise RuntimeError("not admitted")
+        path.write_text('{"type":"client.trace_session"}\n')
+
+    monkeypatch.setattr(replay.subprocess, "Popen", start)
+    monkeypatch.setattr(replay, "stop", stopped.append)
+    monkeypatch.setattr(replay, "wait_for_capture", wait)
+    monkeypatch.setattr(replay.time, "sleep", lambda _seconds: None)
+    with replay.admitted_prism_client([], directory=tmp_path, source="fixture", cwd=tmp_path, env={}) as client:
+        assert client is started[1]
+        assert stopped == started[:1]
+    assert stopped == started
+    assert (tmp_path / "admission-1-client.log").read_text() == replay.SESSION_CAPACITY
 
 
 def test_prism_receipt_contrasts_keep_policy_and_completed_effects_separate(monkeypatch):

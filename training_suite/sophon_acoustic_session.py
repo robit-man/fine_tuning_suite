@@ -29,6 +29,17 @@ _INPUT_DIGEST_LOG = logging.getLogger(f"{__name__}.input_digest")
 _TURN_TIMING_LOG = logging.getLogger(f"{__name__}.turn_timing")
 
 
+@dataclass(frozen=True)
+class AcousticCommitGate:
+    """Open the output fence and expose whether input committed before cancellation."""
+
+    wait: Callable[[], bool]
+    committed: Callable[[], bool]
+
+    def __call__(self) -> bool:
+        return self.wait()
+
+
 class NativeTurnRunner(Protocol):
     def __call__(
         self,
@@ -310,9 +321,10 @@ class AcousticTurnSession:
                 raise ValueError("acoustic embedder returned no audio for the input span")
             self._trace(turn, "model_start")
             observed = set()
+            gate = AcousticCommitGate(release_reply, lambda: turn.committed)
             with closing(self._run_turn(
                 turn.messages, media=media, cancelled=turn.cancelled,
-                await_commit=release_reply,
+                await_commit=gate,
             )) as events:
                 for event in events:
                     if self.turn_timing_trace_id is not None:

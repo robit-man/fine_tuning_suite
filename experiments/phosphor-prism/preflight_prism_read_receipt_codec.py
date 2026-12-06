@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import httpx
+from sophon_harness import tools
 from sophon_harness.tools import PortalTools, active_tools
 
 from fit_prism_receipt_adapter import read_receipt_serving_prompt, sha
@@ -17,6 +18,10 @@ from training_suite.sophon_native_server import _speech_prompt
 
 
 def serving_catalog(raw_catalog):
+    if hasattr(tools, "adapter_catalog"):
+        return tools.published_tool_definitions(tools.adapter_catalog(raw_catalog["tools"]))
+
+    # Archived harness revisions materialize extensions only in the live portal client.
     def request(req):
         if (req.method, req.url.path) != ("GET", "/api/tools"):
             raise ValueError("catalog replay only admits the recorded discovery response")

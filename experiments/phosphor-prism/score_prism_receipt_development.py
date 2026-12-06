@@ -10,6 +10,7 @@ from hashlib import file_digest
 from importlib.metadata import version
 import json
 from pathlib import Path
+from random import Random
 
 from egg_intent_effects import ARITHMETIC, INVENTORY, SCOPES, SYSTEM_FIELDS, _observe
 from replay_prism_deployed_tools import events
@@ -136,6 +137,55 @@ def read_stage(case, folder, transport, validators):
     }
 
 
+def net_playable_effect(row):
+    return bool(row["verified_read_effect"] and row["first_final_event_after_matching_receipt_ns"] is not None
+                and row["completed_playback"])
+
+
+def matched_outcomes(panel, parent, candidate):
+    baseline = {row["case"]: row for row in parent}
+    trained = {row["case"]: row for row in candidate}
+    if any(len(index) != len(rows) or set(index) != set(panel)
+           for index, rows in ((baseline, parent), (trained, candidate))):
+        raise ValueError("matched effects require both complete arms")
+    measures = (
+        ("unrequested_call", False, lambda row: row["unrequested_call"]),
+        ("first_expected_call", True, lambda row: row["first_choice_expected_tool"]),
+        ("verified_read_effect", True, lambda row: row["verified_read_effect"]),
+        ("verified_read_with_final_and_playback", True, net_playable_effect),
+        ("completed_playback", None, lambda row: row["completed_playback"]),
+    )
+    result = {}
+    for label, positive, qualifies in measures:
+        groups = {}
+        witnesses = {"gained": [], "lost": []}
+        reference = fitted = 0
+        for name, case in panel.items():
+            if positive is not None and bool(case.expected_tool) != positive:
+                continue
+            left, right = int(qualifies(baseline[name])), int(qualifies(trained[name]))
+            reference += left
+            fitted += right
+            groups.setdefault(case.pair, []).append(right - left)
+            if left != right:
+                witnesses["gained" if right else "lost"].append(name)
+        denominator = sum(map(len, groups.values()))
+        if not denominator:
+            continue
+        clusters = [(sum(values), len(values)) for values in groups.values()]
+        random = Random(3127)
+        draws = []
+        for _ in range(10_000):
+            sample = random.choices(clusters, k=len(clusters))
+            draws.append(sum(changes for changes, _ in sample) / sum(size for _, size in sample))
+        draws.sort()
+        result[label] = {"attempts_per_arm": denominator, "matched_scenario_clusters": len(clusters),
+                         "parent": reference, "candidate": fitted,
+                         "candidate_minus_parent": (fitted - reference) / denominator,
+                         "scenario_bootstrap_95": [draws[250], draws[9749]], **witnesses}
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("panel", "catalog", "run", "output"):
@@ -169,15 +219,16 @@ def main():
             for field in ("unrequested_call", "premature_call", "first_choice_expected_tool", "verified_read_effect",
                           "completed_playback", "repeated_committed_call", "first_pcm_after_receipt"):
                 totals[field] += int(row[field])
-            totals["verified_read_with_post_receipt_final_and_completed_playback"] += int(
-                row["verified_read_effect"] and row["first_final_event_after_matching_receipt_ns"] is not None
-                and row["completed_playback"])
+            totals["verified_read_with_post_receipt_final_and_completed_playback"] += int(net_playable_effect(row))
             if model:
                 audio = folder / row["case"] / "speaker.wav"
                 segments, _ = model.transcribe(str(audio), language="en", beam_size=5,
                                                condition_on_previous_text=False, vad_filter=True)
                 row["speaker_asr"] = " ".join(segment.text.strip() for segment in segments)
         report["arms"][arm] = {"totals": totals, "cases": details}
+    if set(report["arms"]) == {"parent", "candidate"}:
+        report["matched"] = matched_outcomes(cases, report["arms"]["parent"]["cases"],
+                                             report["arms"]["candidate"]["cases"])
     with args.output.open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
         stream.write("\n")

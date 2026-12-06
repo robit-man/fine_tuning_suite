@@ -5,6 +5,34 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
 
 
+def test_prism_receipt_contrasts_keep_policy_and_completed_effects_separate(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from score_prism_receipt_development import matched_outcomes
+    from tool_intent_panel import IntentCase
+
+    panel = {}
+    parent, candidate = [], []
+    for pair in ("clock", "beads"):
+        for positive in (False, True):
+            name = f"{pair}-{'act' if positive else 'converse'}"
+            panel[name] = IntentCase(name, pair, "neutral", "Request", "get_current_time" if positive else None)
+            row = {"case": name, "unrequested_call": False, "first_choice_expected_tool": positive,
+                   "verified_read_effect": positive, "first_final_event_after_matching_receipt_ns": None,
+                   "completed_playback": False}
+            parent.append(row)
+            candidate.append({**row, "unrequested_call": name == "beads-converse",
+                             "first_final_event_after_matching_receipt_ns": 11 if name == "clock-act" else None,
+                             "completed_playback": True})
+    result = matched_outcomes(panel, parent, candidate)
+    assert result["unrequested_call"]["candidate_minus_parent"] == 0.5
+    assert result["unrequested_call"]["gained"] == ["beads-converse"]
+    assert result["verified_read_effect"]["candidate_minus_parent"] == 0
+    assert result["verified_read_with_final_and_playback"]["gained"] == ["clock-act"]
+    assert result["completed_playback"]["matched_scenario_clusters"] == 2
+    assert result["completed_playback"]["attempts_per_arm"] == 4
+    assert result["completed_playback"]["scenario_bootstrap_95"] == [1, 1]
+
+
 def test_workspace_replay_only_forwards_files_in_its_own_root(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT))
     from run_prism_intent_replay import scoped_post

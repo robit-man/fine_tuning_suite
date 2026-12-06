@@ -6,11 +6,62 @@ from types import SimpleNamespace
 import pytest
 
 from training_suite.models import qwen4_video_backplane
-from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput
+from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput, Qwen4SystemPrefixCache
 from training_suite.training.feature_alignment import fit_affine_ridge
 
 
 torch = pytest.importorskip("torch")
+
+
+def test_qwen4_system_prefix_hit_preserves_projected_suffix_and_snapshot():
+    class NativeCache:
+        def __init__(self):
+            self.length = 0
+            self.state = torch.zeros(1)
+
+        def get_seq_length(self):
+            return self.length
+
+    class Model:
+        config = SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,
+                                 max_position_embeddings=4096)
+
+        def get_input_embeddings(self):
+            return table
+
+        def __call__(self, *, cache=None, input_ids=None, inputs_embeds=None, ple_input_ids=None, **options):
+            state = NativeCache() if cache is None else cache
+            source = input_ids if inputs_embeds is None else ple_input_ids
+            if inputs_embeds is not None:
+                assert inputs_embeds.shape == (1, 2, 2)
+                assert inputs_embeds[0, 0].tolist() == [99, 99]
+            state.length += source.shape[1]
+            state.state.add_(source.sum())
+            return SimpleNamespace(cache=state, logits=state.state.clone())
+
+    table = torch.nn.Embedding(32, 2)
+    tokenizer = SimpleNamespace(tokenize_segment=lambda tag, **_: [17] if tag == "<|audio_pad|>" else [24])
+    backplane = Qwen4AudioBackplane(Model(), tokenizer, None, None)
+    snapshot = Qwen4SystemPrefixCache()
+    ids = torch.ones(1, 1026, dtype=torch.long)
+    embeds = torch.full((1, 1026, 2), 99.)
+    packed = Qwen4AudioInput(ids, embeds, system_prefix_tokens=1024)
+
+    first, reused, built = backplane._prefill_with_system_cache(packed, snapshot)
+    assert (reused, built) == (0, 1024)
+    assert first.cache.get_seq_length() == 1026
+    second, reused, built = backplane._prefill_with_system_cache(packed, snapshot)
+    assert (reused, built) == (1024, 0)
+    assert torch.equal(first.logits, second.logits)
+    assert snapshot.state.get_seq_length() == 1024 and snapshot.state.state.item() == 1024
+
+    changed = ids.clone()
+    changed[0, 30] = 3
+    third, reused, built = backplane._prefill_with_system_cache(
+        Qwen4AudioInput(changed, embeds, system_prefix_tokens=1024), snapshot,
+    )
+    assert (reused, built) == (0, 1024)
+    assert third.logits.item() == first.logits.item() + 2
 
 
 def test_projected_prefill_and_cache_keep_separate_token_and_rotary_positions():

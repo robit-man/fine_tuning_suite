@@ -241,14 +241,15 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
         with video_layer_residuals(self.model, packed):
             return super().prefill(packed)
 
-    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None):
+    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None, cache_system_prefix=False):
         import torch
 
         visuals = [(index, part) for index, message in enumerate(messages) if isinstance(message.get("content"), list)
                    for part in message["content"] if part.get("type") in ("image", "video")]
         if not visuals:
             self._current_visual, self._visual_features = None, None
-            return super().pack(messages, media, tools=tools, audio_index=audio_index, response=response)
+            return super().pack(messages, media, tools=tools, audio_index=audio_index, response=response,
+                                cache_system_prefix=cache_system_prefix)
         if len(visuals) != 1:
             raise ValueError("the multimodal route expects a single current image or clip")
         index, visual = visuals[0]

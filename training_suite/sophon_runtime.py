@@ -165,7 +165,7 @@ class NativeTurnRuntime:
 
     def __init__(
         self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None,
-        *, progressive_speech: bool = False,
+        *, progressive_speech: bool = False, system_prefix_cache=None,
     ):
         if progressive_speech and (not getattr(backplane, "supports_speech_prefix", False)
                                    or not callable(getattr(speech, "continuing_frames", None))):
@@ -173,6 +173,7 @@ class NativeTurnRuntime:
         self.backplane = backplane
         self.speech = speech
         self.progressive_speech = progressive_speech
+        self.system_prefix_cache = system_prefix_cache
 
     def run_committed_turn(
         self,
@@ -378,6 +379,8 @@ class NativeTurnRuntime:
             options = {"on_speech_prefix": on_speech_prefix} if on_speech_prefix is not None else {}
             if trace_decode is not None:
                 options["trace_decode"] = trace_decode
+            if self.system_prefix_cache is not None:
+                options["system_prefix_cache"] = self.system_prefix_cache
             turn = self.backplane.complete_turn(
                 history, media=media, tools=definitions, audio_index=audio_index,
                 max_new_tokens=max_new_tokens, cancelled=cancel, **options,

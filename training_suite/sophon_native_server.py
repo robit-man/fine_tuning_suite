@@ -250,7 +250,8 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
 
 
 def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,
-                  trace_turn_timing: bool = False, progressive_speech: bool = False):
+                  trace_turn_timing: bool = False, progressive_speech: bool = False,
+                  cache_system_prefix: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, _tool_validators
@@ -258,6 +259,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
 
     if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
         raise ValueError("progressive speech requires a native Qwen4 profile with English output")
+    if cache_system_prefix and "qwen4" not in profile:
+        raise ValueError("system prefix caching requires the native Qwen4 backplane")
     prompt = profile["system_prompt"]
     harness_settings = profile.get("phosphor_harness")
     if harness_settings is not None:
@@ -320,9 +323,10 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     if harness_settings is not None:
         metadata["phosphor_harness"] = harness_metadata
-    runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech)
     if progressive_speech:
         metadata["progressive_speech"] = True
+    if cache_system_prefix:
+        metadata["system_prefix_cache"] = True
     accepts_current_image = getattr(backplane, "accepts_current_image", getattr(backplane, "processor", None) is not None)
     accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
@@ -345,6 +349,13 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
 
     @contextmanager
     def factory():
+        prefix_cache = None
+        if cache_system_prefix:
+            from training_suite.models.qwen4_audio_backplane import Qwen4SystemPrefixCache
+
+            prefix_cache = Qwen4SystemPrefixCache()
+        runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech,
+                                    system_prefix_cache=prefix_cache)
         with ExitStack() as stack:
             if harness_settings is not None:
                 tools = stack.enter_context(PrismPortalTools(harness_settings["url"], harness_settings["token_file"]))
@@ -469,6 +480,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Write turn timestamps and native Qwen4 decode counts without recording content")
     parser.add_argument("--progressive-speech", action="store_true",
                         help="Test committed Qwen4 sentence streaming with a stock Talker using T32_SPLIT=1")
+    parser.add_argument("--cache-system-prefix", action="store_true",
+                        help="Test native Qwen4 prompt prefill reuse within the current voice session")
 
 
 def run_cli(args: argparse.Namespace) -> None:
@@ -482,7 +495,8 @@ def run_cli(args: argparse.Namespace) -> None:
             profile["speech_expression"] = args.speech_expression
         factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
                                          trace_turn_timing=args.trace_turn_timing,
-                                         progressive_speech=args.progressive_speech)
+                                         progressive_speech=args.progressive_speech,
+                                         cache_system_prefix=args.cache_system_prefix)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 

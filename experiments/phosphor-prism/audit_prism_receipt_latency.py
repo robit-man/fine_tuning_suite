@@ -31,6 +31,8 @@ def load_decode_timing(path):
             rounds[key][index] = {
                 "round": index, "prompt_tokens": row["prompt_tokens"], "generated_tokens": row["generated_tokens"],
                 "reasoning_tokens": row["reasoning_tokens"], "stop_reason": row["stop_reason"],
+                "reused_prefix_tokens": row.get("reused_prefix_tokens", 0),
+                "built_prefix_tokens": row.get("built_prefix_tokens", 0),
                 "pack_ms": elapsed(row["pack_started_ns"], row["prefill_started_ns"]),
                 "prefill_to_first_token_ms": elapsed(row["prefill_started_ns"], row["first_token_ns"]),
                 "first_token_to_reasoning_close_ms": elapsed(row["first_token_ns"], row["reasoning_closed_ns"]),

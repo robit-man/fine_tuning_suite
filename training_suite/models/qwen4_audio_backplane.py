@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import importlib
 import re
+from copy import deepcopy
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 from threading import Event
 from time import monotonic_ns
@@ -16,6 +18,9 @@ from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
 
 _SENTENCE_BOUNDARY = re.compile(r"[.!?](?=\s)")
 QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
+# Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
+_PREFILL_CHUNK_SIZE = 64
+_MIN_SYSTEM_PREFIX_TOKENS = 1_024
 
 
 @dataclass(frozen=True)
@@ -25,6 +30,15 @@ class Qwen4AudioInput:
     labels: Any | None = None
     position_ids: Any | None = None
     rope_delta: Any | None = None
+    system_prefix_tokens: int = 0
+
+
+@dataclass
+class Qwen4SystemPrefixCache:
+    """One session-owned snapshot of the native cache before the first caller message."""
+
+    tokens: Any | None = None
+    state: Any | None = None
 
 
 def expand_audio_tokens(tokens, audio_token_id, spans):
@@ -246,7 +260,8 @@ class Qwen4AudioBackplane:
             options["reasoning_effort"] = self.reasoning_effort
         return options
 
-    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None) -> Qwen4AudioInput:
+    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None,
+             cache_system_prefix=False) -> Qwen4AudioInput:
         import torch
 
         if not all(isinstance(message.get("content"), str) for message in messages):
@@ -270,7 +285,15 @@ class Qwen4AudioBackplane:
             raise ValueError("an audio index requires a projected span")
 
         thinking = self.thinking_controls()
-        token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, **thinking)
+        system_prefix_tokens = 0
+        if cache_system_prefix and response is None:
+            segments = self.encoder.encode(history, tools, add_generation_prompt=True, **thinking)
+            leading = list(takewhile(lambda segment: segment.tag.startswith(("sys/", "tools/")), segments))
+            prefix = self.encoder.to_tokens(leading)
+            system_prefix_tokens = len(prefix) // _PREFILL_CHUNK_SIZE * _PREFILL_CHUNK_SIZE
+            token_ids = prefix + self.encoder.to_tokens(segments[len(leading):])
+        else:
+            token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, **thinking)
         labels = None
         if response is not None:
             if isinstance(response, str) and response.strip():
@@ -303,7 +326,7 @@ class Qwen4AudioBackplane:
             inputs_embeds = table(ids).index_copy(1, ids.new_tensor(positions), rows)
         if not 0 < ids.shape[1] <= self.signature.context_limit:
             raise ValueError("Qwen4 input exceeds its native context")
-        return Qwen4AudioInput(ids, inputs_embeds, labels)
+        return Qwen4AudioInput(ids, inputs_embeds, labels, system_prefix_tokens=system_prefix_tokens)
 
     def prefill(self, packed: Qwen4AudioInput):
         """The native PLE layer sees real text IDs and audio pad IDs at projected positions."""
@@ -314,6 +337,33 @@ class Qwen4AudioBackplane:
             options["position_ids"] = packed.position_ids
         return self.model(**options, use_cache=True, logits_to_keep=1)
 
+    def _prefill_with_system_cache(self, packed, snapshot):
+        import torch
+
+        available = packed.system_prefix_tokens
+        if available < _MIN_SYSTEM_PREFIX_TOKENS or not available < packed.input_ids.shape[1]:
+            return self.prefill(packed), 0, 0
+        if packed.position_ids is not None or packed.labels is not None:
+            raise ValueError("Qwen4 system prefix caching requires plain text positions without supervision")
+
+        length = snapshot.tokens.shape[1] if snapshot.tokens is not None else 0
+        hit = 0 < length <= available and torch.equal(snapshot.tokens, packed.input_ids[:, :length])
+        if not hit:
+            length = available
+            prefix = packed.input_ids[:, :length].clone()
+            state = self.prefill(Qwen4AudioInput(prefix)).cache
+            if state.get_seq_length() != length:
+                raise RuntimeError("Qwen4 native cache length disagrees with the system prefix")
+            snapshot.tokens, snapshot.state = prefix, state
+
+        tokens = packed.input_ids[:, length:]
+        options = {"input_ids": tokens} if packed.inputs_embeds is None else {
+            "inputs_embeds": packed.inputs_embeds[:, length:], "ple_input_ids": tokens,
+        }
+        # Indexed compression and the linear/PLE recurrent state have in-place updates.
+        logits = self.model(**options, cache=deepcopy(snapshot.state), use_cache=True, logits_to_keep=1)
+        return logits, length if hit else 0, 0 if hit else length
+
     def supervised_loss(self, packed: Qwen4AudioInput):
         if packed.inputs_embeds is None or packed.labels is None:
             raise ValueError("Qwen4 supervised loss requires packed acoustic embeddings and assistant labels")
@@ -321,7 +371,7 @@ class Qwen4AudioBackplane:
                           labels=packed.labels, use_cache=False).loss
 
     def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None,
-                           trace_decode=None):
+                           trace_decode=None, system_prefix_cache=None):
         """Return native greedy IDs and whether the model emitted a pinned stop token."""
         import torch
 
@@ -359,6 +409,8 @@ class Qwen4AudioBackplane:
                     "reasoning_closed_ns": reasoning_closed_ns,
                     "decode_finished_ns": monotonic_ns(),
                     "prompt_tokens": packed.input_ids.shape[1],
+                    "reused_prefix_tokens": reused_prefix_tokens,
+                    "built_prefix_tokens": built_prefix_tokens,
                     "generated_tokens": len(tokens) - seeded,
                     "reasoning_tokens": (
                         (reasoning_end if reasoning_end is not None else len(tokens)) - reason_start - 1
@@ -367,7 +419,10 @@ class Qwen4AudioBackplane:
                     "stop_reason": stop_reason,
                 })
 
-            logits = self.prefill(packed)
+            logits, reused_prefix_tokens, built_prefix_tokens = (
+                self._prefill_with_system_cache(packed, system_prefix_cache)
+                if system_prefix_cache is not None else (self.prefill(packed), 0, 0)
+            )
             for step in range(max_new_tokens):
                 if cancelled.is_set():
                     finish("cancelled")
@@ -410,7 +465,7 @@ class Qwen4AudioBackplane:
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
-        on_speech_prefix=None, trace_decode=None,
+        on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,
     ) -> NativeAssistantTurn | None:
         import torch
 
@@ -418,8 +473,9 @@ class Qwen4AudioBackplane:
             return None
         if trace_decode is not None:
             pack_started_ns = monotonic_ns()
+        pack_options = {"cache_system_prefix": True} if system_prefix_cache is not None else {}
         with torch.inference_mode():
-            packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
+            packed = self.pack(messages, media, tools=tools, audio_index=audio_index, **pack_options)
 
         def trace(timing):
             trace_decode({"pack_started_ns": pack_started_ns, **timing})
@@ -433,6 +489,8 @@ class Qwen4AudioBackplane:
         options = {"observe": observe} if on_speech_prefix is not None else {}
         if trace_decode is not None:
             options["trace_decode"] = trace
+        if system_prefix_cache is not None:
+            options["system_prefix_cache"] = system_prefix_cache
         generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled, **options)
         if generation is None or cancelled.is_set():
             return None

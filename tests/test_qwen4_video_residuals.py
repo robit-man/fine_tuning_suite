@@ -1,5 +1,7 @@
 from hashlib import sha256
 import json
+from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +11,22 @@ from safetensors.torch import save_file
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
 from training_suite.models.qwen4_video_backplane import Qwen4LayerwiseVideoInput, video_layer_residuals
 from training_suite.models.qwen4_video_residuals import SCHEMA, VideoResidualProjector, load_layerwise_projector
+
+
+def test_decoder_state_alignment_targets_one_shared_stream_residual(monkeypatch):
+    root = Path(__file__).resolve().parents[1] / "experiments"
+    monkeypatch.syspath_prepend(str(root / "sophon-omni-native"))
+    monkeypatch.syspath_prepend(str(root / "phosphor-prism"))
+    from fit_prism_video_supervised import broadcast_residual_target
+
+    native = torch.tensor([[0., 4., 4., 0., 2., 2.], [3., 1., 6., 3., 0., 5.]])
+    inherited = torch.zeros_like(native)
+    residual = broadcast_residual_target(native, inherited, streams=3)
+    assert torch.equal(residual, torch.tensor([[2., 2.], [3., 3.]]))
+    error = native - (inherited + residual.repeat(1, 3))
+    assert torch.equal(error.reshape(2, 3, 2).mean(1), torch.zeros_like(residual))
+    with pytest.raises(ValueError, match="visual rows or streams"):
+        broadcast_residual_target(native, inherited[:1], streams=3)
 
 
 def test_layerwise_rows_are_scoped_to_visual_positions_and_prefill():

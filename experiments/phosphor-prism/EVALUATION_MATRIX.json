@@ -2680,6 +2680,19 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-layer-state-comparison.oK0DoD/read/summary.json",
         "sha256": "8959e7c4aa174557d30e2f94d246fe3945faaa511e1e20cdf2fceb7b184bb041"
       }
+    },
+    "video_decoder_state_ridge": {
+      "status": "in_progress",
+      "rank": 16,
+      "source_clips_per_layer": 24,
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/inputs.sha256",
+        "sha256": "e580a01cc38f2ef5ce8c9023b02fb5c333bd0ec10e243425bbb700ab87d4fbfc"
+      },
+      "cohort": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/fit/cohort.json",
+        "sha256": "afea0fbbe4e03f6ee42b09d0f70815ee6e66120a87ac526753986eb24b333967"
+      }
     }
   },
   "prism_native_spoken_tools": {
@@ -5827,6 +5840,69 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-adaptive-control-final-tests.M5jONP/test.log",
         "sha256": "6bc5cf01b8e2200d05dc69c040ca5e936ba7c2683c20c441ebe461aed9dfdd4f"
       }
+    },
+    "candor_v1_boundary_policy": {
+      "scope": "offline boundary policy on CANDOR v1 annotated inputs",
+      "dataset": "betterup/candor-full-duplex-bench",
+      "revision": "78b128684fc3cfd8c0ab82e59aaf2a28ca441ebc",
+      "inventory_sha256": "0ced861761341f4ac52a5f2b205ef77932e108fcd17fea3869d1c7c2a5d53953",
+      "vad_sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+      "timing_basis": "end of received 20 ms frame, before model dispatch or output",
+      "trailing_audio_ms": 2000,
+      "policies": {
+        "512": {
+          "pause_clips": 216,
+          "annotated_pauses": 277,
+          "pause_clips_with_early_commit": 208,
+          "pause_intervals_with_early_commit": 261,
+          "clean_turn_clips": 119,
+          "turn_clips_without_commit": 1,
+          "first_commits_before_annotation": 51,
+          "on_time_or_later_first_commits": 67,
+          "on_time_or_later_latency_p50_ms": 490.0,
+          "on_time_or_later_latency_p95_ms": 597.0
+        },
+        "768": {
+          "pause_clips": 216,
+          "annotated_pauses": 277,
+          "pause_clips_with_early_commit": 149,
+          "pause_intervals_with_early_commit": 173,
+          "clean_turn_clips": 119,
+          "turn_clips_without_commit": 1,
+          "first_commits_before_annotation": 27,
+          "on_time_or_later_first_commits": 91,
+          "on_time_or_later_latency_p50_ms": 750.0,
+          "on_time_or_later_latency_p95_ms": 845.0
+        },
+        "1024": {
+          "pause_clips": 216,
+          "annotated_pauses": 277,
+          "pause_clips_with_early_commit": 75,
+          "pause_intervals_with_early_commit": 81,
+          "clean_turn_clips": 119,
+          "turn_clips_without_commit": 1,
+          "first_commits_before_annotation": 14,
+          "on_time_or_later_first_commits": 104,
+          "on_time_or_later_latency_p50_ms": 1010.0,
+          "on_time_or_later_latency_p95_ms": 1110.0
+        },
+        "1280": {
+          "pause_clips": 216,
+          "annotated_pauses": 277,
+          "pause_clips_with_early_commit": 29,
+          "pause_intervals_with_early_commit": 30,
+          "clean_turn_clips": 119,
+          "turn_clips_without_commit": 1,
+          "first_commits_before_annotation": 4,
+          "on_time_or_later_first_commits": 114,
+          "on_time_or_later_latency_p50_ms": 1260.0,
+          "on_time_or_later_latency_p95_ms": 1403.5
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-commit-clock.QxhPgT/candor-boundary-probe.json",
+        "sha256": "a063a3858e717d9a21b5e11e78afec8dbe599841b9a1766814821b802d26d1e9"
+      }
     }
   },
   "prism_expression_workstation": {
@@ -6231,6 +6307,23 @@
       "lexical_screen": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-prep.oeIxNh/combined/screen.json",
         "sha256": "d9be132693689e947d45a10d78a80d538e35396467e94d4d6b1ba7619a010e76"
+      },
+      "fit": {
+        "status": "in_progress",
+        "scheduled_updates": 120,
+        "expression_targets": "25 conversational train, 14 validation, and 5 paired forward references",
+        "inputs": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/fit-inputs.sha256",
+          "sha256": "8a620db21371769b14c958253b88f790b8c896037497a40d05f7312cd9c944fb"
+        },
+        "recipe": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/fit/recipe.json",
+          "sha256": "e4cdb90218cea8ad9562fbe2145c6961c6357486e47f1212578d4ce90914455e"
+        },
+        "qualification_driver": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/qualify.sh",
+          "sha256": "b4f37c63f16e69d0a36c06f37748ea661f29ab543de4fbe6276a5e4c7ce5a902"
+        }
       }
     }
   }

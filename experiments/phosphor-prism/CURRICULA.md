@@ -33,6 +33,8 @@ Use `prepare_prism_expression_curriculum.py --conversation` to render a split-se
 
 `render_turn_curriculum.py` produces authored finished, incomplete, backchannel, and thinking examples with two voice-conditioned stock renders. `capture_turn_teacher.py` records stock choice probabilities at fixed prefix horizons and can replay the same input against the deployed Ornith media schema. `fit_causal_turn_head.py` pairs the distributions by waveform identity and horizon, excludes held-out speaker and text groups from fitting, and compares signal features, supervised Qwen3-Omni features, and mixed supervision with stock distributions. Its synthetic curves exclude microphone capture, playback, and real conversational chronology.
 
+`probe_prism_candor_boundaries.py` uses the licensed BetterUp CANDOR v1 recordings only for evaluation. It checks the pinned audio and annotation bytes, replays the shipped frame clock and compares predeclared commit delays on all 335 clips. Keep annotated-pause false commits, early clean-turn commits, missed commits and delay as separate measures. The official benchmark scores audible output and still needs end-to-end runs.
+
 `evaluate_ornith_tool_retention.py` uses the deployed Phosphor harness and schema catalogue against a local model with deterministic tool receipts. It verifies the assistant's actual calls, pre-commit suppression, and receipt-grounded replies for the paired GGUF lanes.
 
 ## First Prism paired feature runs

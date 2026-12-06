@@ -80,14 +80,17 @@ def encode_cohort(font, train, donor, original, *, frame_size, paired_order):
     return items, venues
 
 
+def pack_example(backplane, sample, video, *, supervised):
+    history = [{"role": "user", "content": [{"type": "video"}, {"type": "text", "text": sample.question}]}]
+    return pack_video_rows(backplane, backplane.geometry, backplane.formatter, history, video, sample.grid, 2,
+                           frame_count=sample.frame_count, response=sample.answer if supervised else None)
+
+
 def project_example(backplane, projector, sample, *, supervised, layerwise=None):
     source = sample.source.to(projector.weight.device)
     rows = projector(source)
     video = rows if layerwise is None else LayerwiseVideoRows(rows, layerwise(source))
-    history = [{"role": "user", "content": [{"type": "video"}, {"type": "text", "text": sample.question}]}]
-    packed = pack_video_rows(backplane, backplane.geometry, backplane.formatter, history, video, sample.grid, 2,
-                             frame_count=sample.frame_count, response=sample.answer if supervised else None)
-    return packed, rows
+    return pack_example(backplane, sample, video, supervised=supervised), rows
 
 
 def losses(backplane, packed, rows, sample):
@@ -147,6 +150,81 @@ def sampled_updates(items, updates, seed, *, paired_order):
     return [i for block in blocks for i in block]
 
 
+def broadcast_residual_target(reference, observed, streams):
+    if reference.shape != observed.shape or reference.ndim != 2 or reference.shape[-1] % streams:
+        raise ValueError("native decoder states disagree on visual rows or streams")
+    return (reference - observed).reshape(reference.shape[0], streams, -1).mean(1)
+
+
+def fit_decoder_alignment(backplane, projector, layerwise, train, heldout, indices, args, identity, start):
+    from probe_prism_layer_states import visual_states
+
+    @torch.no_grad()
+    def states(sample, layer):
+        native = pack_example(backplane, sample, sample.target, supervised=False)
+        candidate, _ = project_example(backplane, projector, sample, supervised=False, layerwise=layerwise)
+        if not torch.equal(native.input_ids, candidate.input_ids) or not torch.equal(native.position_ids, candidate.position_ids):
+            raise ValueError("decoder alignment requires identical native prompt and rotary positions")
+        return tuple(visual_states(backplane, packed, layers=(layer,), stop_after_capture=True)[0]
+                     for packed in (native, candidate))
+
+    @torch.no_grad()
+    def metric(pairs):
+        return sum(float((native - student).square().mean() / native.square().mean())
+                   for native, student in pairs) / len(pairs)
+
+    backplane.model.eval()
+    streams = backplane.model.config.hc_count
+    control = pack_example(backplane, heldout[0], heldout[0].target, supervised=False)
+    expected = visual_states(backplane, control)
+    captured = visual_states(backplane, control, stop_after_capture=True)
+    if not all(torch.equal(full, partial) for full, partial in zip(expected, captured, strict=True)):
+        raise RuntimeError("early decoder capture changed the native states")
+    (args.out / "decoder-capture-control.json").write_text(json.dumps({
+        "exact_full_vs_partial": True, "clip_sha256": heldout[0].frames_sha256, "layers": len(expected),
+    }) + "\n")
+    # The runtime adds one residual to every hyper-connection stream.
+    # Averaging the teacher delta across streams is the least-squares target for that operation.
+    width = layerwise.tap_width
+    device = projector.weight.device
+    for layer in range(start, len(layerwise.taps)):
+        torch.manual_seed(7501 + layer)
+        tap = layerwise.taps[layer]
+        gram = torch.zeros((width, width), device=device)
+        cross = torch.zeros((width, backplane.signature.hidden_width), device=device)
+        for index in indices:
+            sample = train[index]
+            native, student = states(sample, layer)
+            features = sample.source[:, (layer + 1) * width:(layer + 2) * width].to(device)
+            target = broadcast_residual_target(native, student, streams).to(device)
+            gram.addmm_(features.T, features)
+            cross.addmm_(features.T, target)
+        evaluation = [item for item in heldout if item.kind == "sign"][:8]
+        before = metric([states(sample, layer) for sample in evaluation])
+        gram.diagonal().add_(gram.diagonal().mean() * 0.25)
+        cholesky = torch.linalg.cholesky(gram)
+        whitened = torch.linalg.solve_triangular(cholesky, cross, upper=False)
+        rank = tap[0].out_features
+        left, scale, right = torch.svd_lowrank(whitened, q=min(rank + 8, *whitened.shape), niter=5)
+        down = torch.linalg.solve_triangular(cholesky.T, left[:, :rank], upper=True)
+        with torch.no_grad():
+            tap[0].weight.copy_(down.T)
+            tap[1].weight.copy_(right[:, :rank] * scale[:rank])
+        after = metric([states(sample, layer) for sample in evaluation])
+        if not all(torch.isfinite(parameter).all() for parameter in tap.parameters()):
+            raise RuntimeError("decoder-state regression produced a nonfinite projection")
+        row = {"layer": layer, "training_clips": len(indices), "validation_clips": len(evaluation),
+               "initial_relative_mse": before, "adapted_relative_mse": after}
+        record = args.out / f"decoder-alignment-layer-{layer}.json"
+        record.write_text(json.dumps(row, indent=2) + "\n")
+        temporary = args.out / "state.tmp"
+        torch.save({"identity": identity, "step": layer + 1, "projector": layerwise.state_dict()}, temporary)
+        temporary.replace(args.out / "state.pt")
+        print(json.dumps(row), flush=True)
+    return [json.loads((args.out / f"decoder-alignment-layer-{layer}.json").read_text())
+            for layer in range(len(layerwise.taps))]
+
+
 def run(args):
     reference = read_profile(args.original_profile)
     source = read_profile(args.donor_profile)
@@ -197,6 +275,10 @@ def run(args):
     if args.layerwise_rank is not None:
         recipe.update(layerwise_rank=args.layerwise_rank, lr=5e-4, feature_loss_scale=0,
                       residual_layers=[0, 1, 2], base_projector_sha256=settings["projector_sha256"])
+    if args.decoder_alignment:
+        recipe.update(objective="reduced_rank_native_decoder_state_regression", layerwise_ridge_relative_penalty=0.25,
+                      capture_code_sha256=sha(Path(__file__).with_name("probe_prism_layer_states.py")))
+        del recipe["lr"]
     recipe_path = args.out / "cohort.json"
     if args.resume and json.loads(recipe_path.read_text()) != recipe:
         raise ValueError("visual fit resume requires the pinned cohort, model profiles and schedule")
@@ -225,14 +307,15 @@ def run(args):
                                            args.layerwise_rank, device="cuda")
         trainable = layerwise
     reference_metrics = None
-    opt = torch.optim.AdamW(trainable.parameters(), lr=recipe["lr"])
+    opt = torch.optim.AdamW(trainable.parameters(), lr=recipe["lr"]) if not args.decoder_alignment else None
     start = 0
     if args.resume:
         state = torch.load(args.out / "state.pt", map_location="cpu", weights_only=True)
         if state["identity"] != identity:
             raise ValueError("visual fit state does not match the signed input cohort")
         trainable.load_state_dict(state["projector"])
-        opt.load_state_dict(state["optimizer"])
+        if opt is not None:
+            opt.load_state_dict(state["optimizer"])
         start = state["step"]
         initial = json.loads((args.out / "initial.json").read_text())
         if args.feature_initializer == "ridge":
@@ -264,8 +347,13 @@ def run(args):
                 raise RuntimeError("zero layerwise projections changed the inherited image prefill")
         initial = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise)
         (args.out / "initial.json").write_text(json.dumps(initial, indent=2) + "\n")
-    backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    for step, index in enumerate(indices[start:], start=start + 1):
+    decoder_alignment = None
+    if args.decoder_alignment:
+        decoder_alignment = fit_decoder_alignment(backplane, projector, layerwise, train, heldout, indices,
+                                                   args, identity, start)
+    else:
+        backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    for step, index in enumerate(indices[start:] if opt is not None else (), start=start + 1):
         backplane.model.train()
         opt.zero_grad(set_to_none=True)
         sample = train[index]
@@ -285,7 +373,8 @@ def run(args):
         with (args.out / "steps.jsonl").open("a") as log:
             log.write(json.dumps(row) + "\n")
         print(json.dumps(row), flush=True)
-    backplane.model.gradient_checkpointing_disable()
+    if opt is not None:
+        backplane.model.gradient_checkpointing_disable()
     final = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise)
     artifact = args.out / ("layerwise_projector.safetensors" if layerwise is not None else "video_projector.safetensors")
     metadata = None
@@ -310,6 +399,9 @@ def run(args):
               "video_feature_layout": recipe["video_feature_layout"], "native_deepstack_taps": deepstack_count,
               "updates": args.updates, "reference": reference_metrics, "initial": initial, "final": final,
               "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved()}
+    if decoder_alignment is not None:
+        report.update(scope="sequential reduced-rank regression to original Qwen4 visual decoder states",
+                      decoder_alignment=decoder_alignment, updates=0, source_clips_per_layer=len(indices))
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -323,6 +415,8 @@ def main():
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--feature-initializer", choices=("profile", "ridge"), default="profile")
     parser.add_argument("--layerwise-rank", type=int, help="Fit three residual projections with the input projector frozen")
+    parser.add_argument("--decoder-alignment", action="store_true",
+                        help="Fit broadcast residuals to original Qwen4 decoder states at matched visual positions")
     parser.add_argument("--paired-order", action="store_true",
                         help="Reverse every sign clip with the same question and updated target order")
     parser.add_argument("--decode-budget", type=int, default=48)
@@ -334,6 +428,8 @@ def main():
         parser.error("choose a decode budget from 1 to 256 tokens")
     if args.layerwise_rank is not None and (not 0 < args.layerwise_rank <= 256 or args.feature_initializer != "profile"):
         parser.error("layerwise fitting requires a rank from 1 to 256 and the original input projection")
+    if args.decoder_alignment and args.layerwise_rank is None:
+        parser.error("decoder alignment requires --layerwise-rank")
     run(args)
 
 

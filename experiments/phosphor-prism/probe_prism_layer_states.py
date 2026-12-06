@@ -16,22 +16,35 @@ from training_suite.models.qwen4_video_backplane import load_original_video, pac
 from training_suite.sophon_native_server import load_acoustic_stack, read_profile
 
 
-def visual_states(backplane, packed):
+class _CapturedPrefix(Exception):
+    pass
+
+
+def visual_states(backplane, packed, *, layers=None, stop_after_capture=False):
     marker, = backplane.tokenizer.tokenize_segment("<|video_pad|>", allow_special=True)
     positions = (packed.input_ids[0] == marker).nonzero(as_tuple=True)[0]
     if not positions.numel():
         raise ValueError("native video prefix is missing its visual positions")
+    selected = tuple(backplane.model.model.layers[:3] if layers is None else
+                     (backplane.model.model.layers[index] for index in layers))
+    if not selected:
+        raise ValueError("decoder-state capture needs at least one layer")
     records = []
 
     def capture(_block, _inputs, hidden):
         records.append(hidden[0].index_select(0, positions).float().cpu())
+        if stop_after_capture and len(records) == len(selected):
+            raise _CapturedPrefix
 
     with torch.inference_mode(), video_layer_residuals(backplane.model, packed), ExitStack() as stack:
-        for block in backplane.model.model.layers[:3]:
+        for block in selected:
             stack.enter_context(block.register_forward_hook(capture))
-        Qwen4AudioBackplane.prefill(backplane, packed)
-    if len(records) != 3:
-        raise RuntimeError("expected all three native visual decoder states")
+        try:
+            Qwen4AudioBackplane.prefill(backplane, packed)
+        except _CapturedPrefix:
+            pass
+    if len(records) != len(selected):
+        raise RuntimeError("missing native visual decoder states")
     return records
 
 

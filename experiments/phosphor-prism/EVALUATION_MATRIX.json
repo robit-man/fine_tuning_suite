@@ -444,5 +444,156 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/causal-turn-head.GSWvW0/fit/summary.json",
       "sha256": "8156679e76e8a347e25bd7566ae94079b60fb977a7b3743a47df16044f8da1c0"
     }
+  },
+  "prism_native_media": {
+    "qualification": "controlled feature and native decode probes",
+    "video_feature_metrics": {
+      "scope": "synthetic video geometry bridge; both towers frozen; evaluation uses unseen diamond shapes, backgrounds and seeds",
+      "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+      "preprocessor_sha256": "c84e9c5e79d3d05b7cdd19362a03d9b41cc1cc1af4c41b7ddabe399c1628a85a",
+      "donor_tensors": 351,
+      "qwen4_vision_tensors": 333,
+      "train_clips": 64,
+      "held_out_clips": 24,
+      "controls": {
+        "identity": {
+          "mse": 0.1624217927455902,
+          "cosine": 0.002230769721791148,
+          "prefers_correct_order": 9,
+          "total_clips": 24
+        },
+        "mean": {
+          "mse": 0.003957237116992474,
+          "cosine": 0.5961899757385254,
+          "prefers_correct_order": 0,
+          "total_clips": 24
+        },
+        "paired": {
+          "mse": 0.002532744314521551,
+          "cosine": 0.7417344450950623,
+          "prefers_correct_order": 24,
+          "total_clips": 24
+        },
+        "shuffled": {
+          "mse": 0.0034059369936585426,
+          "cosine": 0.6521908640861511,
+          "prefers_correct_order": 12,
+          "total_clips": 24
+        }
+      }
+    },
+    "audio_feature_metrics": {
+      "scope": "native Qwen3-Omni audio to trained legacy Qwen4 acoustic space; clip-disjoint controls",
+      "gpu_uuid": "GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a",
+      "donor_tensors": 525,
+      "donor_identity": {
+        "weights": "f95d142b727fbd0698f0ed9478e222d4f29467df855e21862e46bd1401049065",
+        "processor": "b10e27fd4542cf89ec7145942b87f3e65408d4e9f9d031a29acdd293c15fb3fc",
+        "config": "eab5093d47807aaf894119506b238b2b1cee70d08456e894fee9a012d88f2e0d",
+        "code": "ea5f1967f69f3038d477f16e95b0e59df816adba314d58498d8cafaf34cc2795",
+        "transformers": "c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c",
+        "torch": "2.15.0+cu132"
+      },
+      "reference_recipe_sha256": "7b77593200bceff221e8816b953243c8d95287137162587832bd25572d06c48b",
+      "reference_weights_sha256": "7905280a11d434e510404f6551e74895af5dca58439d4a3ad5a8691db973a06d",
+      "train_clips": 144,
+      "held_out_clips": 24,
+      "exact_frame_counts": 168,
+      "controls": {
+        "paired": {
+          "mean_clip_cosine": 0.9972314834594727,
+          "mean_clip_mse": 5.272285307000857e-06,
+          "prefers_correct_time_order": 24,
+          "clips": 24
+        },
+        "identity": {
+          "mean_clip_cosine": -0.0036678162869066,
+          "mean_clip_mse": 0.0013627468142658472,
+          "prefers_correct_time_order": 7,
+          "clips": 24
+        },
+        "shuffled_utterance": {
+          "mean_clip_cosine": 0.7475714683532715,
+          "mean_clip_mse": 0.0005054157227277756,
+          "prefers_correct_time_order": 24,
+          "clips": 24
+        },
+        "mean_only": {
+          "mean_clip_cosine": 0.7275113463401794,
+          "mean_clip_mse": 0.000577481638174504,
+          "prefers_correct_time_order": 0,
+          "clips": 24
+        },
+        "native_tap_preserved_connector": {
+          "mean_clip_cosine": 0.9999423027038574,
+          "mean_clip_mse": 2.8248319949852885e-07,
+          "prefers_correct_time_order": 24,
+          "clips": 24
+        }
+      },
+      "peak_reserved_cuda_bytes": 2539651072
+    },
+    "video_exact_decoder_metrics": {
+      "scope": "paired synthetic color-order diagnostic; exact BF16 decoder",
+      "gpu_uuid": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+      "expert_banks_host_storage": [
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "processor_sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8",
+      "torch": "2.15.0+cu132",
+      "prefer_first_color": {
+        "bridged_video": 8,
+        "native_video": 8,
+        "raw_donor_video": 4,
+        "text_only": 4
+      },
+      "clips_per_lane": 8,
+      "peak_reserved_cuda_bytes": 47670362112
+    },
+    "audio_joint_smoke": {
+      "fixture_count": 1,
+      "same_lexical_errors_as_legacy_reference": true,
+      "silence_correct_abstention": false,
+      "joint_speech_kept_first_color_preference": true
+    },
+    "receipts": [
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-projector.dG0e61/fit/summary.json",
+        "sha256": "cb326ee718b939c9a78af6ee591f117f75c2de195715c47a2937cf6898f15a8b"
+      },
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-audio-projector.BhSHGz/summary.json",
+        "sha256": "c8d0ee0d68e13248a46f3b4c560b553e94ad105bfdb6db7e1e9fcf73d4a10ad7"
+      },
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/summary.json",
+        "sha256": "0bf36d102c6a03729cfef4bb4ecb5224a19f9a9acce38a3bd3e222fe03ca8d90"
+      },
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/cases.jsonl",
+        "sha256": "90cc63cc68c7858d8d49c9dfba94d04c5a8bd015cc52ef168842fa6f714f7992"
+      },
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/audio_controls.json",
+        "sha256": "b7fa94556ab1938a083a34e7c3b281eb252fba6a548ef7cb8c4491a07d60a745"
+      },
+      {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-media-tests.RhYtKu/pytest-final.log",
+        "sha256": "451912e5c52832d8f5a3aa56bd44a7651542d6195627e2de6e3b3c07e1ea407f"
+      }
+    ]
   }
 }

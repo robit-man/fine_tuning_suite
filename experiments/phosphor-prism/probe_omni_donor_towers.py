@@ -7,12 +7,10 @@ import hashlib
 import json
 import os
 import subprocess
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 import torch
-from safetensors import safe_open
 from transformers import AutoConfig, AutoProcessor
 from transformers.models.qwen3_omni_moe.modeling_qwen3_omni_moe import (
     Qwen3OmniMoeAudioEncoder,
@@ -20,21 +18,7 @@ from transformers.models.qwen3_omni_moe.modeling_qwen3_omni_moe import (
 )
 
 
-def load_tower(checkpoint, weight_map, prefix, tower):
-    by_shard = defaultdict(list)
-    for key, shard in weight_map.items():
-        if key.startswith(prefix):
-            by_shard[shard].append(key)
-    tensors = {}
-    for shard, keys in by_shard.items():
-        with safe_open(checkpoint / shard, framework="pt", device="cpu") as reader:
-            for key in keys:
-                tensor = reader.get_tensor(key)
-                if tensor.dtype != torch.bfloat16:
-                    raise ValueError(f"unexpected donor dtype for {key}: {tensor.dtype}")
-                tensors[key.removeprefix(prefix)] = tensor
-    tower.load_state_dict(tensors, strict=True)
-    return tower.eval().requires_grad_(False), len(tensors)
+from training_suite.models.native_omni_towers import load_bf16_tower
 
 
 def features(tensor):
@@ -55,9 +39,9 @@ def run(args):
     weight_map = json.loads((root / "model.safetensors.index.json").read_text())["weight_map"]
     config.audio_config._attn_implementation = "eager"
     config.vision_config._attn_implementation = "eager"
-    audio, audio_keys = load_tower(root, weight_map, "thinker.audio_tower.",
+    audio, audio_keys = load_bf16_tower(root, weight_map, "thinker.audio_tower.",
                                   Qwen3OmniMoeAudioEncoder(config.audio_config).to("cuda", torch.bfloat16))
-    visual, visual_keys = load_tower(root, weight_map, "thinker.visual.",
+    visual, visual_keys = load_bf16_tower(root, weight_map, "thinker.visual.",
                                     Qwen3OmniMoeVisionEncoder(config.vision_config).to("cuda", torch.bfloat16))
     args.out.mkdir(mode=0o700)
     (args.out / "resident").touch()

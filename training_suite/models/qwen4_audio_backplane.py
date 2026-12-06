@@ -18,13 +18,14 @@ class Qwen4AudioInput:
     input_ids: Any
     inputs_embeds: Any | None = None
     labels: Any | None = None
+    position_ids: Any | None = None
+    rope_delta: Any | None = None
 
 
-def load_qwen4_text_checkpoint(snapshot: Path):
-    """Verify the original conditional checkpoint and retain its exact text trunk."""
+def load_qwen4_conditional_checkpoint(snapshot: Path):
+    """Strictly load the original conditional checkpoint."""
     import torch
-    from accelerate import init_empty_weights
-    from transformers import Qwen4MoeForCausalLM, Qwen4MoeForConditionalGeneration
+    from transformers import Qwen4MoeForConditionalGeneration
 
     composite, report = Qwen4MoeForConditionalGeneration.from_pretrained(
         snapshot, local_files_only=True, dtype=torch.bfloat16, output_loading_info=True,
@@ -34,6 +35,18 @@ def load_qwen4_text_checkpoint(snapshot: Path):
         raise RuntimeError(f"the original Qwen4 source has strict load errors: {errors}")
     if composite.config.model_type != "qwen4_moe" or composite.config.text_config.tie_word_embeddings:
         raise ValueError("unexpected Qwen4 conditional model configuration")
+    return composite
+
+
+def load_qwen4_text_checkpoint(snapshot: Path):
+    """Verify the original conditional checkpoint and retain its exact text trunk."""
+    return qwen4_text_trunk(load_qwen4_conditional_checkpoint(snapshot))
+
+
+def qwen4_text_trunk(composite):
+    from accelerate import init_empty_weights
+    from transformers import Qwen4MoeForCausalLM
+
     with init_empty_weights():
         text = Qwen4MoeForCausalLM(composite.config.text_config)
     text.model, text.lm_head = composite.model.language_model, composite.lm_head
@@ -48,16 +61,52 @@ def load_qwen4_text_checkpoint(snapshot: Path):
     return text, table_names
 
 
-def place_qwen4_compute(model, table_names: set[str]) -> None:
-    """Move computation to the one scoped CUDA device and keep native PLE lookups on the host."""
+def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
+    """Preserve the native eager expert calculation with explicit host weight storage."""
+    import torch
+    from torch.nn import functional as F
+
+    if not hidden_states.is_cuda:
+        raise RuntimeError("host-stored experts require CUDA input and compute")
+    mask = F.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(2, 1, 0)
+    active = mask.sum(dim=(-1, -2)).nonzero().flatten().tolist()
+    output = torch.zeros_like(hidden_states)
+    for expert in active:
+        if expert == self.num_experts:
+            continue
+        slot, token = torch.where(mask[expert])
+        gate_up = self.gate_up_proj[expert].to(hidden_states.device)
+        down = self.down_proj[expert].to(hidden_states.device)
+        gate, up = F.linear(hidden_states[token], gate_up).chunk(2, dim=-1)
+        contribution = F.linear(self.act_fn(gate) * up, down)
+        contribution = contribution * top_k_weights[token, slot, None]
+        output.index_add_(0, token, contribution.to(output.dtype))
+    return output
+
+
+def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = ()) -> None:
+    """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
+    from types import MethodType
+
     import torch
     from torch import nn
 
     if torch.cuda.device_count() != 1:
         raise RuntimeError("the Qwen4 backplane requires one scoped CUDA device")
+    host_names = set(table_names)
+    for index in host_expert_layers:
+        prefix = f"model.layers.{index}.mlp.experts"
+        experts = model.get_submodule(prefix)
+        if type(experts).__name__ != "Qwen4MoeTextExperts" or model.training:
+            raise ValueError(f"host expert storage requires the frozen native Qwen4 experts at layer {index}")
+        for name, parameter in experts.named_parameters(recurse=False):
+            if parameter.requires_grad or parameter.device.type != "cpu" or parameter.dtype != torch.bfloat16:
+                raise ValueError(f"host expert storage requires frozen BF16 CPU weights at layer {index}")
+            host_names.add(f"{prefix}.{name}")
+        experts.forward = MethodType(_host_experts_forward, experts)
     with torch.no_grad():
         for name, parameter in list(model.named_parameters()):
-            if name not in table_names:
+            if name not in host_names:
                 owner, _, field = name.rpartition(".")
                 model.get_submodule(owner).register_parameter(
                     field, nn.Parameter(parameter.to("cuda:0"), requires_grad=False),
@@ -66,7 +115,7 @@ def place_qwen4_compute(model, table_names: set[str]) -> None:
             owner, _, field = name.rpartition(".")
             setattr(model.get_submodule(owner), field, buffer.to("cuda:0"))
     actual = {name for name, parameter in model.named_parameters() if parameter.device.type != "cuda"}
-    if actual != table_names:
+    if actual != host_names:
         raise RuntimeError("Qwen4 compute weights did not stay on the one scoped CUDA device")
 
 
@@ -168,6 +217,8 @@ class Qwen4AudioBackplane:
         options = {"input_ids": packed.input_ids} if packed.inputs_embeds is None else {
             "inputs_embeds": packed.inputs_embeds, "ple_input_ids": packed.input_ids,
         }
+        if packed.position_ids is not None:
+            options["position_ids"] = packed.position_ids
         return self.model(**options, use_cache=True, logits_to_keep=1)
 
     def supervised_loss(self, packed: Qwen4AudioInput):
@@ -200,7 +251,10 @@ class Qwen4AudioBackplane:
                     return tokens, True
                 tokens.append(token_id)
                 if step + 1 < max_new_tokens:
-                    logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1)
+                    options = {}
+                    if packed.rope_delta is not None:
+                        options["position_ids"] = packed.rope_delta + packed.input_ids.shape[1] + step
+                    logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1, **options)
             return tokens, False
 
     def complete_turn(

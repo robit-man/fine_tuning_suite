@@ -33,12 +33,29 @@ def test_profile_accepts_pinned_qwen4_codec(profile_file):
     assert read_profile(profile_file)["qwen4"] == pins
 
 
+def test_profile_accepts_pinned_safetensors_without_legacy_projector(profile_file):
+    profile = json.loads(profile_file.read_text())
+    del profile["donor_projector"]
+    pins = {"index_sha256": "1" * 64, "config_sha256": "2" * 64, "preprocessor_sha256": "3" * 64,
+            "shards": {"model-00001-of-00015.safetensors": "4" * 64}}
+    profile["donor_safetensors"] = pins
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64, "host_expert_layers": 8}
+    profile_file.write_text(json.dumps(profile))
+    loaded = read_profile(profile_file)
+    assert loaded["donor_safetensors"] == pins and loaded["qwen4"]["host_expert_layers"] == 8
+    profile["donor_projector"] = "projector.gguf"
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="exactly one acoustic donor"):
+        read_profile(profile_file)
+
+
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},
     {"max_input_frames": False}, {"max_input_frames": 6001},
     {"mcp": {"command": "fixture", "args": [], "allowlist": []}},
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_layers": -1}},
 ])
 def test_profile_rejects_invalid_settings_before_cuda(profile_file, invalid):
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), **invalid}))

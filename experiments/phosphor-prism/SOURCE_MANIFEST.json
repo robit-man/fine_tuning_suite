@@ -171,5 +171,39 @@
         "sha256": "57083229f5055dabeae9e5b68594982f153cac1f547b3be08a3da5fcfa5bd5a3"
       }
     }
+  },
+  "prism_native_media_intake": {
+    "qwen4_source": "OBLITERATUS/Qwen4-35B-A3B-OBLITERATED@1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+    "qwen3_omni_source": "Qwen/Qwen3-Omni-30B-A3B-Instruct@26291f793822fb6be9555850f06dfe95f2d7e695",
+    "transformers_source": "c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c",
+    "paired_feature_runtime": {
+      "torch": "2.15.0+cu132",
+      "transformers": "5.27.0.dev0"
+    },
+    "qwen4_strict_shard_verification": {
+      "path": "/eval/fine-tuning-suite/sophon-omni-native/experiments/qwen4-obliteratus-intake.4cKGTF/verified.json",
+      "sha256": "f0c600a4e71ae107d36a94c4dbd5a08c110945f8d5f3a727db74a2b243d28666"
+    },
+    "qwen4_processor": {
+      "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+      "processing_qwen4.py_sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8"
+    },
+    "paired_video_cohort": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-projector.dG0e61/fit/cohort.json",
+      "sha256": "33fc3cb66e55b2acc76f96a37ea3e18cabf50a05821ae004a7ca9a39a2c1b325"
+    },
+    "video_byte_reproduction": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-projector-repro.RxQrjF/reproduced.sha256",
+      "sha256": "6d7175520eaf364cbd27ea2c6babcddea38443f8b9bc0fb1398afc8668d11c34"
+    },
+    "paired_audio_cohort": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-audio-projector.BhSHGz/cohort.json",
+      "sha256": "cbfe0c18adc6a0ab5a4ed4087157b8970a8d18845e3ce7b77b20333838a24dd5"
+    },
+    "preserved_acoustic_checkpoint": "qwen4-native-acoustic-connector-step536@sha256:7905280a11d434e510404f6551e74895af5dca58439d4a3ad5a8691db973a06d",
+    "exact_decoder_inputs": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/input.sha256",
+      "sha256": "ab711068b867aeb98dd41561a7eb42646a2d93c8455fb86a91c23204619e8586"
+    }
   }
 }

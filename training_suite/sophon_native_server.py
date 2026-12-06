@@ -12,11 +12,17 @@ from functools import partial
 from pathlib import Path
 
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
-_REQUIRED = {"schema", "model", "donor_config", "donor_projector", "connector", "system_prompt", "speech_worker_url"}
-_OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4"}
+_REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
+_OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
+             "donor_projector", "donor_safetensors"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
+_DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def _valid_sha256(value) -> bool:
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
 def read_profile(path: Path) -> dict:
@@ -28,7 +34,11 @@ def read_profile(path: Path) -> dict:
     if (not isinstance(profile, dict) or not _REQUIRED <= profile.keys() <= _REQUIRED | _OPTIONAL
             or profile["schema"] != PROFILE_SCHEMA):
         raise ValueError("invalid Sophon native server profile")
-    for name in ("model", "donor_config", "donor_projector", "connector"):
+    donor_sources = profile.keys() & {"donor_projector", "donor_safetensors"}
+    if len(donor_sources) != 1:
+        raise ValueError("choose exactly one acoustic donor source")
+    path_fields = ("model", "donor_config", "connector", "donor_projector")
+    for name in (field for field in path_fields if field in profile):
         value = profile[name]
         if not isinstance(value, str) or not value:
             raise ValueError(f"{name} requires a local path")
@@ -36,6 +46,14 @@ def read_profile(path: Path) -> dict:
         if not (target.is_file() if name == "donor_projector" else target.is_dir()):
             raise ValueError(f"{name} has an unexpected file type")
         profile[name] = target
+    if "donor_safetensors" in profile:
+        pins = profile["donor_safetensors"]
+        if (not isinstance(pins, dict) or pins.keys() != _DONOR_PINS | {"shards"}
+                or not all(_valid_sha256(pins[name]) for name in _DONOR_PINS)
+                or not isinstance(pins["shards"], dict) or not pins["shards"]
+                or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
+                           for name, digest in pins["shards"].items())):
+            raise ValueError("native Qwen3-Omni audio requires SHA-256 pins for its metadata and exact shards")
     language = profile.setdefault("language", "en")
     if not isinstance(language, str) or language not in LANGUAGES:
         raise ValueError("unsupported Sophon speech language")
@@ -52,9 +70,12 @@ def read_profile(path: Path) -> dict:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
     if "qwen4" in profile:
         pins = profile["qwen4"]
-        if (not isinstance(pins, dict) or pins.keys() != _QWEN4_PINS
-                or not all(isinstance(sha, str) and re.fullmatch("[0-9a-f]{64}", sha) for sha in pins.values())):
+        if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | {"host_expert_layers"}
+                or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
+        expert_layers = pins.get("host_expert_layers", 0)
+        if type(expert_layers) is not int or expert_layers < 0:
+            raise ValueError("Qwen4 host expert layers require a nonnegative integer")
     if "mcp" in profile:
         mcp = profile["mcp"]
         if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
@@ -88,17 +109,24 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     from training_suite.models.acoustic_input import qwen_pcm_embedder
     from training_suite.models.backplane import load_cuda_backplane
     from training_suite.training.acoustic_projection import load_acoustic_connector
-    from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
 
     configure_scoped_cuda(memory_limit_mib)
     backplane, metadata = _load_backplane(profile, load_cuda_backplane)
     connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
     if connector.config.target_width != backplane.signature.hidden_width:
         raise ValueError("acoustic connector width does not match the selected backplane")
+    if "donor_safetensors" in profile:
+        from training_suite.models.native_omni_towers import load_pinned_omni_audio_tower
+
+        encoder, count = load_pinned_omni_audio_tower(profile["donor_config"], profile["donor_safetensors"], device="cuda:0")
+        metadata["acoustic_donor"] = {"format": "safetensors", "tensors": count}
+    else:
+        from training_suite.training.omni_encoder_bridge import load_omni_audio_encoder_from_gguf
+
+        encoder, _ = load_omni_audio_encoder_from_gguf(
+            profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
+        )
     extractor = AutoFeatureExtractor.from_pretrained(profile["donor_config"], local_files_only=True)
-    encoder, _ = load_omni_audio_encoder_from_gguf(
-        profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
-    )
     return backplane, qwen_pcm_embedder(extractor, encoder, connector), metadata
 
 
@@ -153,14 +181,21 @@ def _load_backplane(profile: dict, load_default):
         verified_qwen4_codec,
     )
 
-    tokenizer, codec = verified_qwen4_codec(model_path, **profile["qwen4"])
+    settings = profile["qwen4"]
+    tokenizer, codec = verified_qwen4_codec(model_path, **{name: settings[name] for name in _QWEN4_PINS})
     model, host_tables = load_qwen4_text_checkpoint(model_path)
-    place_qwen4_compute(model, host_tables)
+    storage_count = settings.get("host_expert_layers", 0)
+    layer_count = model.config.num_hidden_layers
+    if storage_count > layer_count:
+        raise ValueError("Qwen4 host expert storage exceeds the native depth")
+    layers = tuple(range(layer_count - storage_count, layer_count))
+    place_qwen4_compute(model, host_tables, host_expert_layers=layers)
     backplane = Qwen4AudioBackplane(
         model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids,
     )
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
-    return backplane, {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes}
+    return backplane, {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
+                       "native_host_expert_layers": list(layers)}
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from dataclasses import dataclass, replace
+from functools import wraps
 import hashlib
 import json
 import math
@@ -35,6 +36,7 @@ class ScheduledTarget:
     expression_case: tuple[str, int] | None = None
     expression_recording: str | None = None
     observed_preference: bool = False
+    no_tool_target: bool = False
 
 
 ACOUSTIC_CYCLE = (
@@ -157,6 +159,43 @@ def answer_logits(backplane, sample):
 
 def loss(backplane, sample):
     return F.cross_entropy(*answer_logits(backplane, sample))
+
+
+def no_tool_loss(logits, tool_open_id):
+    """Penalize the native tool opener on authored conversational answer positions."""
+    alternatives = torch.cat((logits[:, :tool_open_id], logits[:, tool_open_id + 1:]), dim=-1)
+    return F.softplus(logits[:, tool_open_id] - alternatives.logsumexp(dim=-1)).mean()
+
+
+def checkpoint_adapted_layers(model, depth):
+    """Recompute the edited decoder layers so their frozen expert copies live only as needed."""
+    from torch.utils.checkpoint import checkpoint
+
+    def wrap(forward):
+        @wraps(forward)
+        def run(*args, **kwargs):
+            if not torch.is_grad_enabled():
+                return forward(*args, **kwargs)
+            return checkpoint(forward, *args, use_reentrant=False, **kwargs)
+
+        return run
+
+    for layer in model.model.layers[-depth:]:
+        layer.forward = wrap(layer.forward)
+
+
+def reuse_initial_validation(path, digest, recipe):
+    if sha(path) != digest:
+        raise ValueError("pinned initial validation receipt changed")
+    parent = json.loads(path.with_name("recipe.json").read_text())
+    fields = ("profile_sha256", "cases", "acoustic_recipe_sha256", "acoustic_feature_sha256", "expression_render_sha256",
+              "expression_screen_sha256", "expression_loader_sha256", "expression_tool_definitions")
+    if any(parent.get(key) != recipe.get(key) for key in fields):
+        raise ValueError("initial validation did not use the same model, inputs and tool conditions")
+    measured = json.loads(path.read_text())
+    if not measured.get("validation_groups") or not math.isfinite(measured["validation_loss"]):
+        raise ValueError("pinned initial validation is incomplete")
+    return measured
 
 
 def transcript_teacher_target(logits, transcript_labels, acoustic_labels):
@@ -383,6 +422,12 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
     if args.defer_generation_eval:
         recipe["generation_evaluation"] = receipt["generation_evaluation"] = "pending_deployed_harness"
+    if args.checkpoint_adapted_layers:
+        recipe["activation_checkpointing"] = "non_reentrant_adapted_layers"
+    if args.no_tool_loss_weight:
+        recipe["no_tool_loss_weight"] = args.no_tool_loss_weight
+    if args.initial_validation:
+        recipe["initial_validation_sha256"] = args.initial_validation_sha256
     cycle = ACOUSTIC_CYCLE
     reviewed_preferences = {}
     echo_tasks = ("conversational_reply",)
@@ -469,7 +514,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
             return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
-                                   observed_preference=alternative is not None)
+                                   observed_preference=alternative is not None, no_tool_target=tools is not None)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -527,6 +572,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
     parameters = adapter_parameters(adapters)
     for parameter in parameters.values():
         parameter.requires_grad_(True)
+    if args.checkpoint_adapted_layers:
+        checkpoint_adapted_layers(backplane.model, args.depth)
+    if args.no_tool_loss_weight:
+        tool_open_id, = backplane.tokenizer.tokenize_segment("<tool_call>", allow_special=True)
     optimizer = torch.optim.AdamW(parameters.values(), lr=args.learning_rate)
     checkpoint = args.out / "state.pt"
     if args.acoustic_recipe:
@@ -589,8 +638,13 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         start, best = state["step"], state["best_loss"]
     else:
         start = 0
-        best, initial_groups = mixed_validation(backplane, validation)
-        write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
+        if args.initial_validation:
+            initial = reuse_initial_validation(args.initial_validation, args.initial_validation_sha256, recipe)
+            best = initial["validation_loss"]
+        else:
+            best, initial_groups = mixed_validation(backplane, validation)
+            initial = {"validation_loss": best, "validation_groups": initial_groups}
+        write_json(args.out / "initial.json", initial)
     metadata = {"schema": SCHEMA, "base_index_sha256": sha(profile["model"] / "model.safetensors.index.json"),
                 "base_config_sha256": sha(profile["model"] / "config.json"), "depth": str(args.depth),
                 "rank": str(args.rank), "alpha": str(args.rank), "recipe_sha256": identity}
@@ -602,6 +656,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         item = train[index]
         logits, labels = answer_logits(backplane, item.sample)
         value = F.cross_entropy(logits, labels)
+        unwanted_tool = None
+        if args.no_tool_loss_weight and item.no_tool_target:
+            unwanted_tool = no_tool_loss(logits, tool_open_id)
+            value = value + args.no_tool_loss_weight * unwanted_tool
         transcript_kl = None
         if index in transcript_teachers:
             positions, teacher_logp = (tensor.to(logits.device) for tensor in transcript_teachers[index])
@@ -627,6 +685,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             row[key] = float(contrast_loss.detach())
         if transcript_kl is not None:
             row["expression_transcript_kl"] = float(transcript_kl.detach())
+        if unwanted_tool is not None:
+            row["no_tool_loss"] = float(unwanted_tool.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
             heldout_loss, group_losses = mixed_validation(backplane, validation)
             row["validation_loss"] = heldout_loss
@@ -717,6 +777,12 @@ def main():
                         help="SHA-256 of the reviewed observation selection")
     parser.add_argument("--defer-generation-eval", action="store_true",
                         help="Keep all validation losses and defer behavior qualification to the deployed voice harness")
+    parser.add_argument("--checkpoint-adapted-layers", action="store_true",
+                        help="Recompute the trainable decoder tail during backward to reduce GPU memory")
+    parser.add_argument("--no-tool-loss-weight", type=float, default=0.0,
+                        help="Penalize native tool starts on labeled conversational examples with live schemas visible")
+    parser.add_argument("--initial-validation", type=Path)
+    parser.add_argument("--initial-validation-sha256")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
@@ -735,6 +801,12 @@ def main():
         parser.error("reviewed expression preferences require a positive contrast weight and fixed replay schedule")
     if args.defer_generation_eval and not (args.mode == "fit" and args.expression_renders):
         parser.error("generation deferral applies only to an expression fit")
+    if not math.isfinite(args.no_tool_loss_weight) or args.no_tool_loss_weight < 0:
+        parser.error("no-tool loss weight must be finite and nonnegative")
+    if args.no_tool_loss_weight and not args.expression_tool_context:
+        parser.error("no-tool loss requires the live tool-context rehearsal")
+    if bool(args.initial_validation) != bool(args.initial_validation_sha256):
+        parser.error("reused initial validation requires its exact digest")
     if args.expression_balance_cues and not (args.expression_tool_context and args.expression_text_replay):
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:

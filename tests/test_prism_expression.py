@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import replace
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -12,6 +13,13 @@ pytest.importorskip("safetensors")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments/phosphor-prism"))
 
+from capture_prism_expression_preferences import (  # noqa: E402
+    REVIEW_SCHEMA,
+    SCHEMA,
+    digest,
+    load_reviewed_preferences,
+    scheduled_acoustic_examples,
+)
 from fit_prism_receipt_adapter import (  # noqa: E402
     ACOUSTIC_CYCLE,
     balanced_expression_cycle,
@@ -50,6 +58,48 @@ def test_reply_contrast_keeps_only_the_earliest_divergent_tokens():
     assert direct.input_ids is positive_ids
     with pytest.raises(ValueError, match="different prefixes"):
         reply_contrast(positive, replace(negative, input_ids=negative_ids + 1), tokens=2)
+
+
+def test_preference_capture_only_admits_the_pinned_acoustic_train_slots():
+    sample = ExpressionExample("scene", "train", "fear", 0, "recording", b"",
+                               "React quietly.", "Stay close.", "Stay close.", "conversational_reply")
+    schedule = {"updates": 4, "expression_slots": [
+        {"step": 1, "bucket": "expression/fear_dialogue", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 2, "bucket": "expression_tools/fear", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 3, "bucket": "expression_text/fear", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 4, "bucket": "expression/fear_dialogue", "case": ["scene", 0], "recording_sha256": "recording"},
+    ]}
+    assert scheduled_acoustic_examples([sample], schedule) == [(sample, False, [1, 4]), (sample, True, [2])]
+    with pytest.raises(ValueError, match="screened training"):
+        scheduled_acoustic_examples([replace(sample, split="holdout")], schedule)
+
+
+def test_reviewed_native_tool_alternative_preserves_calls_and_training_identity(tmp_path):
+    sample = ExpressionExample("scene", "train", "anger", 2, "recording", b"",
+                               "Respond firmly.", "Please stop.", "Please stop.", "conversational_reply")
+    pins = {"profile_sha256": "a", "expression_render_sha256": "b", "expression_screen_sha256": "c"}
+    definitions = [{"type": "function", "function": {"name": "lookup_site"}}]
+    recipe = {**pins, "expression_tool_definitions": definitions}
+    capture = tmp_path / "observations.json"
+    capture.write_text(json.dumps({
+        "schema": SCHEMA, "split": "train", "pins": pins, "schema_definitions": definitions,
+        "observations": [{"id": sample.name, "delivery_level": sample.level, "recording_sha256": sample.input_sha256,
+                          "task": sample.task, "style": sample.style, "request": sample.request, "target": sample.response,
+                          "status": "ok", "terminated": True, "public_text": "", "with_tools": True,
+                          "proposed_calls": [{"name": "lookup_site", "arguments": {"name": "the journal"}}]}],
+    }))
+    review = tmp_path / "review.json"
+    review.write_text(json.dumps({"schema": REVIEW_SCHEMA, "capture": {"path": capture.name, "sha256": digest(capture)},
+                                  "selected": [{"observation": 0, "reason": "unrequested_tool"}]}))
+    reviewed, source = load_reviewed_preferences(review, digest(review), [sample], recipe)
+    assert source == digest(capture)
+    call = reviewed["scene", 2, "recording", True]["tool_calls"][0]
+    assert call["function"] == {"name": "lookup_site", "arguments": {"name": "the journal"}}
+    assert load_reviewed_preferences(review, digest(review), [sample], recipe)[0] == reviewed
+    with pytest.raises(ValueError, match="context changed"):
+        load_reviewed_preferences(review, digest(review), [sample], {**recipe, "profile_sha256": "changed"})
+    with pytest.raises(ValueError, match="screened training example"):
+        load_reviewed_preferences(review, digest(review), [replace(sample, split="holdout")], recipe)
 
 
 def test_balanced_cue_fit_retains_every_replay_lane_and_allocates_fear_and_anger():

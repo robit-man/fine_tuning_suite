@@ -34,6 +34,7 @@ class ScheduledTarget:
     contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
     expression_case: tuple[str, int] | None = None
     expression_recording: str | None = None
+    observed_preference: bool = False
 
 
 ACOUSTIC_CYCLE = (
@@ -336,6 +337,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
     cycle = ACOUSTIC_CYCLE
+    reviewed_preferences = {}
     echo_tasks = ("conversational_reply",)
     if args.expression_reading_echo_contrast:
         echo_tasks += ("fixed_reading",)
@@ -363,6 +365,18 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if args.expression_echo_contrast:
             recipe.update(expression_echo_contrast=args.expression_echo_contrast, expression_echo_tokens=4,
                           expression_echo_margin=0.5)
+        if args.expression_review:
+            from capture_prism_expression_preferences import load_reviewed_preferences
+
+            reviewed_preferences, observations_sha256 = load_reviewed_preferences(
+                args.expression_review, args.expression_review_sha256, expression["train"], recipe,
+            )
+            recipe.update(expression_review_sha256=args.expression_review_sha256,
+                          expression_observations_sha256=observations_sha256,
+                          expression_reviewed_targets=len(reviewed_preferences),
+                          expression_review_loader_sha256=sha(Path(__file__).with_name(
+                              "capture_prism_expression_preferences.py")),
+                          )
     if args.acoustic_recipe:
         acoustic_source = json.loads(args.acoustic_recipe.read_text())
         cache = Path(acoustic_source["feature_cache"]) / acoustic_source["feature_extractor_sha256"]
@@ -393,14 +407,19 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             encoded = audio[sample.input_sha256]
             packed = backplane.pack(messages, encoded, tools=tools, response=sample.response)
             contrast = None
-            if args.expression_echo_contrast and sample.task in echo_tasks:
+            alternative = reviewed_preferences.get((sample.name, sample.level, sample.input_sha256, tools is not None))
+            if alternative is not None:
+                rejected = backplane.pack(messages, encoded, tools=tools, response=alternative)
+                contrast = reply_contrast(packed, rejected, tokens=recipe["expression_echo_tokens"])
+            elif args.expression_echo_contrast and sample.task in echo_tasks:
                 # Keep expression tags in the main target. The separate preference concerns the words.
                 preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
                 echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
                 contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
-            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256)
+            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
+                                   observed_preference=alternative is not None)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -499,6 +518,11 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         indices = []
         while len(indices) < args.updates:
             indices.extend(rng.sample(range(len(train)), len(train)))
+    if reviewed_preferences:
+        reviewed_indices = [index for index in indices[:args.updates] if train[index].observed_preference]
+        if len(set(reviewed_indices)) != len(reviewed_preferences):
+            raise ValueError("the optimizer schedule does not visit every reviewed expression preference")
+        receipt["reviewed_preference_updates"] = len(reviewed_indices)
     metadata = {"schema": SCHEMA, "base_index_sha256": sha(profile["model"] / "model.safetensors.index.json"),
                 "base_config_sha256": sha(profile["model"] / "config.json"), "depth": str(args.depth),
                 "rank": str(args.rank), "alpha": str(args.rank), "recipe_sha256": identity}
@@ -510,8 +534,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         value = loss(backplane, item.sample)
         contrast_loss = None
         if item.contrast is not None:
-            direct, echo = item.contrast
-            contrast_loss = F.softplus(loss(backplane, direct) - loss(backplane, echo)
+            direct, rejected = item.contrast
+            contrast_loss = F.softplus(loss(backplane, direct) - loss(backplane, rejected)
                                        + recipe["expression_echo_margin"])
             value = value + args.expression_echo_contrast * contrast_loss
         value.backward()
@@ -521,7 +545,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if item.expression_case is not None:
             row["expression_case"], row["expression_level"] = item.expression_case
         if contrast_loss is not None:
-            row["echo_contrast_loss"] = float(contrast_loss.detach())
+            key = "observed_preference_loss" if item.observed_preference else "echo_contrast_loss"
+            row[key] = float(contrast_loss.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
             heldout_loss, group_losses = mixed_validation(backplane, validation)
             row["validation_loss"] = heldout_loss
@@ -604,6 +629,10 @@ def main():
                         help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--expression-reading-echo-contrast", action="store_true",
                         help="Also contrast the requested line with echoes of its delivery instruction during fitting")
+    parser.add_argument("--expression-review", type=Path,
+                        help="Replace echo controls on selected training turns with reviewed native observations")
+    parser.add_argument("--expression-review-sha256",
+                        help="SHA-256 of the reviewed observation selection")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
@@ -612,6 +641,10 @@ def main():
         parser.error("expression echo contrast requires a finite nonnegative weight")
     if args.expression_reading_echo_contrast and not args.expression_echo_contrast:
         parser.error("reading echo contrast requires a positive expression echo contrast weight")
+    if bool(args.expression_review) != bool(args.expression_review_sha256):
+        parser.error("observed expression preferences require a review and its SHA-256")
+    if args.expression_review and not (args.expression_echo_contrast and args.expression_replay_schedule):
+        parser.error("reviewed expression preferences require a positive contrast weight and fixed replay schedule")
     if args.expression_balance_cues and not (args.expression_tool_context and args.expression_text_replay):
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:

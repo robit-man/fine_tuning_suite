@@ -8448,6 +8448,31 @@
         "sha256": "8d283e9f962c5bf4ac445acf1b027dc5f630839a496540e344268a2533c49587"
       },
       "speaker_sink": "bluez_output.8E_9C_3A_13_1C_39.1"
+    },
+    "observed_training_preferences": {
+      "status": "verified_training_inputs_observation_worker_queued",
+      "native_acoustic_training_observations": 36,
+      "by_style": {
+        "fear": 14,
+        "anger": 13,
+        "neutral": 6,
+        "sadness": 2,
+        "joy": 1
+      },
+      "tool_visible_cases": 18,
+      "scope": "pinned training inputs, first native turn, schema-only tools, no synthesis or dispatch",
+      "preflight": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-observed-preferences.UXHcAd/verify/preflight.json",
+        "sha256": "83588ccb689bfe491746d12d289091df6dcf79c6987e664afb5ec8613891e945"
+      },
+      "codec_smoke": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-observed-preferences.UXHcAd/native-codec-smoke.json",
+        "sha256": "9b2fec8470e4c38693aa76ad62f20a0d7c6293aaa71ea4117a0f2cdeab35f237"
+      },
+      "tests": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-observed-preference-tests.Ar2N3L/pytest.log",
+        "sha256": "aa6fff949a0adec421d9f55c722c2c5aca516ad2cbedc53ebe4cb23ba5f78938"
+      }
     }
   },
   "prism_native_audio_mmau_pilot": {
@@ -8717,7 +8742,7 @@
         }
       },
       "continuation_blends": {
-        "status": "calibration_selected_075_exact_spoken_and_av_replays_queued",
+        "status": "spoken_retention_failed_audiovisual_replay_running",
         "export": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-auditory-affine-mix.siduaC/candidates/receipt.json",
           "sha256": "ef6dae3330b07265befcb1e2700f5b9372e8c1ea637f24196dff387058f4cb78"
@@ -8811,6 +8836,33 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-blend075-native-retention.ssI52w/inputs.sha256",
             "sha256": "1251af1ca0d6461f951fa9faa4c5658020fc1a701193ab6179650980e8472272"
           }
+        },
+        "native_spoken_retention": {
+          "cases": 12,
+          "parent_passed": [
+            "boston",
+            "maple",
+            "missing_city"
+          ],
+          "blend_passed": [
+            "boston",
+            "direct",
+            "tone"
+          ],
+          "gained": [
+            "direct",
+            "tone"
+          ],
+          "lost": [
+            "maple",
+            "missing_city"
+          ],
+          "status": "spoken_retention_failed_audiovisual_replay_running",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-blend075-native-retention.ssI52w/spoken-paired.json",
+            "sha256": "764b9118ce97a48710af2bdebd1413c0dcfaa21865de2338f153430a49c0b4e1"
+          },
+          "fixture_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8"
         }
       }
     }
@@ -9438,6 +9490,40 @@
       "receipt": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning.ywup6Z/retry/validation-errors/live/summary.json",
         "sha256": "fcaa3679e7512e8da8294d18ccb579db97b05cf1c9aaefa45c01593e57149b39"
+      }
+    },
+    "placement_matched_token_budget": {
+      "status": "completed_placement_matched_budget_comparison",
+      "scope": "native-model acoustic and typed response diagnosis with speech disabled",
+      "turn_status_counts_160": {
+        "audio/off/ok": 3,
+        "typed/off/ok": 4,
+        "audio/low/ok": 4,
+        "typed/low/ok": 3,
+        "typed/low/error": 1,
+        "audio/off/error": 1
+      },
+      "turn_status_counts_320": {
+        "audio/off/ok": 4,
+        "typed/off/ok": 4,
+        "audio/low/ok": 4,
+        "typed/low/ok": 3,
+        "typed/low/error": 1
+      },
+      "matched_acoustic_recordings_per_effort": 4,
+      "mint_audio_low_reply_unchanged": true,
+      "mint_audio_off_unrequested_tool_in_both_arms": true,
+      "mint_audio_off_second_round_terminated": {
+        "160": false,
+        "320": true
+      },
+      "receipt_160": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget160-resident.wvPBCe/live/summary.json",
+        "sha256": "9f926404360afcf4352266da2cb1d04a63371eb27ce11f95f6c0194f4848868a"
+      },
+      "receipt_320": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-reasoning-budget320.LXRIbL/live/summary.json",
+        "sha256": "6963edb558a9682fa4c8e2920e33c9e54d9fc9e6cddeb42e1499403a9d6cdfa3"
       }
     }
   }

@@ -207,9 +207,14 @@ def assess(case, events, deadline_expired=False):
 
 
 def run(args):
-    args.out.mkdir(mode=0o700)
     manifest, cases = pin_cases(args.panel, args.pcm, args.pairs)
+    if args.case:
+        selected = set(args.case)
+        cases = [case for case in cases if case["case"] in selected]
+        if len(cases) != len(selected):
+            raise ValueError("selected cases must be in the pinned replay cohort")
     endpoint, provenance = runtime()
+    args.out.mkdir(mode=0o700)
     start = {
         "configuration": provenance, "source": manifest, "planned_cases": len(cases),
         "input_path": "private PCM socket of the running production Phosphor microphone service",
@@ -260,6 +265,7 @@ def main():
     parser.add_argument("pcm", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--pairs", default=48, type=int)
+    parser.add_argument("--case", action="append", help="Replay a named case from the selected cohort", default=[])
     parser.add_argument("--timeout", default=80, type=float)
     parser.add_argument("--drain-timeout", default=65, type=float)
     args = parser.parse_args()

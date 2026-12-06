@@ -7,7 +7,9 @@ import asyncio
 import base64
 from collections import Counter
 import json
+import os
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw, ImageFont
@@ -133,8 +135,8 @@ def verify_manifest(folder, expected_sha256):
     return manifest
 
 
-def score_case(case, capture):
-    outcome = score(case, capture)
+def score_case(case, capture, *, require_speech=True):
+    outcome = score(case, capture, require_speech=require_speech)
     if case["kind"] == "visual_reading":
         spoken = f" {normalized(outcome['final_text'] or '')} "
         first, last = [spoken.find(f" {name} ") for name in case["visual_order"]]
@@ -177,6 +179,70 @@ async def measure(folder, manifest, url, out):
                                     "manifest_sha256": sha(folder / "manifest.json"), "outcomes": cases})
 
 
+def measure_typed(args, manifest):
+    from mcp import StdioServerParameters
+
+    from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.sophon_mcp import open_local_mcp_tools
+    from training_suite.sophon_native_server import load_acoustic_stack, read_profile
+    from training_suite.sophon_runtime import NativeTurnRuntime, NativeToolResult
+
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu:
+        raise ValueError("the typed control requires the broker-selected GPU")
+    profile = read_profile(args.profile)
+    mcp = profile.get("mcp", {})
+    if (profile["system_prompt"] != PROMPT or "prism_video" not in profile
+            or set(mcp.get("allowlist", [])) != {"lookup_site", "get_opening_hours"}):
+        raise ValueError("the typed control requires the matched venue replay profile")
+    prompt = PROMPT.replace("spoken request", "request").replace("speech is missing", "the request is missing")
+    clips = {}
+    for label, names in manifest["clips"].items():
+        frames = []
+        for name in names:
+            with Image.open(args.fixtures / name) as image:
+                frames.append(image.convert("RGB"))
+        clips[label] = {"type": "video", "fps": manifest["fps"], "frames": frames}
+
+    args.out.mkdir(mode=0o700)
+    backplane, _embedder, metadata = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
+    runtime = NativeTurnRuntime(backplane)
+    server = StdioServerParameters(command=mcp["command"], args=mcp["args"])
+    outcomes = []
+    with open_local_mcp_tools(server, allowlist=mcp["allowlist"]) as tools:
+        write_json(args.out / "ready.json", {"gpu": args.gpu, "profile_sha256": sha(args.profile), "runtime": metadata})
+        for case in manifest["cases"]:
+            if case["kind"] == "missing_audio":
+                continue
+            content = manifest["queries"][case["query"]]
+            if case["sequence"] is not None:
+                content = [{"type": "text", "text": content}, clips[case["sequence"]]]
+            messages = [{"role": "system", "content": prompt}, {"role": "user", "content": content}]
+            capture = {"events": [], "turn_status": "ok"}
+            started = perf_counter()
+            try:
+                for event in tools.run_committed_turn(runtime, messages, speak=False, max_new_tokens=profile["max_new_tokens"]):
+                    if isinstance(event, NativeAssistantTurn):
+                        if event.text:
+                            capture["events"].append({"type": "response.text.final", "text": event.text})
+                        capture["events"].extend({"type": "response.tool.call", "id": call.id, "name": call.name,
+                                                  "arguments": call.arguments} for call in event.calls)
+                    elif isinstance(event, NativeToolResult):
+                        capture["events"].append({"type": "tool.result", "id": event.call.id, "name": event.call.name,
+                                                  "status": event.status, "data": event.data})
+            except (RuntimeError, ValueError, TimeoutError) as exc:
+                capture.update(turn_status="error", error=str(exc))
+            capture["elapsed_s"] = perf_counter() - started
+            outcome = score_case(case, capture, require_speech=False)
+            file = f"{case['id']}.json"
+            write_json(args.out / file, {"case": case, "capture": capture, "outcome": outcome})
+            outcomes.append({"id": case["id"], "kind": case["kind"], **outcome, "receipt": file})
+            print(json.dumps(outcomes[-1]), flush=True)
+    write_json(args.out / "summary.json", {"scope": "typed selector diagnostic through native video and MCP, speech disabled",
+                                         "prompt": prompt, "manifest_sha256": args.manifest_sha256, "gpu": args.gpu,
+                                         "runtime": metadata, "profile_sha256": sha(args.profile), "cases": len(outcomes),
+                                         "passed": sum(row["passed"] for row in outcomes), "outcomes": outcomes})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
@@ -193,13 +259,22 @@ def main():
     run.add_argument("--manifest-sha256", required=True)
     run.add_argument("--url", required=True)
     run.add_argument("--out", type=Path, required=True)
+    typed = commands.add_parser("typed", help="Isolate the video and tool path using the exact typed requests")
+    typed.add_argument("--fixtures", type=Path, required=True)
+    typed.add_argument("--manifest-sha256", required=True)
+    typed.add_argument("--profile", type=Path, required=True)
+    typed.add_argument("--gpu", required=True)
+    typed.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+    typed.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.mode == "frames":
         prepare_frames(args.fixtures, args.font, args.font_sha256)
     elif args.mode == "audio":
         freeze_audio(args.fixtures, SophonSpeech(args.worker), sha(args.voice_file))
-    else:
+    elif args.mode == "run":
         asyncio.run(measure(args.fixtures, verify_manifest(args.fixtures, args.manifest_sha256), args.url, args.out))
+    else:
+        measure_typed(args, verify_manifest(args.fixtures, args.manifest_sha256))
 
 
 if __name__ == "__main__":

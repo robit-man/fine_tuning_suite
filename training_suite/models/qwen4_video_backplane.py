@@ -112,7 +112,10 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
         if len(clips) != 1 or response is not None:
             raise ValueError("the audio-video route expects a single current clip during inference")
         index, clip = clips[0]
-        turn_index = len(messages) - 1 if audio_index is None else audio_index
+        # A visual-only turn keeps the clip on its user message through tool reinjection.
+        turn_index = audio_index
+        if turn_index is None:
+            turn_index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), None)
         if index != turn_index or messages[index]["role"] != "user":
             raise ValueError("video must belong to the current user turn")
         history = list(messages)

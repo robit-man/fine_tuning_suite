@@ -470,6 +470,49 @@
           "preview_duration_s": 30.0
         }
       }
+    },
+    "expressive_duplex_handoff": {
+      "status": "local_noncommercial_research_previews_and_derivatives",
+      "access_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/ACCESS.json",
+        "sha256": "cc6a65e2685f01394be863d666228891bd19e44ff65ba3127b83edeb0210bcdb"
+      },
+      "basis_preview_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/basis-expressive-preview-audit.N410SG/summary.json",
+        "sha256": "8564fc7a0ffeedf5833d4558808ef3b6ca140502f55f069d7fdfc20836dffede"
+      },
+      "derivatives": [
+        {
+          "repo": "vxltxrllc/basis-global-emotions-voxtral-features",
+          "revision": "ed50fa3b15f245b083e3d7e2b7eb9c3bdfe336b5",
+          "file_count": 33,
+          "bytes": 14417661143,
+          "publisher_license_tag": "mit",
+          "snapshot": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/basis-global-emotions-voxtral-features/SNAPSHOT.json",
+            "sha256": "5fb948f7d1fb5e28206eecf14c43c656961c24afec8fd1e4aac142a5326e0abf"
+          },
+          "holdout_path_join": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/basis-global-emotions-voxtral-features/HOLDOUT_FEATURE_PATHS.json",
+            "sha256": "fcb3a1a113e168e955b4ee82b4d2bd5a2301cc9fc01b25c36a2d28b252e43d2e"
+          }
+        },
+        {
+          "repo": "anyreach-ai/dualturn-otospeech-turn-taking",
+          "revision": "5b700b4b7fe6a21aa3a5acce5f235913fb40cb2e",
+          "file_count": 71,
+          "bytes": 25015573334,
+          "publisher_license_tag": "other",
+          "snapshot": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/dualturn-otospeech-turn-taking/SNAPSHOT.json",
+            "sha256": "5aa64faa11ff62a2dd73493601f91bf441a0b903487d7842034943ee65de0183"
+          },
+          "published_split": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/dualturn-otospeech-turn-taking/splits.json",
+            "sha256": "7550074d7b1761d946dcf3f0bb61fbf1372fe97becd68d752ce631a21ef8b436"
+          }
+        }
+      ]
     }
   },
   "prism_qwen4_recurrent_kernel": {

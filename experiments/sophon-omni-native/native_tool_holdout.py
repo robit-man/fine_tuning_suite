@@ -151,7 +151,7 @@ def _literal_data(value) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
-def score(case: dict, capture: dict) -> dict:
+def score(case: dict, capture: dict, *, require_speech: bool = True) -> dict:
     tool_events = [event for event in capture["events"] if event["type"] in {"response.tool.call", "tool.result"}]
     calls = [event for event in tool_events if event["type"] == "response.tool.call"]
     results = [event for event in tool_events if event["type"] == "tool.result"]
@@ -173,10 +173,15 @@ def score(case: dict, capture: dict) -> dict:
                     and _literal_data((result.get("data") or {}).get("structuredContent")) == _literal_data(spec["structured"])
                     for result, call, spec in zip(results, calls, wanted))
         ),
-        "committed_speech": (capture.get("turn_status") == "ok" and capture.get("precommit_output_empty") is True
-                             and "first_nonsilent_client_pcm_ms" in capture
-                             and not any(event["type"] == "response.speech_error" for event in capture["events"])),
     }
+    if require_speech:
+        checks["committed_speech"] = (
+            capture.get("turn_status") == "ok" and capture.get("precommit_output_empty") is True
+            and "first_nonsilent_client_pcm_ms" in capture
+            and not any(event["type"] == "response.speech_error" for event in capture["events"])
+        )
+    else:
+        checks["completed_native_turn"] = capture.get("turn_status") == "ok"
     text = [event["text"] for event in capture["events"] if event["type"] == "response.text.final"]
     final = f" {normalized(text[-1])} " if text else ""
     checks["final_grounding_or_clarification"] = all(

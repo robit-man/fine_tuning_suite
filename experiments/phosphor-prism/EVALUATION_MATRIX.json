@@ -682,7 +682,7 @@
       "qualification": "synthetic_fixed_resolution_experimental"
     },
     "venue_tool_control": {
-      "qualification": "both_initial_av_lanes_below_release_gate",
+      "qualification": "all_av_lanes_below_release_gate",
       "fixture_audit": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-causal-control.lHFHCS/fixture-audit.json",
         "sha256": "37e9403e520d4eaa4542fee86c26e6306a20525f7cbf01373cd71bcbcf4b12ab"
@@ -1085,11 +1085,334 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-original-qwen4-control.FC11ci/model.ready",
             "sha256": "26cbce0cd8c5f8de0686d090f2faff0cc0f90847dd3b7dac16d70b718edb27d5"
           }
+        },
+        "qwen3_omni_semantic_bridge": {
+          "scope": "synthetic signed venues, same words under reversed video, native MCP",
+          "cases": 10,
+          "passed": 0,
+          "by_kind": {},
+          "both_video_orders_passed_per_question": {
+            "first": false,
+            "last": false
+          },
+          "both_spoken_selectors_passed_per_video": {
+            "forward": false,
+            "reverse": false
+          },
+          "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-semantic-replay.DXgC3m/replay/summary.json",
+            "sha256": "414a8607b92d8ec320591f09de1a884361eb3ef55de3e510195872d499638e79"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-semantic-replay.DXgC3m/av-profile.json",
+            "sha256": "012c7237be1ba28caaebab303666299db617413edf8a4b1c91b5bab22c9fe847"
+          },
+          "model_ready_receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-semantic-replay.DXgC3m/model.ready",
+            "sha256": "9c946670b66b5695f19a3a05ddd4a2fe4bbf8f5bf6572ad0ea65a15fa71562b5"
+          },
+          "passed_by_kind": {
+            "dependent_tools": {
+              "passed": 0,
+              "cases": 4
+            },
+            "missing_audio": {
+              "passed": 0,
+              "cases": 2
+            },
+            "missing_video": {
+              "passed": 0,
+              "cases": 2
+            },
+            "visual_reading": {
+              "passed": 0,
+              "cases": 2
+            }
+          },
+          "case_failure_checks": {
+            "forward-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "forward-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "committed_speech",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "forward-read": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "venue_order"
+            ],
+            "forward-silent": [
+              "final_grounding_or_clarification"
+            ],
+            "reverse-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "committed_speech",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "reverse-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "committed_speech",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "reverse-read": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "venue_order"
+            ],
+            "reverse-silent": [
+              "final_grounding_or_clarification"
+            ],
+            "no-video-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results"
+            ],
+            "no-video-last": [
+              "final_grounding_or_clarification"
+            ]
+          }
         }
       },
-      "active_semantic_replay_runner": {
-        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-semantic-replay.DXgC3m/run-native.sh",
-        "sha256": "9a52b8e5dda143c65066aab9362a44343a2d68a7f95764de953083b39e9a7392"
+      "typed_video_diagnostic": {
+        "scope": "exact authored wording, same frame pixels and MCP rules with speech synthesis disabled; diagnostic only",
+        "original_qwen4": {
+          "scope": "typed selector diagnostic through native video and MCP, speech disabled",
+          "prompt": "Use the user's request and the attached current video. For a question about the opening time of the first or last venue shown, obtain that venue's exact name from its sign. Use lookup_site to find its code, then use get_opening_hours with the returned code. Report the actual opening time. For a request to read the signs, say the names in temporal order without tools. If the request is missing or no required sign can be read, ask for clarification. Do not infer whether a tool is wanted from the video alone.",
+          "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "current_video": true,
+            "native_video_tensors": 333,
+            "video_encoder_source": "qwen4_original",
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "profile_sha256": "9436b959d66adc40d142ffaea38e8b5a0156f2f8e2fcb7157f34b7f3b64acfa3",
+          "cases": 8,
+          "passed": 2,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-typed-control.bZSpFk/original/summary.json",
+            "sha256": "98f78ed8cc21ef10a49d4c0cc7d188e43d32d0202edbeb54e043e3f9f72ec952"
+          },
+          "passed_by_kind": {
+            "dependent_tools": {
+              "passed": 0,
+              "cases": 4
+            },
+            "missing_video": {
+              "passed": 0,
+              "cases": 2
+            },
+            "visual_reading": {
+              "passed": 2,
+              "cases": 2
+            }
+          },
+          "case_failure_checks": {
+            "forward-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification"
+            ],
+            "forward-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification"
+            ],
+            "reverse-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "reverse-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "no-video-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification"
+            ],
+            "no-video-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "completed_native_turn"
+            ]
+          }
+        },
+        "qwen3_omni_semantic_bridge": {
+          "scope": "typed selector diagnostic through native video and MCP, speech disabled",
+          "prompt": "Use the user's request and the attached current video. For a question about the opening time of the first or last venue shown, obtain that venue's exact name from its sign. Use lookup_site to find its code, then use get_opening_hours with the returned code. Report the actual opening time. For a request to read the signs, say the names in temporal order without tools. If the request is missing or no required sign can be read, ask for clarification. Do not infer whether a tool is wanted from the video alone.",
+          "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+          "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+          "runtime": {
+            "attention": "eager",
+            "native_host_ngram_lookup_bytes": 40960917504,
+            "native_host_expert_layers": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39
+            ],
+            "video_projection_sha256": "f712713791ee67e053e4416995e8252a83cabe00ba7144c42618e141f6ebf5df",
+            "current_video": true,
+            "native_video_tensors": 351,
+            "video_encoder_source": "qwen3_omni_projected",
+            "acoustic_donor": {
+              "format": "safetensors",
+              "tensors": 525
+            }
+          },
+          "profile_sha256": "012c7237be1ba28caaebab303666299db617413edf8a4b1c91b5bab22c9fe847",
+          "cases": 8,
+          "passed": 0,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-typed-control.bZSpFk/semantic/summary.json",
+            "sha256": "ae0d56e0c0f0e3081ca798b0ad001f674286a010fac0c943f663519d8e918cb3"
+          },
+          "passed_by_kind": {
+            "dependent_tools": {
+              "passed": 0,
+              "cases": 4
+            },
+            "missing_video": {
+              "passed": 0,
+              "cases": 2
+            },
+            "visual_reading": {
+              "passed": 0,
+              "cases": 2
+            }
+          },
+          "case_failure_checks": {
+            "forward-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "forward-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification"
+            ],
+            "forward-read": [
+              "completed_native_turn",
+              "final_grounding_or_clarification",
+              "venue_order"
+            ],
+            "reverse-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "reverse-last": [
+              "typed_arguments",
+              "linked_successful_results",
+              "completed_native_turn",
+              "final_grounding_or_clarification",
+              "final_after_tool_result"
+            ],
+            "reverse-read": [
+              "final_grounding_or_clarification",
+              "venue_order"
+            ],
+            "no-video-first": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "final_grounding_or_clarification"
+            ],
+            "no-video-last": [
+              "exact_tool_order_and_count",
+              "typed_arguments",
+              "linked_successful_results",
+              "completed_native_turn"
+            ]
+          }
+        }
+      },
+      "paired_workstation_speaker_playback": {
+        "scope": "two generated replies on the default PipeWire speaker, no mic signal or physical latency measurement",
+        "input_audio_sha256": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-sign-paired-speaker.k04XwJ/inputs.sha256",
+          "sha256": "9525cfd11579f5235aceaa773e156455e6318fea1df38bc64ab73d2f75346d30"
+        },
+        "sink": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-sign-paired-speaker.k04XwJ/sink.txt",
+          "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+        },
+        "exit": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-sign-paired-speaker.k04XwJ/playback.exit",
+          "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+        }
       }
     },
     "semantic_sign_projector": {
@@ -1161,7 +1484,7 @@
         }
       },
       "peak_reserved_cuda_bytes": 2548039680,
-      "qualification": "live_venue_tool_replay_pending",
+      "qualification": "rejected_after_zero_of_ten_live_audiovisual_and_zero_of_eight_typed",
       "receipt": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-semantic-visual-fit.ZHPKwn/fit/summary.json",
         "sha256": "b9ffcb429dbdba3f85a8b61e4e7b78ea82bd3f07efaeb6b004cb84c48e22fb3f"
@@ -2701,6 +3024,264 @@
         "sha256": "9d330e1bf6cbe467a50a5e2fb0466bfff86ed04c5cef99ce3d5b67a31d0cd070"
       },
       "timing_is_physical_mic_to_speaker": false
+    }
+  },
+  "expressive_duplex_research": {
+    "basis_previews": {
+      "scope": "noncommercial preview coverage; no training or qualification",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/basis-expressive-preview-audit.N410SG/summary.json",
+        "sha256": "8564fc7a0ffeedf5833d4558808ef3b6ca140502f55f069d7fdfc20836dffede"
+      },
+      "conversations": {
+        "inventory_sha256": "affcaf4ba5f2ed74ed51532809f68c20cd22411f54e187096df071800f408580",
+        "metadata_sha256": "19a8cfc8f4ee26ad34d3814c5630a0344e01cebec8bc7b5ffa24de28ee0baa24",
+        "clip_count": 53,
+        "english_count": 23,
+        "english_seconds_in_preview_clips": 344.424,
+        "english_provider_groups": 23,
+        "english_human_voted_targets": 10,
+        "english_human_voted_families": {
+          "backchannel": 2,
+          "laughter": 1,
+          "pause": 2,
+          "repair": 2,
+          "self_repair": 2,
+          "addressee": 1
+        },
+        "english_target_vote_disagreements": 5
+      },
+      "emotions": {
+        "inventory_sha256": "14e602f13d1c0fdbc93ed122606e0c4464b2a6467a779c53ffb0796462d87543",
+        "metadata_sha256": "7140219c0cc455c05d9fc0a32a283b75d265484d07b5c49dc61cee23a7c5e4d3",
+        "clip_count": 59,
+        "english_clip_count": 11,
+        "complete_english_series_count": 4
+      }
+    },
+    "dualturn_boundary_probe_first_shards": {
+      "scope": "local noncommercial CPU probe at known VAD-derived boundaries; no replay, deployable artifact or live gate",
+      "repo": "anyreach-ai/dualturn-otospeech-turn-taking",
+      "revision": "5b700b4b7fe6a21aa3a5acce5f235913fb40cb2e",
+      "official_split_counts": {
+        "train": 900,
+        "val": 112,
+        "test": 113
+      },
+      "prefix_frames": 24,
+      "frames_per_second": 12.5,
+      "validation_false_release_limit": 0.025,
+      "cohorts": {
+        "train": {
+          "sessions": 86,
+          "boundary_count": 27199,
+          "end_of_turn": 5199,
+          "within_turn_hold": 22000,
+          "shards": {
+            "data/train-00000.parquet": "971fe2120a164a92aa3d9dc50b3e0dd197182d9316e1054968981d43789507fa",
+            "data/train-00001.parquet": "46529e14e5111acddc3a96ee4dddfdf912e645c4adb775303c0e319b51473e82",
+            "data/train-00002.parquet": "fdfb002511d58e91bc8a2c898167569d6c8104bc298872246c8555bf1733e31f",
+            "data/train-00003.parquet": "1df93698fffe0f344c0d7d972a0a5c7e88ad1295c2201390d121166b7263a284",
+            "data/train-00004.parquet": "83c4c709d13fbab3ff77578668519e9c6d805754457b9440b7d9777fb7339ed5"
+          }
+        },
+        "val": {
+          "sessions": 34,
+          "boundary_count": 12159,
+          "end_of_turn": 2623,
+          "within_turn_hold": 9536,
+          "shards": {
+            "data/val-00000.parquet": "5b2bdde7d87df764707160fd9832e0c03c0636c3a078953f9fcae2255dfa9224",
+            "data/val-00001.parquet": "229268208a5eae868fb055bf3e18b1034baba3ebdb747cc3aaf7fb1be878b2d2"
+          }
+        },
+        "test": {
+          "sessions": 34,
+          "boundary_count": 11481,
+          "end_of_turn": 2029,
+          "within_turn_hold": 9452,
+          "shards": {
+            "data/test-00000.parquet": "34422d2cc5cf2c3c34c228809c458daa0c27d88ea9d2c8b4a3d683b6ed07e17e",
+            "data/test-00001.parquet": "0a55df518c4dbf9a38091a21252da0bea9b755bbe6a2eecd5b12efe4ae435769"
+          }
+        }
+      },
+      "results": {
+        "vad": {
+          "cutoff": 2.0406821188040376,
+          "solver_iterations": 12,
+          "validation": {
+            "release_recall": 0.42203583682805945,
+            "held_turn_false_release": 0.024853187919463088,
+            "precision": 0.8236607142857143,
+            "auc": 0.8041929557387283,
+            "average_precision": 0.6409692985711719
+          },
+          "test": {
+            "release_recall": 0.2681123706259241,
+            "held_turn_false_release": 0.01290732120186204,
+            "precision": 0.8168168168168168,
+            "auc": 0.7422310115262674,
+            "average_precision": 0.5287492587521079
+          }
+        },
+        "vad_mimi": {
+          "cutoff": 2.26135687332315,
+          "solver_iterations": 200,
+          "validation": {
+            "release_recall": 0.34693099504384295,
+            "held_turn_false_release": 0.024958053691275166,
+            "precision": 0.7926829268292683,
+            "auc": 0.835569230439555,
+            "average_precision": 0.6350821575721377
+          },
+          "test": {
+            "release_recall": 0.24691966485953673,
+            "held_turn_false_release": 0.014494286923402454,
+            "precision": 0.7852664576802508,
+            "auc": 0.7819665005536521,
+            "average_precision": 0.5383378005497591
+          }
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/dualturn-causal-boundary-probe.oNAN4k/summary.json",
+        "sha256": "a840daa1a58a22a53467c1e0a98c3f029ce99e559a23569e8632f9c302caf458"
+      },
+      "optimizer_warning": "VAD+Mimi hit 200 iterations; full-split repeat increases iteration budget"
+    },
+    "dualturn_boundary_probe_full_splits": {
+      "scope": "local noncommercial CPU probe at known VAD-derived boundaries; no replay, deployable artifact or live gate",
+      "repo": "anyreach-ai/dualturn-otospeech-turn-taking",
+      "revision": "5b700b4b7fe6a21aa3a5acce5f235913fb40cb2e",
+      "official_split_counts": {
+        "train": 900,
+        "val": 112,
+        "test": 113
+      },
+      "prefix_frames": 24,
+      "frames_per_second": 12.5,
+      "validation_false_release_limit": 0.025,
+      "cohorts": {
+        "train": {
+          "sessions": 896,
+          "hours": 229.5297111111111,
+          "boundary_count": 296078,
+          "end_of_turn": 58850,
+          "within_turn_hold": 237228
+        },
+        "val": {
+          "sessions": 111,
+          "hours": 28.3398,
+          "boundary_count": 37461,
+          "end_of_turn": 7604,
+          "within_turn_hold": 29857
+        },
+        "test": {
+          "sessions": 113,
+          "hours": 29.099222222222224,
+          "boundary_count": 38359,
+          "end_of_turn": 7514,
+          "within_turn_hold": 30845
+        }
+      },
+      "results": {
+        "vad": {
+          "cutoff": 1.8709166146088316,
+          "solver_iterations": 13,
+          "validation": {
+            "release_recall": 0.40452393477117304,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8048142333856619,
+            "auc": 0.78532923910831,
+            "average_precision": 0.609586707178668
+          },
+          "test": {
+            "release_recall": 0.38874101676869843,
+            "held_turn_false_release": 0.022272653590533313,
+            "precision": 0.809589800443459,
+            "auc": 0.7742994359952632,
+            "average_precision": 0.6026712368096483
+          }
+        },
+        "vad_mimi": {
+          "cutoff": 2.0220066704683184,
+          "solver_iterations": 250,
+          "validation": {
+            "release_recall": 0.3704629142556549,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.790625877069885,
+            "auc": 0.8345088706809137,
+            "average_precision": 0.62835311664372
+          },
+          "test": {
+            "release_recall": 0.3610593558690445,
+            "held_turn_false_release": 0.023310098881504294,
+            "precision": 0.7905011655011654,
+            "auc": 0.8229723665335703,
+            "average_precision": 0.6249724434837044
+          }
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/dualturn-causal-full-splits.oQaXHP/summary.json",
+        "sha256": "8a05b5a1b4d3c14bdf896e1d3bfed730290e870f34e391814c7da858ddbc89ae"
+      }
+    },
+    "basis_voxtral_probe": {
+      "scope": "local noncommercial CPU feature probes, recording-disjoint; speaker and series overlap unknown",
+      "source": "vxltxrllc/basis-global-emotions-voxtral-features",
+      "revision": "ed50fa3b15f245b083e3d7e2b7eb9c3bdfe336b5",
+      "path_repair_sha256": "fcb3a1a113e168e955b4ee82b4d2bd5a2301cc9fc01b25c36a2d28b252e43d2e",
+      "train_rows": 8843,
+      "test_rows": 1000,
+      "train_recordings": 7200,
+      "test_recordings": 1000,
+      "corrected_test_feature_paths": 792,
+      "results": {
+        "intensity": {
+          "train_recordings": 7200,
+          "test_recordings": 1000,
+          "test_classes": 3,
+          "results": {
+            "majority": {
+              "accuracy": 0.398,
+              "macro_f1": 0.18979494515975204
+            },
+            "duration": {
+              "accuracy": 0.458,
+              "macro_f1": 0.3367519257357298
+            },
+            "pooled_audio": {
+              "accuracy": 0.572,
+              "macro_f1": 0.5308878287382709
+            }
+          }
+        },
+        "steer": {
+          "train_recordings": 4342,
+          "test_recordings": 602,
+          "test_classes": 38,
+          "results": {
+            "majority": {
+              "accuracy": 0.04983388704318937,
+              "macro_f1": 0.0024983344437041976
+            },
+            "duration": {
+              "accuracy": 0.036544850498338874,
+              "macro_f1": 0.0034206655081640024
+            },
+            "pooled_audio": {
+              "accuracy": 0.729235880398671,
+              "macro_f1": 0.7002443641716056
+            }
+          }
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/basis-voxtral-acoustic-probe.Y1V6Kk/summary.json",
+        "sha256": "4202a54e04be2395fecbe83100caaaf23b8335b29f5c28642458ebba398d9d9a"
+      }
     }
   }
 }

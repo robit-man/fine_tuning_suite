@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from training_suite.models import qwen4_video_backplane
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput
 from training_suite.training.feature_alignment import fit_affine_ridge
 
@@ -56,3 +57,30 @@ def test_affine_alignment_handles_nonaligned_feature_width_and_unseen_rows():
     weight, bias = fit_affine_ridge(source, source @ expected_weight + expected_bias, relative_penalty=1e-6)
     test = torch.tensor([[.2, .7], [-.2, 1.3]])
     torch.testing.assert_close(test @ weight + bias, test @ expected_weight + expected_bias)
+
+
+def test_video_only_tool_continuation_keeps_current_clip(monkeypatch):
+    backplane = object.__new__(qwen4_video_backplane.Qwen4VideoBackplane)
+    encoded = object(), object()
+    clip = {"type": "video", "frames": [object()], "fps": 2}
+    calls = []
+    backplane._clip = backplane._video_features = None
+    backplane.geometry = backplane.formatter = None
+
+    def encode(frames):
+        calls.append(frames)
+        return encoded
+
+    def pack_rows(_backplane, _geometry, _formatter, messages, rows, grid, fps, **options):
+        assert (rows, grid) == encoded and fps == 2 and options["audio"] is None
+        return messages
+
+    monkeypatch.setattr(qwen4_video_backplane, "pack_video_rows", pack_rows)
+    backplane.encode_video = encode
+    user = {"role": "user", "content": [{"type": "text", "text": "Read this sign"}, clip]}
+    tool_message = {"role": "tool", "content": "A real result"}
+    assert backplane.pack([user])[0]["content"][-1] == {"type": "video"}
+    assert backplane.pack([user, {"role": "assistant", "content": ""}, tool_message])[-1] == tool_message
+    assert calls == [clip["frames"]]
+    with pytest.raises(ValueError, match="current user turn"):
+        backplane.pack([user, tool_message, {"role": "user", "content": "A new turn"}])

@@ -48,6 +48,19 @@
     "original_control": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-original-qwen4-control.FC11ci/replay/summary.json",
       "sha256": "64e8dd4ffe123d758dc184fdb41c6f6b3be4b70655019af5e7198a0de8cfd3e4"
+    },
+    "semantic_projection_passed": 0,
+    "semantic_control": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-semantic-replay.DXgC3m/replay/summary.json",
+      "sha256": "414a8607b92d8ec320591f09de1a884361eb3ef55de3e510195872d499638e79"
+    },
+    "typed_original_control": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-typed-control.bZSpFk/original/summary.json",
+      "sha256": "98f78ed8cc21ef10a49d4c0cc7d188e43d32d0202edbeb54e043e3f9f72ec952"
+    },
+    "typed_semantic_control": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-typed-control.bZSpFk/semantic/summary.json",
+      "sha256": "ae0d56e0c0f0e3081ca798b0ad001f674286a010fac0c943f663519d8e918cb3"
     }
   },
   "workstation_placement_decision": {

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from websockets.asyncio.client import connect
 
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
-from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL
+from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL, read_acoustic_token
 from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
@@ -27,13 +27,14 @@ async def stop_process(process: asyncio.subprocess.Process) -> None:
 
 
 class _Duplex:
-    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False):
+    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, prebuffer_ms=0):
         self.socket = socket
         self.boundaries = boundaries
         self.open_player = open_player
         self.report = report
         self.log = log
         self.trace_tools = trace_tools
+        self.prebuffer_ms = prebuffer_ms
         self.failure = asyncio.get_running_loop().create_future()
         self.staged = asyncio.Queue(maxsize=1)
         self.send_lock = asyncio.Lock()
@@ -55,12 +56,32 @@ class _Duplex:
             self.failure.set_exception(error)
 
     async def play(self, generation, frames):
+        initial = bytearray()
+        output_ended = False
+        if self.prebuffer_ms:
+            try:
+                async with asyncio.timeout(self.prebuffer_ms / 1_000):
+                    while len(initial) < self.prebuffer_ms * SAMPLE_RATE * 2 // 1_000:
+                        frame = await frames.get()
+                        if frame is None:
+                            output_ended = True
+                            break
+                        initial.extend(frame)
+            except TimeoutError:
+                pass
         process = await self.open_player()
         self.log({"type": "client.playback_opened", "generation": generation})
         try:
-            while (frame := await frames.get()) is not None:
-                process.stdin.write(frame)
+            if initial:
+                process.stdin.write(initial)
                 await process.stdin.drain()
+            while not output_ended:
+                frame = await frames.get()
+                if frame is None:
+                    output_ended = True
+                else:
+                    process.stdin.write(frame)
+                    await process.stdin.drain()
             process.stdin.close()
             if await process.wait():
                 raise RuntimeError("the audio playback process failed")
@@ -174,13 +195,18 @@ async def run_live(
     log: Callable[[dict], None],
     *,
     trace_tools: bool = False,
+    token: str | None = None,
+    prebuffer_ms: int = 0,
 ) -> None:
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
             or endpoint.username is not None or endpoint.password is not None or endpoint.path != PATH
             or endpoint.query or endpoint.fragment):
         raise ValueError("native audio requires a loopback ws:// URL ending in /acoustic")
-    async with connect(url, proxy=None, max_size=65_536, close_timeout=2) as socket:
+    if type(prebuffer_ms) is not int or not 0 <= prebuffer_ms <= 2_000:
+        raise ValueError("playback prebuffer must be between 0 and 2000 milliseconds")
+    headers = {"Authorization": f"Bearer {token}"} if token is not None else None
+    async with connect(url, proxy=None, max_size=65_536, close_timeout=2, additional_headers=headers) as socket:
         reply = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
         if (reply.get("type") != "session.ready" or reply.get("protocol") != PROTOCOL
                 or reply["input"].get("frame_samples") != INPUT_FRAME_BYTES // 2
@@ -191,7 +217,7 @@ async def run_live(
             raise RuntimeError("unexpected native acoustic wire format")
         if trace_id := reply.get("turn_timing_trace_id"):
             log({"type": "client.trace_session", "session": trace_id})
-        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools)
+        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, prebuffer_ms=prebuffer_ms)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -244,7 +270,8 @@ async def microphone(args, log):
 
     async with aclosing(capture()) as frames:
         await run_live(args.url, frames, boundaries, open_player, lambda text: print(text, flush=True), log,
-                       trace_tools=args.trace_tools)
+                       trace_tools=args.trace_tools, token=read_acoustic_token(args.token_file) if args.token_file else None,
+                       prebuffer_ms=args.playback_prebuffer_ms)
 
 
 def run_cli(args):

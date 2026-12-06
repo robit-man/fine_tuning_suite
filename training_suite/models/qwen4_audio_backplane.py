@@ -26,14 +26,45 @@ class Qwen4AudioInput:
     rope_delta: Any | None = None
 
 
-def load_qwen4_conditional_checkpoint(snapshot: Path):
+def expand_audio_tokens(tokens, audio_token_id, spans):
+    """Expand one native placeholder per projected span, preserving their message order."""
+    anchors = [index for index, token in enumerate(tokens) if token == audio_token_id]
+    if len(anchors) != len(spans):
+        raise ValueError("Qwen4 renderer emitted the wrong number of acoustic placeholders")
+    expanded, positions = [], []
+    start = 0
+    for anchor, span in zip(anchors, spans, strict=True):
+        expanded.extend(tokens[start:anchor])
+        positions.extend(range(len(expanded), len(expanded) + len(span)))
+        expanded.extend([audio_token_id] * len(span))
+        start = anchor + 1
+    expanded.extend(tokens[start:])
+    return expanded, positions
+
+
+def past_audio_parts(messages):
+    history, spans = [], []
+    for message in messages:
+        if "_projected_audio" not in message:
+            history.append(message)
+            continue
+        if message["role"] != "user" or not isinstance(message["content"], str):
+            raise ValueError("an earlier acoustic span must belong to a user message")
+        rendered = {key: value for key, value in message.items() if key != "_projected_audio"}
+        rendered["content"] = [{"type": "audio"}, {"type": "text", "text": rendered["content"]}]
+        history.append(rendered)
+        spans.append(message["_projected_audio"])
+    return history, spans
+
+
+def load_qwen4_conditional_checkpoint(snapshot: Path, *, attention="eager"):
     """Strictly load the original conditional checkpoint."""
     import torch
     from transformers import Qwen4MoeForConditionalGeneration
 
     composite, report = Qwen4MoeForConditionalGeneration.from_pretrained(
         snapshot, local_files_only=True, dtype=torch.bfloat16, output_loading_info=True,
-        use_kernels=False, attn_implementation="eager",
+        use_kernels=False, attn_implementation=attention,
     )
     if errors := {name: sorted(values) for name, values in report.items() if values}:
         raise RuntimeError(f"the original Qwen4 source has strict load errors: {errors}")
@@ -42,9 +73,9 @@ def load_qwen4_conditional_checkpoint(snapshot: Path):
     return composite
 
 
-def load_qwen4_text_checkpoint(snapshot: Path):
+def load_qwen4_text_checkpoint(snapshot: Path, *, attention="eager"):
     """Verify the original conditional checkpoint and retain its exact text trunk."""
-    return qwen4_text_trunk(load_qwen4_conditional_checkpoint(snapshot))
+    return qwen4_text_trunk(load_qwen4_conditional_checkpoint(snapshot, attention=attention))
 
 
 def qwen4_text_trunk(composite):
@@ -191,7 +222,7 @@ class Qwen4AudioBackplane:
 
         if not all(isinstance(message.get("content"), str) for message in messages):
             raise ValueError("the Qwen4 native acoustic path requires text messages and one projected span")
-        history = list(messages)
+        history, spans = past_audio_parts(messages)
         table = self.model.get_input_embeddings()
         device = table.weight.device
         if media is not None:
@@ -205,6 +236,7 @@ class Qwen4AudioBackplane:
             history[index] = {**history[index], "content": [
                 {"type": "audio"}, {"type": "text", "text": history[index]["content"]},
             ]}
+            spans.append(embeddings[mask])
         elif audio_index is not None:
             raise ValueError("an audio index requires a projected span")
 
@@ -227,19 +259,19 @@ class Qwen4AudioBackplane:
             labels = torch.tensor([[-100] * len(token_ids) + target_labels], device=device, dtype=torch.long)
             token_ids = complete_ids
 
-        ids = torch.tensor([token_ids], device=device, dtype=torch.long)
         inputs_embeds = None
-        if media is not None:
-            locations = (ids[0] == self.audio_token_id).nonzero().flatten()
-            if locations.numel() != 1:
-                raise ValueError("Qwen4 renderer must emit one native acoustic placeholder")
-            index = int(locations.item())
-            span = embeddings[mask].unsqueeze(0).to(device=device, dtype=table.weight.dtype)
-            ids = torch.cat((ids[:, :index], ids[:, index:index + 1].expand(1, span.shape[1]), ids[:, index + 1:]), dim=1)
-            inputs_embeds = torch.cat((table(ids[:, :index]), span, table(ids[:, index + span.shape[1]:])), dim=1)
+        if spans:
+            if any(span.ndim != 2 or not len(span) or span.shape[-1] != self.signature.hidden_width for span in spans):
+                raise ValueError("invalid projected Qwen4 acoustic rows")
             if labels is not None:
-                labels = torch.cat((labels[:, :index], labels.new_full((1, span.shape[1]), -100),
-                                    labels[:, index + 1:]), dim=1)
+                anchors = [i for i, token in enumerate(token_ids) if token == self.audio_token_id]
+                for anchor, span in reversed(list(zip(anchors, spans, strict=True))):
+                    labels = torch.cat((labels[:, :anchor], labels.new_full((1, len(span)), -100), labels[:, anchor + 1:]), dim=1)
+            token_ids, positions = expand_audio_tokens(token_ids, self.audio_token_id, spans)
+        ids = torch.tensor([token_ids], device=device, dtype=torch.long)
+        if spans:
+            rows = torch.cat([span.to(device=device, dtype=table.weight.dtype) for span in spans]).unsqueeze(0)
+            inputs_embeds = table(ids).index_copy(1, ids.new_tensor(positions), rows)
         if not 0 < ids.shape[1] <= self.signature.context_limit:
             raise ValueError("Qwen4 input exceeds its native context")
         return Qwen4AudioInput(ids, inputs_embeds, labels)

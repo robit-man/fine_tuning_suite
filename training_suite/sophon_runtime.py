@@ -178,6 +178,7 @@ class NativeTurnRuntime:
         *,
         media=None,
         tools: list[dict] | None = None,
+        select_tools: Callable[[list[dict], Sequence[dict], int | None], list[dict]] | None = None,
         dispatch: Callable[[NativeToolCall, Event], NativeToolResult] | None = None,
         tool_result_bindings: Sequence[dict] = (),
         cancelled: Event | None = None,
@@ -222,26 +223,39 @@ class NativeTurnRuntime:
         for round_index in range(max_tool_rounds + 1):
             if cancel.is_set():
                 return
+            visible = definitions if select_tools is None else select_tools(definitions, history, audio_index)
+            visible_names = {entry["function"]["name"] for entry in visible}
+            if not visible_names <= validators.keys():
+                raise ValueError("tool selection expanded beyond the configured catalog")
             release = await_commit if round_index == 0 else None
             with ExitStack() as resources:
                 continuing = None
                 if self.progressive_speech and speak and language == "en":
                     turn, continuing = yield from self._complete_with_speech_prefix(
-                        history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources,
+                        history, media, visible, audio_index, max_new_tokens, cancel, language, release, resources,
                     )
                 else:
-                    turn = self._complete_turn(history, media, definitions, audio_index, max_new_tokens, cancel)
+                    turn = self._complete_turn(history, media, visible, audio_index, max_new_tokens, cancel)
                 if turn is None or cancel.is_set():
                     return
                 if turn.calls:
                     if round_index == max_tool_rounds or len(turn.calls) > 8:
                         raise RuntimeError("native tool execution budget exhausted")
+                    rejected_calls = {}
                     for call in turn.calls:
                         if call.id in seen_calls:
                             raise ValueError("native model reused a tool call ID")
                         if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments, allow_nan=False)):
                             raise ValueError("unregistered tool or control markup in tool arguments")
-                        validators[call.name].validate(call.arguments)
+                        if select_tools is None:
+                            validators[call.name].validate(call.arguments)
+                        elif call.name not in visible_names:
+                            rejected_calls[call.id] = {"error": "tool_not_discovered", "dispatched": False,
+                                                       "message": "Discover its exact schema with tool_search first."}
+                        elif error := next(validators[call.name].iter_errors(call.arguments), None):
+                            rejected_calls[call.id] = {"error": "invalid_arguments", "dispatched": False,
+                                                       "retry_mode": "correct_arguments",
+                                                       "message": error.message[:500]}
                         seen_calls.add(call.id)
                 if continuing is None and release is not None and (not release() or cancel.is_set()):
                     return
@@ -265,7 +279,8 @@ class NativeTurnRuntime:
                 finished = False
                 try:
                     pending = [
-                        (call, executor.submit(execute, call, _check_tool_result_bindings(call, bindings, result_values)))
+                        (call, executor.submit(execute, call, rejected_calls.get(call.id) or
+                                               _check_tool_result_bindings(call, bindings, result_values)))
                         for call in turn.calls
                     ]
                     yield from speech_frames

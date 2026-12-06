@@ -1,5 +1,7 @@
 # Training curricula
 
+Use the deployed Phosphor Harness tool surface for model selection. Keep native thinking enabled in every new evaluation arm. Freeze shared spoken input digests and keep the same tool schemas, outcomes, recent context, speaker route, and response budgets. Score paired semantic and audio behavior independently of loss and activation changes.
+
 | Curriculum | Record content and labels | Controls and progression |
 | --- | --- | --- |
 | A. Prosody and expression | Consented or licensed clean and noisy audio, same-word contrastive readings, uncertainty versus emphasis, sentence-final contour, laughter, sighs, breath, hesitation and cadence. Store speaker/session group, sample spans, stock expressive tags, authored allowed tags, realized response, and listener or decoder evidence. | Fixed-text Talker realizability first. Hold out speaker/session groups and test natural replies separately. Track supported tag accuracy, missed and unprompted events, speaker similarity, word fidelity and human preference. Use independent labels for acoustic comprehension and output expression. |

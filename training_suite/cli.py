@@ -907,11 +907,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sophon_live = sub.add_parser("sophon-live-mic", help="Connect the local microphone and speaker to native Sophon")
     sophon_live.add_argument("--url", default="ws://127.0.0.1:8765/acoustic")
+    sophon_live.add_argument("--token-file", type=Path, help="Use a private bearer token for the native acoustic session")
     sophon_live.add_argument("--vad-model", type=Path, required=True)
     sophon_live.add_argument("--source", default="@DEFAULT_SOURCE@")
     sophon_live.add_argument("--sink", default="@DEFAULT_SINK@")
     sophon_live.add_argument("--commit-silence-ms", type=int, default=512,
                              help="Wait this many milliseconds of silence before committing the microphone turn")
+    sophon_live.add_argument("--playback-prebuffer-ms", type=int, default=0,
+                             help="Buffer this much initial speech or wait at most this many milliseconds")
     sophon_live.add_argument("--events", type=Path, help="Write client timing with tool payloads excluded by default")
     sophon_live.add_argument("--trace-tools", action="store_true",
                              help="Include tool arguments and results in a private --events file")

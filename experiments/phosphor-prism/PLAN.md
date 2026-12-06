@@ -30,6 +30,15 @@ The evidence is in the [previous experiment records](../sophon-omni-native/STATU
 
 Phase 2 is the priority. Phase 0–1 artifact inventory and the independent Prism tokenizer and worker parity checks may run alongside it. Start Prism perception training after the native graph and held-out controls are anchored.
 
+## Workstation qualification with Phosphor Harness
+
+1. Pin Phosphor Harness and the adapter revision running on the Egg. Verify the adapter schema inventory and load the same engaged live-call prompt. Use the canonical local portal for discovery and execution while Prism owns native acoustic decoding, committed tool calls, history, and the original Talker. Keep workstation state and test files on the workstation. Qualify device-dependent tools, worker connectors, and recall individually.
+2. Establish a new frozen Prism baseline on the deployed microphone client. Keep native thinking on for the baseline and every candidate. Use exact matched recordings and the same commit, buffering, placement, and speaker settings. Verify clock and calculator calls, appropriate conversation, file and shell workflows, failure recovery, visual evidence, and multi-turn continuity. Require independent file and command effects. Record outcomes through the virtual input and physical microphone paths separately.
+3. Use the pinned OBLITERATUS build for compatible checkpoint inspection. For the native Qwen4 MoE graph, capture router selections and adapter projection outputs using native hooks. Use paired speech and text training inputs on both checkpoint arms. Treat measured differences as associations and intervene only in a separate controlled run. Match compute budgets before targeting layers or selecting an adapter.
+4. Expand the expressive curriculum with cue-absent controls, spontaneous laughter and breath, appropriate quiet sadness, graduated anger, and fear ranging from unease to startle. Require correct cue selection and blinded listening on matched lexical content at several intensities. Keep voice, Talker, and tool dispatch fixed during the first comparisons. Promote only candidates that preserve words, action receipts, and duplex behavior across the deployed harness.
+
+Use [Phosphor Harness](https://github.com/robit-man/phosphor-harness) as the shared tool runtime. Version the Prism native profile and behavioral evidence in the suite.
+
 ## Runtime decisions to verify
 
 - Compare the 4B and 32B output inventories for `talker220`, `e2`, tokenizer, embedding, decoder, and voice-feature dependencies before reuse. If compatibility holds, load the qualified three-recording profile directly and verify its digest. If the worker requires different conditioning, reuse the same authorized recordings and matching upstream extractor or train a separate input conditioning adapter. Require measured speaker and style parity. Preserve the frozen output tensors.

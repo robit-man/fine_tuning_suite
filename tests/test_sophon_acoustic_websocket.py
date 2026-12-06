@@ -57,6 +57,27 @@ async def _stage(socket, sequence):
     return event["generation"]
 
 
+def test_tool_enabled_loopback_requires_the_operator_token():
+    token = "test-token-for-an-operator-session"
+    model = ScriptedBackplane("Test.<|im_end|>")
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(NativeTurnRuntime(model).run_committed_turn, lambda *_: object()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0, token=token) as server:
+            with pytest.raises(InvalidStatus) as failure:
+                async with connect(_url(server), proxy=None):
+                    pytest.fail("unauthenticated websocket opened")
+            assert failure.value.response.status_code == 401
+            async with connect(_url(server), proxy=None, additional_headers={"Authorization": f"Bearer {token}"}) as socket:
+                assert (await _read(socket))["type"] == "session.ready"
+
+    asyncio.run(check())
+
+
 def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
     model = ScriptedBackplane(
         'Checking. <tool_call>{"name":"read_fixture","arguments":{"filter":{"motor":"test-motor"}}}</tool_call>'

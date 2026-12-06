@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -14,7 +15,7 @@ from pathlib import Path
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
-             "donor_projector", "donor_safetensors", "prism_video", "speech_expression"}
+             "donor_projector", "donor_safetensors", "prism_video", "speech_expression", "phosphor_harness"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
@@ -101,12 +102,14 @@ def read_profile(path: Path) -> dict:
         from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS
 
         pins = profile["qwen4"]
-        optional = {"host_expert_layers", "adapter", "reasoning_effort", "defer_eos_in_native_blocks"}
+        optional = {"host_expert_layers", "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
         if pins.get("reasoning_effort", "off") not in QWEN4_REASONING_EFFORTS:
             raise ValueError("Qwen4 reasoning_effort must be off, low, high, or xhigh")
+        if pins.get("attention", "eager") not in ("eager", "sdpa"):
+            raise ValueError("Qwen4 attention must be eager or sdpa")
         if type(pins.get("defer_eos_in_native_blocks", False)) is not bool:
             raise ValueError("Qwen4 defer_eos_in_native_blocks requires a boolean")
         expert_layers = pins.get("host_expert_layers", 0)
@@ -181,6 +184,17 @@ def read_profile(path: Path) -> dict:
             from training_suite.sophon_runtime import parse_tool_result_bindings
 
             parse_tool_result_bindings(mcp["result_bindings"], mcp["allowlist"])
+    if "phosphor_harness" in profile:
+        from training_suite.sophon_acoustic_websocket import read_acoustic_token
+
+        settings = profile["phosphor_harness"]
+        if ("mcp" in profile or not isinstance(settings, dict) or settings.keys() != {"url", "token_file"}
+                or not all(isinstance(value, str) and value for value in settings.values())):
+            raise ValueError("the Phosphor harness requires a local portal URL and token file instead of an MCP profile")
+        settings["token_file"] = (path.parent / settings["token_file"]).resolve(strict=True)
+        read_acoustic_token(settings["token_file"])
+        if "qwen4" in profile:
+            profile["qwen4"].setdefault("reasoning_effort", "low")
     return profile
 
 
@@ -231,15 +245,37 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                   trace_turn_timing: bool = False, progressive_speech: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
-    from training_suite.sophon_runtime import NativeTurnRuntime
+    from training_suite.sophon_runtime import NativeTurnRuntime, _tool_validators
     from training_suite.sophon_speech import SophonSpeech
 
     if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
         raise ValueError("progressive speech requires a native Qwen4 profile with English output")
+    prompt = profile["system_prompt"]
+    harness_settings = profile.get("phosphor_harness")
+    if harness_settings is not None:
+        from qwen_omni_adapters.context import live_call_system_prompt
+        from sophon_harness.tools import FILE_TOOL_ROUNDS, PortalTools, active_tools
+        from training_suite.sophon_harness_session import PhosphorConversation
+
+        class PrismPortalTools(PortalTools):
+            def _camera_result(self, call, observe, question, cancelled):
+                if observe is not None:
+                    observe = partial(observe, cancelled=cancelled)
+                return super()._camera_result(call, observe, question, cancelled)
+
+        prompt = f"{live_call_system_prompt(engaged=True)}\n\n{prompt}"
+        with PortalTools(harness_settings["url"], harness_settings["token_file"]) as portal:
+            definitions = portal.definitions
+            _tool_validators(definitions)
+            names = sorted(tool["function"]["name"] for tool in definitions)
+            harness_metadata = {"tool_count": len(names), "tool_names": names,
+                                "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
     expression = profile.get("speech_expression")
     speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"),
                           allow_expression=expression != 0)
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
+    if harness_settings is not None:
+        metadata["phosphor_harness"] = harness_metadata
     runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech)
     if progressive_speech:
         metadata["progressive_speech"] = True
@@ -249,7 +285,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         metadata["current_image"] = True
     if expression is not None:
         metadata["speech_expression"] = expression
-    messages = [{"role": "system", "content": _speech_prompt(profile["system_prompt"], expression)},
+    messages = [{"role": "system", "content": _speech_prompt(prompt, expression)},
                 {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}
     mcp_settings = profile.get("mcp")
@@ -266,7 +302,13 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     @contextmanager
     def factory():
         with ExitStack() as stack:
-            if mcp_settings is None:
+            if harness_settings is not None:
+                tools = stack.enter_context(PrismPortalTools(harness_settings["url"], harness_settings["token_file"]))
+                run_turn = partial(tools.run_committed_turn, runtime, select_tools=active_tools,
+                                   max_tool_rounds=FILE_TOOL_ROUNDS, **options)
+                if "qwen4" in profile:
+                    run_turn = PhosphorConversation(run_turn)
+            elif mcp_settings is None:
                 run_turn = partial(runtime.run_committed_turn, **options)
             else:
                 tools = stack.enter_context(open_local_mcp_tools(mcp_server, allowlist=mcp_settings["allowlist"]))
@@ -298,12 +340,13 @@ def _load_backplane(profile: dict, load_default):
     )
 
     settings = profile["qwen4"]
+    attention = settings.get("attention", "eager")
     tokenizer, codec = verified_qwen4_codec(model_path, **{name: settings[name] for name in _QWEN4_PINS})
     video = profile.get("prism_video")
     if video is None:
-        model, host_tables = load_qwen4_text_checkpoint(model_path)
+        model, host_tables = load_qwen4_text_checkpoint(model_path, attention=attention)
     else:
-        composite = load_qwen4_conditional_checkpoint(model_path)
+        composite = load_qwen4_conditional_checkpoint(model_path, attention=attention)
         model, host_tables = qwen4_text_trunk(composite)
     storage_count = settings.get("host_expert_layers", 0)
     layer_count = model.config.num_hidden_layers
@@ -315,7 +358,7 @@ def _load_backplane(profile: dict, load_default):
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
-    metadata = {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
+    metadata = {"attention": attention, "native_host_ngram_lookup_bytes": host_bytes,
                 "native_host_expert_layers": list(layers)}
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
@@ -382,10 +425,12 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> None:
-    from training_suite.sophon_acoustic_websocket import PATH, serve_acoustic_websocket
+    from training_suite.sophon_acoustic_websocket import PATH, read_acoustic_token, serve_acoustic_websocket
 
     try:
         profile = read_profile(args.profile)
+        harness = profile.get("phosphor_harness")
+        token = read_acoustic_token(harness["token_file"]) if harness is not None else None
         if args.speech_expression is not None:
             profile["speech_expression"] = args.speech_expression
         factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
@@ -407,7 +452,7 @@ def run_cli(args: argparse.Namespace) -> None:
     async def run() -> None:
         # A single model lane also serializes the donor encoder's capture hooks.
         async with serve_acoustic_websocket(
-            factory, port=args.port, allowed_origins=args.origin, max_sessions=1,
+            factory, port=args.port, allowed_origins=args.origin, max_sessions=1, token=token,
             accepts_current_image=runtime.get("current_image", False),
             accepts_current_video=runtime.get("current_video", False),
         ) as server:

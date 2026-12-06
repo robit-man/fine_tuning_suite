@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import base64
 import binascii
+import hmac
 import importlib
 import io
 import ipaddress
@@ -37,6 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
+from pathlib import Path
 from struct import Struct
 from urllib.parse import urlsplit
 
@@ -225,12 +227,29 @@ def _validate_local_url(url: str, schemes: set[str]) -> bool:
         return False
 
 
-def _handshake(socket: ServerConnection, request: Request) -> Response | None:
+def read_acoustic_token(path: Path) -> str:
+    with path.open(encoding="ascii") as handle:
+        import os
+
+        if os.fstat(handle.fileno()).st_mode & 0o077:
+            raise ValueError("the acoustic token file must be readable only by its owner")
+        token = handle.read(257).strip()
+    if not 24 <= len(token) <= 256 or not token.isascii() or not all(33 <= ord(char) <= 126 for char in token):
+        raise ValueError("invalid acoustic token")
+    return token
+
+
+def _handshake(socket: ServerConnection, request: Request, token: str | None = None) -> Response | None:
     if request.path != PATH:
         return socket.respond(HTTPStatus.NOT_FOUND, "Unknown acoustic route\n")
     hosts = request.headers.get_all("Host")
     if len(hosts) != 1 or not _validate_local_url(f"//{hosts[0]}", {""}):
         return socket.respond(HTTPStatus.FORBIDDEN, "A loopback Host is required\n")
+    headers = request.headers.get_all("Authorization")
+    if token is not None and (len(headers) != 1 or not hmac.compare_digest(
+        headers[0].encode("utf-8"), f"Bearer {token}".encode("ascii"),
+    )):
+        return socket.respond(HTTPStatus.UNAUTHORIZED, "The acoustic session requires authorization\n")
     return None
 
 
@@ -452,7 +471,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
 async def serve_acoustic_websocket(
     factory: SessionFactory, *, host: str = "127.0.0.1", port: int = 8765,
     allowed_origins: Sequence[str] = (), max_sessions: int = 4, accepts_current_image: bool = False,
-    accepts_current_video: bool = False,
+    accepts_current_video: bool = False, token: str | None = None,
 ) -> AsyncIterator[Server]:
     """Bind the transport to a loopback address and yield the running server."""
     if not ipaddress.ip_address(host).is_loopback:
@@ -478,7 +497,8 @@ async def serve_acoustic_websocket(
             active_sessions -= 1
 
     async with serve(
-        handler, host, port, origins=(None, *allowed_origins), process_request=_handshake,
+        handler, host, port, origins=(None, *allowed_origins),
+        process_request=lambda socket, request: _handshake(socket, request, token),
         compression=None, max_size=_MAX_VIDEO_CONTROL_BYTES if accepts_current_video else (
             _MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES),
         max_queue=8, write_limit=16_384, close_timeout=1,

@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import json
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import RLock
 from types import MethodType, SimpleNamespace
 from typing import Any
 
-from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput
+from training_suite.models.qwen4_audio_backplane import (
+    Qwen4AudioBackplane, Qwen4AudioInput, expand_audio_tokens, past_audio_parts,
+)
 
 
 @dataclass(frozen=True)
@@ -87,18 +92,19 @@ def _anchor(ids, needle):
 
 
 def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *, tools=None, audio=None,
-                    frame_count=None, response=None):
+                    frame_count=None, response=None, past_audio=()):
     return _pack_visual_rows(backplane, geometry, formatter, history, video, grid, "video", tools=tools,
-                             audio=audio, response=response, fps=fps, frame_count=frame_count)
+                             audio=audio, response=response, fps=fps, frame_count=frame_count, past_audio=past_audio)
 
 
-def pack_image_rows(backplane, geometry, formatter, history, image, grid, *, tools=None, audio=None, response=None):
+def pack_image_rows(backplane, geometry, formatter, history, image, grid, *, tools=None, audio=None, response=None,
+                    past_audio=()):
     return _pack_visual_rows(backplane, geometry, formatter, history, image, grid, "image", tools=tools,
-                             audio=audio, response=response)
+                             audio=audio, response=response, past_audio=past_audio)
 
 
 def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kind, *, tools, audio, response,
-                      fps=None, frame_count=None):
+                      fps=None, frame_count=None, past_audio=()):
     import torch
 
     tokenizer = backplane.tokenizer
@@ -155,11 +161,13 @@ def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kin
         metadata = SimpleNamespace(fps=fps, frames_indices=list(range(frame_count)))
         native_text = formatter.replace_video_token({"video_grid_thw": grid, "video_metadata": [metadata]}, 0)
         prefix[start:start + len(marker)] = tokenizer.tokenize_segment(native_text, allow_special=True)
+    spans = list(past_audio)
     if audio is not None:
-        if audio.ndim != 2 or not audio.shape[0] or audio.shape[1] != backplane.signature.hidden_width:
+        spans.append(audio)
+    if spans:
+        if any(span.ndim != 2 or not len(span) or span.shape[1] != backplane.signature.hidden_width for span in spans):
             raise ValueError("projected audio must contain native width rows")
-        start = _anchor(prefix, [backplane.audio_token_id])
-        prefix[start:start + 1] = [backplane.audio_token_id] * audio.shape[0]
+        prefix, audio_positions = expand_audio_tokens(prefix, backplane.audio_token_id, spans)
     if not 0 < len(prefix) + len(target_ids) <= backplane.signature.context_limit:
         raise ValueError("Qwen4 multimodal turn exceeds the native context")
     ids = torch.tensor([prefix + target_ids], dtype=torch.long, device=device)
@@ -172,9 +180,9 @@ def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kin
     position, delta = geometry.get_rope_index(ids, modality, **{f"{kind}_grid_thw": grid})
     # Activation checkpointing can make frozen token embeddings a gradient leaf.
     embeddings = table(ids).index_copy(1, visual_positions, visual.to(device, table.weight.dtype).unsqueeze(0))
-    if audio is not None:
-        audio_positions = (ids[0] == backplane.audio_token_id).nonzero(as_tuple=True)[0]
-        embeddings = embeddings.index_copy(1, audio_positions, audio.to(device, table.weight.dtype).unsqueeze(0))
+    if spans:
+        rows = torch.cat([span.to(device=device, dtype=table.weight.dtype) for span in spans]).unsqueeze(0)
+        embeddings = embeddings.index_copy(1, ids.new_tensor(audio_positions), rows)
     if layerwise is not None:
         return Qwen4LayerwiseVideoInput(ids, embeddings, labels, position_ids=position, rope_delta=delta,
                                         visual_positions=visual_positions, layer_residuals=layerwise.residuals)
@@ -195,6 +203,39 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
         self.accepts_current_image = encode_image is not None
         self._current_visual = None
         self._visual_features = None
+        self._generation_lock = RLock()
+
+    def complete_turn(self, *args, **kwargs):
+        with self._generation_lock:
+            return super().complete_turn(*args, **kwargs)
+
+    def observe_camera(self, image, question, *, cancelled):
+        """Inspect a portal-captured still with the resident native vision tower."""
+        from PIL import Image
+
+        if not self.accepts_current_image:
+            raise ValueError("the native profile has no original image processor")
+        url = image["image_url"]["url"]
+        prefix = "data:image/jpeg;base64,"
+        if not url.startswith(prefix):
+            raise ValueError("expected a local JPEG still")
+        raw = base64.b64decode(url[len(prefix):], validate=True)
+        with Image.open(io.BytesIO(raw), formats=["JPEG"]) as photo:
+            photo.thumbnail((1_024, 1_024))
+            pixels = photo.convert("RGB")
+        prompt = "Describe the visible evidence in this still, in one or two factual sentences."
+        if isinstance(question, str) and question.strip():
+            prompt += f" The user asked: {question}"
+        with self._generation_lock:
+            try:
+                answer = self.complete_turn([{"role": "user", "content": [
+                    {"type": "text", "text": prompt}, {"type": "image", "image": pixels},
+                ]}], max_new_tokens=256, cancelled=cancelled)
+            finally:
+                self._current_visual = self._visual_features = None
+        if answer is None or answer.calls or not answer.text:
+            raise ValueError("the resident backplane returned no visible evidence")
+        return answer.text
 
     def prefill(self, packed):
         with video_layer_residuals(self.model, packed):
@@ -220,7 +261,7 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
             turn_index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), None)
         if index != turn_index or messages[index]["role"] != "user":
             raise ValueError(f"{kind} must belong to the current user turn")
-        history = list(messages)
+        history, past_audio = past_audio_parts(messages)
         parts = [part if part is not visual else {"type": kind} for part in messages[index]["content"]]
         audio = None
         if media is not None:
@@ -238,9 +279,10 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
         rows, grid = self._visual_features
         if kind == "image":
             return pack_image_rows(self, self.geometry, self.formatter, history, rows, grid,
-                                   tools=tools, audio=audio, response=response)
+                                   tools=tools, audio=audio, response=response, past_audio=past_audio)
         return pack_video_rows(self, self.geometry, self.formatter, history, rows, grid, visual["fps"],
-                               tools=tools, audio=audio, frame_count=len(visual["frames"]), response=response)
+                               tools=tools, audio=audio, frame_count=len(visual["frames"]), response=response,
+                               past_audio=past_audio)
 
 
 def video_frontend(settings, vision_config):

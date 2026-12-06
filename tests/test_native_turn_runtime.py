@@ -79,6 +79,36 @@ _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
 
 
+def test_discovered_schema_validates_retries_before_dispatch():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    gateway = {"type": "function", "function": {"name": "tool_search", "parameters": {"type": "object"}}}
+    dispatches = []
+
+    def select(definitions, history, _audio_index):
+        return definitions if any(message.get("name") == "tool_search" for message in history) else [gateway]
+
+    def dispatch(call, _cancelled):
+        dispatches.append(call.name)
+        return NativeToolResult(call, "ok", {})
+
+    model = ScriptedBackplane(
+        _CALL,
+        '<tool_call>{"name":"tool_search","arguments":{}}</tool_call><|im_end|>',
+        _CALL.replace("Seattle", "Salem"), _CALL, "Done.<|im_end|>",
+    )
+    events = list(NativeTurnRuntime(model).run_committed_turn(
+        _USER, tools=[gateway, *_DEFINITIONS], select_tools=select, dispatch=dispatch,
+        speak=False, max_tool_rounds=4,
+    ))
+    results = [event for event in events if isinstance(event, NativeToolResult)]
+    assert dispatches == ["tool_search", "weather"]
+    assert results[0].data["error"] == "tool_not_discovered"
+    assert results[2].data["error"] == "invalid_arguments"
+    assert results[2].data["retry_mode"] == "correct_arguments"
+    assert events[-1].text == "Done."
+
+
 def test_tool_runs_during_acknowledgment_and_result_returns_to_same_acoustic_turn():
     pytest.importorskip("torch")
     pytest.importorskip("referencing")

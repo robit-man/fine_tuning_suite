@@ -354,6 +354,12 @@ All three runs processed the same 96 frozen input digests with native thinking e
 - The calculator follow-up repeated the interrupted kernel explanation in both its prepared text and the independent speaker transcription. ASR also read the spoken result as 3412, while the verified receipt and prepared reply contained 341. The clock follow-up stayed on the new topic.
 - The six attempts used the production client, native thinking, the original Talker, and private PCM and speaker routes. The physical microphone stayed attached to the live service. This development run leaves physical acoustic timing and sealed duplex qualification open. See `receipts/ornith-workstation-duplex-development.VXErKB/duplex-evidence.sha256`.
 
+## Workstation fixed-word intensity development
+
+- Rendered 48 authored lines at five cue levels through the original Talker and the pinned three-recording voice. All 240 clips and 192 adjacent comparisons are available in the blinded listening pack. Five adjacent comparisons returned byte-identical WAVs. The review sheet and answer key are separate, and ratings are pending.
+- The independent lexical screen matched 177/240 clips (73.8%, item-cluster bootstrap 95% interval 66.7–80.4). It matched 46/60 fear, 37/60 anger, 44/60 sadness, and 50/60 joy clips. Seventeen items matched at all five levels. The listening pack retains every clip, including lexical mismatches.
+- This shared renderer comparison measures fixed-word controls. Model-selected expression, perceived intensity and voice similarity still require qualification. The private Talker lease closed after a verified release retry, and the workstation microphone remained attached to the live service. See `receipts/workstation-fixed-word-intensity-development.6VsEDj/intensity-development-evidence.sha256`.
+
 ## Workstation calculator pronunciation comparison
 
 - Applied only the calculator pronunciation change from `455c80a98c53f6b27be566dfcf0bb5a1f2edb2b3` to an isolated copy of the pinned client runtime. Replayed the same two calculator and two conversational inputs through both arms. All eight virtual speaker captures completed, both requested effects per arm were independently verified, and the conversational inputs produced no calls.

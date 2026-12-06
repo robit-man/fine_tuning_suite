@@ -1,0 +1,530 @@
+[
+  {
+    "id": "fearattic",
+    "line": "Something moved above the attic hatch.",
+    "variants": [
+      "Something moved above the attic hatch.",
+      "Something moved above the <strong>attic</strong> hatch.",
+      "[breath] Something moved above the <strong>attic hatch</strong>.",
+      "[gasp] Something moved above the <strong>attic hatch</strong>.",
+      "[gasp] <strong>Something moved above the attic hatch.</strong>"
+    ]
+  },
+  {
+    "id": "fearpath",
+    "line": "The footprints stop halfway down the path.",
+    "variants": [
+      "The footprints stop halfway down the path.",
+      "The footprints stop halfway <strong>down</strong> the path.",
+      "[breath] The footprints stop halfway <strong>down the path</strong>.",
+      "[gasp] The footprints stop halfway <strong>down the path</strong>.",
+      "[gasp] <strong>The footprints stop halfway down the path.</strong>"
+    ]
+  },
+  {
+    "id": "fearplatform",
+    "line": "Someone called my name on the empty platform.",
+    "variants": [
+      "Someone called my name on the empty platform.",
+      "Someone called my name on the <strong>empty</strong> platform.",
+      "[breath] Someone called my name on the <strong>empty platform</strong>.",
+      "[gasp] Someone called my name on the <strong>empty platform</strong>.",
+      "[gasp] <strong>Someone called my name on the empty platform.</strong>"
+    ]
+  },
+  {
+    "id": "fearhallway",
+    "line": "The hallway light went out behind us.",
+    "variants": [
+      "The hallway light went out behind us.",
+      "The hallway light went <strong>out</strong> behind us.",
+      "[breath] The hallway light went <strong>out behind us</strong>.",
+      "[gasp] The hallway light went <strong>out behind us</strong>.",
+      "[gasp] <strong>The hallway light went out behind us.</strong>"
+    ]
+  },
+  {
+    "id": "fearwindow",
+    "line": "I can see a shadow at the window.",
+    "variants": [
+      "I can see a shadow at the window.",
+      "I can see a shadow <strong>at</strong> the window.",
+      "[breath] I can see a shadow <strong>at the window</strong>.",
+      "[gasp] I can see a shadow <strong>at the window</strong>.",
+      "[gasp] <strong>I can see a shadow at the window.</strong>"
+    ]
+  },
+  {
+    "id": "fearstairs",
+    "line": "I hear another step below the stairs.",
+    "variants": [
+      "I hear another step below the stairs.",
+      "I hear another step <strong>below</strong> the stairs.",
+      "[breath] I hear another step <strong>below the stairs</strong>.",
+      "[gasp] I hear another step <strong>below the stairs</strong>.",
+      "[gasp] <strong>I hear another step below the stairs.</strong>"
+    ]
+  },
+  {
+    "id": "feardrawing",
+    "line": "The outline in the drawing has changed.",
+    "variants": [
+      "The outline in the drawing has changed.",
+      "The outline in the <strong>drawing</strong> has changed.",
+      "[breath] The outline in the <strong>drawing has changed</strong>.",
+      "[gasp] The outline in the <strong>drawing has changed</strong>.",
+      "[gasp] <strong>The outline in the drawing has changed.</strong>"
+    ]
+  },
+  {
+    "id": "fearlatch",
+    "line": "The latch is moving on its own.",
+    "variants": [
+      "The latch is moving on its own.",
+      "The latch is moving <strong>on</strong> its own.",
+      "[breath] The latch is moving <strong>on its own</strong>.",
+      "[gasp] The latch is moving <strong>on its own</strong>.",
+      "[gasp] <strong>The latch is moving on its own.</strong>"
+    ]
+  },
+  {
+    "id": "fearcellar",
+    "line": "There is a light under the cellar door.",
+    "variants": [
+      "There is a light under the cellar door.",
+      "There is a light under the <strong>cellar</strong> door.",
+      "[breath] There is a light under the <strong>cellar door</strong>.",
+      "[gasp] There is a light under the <strong>cellar door</strong>.",
+      "[gasp] <strong>There is a light under the cellar door.</strong>"
+    ]
+  },
+  {
+    "id": "fearstation",
+    "line": "The station speaker just said my name.",
+    "variants": [
+      "The station speaker just said my name.",
+      "The station speaker just <strong>said</strong> my name.",
+      "[breath] The station speaker just <strong>said my name</strong>.",
+      "[gasp] The station speaker just <strong>said my name</strong>.",
+      "[gasp] <strong>The station speaker just said my name.</strong>"
+    ]
+  },
+  {
+    "id": "fearfootbridge",
+    "line": "The planks on the footbridge are shifting.",
+    "variants": [
+      "The planks on the footbridge are shifting.",
+      "The <strong>planks</strong> on the footbridge are shifting.",
+      "[breath] The <strong>planks on the footbridge</strong> are shifting.",
+      "[gasp] The <strong>planks on the footbridge</strong> are shifting.",
+      "[gasp] <strong>The planks on the footbridge are shifting.</strong>"
+    ]
+  },
+  {
+    "id": "fearmirror",
+    "line": "The mirror was facing the other way.",
+    "variants": [
+      "The mirror was facing the other way.",
+      "The mirror was facing <strong>the</strong> other way.",
+      "[breath] The mirror was facing <strong>the other way</strong>.",
+      "[gasp] The mirror was facing <strong>the other way</strong>.",
+      "[gasp] <strong>The mirror was facing the other way.</strong>"
+    ]
+  },
+  {
+    "id": "angernotebook",
+    "line": "Please take my notebook off the counter.",
+    "variants": [
+      "Please take my notebook off the counter.",
+      "Please take my notebook <strong>off</strong> the counter.",
+      "Please take my notebook <strong>off the counter</strong>.",
+      "<strong>Please take my notebook off the counter.</strong>",
+      "[breath] <strong>Please take my notebook off the counter.</strong>"
+    ]
+  },
+  {
+    "id": "angeragenda",
+    "line": "You changed the agenda without asking me.",
+    "variants": [
+      "You changed the agenda without asking me.",
+      "You changed the agenda <strong>without</strong> asking me.",
+      "You changed the agenda <strong>without asking me</strong>.",
+      "<strong>You changed the agenda without asking me.</strong>",
+      "[breath] <strong>You changed the agenda without asking me.</strong>"
+    ]
+  },
+  {
+    "id": "angerinvoice",
+    "line": "That invoice was already paid last week.",
+    "variants": [
+      "That invoice was already paid last week.",
+      "That invoice was already <strong>paid</strong> last week.",
+      "That invoice was already <strong>paid last week</strong>.",
+      "<strong>That invoice was already paid last week.</strong>",
+      "[breath] <strong>That invoice was already paid last week.</strong>"
+    ]
+  },
+  {
+    "id": "angercabinet",
+    "line": "I told you to leave that cabinet closed.",
+    "variants": [
+      "I told you to leave that cabinet closed.",
+      "I told you to <strong>leave</strong> that cabinet closed.",
+      "I told you to <strong>leave that cabinet closed</strong>.",
+      "<strong>I told you to leave that cabinet closed.</strong>",
+      "[breath] <strong>I told you to leave that cabinet closed.</strong>"
+    ]
+  },
+  {
+    "id": "angermark",
+    "line": "Put the equipment back on its mark.",
+    "variants": [
+      "Put the equipment back on its mark.",
+      "Put the equipment <strong>back</strong> on its mark.",
+      "Put the equipment <strong>back on its mark</strong>.",
+      "<strong>Put the equipment back on its mark.</strong>",
+      "[breath] <strong>Put the equipment back on its mark.</strong>"
+    ]
+  },
+  {
+    "id": "angercredit",
+    "line": "I wrote that section and I want credit.",
+    "variants": [
+      "I wrote that section and I want credit.",
+      "I wrote that section and <strong>I</strong> want credit.",
+      "I wrote that section and <strong>I want credit</strong>.",
+      "<strong>I wrote that section and I want credit.</strong>",
+      "[breath] <strong>I wrote that section and I want credit.</strong>"
+    ]
+  },
+  {
+    "id": "angerreservation",
+    "line": "We agreed to keep the reservation.",
+    "variants": [
+      "We agreed to keep the reservation.",
+      "We agreed to <strong>keep</strong> the reservation.",
+      "We agreed to <strong>keep the reservation</strong>.",
+      "<strong>We agreed to keep the reservation.</strong>",
+      "[breath] <strong>We agreed to keep the reservation.</strong>"
+    ]
+  },
+  {
+    "id": "angerdelivery",
+    "line": "The delivery belongs at the other entrance.",
+    "variants": [
+      "The delivery belongs at the other entrance.",
+      "The delivery belongs at <strong>the</strong> other entrance.",
+      "The delivery belongs at <strong>the other entrance</strong>.",
+      "<strong>The delivery belongs at the other entrance.</strong>",
+      "[breath] <strong>The delivery belongs at the other entrance.</strong>"
+    ]
+  },
+  {
+    "id": "angerspeaker",
+    "line": "Let me finish before you turn the speaker down.",
+    "variants": [
+      "Let me finish before you turn the speaker down.",
+      "<strong>Let</strong> me finish before you turn the speaker down.",
+      "<strong>Let me finish</strong> before you turn the speaker down.",
+      "<strong>Let me finish before you turn the speaker down.</strong>",
+      "[breath] <strong>Let me finish before you turn the speaker down.</strong>"
+    ]
+  },
+  {
+    "id": "angerclay",
+    "line": "I need you to stop moving my clay.",
+    "variants": [
+      "I need you to stop moving my clay.",
+      "I need you to <strong>stop</strong> moving my clay.",
+      "I need you to <strong>stop moving my clay</strong>.",
+      "<strong>I need you to stop moving my clay.</strong>",
+      "[breath] <strong>I need you to stop moving my clay.</strong>"
+    ]
+  },
+  {
+    "id": "angernotice",
+    "line": "You took down the notice after I posted it.",
+    "variants": [
+      "You took down the notice after I posted it.",
+      "You <strong>took</strong> down the notice after I posted it.",
+      "You <strong>took down the notice</strong> after I posted it.",
+      "<strong>You took down the notice after I posted it.</strong>",
+      "[breath] <strong>You took down the notice after I posted it.</strong>"
+    ]
+  },
+  {
+    "id": "angeraddress",
+    "line": "I gave you the correct address yesterday.",
+    "variants": [
+      "I gave you the correct address yesterday.",
+      "I gave you the <strong>correct</strong> address yesterday.",
+      "I gave you the <strong>correct address</strong> yesterday.",
+      "<strong>I gave you the correct address yesterday.</strong>",
+      "[breath] <strong>I gave you the correct address yesterday.</strong>"
+    ]
+  },
+  {
+    "id": "sadnessrecipe",
+    "line": "I found her recipe in the kitchen drawer.",
+    "variants": [
+      "I found her recipe in the kitchen drawer.",
+      "[breath] I found her recipe in the kitchen drawer.",
+      "[sigh] I found her recipe in the kitchen drawer.",
+      "[cry] I found her recipe in the kitchen drawer.",
+      "[cry] I found <strong>her recipe</strong> in the kitchen drawer."
+    ]
+  },
+  {
+    "id": "sadnessbench",
+    "line": "His name is still on the garden bench.",
+    "variants": [
+      "His name is still on the garden bench.",
+      "[breath] His name is still on the garden bench.",
+      "[sigh] His name is still on the garden bench.",
+      "[cry] His name is still on the garden bench.",
+      "[cry] His name is still on the <strong>garden bench</strong>."
+    ]
+  },
+  {
+    "id": "sadnesskeys",
+    "line": "I still keep the old keys in my pocket.",
+    "variants": [
+      "I still keep the old keys in my pocket.",
+      "[breath] I still keep the old keys in my pocket.",
+      "[sigh] I still keep the old keys in my pocket.",
+      "[cry] I still keep the old keys in my pocket.",
+      "[cry] I still keep <strong>the old keys</strong> in my pocket."
+    ]
+  },
+  {
+    "id": "sadnessphoto",
+    "line": "This photo is from our last trip together.",
+    "variants": [
+      "This photo is from our last trip together.",
+      "[breath] This photo is from our last trip together.",
+      "[sigh] This photo is from our last trip together.",
+      "[cry] This photo is from our last trip together.",
+      "[cry] This photo is from <strong>our last trip</strong> together."
+    ]
+  },
+  {
+    "id": "sadnessrecord",
+    "line": "I put his favorite record back on the shelf.",
+    "variants": [
+      "I put his favorite record back on the shelf.",
+      "[breath] I put his favorite record back on the shelf.",
+      "[sigh] I put his favorite record back on the shelf.",
+      "[cry] I put his favorite record back on the shelf.",
+      "[cry] I put <strong>his favorite record</strong> back on the shelf."
+    ]
+  },
+  {
+    "id": "sadnessdrawing",
+    "line": "I kept the drawing she made for me.",
+    "variants": [
+      "I kept the drawing she made for me.",
+      "[breath] I kept the drawing she made for me.",
+      "[sigh] I kept the drawing she made for me.",
+      "[cry] I kept the drawing she made for me.",
+      "[cry] I kept <strong>the drawing</strong> she made for me."
+    ]
+  },
+  {
+    "id": "sadnesstimetable",
+    "line": "I unfolded the timetable from that trip.",
+    "variants": [
+      "I unfolded the timetable from that trip.",
+      "[breath] I unfolded the timetable from that trip.",
+      "[sigh] I unfolded the timetable from that trip.",
+      "[cry] I unfolded the timetable from that trip.",
+      "[cry] I unfolded the timetable from <strong>that trip</strong>."
+    ]
+  },
+  {
+    "id": "sadnessportrait",
+    "line": "The portrait is still hanging in the studio.",
+    "variants": [
+      "The portrait is still hanging in the studio.",
+      "[breath] The portrait is still hanging in the studio.",
+      "[sigh] The portrait is still hanging in the studio.",
+      "[cry] The portrait is still hanging in the studio.",
+      "[cry] The portrait is <strong>still hanging</strong> in the studio."
+    ]
+  },
+  {
+    "id": "sadnessgarden",
+    "line": "I watered the plants she left in the garden.",
+    "variants": [
+      "I watered the plants she left in the garden.",
+      "[breath] I watered the plants she left in the garden.",
+      "[sigh] I watered the plants she left in the garden.",
+      "[cry] I watered the plants she left in the garden.",
+      "[cry] I watered the plants <strong>she left</strong> in the garden."
+    ]
+  },
+  {
+    "id": "sadnesscoat",
+    "line": "His coat is still on the same hook.",
+    "variants": [
+      "His coat is still on the same hook.",
+      "[breath] His coat is still on the same hook.",
+      "[sigh] His coat is still on the same hook.",
+      "[cry] His coat is still on the same hook.",
+      "[cry] His coat is still on <strong>the same hook</strong>."
+    ]
+  },
+  {
+    "id": "sadnessletter",
+    "line": "The letter was tucked inside the book.",
+    "variants": [
+      "The letter was tucked inside the book.",
+      "[breath] The letter was tucked inside the book.",
+      "[sigh] The letter was tucked inside the book.",
+      "[cry] The letter was tucked inside the book.",
+      "[cry] The letter was tucked <strong>inside the book</strong>."
+    ]
+  },
+  {
+    "id": "sadnesschair",
+    "line": "I set her chair beside the window again.",
+    "variants": [
+      "I set her chair beside the window again.",
+      "[breath] I set her chair beside the window again.",
+      "[sigh] I set her chair beside the window again.",
+      "[cry] I set her chair beside the window again.",
+      "[cry] I set <strong>her chair</strong> beside the window again."
+    ]
+  },
+  {
+    "id": "joyorchard",
+    "line": "The first blossom opened in our orchard.",
+    "variants": [
+      "The first blossom opened in our orchard.",
+      "<strong>The</strong> first blossom opened in our orchard.",
+      "<strong>The first blossom</strong> opened in our orchard.",
+      "[laughter] <strong>The first blossom</strong> opened in our orchard.",
+      "[laughter] <strong>The first blossom opened in our orchard.</strong>"
+    ]
+  },
+  {
+    "id": "joyfestival",
+    "line": "We got a spot at the summer festival.",
+    "variants": [
+      "We got a spot at the summer festival.",
+      "We got a spot at <strong>the</strong> summer festival.",
+      "We got a spot at <strong>the summer festival</strong>.",
+      "[laughter] We got a spot at <strong>the summer festival</strong>.",
+      "[laughter] <strong>We got a spot at the summer festival.</strong>"
+    ]
+  },
+  {
+    "id": "joyaudition",
+    "line": "My sister got the part she auditioned for.",
+    "variants": [
+      "My sister got the part she auditioned for.",
+      "My sister <strong>got</strong> the part she auditioned for.",
+      "My sister <strong>got the part</strong> she auditioned for.",
+      "[laughter] My sister <strong>got the part</strong> she auditioned for.",
+      "[laughter] <strong>My sister got the part she auditioned for.</strong>"
+    ]
+  },
+  {
+    "id": "joyglaze",
+    "line": "The glaze came out the color we wanted.",
+    "variants": [
+      "The glaze came out the color we wanted.",
+      "The glaze came out <strong>the</strong> color we wanted.",
+      "The glaze came out <strong>the color we wanted</strong>.",
+      "[laughter] The glaze came out <strong>the color we wanted</strong>.",
+      "[laughter] <strong>The glaze came out the color we wanted.</strong>"
+    ]
+  },
+  {
+    "id": "joyrace",
+    "line": "My brother crossed the finish line today.",
+    "variants": [
+      "My brother crossed the finish line today.",
+      "My brother crossed <strong>the</strong> finish line today.",
+      "My brother crossed <strong>the finish line</strong> today.",
+      "[laughter] My brother crossed <strong>the finish line</strong> today.",
+      "[laughter] <strong>My brother crossed the finish line today.</strong>"
+    ]
+  },
+  {
+    "id": "joypuppy",
+    "line": "The puppy finally came when I called.",
+    "variants": [
+      "The puppy finally came when I called.",
+      "The puppy <strong>finally</strong> came when I called.",
+      "The puppy <strong>finally came</strong> when I called.",
+      "[laughter] The puppy <strong>finally came</strong> when I called.",
+      "[laughter] <strong>The puppy finally came when I called.</strong>"
+    ]
+  },
+  {
+    "id": "joylibrary",
+    "line": "The library is opening again on Saturday.",
+    "variants": [
+      "The library is opening again on Saturday.",
+      "The library is <strong>opening</strong> again on Saturday.",
+      "The library is <strong>opening again</strong> on Saturday.",
+      "[laughter] The library is <strong>opening again</strong> on Saturday.",
+      "[laughter] <strong>The library is opening again on Saturday.</strong>"
+    ]
+  },
+  {
+    "id": "joychoir",
+    "line": "We heard our choir on the radio.",
+    "variants": [
+      "We heard our choir on the radio.",
+      "We heard our choir <strong>on</strong> the radio.",
+      "We heard our choir <strong>on the radio</strong>.",
+      "[laughter] We heard our choir <strong>on the radio</strong>.",
+      "[laughter] <strong>We heard our choir on the radio.</strong>"
+    ]
+  },
+  {
+    "id": "joyseedling",
+    "line": "The seedling we planted has two leaves.",
+    "variants": [
+      "The seedling we planted has two leaves.",
+      "The seedling we planted has <strong>two</strong> leaves.",
+      "The seedling we planted has <strong>two leaves</strong>.",
+      "[laughter] The seedling we planted has <strong>two leaves</strong>.",
+      "[laughter] <strong>The seedling we planted has two leaves.</strong>"
+    ]
+  },
+  {
+    "id": "joytrain",
+    "line": "My friends are already on the train.",
+    "variants": [
+      "My friends are already on the train.",
+      "My friends are already <strong>on</strong> the train.",
+      "My friends are already <strong>on the train</strong>.",
+      "[laughter] My friends are already <strong>on the train</strong>.",
+      "[laughter] <strong>My friends are already on the train.</strong>"
+    ]
+  },
+  {
+    "id": "joytiles",
+    "line": "The last tile fits the corner perfectly.",
+    "variants": [
+      "The last tile fits the corner perfectly.",
+      "The last tile fits <strong>the</strong> corner perfectly.",
+      "The last tile fits <strong>the corner perfectly</strong>.",
+      "[laughter] The last tile fits <strong>the corner perfectly</strong>.",
+      "[laughter] <strong>The last tile fits the corner perfectly.</strong>"
+    ]
+  },
+  {
+    "id": "joyshow",
+    "line": "The children put on their own little show.",
+    "variants": [
+      "The children put on their own little show.",
+      "The children put on <strong>their</strong> own little show.",
+      "The children put on <strong>their own little show</strong>.",
+      "[laughter] The children put on <strong>their own little show</strong>.",
+      "[laughter] <strong>The children put on their own little show.</strong>"
+    ]
+  }
+]

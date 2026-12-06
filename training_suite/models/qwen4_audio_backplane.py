@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -11,6 +12,8 @@ from typing import Any
 
 from training_suite.models.backplane import BackplaneSignature
 from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
+
+_SENTENCE_BOUNDARY = re.compile(r"[.!?](?=\s)")
 
 
 @dataclass(frozen=True)
@@ -140,6 +143,8 @@ def verified_qwen4_codec(snapshot: Path, *, tokenizer_sha256: str, encoder_sha25
 class Qwen4AudioBackplane:
     """Use a loaded native Qwen4 text MoE and its checkpoint-supplied chat codec."""
 
+    supports_speech_prefix = True
+
     def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *, think: bool = False):
         config = model.config
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
@@ -227,7 +232,7 @@ class Qwen4AudioBackplane:
         return self.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
                           labels=packed.labels, use_cache=False).loss
 
-    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event):
+    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None):
         """Return native greedy IDs and whether the model emitted a pinned stop token."""
         import torch
 
@@ -250,6 +255,8 @@ class Qwen4AudioBackplane:
                 if token_id in stop_ids:
                     return tokens, True
                 tokens.append(token_id)
+                if observe is not None and observe(tokens):
+                    observe = None
                 if step + 1 < max_new_tokens:
                     options = {}
                     if packed.rope_delta is not None:
@@ -259,6 +266,7 @@ class Qwen4AudioBackplane:
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
+        on_speech_prefix=None,
     ) -> NativeAssistantTurn | None:
         import torch
 
@@ -266,7 +274,14 @@ class Qwen4AudioBackplane:
             return None
         with torch.inference_mode():
             packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
-        generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled)
+        def observe(tokens):
+            if sentence := self._speakable_sentence(tokens):
+                on_speech_prefix(sentence)
+                return True
+            return False
+
+        options = {"observe": observe} if on_speech_prefix is not None else {}
+        generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled, **options)
         if generation is None or cancelled.is_set():
             return None
         tokens, finished = generation
@@ -275,3 +290,26 @@ class Qwen4AudioBackplane:
         decoded = self.parse_assistant_ids(tokens, self.tokenizer)
         calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)
+
+    def _speakable_sentence(self, tokens):
+        """Use the original assistant codec before considering any public prefix."""
+        from training_suite.sophon_speech import MARKUP, validate_speech_text
+
+        try:
+            decoded = self.parse_assistant_ids(tokens, self.tokenizer)
+        except ValueError:
+            # An incomplete native thinking or tool block has no validated text.
+            return None
+        if decoded["tool_calls"]:
+            return None
+        text = (decoded["content"] or "").lstrip()
+        for boundary in _SENTENCE_BOUNDARY.finditer(text):
+            sentence = text[:boundary.end()]
+            if len(MARKUP.sub("", sentence).strip()) < 25:
+                continue
+            try:
+                validate_speech_text(sentence)
+            except ValueError:
+                continue
+            return sentence
+        return None

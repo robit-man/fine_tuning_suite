@@ -8675,5 +8675,120 @@
         "sha256": "abf3f431b51cf54e625a8db882fd5f59edf10ef3e106cb99a6b3d23792d6bc5a"
       }
     }
+  },
+  "prism_progressive_speech": {
+    "status": "experimental_stock_sentence_split_followup_queued",
+    "scope": "frozen acoustic PCM over native WebSocket with the original Talker",
+    "placement": "matched 16 host expert layers on the same A100 decoder and original Talker GPU",
+    "default_talker": {
+      "matched_turn_metrics": {
+        "long": {
+          "cases": 5,
+          "paired_with_pcm": 5,
+          "paired_median_delta_ms": -1010.1605829986511,
+          "progressive_pcm_before_first_text_event": 5,
+          "same_replies": 5,
+          "same_tool_receipts": 4
+        },
+        "tools": {
+          "cases": 12,
+          "paired_with_pcm": 12,
+          "paired_median_delta_ms": -70.17613050265936,
+          "progressive_pcm_before_first_text_event": 3,
+          "same_replies": 12,
+          "same_tool_receipts": 12
+        }
+      },
+      "tool_holdout_progressive_pass": 3,
+      "eclipse_commit_to_client_pcm_ms": [
+        10174.07834900223,
+        4590.23675500066
+      ],
+      "all_long_lexical": {
+        "camping": {
+          "baseline": {
+            "wer": 0.0,
+            "seconds": 4.32
+          },
+          "progressive": {
+            "wer": 0.0,
+            "seconds": 5.08
+          }
+        },
+        "bicycle": {
+          "baseline": {
+            "wer": 0.0,
+            "seconds": 5.4
+          },
+          "progressive": {
+            "wer": 0.3125,
+            "seconds": 9.24
+          }
+        },
+        "eclipse": {
+          "baseline": {
+            "wer": 0.0,
+            "seconds": 14.8
+          },
+          "progressive": {
+            "wer": 0.14634146341463414,
+            "seconds": 19.88
+          }
+        },
+        "mint": {
+          "baseline": {
+            "wer": 0.0,
+            "seconds": 17.08
+          },
+          "progressive": {
+            "wer": 0.9361702127659575,
+            "seconds": 36.64
+          }
+        }
+      },
+      "successfully_played_eclipse": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-speech-live.8EZeB3/retry/speaker-eclipse/results.sha256",
+        "sha256": "650fba60d21c7117a50b782d4015a6da22d389e60f84d5171a175d1440194e44"
+      },
+      "paired_replay": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-speech-live.8EZeB3/retry/paired.json",
+        "sha256": "70957170fa1e1700682a728fcb94703155125f633e044e2a93ac87c06646c0c3"
+      },
+      "lexical_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-speech-live.8EZeB3/retry/lexical/summary.json",
+        "sha256": "49909ecaefecda60ecf60f4611ce2da8ca166bb83b3abe1621a8f78b568dbde0"
+      },
+      "tool_holdout_baseline_pass": 3
+    },
+    "sentence_split_component": {
+      "same_pinned_talker": true,
+      "delay_before_remainder_s": 5.495070264,
+      "arms": {
+        "finalized": {
+          "waveform_sha256": "b612b5bac1c7ccaaaafc247a185fc5889acebf0eddf888ffbcd80899dacfed93",
+          "first_pcm_ms": 72.12389299820643,
+          "duration_s": 15.08,
+          "word_error_rate": 0.0
+        },
+        "incremental": {
+          "waveform_sha256": "5af032f47df91a1950cdce0a0c5d0ab4a4ab1a2c4c6e72058f1416994bdf2d43",
+          "first_pcm_ms": 68.57244700222509,
+          "duration_s": 15.08,
+          "word_error_rate": 0.0
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-speech-live.8EZeB3/retry/stock-split/summary.json",
+        "sha256": "26e1dd9ede4cb0e52db56f9f9c5fec80f68885335d63556d7471b96cb63af0f0"
+      },
+      "lexical_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-speech-live.8EZeB3/retry/stock-split/screen.json",
+        "sha256": "5e48efda768a499454158c1726f599d169eedc1771fa34fa33858fd55466d0ef"
+      }
+    },
+    "native_replay_queue": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-progressive-split-live.xpWbcP/inputs.sha256",
+      "sha256": "b3ca182498cf8ffc8654276e6eb7d7193d004897b7fcd11048b3bdc870168ca8"
+    }
   }
 }

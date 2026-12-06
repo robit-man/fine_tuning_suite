@@ -4,7 +4,9 @@ import hashlib
 import io
 import json
 import wave
+from concurrent.futures import Future
 from contextlib import contextmanager
+from threading import Event
 
 import pytest
 
@@ -109,6 +111,40 @@ def test_native_long_reply_streams_in_one_worker_session():
     with pytest.raises(ValueError, match="unsupported markup"):
         list(worker.frames(text + "<think>Private reasoning</think>", "en"))
     assert len(worker.sockets) == 1
+
+
+def test_progressive_talker_keeps_one_connection_for_the_first_sentence_and_the_rest():
+    worker = LocalWorker()
+    final_text = Future()
+    sentence = "The arriving train stops at the central station."
+    stream = worker.continuing_frames(sentence, final_text, "en", cancelled=Event())
+    assert next(stream) == b"\x00\x10"
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en"},
+        {"type": "text", "t": sentence + " "},
+    ]
+    final_text.set_result(sentence + " The next train arrives at noon.")
+    assert list(stream) == [b"\x00\x20"]
+    assert len(worker.sockets) == 1
+    assert worker.sockets[0].sent[-2:] == [
+        {"type": "text", "t": "The next train arrives at noon."}, {"type": "end"},
+    ]
+
+
+def test_progressive_talker_does_not_send_control_markup_from_the_final_turn():
+    worker = LocalWorker()
+    final_text = Future()
+    sentence = "The arriving train stops at the central station."
+    stream = worker.continuing_frames(sentence, final_text, "en", cancelled=Event())
+    assert next(stream) == b"\x00\x10"
+    final_text.set_result(sentence + " <think>private</think>")
+    with pytest.raises(ValueError, match="unsupported markup"):
+        next(stream)
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en"},
+        {"type": "text", "t": sentence + " "},
+        {"type": "cancel"},
+    ]
 
 
 def test_flat_delivery_removes_supported_cues_after_validation():

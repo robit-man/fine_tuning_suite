@@ -216,17 +216,21 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
 
 
 def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,
-                  trace_turn_timing: bool = False):
+                  trace_turn_timing: bool = False, progressive_speech: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeTurnRuntime
     from training_suite.sophon_speech import SophonSpeech
 
+    if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
+        raise ValueError("progressive speech requires a native Qwen4 profile with English output")
     expression = profile.get("speech_expression")
     speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"),
                           allow_expression=expression != 0)
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
-    runtime = NativeTurnRuntime(backplane, speech)
+    runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech)
+    if progressive_speech:
+        metadata["progressive_speech"] = True
     accepts_current_image = getattr(backplane, "accepts_current_image", getattr(backplane, "processor", None) is not None)
     accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
@@ -350,6 +354,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Write committed audio frame counts and SHA-256 digests to the server diagnostic log")
     parser.add_argument("--trace-turn-timing", action="store_true",
                         help="Write generation phase timestamps with no text, audio or tool content")
+    parser.add_argument("--progressive-speech", action="store_true",
+                        help="Test committed Qwen4 sentence streaming with a stock Talker using T32_SPLIT=1")
 
 
 def run_cli(args: argparse.Namespace) -> None:
@@ -360,7 +366,8 @@ def run_cli(args: argparse.Namespace) -> None:
         if args.speech_expression is not None:
             profile["speech_expression"] = args.speech_expression
         factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
-                                         trace_turn_timing=args.trace_turn_timing)
+                                         trace_turn_timing=args.trace_turn_timing,
+                                         progressive_speech=args.progressive_speech)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 

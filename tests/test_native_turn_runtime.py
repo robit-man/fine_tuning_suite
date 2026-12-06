@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from threading import Event
+from threading import Event, current_thread
 from types import SimpleNamespace
 
 import pytest
 
-from training_suite.models.native_turn import NativeAssistantTurn, decode_native_turn
+from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall, decode_native_turn
 from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 
 
@@ -114,6 +115,56 @@ def test_tool_runs_during_acknowledgment_and_result_returns_to_same_acoustic_tur
     assert "\\u003c/tool_response\\u003e" in history[2]["content"]
 
 
+@pytest.mark.parametrize("tool_end", [0.25, 1.25])
+def test_tool_deadline_uses_its_completion_time_even_when_speech_takes_longer(monkeypatch, tool_end):
+    pytest.importorskip("referencing")
+    from training_suite import sophon_runtime
+
+    main_thread, tool_finished = current_thread(), Event()
+    speaker_time = 0.0
+
+    def clock():
+        if current_thread() is main_thread:
+            return speaker_time
+        return tool_end
+
+    monkeypatch.setattr(sophon_runtime, "time", SimpleNamespace(monotonic=clock))
+
+    class TestExecutor(ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            work = super().submit(*args, **kwargs)
+            work.add_done_callback(lambda _: tool_finished.set())
+            return work
+
+    monkeypatch.setattr(sophon_runtime, "ThreadPoolExecutor", TestExecutor)
+
+    class Backplane:
+        def complete_turn(self, messages, **_options):
+            if messages[-1]["role"] == "tool":
+                return NativeAssistantTurn("It is seventeen degrees.", ())
+            return decode_native_turn("qwen3", "Let me check." + _CALL)
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            nonlocal speaker_time
+            if text == "Let me check.":
+                assert tool_finished.wait(2)
+                speaker_time = 2.0
+            yield b"\x00\x10"
+
+    def dispatch(call, _cancelled):
+        return NativeToolResult(call, "ok", 17)
+
+    events = NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        _USER, tools=_DEFINITIONS, dispatch=dispatch, tool_timeout_s=1.0,
+    )
+    if tool_end > 1:
+        with pytest.raises(TimeoutError, match="native tool round timed out"):
+            list(events)
+    else:
+        assert [event.data for event in events if isinstance(event, NativeToolResult)] == [17]
+
+
 def test_invalid_or_cancelled_tool_call_cannot_dispatch():
     pytest.importorskip("torch")
     pytest.importorskip("referencing")
@@ -134,6 +185,81 @@ def test_invalid_or_cancelled_tool_call_cannot_dispatch():
     assert next(events).calls[0].name == "weather"
     cancel.set()
     assert list(events) == []
+
+
+def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_tool():
+    pytest.importorskip("referencing")
+    release_decode, committed, dispatched = Event(), Event(), Event()
+    sentence = "Let me check the weather for you."
+    call = NativeToolCall("weather-1", "weather", {"city": "Seattle"})
+
+    class Backplane:
+        supports_speech_prefix = True
+
+        def complete_turn(self, messages, *, on_speech_prefix, **_options):
+            if messages[-1]["role"] == "tool":
+                assert messages[-1]["tool_call_id"] == call.id
+                return NativeAssistantTurn("It is seventeen degrees.", ())
+            on_speech_prefix(sentence)
+            assert release_decode.wait(2)
+            return NativeAssistantTurn(sentence + " We should have an answer soon.", (call,))
+
+    class Speech:
+        def continuing_frames(self, prefix, full, _language, *, cancelled):
+            assert prefix == sentence and committed.is_set() and not full.done()
+            yield b"\x00\x10"
+            while not full.done() and not cancelled.is_set():
+                cancelled.wait(0.01)
+                yield None
+            assert full.result().startswith(sentence + " ")
+            assert dispatched.wait(2)
+            yield b"\x00\x20"
+
+        def frames(self, text, _language, *, cancelled):
+            assert text == "It is seventeen degrees."
+            yield b"\x00\x30"
+
+    def dispatch(tool, _cancelled):
+        assert tool == call
+        dispatched.set()
+        return NativeToolResult(tool, "ok", 17)
+
+    def commit():
+        committed.set()
+        return True
+
+    events = NativeTurnRuntime(Backplane(), Speech(), progressive_speech=True).run_committed_turn(
+        _USER, tools=_DEFINITIONS, dispatch=dispatch, await_commit=commit,
+    )
+    assert next(events) == NativeSpeechFrame(b"\x00\x10")
+    assert not dispatched.is_set()
+    release_decode.set()
+    rest = list(events)
+    assert [type(event) for event in rest] == [
+        NativeAssistantTurn, NativeSpeechFrame, NativeToolResult, NativeAssistantTurn, NativeSpeechFrame,
+    ]
+    assert rest[0].calls == (call,)
+    assert rest[1] == NativeSpeechFrame(b"\x00\x20")
+
+
+def test_rejected_progressive_draft_cancels_decode_before_opening_the_talker():
+    stop = Event()
+
+    class Backplane:
+        supports_speech_prefix = True
+
+        def complete_turn(self, _messages, *, cancelled, on_speech_prefix, **_options):
+            on_speech_prefix("The draft was ready for a decision.")
+            assert cancelled.wait(2)
+            return None
+
+    class Speech:
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("uncommitted speech cannot start")
+
+    runtime = NativeTurnRuntime(Backplane(), Speech(), progressive_speech=True)
+    assert list(runtime.run_committed_turn(_USER, cancelled=stop, await_commit=lambda: False)) == []
+    assert stop.is_set()
 
 
 def test_reviewed_acoustic_tool_data_keeps_the_result_in_context():

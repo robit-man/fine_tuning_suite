@@ -28,9 +28,22 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     group_first_expression_indices,
     pin_non_expression_indices,
     reply_contrast,
+    transcript_teacher_target,
 )
 from prism_expression_fit_data import ExpressionExample  # noqa: E402
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput  # noqa: E402
+
+
+def test_transcript_teacher_masks_disagreement_and_rejects_token_drift():
+    logits = torch.tensor([[3.0, 0.0, -1.0], [0.0, 2.0, 3.0], [1.0, 0.0, 4.0]])
+    labels = torch.tensor([0, 1, 2])
+    positions, logp = transcript_teacher_target(logits, labels, labels.clone())
+    assert positions.tolist() == [0, 2]
+    torch.testing.assert_close(logp, logits[[0, 2]].log_softmax(-1))
+    with pytest.raises(ValueError, match="answer tokens differ"):
+        transcript_teacher_target(logits, labels, labels.flip(0))
+    with pytest.raises(ValueError, match="nonfinite"):
+        transcript_teacher_target(logits.fill_(float("nan")), labels, labels)
 
 
 def test_conversational_reply_cannot_change_the_fixed_word_gate(tmp_path):

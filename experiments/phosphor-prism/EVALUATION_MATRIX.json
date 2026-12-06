@@ -8821,6 +8821,38 @@
           "sha256": "3360d9121ea8b0eb76d574f480304c7de44c75d76fc34d15014ddc278a2588b4"
         }
       }
+    },
+    "transcript_guided_continuation": {
+      "status": "verified_token_parity_paired_fit_queued",
+      "initial_adapter_sha256": "8228b82f01a461b29602bbebec6eb27f2259624ab77321c73a4f8ce225b12765",
+      "matching_native_answer_tokens": 249,
+      "acoustic_training_pairs": 18,
+      "training_pairs_by_style": {
+        "fear": 7,
+        "anger": 6,
+        "neutral": 3,
+        "sadness": 1,
+        "joy": 1
+      },
+      "fixed_rehearsal_slots": 48,
+      "expression_slots": 24,
+      "per_arm_updates": 72,
+      "distillation_kl_weight": 0.25,
+      "tests_passed": 598,
+      "receipts": {
+        "transcript_preflight": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distillation.dPkU0X/transcript-preflight.json",
+          "sha256": "df2e063e439a9947bac2b6af705888e6d4c19710d7f28ba826853a69ec997af1"
+        },
+        "runner_inputs": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distillation.dPkU0X/pinned-inputs.sha256",
+          "sha256": "628b067e80ba41add39a9bced89099e11f05da56de155dd60df45644aac4a3b1"
+        },
+        "tests": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-transcript-teacher-tests.ojSr2h/pytest.log",
+          "sha256": "254269f9d2035763426aa1e1aa7894c60d55f69cf4b79f4188cf9f5076954694"
+        }
+      }
     }
   },
   "prism_native_audio_mmau_pilot": {
@@ -9640,7 +9672,7 @@
       "sha256": "00b88752c5d81f88c322894f2d16ebdd116f540aab23367215fe26e3d0e61262"
     },
     "resident_expansion": {
-      "status": "queued_waiting_for_fixed_gpu_capacity",
+      "status": "first_32_case_resident_shard_completed_full_replay_pending",
       "full_cohort": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-complete-frozen.Fuxe12/cohort.json",
         "sha256": "c354f1cbe1a5146f6d638412787374d34cbaa83c4939195894b7659a53007b8c"
@@ -9671,6 +9703,121 @@
       "pinned_source_requeue": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-pinned.HOiusu/inputs.sha256",
         "sha256": "5a674da741cffc3842aa20956c3de47c0d8344fef31bc62df0b607b0ee8f7512"
+      },
+      "additional_cases": 32,
+      "subsets": {
+        "candor_pause_handling": {
+          "cases": 16,
+          "matched_gap_cases": 9,
+          "median_first_response_gap_delta_ms": 1312.0000000000014,
+          "native_trials_pending_at_cutoff": 15,
+          "server_timing": {
+            "turns": 19,
+            "intervals": {
+              "draft_queue_ms": {
+                "n": 19,
+                "p50_ms": 0.136014
+              },
+              "audio_encoder_ms": {
+                "n": 19,
+                "p50_ms": 17.76211
+              },
+              "model_to_validated_reply_ms": {
+                "n": 10,
+                "p50_ms": 2192.2936799999998
+              },
+              "commit_to_visible_reply_ms": {
+                "n": 10,
+                "p50_ms": 1119.5490055
+              },
+              "visible_reply_to_pcm_ms": {
+                "n": 10,
+                "p50_ms": 67.3372495
+              },
+              "commit_to_server_pcm_ms": {
+                "n": 10,
+                "p50_ms": 1185.908606
+              }
+            }
+          },
+          "stock": {
+            "with_pcm": 16,
+            "with_overlap": 3,
+            "with_response_gap": 16,
+            "cancelled": 0,
+            "error_cases": 0
+          },
+          "native": {
+            "with_pcm": 9,
+            "with_overlap": 1,
+            "with_response_gap": 9,
+            "cancelled": 3,
+            "error_cases": 0
+          }
+        },
+        "candor_turn_taking": {
+          "cases": 16,
+          "matched_gap_cases": 14,
+          "median_first_response_gap_delta_ms": 3104.0,
+          "native_trials_pending_at_cutoff": 8,
+          "server_timing": {
+            "turns": 17,
+            "intervals": {
+              "draft_queue_ms": {
+                "n": 17,
+                "p50_ms": 0.143004
+              },
+              "audio_encoder_ms": {
+                "n": 17,
+                "p50_ms": 16.288127
+              },
+              "model_to_validated_reply_ms": {
+                "n": 14,
+                "p50_ms": 3905.315854
+              },
+              "commit_to_visible_reply_ms": {
+                "n": 14,
+                "p50_ms": 2838.8084915
+              },
+              "visible_reply_to_pcm_ms": {
+                "n": 14,
+                "p50_ms": 65.4869095
+              },
+              "commit_to_server_pcm_ms": {
+                "n": 14,
+                "p50_ms": 2905.5174175
+              }
+            }
+          },
+          "stock": {
+            "with_pcm": 16,
+            "with_overlap": 3,
+            "with_response_gap": 16,
+            "cancelled": 0,
+            "error_cases": 0
+          },
+          "native": {
+            "with_pcm": 14,
+            "with_overlap": 0,
+            "with_response_gap": 14,
+            "cancelled": 1,
+            "error_cases": 2
+          }
+        }
+      },
+      "no_pcm_outcomes": {
+        "pending_at_capture_close": 7,
+        "response_error": 2
+      },
+      "native_decoder_error": "token_budget_exhausted",
+      "retained_fixed_capture_tail_seconds": 5,
+      "paired_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-pinned.HOiusu/resident/paired.json",
+        "sha256": "2b27cb0ed7230fdc8a982fe94cde6f07bc79c256c7bb1c5bc51c91772cb5cc4c"
+      },
+      "no_pcm_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-pinned.HOiusu/no-pcm-audit.json",
+        "sha256": "4e0104aee9d340c1692a8a2215d9ee1bff9b548a0f8f721626af9fe7ede2a753"
       }
     }
   },

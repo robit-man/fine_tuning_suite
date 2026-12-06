@@ -142,7 +142,7 @@ def pack_text_history(backplane, history, tools, name):
     return torch.tensor([ids], device="cuda"), torch.tensor(positions, device="cuda"), torch.tensor(target, device="cuda")
 
 
-def loss(backplane, sample):
+def answer_logits(backplane, sample):
     if isinstance(sample, Qwen4AudioInput):
         expected = sample.labels[0, 1:]
         positions = expected.ne(-100).nonzero(as_tuple=True)[0]
@@ -152,7 +152,52 @@ def loss(backplane, sample):
         ids, positions, labels = sample
         inputs = {"input_ids": ids}
     logits = backplane.model(**inputs, use_cache=False, logits_to_keep=positions).logits
-    return F.cross_entropy(logits[0].float(), labels)
+    return logits[0].float(), labels
+
+
+def loss(backplane, sample):
+    return F.cross_entropy(*answer_logits(backplane, sample))
+
+
+def transcript_teacher_target(logits, transcript_labels, acoustic_labels):
+    """Keep the frozen transcript distribution only where it predicts the authored token."""
+    if not torch.equal(transcript_labels, acoustic_labels):
+        raise ValueError("acoustic and transcript answer tokens differ")
+    if not torch.isfinite(logits).all():
+        raise ValueError("nonfinite transcript teacher logits")
+    agreed = logits.argmax(-1).eq(transcript_labels).nonzero(as_tuple=True)[0]
+    return agreed.cpu(), logits[agreed].log_softmax(-1).cpu()
+
+
+@torch.no_grad()
+def capture_transcript_teachers(backplane, profile, train, indices, samples, tools):
+    by_recording = {(sample.name, sample.level, sample.input_sha256): sample for sample in samples}
+    targets, evidence = {}, []
+    for index in dict.fromkeys(indices):
+        item = train[index]
+        if item.expression_case is None or not isinstance(item.sample, Qwen4AudioInput):
+            continue
+        sample = by_recording[(*item.expression_case, item.expression_recording)]
+        messages = sample.messages(profile["system_prompt"])
+        messages[-1]["content"] = sample.request
+        messages.append({"role": "assistant", "content": sample.response})
+        tool_context = tools if item.target_kind.startswith("expression_tools") else None
+        teacher = pack_text_history(backplane, messages, tool_context, sample.name)
+        logits, transcript_labels = answer_logits(backplane, teacher)
+        acoustic_labels = item.sample.labels[0, 1:]
+        acoustic_labels = acoustic_labels[acoustic_labels.ne(-100)]
+        positions, logp = transcript_teacher_target(logits, transcript_labels, acoustic_labels)
+        if positions.numel():
+            targets[index] = (positions, logp)
+        evidence.append({
+            "case": sample.name, "level": sample.level, "recording_sha256": sample.input_sha256,
+            "tools_visible": tool_context is not None, "answer_tokens": len(acoustic_labels),
+            "agreed_positions": positions.tolist(),
+            "distribution_sha256": hashlib.sha256(logp.numpy().tobytes()).hexdigest(),
+        })
+    if not targets:
+        raise ValueError("no scheduled transcript teacher agreed with an authored acoustic token")
+    return targets, evidence
 
 
 def reply_contrast(direct, echoed, *, tokens=4):
@@ -365,6 +410,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if args.expression_echo_contrast:
             recipe.update(expression_echo_contrast=args.expression_echo_contrast, expression_echo_tokens=4,
                           expression_echo_margin=0.5)
+        if args.expression_transcript_distill_weight:
+            recipe.update(expression_transcript_distill_weight=args.expression_transcript_distill_weight,
+                          expression_transcript_teacher="initial_adapter_authored_argmax_agreement")
         if args.expression_review:
             from capture_prism_expression_preferences import load_reviewed_preferences
 
@@ -479,19 +527,6 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         parameter.requires_grad_(True)
     optimizer = torch.optim.AdamW(parameters.values(), lr=args.learning_rate)
     checkpoint = args.out / "state.pt"
-    if args.resume:
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        if state["identity"] != identity or state["tensors"].keys() != parameters.keys():
-            raise ValueError("resume state does not belong to this adapter and data")
-        with torch.no_grad():
-            for name, param in parameters.items():
-                param.copy_(state["tensors"][name])
-        optimizer.load_state_dict(state["optimizer"])
-        start, best = state["step"], state["best_loss"]
-    else:
-        start = 0
-        best, initial_groups = mixed_validation(backplane, validation)
-        write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
     if args.acoustic_recipe:
         indices = scheduled_examples(train, cycle, args.updates, args.seed)
         if args.expression_replay_schedule:
@@ -523,6 +558,37 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if len(set(reviewed_indices)) != len(reviewed_preferences):
             raise ValueError("the optimizer schedule does not visit every reviewed expression preference")
         receipt["reviewed_preference_updates"] = len(reviewed_indices)
+    transcript_teachers = {}
+    if args.expression_transcript_distill_weight:
+        transcript_teachers, evidence = capture_transcript_teachers(
+            backplane, profile, train, indices[:args.updates], expression["train"], expression_tools,
+        )
+        teacher_path = args.out / "transcript-teachers.json"
+        if args.resume:
+            if json.loads(teacher_path.read_text()) != evidence:
+                raise ValueError("transcript teacher distributions changed on resume")
+        else:
+            write_json(teacher_path, evidence)
+        receipt["expression_transcript_teachers"] = {
+            "sha256": sha(teacher_path), "targets": len(transcript_teachers),
+            "agreed_tokens": sum(len(row["agreed_positions"]) for row in evidence),
+            "updates": sum(index in transcript_teachers for index in indices[:args.updates]),
+        }
+        print(json.dumps({"status": "expression_transcript_teachers_ready",
+                          **receipt["expression_transcript_teachers"]}), flush=True)
+    if args.resume:
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        if state["identity"] != identity or state["tensors"].keys() != parameters.keys():
+            raise ValueError("resume state does not belong to this adapter and data")
+        with torch.no_grad():
+            for name, param in parameters.items():
+                param.copy_(state["tensors"][name])
+        optimizer.load_state_dict(state["optimizer"])
+        start, best = state["step"], state["best_loss"]
+    else:
+        start = 0
+        best, initial_groups = mixed_validation(backplane, validation)
+        write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
     metadata = {"schema": SCHEMA, "base_index_sha256": sha(profile["model"] / "model.safetensors.index.json"),
                 "base_config_sha256": sha(profile["model"] / "config.json"), "depth": str(args.depth),
                 "rank": str(args.rank), "alpha": str(args.rank), "recipe_sha256": identity}
@@ -530,8 +596,18 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
     validation_log = []
     for step in range(start, args.updates):
         optimizer.zero_grad(set_to_none=True)
-        item = train[indices[step]]
-        value = loss(backplane, item.sample)
+        index = indices[step]
+        item = train[index]
+        logits, labels = answer_logits(backplane, item.sample)
+        value = F.cross_entropy(logits, labels)
+        transcript_kl = None
+        if index in transcript_teachers:
+            positions, teacher_logp = (tensor.to(logits.device) for tensor in transcript_teachers[index])
+            transcript_kl = F.kl_div(logits[positions].log_softmax(-1), teacher_logp,
+                                     log_target=True, reduction="batchmean")
+            value = value + args.expression_transcript_distill_weight * transcript_kl
+            del positions, teacher_logp
+        del logits, labels
         contrast_loss = None
         if item.contrast is not None:
             direct, rejected = item.contrast
@@ -547,6 +623,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if contrast_loss is not None:
             key = "observed_preference_loss" if item.observed_preference else "echo_contrast_loss"
             row[key] = float(contrast_loss.detach())
+        if transcript_kl is not None:
+            row["expression_transcript_kl"] = float(transcript_kl.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
             heldout_loss, group_losses = mixed_validation(backplane, validation)
             row["validation_loss"] = heldout_loss
@@ -617,6 +695,8 @@ def main():
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
                         help="Mix in exact-transcript versions of the screened acoustic expression prompts")
+    parser.add_argument("--expression-transcript-distill-weight", type=float, default=0.0,
+                        help="Distill from the initial adapter on exact transcripts of scheduled training audio")
     parser.add_argument("--expression-tool-context", action="store_true",
                         help="Include the profile's MCP schemas on ordinary conversational replay turns")
     parser.add_argument("--expression-balance-cues", action="store_true",
@@ -639,6 +719,10 @@ def main():
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
         parser.error("expression echo contrast requires a finite nonnegative weight")
+    if not 0 <= args.expression_transcript_distill_weight <= 1:
+        parser.error("expression transcript distillation weight must be between zero and one")
+    if args.expression_transcript_distill_weight and not args.expression_text_replay:
+        parser.error("expression transcript distillation requires transcript replay")
     if args.expression_reading_echo_contrast and not args.expression_echo_contrast:
         parser.error("reading echo contrast requires a positive expression echo contrast weight")
     if bool(args.expression_review) != bool(args.expression_review_sha256):
@@ -652,6 +736,8 @@ def main():
     if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
         parser.error("fixed expression replay requires a screened recording-first run")
     profile = read_profile(args.profile)
+    if args.expression_transcript_distill_weight and "adapter" not in profile.get("qwen4", {}):
+        parser.error("expression transcript distillation requires a pinned initial adapter")
     expression = None
     expression_tools = None
     if (args.expression_renders or args.expression_screen or args.expression_text_replay

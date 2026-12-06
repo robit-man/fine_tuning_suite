@@ -1,0 +1,6 @@
+[
+  {"id":"fear","line":"The piano played by itself.","variants":["The piano played by itself.","The piano [breath] played by itself.","[gasp] The piano played by itself."]},
+  {"id":"anger","line":"Close my journal and put it down.","variants":["Close my journal and put it down.","Close my <strong>journal</strong> and put it down.","Close my journal and <strong>put it down</strong>."]},
+  {"id":"sadness","line":"I still have her voicemail.","variants":["I still have her voicemail.","I [sigh] still have her voicemail.","[cry] I still have her voicemail."]},
+  {"id":"joy","line":"The choir got the grant.","variants":["The choir got the grant.","The choir <strong>got</strong> the grant.","The choir got the <strong>grant</strong>.","[laughter] The choir got the <strong>grant</strong>.","[laughter] The choir <strong>got the grant</strong>."]}
+]

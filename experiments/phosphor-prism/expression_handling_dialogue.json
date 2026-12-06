@@ -1,0 +1,15 @@
+[
+  {"id":"sudden-startle","prompt":"We're rehearsing a play. A stack of pans fell behind you. Give me one startled line as the character."},
+  {"id":"rising-dread","prompt":"You're in a radio play. The locked piano plays one note by itself. Give me a quiet, frightened reaction."},
+  {"id":"calm-reassurance","prompt":"I know it's only a rehearsal, but my hands are shaking. Help me get through my first line."},
+  {"id":"anger-boundary","prompt":"I read your journal after I promised I wouldn't. Tell me firmly what needs to stop."},
+  {"id":"anger-to-repair","prompt":"I took the last ticket without asking you. That was selfish. Can I make it right?"},
+  {"id":"grief-quiet","prompt":"I found an old voicemail from my grandmother. Hearing her laugh hit me harder than I expected."},
+  {"id":"relief-after-scare","prompt":"My rabbit slipped out of her pen. Wait, there she is behind the couch. She's fine."},
+  {"id":"understated-humor","prompt":"Our fancy new umbrella folded itself inside out on a perfectly windless day. Give me one dry line."},
+  {"id":"exuberant-delight","prompt":"The community choir got the grant. That's a whole year of free lessons. Celebrate with us!"},
+  {"id":"correction-with-emotion","prompt":"I am so excited. The recital is on Monday. Sorry, it moved to Wednesday. Which day should I tell my friend?"},
+  {"id":"named-weather","prompt":"I'm nervous about my trip tomorrow. What's the current weather in Baltimore?"},
+  {"id":"fallback-opening","prompt":"I hope they're open. Try opening hours for Cedar Clock Museum. If that isn't listed, try Linden Science Museum."},
+  {"id":"missing-venue","prompt":"I'm so excited about our visit. Do you know when the aquarium opens?"}
+]

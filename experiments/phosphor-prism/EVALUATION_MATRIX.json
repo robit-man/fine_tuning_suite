@@ -10805,6 +10805,19 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-backpressure.EvSxdx/final-panel/paired-diagnostic.json",
         "sha256": "77918ea4edd98c72e0f1d6519e2a6e96f40bc9cc77deaf8901ea5b2dbcb0f928"
       }
+    },
+    "production_barge_in_diagnostic": {
+      "attempted": 1,
+      "audio_fence_passes": 1,
+      "confirmed_followup_tool_status": 1,
+      "grounded_conversational_recovery_passes": 0,
+      "barge_detected_after_fixture_injection_ms": 209.038,
+      "last_prior_monitor_read_after_detection_ms": 0.177,
+      "physical_latency_qualified": false,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-duplex-barge.7WCbhC/final.sha256",
+        "sha256": "f4cafbb3ad1f4b93f0d9d96355761e61d7fbbd87377f970a815e0b5fe2d6b30f"
+      }
     }
   }
 }

@@ -10775,6 +10775,26 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-failure-trace.KdPC3D/final.sha256",
         "sha256": "601ccb9c3ce6a180bf3dacfef2cdded52b1ff18824230afdf52cc0488fc62cd2"
       }
+    },
+    "paired_prompt_candidate": {
+      "status": "rejected_for_action_retention_and_timely_playback",
+      "candidate_commit": "53033392251ebbea4141f751b9a845602d8395df",
+      "paired_utterances": 16,
+      "action_expected_name_with_success_status": [6, 8],
+      "action_expected_name_with_success_status_and_timely_playback": [4, 8],
+      "conversational_unrequested_dispatches": [0, 8],
+      "completed_speaker_replies": [14, 16],
+      "timely_speaker_replies": [11, 16],
+      "commit_to_first_speaker_pcm_seconds": {
+        "p50": 20.943,
+        "p95_nearest_rank": 76.765,
+        "attempts": 16
+      },
+      "independently_verified_exact_effects": null,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-voice-guidance.RbspaB/final-panel/paired-comparison.json",
+        "sha256": "1386048cf9ec741c2db24b06006c29205af41716f4788375b290cebd4ffeb61c"
+      }
     }
   }
 }

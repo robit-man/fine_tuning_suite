@@ -23,6 +23,7 @@ CHANNELS = (0, 1)
 VARIABLES = ("vad", "eot", "hold", "mimi_feat")
 HISTORY_FRAMES = 24
 FALSE_RELEASE_LIMIT = 0.025
+MLP_PARAMETERS = {"hidden_layer_sizes": (64,), "random_state": 347, "batch_size": 1024, "max_iter": 14}
 
 
 def verify(path, pin):
@@ -141,6 +142,7 @@ def main():
     parser.add_argument("--shards", type=int, nargs=3, metavar=("TRAIN", "VAL", "TEST"), required=True)
     parser.add_argument("--melturn", type=Path, help="Compare an aligned MelTurn derivative on the same named sessions")
     parser.add_argument("--temporal-mel", action="store_true", help="Compare nonlinear pooled and temporal context controls")
+    parser.add_argument("--solo-vad-policy", type=Path, help="Export a local caller-only decision probe for offline replay")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.temporal_mel and args.melturn is None:
@@ -186,15 +188,32 @@ def main():
                                                     classifier.decision_function(test[name]), test_y)
         report["results"][name]["solver_iterations"] = int(classifier[-1].n_iter_[0])
     if args.temporal_mel:
-        mlp = {"hidden_layer_sizes": (64,), "random_state": 347, "batch_size": 1024, "max_iter": 14}
-        report["temporal_mel"] = {"windows_frames": [12, 8, 4], "nonlinear_controls": mlp}
+        report["temporal_mel"] = {"windows_frames": [12, 8, 4], "nonlinear_controls": MLP_PARAMETERS}
         for name in ("vad", "vad_mel", "vad_temporal_mel"):
-            classifier = make_pipeline(StandardScaler(), MLPClassifier(**mlp))
+            classifier = make_pipeline(StandardScaler(), MLPClassifier(**MLP_PARAMETERS))
             classifier.fit(train[name], train_y)
             result = calibrated_result(classifier.predict_proba(val[name])[:, 1], val_y,
                                        classifier.predict_proba(test[name])[:, 1], test_y)
             result["solver_iterations"] = int(classifier[-1].n_iter_)
             report["results"][f"{name}_mlp"] = result
+    if args.solo_vad_policy is not None:
+        classifier = make_pipeline(StandardScaler(), MLPClassifier(**MLP_PARAMETERS))
+        classifier.fit(train["vad"][:, :3], train_y)
+        result = calibrated_result(classifier.predict_proba(val["vad"][:, :3])[:, 1], val_y,
+                                   classifier.predict_proba(test["vad"][:, :3])[:, 1], test_y)
+        scale, model = classifier.steps
+        descriptor = {"schema": "prism-solo-vad-hold-probe.v1", "window_ms": [320, 960, 1920],
+                      "mean": scale[1].mean_.tolist(), "scale": scale[1].scale_.tolist(),
+                      "weights": [array.tolist() for array in model[1].coefs_],
+                      "biases": [array.tolist() for array in model[1].intercepts_],
+                      "minimum_release_probability": result["cutoff"],
+                      "training_manifest_sha256": hashlib.sha256((root / "SNAPSHOT.json").read_bytes()).hexdigest()}
+        with args.solo_vad_policy.open("x") as file:
+            json.dump(descriptor, file, allow_nan=False)
+            file.write("\n")
+        result["solver_iterations"] = int(model[1].n_iter_)
+        report["results"]["caller_vad_mlp"] = result
+        report["caller_vad_policy_sha256"] = hashlib.sha256(args.solo_vad_policy.read_bytes()).hexdigest()
     with args.out.open("x") as file:
         json.dump(report, file, indent=2)
         file.write("\n")

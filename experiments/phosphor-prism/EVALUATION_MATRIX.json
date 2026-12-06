@@ -445,12 +445,135 @@
       "sha256": "8156679e76e8a347e25bd7566ae94079b60fb977a7b3743a47df16044f8da1c0"
     },
     "temporal_mel_probe": {
-      "status": "active",
+      "status": "completed_known_boundary_candidate_only",
       "pins": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-temporal-dualturn.AWzSHP/inputs.sha256",
         "sha256": "47219550e17c08fc2662cdf403d25acbeae6cc24d81bc77a901331d1eee237e1"
       },
-      "scope": "held-out boundary classification on paired DualTurn and MelTurn, CPU"
+      "scope": "held-out boundary classification on paired DualTurn and MelTurn, CPU",
+      "result": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-temporal-dualturn.AWzSHP/summary.json",
+        "sha256": "768a4236c27e62caf2e6de271bd5eb929c7063eaa6d883f9b4059814fb8e95d4"
+      },
+      "results": {
+        "vad": {
+          "cutoff": 1.8709166146088154,
+          "validation": {
+            "release_recall": 0.40452393477117304,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8048142333856619,
+            "auc": 0.78532923910831,
+            "average_precision": 0.609586707178668
+          },
+          "test": {
+            "release_recall": 0.38874101676869843,
+            "held_turn_false_release": 0.022272653590533313,
+            "precision": 0.809589800443459,
+            "auc": 0.7742994359952632,
+            "average_precision": 0.6026712368096483
+          },
+          "solver_iterations": 13
+        },
+        "vad_mimi": {
+          "cutoff": 2.0240901847506083,
+          "validation": {
+            "release_recall": 0.37033140452393476,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.7905670971364402,
+            "auc": 0.8345322814128726,
+            "average_precision": 0.6284062754197002
+          },
+          "test": {
+            "release_recall": 0.3605270162363588,
+            "held_turn_false_release": 0.023212838385475765,
+            "precision": 0.790948905109489,
+            "auc": 0.8229798653687268,
+            "average_precision": 0.6249784722849758
+          },
+          "solver_iterations": 247
+        },
+        "vad_mel": {
+          "cutoff": 1.9200933730001761,
+          "validation": {
+            "release_recall": 0.38940031562335614,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.7987591043970866,
+            "auc": 0.7962136393893128,
+            "average_precision": 0.6162184062474398
+          },
+          "test": {
+            "release_recall": 0.3766302901250998,
+            "held_turn_false_release": 0.021786351110390664,
+            "precision": 0.8081096516276414,
+            "auc": 0.7863118774170854,
+            "average_precision": 0.614039266038406
+          },
+          "solver_iterations": 419
+        },
+        "vad_mlp": {
+          "cutoff": 0.5596634171794509,
+          "validation": {
+            "release_recall": 0.42951078379800106,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8140578265204387,
+            "auc": 0.7987157753378074,
+            "average_precision": 0.6302225622789154
+          },
+          "test": {
+            "release_recall": 0.4233430928932659,
+            "held_turn_false_release": 0.023504619873561356,
+            "precision": 0.8143881208397338,
+            "auc": 0.7887307759831726,
+            "average_precision": 0.6216212822940433
+          },
+          "solver_iterations": 14
+        },
+        "vad_mel_mlp": {
+          "cutoff": 0.6146967336254409,
+          "validation": {
+            "release_recall": 0.40307732772225147,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8042508527945421,
+            "auc": 0.8059789362082352,
+            "average_precision": 0.6311701571992174
+          },
+          "test": {
+            "release_recall": 0.37689645994144266,
+            "held_turn_false_release": 0.02126762846490517,
+            "precision": 0.8119266055045872,
+            "auc": 0.7916086999086549,
+            "average_precision": 0.6175574103651845
+          },
+          "solver_iterations": 14
+        },
+        "vad_temporal_mel_mlp": {
+          "cutoff": 0.6212734425781031,
+          "validation": {
+            "release_recall": 0.39308258811152025,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8002677376171352,
+            "auc": 0.8174261718892669,
+            "average_precision": 0.6305536028296365
+          },
+          "test": {
+            "release_recall": 0.3635879691243013,
+            "held_turn_false_release": 0.021851191441076348,
+            "precision": 0.8021139166177335,
+            "auc": 0.7970563879181081,
+            "average_precision": 0.6099678394285419
+          },
+          "solver_iterations": 14
+        }
+      },
+      "feature_window_support_verified": false
+    },
+    "solo_vad_candor": {
+      "status": "active",
+      "pins": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-solo-vad-candor.h8X0m5/inputs.sha256",
+        "sha256": "d0299515300d7fd93b145d10c929dedf458726f81b71335bb1dfac6d265f6148"
+      },
+      "scope": "held-out CANDOR PCM with a bounded optional hold trained on DualTurn"
     }
   },
   "prism_native_media": {
@@ -6475,7 +6598,7 @@
         }
       },
       "echo_contrast": {
-        "status": "fit_complete_live_replay_complete_spoken_tools_running",
+        "status": "experimental_native_dialogue_failures_spoken_tool_gain",
         "comparison_seed": 4721,
         "scheduled_updates": 120,
         "contrast_weight": 0.2,
@@ -6524,6 +6647,24 @@
         "qualification_code": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/qualification-code.sha256",
           "sha256": "9f412fffaf999a4477b1be99bb857fe4818020cc0ccb18b62c622af8d49a94c6"
+        },
+        "spoken_tools": {
+          "frozen_passes": 5,
+          "candidate_passes": 6,
+          "cases": 12,
+          "prior_passes_retained": 5,
+          "candidate_only_pass": "nonverbal clarification with no call",
+          "client_pcm_timing_scope": "client commit to first nonsilent PCM at client",
+          "paired_pcm_delta_ms": 123.22635199961951,
+          "cases_with_paired_pcm": 11,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/spoken-retention/comparison.json",
+            "sha256": "9167768a79418144fcfa0551855149b339c764bda6c8e9150ca4801fc98da276"
+          },
+          "committed_audio_match": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/spoken-retention/adapted/committed-audio.json",
+            "sha256": "3d5510ee79b858bc3eb02ecdd0fc9cc44563c7d7bd41fb3ea24a7b6c9f573160"
+          }
         }
       }
     },

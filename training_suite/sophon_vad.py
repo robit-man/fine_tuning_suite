@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Literal
 _INPUT_SAMPLES = 320
 _VAD_SAMPLES = 512
 _VAD_FRAME_MS = 32
+_ACTIVITY_WINDOW_FRAMES = (10, 30, 60)
 _SOPHON_VAD_SHA256 = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
 
 
@@ -72,14 +74,22 @@ class SophonVoiceBoundaries:
     def __init__(
         self, probabilities: Callable[[bytes], Sequence[float]], *,
         start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
+        hold_decision: Callable[[tuple[float, ...]], bool] | None = None, hold_silence_ms: int = 1280,
     ) -> None:
         if (type(start_ms) is not int or start_ms <= 0 or type(draft_silence_ms) is not int
                 or type(commit_silence_ms) is not int or not 0 < draft_silence_ms < commit_silence_ms):
             raise ValueError("invalid speech-start, draft, or commit durations")
+        if hold_decision is not None and (type(hold_silence_ms) is not int or hold_silence_ms <= commit_silence_ms):
+            raise ValueError("the adaptive hold must extend the normal commit delay")
         self._probabilities = probabilities
         self._start_ms = start_ms
         self._draft_ms = draft_silence_ms
         self._commit_ms = commit_silence_ms
+        self._turn_commit_ms = commit_silence_ms
+        self._hold_decision = hold_decision
+        self._hold_ms = hold_silence_ms
+        self._activity = deque(maxlen=_ACTIVITY_WINDOW_FRAMES[-1]) if hold_decision is not None else None
+        self._voiced_activity = None
         self._next_seq = 0
         self._scored_samples = 0
         self._voiced_ms = self._silence_ms = 0
@@ -101,10 +111,15 @@ class SophonVoiceBoundaries:
             self._scored_samples += _VAD_SAMPLES
             if not 0 <= probability <= 1 or self._scored_samples > self._next_seq * _INPUT_SAMPLES:
                 raise ValueError("Silero output lies outside the received acoustic frames")
+            if self._activity is not None:
+                self._activity.append(probability >= 0.6)
             if probability >= 0.6:
                 self._voiced_ms += _VAD_FRAME_MS
                 self._silence_ms = 0
                 self._last_speech_sample = self._scored_samples
+                if self._activity is not None and len(self._activity) == self._activity.maxlen:
+                    audio_prefix = tuple(self._activity)
+                    self._voiced_activity = tuple(sum(audio_prefix[-size:]) / size for size in _ACTIVITY_WINDOW_FRAMES)
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
                     events.append(SpeechBoundary("speech_started", seq))
@@ -117,9 +132,14 @@ class SophonVoiceBoundaries:
                     continue
                 self._silence_ms += _VAD_FRAME_MS
                 if self._draft_boundary is None and self._silence_ms >= self._draft_ms:
+                    self._turn_commit_ms = self._commit_ms
+                    if self._hold_decision is not None and (
+                        self._voiced_activity is None or self._hold_decision(self._voiced_activity)
+                    ):
+                        self._turn_commit_ms = self._hold_ms
                     self._draft_boundary = (self._last_speech_sample - 1) // _INPUT_SAMPLES
                     events.append(SpeechBoundary("draft", seq, self._draft_boundary))
-                if self._silence_ms >= self._commit_ms:
+                if self._silence_ms >= self._turn_commit_ms:
                     events.append(SpeechBoundary("commit", seq, self._draft_boundary))
                     self._speaking = False
                     self._draft_boundary = None

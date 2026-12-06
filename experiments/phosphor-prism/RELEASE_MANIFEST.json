@@ -553,6 +553,24 @@
     "live_replay": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/paired/paired.json",
       "sha256": "90444512cb049b311096561382eb316d985811276ce5dc677909c3c407957472"
+    },
+    "spoken_tools": {
+      "frozen_passes": 5,
+      "candidate_passes": 6,
+      "cases": 12,
+      "prior_passes_retained": 5,
+      "candidate_only_pass": "nonverbal clarification with no call",
+      "client_pcm_timing_scope": "client commit to first nonsilent PCM at client",
+      "paired_pcm_delta_ms": 123.22635199961951,
+      "cases_with_paired_pcm": 11,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/spoken-retention/comparison.json",
+        "sha256": "9167768a79418144fcfa0551855149b339c764bda6c8e9150ca4801fc98da276"
+      },
+      "committed_audio_match": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/spoken-retention/adapted/committed-audio.json",
+        "sha256": "3d5510ee79b858bc3eb02ecdd0fc9cc44563c7d7bd41fb3ea24a7b6c9f573160"
+      }
     }
   }
 }

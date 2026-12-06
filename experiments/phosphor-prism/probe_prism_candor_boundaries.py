@@ -21,6 +21,7 @@ FRAME_BYTES = 640
 FRAME_SECONDS = 0.02
 TRAILING_FRAMES = 100
 POLICY_MS = (512, 768, 1024, 1280)
+SOLO_POLICY = "solo_vad_hold"
 
 
 def verified(root, name, inventory):
@@ -31,10 +32,38 @@ def verified(root, name, inventory):
     return data
 
 
-def measure(pcm, model):
+def load_solo_policy(path, expected_hash):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_hash:
+        raise ValueError("the caller VAD policy digest changed")
+    policy = json.loads(data)
+    if policy["schema"] != "prism-solo-vad-hold-probe.v1" or policy["window_ms"] != [320, 960, 1920]:
+        raise ValueError("unsupported caller VAD policy features")
+    mean, scale = (np.asarray(policy[name], dtype=np.float64) for name in ("mean", "scale"))
+    first, last = (np.asarray(value, dtype=np.float64) for value in policy["weights"])
+    bias, output_bias = (np.asarray(value, dtype=np.float64) for value in policy["biases"])
+    threshold = float(policy["minimum_release_probability"])
+    if (mean.shape, scale.shape, first.shape, last.shape, bias.shape, output_bias.shape) != (
+        (3,), (3,), (3, 64), (64, 1), (64,), (1,),
+    ) or any(not np.isfinite(value).all() for value in (mean, scale, first, last, bias, output_bias)):
+        raise ValueError("invalid caller VAD policy tensors")
+    if (scale <= 0).any() or not 0 < threshold < 1:
+        raise ValueError("invalid caller VAD release threshold or scale")
+    logit_threshold = np.log(threshold) - np.log1p(-threshold)
+
+    def hold(activity):
+        hidden = np.maximum(0, ((np.asarray(activity) - mean) / scale) @ first + bias)
+        return bool((hidden @ last + output_bias)[0] < logit_threshold)
+
+    return hold
+
+
+def measure(pcm, model, hold_decision=None):
     probability = SileroSpeechProbability(model)
     scores = []
     policies = {delay: SophonVoiceBoundaries(lambda _pcm: scores, commit_silence_ms=delay) for delay in POLICY_MS}
+    if hold_decision is not None:
+        policies[SOLO_POLICY] = SophonVoiceBoundaries(lambda _pcm: scores, hold_decision=hold_decision)
     data = pcm.ljust((len(pcm) + FRAME_BYTES - 1) // FRAME_BYTES * FRAME_BYTES, b"\x00")
     data += bytes(TRAILING_FRAMES * FRAME_BYTES)
     events = {delay: [] for delay in policies}
@@ -52,7 +81,7 @@ def measure(pcm, model):
     }
 
 
-def scan(root, model, inventory):
+def scan(root, model, inventory, hold_decision=None):
     results = []
     for subset, (labels, expected, count) in SUBSETS.items():
         names = sorted(name for name in inventory if name.startswith(subset + "/") and name.endswith("/" + labels))
@@ -76,15 +105,15 @@ def scan(root, model, inventory):
             if not intervals or subset == "candor_turn_taking" and len(intervals) != 1:
                 raise ValueError(f"unexpected annotation count: {name}")
             results.append({"subset": subset, "id": folder.name, "intervals": intervals,
-                            "recording_duration_s": duration, "policies": measure(pcm, model)})
+                            "recording_duration_s": duration, "policies": measure(pcm, model, hold_decision)})
     return results
 
 
-def summarize(records):
+def summarize(records, policy_names=POLICY_MS):
     pauses = [row for row in records if row["subset"] == "candor_pause_handling"]
     endings = [row for row in records if row["subset"] == "candor_turn_taking"]
     statistics = {}
-    for delay in POLICY_MS:
+    for delay in policy_names:
         premature = [[any(start <= clock < stop for clock in row["policies"][delay]["commit"])
                       for start, stop in row["intervals"]] for row in pauses]
         first_commit = [min(row["policies"][delay]["commit"], default=None) for row in endings]
@@ -109,8 +138,12 @@ def main():
     parser.add_argument("--inventory", type=Path, required=True)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--vad", type=Path, required=True)
+    parser.add_argument("--solo-vad-policy", type=Path, help="Optional pinned caller-only hold policy for offline comparison")
+    parser.add_argument("--solo-vad-policy-sha256")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if bool(args.solo_vad_policy) != bool(args.solo_vad_policy_sha256):
+        parser.error("the caller-only hold policy and SHA-256 are required together")
     inventory_data = args.inventory.read_bytes()
     receipt = json.loads(inventory_data)
     if receipt["repository"] != "betterup/candor-full-duplex-bench":
@@ -122,8 +155,12 @@ def main():
               "vad_sha256": hashlib.sha256(args.vad.read_bytes()).hexdigest(),
               "timing_basis": "end of received 20 ms frame, before model dispatch or output",
               "trailing_audio_ms": int(TRAILING_FRAMES * FRAME_SECONDS * 1000)}
-    records = scan(args.root, args.vad, files)
-    report["policies"] = summarize(records)
+    hold = load_solo_policy(args.solo_vad_policy, args.solo_vad_policy_sha256) if args.solo_vad_policy else None
+    records = scan(args.root, args.vad, files, hold)
+    report["policies"] = summarize(records, (*POLICY_MS, SOLO_POLICY) if hold is not None else POLICY_MS)
+    if hold is not None:
+        report["solo_vad_policy_sha256"] = args.solo_vad_policy_sha256
+        report["solo_vad_hold_ms"] = 1280
     report["cases"] = records
     with args.out.open("x") as output:
         json.dump(report, output, indent=2)

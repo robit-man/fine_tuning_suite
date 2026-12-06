@@ -395,6 +395,81 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review.LbObpo/review/review.html",
         "sha256": "9a547c8380be1a7ee83b8e746961f13c0563ee0c99d244eb70480696b280acb9"
       }
+    },
+    "pending_corpus_candidates": {
+      "status": "public_previews_staged_full_access_pending",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/candidate-public-previews.N5PPXS/summary.json",
+        "sha256": "8a7ab4a3f6293130a76671754b548e2e3feeb626b34beffb1c76b1c7f3a537cb"
+      },
+      "candidates": {
+        "basis-conversations-1500": {
+          "display_name": "Basis Conversations 1500",
+          "provider": "https://withbasis.co/open/conversations-1500",
+          "license_id": "basis-data-license-1.0",
+          "planned_initial_english_human_annotated_hours": 21.5,
+          "planned_use": "channel-separated laughter, backchannels, overlap, interruption and repair",
+          "preview_annotation_scope": "the four-track showcase labels are machine-generated",
+          "repo_id": "basis-ai/basis-conversations-1500",
+          "head_revision": "05a19e06b5eed44d701a8860b7e2336a44f762dd",
+          "full_corpus_access": "operator_reported_http_403_pending_authorization",
+          "preview_audio_files": 4,
+          "preview_audio_bytes": 140022833,
+          "preview_public_source": "publisher_offered_showcase",
+          "model_training_performed": false,
+          "release_use_eligible": false,
+          "preview_inventory": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/candidate-public-previews.N5PPXS/basis-conversations-1500/preview-audio-inventory.json",
+            "sha256": "3e9852629ccb9bf5d2945ada73db3ab05a8133ef81641c5373fe9cbe3b4bcdd3"
+          },
+          "preview_duration_s": 3629.27,
+          "preview_displayed_label_count": 574,
+          "preview_label_metadata": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/candidate-public-previews.N5PPXS/basis-conversations-1500/english-preview-segment.json",
+            "sha256": "9bb18095ba3a0d64099581a9a5d092dee7f6bc7ef3d4cba4eac7af329f6aa508"
+          }
+        },
+        "basis-global-emotions": {
+          "display_name": "Basis Global Emotions",
+          "provider": "https://withbasis.co/open/global-emotions",
+          "license_id": "basis-data-license-1.0",
+          "planned_use": "paired same-line delivery and intensity controls grouped by series and speaker",
+          "repo_id": "basis-ai/basis-global-emotions",
+          "head_revision": "57f26ff90a6240e54df94a2fabaf0f744df02575",
+          "full_corpus_access": "operator_reported_http_403_pending_authorization",
+          "preview_audio_files": 6,
+          "preview_audio_bytes": 3577903,
+          "preview_public_source": "publisher_offered_showcase",
+          "model_training_performed": false,
+          "release_use_eligible": false,
+          "preview_inventory": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/candidate-public-previews.N5PPXS/basis-global-emotions/preview-audio-inventory.json",
+            "sha256": "728780153ae87f443f6aadfb837656820dac2bae748418615d647a5e0927d39f"
+          },
+          "matched_english_preview_series": 2
+        },
+        "otospeech-turn-104h": {
+          "display_name": "otoSpeech Turn 104h",
+          "provider": "https://www.oto.earth/datasets/otospeech-turn-104h",
+          "license_id": "oto-speech-license-v1.0",
+          "planned_use": "isolated approved internal research on 17 hand-labeled duplex event classes",
+          "commercial_use_permitted_by_hf_grant": false,
+          "full_sample_sessions_require_separate_access": true,
+          "repo_id": "otoearth/otoSpeech-full-duplex-turn-104h",
+          "head_revision": "928cf987c9f81756850e039d6ceb599fdb1c340f",
+          "full_corpus_access": "operator_reported_http_403_pending_authorization",
+          "preview_audio_files": 1,
+          "preview_audio_bytes": 1969376,
+          "preview_public_source": "publisher_offered_showcase",
+          "model_training_performed": false,
+          "release_use_eligible": false,
+          "preview_inventory": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/candidate-public-previews.N5PPXS/otospeech-turn-104h/preview-audio-inventory.json",
+            "sha256": "a02c0d540fc8c6527b9c85bd73abffb7fd50d4afed2f623e57702d94a4824ce6"
+          },
+          "preview_duration_s": 30.0
+        }
+      }
     }
   },
   "prism_qwen4_recurrent_kernel": {

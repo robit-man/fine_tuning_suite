@@ -49,5 +49,28 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-original-qwen4-control.FC11ci/replay/summary.json",
       "sha256": "64e8dd4ffe123d758dc184fdb41c6f6b3be4b70655019af5e7198a0de8cfd3e4"
     }
+  },
+  "workstation_placement_decision": {
+    "reference_mode": "fully_resident_torch_experts_preserved_qwen3_omni_audio_tap",
+    "passed": 5,
+    "cohort_size": 12,
+    "full_release_eligible": false,
+    "profile": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/full_resident.json",
+      "sha256": "9d330e1bf6cbe467a50a5e2fb0466bfff86ed04c5cef99ce3d5b67a31d0cd070"
+    },
+    "comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/comparison-full_resident.json",
+      "sha256": "bb1c659a6604a406507ac3f2b50a3028b1f05108f42d0b9856c3344e895fd683"
+    }
+  },
+  "entity_emphasis_connector_decision": {
+    "passed": 3,
+    "cohort_size": 12,
+    "release_eligible": false,
+    "comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/comparison-weighted.json",
+      "sha256": "1853cd6463137b0537e93c80bb4771ef29045ce8c9f78cd5636626b54fea66c3"
+    }
   }
 }

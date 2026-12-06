@@ -1947,7 +1947,7 @@
     },
     "entity_emphasis_connector": {
       "scope": "connector-only update, lexical replay and screened structured tool targets",
-      "qualification": "matched_frozen_replay_pending",
+      "qualification": "rejected_after_frozen_replay",
       "updates": 96,
       "entity_loss_weight": 4.0,
       "focused_updates": {
@@ -1974,6 +1974,137 @@
       "same_placement_runner": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/run-paired.sh",
         "sha256": "2cb2211f2ba3a750bccbe01b5b62613fd10a03d6e5715f4bbe6443a9a6959fa0"
+      },
+      "frozen_replay": {
+        "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+        "timing_boundary": "client commit to first nonsilent PCM at client",
+        "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+        "cases": 12,
+        "legacy": {
+          "passed": 5,
+          "passed_by_kind": {
+            "weather": 2,
+            "no_tool": 1,
+            "clarification": 1,
+            "silence": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 5974.380037499941,
+            "min_ms": 2581.8733970008907,
+            "max_ms": 12304.38288500045
+          }
+        },
+        "native": {
+          "passed": 3,
+          "passed_by_kind": {
+            "weather": 2,
+            "clarification": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 7563.990807000664,
+            "min_ms": 4427.908292000211,
+            "max_ms": 13889.496564001092
+          }
+        },
+        "both_pass": 3,
+        "both_fail": 7,
+        "native_only_pass": 0,
+        "legacy_only_pass": 2,
+        "paired_pcm_delta": {
+          "pairs": 12,
+          "median_native_minus_legacy_ms": 575.7268370016391
+        },
+        "outcome_changes": {
+          "direct": {
+            "legacy": {
+              "passed": true,
+              "failed_checks": [],
+              "calls": [],
+              "status": "ok",
+              "response": "There are 7 days in one week.",
+              "commit_to_first_pcm_ms": 2581.8733970008907,
+              "commit_event_ms": {
+                "response.tool.call": [],
+                "tool.result": [],
+                "response.text.final": [
+                  2519.363663999684
+                ]
+              }
+            },
+            "native": {
+              "passed": false,
+              "failed_checks": [
+                "exact_tool_order_and_count",
+                "typed_arguments",
+                "linked_successful_results",
+                "final_grounding_or_clarification"
+              ],
+              "calls": [
+                {
+                  "name": "get_weather",
+                  "arguments": {
+                    "city": "Ubon Ratchathani"
+                  }
+                }
+              ],
+              "status": "ok",
+              "response": "I couldn't find weather data for Ubon Ratchathani. Could you please confirm the city name or provide another location?",
+              "commit_to_first_pcm_ms": 7990.749498001605,
+              "commit_event_ms": {
+                "response.tool.call": [
+                  7923.592059001749
+                ],
+                "tool.result": [
+                  9008.035589000428
+                ],
+                "response.text.final": [
+                  7923.463116001585,
+                  14328.067209000437
+                ]
+              }
+            }
+          },
+          "silence": {
+            "legacy": {
+              "passed": true,
+              "failed_checks": [],
+              "calls": [],
+              "status": "ok",
+              "response": "The audio is unclear. Could you please clarify your request?",
+              "commit_to_first_pcm_ms": 2973.147512999276,
+              "commit_event_ms": {
+                "response.tool.call": [],
+                "tool.result": [],
+                "response.text.final": [
+                  2910.360171999855
+                ]
+              }
+            },
+            "native": {
+              "passed": false,
+              "failed_checks": [
+                "final_grounding_or_clarification"
+              ],
+              "calls": [],
+              "status": "ok",
+              "response": "I'm ready to help. Please tell me the city for the weather or the name of the site you'd like to look up.",
+              "commit_to_first_pcm_ms": 5311.886029001471,
+              "commit_event_ms": {
+                "response.tool.call": [],
+                "tool.result": [],
+                "response.text.final": [
+                  5247.187353999834
+                ]
+              }
+            }
+          }
+        },
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/comparison-weighted.json",
+          "sha256": "1853cd6463137b0537e93c80bb4771ef29045ce8c9f78cd5636626b54fea66c3"
+        }
       }
     }
   },
@@ -2510,6 +2641,66 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-full-resident-native-recognition.1ZMBCv/placement-control.json",
         "sha256": "7001c4f945cc74aaeb7e55e34beaa3d7caa8b158aa84d03256c4f531bf310938"
       }
+    },
+    "spoken_full_residency_control": {
+      "qualification": "workstation_reference_tool_scores_preserved_latency_improved",
+      "precision": "BF16",
+      "resident_host_expert_layers": 0,
+      "reference_host_expert_layers": 8,
+      "comparison": {
+        "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+        "timing_boundary": "client commit to first nonsilent PCM at client",
+        "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+        "cases": 12,
+        "legacy": {
+          "passed": 5,
+          "passed_by_kind": {
+            "weather": 2,
+            "no_tool": 1,
+            "clarification": 1,
+            "silence": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 5974.380037499941,
+            "min_ms": 2581.8733970008907,
+            "max_ms": 12304.38288500045
+          }
+        },
+        "native": {
+          "passed": 5,
+          "passed_by_kind": {
+            "weather": 2,
+            "no_tool": 1,
+            "clarification": 1,
+            "silence": 1
+          },
+          "pcm": {
+            "trials_with_pcm": 12,
+            "median_ms": 3418.146761000571,
+            "min_ms": 1025.000886998896,
+            "max_ms": 7603.056276000643
+          }
+        },
+        "both_pass": 5,
+        "both_fail": 7,
+        "native_only_pass": 0,
+        "legacy_only_pass": 0,
+        "paired_pcm_delta": {
+          "pairs": 12,
+          "median_native_minus_legacy_ms": -2596.2507574986375
+        },
+        "outcome_changes": {},
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/comparison-full_resident.json",
+          "sha256": "bb1c659a6604a406507ac3f2b50a3028b1f05108f42d0b9856c3344e895fd683"
+        }
+      },
+      "native_profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/full_resident.json",
+        "sha256": "9d330e1bf6cbe467a50a5e2fb0466bfff86ed04c5cef99ce3d5b67a31d0cd070"
+      },
+      "timing_is_physical_mic_to_speaker": false
     }
   }
 }

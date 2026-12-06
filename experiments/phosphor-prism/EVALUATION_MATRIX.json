@@ -8499,7 +8499,7 @@
       "speaker_sink": "bluez_output.8E_9C_3A_13_1C_39.1"
     },
     "observed_training_preferences": {
-      "status": "expression_and_typed_evaluated_spoken_tools_queued",
+      "status": "rejected_for_regression_despite_equal_spoken_pass_count",
       "native_acoustic_training_observations": 36,
       "by_style": {
         "fear": 14,
@@ -8581,7 +8581,7 @@
         }
       },
       "qualification": {
-        "status": "expression_and_typed_evaluated_spoken_tools_queued",
+        "status": "rejected_for_regression_despite_equal_spoken_pass_count",
         "fixed_reading": {
           "native_audio": {
             "reference": {
@@ -8734,6 +8734,37 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/arms.sha256",
             "sha256": "8d64197b7df8d7b780a51bbcbd8eb72c785dc6d6bfc8b93dab940da228b8ab03"
           }
+        },
+        "spoken_tools": {
+          "status": "rejected_for_regression_despite_equal_spoken_pass_count",
+          "cases": 12,
+          "frozen_passes": 5,
+          "candidate_passes": 5,
+          "prior_passes_retained": 4,
+          "gains": [
+            "tone"
+          ],
+          "losses": [
+            "missing_city"
+          ],
+          "receipts": {
+            "paired": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/paired.json",
+              "sha256": "f055bdb704e159d2283e58a7b8243facef9f2a0e95a88bf79f8662b782436b98"
+            },
+            "baseline_committed": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/baseline/committed-inputs.jsonl",
+              "sha256": "aa8a090ee820252814ded9a59cdb00aee276ce94d127d43c9d4cc37efbfe70f0"
+            },
+            "candidate_committed": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/candidate/committed-inputs.jsonl",
+              "sha256": "aa8a090ee820252814ded9a59cdb00aee276ce94d127d43c9d4cc37efbfe70f0"
+            },
+            "profiles": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/arms.sha256",
+              "sha256": "8d64197b7df8d7b780a51bbcbd8eb72c785dc6d6bfc8b93dab940da228b8ab03"
+            }
+          }
         }
       }
     },
@@ -8823,7 +8854,7 @@
       }
     },
     "transcript_guided_continuation": {
-      "status": "verified_token_parity_paired_fit_queued",
+      "status": "restarted_full_pinned_checkout_resident_baseline_running",
       "initial_adapter_sha256": "8228b82f01a461b29602bbebec6eb27f2259624ab77321c73a4f8ce225b12765",
       "matching_native_answer_tokens": 249,
       "acoustic_training_pairs": 18,
@@ -8851,6 +8882,22 @@
         "tests": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-transcript-teacher-tests.ojSr2h/pytest.log",
           "sha256": "254269f9d2035763426aa1e1aa7894c60d55f69cf4b79f4188cf9f5076954694"
+        }
+      },
+      "launch_recovery": {
+        "status": "restarted_full_pinned_checkout_resident_baseline_running",
+        "initial_attempt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distillation.dPkU0X/distill.log",
+          "sha256": "bc7e5e73de2fe0fdb6eb4ac59d82cf4358054056d2bf23b653ff9ba58f11cb06"
+        },
+        "initial_attempt_updates": 0,
+        "retry_ready": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/ready.json",
+          "sha256": "d9b5b30bc7353e652fdfc0de7ab7781c0c8dfbd849d17cc5e37326d6d124aa72"
+        },
+        "retry_inputs": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/pinned-inputs.sha256",
+          "sha256": "837438f301a0fa162a26cfd8296bc06dc4ae5908a60738e0e133ee93aa1b893a"
         }
       }
     }

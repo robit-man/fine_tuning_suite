@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,3 +31,34 @@ def test_replay_localizes_a_successful_read_loop_before_any_speech(monkeypatch):
     assert result["repeated_calls_after_success"] == 0
     result = diagnosis(SimpleNamespace(expected_tool=None, expected_result=None), events, playback, validators)
     assert result["stage"] == "unrequested_tool"
+
+
+def test_worker_evidence_tracks_exact_session_and_generation(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(EXPERIMENT))
+    from diagnose_prism_intent_replay import read_worker_timing, worker_outcome
+
+    def trace(session, generation, phase, clock):
+        return json.dumps({"type": "trace.turn.timing", "session": session, "generation": generation,
+                           "phase": phase, "monotonic_ns": clock})
+
+    log = tmp_path / "model.log"
+    log.write_text("\n".join([
+        trace("one", 2, "worker_error", 5),
+        "Native acoustic generation 2 failed",
+        "Traceback (most recent call last):",
+        "ValueError: control markup in native assistant text",
+        trace("two", 2, "worker_error", 6),
+        "Native acoustic generation 1 failed",
+        "RuntimeError: unrelated failure",
+        trace("three", 2, "connection_closed", 7),
+    ]) + "\n")
+    timing = read_worker_timing([log])
+
+    def rows(session):
+        return [{"type": "client.trace_session", "session": session}, {"type": "input.committed", "generation": 2}]
+
+    outcome = worker_outcome(rows("one"), timing)
+    assert outcome["state"] == "worker_error"
+    assert outcome["exception"]["type"] == "ValueError"
+    assert "exception" not in worker_outcome(rows("two"), timing)
+    assert worker_outcome(rows("three"), timing)["state"] == "connection_closed_without_worker_terminal"

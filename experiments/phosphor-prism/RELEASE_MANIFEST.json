@@ -96,6 +96,12 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-av.AjEj8g/comparison.json",
       "sha256": "8a40ec750943198d26b724dbdbac5c9d70037bb793e6c36b276e93e23f744021"
     },
-    "reason": "typed gains alongside loss of the only strict dependent chain in spoken AV"
+    "reason": "typed gains alongside loss of the only strict dependent chain in spoken AV",
+    "spoken_only_baseline_passed": 5,
+    "spoken_only_candidate_passed": 3,
+    "spoken_only_comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio-retry.e1PDSb/comparison.json",
+      "sha256": "1e8c6f46f3723757e6857dc1dcf07b573cb578d382ebed52d6ebc7583552c366"
+    }
   }
 }

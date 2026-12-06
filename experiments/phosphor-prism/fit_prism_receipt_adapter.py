@@ -1,9 +1,10 @@
-"""Fit and mechanically evaluate a typed Qwen4 attention adapter for tool receipts."""
+"""Fit and evaluate a native Qwen4 attention adapter for tool receipts."""
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+from dataclasses import dataclass
 import hashlib
 import json
 import math
@@ -18,9 +19,23 @@ from torch.nn import functional as F
 
 from prism_receipt_tasks import authored_history, make_cases, normalize, same_arguments, tool_receipt
 from training_suite.models.native_turn import NativeAssistantTurn
-from training_suite.models.qwen4_tool_adapter import SCHEMA, adapter_parameters, install_adapter
+from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
+from training_suite.models.qwen4_tool_adapter import SCHEMA, adapter_parameters, attention_output_targets, install_adapter
 from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
 from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
+
+
+@dataclass(frozen=True)
+class ScheduledTarget:
+    target_kind: str
+    sample: tuple | Qwen4AudioInput
+
+
+ACOUSTIC_CYCLE = (
+    "typed", "venue_first", "weather_first", "continuation", "typed", "conversation_first",
+    "clarification_first", "silence", "typed", "nonverbal", "venue_transcript", "weather_transcript",
+    "typed", "other_transcript", "continuation", "clean_speech",
+)
 
 
 def sha(path):
@@ -49,9 +64,38 @@ def pack(backplane, case):
 
 
 def loss(backplane, sample):
-    ids, positions, labels = sample
-    logits = backplane.model(input_ids=ids, use_cache=False, logits_to_keep=positions).logits
+    if isinstance(sample, Qwen4AudioInput):
+        expected = sample.labels[0, 1:]
+        positions = expected.ne(-100).nonzero(as_tuple=True)[0]
+        labels = expected[positions]
+        inputs = {"inputs_embeds": sample.inputs_embeds, "ple_input_ids": sample.input_ids}
+    else:
+        ids, positions, labels = sample
+        inputs = {"input_ids": ids}
+    logits = backplane.model(**inputs, use_cache=False, logits_to_keep=positions).logits
     return F.cross_entropy(logits[0].float(), labels)
+
+
+def acoustic_replay(backplane, profile, recipe_path):
+    from fit_qwen4_acoustic_connector import load_examples
+    from training_suite.training.acoustic_projection import load_acoustic_connector
+
+    recipe, read_speech, val_speech, teacher, heldout = load_examples(recipe_path)
+    if Path(recipe["initial_connector"]).resolve() != profile["connector"] or not recipe.get("sample_cycle"):
+        raise ValueError("mixed replay requires the serving connector and a stratified native acoustic recipe")
+    connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32).requires_grad_(False)
+
+    @torch.no_grad()
+    def prepare(item, kind):
+        frames = item.features.unsqueeze(0).to(device="cuda:0", dtype=torch.float32)
+        return ScheduledTarget(kind, backplane.pack(item.messages, connector(frames), tools=item.tools,
+                                                   audio_index=item.audio_index, response=item.response))
+
+    train = [prepare(item, "clean_speech") for item in read_speech]
+    train.extend(prepare(item, item.target_kind) for item in teacher)
+    validation = {key: [prepare(item, key).sample for item in group] for key, group in heldout.items()}
+    validation["clean_speech"] = [prepare(item, "clean_speech").sample for item in val_speech]
+    return train, validation
 
 
 def independent_eval(backplane, cases, path, token_budget):
@@ -106,6 +150,15 @@ def validation_loss(backplane, cohort):
     return sum(float(loss(backplane, sample)) for sample in cohort) / len(cohort)
 
 
+def mixed_validation(backplane, groups):
+    losses = {kind: validation_loss(backplane, samples) for kind, samples in groups.items()}
+    typed = losses["typed"]
+    if len(losses) == 1:
+        return typed, losses
+    acoustic = sum(value for kind, value in losses.items() if kind != "typed") / (len(losses) - 1)
+    return (typed + acoustic) / 2, losses
+
+
 def save_state(path, identity, step, parameters, optimizer, *, best_loss):
     temp = path.with_suffix(".tmp")
     torch.save({"identity": identity, "step": step, "best_loss": best_loss, "optimizer": optimizer.state_dict(),
@@ -114,21 +167,46 @@ def save_state(path, identity, step, parameters, optimizer, *, best_loss):
 
 
 def fit(args, backplane, profile, receipt):
+    from training_suite.training.acoustic_projection import scheduled_examples
+
     cases = {split: list(make_cases(split)) for split in ("train", "validation", "holdout")}
     recipe = {"schema": SCHEMA, "cases": cases, "seed": args.seed, "depth": args.depth, "rank": args.rank,
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
+    if args.acoustic_recipe:
+        acoustic_source = json.loads(args.acoustic_recipe.read_text())
+        cache = Path(acoustic_source["feature_cache"]) / acoustic_source["feature_extractor_sha256"]
+        features = {item.name: sha(item) for item in sorted(cache.glob("*.safetensors"))}
+        if not features:
+            raise ValueError("mixed receipt fit needs a complete donor feature cache")
+        recipe["acoustic_recipe_sha256"] = sha(args.acoustic_recipe)
+        recipe["acoustic_feature_sha256"] = features
+        recipe["acoustic_cycle"] = ACOUSTIC_CYCLE
     recipe_bytes = json.dumps(recipe, sort_keys=True).encode()
     identity = hashlib.sha256(recipe_bytes).hexdigest()
     if args.resume and sha(args.out / "recipe.json") != identity:
         raise ValueError("resume recipe differs from the pinned input and hyperparameters")
     if not args.resume:
         (args.out / "recipe.json").write_bytes(recipe_bytes)
-    train = [pack(backplane, case) for case in cases["train"]]
-    validation = [pack(backplane, case) for case in cases["validation"]]
+    train = [ScheduledTarget("typed", pack(backplane, case)) for case in cases["train"]]
+    validation = {"typed": [pack(backplane, case) for case in cases["validation"]]}
+    if args.acoustic_recipe:
+        acoustic_train, acoustic_validation = acoustic_replay(backplane, profile, args.acoustic_recipe)
+        train.extend(acoustic_train)
+        validation.update(acoustic_validation)
     torch.manual_seed(args.seed)
-    adapters = install_adapter(backplane.model, args.depth, args.rank, args.rank)
+    if "adapter" in profile["qwen4"]:
+        targets = attention_output_targets(backplane.model, args.depth)
+        if targets != receipt["runtime"]["native_attention_adapter_targets"]:
+            raise ValueError("loaded receipt adapter depth differs from the training recipe")
+        adapters = {name: backplane.model.get_submodule(name) for name in targets}
+        if any(adapter.down.shape[0] != args.rank or adapter.gain != 1 for adapter in adapters.values()):
+            raise ValueError("loaded receipt adapter scale differs from the training recipe")
+    else:
+        adapters = install_adapter(backplane.model, args.depth, args.rank, args.rank)
     parameters = adapter_parameters(adapters)
+    for parameter in parameters.values():
+        parameter.requires_grad_(True)
     optimizer = torch.optim.AdamW(parameters.values(), lr=args.learning_rate)
     checkpoint = args.out / "state.pt"
     if args.resume:
@@ -142,12 +220,15 @@ def fit(args, backplane, profile, receipt):
         start, best = state["step"], state["best_loss"]
     else:
         start = 0
-        best = initial = validation_loss(backplane, validation)
-        write_json(args.out / "initial.json", {"validation_loss": initial})
-    rng = random.Random(args.seed)
-    indices = []
-    while len(indices) < args.updates:
-        indices.extend(rng.sample(range(len(train)), len(train)))
+        best, initial_groups = mixed_validation(backplane, validation)
+        write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
+    if args.acoustic_recipe:
+        indices = scheduled_examples(train, ACOUSTIC_CYCLE, args.updates, args.seed)
+    else:
+        rng = random.Random(args.seed)
+        indices = []
+        while len(indices) < args.updates:
+            indices.extend(rng.sample(range(len(train)), len(train)))
     metadata = {"schema": SCHEMA, "base_index_sha256": sha(profile["model"] / "model.safetensors.index.json"),
                 "base_config_sha256": sha(profile["model"] / "config.json"), "depth": str(args.depth),
                 "rank": str(args.rank), "alpha": str(args.rank), "recipe_sha256": identity}
@@ -155,14 +236,16 @@ def fit(args, backplane, profile, receipt):
     validation_log = []
     for step in range(start, args.updates):
         optimizer.zero_grad(set_to_none=True)
-        value = loss(backplane, train[indices[step]])
+        item = train[indices[step]]
+        value = loss(backplane, item.sample)
         value.backward()
         gradient = float(torch.nn.utils.clip_grad_norm_(parameters.values(), 1.0, error_if_nonfinite=True))
         optimizer.step()
-        row = {"step": step + 1, "training_loss": float(value.detach()), "grad_norm": gradient}
+        row = {"step": step + 1, "target_kind": item.target_kind, "training_loss": float(value.detach()), "grad_norm": gradient}
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
-            heldout_loss = validation_loss(backplane, validation)
+            heldout_loss, group_losses = mixed_validation(backplane, validation)
             row["validation_loss"] = heldout_loss
+            row["validation_groups"] = group_losses
             if math.isfinite(heldout_loss) and (heldout_loss < best or not artifact.exists()):
                 best = heldout_loss
                 temporary = artifact.with_suffix(".tmp")
@@ -191,13 +274,18 @@ def main():
     parser.add_argument("--save-every", type=int, default=12)
     parser.add_argument("--learning-rate", type=float, default=0.0007)
     parser.add_argument("--seed", type=int, default=4721)
+    parser.add_argument("--acoustic-recipe", type=Path)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     profile = read_profile(args.profile)
-    if "qwen4" not in profile or (args.mode == "fit" and "adapter" in profile["qwen4"]):
-        raise ValueError("this procedure requires an explicit native Qwen4 profile; fit starts from the frozen base")
+    if "qwen4" not in profile:
+        raise ValueError("the receipt experiment needs an explicit native Qwen4 profile")
+    if args.acoustic_recipe and (args.mode != "fit" or "adapter" not in profile["qwen4"] or "donor_safetensors" not in profile):
+        raise ValueError("mixed acoustic fit requires an initialized receipt adapter and the native donor")
+    if not args.acoustic_recipe and args.mode == "fit" and "adapter" in profile["qwen4"]:
+        raise ValueError("the typed control fit starts from the frozen base model")
     if "prism_video" in profile:
         raise ValueError("this diagnostic isolates typed native tools")
     if not args.resume:

@@ -94,13 +94,15 @@ def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *
     ids = torch.tensor([prefix + target_ids], dtype=torch.long, device=device)
     labels = torch.tensor([[-100] * len(prefix) + target_labels], dtype=torch.long, device=device) if target_ids else None
     video_mask = ids == marker[1]
-    if int(video_mask.sum()) != tiles:
+    video_positions = video_mask[0].nonzero(as_tuple=True)[0]
+    if video_positions.numel() != tiles:
         raise RuntimeError("native video marker expansion disagrees with the projected rows")
     position, delta = geometry.get_rope_index(ids, video_mask.to(torch.int) * 2, video_grid_thw=grid)
-    embeddings = table(ids)
-    embeddings[video_mask] = video.to(device, table.weight.dtype)
+    # Activation checkpointing can make frozen token embeddings a gradient leaf.
+    embeddings = table(ids).index_copy(1, video_positions, video.to(device, table.weight.dtype).unsqueeze(0))
     if audio is not None:
-        embeddings[ids == backplane.audio_token_id] = audio.to(device, table.weight.dtype)
+        audio_positions = (ids[0] == backplane.audio_token_id).nonzero(as_tuple=True)[0]
+        embeddings = embeddings.index_copy(1, audio_positions, audio.to(device, table.weight.dtype).unsqueeze(0))
     return Qwen4AudioInput(ids, embeddings, labels, position_ids=position, rope_delta=delta)
 
 

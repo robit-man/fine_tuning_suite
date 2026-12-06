@@ -87,21 +87,27 @@ def test_video_only_tool_continuation_keeps_current_clip(monkeypatch):
 
 
 def test_video_answer_labels_follow_expanded_native_media_prefix():
-    prefix = [1, 7, 8, 9, 3]
+    prefix = [1, 6, 7, 8, 9, 3]
     table = torch.nn.Embedding(20, 2).requires_grad_(False)
+    table.register_forward_hook(lambda *_args: _args[-1].requires_grad_())
     encoder = SimpleNamespace(render_tokens=lambda *args, **options: prefix.copy(),
-                              render_tokens_and_labels=lambda *args, **options: (prefix + [4, 5], [-100] * 5 + [4, 5]))
+                              render_tokens_and_labels=lambda *args, **options: (prefix + [4, 5], [-100] * 6 + [4, 5]))
     tokenizer = SimpleNamespace(tokenize_segment=lambda text, **opts: [7, 8, 9] if text.startswith("<|") else [10, 7, 8, 9])
     backplane = SimpleNamespace(encoder=encoder, tokenizer=tokenizer, think=False,
+                                audio_token_id=6,
                                 model=SimpleNamespace(get_input_embeddings=lambda: table),
                                 signature=SimpleNamespace(hidden_width=2, context_limit=32))
     formatter = SimpleNamespace(video_processor=SimpleNamespace(merge_size=2, temporal_patch_size=2),
                                 replace_video_token=lambda *args: "native timestamped expansion")
     geometry = SimpleNamespace(get_rope_index=lambda ids, *args, **opts: (ids.clone(), None))
     rows = torch.randn(1, 2, requires_grad=True)
+    audio = torch.randn(2, 2, requires_grad=True)
     packed = qwen4_video_backplane.pack_video_rows(backplane, geometry, formatter, [], rows,
-                                                   torch.tensor([[1, 2, 2]]), 2, response="Test answer")
-    assert packed.input_ids.tolist() == [[1, 10, 7, 8, 9, 3, 4, 5]]
-    assert packed.labels.tolist() == [[-100] * 6 + [4, 5]]
+                                                   torch.tensor([[1, 2, 2]]), 2, audio=audio, response="Test answer")
+    assert packed.input_ids.tolist() == [[1, 6, 6, 10, 7, 8, 9, 3, 4, 5]]
+    assert packed.labels.tolist() == [[-100] * 8 + [4, 5]]
+    torch.testing.assert_close(packed.inputs_embeds[0, 1:3], audio)
+    torch.testing.assert_close(packed.inputs_embeds[0, 5:6], rows)
     packed.inputs_embeds.sum().backward()
     torch.testing.assert_close(rows.grad, torch.ones_like(rows))
+    torch.testing.assert_close(audio.grad, torch.ones_like(audio))

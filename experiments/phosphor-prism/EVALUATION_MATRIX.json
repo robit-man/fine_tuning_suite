@@ -1491,8 +1491,27 @@
       }
     },
     "supervised_projection_runner": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision.XwhPcv/run.sh",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-retry.gGT2Bo/run.sh",
       "sha256": "efccb1900743bb9b0fd4ae9f63f251b5fe5b1a85c67b9001f2295a2d0db4a571"
+    },
+    "supervised_projection_first_fit_failure": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision.XwhPcv/fit.log",
+      "sha256": "298ec48386addc5da716eb7628e11ecc7b134665f265ddd2d3f48ca471eeb705"
+    },
+    "supervised_projection_live_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-live-av.wSPNi8/run-decoder.sh",
+      "sha256": "488b0eb0763192925239a7ef075debb6a9c72a65d3962330ad1d762914bc7c0e"
+    },
+    "supervised_projection_retry": {
+      "identical_initial_evaluation": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-retry.gGT2Bo/fit/initial.json",
+        "sha256": "c052c65dc4509a46b523bd46e7eb3ad4425c2963f89636b8707f81db206082e6"
+      },
+      "updates": 24,
+      "steps": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-retry.gGT2Bo/fit/steps.jsonl",
+        "sha256": "95f725cf9e2fed5641935e7173e9547026fe9bbccda34f70950c9422341f1381"
+      }
     }
   },
   "prism_native_spoken_tools": {
@@ -3655,6 +3674,117 @@
     "spoken_only_first_start_failed": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio.Vlh49J/broker-speech.log",
       "sha256": "0b223fcf65534e7b2a7bcd31852ec1cb8974cb4af14d29601e040e22be319e7b"
+    },
+    "spoken_only_comparison": {
+      "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+      "timing_boundary": "client commit to first nonsilent PCM at client",
+      "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+      "cases": 12,
+      "legacy": {
+        "passed": 5,
+        "passed_by_kind": {
+          "weather": 2,
+          "no_tool": 1,
+          "clarification": 1,
+          "silence": 1
+        },
+        "pcm": {
+          "trials_with_pcm": 12,
+          "median_ms": 5762.50333850021,
+          "min_ms": 2382.7124260005803,
+          "max_ms": 11575.485213999855
+        }
+      },
+      "native": {
+        "passed": 3,
+        "passed_by_kind": {
+          "weather": 2,
+          "clarification": 1
+        },
+        "pcm": {
+          "trials_with_pcm": 12,
+          "median_ms": 3561.809550000362,
+          "min_ms": 2200.0381300003937,
+          "max_ms": 9912.69607400136
+        }
+      },
+      "both_pass": 3,
+      "both_fail": 7,
+      "native_only_pass": 0,
+      "legacy_only_pass": 2,
+      "paired_pcm_delta": {
+        "pairs": 12,
+        "median_native_minus_legacy_ms": -522.596194500693
+      },
+      "lost_cases": [
+        "direct",
+        "silence"
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio-retry.e1PDSb/comparison.json",
+        "sha256": "1e8c6f46f3723757e6857dc1dcf07b573cb578d382ebed52d6ebc7583552c366"
+      }
+    },
+    "spoken_only_playback": {
+      "input_sha256": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-audio-speaker-pair.wqc8dN/input.sha256",
+        "sha256": "b05535c30d28e019abb02770264b702df8e0ae4eefa8dd62933b25220d0b4d73"
+      },
+      "sink": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-audio-speaker-pair.wqc8dN/sink.txt",
+        "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+      },
+      "exit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-audio-speaker-pair.wqc8dN/exit",
+        "sha256": "52f96c26a39ed25108a6db43d6e11c6051eba8a498a5baab1891adfa7ac7c262"
+      }
+    },
+    "mixed_fit_preflight": {
+      "training_groups": {
+        "typed": 68,
+        "clean_speech": 32,
+        "weather_transcript": 31,
+        "weather_first": 31,
+        "continuation": 63,
+        "other_transcript": 15,
+        "conversation_first": 8,
+        "venue_transcript": 20,
+        "venue_first": 20,
+        "clarification_first": 7,
+        "silence": 3,
+        "nonverbal": 3
+      },
+      "validation_groups": {
+        "entity_first_response": 8,
+        "entity_transcript": 8,
+        "entity_tool_continuation": 8,
+        "acoustic_abstention": 4,
+        "clean_speech": 8,
+        "typed": 18
+      },
+      "scheduled_updates": {
+        "typed": 16,
+        "venue_first": 4,
+        "weather_first": 4,
+        "continuation": 8,
+        "conversation_first": 4,
+        "clarification_first": 4,
+        "silence": 4,
+        "nonverbal": 4,
+        "venue_transcript": 4,
+        "weather_transcript": 4,
+        "other_transcript": 4,
+        "clean_speech": 4
+      },
+      "feature_cache": "ae6b5d4847a90f8e510a0301d573a12de5fd486a40953f2b9bf16423240fb1bf",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-mixed-fit.piZQW1/preflight.json",
+        "sha256": "e9b75104be71bd6a03f07c560c1b6789e18078d232e836c26116c5e7340567ca"
+      },
+      "runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-mixed-fit.piZQW1/run.sh",
+        "sha256": "783d5e37f33f8726344ea06f37666e6e42de2ae25c41653eaccdf1e5d9773db5"
+      }
     }
   }
 }

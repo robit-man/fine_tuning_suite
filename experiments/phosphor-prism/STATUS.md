@@ -354,6 +354,11 @@ All three runs processed the same 96 frozen input digests with native thinking e
 - The calculator follow-up repeated the interrupted kernel explanation in both its prepared text and the independent speaker transcription. ASR also read the spoken result as 3412, while the verified receipt and prepared reply contained 341. The clock follow-up stayed on the new topic.
 - The six attempts used the production client, native thinking, the original Talker, and private PCM and speaker routes. The physical microphone stayed attached to the live service. This development run leaves physical acoustic timing and sealed duplex qualification open. See `receipts/ornith-workstation-duplex-development.VXErKB/duplex-evidence.sha256`.
 
+## Workstation calculator pronunciation comparison
+
+- Applied only the calculator pronunciation change from `455c80a98c53f6b27be566dfcf0bb5a1f2edb2b3` to an isolated copy of the pinned client runtime. Replayed the same two calculator and two conversational inputs through both arms. All eight virtual speaker captures completed, both requested effects per arm were independently verified, and the conversational inputs produced no calls.
+- The model prepared byte-identical replies across arms. The original Talker received digits for the two reference results and their spelled forms for the two candidate results. Its input text for the two conversational turns matched across arms. The independent lexical screen recovered both calculator results in both arms and recorded other word errors. This comparison verifies where the pronunciation change took effect and leaves broad spoken fidelity and physical playback qualification open. See `receipts/ornith-workstation-numeral-playback.aC0Quc/numeral-playback-evidence.sha256`.
+
 ## Egg production tool-intent diagnostic
 
 - Replayed frozen Talker-generated caller audio into the running Ornith production voice service with its 55-tool catalog, native thinking, bundled voice, and ReSpeaker output. The first attempt collected 3 of 16 planned turns, with two completed speaker streams. The spoken input was injected as PCM. It did not traverse the physical microphone.

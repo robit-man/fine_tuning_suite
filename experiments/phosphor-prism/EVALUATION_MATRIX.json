@@ -2525,6 +2525,27 @@
       "input_audio_asr": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/input-asr/summary.json",
         "sha256": "99042cf7c172b517cce93a5cfdc7d1abb7dddb7e8d8d2ccaa646bc9b4775924a"
+      },
+      "exact_typed_tools": {
+        "scope": "Same stills, tool definitions and system instructions, with exact typed questions and speech disabled",
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/typed-tools/summary.json",
+          "sha256": "d9e001aa6d547e6ab12c19e2d84d48072aad813ee4182572d840d11bb40a9596"
+        },
+        "results": {
+          "initial": {
+            "cases": 5,
+            "passed": 5,
+            "unexpected_call_cases": []
+          },
+          "explicit_tool_policy": {
+            "cases": 5,
+            "passed": 4,
+            "unexpected_call_cases": [
+              "tamarack"
+            ]
+          }
+        }
       }
     }
   },

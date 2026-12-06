@@ -209,6 +209,8 @@ The native server loads the adapter's engaged live-call prompt above the profile
 
 Start `sophon-live-mic` with `--token-file` pointing to the same owner-only token file. Pass `--playback-prebuffer-ms 900` to use the Phosphor initial speech buffer. The transport records first PCM separately from playback start. Configure hardware and connector-backed tools in the local tool portal.
 
+The `phosphor_harness.shell_timeout_s` setting limits foreground shell calls and defaults to 15 seconds. The receipt reports the applied limit. If a timeout or transport failure leaves the result unconfirmed, the runtime returns an error for the same call on a later round of that turn. Use a new observation to establish the current state before recovery.
+
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)

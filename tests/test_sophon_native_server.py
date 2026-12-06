@@ -44,6 +44,29 @@ def test_profile_validates_native_qwen4_reasoning_effort(profile_file):
         read_profile(profile_file)
 
 
+def test_phosphor_profile_requires_private_token_and_bounds_foreground_shell(profile_file):
+    pytest.importorskip("websockets")
+    token = profile_file.parent / "portal.token"
+    token.write_text("fixture-token-for-proof-of-config\n")
+    token.chmod(0o600)
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64}
+    settings = {"url": "http://127.0.0.1:19693", "token_file": token.name, "shell_timeout_s": 15}
+    profile["phosphor_harness"] = settings
+    profile_file.write_text(json.dumps(profile))
+    resolved = read_profile(profile_file)
+    assert resolved["qwen4"]["reasoning_effort"] == "low"
+    assert resolved["phosphor_harness"]["token_file"] == token
+    token.chmod(0o644)
+    with pytest.raises(ValueError, match="readable only by its owner"):
+        read_profile(profile_file)
+    token.chmod(0o600)
+    settings["shell_timeout_s"] = 271
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="foreground shell timeout"):
+        read_profile(profile_file)
+
+
 def test_native_mcp_result_binding_references_only_operator_allowlisted_tools(profile_file):
     profile = json.loads(profile_file.read_text())
     binding = {"tool": "hours", "argument": "code", "source_tool": "lookup",

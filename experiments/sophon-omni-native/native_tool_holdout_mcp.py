@@ -24,6 +24,25 @@ TOOL_TABLES = {
 }
 
 
+def load_venue_catalog(path):
+    import json
+
+    records = json.loads(path.read_text())["venues"]
+    sites, hours = TOOL_TABLES["lookup_site"][2], TOOL_TABLES["get_opening_hours"][2]
+    added_sites, added_hours = {}, {}
+    for row in records:
+        if (set(row) != {"name", "site_code", "district", "opening_time"}
+                or not all(isinstance(value, str) and value.strip() == value and value for value in row.values())):
+            raise ValueError("invalid local venue fixture record")
+        name, code = row["name"].casefold(), row["site_code"].casefold()
+        if name in sites or name in added_sites or code in hours or code in added_hours:
+            raise ValueError("venue catalog collides with an existing fixture")
+        added_sites[name] = {"site_code": code, "district": row["district"]}
+        added_hours[code] = {"opening_time": row["opening_time"]}
+    sites.update(added_sites)
+    hours.update(added_hours)
+
+
 async def list_tools(_context, _params):
     from mcp import types
 
@@ -59,6 +78,14 @@ async def main():
 
 
 if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+
     import anyio
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--venue-catalog", type=Path)
+    args = parser.parse_args()
+    if args.venue_catalog is not None:
+        load_venue_catalog(args.venue_catalog)
     anyio.run(main)

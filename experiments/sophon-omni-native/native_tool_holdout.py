@@ -76,13 +76,18 @@ def normalized(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+(?::[0-9]+)?(?:'[a-z]+)?", text))
 
 
-def sandbox_configuration(python: Path, mcp_site: Path) -> dict:
+def sandbox_configuration(python: Path, mcp_site: Path, *, venue_catalog: Path | None = None) -> dict:
     server = Path(__file__).with_name("native_tool_holdout_mcp.py").resolve()
     paths = (Path("/usr"), Path("/lib"), Path("/lib64"), python.parent.parent, mcp_site, server)
+    if venue_catalog is not None:
+        venue_catalog = venue_catalog.resolve(strict=True)
+        paths = (*paths, venue_catalog)
     args = ["--unshare-all", "--die-with-parent", "--clearenv", "--dev", "/dev", "--proc", "/proc"]
     for path in paths:
         args.extend(["--ro-bind", str(path), str(path)])
     args.extend(["--setenv", "PYTHONPATH", str(mcp_site), "--", str(python), "-B", str(server)])
+    if venue_catalog is not None:
+        args.extend(["--venue-catalog", str(venue_catalog)])
     return {"command": "/usr/bin/bwrap", "args": args, "allowlist": list(TOOL_TABLES)}
 
 

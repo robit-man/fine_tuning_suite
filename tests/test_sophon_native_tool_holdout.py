@@ -29,6 +29,7 @@ PROBES = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
 sys.path.insert(0, str(PROBES))
 from native_tool_holdout import CASES, PROMPT, sandbox_configuration, score  # noqa: E402
 import native_tool_holdout  # noqa: E402
+import native_tool_holdout_mcp  # noqa: E402
 from probe_native_acoustic_websocket import read_pcm_fixture, replay  # noqa: E402
 from probe_native_tool_transcripts import chain_phase, run_case  # noqa: E402
 
@@ -36,6 +37,23 @@ from probe_native_tool_transcripts import chain_phase, run_case  # noqa: E402
 def case_with_id(identifier):
     _, _, _, _, calls, phrases = next(row for row in CASES if row[0] == identifier)
     return {"calls": calls, "final_phrase_groups": phrases}
+
+
+def test_venue_catalog_adds_local_receipts_and_rejects_duplicate_entries(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    monkeypatch.setattr(native_tool_holdout_mcp, "TOOL_TABLES", deepcopy(native_tool_holdout_mcp.TOOL_TABLES))
+    record = {"name": "Example Clock Gallery", "site_code": "fixture-clock", "district": "South Gate", "opening_time": "8:30 AM"}
+    catalog = tmp_path / "venues.json"
+    catalog.write_text(json.dumps({"venues": [record, record]}))
+    with pytest.raises(ValueError, match="collides"):
+        native_tool_holdout_mcp.load_venue_catalog(catalog)
+    assert "fixture-clock" not in native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]
+    catalog.write_text(json.dumps({"venues": [record]}))
+    native_tool_holdout_mcp.load_venue_catalog(catalog)
+    assert native_tool_holdout_mcp.TOOL_TABLES["lookup_site"][2][record["name"].casefold()]["site_code"] == "fixture-clock"
+    assert native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]["fixture-clock"] == {"opening_time": "8:30 AM"}
+    assert "copper-heron" in native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]
 
 
 def test_strict_tool_score_rejects_wrong_calls_batched_rounds_and_fake_result():

@@ -130,6 +130,10 @@ async def replay_images(args):
     from training_suite.sophon_speech import SAMPLE_RATE
 
     rows = cases(args)
+    if args.split is not None:
+        rows = [row for row in rows if row.get("split") == args.split]
+        if not rows:
+            raise ValueError(f"no image replay cases for {args.split}")
     args.out.mkdir(mode=0o700)
     evidence = []
     for row in rows:
@@ -168,6 +172,7 @@ def main():
     reference.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     replay = modes.add_parser("replay")
     replay.add_argument("--url", required=True)
+    replay.add_argument("--split", choices=("train", "validation", "holdout"))
     for mode in (reference, replay):
         mode.add_argument("--manifest", type=Path, required=True)
         mode.add_argument("--manifest-sha256", required=True)

@@ -2547,6 +2547,110 @@
           }
         }
       }
+    },
+    "spoken_image_intent_connector": {
+      "scope": "Fresh matched still-image, speech and native local MCP tool replay",
+      "corpus": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fixtures/manifest.json",
+        "sha256": "cc2e05b422f6a3e9262a812fee0d30802eaae12464d8e677184d0825d843e27f"
+      },
+      "local_tool_catalog": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fixtures/catalog.json",
+        "sha256": "cb456b0f12397e2e7611844a28f02aa956513bcbad69a7c01a1608aacba38ccf"
+      },
+      "split_cases": {
+        "train": 17,
+        "validation": 9,
+        "holdout": 9
+      },
+      "independent_asr": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/screen/summary.json",
+        "sha256": "f640285617c32759c968bb398963c09a2d3aa70786c9831beed298aa9afd8358"
+      },
+      "exact_spoken_question_reads": 17,
+      "spoken_questions": 18,
+      "dropped_training_uses": [
+        "train-color0-right",
+        "train-color1-right"
+      ],
+      "frozen_passed": 7,
+      "frozen_cases": 9,
+      "frozen_result": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/frozen/replay/summary.json",
+        "sha256": "6f3516a3c34f4dce5c454079933b1f221d27a3958258dd45cb43956d52fd47cb"
+      },
+      "rank": 16,
+      "updates_scheduled": 64,
+      "fit_recipe": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fit/recipe.json",
+        "sha256": "77a90d886f59f76a9442f4c9eaeb5176b94034f457f189693cf29eafe9ee2aea"
+      },
+      "fit_inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/fit-inputs.sha256",
+        "sha256": "602fb15449b05e1595ff4a46a84b97ae7112aa219b4ec0234641837ab833e066"
+      },
+      "status": "connector_fit_live_and_adapted_replays_staged",
+      "frozen_speaker_checks": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/frozen/speaker/holdout-venue0-hours.finished",
+          "sha256": "26eceb84040df0e912508a720472421ad4917f8ce0f1a912ebef6c86d56ecea1"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/frozen/speaker/holdout-venue1-hours.finished",
+          "sha256": "e73e127332b9b56d225c47b7f7c261c2262604dd5594cd31965b2d658e8173ae"
+        }
+      ]
+    },
+    "video_layerwise_original_state_comparison": {
+      "same_prompt_token_ids_and_rotary_positions": true,
+      "cases": 4,
+      "visual_rows_per_case": 576,
+      "metrics": {
+        "0": {
+          "inherited": {
+            "relative_rmse": 1.029323250055313,
+            "row_cosine": 0.590174674987793,
+            "linear_cka": 0.3936811685562134
+          },
+          "learned": {
+            "relative_rmse": 1.0303036570549011,
+            "row_cosine": 0.5901317000389099,
+            "linear_cka": 0.3990248814225197
+          }
+        },
+        "1": {
+          "inherited": {
+            "relative_rmse": 1.0191452205181122,
+            "row_cosine": 0.5872822254896164,
+            "linear_cka": 0.37534500658512115
+          },
+          "learned": {
+            "relative_rmse": 1.0422425270080566,
+            "row_cosine": 0.5788556933403015,
+            "linear_cka": 0.3817653954029083
+          }
+        },
+        "2": {
+          "inherited": {
+            "relative_rmse": 0.9655923992395401,
+            "row_cosine": 0.5876409709453583,
+            "linear_cka": 0.38269756734371185
+          },
+          "learned": {
+            "relative_rmse": 1.0325794219970703,
+            "row_cosine": 0.5581154227256775,
+            "linear_cka": 0.38465477526187897
+          }
+        }
+      },
+      "source": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-layer-state-comparison.oK0DoD/probe.py",
+        "sha256": "5c8fa585ee23ca8e11547b192cebfbadbf1750b1da3c25f12e722298b957ba28"
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-layer-state-comparison.oK0DoD/read/summary.json",
+        "sha256": "8959e7c4aa174557d30e2f94d246fe3945faaa511e1e20cdf2fceb7b184bb041"
+      }
     }
   },
   "prism_native_spoken_tools": {

@@ -8,6 +8,7 @@ import pytest
 
 from training_suite.models.native_turn import NativeAssistantTurn, decode_native_turn
 from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
+from training_suite.sophon_speech import SophonSpeech
 
 
 def test_qwen_native_tool_blocks_are_distinct_from_speech():
@@ -166,3 +167,30 @@ def test_reviewed_acoustic_tool_data_keeps_the_result_in_context():
 
     with pytest.raises(ValueError, match="reviewed single-audio training trajectory"):
         acoustic_tool_examples({**row, "split": "test"}, acoustic_span)
+
+
+@pytest.mark.parametrize("receipt_status,spoken", [("ok", "The answer is four hundred eight."),
+                                                  ("error", "The answer is 408.")])
+def test_verified_integer_is_spoken_without_changing_native_results(receipt_status, spoken):
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+
+    class Speech(SophonSpeech):
+        def frames(self, text, language, *, cancelled):
+            self.last_spoken = text
+            yield b"\0\1"
+
+    call = '<tool_call>{"name":"safe_math_eval","arguments":{"expression":"17*24"}}</tool_call><|im_end|>'
+    model = ScriptedBackplane(call, "The answer is 408.<|im_end|>", "Read item 408.<|im_end|>")
+    worker = Speech("ws://127.0.0.1:8120/tts")
+    runtime = NativeTurnRuntime(model, worker)
+    schema = {"type": "function", "function": {"name": "safe_math_eval", "parameters": {"type": "object"}}}
+    messages = [{"role": "user", "content": "Calculate seventeen times twenty-four."}]
+    events = list(runtime.run_committed_turn(
+        messages, tools=[schema], dispatch=lambda call, _: NativeToolResult(call, receipt_status, {"result": 408}),
+    ))
+    assert any(isinstance(event, NativeToolResult) and event.data["result"] == 408 for event in events)
+    assert any(isinstance(event, NativeAssistantTurn) and event.text == "The answer is 408." for event in events)
+    assert worker.last_spoken == spoken
+    list(runtime.run_committed_turn([{"role": "user", "content": "Read the item number."}]))
+    assert worker.last_spoken == "Read item 408."

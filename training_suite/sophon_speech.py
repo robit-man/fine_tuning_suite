@@ -217,6 +217,21 @@ class SophonSpeech:
         except (OSError, WebSocketException) as exc:
             raise SophonSpeechError("Sophon worker disconnected or timed out") from exc
 
+    def format_verified_integers(self, text: str, language: str, values: set[int]) -> str:
+        """Pronounce successful integer results in the final utterance."""
+        if language != "en" or not values:
+            return text
+        from num2words import num2words
+
+        spellings = {str(value): num2words(value, lang="en").replace(" and ", " ") for value in values}
+        words = _spell_english_multiplication(text).split(" ")
+        for index, word in enumerate(words):
+            token = word.lstrip("([\t\r\n\"“‘").rstrip(")]\t\r\n\"”’.,!?:;")
+            if expanded := spellings.get(token.replace("−", "-")):
+                start = word.index(token)
+                words[index] = f"{word[:start]}{expanded}{word[start + len(token):]}"
+        return " ".join(words)
+
     def frames(self, text: str, language: str, *, cancelled: Event | None = None) -> Iterator[bytes]:
         """Submit a validated finalized utterance and yield original PCM frames."""
         if cancelled is not None and cancelled.is_set():

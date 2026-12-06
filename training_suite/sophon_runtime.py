@@ -144,6 +144,13 @@ class NativeTurnRuntime:
         history = list(messages)
         audio_index = len(history) - 1 if media is not None else None
         seen_calls = set()
+        verified_integers = set()
+        format_integers = getattr(self.speech, "format_verified_integers", None)
+
+        def speech_text(text):
+            if callable(format_integers) and verified_integers:
+                return format_integers(text, language, verified_integers)
+            return text
 
         def execute(call):
             if cancel.is_set():
@@ -174,7 +181,7 @@ class NativeTurnRuntime:
                 return
             if not turn.calls:
                 if speak and turn.text:
-                    yield from self._speech(turn.text, language, cancel)
+                    yield from self._speech(speech_text(turn.text), language, cancel)
                 return
             history.append(turn.as_message())
             deadline = time.monotonic() + tool_timeout_s
@@ -183,7 +190,7 @@ class NativeTurnRuntime:
             try:
                 pending = [(call, executor.submit(execute, call)) for call in turn.calls]
                 if speak and turn.text:
-                    yield from self._speech(turn.text, language, cancel)
+                    yield from self._speech(speech_text(turn.text), language, cancel)
                 # The caller can cancel playback and pending tools while either runs.
                 remaining = {future for _, future in pending}
                 while remaining and not cancel.is_set() and time.monotonic() < deadline:
@@ -198,6 +205,11 @@ class NativeTurnRuntime:
                     if result.call != call or result.status not in {"ok", "error", "cancelled"}:
                         raise ValueError("tool result does not match its committed call")
                     results.append((result, result.as_message()))
+                    if result.status == "ok" and result.call.name == "safe_math_eval" and isinstance(result.data, dict):
+                        value = result.data.get("result")
+                        if (type(value) in (int, float) and abs(value) <= 999_999_999
+                                and int(value) == value):
+                            verified_integers.add(int(value))
                 finished = True
                 for result, message in results:
                     if cancel.is_set():

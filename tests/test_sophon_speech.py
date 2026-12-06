@@ -428,3 +428,15 @@ def test_acoustic_features_are_reused_only_with_matching_audio_and_extractor(tmp
     source.write_bytes(b"changed fixture")
     with pytest.raises(ValueError, match="frozen source hash"):
         cache.get(source, audio_sha256=clip_identity, encode=lambda _path: pytest.fail("invalid audio was encoded"))
+
+
+def test_verified_integer_speech_keeps_decimals_and_identifiers_intact():
+    worker = LocalWorker()
+    line = "The balance is −312. File ID408 and version 408.2 stay literal. (408)"
+    assert worker.format_verified_integers(line, "en", {-312, 408}) == (
+        "The balance is minus three hundred twelve. File ID408 and version 408.2 stay literal. (four hundred eight)"
+    )
+    assert worker.format_verified_integers(line, "ja", {-312, 408}) == line
+    assert worker.format_verified_integers("17 x 24 = 408. Both totals are 408.", "en", {408}) == (
+        "Seventeen times twenty-four equals four hundred eight. Both totals are four hundred eight."
+    )

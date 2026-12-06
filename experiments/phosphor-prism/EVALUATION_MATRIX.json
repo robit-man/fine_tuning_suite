@@ -8499,7 +8499,7 @@
       "speaker_sink": "bluez_output.8E_9C_3A_13_1C_39.1"
     },
     "observed_training_preferences": {
-      "status": "all_optimizer_updates_completed_heldout_tests_pending",
+      "status": "expression_and_typed_evaluated_spoken_tools_queued",
       "native_acoustic_training_observations": 36,
       "by_style": {
         "fear": 14,
@@ -8579,6 +8579,162 @@
             "sha256": "5e31ab73736511dba70cb3ce968119b49bdb5b66eb6201c73c0fa81a36aed3b2"
           }
         }
+      },
+      "qualification": {
+        "status": "expression_and_typed_evaluated_spoken_tools_queued",
+        "fixed_reading": {
+          "native_audio": {
+            "reference": {
+              "cases": 27,
+              "correct_words": 13,
+              "correct_words_and_cue_placement": 7,
+              "by_style": {
+                "fear": {
+                  "cases": 8,
+                  "correct_words": 0,
+                  "correct_words_and_cue_placement": 0,
+                  "expressive_correct_words_and_cue_placement": 0
+                },
+                "anger": {
+                  "cases": 9,
+                  "correct_words": 6,
+                  "correct_words_and_cue_placement": 0,
+                  "expressive_correct_words_and_cue_placement": 0
+                },
+                "neutral": {
+                  "cases": 10,
+                  "correct_words": 7,
+                  "correct_words_and_cue_placement": 7,
+                  "expressive_correct_words_and_cue_placement": 6
+                }
+              }
+            },
+            "candidate": {
+              "cases": 27,
+              "correct_words": 16,
+              "correct_words_and_cue_placement": 8,
+              "by_style": {
+                "fear": {
+                  "cases": 8,
+                  "correct_words": 2,
+                  "correct_words_and_cue_placement": 0,
+                  "expressive_correct_words_and_cue_placement": 0
+                },
+                "anger": {
+                  "cases": 9,
+                  "correct_words": 7,
+                  "correct_words_and_cue_placement": 1,
+                  "expressive_correct_words_and_cue_placement": 0
+                },
+                "neutral": {
+                  "cases": 10,
+                  "correct_words": 7,
+                  "correct_words_and_cue_placement": 7,
+                  "expressive_correct_words_and_cue_placement": 6
+                }
+              }
+            }
+          },
+          "exact_text": {
+            "reference": {
+              "cases": 27,
+              "correct_words": 19,
+              "correct_words_and_cue_placement": 13,
+              "by_style": {
+                "fear": {
+                  "cases": 8,
+                  "correct_words": 3,
+                  "correct_words_and_cue_placement": 2,
+                  "expressive_correct_words_and_cue_placement": 0
+                },
+                "anger": {
+                  "cases": 9,
+                  "correct_words": 6,
+                  "correct_words_and_cue_placement": 2,
+                  "expressive_correct_words_and_cue_placement": 1
+                },
+                "neutral": {
+                  "cases": 10,
+                  "correct_words": 10,
+                  "correct_words_and_cue_placement": 9,
+                  "expressive_correct_words_and_cue_placement": 7
+                }
+              }
+            },
+            "candidate": {
+              "cases": 27,
+              "correct_words": 27,
+              "correct_words_and_cue_placement": 17,
+              "by_style": {
+                "fear": {
+                  "cases": 8,
+                  "correct_words": 8,
+                  "correct_words_and_cue_placement": 3,
+                  "expressive_correct_words_and_cue_placement": 1
+                },
+                "anger": {
+                  "cases": 9,
+                  "correct_words": 9,
+                  "correct_words_and_cue_placement": 4,
+                  "expressive_correct_words_and_cue_placement": 2
+                },
+                "neutral": {
+                  "cases": 10,
+                  "correct_words": 10,
+                  "correct_words_and_cue_placement": 10,
+                  "expressive_correct_words_and_cue_placement": 8
+                }
+              }
+            }
+          }
+        },
+        "tool_schemas_visible": {
+          "reference": {
+            "cases": 30,
+            "turns_with_unrequested_tools": 8,
+            "speakable_replies": 16
+          },
+          "candidate": {
+            "cases": 30,
+            "turns_with_unrequested_tools": 6,
+            "speakable_replies": 24
+          }
+        },
+        "typed_tool_passes": {
+          "reference": 19,
+          "candidate": 22
+        },
+        "typed_tool_gains": [
+          "parcel-repair-0",
+          "parcel-repair-1",
+          "parcel-missing",
+          "garden-direct"
+        ],
+        "typed_tool_losses": [
+          "garden-missing"
+        ],
+        "receipts": {
+          "training_summary": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-resume.qFaxaN/fit/summary.json",
+            "sha256": "93a54fbfa51764ace56edb74e521f0f014e56eb626c7f4c30552e59dc006370f"
+          },
+          "audio_and_exact_text_comparison": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-resume.qFaxaN/paired-input-paths.json",
+            "sha256": "af50b52762e255b4a39d4b889d1e1e6826e319e9da5d7278e0966f16a451b493"
+          },
+          "prior_fit_same_target_comparison": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-resume.qFaxaN/same-target-native-expression-paired.json",
+            "sha256": "ebec59fa5680bd0d7375649b09dc3c36dc097a5308c62535d1f651379aaa669a"
+          },
+          "typed_tools_comparison": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-resume.qFaxaN/paired-native-typed-tools.json",
+            "sha256": "2e818f98ff1f74027a6379556b240c645992fd03bdeb72bf67cee35b302587b3"
+          },
+          "queued_spoken_tool_profiles": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reviewed-retention.dIifd4/arms.sha256",
+            "sha256": "8d64197b7df8d7b780a51bbcbd8eb72c785dc6d6bfc8b93dab940da228b8ab03"
+          }
+        }
       }
     },
     "broader_live_dialogue": {
@@ -8631,6 +8787,38 @@
         "tests": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-dialogue-listening.5mpZ9L/pytest.log",
           "sha256": "1ef1cc3acd6db2f5b79207a7e077bf8c873a4a286e3df4928bdd9cf1fc2691dd"
+        }
+      },
+      "lexical_screen": {
+        "caller_cases": 13,
+        "caller_exact": 9,
+        "authored_clips": 14,
+        "authored_clips_exact": 12,
+        "authored_by_delivery": {
+          "fear": {
+            "cases": 3,
+            "exact": 3
+          },
+          "anger": {
+            "cases": 3,
+            "exact": 3
+          },
+          "sadness": {
+            "cases": 3,
+            "exact": 3
+          },
+          "joy": {
+            "cases": 5,
+            "exact": 3
+          }
+        },
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-dialogue-listening.5mpZ9L/lexical.json",
+          "sha256": "b14a5244014a4c4f3aa8bfd971aaf392b813f49ab0c985f678815749d4605dee"
+        },
+        "pinned_inputs": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-dialogue-listening.5mpZ9L/lexical-inputs.sha256",
+          "sha256": "3360d9121ea8b0eb76d574f480304c7de44c75d76fc34d15014ddc278a2588b4"
         }
       }
     }

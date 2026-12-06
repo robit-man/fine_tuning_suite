@@ -10806,6 +10806,19 @@
         "sha256": "77918ea4edd98c72e0f1d6519e2a6e96f40bc9cc77deaf8901ea5b2dbcb0f928"
       }
     },
+    "pcm_progress_deadline_candidate": {
+      "status": "matched_production_completion_improved_component_only",
+      "completed_speaker_replies": [4, 4],
+      "reference_completed_speaker_replies": [2, 4],
+      "consumer_wait_completed_speaker_replies": [2, 4],
+      "synthesis_deadline_failures": [0, 4],
+      "post_input_deadline_misses": [2, 4],
+      "longest_prepared_text_to_completed_playback_s": 60.557,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-pcm-progress.N0ve5V/final-panel/paired-diagnostic.json",
+        "sha256": "01394014f1a341f4b8089d8643af866af81aa6ed273a4a4e0c9eb8c6193a8c97"
+      }
+    },
     "production_barge_in_diagnostic": {
       "attempted": 1,
       "audio_fence_passes": 1,

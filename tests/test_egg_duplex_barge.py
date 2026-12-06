@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parents[1] / "experiments" / "phosphor-prism"))
 
 from replay_egg_duplex_barge import classify
+from replay_egg_revision import score_revision
 
 
 def trace():
@@ -38,3 +39,17 @@ def test_late_prior_speech_or_tool_fails_fence():
     result = classify(events, blocks[:1], old=2, fresh=4, injection_ns=1_200_000_000)
     assert result["pass"] is False
     assert result["prior_tool_after_interrupt"] is True
+
+
+def test_revision_never_releases_a_replaced_draft():
+    events = [
+        {"event": "draft_started", "generation": 1, "monotonic_us": 1},
+        {"event": "draft_revised", "generation": 1, "monotonic_us": 2},
+        {"event": "draft_started", "generation": 2, "monotonic_us": 3},
+        {"event": "turn_committed", "generation": 2, "monotonic_us": 4},
+        {"event": "first_non_silent_pcm", "generation": 2, "monotonic_us": 6},
+    ]
+    assert score_revision(events)["revision_fence_passed"]
+    assert not score_revision(events + [{"event": "tool_call", "generation": 1, "monotonic_us": 7}])[
+        "revision_fence_passed"
+    ]

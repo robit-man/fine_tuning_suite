@@ -15,6 +15,7 @@ import random
 import re
 from tempfile import TemporaryDirectory
 from threading import Event
+import wave
 
 from safetensors.torch import load_file, save_file
 import torch
@@ -44,6 +45,10 @@ ACOUSTIC_CYCLE = (
     "clarification_first", "silence", "typed", "nonverbal", "venue_transcript", "weather_transcript",
     "typed", "other_transcript", "continuation", "clean_speech",
 )
+READ_RECEIPT_CYCLE = (
+    "read_select_audio", "read_close_audio", "read_select_text", "read_close_text",
+    "read_conversation_audio", "read_conversation_text",
+)
 
 EXPRESSION_CUE_EXPOSURE = {
     "expression": (
@@ -63,6 +68,15 @@ def balanced_expression_cycle(cycle):
     """Reallocate samples within each expression lane without changing the lane order."""
     buckets = {lane: iter(slots) for lane, slots in EXPRESSION_CUE_EXPOSURE.items()}
     return tuple(f"{kind}/{next(buckets[kind])}" if kind in buckets else kind for kind in cycle * 6)
+
+
+def mix_read_receipt_cycle(cycle):
+    mixed = []
+    for block, offset in enumerate(range(0, len(cycle), 4)):
+        mixed.extend(cycle[offset:offset + 4])
+        start = 2 * block % len(READ_RECEIPT_CYCLE)
+        mixed.extend(READ_RECEIPT_CYCLE[start:start + 2])
+    return tuple(mixed)
 
 
 def expression_sampling_kind(lane, sample):
@@ -129,15 +143,18 @@ def pack(backplane, case):
     return pack_text_history(backplane, authored_history(case), case["tools"], case["id"])
 
 
-def pack_text_history(backplane, history, tools, name):
+def pack_text_history(backplane, history, tools, name, *, only_final=False):
     options = backplane.thinking_controls()
     ids, labels = backplane.encoder.render_tokens_and_labels(history, tools, **options)
-    for i in range(2, len(history)):
+    start = len(history) - 1 if only_final else 2
+    for i in range(start, len(history)):
         if history[i]["role"] != "assistant":
             continue
         prefix = backplane.encoder.render_tokens(history[:i], tools, add_generation_prompt=True, **options)
         if prefix != ids[:len(prefix)] or labels[len(prefix)] == -100:
             raise ValueError(f"native training and decoding prefixes differ in {name} at assistant turn {i}")
+        if only_final:
+            labels = [-100] * len(prefix) + labels[len(prefix):]
     if not ids or len(ids) != len(labels) or labels[0] != -100 or len(ids) > backplane.signature.context_limit:
         raise ValueError(f"invalid native supervised sequence in {name}")
     positions, target = zip(*[(i, label) for i, label in enumerate(labels[1:]) if label != -100], strict=True)
@@ -283,6 +300,83 @@ def acoustic_replay(backplane, profile, recipe_path):
     return train, validation
 
 
+def read_receipt_admission(args, tools):
+    from prism_read_receipt_trajectories import REQUESTS, SCHEMA
+
+    manifest = json.loads(args.read_receipt_data.read_text())
+    renders = json.loads(args.read_receipt_renders.read_text())
+    screen = json.loads(args.read_receipt_screen.read_text())
+    if (manifest["schema"] != SCHEMA or renders["source_sha256"] != sha(args.read_receipt_data)
+            or screen["source_sha256"] != renders["source_sha256"]
+            or screen["renders_sha256"] != sha(args.read_receipt_renders)):
+        raise ValueError("read-receipt admission sources do not match")
+    archived = {item["function"]["name"]: item for item in manifest["tools"]}
+    visible = {item["function"]["name"]: item for item in tools}
+    if any(name not in visible or visible[name] != archived[name] for name in REQUESTS):
+        raise ValueError("read-receipt targets must use the serving tool schemas")
+    recordings = renders["recordings"]
+    if (len(manifest["rows"]) != len(recordings) or {row["id"] for row in manifest["rows"]} != recordings.keys()
+            or recordings.keys() != screen["outcomes"].keys()):
+        raise ValueError("read-receipt recording inventory differs from the authored rows")
+    root = args.read_receipt_renders.parent.resolve()
+    admitted = {}
+    identity = {}
+    for row in manifest["rows"]:
+        name = row["id"]
+        recorded, screened = recordings[name], screen["outcomes"][name]
+        path = (root / recorded["waveform"]).resolve(strict=True)
+        if (not path.is_relative_to(root) or recorded["waveform_sha256"] != screened["waveform_sha256"]
+                or sha(path) != screened["waveform_sha256"]):
+            raise ValueError(f"read-receipt recording changed for {name}")
+        if screened["number_normalized_word_error_rate"] == 0 and row["split"] != "holdout":
+            admitted[name] = path
+            identity[name] = screened["waveform_sha256"]
+    for split in ("train", "validation"):
+        expected = Counter.fromkeys((*REQUESTS, "conversation"), 0)
+        for row in manifest["rows"]:
+            if row["split"] == split and row["id"] in admitted:
+                family = row["first"][-1]["tool_calls"][0]["function"]["name"] if "first" in row else "conversation"
+                expected[family] += 1
+        if min(expected.values()) < (2 if split == "train" else 1):
+            raise ValueError(f"read-receipt acoustic coverage missing in {split}: {dict(expected)}")
+    return manifest["rows"], admitted, identity
+
+
+@torch.no_grad()
+def pack_read_receipts(backplane, profile, tools, embed_pcm, rows, admitted):
+    training = []
+    validation = {name: [] for name in READ_RECEIPT_CYCLE}
+    system = {"role": "system", "content": profile["system_prompt"]}
+    for row in rows:
+        if row["split"] == "holdout":
+            continue
+        encoded = None
+        if path := admitted.get(row["id"]):
+            with wave.open(str(path), "rb") as stream:
+                if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (1, 2, 16000):
+                    raise ValueError("native read receipt requires mono 16 kHz PCM16")
+                encoded = embed_pcm(stream.readframes(stream.getnframes()), Event())
+            if encoded is None:
+                raise ValueError(f"native Omni encoder returned no rows for {row['id']}")
+        for field, lane in (("first", "read_select"), ("close", "read_close"), ("conversation", "read_conversation")):
+            if field not in row:
+                continue
+            history = [system, *row[field]]
+            kind = f"{lane}_text"
+            text = pack_text_history(backplane, history, tools, row["id"], only_final=True)
+            examples = [ScheduledTarget(kind, text)]
+            if encoded is not None:
+                acoustic = [history[0], {**history[1], "content": ""}, *history[2:-1]]
+                sample = backplane.pack(acoustic, encoded, tools=tools, audio_index=1, response=history[-1])
+                examples.append(ScheduledTarget(f"{lane}_audio", sample))
+            if row["split"] == "train":
+                training.extend(examples)
+            else:
+                for example in examples:
+                    validation[example.target_kind].append(example.sample)
+    return training, validation
+
+
 def independent_eval(backplane, cases, path, token_budget):
     runtime = NativeTurnRuntime(backplane)
     results = []
@@ -426,6 +520,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         recipe["activation_checkpointing"] = "non_reentrant_adapted_layers"
     if args.no_tool_loss_weight:
         recipe["no_tool_loss_weight"] = args.no_tool_loss_weight
+    if args.pinned_tool_context:
+        recipe["pinned_tool_context_sha256"] = sha(args.pinned_tool_context)
     if args.initial_validation:
         recipe["initial_validation_sha256"] = args.initial_validation_sha256
     cycle = ACOUSTIC_CYCLE
@@ -472,6 +568,14 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                           expression_review_loader_sha256=sha(Path(__file__).with_name(
                               "capture_prism_expression_preferences.py")),
                           )
+    read_admission = None
+    if args.read_receipt_data:
+        read_admission = read_receipt_admission(args, expression_tools)
+        cycle = mix_read_receipt_cycle(cycle)
+        recipe["read_receipts"] = {
+            "dataset_sha256": sha(args.read_receipt_data), "render_sha256": sha(args.read_receipt_renders),
+            "screen_sha256": sha(args.read_receipt_screen), "admitted_waveforms": read_admission[2],
+        }
     if args.acoustic_recipe:
         acoustic_source = json.loads(args.acoustic_recipe.read_text())
         cache = Path(acoustic_source["feature_cache"]) / acoustic_source["feature_extractor_sha256"]
@@ -493,6 +597,12 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         acoustic_train, acoustic_validation = acoustic_replay(backplane, profile, args.acoustic_recipe)
         train.extend(acoustic_train)
         validation.update(acoustic_validation)
+    if read_admission is not None:
+        read_train, read_validation = pack_read_receipts(
+            backplane, profile, expression_tools, embed_pcm, *read_admission[:2],
+        )
+        train.extend(read_train)
+        validation.update(read_validation)
     if expression:
         audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
 
@@ -755,6 +865,9 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=0.0007)
     parser.add_argument("--seed", type=int, default=4721)
     parser.add_argument("--acoustic-recipe", type=Path)
+    parser.add_argument("--read-receipt-data", type=Path)
+    parser.add_argument("--read-receipt-renders", type=Path)
+    parser.add_argument("--read-receipt-screen", type=Path)
     parser.add_argument("--expression-renders", type=Path)
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
@@ -763,6 +876,8 @@ def main():
                         help="Distill from the initial adapter on exact transcripts of scheduled training audio")
     parser.add_argument("--expression-tool-context", action="store_true",
                         help="Include the profile's initially visible tool schemas on ordinary replay turns")
+    parser.add_argument("--pinned-tool-context", type=Path,
+                        help="Reuse the initially visible Phosphor schemas from a pinned fit recipe")
     parser.add_argument("--expression-balance-cues", action="store_true",
                         help="Allocate explicit fear and anger exposure within the three expression replay lanes")
     parser.add_argument("--expression-group-first", action="store_true",
@@ -815,12 +930,18 @@ def main():
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:
         parser.error("recording-first selection requires balanced cue sampling")
+    if args.pinned_tool_context and not args.expression_tool_context:
+        parser.error("pinned tool schemas require expression tool context")
     if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
         parser.error("fixed expression replay requires a screened recording-first run")
     if args.expression_replay_schedule:
         reference = json.loads(args.expression_replay_schedule.read_text())
         if reference.get("updates") != args.updates:
             parser.error("the pinned replay schedule must cover the requested number of updates")
+    receipt_inputs = (args.read_receipt_data, args.read_receipt_renders, args.read_receipt_screen)
+    if any(receipt_inputs) and not (all(receipt_inputs) and args.mode == "fit" and args.expression_tool_context
+                                    and args.acoustic_recipe and not args.expression_replay_schedule):
+        parser.error("read-receipt training requires all three inputs, acoustic replay, and live expression tool context")
     profile = read_profile(args.profile)
     if args.expression_transcript_distill_weight and "adapter" not in profile.get("qwen4", {}):
         parser.error("expression transcript distillation requires a pinned initial adapter")
@@ -852,9 +973,17 @@ def main():
 
                 portal = profile["phosphor_harness"]
                 profile["system_prompt"] = phosphor_live_prompt(profile["system_prompt"])
-                with PortalTools(portal["url"], portal["token_file"]) as discovery:
-                    expression_tools = active_tools(discovery.definitions, [{"role": "user", "content": ""}], 0)
+                if args.pinned_tool_context:
+                    from training_suite.sophon_runtime import _tool_validators
+
+                    expression_tools = json.loads(args.pinned_tool_context.read_text())["expression_tool_definitions"]
+                    _tool_validators(expression_tools)
+                else:
+                    with PortalTools(portal["url"], portal["token_file"]) as discovery:
+                        expression_tools = active_tools(discovery.definitions, [{"role": "user", "content": ""}], 0)
             elif "mcp" in profile:
+                if args.pinned_tool_context:
+                    parser.error("this pinned tool context requires a Phosphor Harness profile")
                 from mcp import StdioServerParameters
                 from training_suite.sophon_mcp import open_local_mcp_tools
 

@@ -3169,8 +3169,15 @@
         }
       },
       "typed_selector_control": {
-        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/typed-venue-attribution/inputs.sha256",
-        "sha256": "1a24ba19d95982fede84cf7f05466c0eda1dabcc1dee920f1b9974e9c0dc6ab1"
+        "scope": "typed selector diagnostic through native video and MCP, speech disabled",
+        "cases": 8,
+        "original": 6,
+        "combined": 6,
+        "retained_dependent_chains": 4,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/typed-venue-attribution/paired.json",
+          "sha256": "226965aa2a7f9313b7a553bab990c01592521d82057b0cf2dff080700c9fcef6"
+        }
       },
       "still_image_parity": {
         "cases": 4,
@@ -7486,7 +7493,7 @@
       }
     },
     "balanced_cue_fit": {
-      "status": "active_optimizer_updates",
+      "status": "optimizer_updates_complete_heldout_evaluation_running",
       "inputs": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit-inputs.sha256",
         "sha256": "78b662049bdce67fadfa3d79da7ce1753dcc205d41a2dc3656d58a4fa9a0be94"
@@ -7499,6 +7506,76 @@
       "qualification_inputs": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/inputs.sha256",
         "sha256": "941c8445d196ff76f9dc0a59c76aae4a00cbcd8dc72dedef1109f8c9f2bb44f6"
+      },
+      "optimizer_updates": 144,
+      "best_validation": {
+        "step": 96,
+        "loss": 0.5007988005171364
+      },
+      "measured_schedule": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/completed-exposure.json",
+        "sha256": "0a23e88df684e36379ae4cb1f95124dd21c52b096f0161d4fa2dec4f0ba28bce"
+      },
+      "frozen_baseline_parity": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/frozen-baseline-parity.json",
+        "sha256": "e85a04729609f05ea2cd19d1c43fa2c731779fae8e82522e3488520404b96f9e"
+      },
+      "fixed_word_holdout": {
+        "lanes": [
+          "frozen",
+          "original_tool_context_fit",
+          "balanced_cue_fit"
+        ],
+        "cases": 27,
+        "exact_words_and_cue_positions": [
+          7,
+          10,
+          9
+        ],
+        "by_style": {
+          "fear": {
+            "cases": 8,
+            "exact": [
+              1,
+              1,
+              0
+            ]
+          },
+          "anger": {
+            "cases": 9,
+            "exact": [
+              1,
+              1,
+              1
+            ]
+          },
+          "neutral": {
+            "cases": 10,
+            "exact": [
+              5,
+              8,
+              8
+            ]
+          }
+        },
+        "inputs": [
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/expression-reference.json",
+            "sha256": "b73e64f56d0945f53f756530e263b74ecb30502b7e950f7ef463eda4e3876bad"
+          },
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-tool-context.70uwJp/fit/expression-candidate.json",
+            "sha256": "87c11dffb19c3d03dfa32462d913300f0a4ea8674049d26c84390a655d36af4a"
+          },
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit/expression-candidate.json",
+            "sha256": "9ce1a8ccad7c1fae90238a3baf569e4beadca02ac7a960949f01a8ea5910fe14"
+          }
+        ],
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit/paired-native-fixed-word.json",
+          "sha256": "c8ade3a8f83b10e3100cf2484cc1886444b48b4228d61c03d68c8e7e1cfa14f1"
+        }
       }
     },
     "shorter_caller_lexical_control": {
@@ -7549,6 +7626,11 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/teacher-selection.json",
       "sha256": "1f9d7699eb631bdaa56524d8226a7116ac82006a30d3c919ad19187dc1bb5ef2"
     },
-    "scope": "18 evaluation-only rows over music, environmental sounds and speech, native audio versus a question-only control"
+    "scope": "18 evaluation-only rows over music, environmental sounds and speech, native audio versus a question-only control",
+    "pcm_preflight": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/decoded-input-audit.json",
+      "sha256": "9a9aac1e674bf6544613f7a8f6d8796d5d4a3274a4750b5667323542d21cfc3a"
+    },
+    "maximum_clip_seconds": 29.83
   }
 }

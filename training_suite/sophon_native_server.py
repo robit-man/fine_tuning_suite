@@ -95,16 +95,20 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Prism video requires a supported encoder source")
         pinned = set(_VIDEO_PROCESSOR_PINS)
         paths = {"processor"}
+        optional = {"source"}
         if source == "qwen3_omni_projected":
             pinned.add("projector_sha256")
             paths.add("projector")
+            optional.add("features")
+            if video.get("features", "pooler") not in ("pooler", "pooler_deepstack"):
+                raise ValueError("Prism Omni video requires a supported feature layout")
             shards = video.get("shards")
             if (not isinstance(shards, dict) or not shards
                     or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
                                for name, digest in shards.items())):
                 raise ValueError("Prism projected video requires exact Omni vision shard pins")
         required = pinned | paths | ({"shards"} if source == "qwen3_omni_projected" else set())
-        if (not required <= video.keys() <= required | {"source"}
+        if (not required <= video.keys() <= required | optional
                 or not all(_valid_sha256(video[name]) for name in pinned)):
             raise ValueError("Prism video source and pinned configuration do not match")
         for name in paths:
@@ -261,6 +265,7 @@ def _load_backplane(profile: dict, load_default):
         formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
                                                          composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
         metadata["video_projection_sha256"] = video["projector_sha256"]
+        metadata["video_feature_layout"] = video.get("features", "pooler")
     metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source)
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata
 

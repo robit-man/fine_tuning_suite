@@ -111,3 +111,15 @@ def test_video_answer_labels_follow_expanded_native_media_prefix():
     packed.inputs_embeds.sum().backward()
     torch.testing.assert_close(rows.grad, torch.ones_like(rows))
     torch.testing.assert_close(audio.grad, torch.ones_like(audio))
+
+
+def test_omni_deepstack_projection_preserves_the_pooler_and_order_of_native_taps():
+    rows = torch.arange(6).reshape(3, 2)
+    output = SimpleNamespace(pooler_output=rows, deepstack_features=[rows + delta for delta in (10, 20, 30)])
+    assert qwen4_video_backplane.vision_feature_rows(output) is rows
+    combined = qwen4_video_backplane.vision_feature_rows(output, deepstack_count=3)
+    for tap, expected in zip(combined.split(2, dim=-1), [rows, *output.deepstack_features], strict=True):
+        torch.testing.assert_close(tap, expected)
+    output.deepstack_features[-1] = rows[:2]
+    with pytest.raises(ValueError, match="misaligned deepstack"):
+        qwen4_video_backplane.vision_feature_rows(output, deepstack_count=3)

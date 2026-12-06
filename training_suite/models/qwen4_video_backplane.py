@@ -168,7 +168,19 @@ def video_frontend(settings, vision_config):
     return formatter, processor
 
 
-def bind_video_encoder(tower, processor, device, project=None):
+def vision_feature_rows(output, deepstack_count=0):
+    import torch
+
+    pooled = output[0] if isinstance(output, tuple) else output.pooler_output
+    if not deepstack_count:
+        return pooled
+    taps = getattr(output, "deepstack_features", None)
+    if taps is None or len(taps) != deepstack_count or any(tap.shape != pooled.shape for tap in taps):
+        raise ValueError("the pinned Omni video tower returned incomplete or misaligned deepstack rows")
+    return torch.cat([pooled, *taps], dim=-1)
+
+
+def bind_video_encoder(tower, processor, device, project=None, *, deepstack_count=0):
     import numpy as np
     import torch
 
@@ -179,8 +191,8 @@ def bind_video_encoder(tower, processor, device, project=None):
         values = processor(videos=[video], do_sample_frames=False, do_resize=False, return_tensors="pt")
         grid = values["video_grid_thw"].to(device)
         patches = values["pixel_values_videos"].to(device, torch.bfloat16)
-        output = tower(patches, grid_thw=grid)
-        features = output[0] if isinstance(output, tuple) else output.pooler_output
+        output = tower(patches, grid_thw=grid, **({"return_dict": True} if deepstack_count else {}))
+        features = vision_feature_rows(output, deepstack_count)
         return (features if project is None else project(features)), grid
 
     return encode_video
@@ -227,7 +239,9 @@ def load_video_projection(settings, donor_root, donor_pins, vision_config, *, wi
     path = settings["projector"]
     check_digest(path, settings["projector_sha256"])
     state = load_file(str(path), device=device)
-    if (set(state) != {"weight", "bias"} or state["weight"].shape != (width, tower.config.out_hidden_size)
+    deepstack_count = video_deepstack_count(tower, settings)
+    input_width = tower.config.out_hidden_size * (1 + deepstack_count)
+    if (set(state) != {"weight", "bias"} or state["weight"].shape != (width, input_width)
             or state["bias"].shape != (width,)):
         raise ValueError("video projection dimensions do not match the native donor and Qwen4")
     weight, bias = state["weight"].float(), state["bias"].float()
@@ -237,4 +251,13 @@ def load_video_projection(settings, donor_root, donor_pins, vision_config, *, wi
     def project(features):
         return torch.nn.functional.linear(features.float(), weight, bias)
 
-    return formatter, bind_video_encoder(tower, processor, device, project), count
+    return formatter, bind_video_encoder(tower, processor, device, project, deepstack_count=deepstack_count), count
+
+
+def video_deepstack_count(tower, settings):
+    layout = settings.get("features", "pooler")
+    if layout == "pooler":
+        return 0
+    if layout != "pooler_deepstack" or not tower.config.deepstack_visual_indexes:
+        raise ValueError("Omni video features need a supported layout and pinned deepstack taps")
+    return len(tower.config.deepstack_visual_indexes)

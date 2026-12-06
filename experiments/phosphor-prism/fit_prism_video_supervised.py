@@ -18,7 +18,9 @@ from torch.nn import functional as F
 from fit_prism_video_projector import sha, synthetic_clip, TRAIN_SEED, EVAL_SEED, COLORS
 from native_tool_holdout import normalized
 from prism_sign_curriculum import sign_clips
-from training_suite.models.qwen4_video_backplane import bind_video_encoder, check_digest, load_omni_video_encoder, pack_video_rows
+from training_suite.models.qwen4_video_backplane import (
+    bind_video_encoder, check_digest, load_omni_video_encoder, pack_video_rows, video_deepstack_count,
+)
 from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
 
 
@@ -57,7 +59,7 @@ def encode_cohort(font, train, donor, original):
         images = [Image.fromarray(frame) for frame in frames]
         source, source_grid = donor(images)
         target, target_grid = original(images)
-        if not torch.equal(source_grid, target_grid) or source.shape != target.shape:
+        if not torch.equal(source_grid, target_grid) or source.shape[0] != target.shape[0]:
             raise ValueError("native visual towers disagreed on the ordered clip grid")
         items.append(Example(digest, kind, question, answer, source.detach().float(), target.detach().float(),
                              source_grid.clone(), len(images)))
@@ -120,7 +122,9 @@ def run(args):
     settings = source["prism_video"]
     _, donor, processor, count = load_omni_video_encoder(settings, source["donor_config"], source["donor_safetensors"],
                                                        backplane.geometry.config.vision_config, device="cuda:0")
-    encode = bind_video_encoder(donor, processor, "cuda:0")
+    deepstack_count = video_deepstack_count(donor, settings)
+    encode = bind_video_encoder(donor, processor, "cuda:0", deepstack_count=deepstack_count)
+    pooled_width = donor.config.out_hidden_size
     if not args.resume:
         args.out.mkdir(mode=0o700)
     (args.out / "ready.json").write_text(json.dumps({"gpu": os.environ["CUDA_VISIBLE_DEVICES"], "native_vision_tensors": count}))
@@ -133,7 +137,8 @@ def run(args):
     recipe = {"train": clip_manifest["train"], "validation": clip_manifest["validation"],
               "source_profile_sha256": sha(args.donor_profile), "original_profile_sha256": sha(args.original_profile),
               "code_sha256": sha(Path(__file__)), "venue_holdout_sha256": args.venue_holdout_sha256,
-              "seed": 7501, "lr": 3e-5, "feature_loss_scale": 15, "updates": args.updates}
+              "seed": 7501, "lr": 3e-5, "feature_loss_scale": 15, "updates": args.updates,
+              "video_feature_layout": settings.get("features", "pooler"), "native_deepstack_taps": deepstack_count}
     recipe_path = args.out / "cohort.json"
     if args.resume and json.loads(recipe_path.read_text()) != recipe:
         raise ValueError("visual fit resume requires the pinned cohort, model profiles and schedule")
@@ -144,7 +149,12 @@ def run(args):
     backplane.encode_video = None
     check_digest(settings["projector"], settings["projector_sha256"])
     tensors = load_file(settings["projector"], device="cuda:0")
-    projector = torch.nn.Linear(tensors["weight"].shape[1], tensors["weight"].shape[0], device="cuda")
+    input_width = pooled_width * (1 + deepstack_count)
+    old_width = tensors["weight"].shape[1]
+    if deepstack_count and old_width == pooled_width:
+        # Keep exactly the pooled projector's initial outputs while exposing all taps to training.
+        tensors["weight"] = F.pad(tensors["weight"], (0, input_width - old_width))
+    projector = torch.nn.Linear(input_width, backplane.signature.hidden_width, device="cuda")
     projector.load_state_dict(tensors)
     opt = torch.optim.AdamW(projector.parameters(), lr=recipe["lr"])
     start = 0
@@ -185,6 +195,7 @@ def run(args):
     report = {"scope": "masked answer CE plus frozen Qwen4 vision MSE; held-out synthetic sign and color controls",
               "runtime": runtime, "cohort_sha256": sha(args.out / "cohort.json"), "source_profile_sha256": sha(args.donor_profile),
               "original_profile_sha256": sha(args.original_profile), "artifact_sha256": sha(artifact),
+              "video_feature_layout": recipe["video_feature_layout"], "native_deepstack_taps": deepstack_count,
               "updates": args.updates, "initial": initial, "final": final,
               "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved()}
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")

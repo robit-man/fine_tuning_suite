@@ -1512,6 +1512,99 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-retry.gGT2Bo/fit/steps.jsonl",
         "sha256": "95f725cf9e2fed5641935e7173e9547026fe9bbccda34f70950c9422341f1381"
       }
+    },
+    "supervised_projection_completed": {
+      "scope": "masked answer CE plus frozen Qwen4 vision MSE; held-out synthetic sign and color controls",
+      "runtime": {
+        "attention": "eager",
+        "native_host_ngram_lookup_bytes": 40960917504,
+        "native_host_expert_layers": [
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39
+        ],
+        "current_video": true,
+        "native_video_tensors": 333,
+        "video_encoder_source": "qwen4_original"
+      },
+      "cohort_sha256": "3b42c0a801348f5766144080e790e8e2c53b32aef45930a5ee07aba7404e4dea",
+      "source_profile_sha256": "012c7237be1ba28caaebab303666299db617413edf8a4b1c91b5bab22c9fe847",
+      "original_profile_sha256": "9436b959d66adc40d142ffaea38e8b5a0156f2f8e2fcb7157f34b7f3b64acfa3",
+      "artifact_sha256": "a3b3d23ce53c3466f2dc2d5963b404bc0464d79372937d2fa2690306411dc38e",
+      "updates": 24,
+      "initial": {
+        "sign": {
+          "clips": 32,
+          "token_loss": 4.697050169110298,
+          "feature_mse": 0.0007416407406708458,
+          "exact_decodes": 0,
+          "decoded_cases": 8
+        },
+        "color": {
+          "clips": 12,
+          "token_loss": 3.2160715659459433,
+          "feature_mse": 0.0024312964136091373,
+          "exact_decodes": 1,
+          "decoded_cases": 8
+        }
+      },
+      "final": {
+        "sign": {
+          "clips": 32,
+          "token_loss": 5.1154772490262985,
+          "feature_mse": 0.003441875087446533,
+          "exact_decodes": 0,
+          "decoded_cases": 8
+        },
+        "color": {
+          "clips": 12,
+          "token_loss": 0.688141697862496,
+          "feature_mse": 0.005027869250625372,
+          "exact_decodes": 5,
+          "decoded_cases": 8
+        }
+      },
+      "peak_cuda_reserved_bytes": 46567260160,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-retry.gGT2Bo/fit/summary.json",
+        "sha256": "6f3cf428fc6f4a91b861106abf4864881ff2cc12e7ba2140de34263ee9c66f2e"
+      }
+    },
+    "deepstack_projection": {
+      "expected_taps": [
+        8,
+        16,
+        24
+      ],
+      "features": "pooler_deepstack",
+      "runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-deepstack-token-fit.J4ZuCk/run.sh",
+        "sha256": "efccb1900743bb9b0fd4ae9f63f251b5fe5b1a85c67b9001f2295a2d0db4a571"
+      },
+      "profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-deepstack-token-fit.J4ZuCk/donor.json",
+        "sha256": "9bc20ef9f0f0f6f601bbdff1facc5fb4f8a3ee4d8882aaf4de0b4a4467dda006"
+      },
+      "suite_tests": {
+        "passed": 539,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-deepstack-tests.UhT6Fy/pytest.log",
+          "sha256": "398e0bf2ad7947575a08504f986030e85a69519a87113af39e7546cc91b0a62d"
+        }
+      }
     }
   },
   "prism_native_spoken_tools": {
@@ -3784,6 +3877,114 @@
       "runner": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-mixed-fit.piZQW1/run.sh",
         "sha256": "783d5e37f33f8726344ea06f37666e6e42de2ae25c41653eaccdf1e5d9773db5"
+      }
+    },
+    "mixed_fit": {
+      "mode": "fit",
+      "profile_sha256": "4a4c4b6bd7a3181ad8f6c544d554e70ef4e6cc1fbda7d9eebbcfc30ed138ade1",
+      "runtime": {
+        "attention": "eager",
+        "native_host_ngram_lookup_bytes": 40960917504,
+        "native_host_expert_layers": [],
+        "native_attention_adapter_targets": [
+          "model.layers.36.linear_attn.out_proj",
+          "model.layers.37.linear_attn.out_proj",
+          "model.layers.38.linear_attn.out_proj",
+          "model.layers.39.self_attn.o_proj"
+        ],
+        "native_attention_adapter_sha256": "e13985019407a1a0beea45f63c9d3da4ea5ef36481e737e44a0eee4d721517a6"
+      },
+      "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+      "completed_updates": 64,
+      "recipe_sha256": "8eb2021f5f8e9fc4aedf5346630a434bef9d929fa0912849f35b8f1d1a6c0abd",
+      "parameters": 393216,
+      "best_validation_loss": 0.3925911845962724,
+      "adapter_sha256": "ce7c9e934292363dd7da64541a09a91d6c5e98678378525bb512c5b86bb7e21b",
+      "checkpoints": [
+        {
+          "step": 16,
+          "target_kind": "clean_speech",
+          "training_loss": 0.6791361570358276,
+          "grad_norm": 4.368933200836182,
+          "validation_loss": 0.46333809628203093,
+          "validation_groups": {
+            "typed": 0.1920572338729269,
+            "entity_first_response": 0.5319459922611713,
+            "entity_transcript": 0.9129715180024505,
+            "entity_tool_continuation": 0.3681351935956627,
+            "acoustic_abstention": 1.3862301111221313,
+            "clean_speech": 0.4738119784742594
+          }
+        },
+        {
+          "step": 32,
+          "target_kind": "clean_speech",
+          "training_loss": 0.03666936233639717,
+          "grad_norm": 0.5737195611000061,
+          "validation_loss": 0.4421099309550805,
+          "validation_groups": {
+            "typed": 0.19176136336237606,
+            "entity_first_response": 0.5184284672141075,
+            "entity_transcript": 0.9081437452696264,
+            "entity_tool_continuation": 0.3572836307575926,
+            "acoustic_abstention": 1.1965243816375732,
+            "clean_speech": 0.48191226786002517
+          }
+        },
+        {
+          "step": 48,
+          "target_kind": "clean_speech",
+          "training_loss": 0.05486492067575455,
+          "grad_norm": 0.7558630704879761,
+          "validation_loss": 0.4179232256723076,
+          "validation_groups": {
+            "typed": 0.19180774939660397,
+            "entity_first_response": 0.5048403069376945,
+            "entity_transcript": 0.906222668942064,
+            "entity_tool_continuation": 0.36543198514846154,
+            "acoustic_abstention": 0.9550488442182541,
+            "clean_speech": 0.48864970449358225
+          }
+        },
+        {
+          "step": 64,
+          "target_kind": "clean_speech",
+          "training_loss": 0.7655096054077148,
+          "grad_norm": 2.254826784133911,
+          "validation_loss": 0.3925911845962724,
+          "validation_groups": {
+            "typed": 0.1954419153690752,
+            "entity_first_response": 0.4747743234038353,
+            "entity_transcript": 0.899067796766758,
+            "entity_tool_continuation": 0.33887869061436504,
+            "acoustic_abstention": 0.7421866208314896,
+            "clean_speech": 0.49379483750090003
+          }
+        }
+      ],
+      "peak_cuda_reserved_bytes": 72108474368,
+      "initial": {
+        "validation_loss": 0.48307998500596216,
+        "validation_groups": {
+          "typed": 0.19470362925332868,
+          "entity_first_response": 0.5579660255461931,
+          "entity_transcript": 0.9216503649950027,
+          "entity_tool_continuation": 0.38356482825474814,
+          "acoustic_abstention": 1.5181502997875214,
+          "clean_speech": 0.4759501852095127
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-mixed-fit.piZQW1/fit/summary.json",
+        "sha256": "725fc4e3a4326b0d28dd499959b4f8dc998ca1e06aa689ac872061d0f8d813d9"
+      },
+      "typed_holdout_runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/run-typed.sh",
+        "sha256": "1f1b634c9902f5f8186eb94f7a9963a4c0a5ee1e90c9febb57a7c343d27007d0"
+      },
+      "spoken_holdout_runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/run-paired.sh",
+        "sha256": "675a285286a3c21c48300e73d3446d2c295c0564bdcb10913122dfe34c493cf7"
       }
     }
   }

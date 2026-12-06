@@ -8854,7 +8854,7 @@
       }
     },
     "transcript_guided_continuation": {
-      "status": "restarted_full_pinned_checkout_resident_baseline_running",
+      "status": "resident_transcript_teacher_materialized",
       "initial_adapter_sha256": "8228b82f01a461b29602bbebec6eb27f2259624ab77321c73a4f8ce225b12765",
       "matching_native_answer_tokens": 249,
       "acoustic_training_pairs": 18,
@@ -8898,6 +8898,35 @@
         "retry_inputs": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/pinned-inputs.sha256",
           "sha256": "837438f301a0fa162a26cfd8296bc06dc4ae5908a60738e0e133ee93aa1b893a"
+        }
+      },
+      "materialized_teacher": {
+        "status": "resident_transcript_teacher_materialized",
+        "acoustic_teacher_targets": 18,
+        "matched_supervised_tokens": 249,
+        "teacher_argmax_agreed_tokens": 169,
+        "unchanged_non_expression_slots": 48,
+        "unchanged_expression_slots": 24,
+        "initial_reference_outputs_equal_prior_checkpoint": [
+          "native_audio",
+          "native_audio_with_tools_visible",
+          "exact_transcript"
+        ],
+        "teachers_sha256": "275434613ae5cadbe7de174ce991883caae1126a7134daf837573dcd74851a90",
+        "executed_schedule_sha256": "e94b59b307c7347c14864367bef376f6e5ff1c934e4867e0e9ee2e49356807c5",
+        "receipts": {
+          "teacher_audit": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/teacher-audit.json",
+            "sha256": "b433fe57de1c35a61be5ec04f9c6f73bd9031cbd39d99c223e567c6adcea4eee"
+          },
+          "teacher_targets": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/transcript-teachers.json",
+            "sha256": "275434613ae5cadbe7de174ce991883caae1126a7134daf837573dcd74851a90"
+          },
+          "actual_schedule": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/recording-schedule.json",
+            "sha256": "e94b59b307c7347c14864367bef376f6e5ff1c934e4867e0e9ee2e49356807c5"
+          }
         }
       }
     }
@@ -9865,6 +9894,45 @@
       "no_pcm_audit": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-pinned.HOiusu/no-pcm-audit.json",
         "sha256": "4e0104aee9d340c1692a8a2215d9ee1bff9b548a0f8f721626af9fe7ede2a753"
+      },
+      "remainder": {
+        "status": "remainder_partition_verified_next_shard_waiting_for_fixed_gpu",
+        "complete_source_cases": 335,
+        "captured": 44,
+        "outstanding": 291,
+        "outstanding_by_subset": {
+          "candor_pause_handling": 194,
+          "candor_turn_taking": 97
+        },
+        "verified_partitions": 10,
+        "exact_native_profile_sha256": "fb9f179f546026aee44eb3713db31fafc729728b1784326a6ef47de52ca35121",
+        "next_shard_cases": 30,
+        "receipts": {
+          "partition_summary": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-remaining.8lkZZU/shards/summary.json",
+            "sha256": "d085d35d80fc80549f15b0a262f801b4e1c51697ad7518a83647eaae7a6b7a43"
+          },
+          "coverage_audit": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-remaining.8lkZZU/coverage-audit.json",
+            "sha256": "3a972ed24815455043d81f159a028ac8fb04aca0eb5e452f0ef025899e394024"
+          },
+          "duplicate_rejection": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-remaining.8lkZZU/duplicate-negative.log",
+            "sha256": "ba6d57229fd3d9f6186538df197e0aa3c6f876fe9b1b3eb3c00db5494367b115"
+          },
+          "tests": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-remaining.8lkZZU/pytest.log",
+            "sha256": "7e2f608a08cd56d3cf0058748e3fd6f5a6ebd14e74ed01c052c83aaaa75808c3"
+          },
+          "broker_at_queue": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-shard02.T1XtrA/retry-initial-placement.json",
+            "sha256": "edeaf0b4549377295234519fd5546237231241438cbe14e452a8400adbe755cd"
+          },
+          "next_shard_inputs": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-candor-resident-shard02.T1XtrA/inputs.sha256",
+            "sha256": "2a612d99afcc4a4665a23ee5c05c7765d37bcb9a7ae224f80b32914fa35bf264"
+          }
+        }
       }
     }
   },

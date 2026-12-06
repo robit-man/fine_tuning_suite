@@ -1,7 +1,7 @@
 """Freeze and compare same-recording CANDOR replay receipts on either native commit policy."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -85,6 +85,51 @@ def timing(folder, trace):
             "cancelled": sum(event["type"] == "response.cancelled" for event in trace["events"]),
             "errors": errors, "overlap_intervals": len(overlap), "response_intervals": len(gaps),
             "first_response_gap_ms": (gaps[0][1] - gaps[0][0]) * 1_000 if gaps else None}
+
+
+def partition(args):
+    """Separate outstanding frozen cases using verified complete replay artifacts."""
+    full = load(args.manifest)
+    expected = {(subset, i) for subset, (count, _) in SUBSETS.items() for i in range(1, count + 1)}
+    source = {(row["subset"], row["case"]): row for row in full["cases"]}
+    if len(source) != len(full["cases"]) or source.keys() != expected:
+        raise ValueError("partitioning requires the complete, distinct frozen CANDOR cohort")
+    completed = set()
+    native_contract = None
+    pins = []
+    for path in args.completed:
+        report = load(path)
+        if native_contract is None:
+            native_contract = report["native"]
+        if report["native"] != native_contract:
+            raise ValueError("completed replays use different native contracts")
+        pins.append({"path": str(path.resolve()), "sha256": digest(path)})
+        for row in report["cases"]:
+            key = row["subset"], row["case"]
+            if (key in completed or key not in source or row.get("native_trace_sha256") is None
+                    or any(row.get(field) != value for field, value in source[key].items())):
+                raise ValueError(f"completed receipt is duplicated or differs from the frozen case: {key}")
+            completed.add(key)
+
+    remaining = defaultdict(list)
+    for subset, case in sorted(expected - completed, key=lambda key: sha256(source[key]["input_sha256"].encode()).digest()):
+        remaining[subset].append(source[subset, case])
+    groups = (("candor_pause_handling", args.pause_per_shard), ("candor_turn_taking", args.turn_per_shard))
+    identity = {key: value for key, value in full.items() if key != "cases"}
+    identity["full_cohort_sha256"] = digest(args.manifest)
+    args.out.mkdir(mode=0o700)
+    shards = []
+    for i in range(max((len(remaining[subset]) + width - 1) // width for subset, width in groups)):
+        rows = [row for subset, width in groups for row in remaining[subset][i * width:(i + 1) * width]]
+        cases = sorted(rows, key=lambda row: (row["subset"], row["case"]))
+        path = args.out / f"shard-{i + 1:02}.json"
+        write(path, {**identity, "cases": cases})
+        shards.append({"file": path.name, "sha256": digest(path),
+                       "cases": dict(Counter(row["subset"] for row in cases))})
+    write(args.out / "summary.json", {
+        **identity, "native": native_contract, "completed_receipts": pins,
+        "completed_cases": len(completed), "outstanding_cases": len(expected - completed), "shards": shards,
+    })
 
 
 def load_server_timing(path):
@@ -254,6 +299,7 @@ def main():
     prepare = commands.add_parser("freeze")
     score = commands.add_parser("compare")
     placement = commands.add_parser("placement")
+    shards = commands.add_parser("partition")
     for cmd in (prepare, score):
         for name in ("dataset", "stock", "out"):
             cmd.add_argument(f"--{name}", type=Path, required=True)
@@ -264,8 +310,13 @@ def main():
     score.add_argument("--server-timing", type=Path, help="Join the native phase log to the client trace session IDs")
     for name in ("offloaded", "resident", "offloaded-profile", "resident-profile", "out"):
         placement.add_argument(f"--{name}", type=Path, required=True)
+    shards.add_argument("--manifest", type=Path, required=True)
+    shards.add_argument("--completed", type=Path, action="append", required=True)
+    shards.add_argument("--out", type=Path, required=True)
+    shards.add_argument("--pause-per-shard", type=int, choices=range(1, 217), default=20)
+    shards.add_argument("--turn-per-shard", type=int, choices=range(1, 120), default=10)
     args = parser.parse_args()
-    {"freeze": freeze, "compare": compare, "placement": compare_placement}[args.command](args)
+    {"freeze": freeze, "compare": compare, "placement": compare_placement, "partition": partition}[args.command](args)
 
 
 if __name__ == "__main__":

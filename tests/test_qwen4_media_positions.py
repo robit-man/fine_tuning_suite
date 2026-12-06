@@ -125,7 +125,7 @@ def test_omni_deepstack_projection_preserves_the_pooler_and_order_of_native_taps
         qwen4_video_backplane.vision_feature_rows(output, deepstack_count=3)
 
 
-@pytest.mark.parametrize("size", [128, 256])
+@pytest.mark.parametrize("size", [128, 256, 384])
 def test_native_video_raster_reaches_processor_without_a_second_resize(size):
     from PIL import Image
 

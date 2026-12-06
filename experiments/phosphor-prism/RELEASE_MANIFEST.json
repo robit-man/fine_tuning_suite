@@ -198,6 +198,36 @@
             "sha256": "c29314d4abfb13a62c84f8da9df025854844dbe89d157c4d038062420b65de04"
           }
         }
+      },
+      "expanded_fixed_control": {
+        "patch_parity": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-adaptive-video-patch-parity.5TIF0z/summary.json",
+          "sha256": "a2912e420cc905712920d981a9182a7ee4b1a1522afdc829330bf49637aebb28"
+        },
+        "fixed_frame_size": 384,
+        "scope": "same synthetic sign sources and token budget, no training change",
+        "lanes": {
+          "original": {
+            "cases": 4,
+            "passed": 4,
+            "names_exact": 8,
+            "max_new_tokens": 96,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-expanded-raster.ovrQBW/original/summary.json",
+              "sha256": "4359ea1338099111a9f26c77679a5f8bbbe807949f701f67e382dff41e768626"
+            }
+          },
+          "deepstack": {
+            "cases": 4,
+            "passed": 0,
+            "names_exact": 0,
+            "max_new_tokens": 96,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-expanded-raster.ovrQBW/deepstack/summary.json",
+              "sha256": "392e12a26f47f80e807abbadbaf370a420049eaf8e921ea57e06d5cce5c23f33"
+            }
+          }
+        }
       }
     }
   },
@@ -301,6 +331,20 @@
           "sha256": "05c8487aa33831034bf257e480db03228f13582fb11b0858401ae02b1b10e853"
         }
       ]
+    },
+    "native_acoustic_adapter": {
+      "release_eligible": false,
+      "artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-expression-fit.0oD7CT/fit/attention.safetensors",
+        "sha256": "5588cb460594386f1790b121d5789ee32117318f0a0dacad9c38fe2d07890800"
+      },
+      "retention_full_parity": false,
+      "validated_new_expressive_delivery_matches": 0,
+      "strict_lexical_and_cue_gains_at_flat": 2,
+      "independent_holdout": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-expression-independent-eval.VircxZ/eval/summary.json",
+        "sha256": "8b8d9be9e8d43d58c5614432255cd3c44ad01d54cf2a626dd5eb02fdc03fd473"
+      }
     }
   }
 }

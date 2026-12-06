@@ -165,7 +165,7 @@ The Prism experiment `probe_prism_virtual_duplex.py` runs this same client again
 
 Set `speech_expression` in the native server's profile or pass `--speech-expression` at startup. The five levels are 0 flat, 1 restrained, 2 natural, 3 animated, and 4 exuberant. Level 0 disables the original Talker's validated cue markup in spoken output. Levels 1 through 4 guide the backplane's choice of existing cues and emphasis. The effect depends on the generated reply and the Talker. The setting is optional.
 
-For a pinned Prism video profile, `prism_video.frame_size` sets the square raster given to either native visual tower. Omit it for the 128-pixel default. The 256-pixel option is available for visual transfer experiments. Compare it with 128 pixels using the same higher-resolution source clips and token budget before selecting a deployment profile.
+For a pinned Prism video profile, `prism_video.frame_size` sets the square raster given to either native visual tower. Omit it for the 128-pixel default. The 256- and 384-pixel options support controlled visual transfer experiments. The 384-pixel setting matches the spatial grid produced by the stock Omni adaptive processor on the frozen square sign cohort. Wider deployment involves the input geometry and token budget of real clips.
 
 ## Original realtime tool replay
 

@@ -1,0 +1,98 @@
+"""Verify and materialize the native Prism expression pilot's audio supervision."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import io
+import json
+from pathlib import Path
+from threading import Event
+import wave
+
+from training_suite.sophon_native_server import _speech_prompt
+from training_suite.sophon_speech import MARKUP, validate_speech_text
+
+
+@dataclass(frozen=True)
+class ExpressionExample:
+    name: str
+    split: str
+    style: str
+    level: int
+    input_sha256: str
+    pcm: bytes
+    verbatim: str
+    response: str
+
+    def messages(self, prompt):
+        return [{"role": "system", "content": _speech_prompt(prompt, self.level)}, {"role": "user", "content": ""}]
+
+
+def _audio(root, name, sha256):
+    if Path(name).name != name:
+        raise ValueError("expression audio must be local to its manifest")
+    data = (root / name).read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise ValueError(f"expression audio digest changed: {name}")
+    return data
+
+
+def load_examples(render_manifest, screening_receipt):
+    renders = json.loads(render_manifest.read_text())
+    screen = json.loads(screening_receipt.read_text())["curriculum"]
+    screened = {group["id"]: group for group in screen["groups"]}
+    if len(screened) != len(screen["groups"]) or set(screened) != {group["id"] for group in renders["groups"]}:
+        raise ValueError("the expression screen must cover each named render group exactly once")
+    if len(screened) != len(renders["groups"]):
+        raise ValueError("duplicate expression render group")
+
+    splits = {"train": [], "validation": [], "holdout": []}
+    partitions = {}
+    for group in renders["groups"]:
+        name, split, style = (group[key] for key in ("id", "split", "style"))
+        check = screened[name]
+        digest = group["request_sha256"]
+        source = _audio(render_manifest.parent, group["request_file"], digest)
+        if (check["split"] != split or check["style"] != style or check["input_sha256"] != digest
+                or check["request"]["expected"] != group["spoken_request"]
+                or set(group["variants"]) != {"0", "2", "4"} or set(check["targets"]) != set(group["variants"])):
+            raise ValueError(f"expression evidence does not match {name}")
+        with wave.open(io.BytesIO(source), "rb") as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16_000, 1, 2):
+                raise ValueError("expression input must be 16 kHz mono PCM16")
+            pcm = wav.readframes(wav.getnframes())
+        if not pcm or len(pcm) > 16_000 * 2 * 20:
+            raise ValueError("expression input must fit the native acoustic turn budget")
+        targets = []
+        for level, asset in group["variants"].items():
+            target = check["targets"][level]
+            media_digest = asset["waveform_sha256"]
+            _audio(render_manifest.parent, asset["file"], media_digest)
+            for identity in (digest, media_digest):
+                if partitions.setdefault(identity, split) != split:
+                    raise ValueError("expression audio crosses training and evaluation splits")
+            reply, verbatim = asset["text"], group["verbatim"]
+            validate_speech_text(reply)
+            if (target["audio_sha256"] != media_digest or target["expected"] != verbatim
+                    or MARKUP.sub("", reply).strip() != verbatim):
+                raise ValueError(f"expression cue changed the spoken target for {name}")
+            if check["request"]["wer"] == 0 and target["wer"] == 0:
+                targets.append(ExpressionExample(name, split, style, int(level), digest, pcm, verbatim, reply))
+        # Same words at multiple levels form the supervision. Preserve singleton results in the source receipt.
+        if any(s.level == 0 for s in targets) and any(s.level > 0 for s in targets):
+            splits[split].extend(targets)
+    if not all(splits.values()):
+        raise ValueError("each expression split requires a lexical pair with a flat control")
+    return splits
+
+
+def media_for(examples, embed_pcm):
+    media = {}
+    for example in examples:
+        if example.input_sha256 not in media:
+            encoded = embed_pcm(example.pcm, Event())
+            if encoded is None:
+                raise RuntimeError(f"native Omni encoder returned no features for {example.name}")
+            media[example.input_sha256] = encoded
+    return media

@@ -140,8 +140,8 @@ def read_profile(path: Path) -> dict:
                 or not all(_valid_sha256(video[name]) for name in pinned)):
             raise ValueError("Prism video source and pinned configuration do not match")
         frame_size = video.setdefault("frame_size", 128)
-        if type(frame_size) is not int or frame_size not in (128, 256):
-            raise ValueError("Prism video frame size must be 128 or 256 pixels")
+        if type(frame_size) is not int or frame_size not in (128, 256, 384):
+            raise ValueError("Prism video frame size must be 128, 256, or 384 pixels")
         for name in paths:
             value = video[name]
             if not isinstance(value, str) or not value:

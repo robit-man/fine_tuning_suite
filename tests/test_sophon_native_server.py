@@ -82,9 +82,10 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     projected = read_profile(profile_file)["prism_video"]
     assert projected["projector"] == path / "video.safetensors"
     assert projected["frame_size"] == 128
-    profile["prism_video"]["frame_size"] = 256
-    profile_file.write_text(json.dumps(profile))
-    assert read_profile(profile_file)["prism_video"]["frame_size"] == 256
+    for size in (256, 384):
+        profile["prism_video"]["frame_size"] = size
+        profile_file.write_text(json.dumps(profile))
+        assert read_profile(profile_file)["prism_video"]["frame_size"] == size
 
     native = {name: profile["prism_video"][name] for name in ("processor", "processor_sha256", "preprocessor_sha256")}
     profile["prism_video"] = {**native, "source": "qwen4_original", "frame_size": 256}

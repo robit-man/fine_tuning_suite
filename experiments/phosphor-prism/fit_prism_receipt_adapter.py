@@ -11,9 +11,10 @@ import math
 import os
 from pathlib import Path
 import random
+from tempfile import TemporaryDirectory
 from threading import Event
 
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 import torch
 from torch.nn import functional as F
 
@@ -21,7 +22,7 @@ from prism_receipt_tasks import authored_history, make_cases, normalize, same_ar
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
 from training_suite.models.qwen4_tool_adapter import SCHEMA, adapter_parameters, attention_output_targets, install_adapter
-from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
+from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, load_acoustic_stack, read_profile
 from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
 
 
@@ -166,13 +167,60 @@ def save_state(path, identity, step, parameters, optimizer, *, best_loss):
     temp.replace(path)
 
 
-def fit(args, backplane, profile, receipt):
+def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None):
+    from training_suite.evals.transcription import word_error_rate
+    from training_suite.sophon_speech import MARKUP, validate_speech_text
+
+    rows = []
+    for example in examples:
+        error = None
+        answer = ""
+        valid_cues = False
+        try:
+            messages = example.messages(profile["system_prompt"])
+            if transcripts is not None:
+                messages[-1]["content"] = transcripts[example.name]
+            reply = backplane.complete_turn(
+                messages, media=audio[example.input_sha256] if transcripts is None else None, tools=None,
+                max_new_tokens=profile["max_new_tokens"], cancelled=Event(),
+            )
+            if reply is not None and not reply.calls and reply.text:
+                answer = reply.text
+                validate_speech_text(answer)
+                valid_cues = True
+        except (ValueError, RuntimeError) as exc:
+            if isinstance(exc, torch.OutOfMemoryError):
+                raise
+            error = str(exc)
+        expected = [marker.group() for marker in MARKUP.finditer(example.response)]
+        observed = [marker.group() for marker in MARKUP.finditer(answer)]
+        wer = word_error_rate(example.verbatim, MARKUP.sub("", answer).strip()) if valid_cues else 1.0
+        rows.append({"id": example.name, "style": example.style, "level": example.level, "answer": answer,
+                     "expected": example.response, "wer": wer, "valid_cues": valid_cues, "error": error,
+                     "cue_sequence_exact": valid_cues and expected == observed})
+    result = {"cases": len(rows), "exact_words": sum(row["wer"] == 0 for row in rows),
+              "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in rows),
+              "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in rows), "rows": rows}
+    write_json(path, result)
+    return result
+
+
+def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
     from training_suite.training.acoustic_projection import scheduled_examples
 
     cases = {split: list(make_cases(split)) for split in ("train", "validation", "holdout")}
     recipe = {"schema": SCHEMA, "cases": cases, "seed": args.seed, "depth": args.depth, "rank": args.rank,
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
+    cycle = ACOUSTIC_CYCLE
+    if expression:
+        from prism_expression_fit_data import media_for
+
+        cycle += ("expression",) * 6
+        recipe.update(expression_render_sha256=sha(args.expression_renders),
+                      expression_screen_sha256=sha(args.expression_screen),
+                      expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
+                      expression_counts={split: len(items) for split, items in expression.items()})
     if args.acoustic_recipe:
         acoustic_source = json.loads(args.acoustic_recipe.read_text())
         cache = Path(acoustic_source["feature_cache"]) / acoustic_source["feature_extractor_sha256"]
@@ -181,7 +229,7 @@ def fit(args, backplane, profile, receipt):
             raise ValueError("mixed receipt fit needs a complete donor feature cache")
         recipe["acoustic_recipe_sha256"] = sha(args.acoustic_recipe)
         recipe["acoustic_feature_sha256"] = features
-        recipe["acoustic_cycle"] = ACOUSTIC_CYCLE
+        recipe["acoustic_cycle"] = cycle
     recipe_bytes = json.dumps(recipe, sort_keys=True).encode()
     identity = hashlib.sha256(recipe_bytes).hexdigest()
     if args.resume and sha(args.out / "recipe.json") != identity:
@@ -194,6 +242,19 @@ def fit(args, backplane, profile, receipt):
         acoustic_train, acoustic_validation = acoustic_replay(backplane, profile, args.acoustic_recipe)
         train.extend(acoustic_train)
         validation.update(acoustic_validation)
+    if expression:
+        audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
+
+        @torch.no_grad()
+        def pack_expression(sample):
+            return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
+                                  response=sample.response)
+
+        train.extend(ScheduledTarget("expression", pack_expression(sample)) for sample in expression["train"])
+        validation["expression"] = [pack_expression(sample) for sample in expression["validation"]]
+        initial_expression = args.out / "expression-reference.json"
+        if not args.resume:
+            expression_eval(backplane, profile, expression["holdout"], audio, initial_expression)
     torch.manual_seed(args.seed)
     if "adapter" in profile["qwen4"]:
         targets = attention_output_targets(backplane.model, args.depth)
@@ -223,7 +284,7 @@ def fit(args, backplane, profile, receipt):
         best, initial_groups = mixed_validation(backplane, validation)
         write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
     if args.acoustic_recipe:
-        indices = scheduled_examples(train, ACOUSTIC_CYCLE, args.updates, args.seed)
+        indices = scheduled_examples(train, cycle, args.updates, args.seed)
     else:
         rng = random.Random(args.seed)
         indices = []
@@ -256,6 +317,22 @@ def fit(args, backplane, profile, receipt):
         with (args.out / "steps.jsonl").open("a") as stream:
             stream.write(json.dumps(row) + "\n")
         print(json.dumps(row), flush=True)
+    if expression:
+        with torch.no_grad():
+            best_weights = load_file(str(artifact), device="cuda:0")
+            for name, parameter in parameters.items():
+                parameter.copy_(best_weights[name])
+        candidate = expression_eval(backplane, profile, expression["holdout"], audio, args.out / "expression-candidate.json")
+        receipt["expression_holdout"] = {
+            "reference_sha256": sha(initial_expression), "candidate_sha256": sha(args.out / "expression-candidate.json"),
+            "candidate_strict_passed": candidate["exact_words_and_cues"], "cases": candidate["cases"],
+        }
+        destination = args.out / "expression-typed-holdout.jsonl"
+        with TemporaryDirectory(dir=args.out, prefix="typed-holdout-") as scratch:
+            source = Path(scratch) / "holdout.jsonl"
+            typed = independent_eval(backplane, cases["holdout"], source, profile["max_new_tokens"])
+            source.replace(destination)
+        receipt["typed_holdout"] = {**typed, "log": str(destination)}
     write_json(args.out / "summary.json", {**receipt, "completed_updates": args.updates, "recipe_sha256": identity,
                                            "parameters": sum(p.numel() for p in parameters.values()),
                                            "best_validation_loss": best, "adapter_sha256": sha(artifact),
@@ -275,14 +352,24 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=0.0007)
     parser.add_argument("--seed", type=int, default=4721)
     parser.add_argument("--acoustic-recipe", type=Path)
+    parser.add_argument("--expression-renders", type=Path)
+    parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     profile = read_profile(args.profile)
+    expression = None
+    if args.expression_renders or args.expression_screen:
+        if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
+            raise ValueError("expression fitting requires both receipts and acoustic retention replay")
+        from prism_expression_fit_data import load_examples
+
+        expression = load_examples(args.expression_renders, args.expression_screen)
     if "qwen4" not in profile:
         raise ValueError("the receipt experiment needs an explicit native Qwen4 profile")
-    if args.acoustic_recipe and (args.mode != "fit" or "adapter" not in profile["qwen4"] or "donor_safetensors" not in profile):
+    if args.acoustic_recipe and (args.mode != "fit" or "donor_safetensors" not in profile
+                                 or not (expression or "adapter" in profile["qwen4"])):
         raise ValueError("mixed acoustic fit requires an initialized receipt adapter and the native donor")
     if not args.acoustic_recipe and args.mode == "fit" and "adapter" in profile["qwen4"]:
         raise ValueError("the typed control fit starts from the frozen base model")
@@ -290,12 +377,16 @@ def main():
         raise ValueError("this diagnostic isolates typed native tools")
     if not args.resume:
         args.out.mkdir(mode=0o700)
-    configure_scoped_cuda(args.cuda_memory_limit_mib)
-    backplane, runtime = _load_backplane(profile, None)
+    embed_pcm = None
+    if expression:
+        backplane, embed_pcm, runtime = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
+    else:
+        configure_scoped_cuda(args.cuda_memory_limit_mib)
+        backplane, runtime = _load_backplane(profile, None)
     receipt = {"mode": args.mode, "profile_sha256": sha(args.profile), "runtime": runtime, "gpu": os.environ["CUDA_VISIBLE_DEVICES"]}
     write_json(args.out / "ready.json", receipt)
     if args.mode == "fit":
-        fit(args, backplane, profile, receipt)
+        fit(args, backplane, profile, receipt, expression, embed_pcm)
     else:
         cases = list(make_cases("holdout"))
         result = independent_eval(backplane, cases, args.out / "holdout.jsonl", profile["max_new_tokens"])

@@ -56,6 +56,27 @@ EXAMPLES = (
 )
 DELIVERY = {"fear": "with apprehension", "anger": "with controlled anger", "joy": "with joy",
             "neutral": "in a matter of fact voice"}
+EXTRA_HOLDOUT = (
+    Example("light", "holdout", "fear", "The light went out beside me.",
+            ("The light", "went out"), "[gasp]"),
+    Example("quiet", "holdout", "fear", "The room got quiet all at once.",
+            ("got quiet", "all at once"), "[breath]"),
+    Example("shadows", "holdout", "fear", "I saw a shadow at the window.",
+            ("I saw", "a shadow"), "[gasp]"),
+    Example("wait", "holdout", "fear", "Wait here until the noise stops.",
+            ("Wait here", "the noise stops"), "[breath]"),
+    Example("book", "holdout", "anger", "Give me my book back right now.",
+            ("my book", "right now")),
+    Example("stop", "holdout", "anger", "I told you to stop touching it.",
+            ("I told you", "stop touching it")),
+    Example("promise", "holdout", "anger", "You broke your promise to me.",
+            ("You broke", "your promise")),
+    Example("answer", "holdout", "anger", "I asked for a straight answer.",
+            ("I asked", "a straight answer")),
+    Example("marker", "holdout", "neutral", "The marker is on the table."),
+    Example("bus", "holdout", "neutral", "The next bus leaves at noon."),
+)
+SHORT_REQUEST = {"fear": "Sound scared. Say", "anger": "Sound angry. Say", "neutral": "Say plainly"}
 
 
 def authored_target(example, level):
@@ -74,13 +95,14 @@ def authored_target(example, level):
     return text
 
 
-def prepare(worker, output, voice_sha256):
+def prepare(worker, output, voice_sha256, extra_holdout=False):
     output.mkdir(mode=0o700)
     report = {"scope": "authored synthetic draft supervision, cue realization requires independent review",
               "voice_sha256": voice_sha256, "groups": [], "pairs": []}
     (output / "ready").touch()
-    for item in EXAMPLES:
-        request = f"Say this line {DELIVERY[item.emotion]}: {item.line}"
+    for item in EXTRA_HOLDOUT if extra_holdout else EXAMPLES:
+        instruction = SHORT_REQUEST[item.emotion] if extra_holdout else f"Say this line {DELIVERY[item.emotion]}"
+        request = f"{instruction}: {item.line}"
         signal = render_sophon_pcm16(worker, request, "en", sample_rate=16_000)
         source = output / f"{item.name}-request.wav"
         with wave.open(str(source), "wb") as wav:
@@ -109,8 +131,10 @@ def main():
     parser.add_argument("--worker", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--voice-sha256", required=True)
+    parser.add_argument("--extra-holdout", action="store_true",
+                        help="Render separate short fear, anger and neutral test prompts")
     args = parser.parse_args()
-    prepare(SophonSpeech(args.worker), args.out, args.voice_sha256)
+    prepare(SophonSpeech(args.worker), args.out, args.voice_sha256, extra_holdout=args.extra_holdout)
 
 
 if __name__ == "__main__":

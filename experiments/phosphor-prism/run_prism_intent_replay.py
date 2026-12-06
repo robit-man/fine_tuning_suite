@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import subprocess
 import time
 from urllib.parse import urlsplit
@@ -23,6 +24,7 @@ THINKING_STATUS = "/api/harness/speak-thinking"
 PORTAL_CORE = re.compile(r"/api/tools/([a-z_]+)/call")
 SAFE_TOOLS = TOOLS | {"tool_search"}
 PCM_OPTIONS = ("--raw", "--format=s16le", "--channels=1", "--latency-msec=40")
+SESSION_CAPACITY = "1013 (try again later) acoustic session capacity"
 
 
 def portal(args):
@@ -88,17 +90,18 @@ def portal(args):
             server.serve_forever()
 
 
-def wait_for_capture(source, client):
+def wait_for_capture(source, client, event_path):
     index = next(line.split()[0] for line in command("pactl", "list", "short", "sources").splitlines()
                  if line.split()[1] == source)
     expires = time.monotonic() + 10
     while client.poll() is None and time.monotonic() < expires:
         streams = json.loads(command("pactl", "-f", "json", "list", "source-outputs"))
-        if any(str(stream["source"]) == index and
-               stream["properties"].get("application.name") == "Phosphor microphone" for stream in streams):
+        route_open = any(str(stream["source"]) == index and
+                         stream["properties"].get("application.name") == "Phosphor microphone" for stream in streams)
+        if route_open and event_path.is_file() and any(row["type"] == "client.trace_session" for row in events(event_path)):
             return
         time.sleep(.1)
-    raise RuntimeError("the deployed client did not open the isolated capture source")
+    raise RuntimeError("the deployed client did not admit the isolated microphone session")
 
 
 def stop(process):
@@ -112,6 +115,13 @@ def stop(process):
         process.wait()
 
 
+def rejected_admission(case_dir):
+    event_path, log = case_dir / "events.jsonl", case_dir / "client.log"
+    if not log.is_file() or SESSION_CAPACITY not in log.read_text(errors="replace"):
+        return False
+    return not event_path.is_file() or not any(row["type"] == "client.trace_session" for row in events(event_path))
+
+
 def run_case(args, case, pcm, input_sink, output_sink):
     case_dir = args.output / case.name
     case_dir.mkdir(mode=0o700)
@@ -119,29 +129,40 @@ def run_case(args, case, pcm, input_sink, output_sink):
     log_path = case_dir / "client.log"
     client_env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
     error = None
-    with (case_dir / "speaker.pcm").open("wb") as recorded, log_path.open("wb") as client_log:
+    client_command = [
+        str(args.client_python), "-u", "-m", "training_suite", "sophon-live-mic", "--url", args.url,
+        "--token-file", str(args.token), "--commit-silence-ms", "1024", "--playback-prebuffer-ms", "900",
+        "--trace-tools", "--source", f"{input_sink}.monitor", "--sink", output_sink,
+        "--vad-model", str(args.vad), "--events", str(event_path),
+    ]
+    with (case_dir / "speaker.pcm").open("wb") as recorded:
         capture = subprocess.Popen(["parec", *PCM_OPTIONS, "--rate=24000", "--client-name=Prism replay recorder",
                                     f"--device={output_sink}.monitor"], stdout=recorded)
         try:
-            client = subprocess.Popen([
-                str(args.client_python), "-u", "-m", "training_suite", "sophon-live-mic", "--url", args.url,
-                "--token-file", str(args.token), "--commit-silence-ms", "1024", "--playback-prebuffer-ms", "900",
-                "--trace-tools", "--source", f"{input_sink}.monitor", "--sink", output_sink,
-                "--vad-model", str(args.vad), "--events", str(event_path),
-            ], cwd=args.deployed_suite, env=client_env, stdout=client_log, stderr=subprocess.STDOUT)
-            try:
-                wait_for_capture(f"{input_sink}.monitor", client)
-                subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
-                               input=pcm + bytes(16_000), check=True, timeout=35)
-                expires = time.monotonic() + args.timeout
-                while time.monotonic() < expires and client.poll() is None:
-                    if any(row["type"] == "playback.acknowledged" for row in events(event_path)):
-                        break
-                    time.sleep(.15)
-            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-                error = str(exc)
-            finally:
-                stop(client)
+            for attempt in range(5):
+                with log_path.open("xb") as client_log:
+                    client = subprocess.Popen(client_command, cwd=args.deployed_suite, env=client_env,
+                                              stdout=client_log, stderr=subprocess.STDOUT)
+                    try:
+                        error = None
+                        wait_for_capture(f"{input_sink}.monitor", client, event_path)
+                        subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
+                                       input=pcm + bytes(16_000), check=True, timeout=35)
+                        expires = time.monotonic() + args.timeout
+                        while time.monotonic() < expires and client.poll() is None:
+                            if any(row["type"] == "playback.acknowledged" for row in events(event_path)):
+                                break
+                            time.sleep(.15)
+                    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                        error = str(exc)
+                    finally:
+                        stop(client)
+                if attempt == 4 or not rejected_admission(case_dir):
+                    break
+                for item in (log_path, event_path):
+                    if item.is_file():
+                        item.rename(item.with_name(f"admission-{attempt + 1}-{item.name}"))
+                time.sleep(6)
         finally:
             stop(capture)
 
@@ -164,6 +185,28 @@ def run_case(args, case, pcm, input_sink, output_sink):
             **score_intent(case, rows)}
 
 
+def resume_replay(output, digests):
+    ledger = output / "replay.jsonl"
+    rows = events(ledger)
+    names = [row["case"] for row in rows]
+    if len(set(names)) != len(names) or any(digests.get(row["case"]) != row["spoken_input_sha256"] for row in rows):
+        raise ValueError("existing replay receipts do not match the frozen input inventory")
+    keep = {name for name in names if not rejected_admission(output / name)}
+    archive = output / f"previous-attempt-{time.time_ns()}"
+    archive.mkdir(mode=0o700)
+    shutil.copyfile(ledger, archive / ledger.name)
+    staged = archive / "replay.resuming"
+    with staged.open("x") as rewritten:
+        for row in rows:
+            if row["case"] in keep:
+                print(json.dumps(row), file=rewritten)
+    staged.replace(ledger)
+    for name in digests.keys() - keep:
+        if (output / name).is_dir():
+            (output / name).rename(archive / name)
+    return keep
+
+
 def replay(args):
     panel = load_panel(args.panel)
     manifest = json.loads((args.inputs / "manifest.json").read_text())
@@ -177,7 +220,11 @@ def replay(args):
     for name, pcm in inputs.items():
         if hashlib.sha256(pcm).hexdigest() != digests[name]:
             raise ValueError(f"the frozen recording changed for {name}")
-    args.output.mkdir(mode=0o700)
+    if args.resume:
+        completed = resume_replay(args.output, digests)
+    else:
+        args.output.mkdir(mode=0o700)
+        completed = set()
     input_sink = f"prism_replay_{os.getpid()}_input"
     output_sink = f"prism_replay_{os.getpid()}_output"
     modules = []
@@ -185,8 +232,9 @@ def replay(args):
         for name, rate in ((input_sink, 16000), (output_sink, 24000)):
             modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
                                    f"rate={rate}", "channels=1", "format=s16le"))
-        with (args.output / "replay.jsonl").open("x", buffering=1) as results:
-            for name in order:
+        mode = "a" if args.resume else "x"
+        with (args.output / "replay.jsonl").open(mode, buffering=1) as results:
+            for name in (name for name in order if name not in completed):
                 result = run_case(args, panel[name], inputs[name], input_sink, output_sink)
                 print(json.dumps(result), file=results)
                 print(json.dumps(result), flush=True)
@@ -211,6 +259,7 @@ def main():
         driver.add_argument(f"--{name}", type=Path, required=True)
     driver.add_argument("--url", required=True)
     driver.add_argument("--timeout", type=float, default=120)
+    driver.add_argument("--resume", action="store_true", help="Keep completed cases and retry cases without an admitted session")
     args = parser.parse_args()
     args.run(args)
 

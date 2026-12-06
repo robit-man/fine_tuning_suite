@@ -89,3 +89,27 @@ def test_replay_requires_an_exact_receipt_and_playback_acknowledgment(monkeypatc
     result = case_evidence(case, tmp_path, receipt, validators, None)
     assert result["exact_candidate"] and result["matching_receipts"] == ["arithmetic"]
     assert "review_pass" not in result
+
+
+def test_resume_retries_only_unadmitted_or_unfinished_cases(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from run_prism_intent_replay import SESSION_CAPACITY, resume_replay
+
+    (tmp_path / "gate-failure").mkdir()
+    (tmp_path / "capacity").mkdir()
+    (tmp_path / "unfinished").mkdir()
+    (tmp_path / "capacity" / "client.log").write_text(SESSION_CAPACITY)
+    rows = [
+        {"case": "gate-failure", "spoken_input_sha256": "A", "playback_drained": False},
+        {"case": "capacity", "spoken_input_sha256": "B", "playback_drained": False},
+    ]
+    original = "\n".join(map(json.dumps, rows)) + "\n"
+    ledger = tmp_path / "replay.jsonl"
+    ledger.write_text(original)
+
+    assert resume_replay(tmp_path, {"gate-failure": "A", "capacity": "B", "unfinished": "C"}) == {"gate-failure"}
+    archive, = tmp_path.glob("previous-attempt-*")
+    assert (archive / "replay.jsonl").read_text() == original
+    assert json.loads(ledger.read_text()) == rows[0]
+    assert (archive / "unfinished").is_dir()
+    assert (archive / "capacity" / "client.log").read_text() == SESSION_CAPACITY

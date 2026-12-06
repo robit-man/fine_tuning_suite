@@ -321,6 +321,21 @@ Preserve the existing Silero and generation-fence behavior. The causal transfer 
 - Screened all 96 frozen inputs with an independent CPU ASR model. It matched 45 prompts word for word. The workshop arithmetic recording scored 0.875 WER and needs acoustic review before it can identify a training defect. Keep it in the frozen denominator.
 - Started the private DuplexChat pilot from one NOAA Ocean Podcast episode. Acquired 0.644 hours of publisher audio and reconstructed 0.0093 hours across two clips with the pinned DialogueSidon exports. Independent channel transcripts contain different turns on all four channels. The whole show remains outside training. Speaker identity, overlap fidelity, and event labels still need review. [Publisher episode](https://oceanservice.noaa.gov/podcast/apr25/nop80-deepwater-horizon-oil-spill.html) · [DuplexChat reconstruction](https://github.com/sarulab-speech/DuplexChat)
 
+## Completed workstation frozen intent replay
+
+All three runs processed the same 96 frozen input digests with native thinking enabled and the original Talker. All three missed the registered zero-unwanted-call criterion. Both Prism arms also fell below the 44 exact effects required for promotion, even with full credit for every positive case still eligible for grounding review.
+
+| Run | Unwanted calls on conversational turns | Completed virtual speaker output | Positive turns with matching tool receipt and playback |
+| --- | --- | --- | --- |
+| Prism expression parent | 18/48 | 78/96 | 27/48 eligible for grounding review |
+| Prism tool-intent candidate | 8/48 | 69/96 | 11/48 eligible for grounding review |
+| Ornith Q4_K_M parent | 7/48 harness dispatches | 85/96 | 38/48 with the expected tool as the sole selection and a successful receipt |
+
+- Across the matched Prism cases, the candidate changed the unwanted-call rate by −20.8 percentage points (95% paired bootstrap interval −35.4 to −6.3). Positive eligibility changed by −33.3 points (95% interval −50.0 to −16.7). The client captured a single commit without a playback acknowledgment on 24 candidate turns and five parent turns. Of 93 pairs with traceable commits, 35 delivered byte-identical PCM past the client boundary.
+- On completed first-PCM measurements, Prism's commit-to-client-PCM p50 and p95 were 18.77 and 56.58 seconds for the parent and 15.40 and 66.42 seconds for the candidate. The two arms had 16 and 26 attempts without first client PCM. The physical microphone stayed on the live service throughout the virtual runs.
+- Saved all 192 Prism speaker recordings and their independent ASR receipts, Ornith's 96 production-harness traces, and the named failures and confidence intervals in `workstation-final-summary.json` under `receipts/prism-conversation-intent-replay.rKs1Hk`. The local qualification component suite passed 83 tests. Model and release promotion remain withheld.
+- Staged a 1,140-row draft wording review worksheet and ten blinded adjacent-intensity comparisons. The first wording and preference fits need human-reviewed inputs. Naturalness, independent listening, physical latency, extended tools, and sealed retention still require qualification. The official TurnBench v2 development audio and labels require dataset access.
+
 ## Egg production tool-intent diagnostic
 
 - Replayed frozen Talker-generated caller audio into the running Ornith production voice service with its 55-tool catalog, native thinking, bundled voice, and ReSpeaker output. The first attempt collected 3 of 16 planned turns, with two completed speaker streams. The spoken input was injected as PCM. It did not traverse the physical microphone.

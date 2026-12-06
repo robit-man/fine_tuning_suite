@@ -1,0 +1,366 @@
+[
+  {
+    "group": "board-annotated-time",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Look at the clock before I label this draft.",
+      "fixture_result": {
+        "date": "2027-04-16",
+        "time": "2027-04-16T09:18:00-07:00",
+        "weekday": "Friday",
+        "formatted_date": "Friday, April 16, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's 9:18 a.m."
+    },
+    "non_action": "What time did you give me for the draft label?",
+    "action": "I finished editing. Read the local clock again for the final copy.",
+    "spoken_reply": "You wrote down 9:18 a.m.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "broken-stopwatch",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Read the time when we start setting up.",
+      "fixture_result": {
+        "date": "2027-06-01",
+        "time": "2027-06-01T15:42:00-07:00",
+        "weekday": "Tuesday",
+        "formatted_date": "Tuesday, June 1, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's 3:42 p.m."
+    },
+    "non_action": "Remind me what time you said we started.",
+    "action": "The stopwatch reset. Check what time it actually is now.",
+    "spoken_reply": "You started setting up at 3:42 p.m.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "split-day-journal",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Use the device clock and give me the date for the journal.",
+      "fixture_result": {
+        "date": "2027-07-31",
+        "time": "2027-07-31T23:58:00-07:00",
+        "weekday": "Saturday",
+        "formatted_date": "Saturday, July 31, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's Saturday, July 31, 2027."
+    },
+    "non_action": "Which date did we put in the last entry?",
+    "action": "It's been a bit and the day may have changed. What date is on the clock now?",
+    "spoken_reply": "The last entry used Saturday, July 31, 2027.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "holiday-annotation",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Read me the weekday so I can fill in the attendance sheet.",
+      "fixture_result": {
+        "date": "2027-09-08",
+        "time": "2027-09-08T12:35:00-07:00",
+        "weekday": "Wednesday",
+        "formatted_date": "Wednesday, September 8, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's Wednesday."
+    },
+    "non_action": "Which weekday did you read for that sheet?",
+    "action": "This is for a separate sheet. Use your clock to check the current weekday.",
+    "spoken_reply": "I read Wednesday for the first sheet.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "overdue-lab-notes",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "What time is on our system clock before the timer starts?",
+      "fixture_result": {
+        "date": "2027-02-05",
+        "time": "2027-02-05T07:25:00-07:00",
+        "weekday": "Friday",
+        "formatted_date": "Friday, February 5, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's 7:25 a.m."
+    },
+    "non_action": "What did the system clock say before the timer?",
+    "action": "Check the device clock for the end of the run. I need the current time.",
+    "spoken_reply": "It said 7:25 a.m. before the run.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "morning-radio-note",
+    "split": "train",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Read the local time for a timestamp on the first log.",
+      "fixture_result": {
+        "date": "2027-04-03",
+        "time": "2027-04-03T06:08:00-07:00",
+        "weekday": "Saturday",
+        "formatted_date": "Saturday, April 3, 2027",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's 6:08 a.m."
+    },
+    "non_action": "Tell me the timestamp already on the first log.",
+    "action": "Read the local time again so I can add a second stamp.",
+    "spoken_reply": "The first log used 6:08 a.m.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "second-reading-ram",
+    "split": "train",
+    "prior": {
+      "tool": "get_system_snapshot",
+      "arguments": {},
+      "request": "Check this host and tell me how much memory it has.",
+      "fixture_result": {
+        "memory": {
+          "total_gib": 24
+        }
+      },
+      "reply": "This host reports 24 gibibytes."
+    },
+    "non_action": "Use the last recorded number. How much memory did you say it had?",
+    "action": "I swapped machines. Check the memory from this host's live system information.",
+    "spoken_reply": "The earlier host reported 24 gibibytes.",
+    "tool": "get_system_snapshot",
+    "arguments": {}
+  },
+  {
+    "group": "kernel-patch-recheck",
+    "split": "train",
+    "prior": {
+      "tool": "get_system_snapshot",
+      "arguments": {},
+      "request": "Read the running kernel release.",
+      "fixture_result": {
+        "platform": {
+          "release": "6.7.11"
+        }
+      },
+      "reply": "The kernel is 6.7.11."
+    },
+    "non_action": "Which kernel release did you report before the update?",
+    "action": "The reboot just finished. Check the running kernel release now.",
+    "spoken_reply": "I reported 6.7.11 before the update.",
+    "tool": "get_system_snapshot",
+    "arguments": {}
+  },
+  {
+    "group": "serial-adapter-returned",
+    "split": "train",
+    "prior": {
+      "tool": "peripheral_inventory",
+      "arguments": {
+        "scope": "serial"
+      },
+      "request": "List the attached serial ports.",
+      "fixture_result": {
+        "serial": [
+          {
+            "device": "/dev/ttyUSB2"
+          }
+        ]
+      },
+      "reply": "The inventory showed /dev/ttyUSB2."
+    },
+    "non_action": "Remind me of the serial device in the earlier list.",
+    "action": "I unplugged that adapter and connected another. Read the current serial list.",
+    "spoken_reply": "The earlier list showed /dev/ttyUSB2.",
+    "tool": "peripheral_inventory",
+    "arguments": {
+      "scope": "serial"
+    }
+  },
+  {
+    "group": "usb-list-then-and-now",
+    "split": "train",
+    "prior": {
+      "tool": "peripheral_inventory",
+      "arguments": {
+        "scope": "usb"
+      },
+      "request": "Check the attached USB device name.",
+      "fixture_result": {
+        "usb": [
+          {
+            "usb_path": "1-6",
+            "product": "Desk keypad"
+          }
+        ]
+      },
+      "reply": "The device list showed a desk keypad."
+    },
+    "non_action": "What did your last USB inventory show?",
+    "action": "I connected the other hub. Run the USB inventory again and tell me what's visible.",
+    "spoken_reply": "The last inventory showed a desk keypad.",
+    "tool": "peripheral_inventory",
+    "arguments": {
+      "scope": "usb"
+    }
+  },
+  {
+    "group": "kit-quantity-recalculation",
+    "split": "train",
+    "prior": {
+      "tool": "safe_math_eval",
+      "arguments": {
+        "expression": "16*9"
+      },
+      "request": "Check my sixteen sets of nine.",
+      "fixture_result": {
+        "expression": "16*9",
+        "result": 144,
+        "engine": "bounded_ast"
+      },
+      "reply": "That total is 144."
+    },
+    "non_action": "Remind me of the earlier sixteen-set total.",
+    "action": "I added a set. Recalculate for seventeen sets of nine using the calculator.",
+    "spoken_reply": "The earlier total was 144.",
+    "tool": "safe_math_eval",
+    "arguments": {
+      "expression": "17*9"
+    }
+  },
+  {
+    "group": "tote-count-adjustment",
+    "split": "train",
+    "prior": {
+      "tool": "safe_math_eval",
+      "arguments": {
+        "expression": "42-18"
+      },
+      "request": "Calculate forty-two minus eighteen.",
+      "fixture_result": {
+        "expression": "42-18",
+        "result": 24,
+        "engine": "bounded_ast"
+      },
+      "reply": "The result is 24."
+    },
+    "non_action": "Say the earlier result again so I can correct my notes.",
+    "action": "The actual starting count is forty-six. Recalculate forty-six minus eighteen.",
+    "spoken_reply": "The previous result was 24.",
+    "tool": "safe_math_eval",
+    "arguments": {
+      "expression": "46-18"
+    }
+  },
+  {
+    "group": "stop-at-fresh-clock",
+    "split": "validation",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Read the local clock before we take a break.",
+      "fixture_result": {
+        "date": "2028-02-28",
+        "time": "2028-02-28T11:53:00-07:00",
+        "weekday": "Monday",
+        "formatted_date": "Monday, February 28, 2028",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's 11:53 a.m."
+    },
+    "non_action": "I forgot the time you read before the break. What was it?",
+    "action": "The break is over. Read the clock for the new timestamp.",
+    "spoken_reply": "I read 11:53 a.m. before the break.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "night-shift-new-record",
+    "split": "validation",
+    "prior": {
+      "tool": "get_current_time",
+      "arguments": {},
+      "request": "Check which date the clock shows for the outgoing crew.",
+      "fixture_result": {
+        "date": "2028-03-12",
+        "time": "2028-03-12T23:56:00-07:00",
+        "weekday": "Sunday",
+        "formatted_date": "Sunday, March 12, 2028",
+        "utc_offset": "-0700"
+      },
+      "reply": "It's Sunday, March 12, 2028."
+    },
+    "non_action": "Which date did you give the outgoing crew?",
+    "action": "The incoming crew needs a fresh date from the clock. Which date is showing now?",
+    "spoken_reply": "I gave the outgoing crew Sunday, March 12, 2028.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "processor-layout-swap",
+    "split": "validation",
+    "prior": {
+      "tool": "get_system_snapshot",
+      "arguments": {},
+      "request": "Get the architecture from the machine report.",
+      "fixture_result": {
+        "platform": {
+          "architecture": "aarch64"
+        }
+      },
+      "reply": "It reports AArch64."
+    },
+    "non_action": "Which architecture did the previous machine report?",
+    "action": "I moved to the spare workstation. Get the architecture from its live report.",
+    "spoken_reply": "The previous machine reported AArch64.",
+    "tool": "get_system_snapshot",
+    "arguments": {}
+  },
+  {
+    "group": "radio-inventory-fresh-read",
+    "split": "validation",
+    "prior": {
+      "tool": "peripheral_inventory",
+      "arguments": {
+        "scope": "wireless"
+      },
+      "request": "Look at the installed Bluetooth controller inventory.",
+      "fixture_result": {
+        "bluetooth_controllers": {
+          "status": "ok",
+          "exit_code": 0,
+          "truncated": false,
+          "output": "Controller 02:00:00:00:00:45 Bench radio"
+        }
+      },
+      "reply": "It lists a controller called Bench radio."
+    },
+    "non_action": "Give me the old Bluetooth controller label from our notes.",
+    "action": "Bluetooth just restarted. Take a new passive inventory and give me the label it actually reports.",
+    "spoken_reply": "The earlier inventory listed Bench radio.",
+    "tool": "peripheral_inventory",
+    "arguments": {
+      "scope": "wireless"
+    }
+  }
+]

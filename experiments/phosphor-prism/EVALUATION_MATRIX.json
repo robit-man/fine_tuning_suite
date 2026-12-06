@@ -3623,7 +3623,7 @@
       }
     },
     "spoken_only_runner": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio.Vlh49J/run-paired.sh",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio-retry.e1PDSb/run-paired.sh",
       "sha256": "675a285286a3c21c48300e73d3446d2c295c0564bdcb10913122dfe34c493cf7"
     },
     "matched_workstation_speaker": {
@@ -3647,6 +3647,14 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-and-video-supervision-tests.nyypn0/pytest.log",
         "sha256": "ab701d2ba5b03e2dd700221a1e33851b2288f927b1c16f963afd21470a0d868f"
       }
+    },
+    "spoken_only_talker_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio-retry.e1PDSb/start-speech.sh",
+      "sha256": "7d4990ae4c8580c86a3e4ca45968eacf743a44790d3d9e7737fd79bc5d229ca9"
+    },
+    "spoken_only_first_start_failed": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio.Vlh49J/broker-speech.log",
+      "sha256": "0b223fcf65534e7b2a7bcd31852ec1cb8974cb4af14d29601e040e22be319e7b"
     }
   }
 }

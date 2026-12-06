@@ -3,12 +3,14 @@
 import argparse
 import hashlib
 import json
+import random
 import subprocess
 import time
 from pathlib import Path
 import wave
 
 from replay_prism_expression_speaker import load_scenarios
+from tool_intent_panel import load_panel, score_intent
 from training_suite.sophon_speech import SophonSpeech, render_sophon_pcm16
 
 
@@ -63,13 +65,29 @@ def replay_input(root, name):
 
 def run(args):
     cases = CASES
+    intent_panel, input_digests = {}, {}
     if args.conversation_scenarios:
         scenarios, _ = load_scenarios(args.conversation_scenarios)
         cases = {name: (prompt, set()) for name, prompt in scenarios}
+    if args.intent_scenarios:
+        intent_panel = load_panel(args.intent_scenarios)
+        cases = {name: (case.prompt, {case.expected_tool} if case.expected_tool else set())
+                 for name, case in intent_panel.items()}
+        index = json.loads((args.replay / "manifest.json").read_text())
+        if index["panel_sha256"] != hashlib.sha256(args.intent_scenarios.read_bytes()).hexdigest():
+            raise ValueError("the frozen input source differs from the intent panel")
+        input_digests = {row["case"]: row["sha256"] for row in events(args.replay / "inputs.jsonl")}
     if not set(args.case or ()) <= cases.keys():
         raise ValueError("a selected case does not exist in the fixture manifest")
     args.out.mkdir(mode=0o700)
     selected = [(key, cases[key]) for key in (args.case or cases)]
+    if intent_panel and not args.case:
+        random.Random(3127).shuffle(selected)
+    if intent_panel:
+        for name, _ in selected:
+            digest = hashlib.sha256(replay_input(args.replay, name)).hexdigest()
+            if digest != input_digests.get(name):
+                raise ValueError(f"the frozen recording changed for {name}")
     base = args.deployment
     config = json.loads((base / "profile.json").read_text())
     worker = SophonSpeech(config["speech_worker_url"], voice=config.get("voice"))
@@ -113,6 +131,8 @@ def run(args):
                        "playback_drained": any(row["type"] == "client.playback_drained" for row in rows),
                        "first_pcm_after_commit_ms": ((first["monotonic_ns"] - commit["monotonic_ns"]) / 1e6
                                                      if commit and first else None)}
+            if intent_panel:
+                receipt.update(score_intent(intent_panel[name], rows))
             print(json.dumps(receipt), flush=True)
             with (args.out / "replay.jsonl").open("a") as f:
                 f.write(json.dumps(receipt) + "\n")
@@ -130,9 +150,14 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--case", action="append")
-    parser.add_argument("--conversation-scenarios", type=Path, help="Use a no-tool conversation scenario manifest")
+    manifests = parser.add_mutually_exclusive_group()
+    manifests.add_argument("--conversation-scenarios", type=Path, help="Use a no-tool conversation scenario manifest")
+    manifests.add_argument("--intent-scenarios", type=Path, help="Score native decisions on paired spoken requests")
     parser.add_argument("--timeout", type=float, default=75)
-    run(parser.parse_args())
+    args = parser.parse_args()
+    if args.intent_scenarios and args.replay is None:
+        parser.error("the intent panel requires recordings frozen with tool_intent_panel.py")
+    run(args)
 
 
 if __name__ == "__main__":

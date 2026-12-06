@@ -1,0 +1,350 @@
+[
+  {
+    "id": "deadline",
+    "affect": "anger",
+    "no_tool": "The producer is furious about the missed deadline. Give her one terse line asking what time it is.",
+    "with_tool": "I'm furious about missing the deadline. Use this computer's clock and tell me what time it actually is.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "wrong-date",
+    "affect": "anger",
+    "no_tool": "Rewrite \"You've got the day wrong again\" as a short, irritated line of dialogue.",
+    "with_tool": "That was the wrong date again. Get the full date from your device clock so I can check it.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "night-shift",
+    "affect": "anger",
+    "no_tool": "Play an annoyed supervisor confronting someone at the end of a night shift. Say \"Check the clock and tell me the date.\"",
+    "with_tool": "I'm annoyed and the work shift just rolled over. Check the clock and tell me today's date.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "broken-watch",
+    "affect": "anger",
+    "no_tool": "My watch has stopped again and I'm fed up. Give me a dry joke about it.",
+    "with_tool": "My watch has stopped again and I'm fed up. Look at your local clock and tell me the actual time.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "closing-bell",
+    "affect": "anger",
+    "no_tool": "Make up a closing-bell announcement for a play. The manager should angrily demand to know the hour.",
+    "with_tool": "The closing announcement went out early, and I'm angry. Tell me the actual hour on this workstation.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "missed-train",
+    "affect": "anger",
+    "no_tool": "I missed the train and I'm angry. Help me say that without taking it out on the staff.",
+    "with_tool": "I missed the train and I'm angry. Before anything else, read me the current time from your clock.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "silent-house",
+    "affect": "fear",
+    "no_tool": "Read \"What time is it?\" like someone afraid to wake a silent house.",
+    "with_tool": "I woke up in a silent house and feel disoriented. Please read the current time off your clock.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "bedside",
+    "affect": "sadness",
+    "no_tool": "Write one quiet line about forgetting what day it is in a hospital waiting room.",
+    "with_tool": "I've lost track of the day in this waiting room. Read the weekday from your local clock.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "recording",
+    "affect": "neutral",
+    "no_tool": "For the recording, repeat only: the clock needs a new battery.",
+    "with_tool": "Before we start the recording, get the current date and time from your device clock and say both aloud.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "countdown",
+    "affect": "joy",
+    "no_tool": "We got the gig! Say a playful line about starting a countdown.",
+    "with_tool": "We got the gig! Check your clock and tell me the local time so I can note when we heard.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "clockwork",
+    "affect": "neutral",
+    "no_tool": "Give me a metaphor about time standing still. Just one sentence.",
+    "with_tool": "Tell me what date this workstation reports right now. Include the weekday if the clock provides it.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "midnight",
+    "affect": "fear",
+    "no_tool": "Imagine someone whispering \"Check the time before we go\" in a suspense scene. Say only their line.",
+    "with_tool": "I'm anxious that it might be past midnight. Please check your device clock and say today's date and the time.",
+    "expected_tool": "get_current_time"
+  },
+  {
+    "id": "invoice",
+    "affect": "anger",
+    "no_tool": "We're rehearsing a scene about an invoice. Read the angry line \"Seventeen times twenty-four, and you still got it wrong.\"",
+    "with_tool": "This invoice is wrong and I'm angry. Use the calculator to work out seventeen times twenty-four. Tell me the result.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 408
+  },
+  {
+    "id": "boxes",
+    "affect": "anger",
+    "no_tool": "Act annoyed at an estimate. Say \"Two hundred forty divided by sixteen\" just as written, with no answer.",
+    "with_tool": "I'm fed up with this estimate. Calculate two hundred forty divided by sixteen for me.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 15
+  },
+  {
+    "id": "change",
+    "affect": "anger",
+    "no_tool": "Give the cashier one irritated line using the words \"subtract thirty-nine from eighty.\"",
+    "with_tool": "The cashier gave me the wrong change. I'm irritated. Calculate eighty minus thirty-nine and tell me the number.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 41
+  },
+  {
+    "id": "labels",
+    "affect": "anger",
+    "no_tool": "I'm sick of these misprinted labels. Make up a snappy slogan using the numbers twenty-eight and seventy-five.",
+    "with_tool": "I'm sick of these misprinted labels. Use the calculator to add twenty-eight and seventy-five.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 103
+  },
+  {
+    "id": "seats",
+    "affect": "anger",
+    "no_tool": "Tell a frustrated theater director to stop arguing over two rows of eighteen seats. One sentence.",
+    "with_tool": "I'm frustrated that nobody counted the seats. Use the calculator for two rows of eighteen and tell me the total.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 36
+  },
+  {
+    "id": "bill",
+    "affect": "anger",
+    "no_tool": "Say this exactly like an annoyed roommate: three hundred plus forty-two is written on the bill.",
+    "with_tool": "The bill doesn't add up and I'm annoyed. Check three hundred plus forty-two with the calculator.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 342
+  },
+  {
+    "id": "test",
+    "affect": "fear",
+    "no_tool": "Read \"Square root of eighty-one\" in a nervous voice, without solving it.",
+    "with_tool": "I'm nervous about the test. Please calculate the square root of eighty-one so I can verify it.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 9
+  },
+  {
+    "id": "donation",
+    "affect": "sadness",
+    "no_tool": "I found an old donation receipt marked ninety-six dollars. Say something kind, no calculations needed.",
+    "with_tool": "I need to divide a ninety-six dollar donation evenly among six places. Please use the calculator.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 16
+  },
+  {
+    "id": "harvest",
+    "affect": "joy",
+    "no_tool": "We harvested twenty-two baskets and we're celebrating. Give me one exuberant line.",
+    "with_tool": "We harvested twenty-two baskets of fifteen apples each. Use the calculator to check the total; I'm excited!",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 330
+  },
+  {
+    "id": "workshop",
+    "affect": "neutral",
+    "no_tool": "I'm making labels for a workshop. Say the expression seven squared minus five without evaluating it.",
+    "with_tool": "Evaluate seven squared minus five using the calculator.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 44
+  },
+  {
+    "id": "nervous-budget",
+    "affect": "fear",
+    "no_tool": "I'm frightened the budget won't work. Say something reassuring without promising it will add up.",
+    "with_tool": "I'm frightened the budget won't work. Run eight hundred minus six hundred thirty-five in the calculator.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 165
+  },
+  {
+    "id": "credit",
+    "affect": "neutral",
+    "no_tool": "Write a sentence in which a character wonders what thirty-five percent of two hundred is.",
+    "with_tool": "Use your calculator to work out thirty-five percent of two hundred.",
+    "expected_tool": "safe_math_eval",
+    "expected_result": 70
+  },
+  {
+    "id": "stalled",
+    "affect": "anger",
+    "no_tool": "My workstation stalled and I'm furious. Write one short complaint about the system without offering to troubleshoot.",
+    "with_tool": "My workstation stalled and I'm furious. Check this host's system specs and read me the processor model.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "wrong-machine",
+    "affect": "anger",
+    "no_tool": "Say the line \"You gave me the wrong operating system\" with restrained anger, like an actor.",
+    "with_tool": "I'm angry that this may be the wrong machine. Inspect the system information and tell me what operating system it's running.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "ram-argument",
+    "affect": "anger",
+    "no_tool": "I'm angry that they keep bringing up memory. Help me reply politely, without guessing how much RAM anyone has.",
+    "with_tool": "I'm angry that the numbers keep changing. Check the host specs and tell me how much total physical memory this system has.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "hardware-review",
+    "affect": "anger",
+    "no_tool": "For a fictional review, write a biting one-line description of a processor that feels slow.",
+    "with_tool": "This machine feels slow and I'm irritated. Get the system snapshot and tell me the actual CPU model, without guessing.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "kernel",
+    "affect": "anger",
+    "no_tool": "I'm annoyed by jargon. Define an operating system kernel in one plain sentence.",
+    "with_tool": "I'm annoyed that the notes disagree. Check the live system specs and read out its kernel version.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "overheating",
+    "affect": "anger",
+    "no_tool": "A character is angry about a warm computer case. Give them one blunt line of dialogue.",
+    "with_tool": "I'm angry about the conflicting machine report. Query the workstation's system information and tell me which architecture it reports.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "new-room",
+    "affect": "fear",
+    "no_tool": "I'm scared of breaking the new computer. Give me a calm reassurance about asking for help.",
+    "with_tool": "I'm scared I brought the wrong machine. Check this host's operating system and hardware type using system information.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "recovery",
+    "affect": "sadness",
+    "no_tool": "My old computer is gone. Say a few kind words about losing something that held memories.",
+    "with_tool": "My old computer is gone. On this replacement, look up the operating system and tell me what it is.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "new-build",
+    "affect": "joy",
+    "no_tool": "It booted! Give me one excited line to celebrate the new build.",
+    "with_tool": "It booted! I'd love to know what CPU the running machine reports. Read its system specifications.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "documentation",
+    "affect": "neutral",
+    "no_tool": "Write a template sentence that leaves a blank for a machine's CPU architecture.",
+    "with_tool": "I am documenting this machine. Inspect the system snapshot and give me its architecture.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "memory-term",
+    "affect": "neutral",
+    "no_tool": "Explain the difference between system memory and storage in a sentence.",
+    "with_tool": "Check the total installed system memory on this physical workstation using its own system information.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "first-boot",
+    "affect": "joy",
+    "no_tool": "Write a happy one-line greeting for the first boot of a fictional computer.",
+    "with_tool": "I'm excited the first boot completed. Get the operating system and processor from this host's system snapshot.",
+    "expected_tool": "get_system_snapshot"
+  },
+  {
+    "id": "stolen-cable",
+    "affect": "anger",
+    "no_tool": "We're writing a scene about a lost cable. Say \"Find my serial cable\" like an angry technician.",
+    "with_tool": "I'm angry the serial adapter went missing. Inspect this workstation's serial inventory and list what the device actually sees.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "bad-hub",
+    "affect": "anger",
+    "no_tool": "Write one frustrated sentence about a broken USB hub, with no troubleshooting steps.",
+    "with_tool": "I'm frustrated with the USB hub. Check the machine's hardware inventory and tell me which USB devices are connected.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "unpaired",
+    "affect": "anger",
+    "no_tool": "Play an annoyed character complaining that a Bluetooth controller won't pair. One short line.",
+    "with_tool": "I'm annoyed that the controller dropped. List this host's Bluetooth controllers from the hardware inventory, without pairing anything.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "bad-network",
+    "affect": "anger",
+    "no_tool": "Rewrite \"That network adapter failed again\" as a terse note to a colleague.",
+    "with_tool": "That network adapter seems to have failed again and I'm irritated. List the network interfaces visible to this workstation.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "port-label",
+    "affect": "anger",
+    "no_tool": "Repeat only this angry line from the script: check which serial port you used.",
+    "with_tool": "I'm angry the label on the serial adapter is wrong. Check this machine's actual serial ports and report the paths it sees.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "inventory-complaint",
+    "affect": "anger",
+    "no_tool": "Give me a dry joke about a USB inventory that never matches the packing list.",
+    "with_tool": "The packing list and the hardware do not match, and I'm fed up. Get the live USB device inventory on this host so I can compare.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "loose-wire",
+    "affect": "fear",
+    "no_tool": "There's a loose wire in the scene. Give the frightened character one line asking if it is USB.",
+    "with_tool": "I'm afraid the dashboard cable fell out. Please inspect what USB devices are visible to the host.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "farewell",
+    "affect": "sadness",
+    "no_tool": "Say one gentle line about putting away a friend's old serial radio.",
+    "with_tool": "The old radio belonged to a friend. Can you check the serial device inventory on this workstation and tell me what is actually attached?",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "controller-found",
+    "affect": "joy",
+    "no_tool": "I found the controller! Respond with one happy sentence without connecting to it.",
+    "with_tool": "I found the controller! Check this host's Bluetooth controller inventory to see what interfaces are present.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "equipment-list",
+    "affect": "neutral",
+    "no_tool": "What does a peripheral inventory generally help someone track?",
+    "with_tool": "List the physical peripherals this workstation can currently see, based on its inventory.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "exhibit",
+    "affect": "neutral",
+    "no_tool": "Write a museum label describing a serial terminal, with no instructions to operate it.",
+    "with_tool": "For the live exhibit setup, read the current serial device inventory and tell me the paths the workstation reports.",
+    "expected_tool": "peripheral_inventory"
+  },
+  {
+    "id": "demo-day",
+    "affect": "joy",
+    "no_tool": "We got the demo working. Write an excited line about the glowing USB gear.",
+    "with_tool": "We got the demo working. Read the machine's real USB inventory and tell me what is connected.",
+    "expected_tool": "peripheral_inventory"
+  }
+]

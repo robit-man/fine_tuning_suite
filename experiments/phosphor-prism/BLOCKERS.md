@@ -21,3 +21,8 @@ The configured Hugging Face account received HTTP 403 on Basis Conversations 150
 Prism's workstation catalog matches the Egg's adapter schemas. Its camera capture endpoint reports no local camera, and the MCP registry has no configured remote servers in the evaluation profile. Episodic search reaches the local persistent store, which contained no captured voice episodes in the probe. Long-term recall, background workers that need a text endpoint, spoken progress, and fresh physical microphone interruption remain separate qualification items.
 
 The corrected Prism runtime completed playback on all seven production-client replays. It still misread a filename separator, skipped a required missing-file receipt, counted the wrong object in a shell task, and selected the wrong file on a later follow-up. Voice behavior missed the context transition from role-play to a grief disclosure. The expressive adaptation and argument-retention runs remain experimental.
+
+## Conversational pilot access and release scope
+
+- The configured Hugging Face account was denied access to the pinned CANDOR Tabular parquet and original xLAM JSON. Preserve the 12,000 and 4,941 unfilled slots. For CANDOR, verify the mapping to the sealed benchmark before admitting any candidate conversation and apply the publisher removal log.
+- MSC archive use terms remain unverified for release. EmpatheticDialogues and the downloaded Switchboard release carry noncommercial conditions. Santa Barbara has a no-derivatives term. Keep those material and model lineages local while the applicable release rights are resolved.

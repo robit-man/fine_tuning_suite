@@ -637,7 +637,7 @@
         },
         "repository": "https://github.com/karolpiczak/ESC-50",
         "revision": "33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6",
-        "split": "Folds 1–3 train, fold 4 validation, fold 5 test. Assign a source group to its latest fold."
+        "split": "Folds 1\u20133 train, fold 4 validation, fold 5 test. Assign a source group to its latest fold."
       },
       "fsdd": {
         "license_readme_sha256": "27dad915cd21a9b1445e45d9d251180037b1454c7e5605567a871c35e698b985",
@@ -668,5 +668,21 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-auditory-fit-prep.lhKX61/features-summary.json",
       "sha256": "219484011383406556a1f3d60353982fa4c04f05e6c6f86c8ebb31235bf0cb99"
     }
+  },
+  "conversation_pilot": {
+    "source_pins": "CONVERSATION_PILOT_SOURCES.json",
+    "private_review": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/MANIFEST.json",
+      "sha256": "eb5dfc3714480e0f7149663c1dba91120431d383391f80342ddfeaacbd5530c3"
+    },
+    "audit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/AUDIT.json",
+      "sha256": "61a17d847c23071484f7a9ee20bec1c347cabe4426152139ef52305ac22d72b5"
+    },
+    "datahive": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/datahive-natural-conversation.s38zKV/INTAKE.json",
+      "sha256": "578ff454c8daccecdba5eca25083d85c9ef3008ea0e3c7369616dba035946807"
+    },
+    "review_rubric": "CONVERSATION_PILOT.md"
   }
 }

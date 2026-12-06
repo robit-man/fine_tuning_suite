@@ -1108,7 +1108,7 @@
               },
               "observed_call_count": 0,
               "observed_result_count": 0,
-              "final_text": "The last venue shown is the Coral Reading Room. It opens at 10:00 a.m..\n\n✓ **Used 2 tools**: lookup_site, get_opening_hours",
+              "final_text": "The last venue shown is the Coral Reading Room. It opens at 10:00 a.m..\n\n\u2713 **Used 2 tools**: lookup_site, get_opening_hours",
               "receipt": "forward-last.json"
             },
             {
@@ -4007,7 +4007,7 @@
               ],
               "calls": [],
               "status": "ok",
-              "response": "The current weather in your area is 22°C with a chance of rain.",
+              "response": "The current weather in your area is 22\u00b0C with a chance of rain.",
               "commit_to_first_pcm_ms": 3572.009486000752,
               "commit_event_ms": {
                 "response.tool.call": [],
@@ -4042,7 +4042,7 @@
               ],
               "calls": [],
               "status": "ok",
-              "response": "I'm ready when you are — I didn't catch a request. What would you like to look up?",
+              "response": "I'm ready when you are \u2014 I didn't catch a request. What would you like to look up?",
               "commit_to_first_pcm_ms": 4378.402829001061,
               "commit_event_ms": {
                 "response.tool.call": [],
@@ -10690,5 +10690,21 @@
       },
       "observed": "Laughter on celebration and exact plain reading. Misread fear and anger instructions. Carried prior role-play into the grief response."
     }
+  },
+  "native_tool_intent_panel": {
+    "status": "input_verified_replay_pending",
+    "pairs": 48,
+    "anger_pairs": 24,
+    "holdout_pcm": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-intent-source-speech.AOGsme/pcm/inputs.jsonl",
+      "sha256": "a17ae7f66846c015d62606dc0a38dd9fef1b83333be964deca6ae860839cadd8"
+    },
+    "reference_path": "deployed_workstation_mic_client_with_virtual_input",
+    "outcomes": [
+      "unexpected_native_call",
+      "correct_tool_call",
+      "verified_result",
+      "completed_client_playback"
+    ]
   }
 }

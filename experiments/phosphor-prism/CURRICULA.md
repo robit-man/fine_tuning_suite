@@ -2,6 +2,8 @@
 
 Use the deployed Phosphor Harness tool surface for model selection. Keep native thinking enabled in every new evaluation arm. Freeze shared spoken input digests and keep the same tool schemas, outcomes, recent context, speaker route, and response budgets. Score paired semantic and audio behavior independently of loss and activation changes.
 
+The [natural conversation research notes](NATURAL_CONVERSATION.md) record the local data intake, source licenses, speaker-disjoint review queue, and separate preference and timing comparisons.
+
 For spoken tool arguments, hold out whole filename, command, and speaker families. Include minimal pairs that differ by separator, extension, literal whitespace, line versus file counting, or which prior file is being discussed. Verify file paths, exact contents and subprocess results separately from whether the right tool was called. Include ambiguous references requiring clarification, a failed read followed by a real fallback, and a changed instruction mid-turn. Use tool receipts and authored targets to train the native decoder. Preserve the existing replay misses and score the amended curriculum on unseen examples.
 
 For delivery, compare matched words at restrained, ordinary, and high intensities using the bundled voice. Include natural responses satisfying the speaker's intent, exact-reading controls, benign contexts that should remain flat, and negative emotions where a cue would be inappropriate. Label vocal realization independently of emitted tag syntax. Require the same tool-discovery and no-tool rates on held-out cases before accepting a cue adapter.

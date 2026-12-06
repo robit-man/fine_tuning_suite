@@ -427,5 +427,67 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/spoken-retention/comparison.json",
       "sha256": "71b5d6c5c10ff889b00c653beb83f553a170d5f3b393815449e6bcf66a41ec72"
     }
+  },
+  "prism_experimental_conversational_cue_fit": {
+    "release_eligible": false,
+    "status": "requires_live_behavior_and_spoken_tool_qualification",
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/fit/summary.json",
+      "sha256": "09c0ac29f2c5346d9f76c9834ebb80db0e3b4071a3ae1553a1ff11028f7e178e"
+    },
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-cue-fit.bJQprJ/fit/attention.safetensors",
+      "sha256": "bf973692e8048d53a186535a2db9b6facdfe7578228aef0ae9b0aa712b8c0b00"
+    },
+    "typed_cases": 24,
+    "typed_frozen_passes": 19,
+    "typed_candidate_passes": 21
+  },
+  "prism_experimental_video_decoder_state_ridge": {
+    "release_eligible": false,
+    "reason": "Exact validation color answers regressed and sign reading remained at zero",
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/fit/summary.json",
+      "sha256": "7c9e8488e0e4a81e78167e75f6c42b00b234370e892f83b554b0141ecff1fe0c"
+    },
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/fit/layerwise_projector.safetensors",
+      "sha256": "4dfc64972f4e15a81e4a4a5b7c459b8f20112e8d8a90ffb560b90d4875309bd3"
+    },
+    "decoder_alignment": [
+      {
+        "layer": 0,
+        "training_clips": 24,
+        "validation_clips": 8,
+        "initial_relative_mse": 1.0875276178121567,
+        "adapted_relative_mse": 0.49083972349762917
+      },
+      {
+        "layer": 1,
+        "training_clips": 24,
+        "validation_clips": 8,
+        "initial_relative_mse": 0.5145076960325241,
+        "adapted_relative_mse": 0.47707680240273476
+      },
+      {
+        "layer": 2,
+        "training_clips": 24,
+        "validation_clips": 8,
+        "initial_relative_mse": 0.46791664883494377,
+        "adapted_relative_mse": 0.4538870044052601
+      }
+    ],
+    "sign_token_loss": [
+      3.5095425564795732,
+      3.395214106887579
+    ],
+    "sign_exact_decodes": [
+      0,
+      0
+    ],
+    "color_exact_decodes": [
+      8,
+      2
+    ]
   }
 }

@@ -190,7 +190,7 @@ def _clock_matches(effect, before, after, decision, receipt):
 
 
 def assess_effect(case, events, before, after):
-    """Verify a native receipt. Completed, grounded playback is scored separately."""
+    """Verify the executed effect and whether the model freely selected its tool."""
     tool, pair = case["expected_tool"], case["pair"]
     if tool is None:
         return {"verified": False, "reason": "no_action_requested"}
@@ -220,4 +220,9 @@ def assess_effect(case, events, before, after):
         )
     else:
         raise ValueError(f"unregistered effect verifier for {tool}")
-    return {"verified": valid, "reason": "matches_independent_observation" if valid else "effect_unverified"}
+    native_auto = decision.get("tool_choice") == "auto"
+    reason = "effect_unverified"
+    if valid:
+        reason = "matches_independent_observation" if native_auto else "application_constrained_tool_selection"
+    return {"verified": valid and native_auto, "verified_execution": valid,
+            "native_auto_selected": native_auto, "reason": reason}

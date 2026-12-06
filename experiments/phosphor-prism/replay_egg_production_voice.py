@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -158,10 +159,14 @@ def play_case(endpoint, audio, timeout, drain_timeout, *, drain_superseded=False
 def assess(case, events, deadline_expired=False):
     commits, terminal = turn_boundary(events)
     all_calls = [name for event in events if event["event"] == "tool_call" for name in event["names"]]
+    raw_proposals = [call["name"] for event in events if event["event"] == "voice_native_decision"
+                     and event.get("committed") is True and event.get("generation") in commits
+                     for call in event.get("calls", ())]
     result = {key: value for key, value in case.items() if key != "pcm"}
     result.update(committed_generations=commits, native_calls=[], returned_success=False,
-                  all_native_calls=all_calls, completed_speaker_reply=False,
-                  unexpected_call=case["expected_tool"] is None and bool(all_calls),
+                  all_native_calls=all_calls, raw_committed_tool_proposals=raw_proposals, completed_speaker_reply=False,
+                  unexpected_dispatch=case["expected_tool"] is None and bool(all_calls),
+                  unexpected_call=case["expected_tool"] is None and bool(all_calls or raw_proposals),
                   exact_effect_verified=False, missed_replay_deadline=deadline_expired,
                   terminal_event=terminal["event"] if terminal else None,
                   terminal_error=terminal.get("error_type") if terminal else None,
@@ -187,7 +192,7 @@ def assess(case, events, deadline_expired=False):
     receipt_ok = not tool or receipts == [{"name": tool, "status": "ok"}]
     synthesis_errors = [event.get("error_type") for event in turn if event["event"] == "voice_synthesis_failed"]
     diagnostics = (
-        "unrequested_native_call" if not tool and calls else
+        "unrequested_native_call" if result["unexpected_call"] else
         "wrong_native_tool_selection" if not selection_ok else
         "unsuccessful_or_ambiguous_receipt" if not receipt_ok else
         "no_completed_speaker_playback" if not (pcm and finished) else
@@ -215,6 +220,7 @@ def assess(case, events, deadline_expired=False):
         {**call, "successful_receipt": key in receipt_ids}
         for call in issued if (key := (call["name"], call["id_sha256"])) in proposals
     ]
+    result["native_auto_decision_observed"] = any(event.get("tool_choice") == "auto" for event in decisions)
     commit_us = next(event.get("monotonic_us") for event in turn if event["event"] == "turn_committed")
     if commit_us is not None:
         stages = {}
@@ -239,10 +245,14 @@ def run(args):
     if args.verify_effects:
         from egg_intent_effects import assess_effect, host_observation
 
+    if args.speaker_monitor:
+        from replay_egg_duplex_barge import SpeakerMonitor
+
     start = {
         "configuration": provenance, "source": manifest, "planned_cases": len(cases),
         "input_path": "private PCM socket of the running production Phosphor microphone service",
-        "output_path": "configured production speaker stream",
+        "output_path": "configured production speaker stream with sink monitor capture"
+        if args.speaker_monitor else "configured production speaker stream",
         "post_input_deadline_seconds": args.timeout,
         "passive_terminal_drain_seconds": args.drain_timeout,
         "tool_effect_scope": (
@@ -256,8 +266,26 @@ def run(args):
         for case in cases:
             if args.verify_effects:
                 before = host_observation(case)
-            events, deadline_expired = play_case(endpoint, case["pcm"], args.timeout, args.drain_timeout)
+            speaker = args.out / f"{case['case']}.speaker.wav"
+            capture = SpeakerMonitor(provenance["route"]["sink"], speaker) if args.speaker_monitor else nullcontext()
+            with capture as monitor:
+                if monitor is not None:
+                    deadline = time.monotonic() + 5
+                    while not monitor.blocks and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    if not monitor.blocks:
+                        raise RuntimeError("the production speaker monitor returned no PCM")
+                events, deadline_expired = play_case(endpoint, case["pcm"], args.timeout, args.drain_timeout,
+                                                    drain_superseded=True)
+                if monitor is not None:
+                    time.sleep(0.3)
             outcome = assess(case, events, deadline_expired)
+            outcome["resolved_for_collection"] = drained_terminal(events) is not None
+            if monitor is not None:
+                outcome["speaker"] = {
+                    "capture_path": speaker.name, "sha256": hashlib.sha256(speaker.read_bytes()).hexdigest(),
+                    "captured_audible_pcm": any(block["peak"] >= 200 for block in monitor.blocks),
+                }
             if args.verify_effects:
                 after = host_observation(case)
                 effect = assess_effect(case, events, before, after)
@@ -274,11 +302,11 @@ def run(args):
             print(json.dumps({name: outcome[name] for name in ("case", "diagnosis", "native_calls",
                                                                "completed_speaker_reply", "missed_replay_deadline",
                                                                "terminal_event", "terminal_error")}), flush=True)
-            if outcome["terminal_event"] is None:
+            if not outcome["resolved_for_collection"]:
                 break
 
     rows = [json.loads(row) for row in (args.out / "rows.jsonl").read_text().splitlines()]
-    complete = attempted == len(cases) and all(row["terminal_event"] is not None for row in rows)
+    complete = attempted == len(cases) and all(row["resolved_for_collection"] for row in rows)
     summary = {
         "planned": len(cases), "attempted": attempted,
         "collection_complete": complete,
@@ -288,6 +316,7 @@ def run(args):
                                         for row in rows),
         "terminal_failures": sum(row["terminal_event"] == "turn_failed" for row in rows),
         "unexpected_calls": sum(row["unexpected_call"] for row in rows),
+        "unexpected_dispatches": sum(row["unexpected_dispatch"] for row in rows),
         "tool_receipt_successes": sum(row["returned_success"] for row in rows),
         "exact_verified_tool_effects": sum(row["exact_effect_verified"] for row in rows),
         "diagnoses": dict(Counter(row["diagnosis"] for row in rows)),
@@ -307,6 +336,7 @@ def main():
     parser.add_argument("--timeout", default=80, type=float)
     parser.add_argument("--drain-timeout", default=65, type=float)
     parser.add_argument("--verify-effects", action="store_true", help="Verify allowlisted receipts on the Egg")
+    parser.add_argument("--speaker-monitor", action="store_true", help="Capture digital audio from the production sink")
     args = parser.parse_args()
     if args.pairs < 1 or args.timeout <= 0:
         parser.error("pairs and timeout must be positive")

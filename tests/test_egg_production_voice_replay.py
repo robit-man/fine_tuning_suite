@@ -35,6 +35,20 @@ def test_replay_does_not_hide_an_unwanted_call_on_an_ambiguous_turn():
     assert result["all_native_calls"] == ["get_current_time"]
 
 
+def test_replay_counts_a_rejected_committed_proposal_but_not_a_speculative_one():
+    decision = {"event": "voice_native_decision", "generation": 2, "tool_choice": "auto",
+                "calls": [{"name": "get_current_time", "id_sha256": "1" * 64}]}
+    boundary = {"event": "turn_committed", "generation": 2}
+    terminal = {"event": "turn_complete", "generation": 2}
+    draft = assess({"expected_tool": None}, [{**decision, "committed": False}, boundary, terminal])
+    assert not draft["unexpected_call"]
+    result = assess({"expected_tool": None}, [boundary, {**decision, "committed": True}, terminal])
+    assert result["unexpected_call"]
+    assert not result["unexpected_dispatch"]
+    assert result["raw_committed_tool_proposals"] == ["get_current_time"]
+    assert result["native_auto_decision_observed"]
+
+
 def test_expression_replay_drains_a_superseded_generation_without_passing_the_turn(monkeypatch):
     import replay_egg_production_voice as replay
 

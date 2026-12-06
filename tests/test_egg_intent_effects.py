@@ -22,7 +22,7 @@ def receipt_rows(tool, digest, payload, *, now=0, **fields):
     return [
         {"event": "turn_committed", "generation": 2},
         {"event": "voice_native_decision", "committed": True, "generation": 2, "calls": [call],
-         "realtime_us": now},
+         "realtime_us": now, "tool_choice": "auto"},
         {"event": "tool_call", "generation": 2, "calls": [call], "names": [tool]},
         {"event": "tool_result", "generation": 2, "status": "ok", **call, "validation_effect": payload,
          "realtime_us": now + 500_000},
@@ -42,6 +42,11 @@ def test_effect_requires_ordered_attribution_and_correct_arithmetic(monkeypatch)
     events = receipt_rows(tool, _digest({"expression": "24*17"}), effect,
                           expression_tree_sha256=expression("24*17"))
     assert assess_effect(case, events, {}, {})["verified"]
+    forced = [events[0], {**events[1], "tool_choice": "required"}, *events[2:]]
+    assert assess_effect(case, forced, {}, {}) == {
+        "verified": False, "verified_execution": True, "native_auto_selected": False,
+        "reason": "application_constrained_tool_selection",
+    }
     assert not assess_effect(case, [events[1], events[0], *events[2:]], {}, {})["verified"]
     assert not assess_effect(case, [*events[:3], {**events[-1], "arguments_sha256": "2" * 64}], {}, {})["verified"]
     effect["expression_tree_sha256"] = expression("408")

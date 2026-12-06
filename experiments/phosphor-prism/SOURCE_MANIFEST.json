@@ -774,5 +774,49 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/conversation-alignment-research.LJEfg5/SOURCES.json",
       "sha256": "09089820f0ae5f88fd881457a2c81c670e81a876d12e0d6a9675a1ec97d15cad"
     }
+  },
+  "manual_duplex_audio": {
+    "ami": {
+      "source": "https://groups.inf.ed.ac.uk/ami/download/",
+      "manual_annotation_revision": "1.6.2",
+      "license": "CC-BY-4.0",
+      "archive": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/ami-manual-duplex.EJF3qn/ami_public_manual_1.6.2.zip",
+        "sha256": "b56e5babb2496b8795deeeda7e71178d7fbc9963f94276cf2a3f4b56ebbc9f9d"
+      },
+      "guidelines": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/ami-manual-duplex.EJF3qn/dialogue_acts_manual_1.0.pdf",
+        "sha256": "aeccaac83876729848f80c53a8113ed70fee0f20f1894bbd4eb970a902213176"
+      },
+      "headsets": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/ami-manual-duplex.EJF3qn/headset-inventory.json",
+        "sha256": "74a031102bd45bafb8a6535b1624a199c15a2b66bda8dae7fa98e5661d7630ce"
+      }
+    },
+    "icsi": {
+      "source": "https://groups.inf.ed.ac.uk/ami/icsi/download/",
+      "core_annotation_revision": "1.0",
+      "license": "CC-BY-4.0",
+      "archive": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/icsi-manual-duplex.A8k9oU/ICSI_core_NXT.zip",
+        "sha256": "cf4860245b9ca9c9ed11a66e5a74cfea2a99a686a52f7580aa0a6bc2225895a9"
+      },
+      "mrda_paper": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/icsi-manual-duplex.A8k9oU/mrda-corpus.pdf",
+        "sha256": "3311501059196e632df663840fca030ad05391341f865adf981f0425b37b0e01"
+      },
+      "publisher_headset_urls": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/icsi-manual-duplex.A8k9oU/selected-headset-download-manifest.txt",
+        "sha256": "2f684fafe7bfcf62d0e142fe9c6294e8b4ea46092873074ae2e1f01e198a0790"
+      },
+      "headsets": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/icsi-manual-duplex.A8k9oU/headset-inventory.json",
+        "sha256": "002521874ca6f4c2878ce62c5d3af7c30484b3bd03d8ca9b2c334d808e815cb8"
+      },
+      "floor_label_inventory": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-mrda-floor-inventory.vwQtD5/evidence.sha256",
+        "sha256": "bd8e9266506d204f5a1fa07aab2af28ab656bfd839c9c148f68cd837a6b068fe"
+      }
+    }
   }
 }

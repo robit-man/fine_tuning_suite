@@ -215,7 +215,8 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     return backplane, qwen_pcm_embedder(extractor, encoder, connector), metadata
 
 
-def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False):
+def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,
+                  trace_turn_timing: bool = False):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeTurnRuntime
@@ -254,6 +255,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             session = stack.enter_context(AcousticTurnSession(
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
                 trace_input_digests=trace_input_digests,
+                trace_turn_timing=trace_turn_timing,
             ))
             yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
                                            accepts_current_video=accepts_current_video)
@@ -346,6 +348,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Override the profile's spoken delivery level, from 0 flat to 4 exuberant")
     parser.add_argument("--trace-input-digests", action="store_true",
                         help="Write committed audio frame counts and SHA-256 digests to the server diagnostic log")
+    parser.add_argument("--trace-turn-timing", action="store_true",
+                        help="Write generation phase timestamps with no text, audio or tool content")
 
 
 def run_cli(args: argparse.Namespace) -> None:
@@ -355,14 +359,17 @@ def run_cli(args: argparse.Namespace) -> None:
         profile = read_profile(args.profile)
         if args.speech_expression is not None:
             profile["speech_expression"] = args.speech_expression
-        factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests)
+        factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
+                                         trace_turn_timing=args.trace_turn_timing)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 
-    if args.trace_input_digests:
+    for suffix, enabled in (("input_digest", args.trace_input_digests), ("turn_timing", args.trace_turn_timing)):
+        if not enabled:
+            continue
         import logging
 
-        logger = logging.getLogger("training_suite.sophon_acoustic_session.input_digest")
+        logger = logging.getLogger(f"training_suite.sophon_acoustic_session.{suffix}")
         logger.addHandler(logging.StreamHandler())
         logger.setLevel(logging.INFO)
         logger.propagate = False

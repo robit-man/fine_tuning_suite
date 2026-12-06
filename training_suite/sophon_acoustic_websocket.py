@@ -407,6 +407,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
             "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
                        "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
         }
+        if application.session.turn_timing_trace_id is not None:
+            ready["turn_timing_trace_id"] = application.session.turn_timing_trace_id
         if application.accepts_current_image:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,

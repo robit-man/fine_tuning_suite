@@ -1,6 +1,7 @@
 """Freeze and compare same-recording CANDOR replay receipts on either native commit policy."""
 
 import argparse
+from collections import defaultdict
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -10,6 +11,14 @@ import wave
 
 SUBSETS = {"candor_pause_handling": (216, "pause.json"), "candor_turn_taking": (119, "turn_taking.json")}
 SCOPE = "pinned CANDOR inputs and aligned client PCM, scored with the same upstream VAD"
+SERVER_INTERVALS = {
+    "draft_queue_ms": ("staged", "encode_start"),
+    "audio_encoder_ms": ("encode_start", "encode_end"),
+    "model_to_validated_reply_ms": ("model_start", "reply_ready"),
+    "commit_to_visible_reply_ms": ("committed", "first_reply"),
+    "visible_reply_to_pcm_ms": ("first_reply", "first_nonzero_pcm"),
+    "commit_to_server_pcm_ms": ("committed", "first_nonzero_pcm"),
+}
 
 
 def digest(path):
@@ -78,6 +87,56 @@ def timing(folder, trace):
             "first_response_gap_ms": (gaps[0][1] - gaps[0][0]) * 1_000 if gaps else None}
 
 
+def load_server_timing(path):
+    sessions = defaultdict(lambda: defaultdict(dict))
+    digests = defaultdict(dict)
+    with path.open() as log:
+        for line in log:
+            if line.startswith('{"type": "trace.input.committed",'):
+                event = json.loads(line)
+                known = digests[event["session"]]
+                if event["generation"] in known or type(event["frames"]) is not int or event["frames"] <= 0:
+                    raise ValueError("duplicate or invalid native server PCM identity")
+                known[event["generation"]] = {"frames": event["frames"], "pcm_sha256": event["pcm_sha256"]}
+                continue
+            if not line.startswith('{"type": "trace.turn.timing",'):
+                continue
+            event = json.loads(line)
+            phases = sessions[event["session"]][event["generation"]]
+            phase = event["phase"]
+            if phase in phases or type(event["monotonic_ns"]) is not int:
+                raise ValueError("duplicate or invalid native server timing phase")
+            phases[phase] = event["monotonic_ns"]
+    if not sessions:
+        raise ValueError("the server log contains no native timing sessions")
+    return sessions, digests
+
+
+def intervals_for_capture(candidate, committed, trace, seen):
+    sessions, digests = trace
+    trace_ids = [event["session"] for event in candidate["events"] if event["type"] == "client.trace_session"]
+    if len(trace_ids) != 1 or trace_ids[0] in seen or (committed and trace_ids[0] not in sessions):
+        raise ValueError("missing or reused native server timing session")
+    session = trace_ids[0]
+    seen.add(session)
+    rows = []
+    for generation in sorted(committed):
+        phases = sessions[session].get(generation, {})
+        if "committed" not in phases:
+            raise ValueError(f"native timing trace lacks a client-confirmed commit: {session}/{generation}")
+        row = {"generation": generation}
+        if generation in digests.get(session, {}):
+            row["audio"] = digests[session][generation]
+        for field, (start, stop) in SERVER_INTERVALS.items():
+            if start in phases and stop in phases:
+                delta = phases[stop] - phases[start]
+                if delta < 0:
+                    raise ValueError(f"native timing phase order is invalid: {field}")
+                row[field] = delta / 1_000_000
+        rows.append(row)
+    return {"session": session, "committed_turns": rows}
+
+
 def compare(args):
     if digest(args.manifest) != args.manifest_sha256:
         raise ValueError("the frozen CANDOR cohort changed")
@@ -88,6 +147,8 @@ def compare(args):
         raise ValueError("the original stock runtime receipt changed")
     rows = []
     native_id = None
+    server_timing = load_server_timing(args.server_timing) if args.server_timing else None
+    seen = set()
     for row in manifest["cases"]:
         subset = row["subset"]
         folder = Path(subset) / str(row["case"])
@@ -110,6 +171,8 @@ def compare(args):
                      "native_trace_sha256": digest(native / "replay.json"),
                      "native_timing_sha256": digest(native / "latency_intervals.json"),
                      "native_committed_without_completion": sorted(committed - finished)})
+        if server_timing is not None:
+            rows[-1]["server_timing"] = intervals_for_capture(candidate, committed, server_timing, seen)
     totals = {}
     for subset in SUBSETS:
         paired = [row for row in rows if row["subset"] == subset]
@@ -119,6 +182,13 @@ def compare(args):
                           "median_first_response_gap_delta_ms": median(delta) if delta else None,
                           "native_trials_pending_at_cutoff": sum(bool(row["native_committed_without_completion"])
                                                                  for row in paired)}
+        if server_timing is not None:
+            observed = [turn for row in paired for turn in row["server_timing"]["committed_turns"]]
+            phases = {}
+            for field in SERVER_INTERVALS:
+                values = [turn[field] for turn in observed if field in turn]
+                phases[field] = {"n": len(values), "p50_ms": median(values) if values else None}
+            totals[subset]["server_timing"] = {"turns": len(observed), "intervals": phases}
         for lane in ("stock", "native"):
             outcomes = [row[lane] for row in paired]
             totals[subset][lane] = {"with_pcm": sum(row["audio_chunks"] > 0 for row in outcomes),
@@ -126,8 +196,56 @@ def compare(args):
                                     "with_response_gap": sum(row["response_intervals"] > 0 for row in outcomes),
                                     "cancelled": sum(row["cancelled"] for row in outcomes),
                                     "error_cases": sum(bool(row["errors"]) for row in outcomes)}
-    write(args.out, {"scope": SCOPE, "manifest_sha256": args.manifest_sha256, "native": native_id,
-                     "subsets": totals, "cases": rows})
+    receipt = {"scope": SCOPE, "manifest_sha256": args.manifest_sha256, "native": native_id,
+               "subsets": totals, "cases": rows}
+    if args.server_timing:
+        receipt["server_timing_sha256"] = digest(args.server_timing)
+    write(args.out, receipt)
+
+
+def compare_placement(args):
+    offloaded, resident = load(args.offloaded), load(args.resident)
+    before, after = load(args.offloaded_profile), load(args.resident_profile)
+    offload_layers = before["qwen4"].pop("host_expert_layers")
+    resident_layers = after["qwen4"].pop("host_expert_layers")
+    if before != after or offload_layers <= 0 or resident_layers != 0:
+        raise ValueError("the proposed placement comparison changed more than expert residency")
+    for receipt, profile in ((offloaded, args.offloaded_profile), (resident, args.resident_profile)):
+        if not receipt["native"]["runtime_id"].endswith(f":{digest(profile)}"):
+            raise ValueError("the placement receipt does not name the pinned candidate profile")
+    fixed = ("native_vad_sha256", "native_commit_silence_ms")
+    if (offloaded["manifest_sha256"] != resident["manifest_sha256"]
+            or any(offloaded["native"][key] != resident["native"][key] for key in fixed)):
+        raise ValueError("the frozen CANDOR cohort or native boundary policy changed during the placement comparison")
+
+    paired = []
+    for left, right in zip(offloaded["cases"], resident["cases"], strict=True):
+        if any(left[key] != right[key] for key in ("subset", "case", "input_sha256")):
+            raise ValueError("CANDOR placement replay inputs differ")
+        matched = []
+        a = {turn["generation"]: turn for turn in left["server_timing"]["committed_turns"]}
+        b = {turn["generation"]: turn for turn in right["server_timing"]["committed_turns"]}
+        for generation in sorted(a.keys() & b.keys()):
+            start, stop = a[generation], b[generation]
+            if not start.get("audio") or start["audio"] != stop.get("audio"):
+                continue
+            matches = {key: {"offloaded_ms": start[key], "resident_ms": stop[key],
+                             "resident_minus_offloaded_ms": stop[key] - start[key]}
+                       for key in SERVER_INTERVALS if key in start and key in stop}
+            matched.append({"generation": generation, "audio": start["audio"], "intervals": matches})
+        paired.append({"subset": left["subset"], "case": left["case"], "offloaded_commits": len(a),
+                       "resident_commits": len(b), "matched_audio_turns": matched})
+    turns = [turn for row in paired for turn in row["matched_audio_turns"]]
+    intervals = {}
+    for key in SERVER_INTERVALS:
+        rows = [turn["intervals"][key] for turn in turns if key in turn["intervals"]]
+        intervals[key] = {"n": len(rows), **{field: median([row[field] for row in rows]) if rows else None
+                                           for field in ("offloaded_ms", "resident_ms", "resident_minus_offloaded_ms")}}
+    write(args.out, {"scope": "paired server timing on byte-identical committed PCM and a fixed native boundary policy",
+                     "manifest_sha256": offloaded["manifest_sha256"], "profiles": [digest(args.offloaded_profile),
+                                                                                  digest(args.resident_profile)],
+                     "receipts": [digest(args.offloaded), digest(args.resident)], "cases": paired,
+                     "matched_audio_turns": len(turns), "intervals": intervals})
 
 
 def main():
@@ -135,6 +253,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("freeze")
     score = commands.add_parser("compare")
+    placement = commands.add_parser("placement")
     for cmd in (prepare, score):
         for name in ("dataset", "stock", "out"):
             cmd.add_argument(f"--{name}", type=Path, required=True)
@@ -142,8 +261,11 @@ def main():
     for name in ("native", "manifest"):
         score.add_argument(f"--{name}", type=Path, required=True)
     score.add_argument("--manifest-sha256", required=True)
+    score.add_argument("--server-timing", type=Path, help="Join the native phase log to the client trace session IDs")
+    for name in ("offloaded", "resident", "offloaded-profile", "resident-profile", "out"):
+        placement.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
-    (freeze if args.command == "freeze" else compare)(args)
+    {"freeze": freeze, "compare": compare, "placement": compare_placement}[args.command](args)
 
 
 if __name__ == "__main__":

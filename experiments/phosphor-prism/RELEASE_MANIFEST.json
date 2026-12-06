@@ -993,5 +993,52 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-recording-first.9doe5n/qualification/paired.json",
       "sha256": "1e6e051f3941288b58b72e1e24d1d7e4fea357074492ee2cdaee1d32819122a8"
     }
+  },
+  "prism_experimental_expression_reading_echo": {
+    "release_eligible": false,
+    "reason": "The garden recovery pass and two net spoken tool holdout passes regressed.",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/fit/attention.safetensors",
+      "sha256": "eac3f02d3e8b692a51b32aaf61f00f0dbe4f47077fcd64f88b80de3ceb24d3b9"
+    },
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/fit/summary.json",
+      "sha256": "3e976bed6925d7e2fa4a7c2cc93790fcaf91ed4556dd1fcb9ad1dac08e03d947"
+    },
+    "typed": {
+      "cases": 24,
+      "frozen": 19,
+      "balanced": 22,
+      "reading_echo": 21,
+      "losses_vs_balanced": [
+        "garden-repair-0"
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/fit/expression-typed-holdout.jsonl",
+        "sha256": "db3dd620226cd038222ef4d9a212bbaa07d273838490bb99ad056b81eb7c9087"
+      }
+    },
+    "spoken": {
+      "cases": 12,
+      "frozen": 5,
+      "candidate": 3,
+      "identical_pcm": 12,
+      "gained": [
+        "tone"
+      ],
+      "lost": [
+        "baltimore",
+        "direct",
+        "missing_city"
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/qualification/spoken-retention/paired.json",
+        "sha256": "1062ac420ea81734b62f12b7ed10a8d7845c3286f7b219b1c8e324f1c082b9a1"
+      },
+      "pcm_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-reading-echo-balanced.D3y2by/qualification/spoken-retention/verified-pcm-audit.json",
+        "sha256": "a29d7a3d7cb0a9e15a810cdfde6b94c821ef1c7d2724966e651c6d7d26a2f9b9"
+      }
+    }
   }
 }

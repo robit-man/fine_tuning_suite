@@ -151,6 +151,8 @@ When `session.ready` advertises `input.discard_before`, the caller may release a
 
 Install `training_suite/requirements-sophon-vad.txt` to use voice activity detection in the probe. Pass `--vad-model` the original `e2e/config/silero_vad.onnx` file. The probe starts a private draft during the pause and commits after the longer silence interval. Resumed speech cancels the draft. `--barge-in` interrupts the first turn on its first non-silent PCM and replays the request in a new generation. Clients can keep explicit boundaries for nonverbal acoustic requests.
 
+For a local diagnostic run, pass `--trace-turn-timing` to the native server. It adds an opaque trace session ID to `session.ready` and logs server-monotonic phase timestamps keyed by that ID and generation. The trace covers staging, audio encoding, a validated first reply, commit, first nonzero PCM, interruption and worker completion. It omits text, audio and tool payloads. Both the paced replay and the live microphone client record the session ID when available. Add `--trace-input-digests` to verify identical committed PCM between experiment arms. Measure audible playback on the client route.
+
 ### Local microphone and speaker
 
 Run the client against an already running native acoustic server. It uses `parec`, `pacat`, and `pactl` on a PulseAudio-compatible workstation, including the PipeWire Pulse server.

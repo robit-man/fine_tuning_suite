@@ -189,6 +189,8 @@ async def run_live(
                 or any(reply[key].get("encoding") != "pcm_s16le" or reply[key].get("channels") != 1
                        for key in ("input", "output"))):
             raise RuntimeError("unexpected native acoustic wire format")
+        if trace_id := reply.get("turn_timing_trace_id"):
+            log({"type": "client.trace_session", "session": trace_id})
         duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:

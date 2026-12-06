@@ -113,3 +113,38 @@ def test_trace_digests_only_the_committed_audio_snapshot(caplog):
     assert trace.pop("session")
     assert trace == {"type": "trace.input.committed", "generation": accepted, "frames": 1,
                      "pcm_sha256": sha256(frame).hexdigest()}
+
+
+def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(caplog):
+    from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.sophon_runtime import NativeSpeechFrame
+
+    logger = "training_suite.sophon_acoustic_session.turn_timing"
+    caplog.set_level(logging.INFO, logger=logger)
+
+    def run(_messages, *, media, cancelled, await_commit):
+        assert media is not None
+        if await_commit():
+            assert not cancelled.is_set()
+            yield NativeAssistantTurn("Private fixture phrase", ())
+            yield NativeSpeechFrame(b"\0\0")
+            yield NativeSpeechFrame(b"\0\1")
+            yield NativeSpeechFrame(b"\0\2")
+
+    with AcousticTurnSession(run, lambda *_: object(), trace_turn_timing=True) as session:
+        session.append_audio(0, bytes(INPUT_FRAME_BYTES))
+        generation = session.speech_stopped([{"role": "user", "content": ""}], through_seq=0)
+        assert session.receive(timeout=0.02) is None
+        assert session.commit(generation)
+        for _ in range(5):
+            assert session.receive(timeout=2).generation == generation
+        assert session.playback_finished(generation)
+        trace_id = session.turn_timing_trace_id
+    traces = [json.loads(record.message) for record in caplog.records if record.name == logger]
+    assert all(set(row) == {"type", "session", "generation", "phase", "monotonic_ns"} for row in traces)
+    assert {row["session"] for row in traces} == {trace_id}
+    assert {row["generation"] for row in traces} == {generation}
+    times = {row["phase"]: row["monotonic_ns"] for row in traces}
+    assert len(times) == len(traces) == 9
+    assert times["staged"] <= times["encode_start"] <= times["encode_end"] <= times["model_start"] <= times["reply_ready"]
+    assert times["committed"] <= times["first_reply"] <= times["first_nonzero_pcm"] <= times["worker_done"]

@@ -596,5 +596,36 @@
     },
     "deployed_context_tokens": 32768,
     "weights_changed": false
+  },
+  "phosphor_harness_0_4_12": {
+    "status": "published_and_verified",
+    "harness_revision": "8143d1c7822008789098be334772eb2f6420c4c4",
+    "breadth_runtime_revision": "6f0c7550efe367d026e54fc427d19267782489f0",
+    "ordered_recovery_runtime_revision": "252321db574c93424e8b4aef1540145fe9d379e8",
+    "final_runtime_revision": "f67890c82ad2ef3a5e18b8b3ee5b404bf41b8eaa",
+    "browser_adapter_revision": "0278f0eafd375ae129d40344206c33be68956668",
+    "evaluation_matrix_key": "phosphor_orin_skill_learning_breadth",
+    "npm": {
+      "version": "0.4.12",
+      "integrity": "sha512-WG1iJwiXLDciKYyO5ZmC9Jbc2wZxJlsm6N9EOO7XNWW8tDqHTBeBXzhTiUbhevphg1PrTU4UAr872J5enCNUrg==",
+      "runtime_sha256_list": "9448bbe78d0ce24ec921b37c6adcba677048801515499f44ec50cf39f821ddce",
+      "verified_python_files": 19,
+      "anonymous_download_and_clean_install": true,
+      "cli_help": true
+    },
+    "hugging_face_report": {
+      "revision": "3b83fc1271aac584988ec4a244e45beafb2eb933",
+      "commit_url": "https://huggingface.co/cudabenchmarktest/Phosphor/commit/3b83fc1271aac584988ec4a244e45beafb2eb933",
+      "verification": "passed",
+      "unchanged_lfs_digests": 7,
+      "anonymous_readback": true,
+      "checksums_verified": true,
+      "new_default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+      "egg_default_match": true,
+      "anonymous_snapshot": "/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-skill-breadth.8mxbwI/hf-voice-anonymous.hnkh7w6i"
+    },
+    "weights_changed": "default_voice_conditioning",
+    "baked_default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "deployed_context_tokens": 32768
   }
 }

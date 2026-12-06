@@ -6887,5 +6887,1037 @@
       "npm-verification.json": "3267e3966883459e1c774c2e7fe719ba92cfa6811c1d3fa84ba6a2688d9d53e9",
       "validation-closed.json": "28d4118e6bad4600b3910862677eefb0aa75f511938cd90bec29bef60b31762f"
     }
+  },
+  "phosphor_orin_skill_learning_breadth": {
+    "hardware": "Jetson AGX Orin",
+    "context_tokens": 32768,
+    "harness_revision": "6f0c7550efe367d026e54fc427d19267782489f0",
+    "browser_adapter_revision": "0278f0eafd375ae129d40344206c33be68956668",
+    "scope": "Same-origin learned browser navigation",
+    "voice_source": "Fixed Talker fixtures submitted through the existing Egg voice service",
+    "unit_tests": {
+      "breadth_harness": 62,
+      "ordered_recovery_harness": 66,
+      "published_harness": 69,
+      "browser_adapter": 6618
+    },
+    "clock_and_reasoning_controls": {
+      "clock_direct": {
+        "portal_tool": "get_current_time",
+        "tool_date": "2026-12-05",
+        "local_date": "2026-12-05",
+        "time_zone": "PST"
+      },
+      "spoken_date": [
+        {
+          "case": "date-basic",
+          "passed": true,
+          "clock_called": true,
+          "clock_ok": true,
+          "spoken_date_correct": true,
+          "backplane_received_date_turn": false
+        },
+        {
+          "case": "date-paraphrase",
+          "passed": false,
+          "clock_called": false,
+          "clock_ok": false,
+          "spoken_date_correct": true,
+          "backplane_received_date_turn": true
+        },
+        {
+          "case": "date-and-time-retest",
+          "passed": false,
+          "clock_called": true,
+          "clock_ok": true,
+          "spoken_date_correct": false,
+          "backplane_received_date_turn": true
+        },
+        {
+          "case": "date-verified-weekday",
+          "passed": true,
+          "clock_called": true,
+          "clock_ok": true,
+          "spoken_date_correct": true,
+          "backplane_received_date_turn": true
+        }
+      ],
+      "reasoning": {
+        "answer_started_and_settled": true,
+        "audible_events": 9,
+        "normal_pitch_and_lower_gain_verified": true,
+        "initial_buffers_ms": [
+          1440,
+          1440,
+          1440,
+          1440,
+          1440,
+          1440,
+          1440,
+          1440,
+          1440
+        ]
+      }
+    },
+    "cases": {
+      "baseline": {
+        "voice": {
+          "cases": 6,
+          "passed": 2,
+          "verified_browser_effects": 3,
+          "correct_spoken_replies": 2,
+          "settled": 4,
+          "browser_positive_cases": 5,
+          "model_runs_with_verified_learned_call": 1,
+          "one_call_per_hop": 0,
+          "successful_one_call_per_hop": 0,
+          "median_first_speaker_pcm_s": 49.308,
+          "median_completed_reply_ready_s": null,
+          "verified_model_selected_final_actions": 0,
+          "failures": [
+            {
+              "id": "weather-report",
+              "effect": true,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/weather-report/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 2
+              }
+            },
+            {
+              "id": "community",
+              "effect": false,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 3
+              }
+            },
+            {
+              "id": "archive",
+              "effect": false,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "orchard",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            }
+          ]
+        },
+        "browser": {
+          "executor": {
+            "cases": 33,
+            "passed": 33,
+            "failures": [],
+            "details": {
+              "verified": 21,
+              "guarded": 10,
+              "retired": 2
+            }
+          },
+          "lifecycle": {
+            "cases": 12,
+            "passed": 9,
+            "failures": [
+              {
+                "kind": "lifecycle",
+                "id": "fresh-repeat-one-candidate",
+                "expected": "candidate",
+                "actual": {
+                  "name": "follow_verified_browser_link",
+                  "plan": [
+                    "snapshot",
+                    "click_observed_link",
+                    "verify_destination"
+                  ],
+                  "evidence": 0,
+                  "promoted": false,
+                  "stage": "retired",
+                  "verified_replays": 21,
+                  "failed_verifications": 1
+                },
+                "passed": false
+              },
+              {
+                "kind": "lifecycle",
+                "id": "fresh-repeat-two-promoted",
+                "expected": "promoted",
+                "actual": {
+                  "name": "follow_verified_browser_link",
+                  "plan": [
+                    "snapshot",
+                    "click_observed_link",
+                    "verify_destination"
+                  ],
+                  "evidence": 0,
+                  "promoted": false,
+                  "stage": "retired",
+                  "verified_replays": 21,
+                  "failed_verifications": 1
+                },
+                "passed": false
+              },
+              {
+                "kind": "lifecycle",
+                "id": "distinct-counts-without-independent-pair",
+                "expected": "candidate",
+                "actual": {
+                  "name": "follow_verified_browser_link",
+                  "plan": [
+                    "snapshot",
+                    "click_observed_link",
+                    "verify_destination"
+                  ],
+                  "evidence": 3,
+                  "promoted": true,
+                  "stage": "promoted",
+                  "verified_replays": 0,
+                  "failed_verifications": 0
+                },
+                "passed": false
+              }
+            ],
+            "details": {
+              "unobserved": 3,
+              "candidate": 4,
+              "promoted": 4,
+              "retired": 1
+            }
+          }
+        }
+      },
+      "candidate": {
+        "voice": {
+          "cases": 23,
+          "passed": 14,
+          "verified_browser_effects": 16,
+          "correct_spoken_replies": 15,
+          "settled": 21,
+          "browser_positive_cases": 21,
+          "model_runs_with_verified_learned_call": 15,
+          "one_call_per_hop": 0,
+          "successful_one_call_per_hop": 0,
+          "median_first_speaker_pcm_s": 49.675,
+          "median_completed_reply_ready_s": null,
+          "verified_model_selected_final_actions": 0,
+          "failures": [
+            {
+              "id": "community",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/calendar/",
+                "/voice/"
+              ],
+              "native_tools": {
+                "browser_interact": 2
+              }
+            },
+            {
+              "id": "archive",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "orchard",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "catalog",
+              "effect": true,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/catalog/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "library",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "merchant",
+              "effect": true,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/merchant/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-museum",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "multi-repeat",
+              "effect": false,
+              "reply": true,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-repeat/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-research",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-research/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            }
+          ]
+        },
+        "fresh_voice": {
+          "cases": 17,
+          "passed": 11,
+          "verified_browser_effects": 13,
+          "correct_spoken_replies": 12,
+          "settled": 15,
+          "browser_positive_cases": 16,
+          "model_runs_with_verified_learned_call": 13,
+          "one_call_per_hop": 0,
+          "successful_one_call_per_hop": 0,
+          "median_first_speaker_pcm_s": 58.102,
+          "median_completed_reply_ready_s": null,
+          "verified_model_selected_final_actions": 0,
+          "failures": [
+            {
+              "id": "catalog",
+              "effect": true,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/catalog/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "library",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "merchant",
+              "effect": true,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/merchant/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-museum",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "multi-repeat",
+              "effect": false,
+              "reply": true,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-repeat/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-research",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-research/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            }
+          ]
+        },
+        "browser": {
+          "executor": {
+            "cases": 33,
+            "passed": 33,
+            "failures": [],
+            "details": {
+              "verified": 21,
+              "guarded": 10,
+              "retired": 2
+            }
+          },
+          "lifecycle": {
+            "cases": 11,
+            "passed": 11,
+            "failures": [],
+            "details": {
+              "unobserved": 3,
+              "candidate": 4,
+              "promoted": 3,
+              "retired": 1
+            }
+          }
+        }
+      },
+      "comparison": {
+        "paired_utterances": 6,
+        "matching_pcm_hashes": 5,
+        "baseline_passed": 2,
+        "candidate_passed": 3
+      },
+      "recovery": {
+        "voice": {
+          "cases": 27,
+          "passed": 18,
+          "verified_browser_effects": 20,
+          "correct_spoken_replies": 19,
+          "settled": 24,
+          "browser_positive_cases": 24,
+          "model_runs_with_verified_learned_call": 12,
+          "one_call_per_hop": 1,
+          "successful_one_call_per_hop": 1,
+          "median_first_speaker_pcm_s": 32.845,
+          "median_completed_reply_ready_s": 33.288,
+          "verified_model_selected_final_actions": 0,
+          "failures": [
+            {
+              "id": "community",
+              "effect": false,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/calendar/",
+                "/voice/museum/",
+                "/voice/weather-report/"
+              ],
+              "native_tools": {
+                "browser_interact": 3
+              }
+            },
+            {
+              "id": "orchard",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "sports",
+              "effect": true,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [
+                "/voice/sports/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 2
+              }
+            },
+            {
+              "id": "lab",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "tool_search": 1,
+                "document_search": 2
+              }
+            },
+            {
+              "id": "arts",
+              "effect": false,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "web_search": 3
+              }
+            },
+            {
+              "id": "map",
+              "effect": true,
+              "reply": true,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": false,
+              "hops": [
+                "/voice/map/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-museum",
+              "effect": false,
+              "reply": false,
+              "settled": false,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "web_search": 2,
+                "web_fetch": 1
+              }
+            },
+            {
+              "id": "multi-repeat",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-repeat/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-research",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-research/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            }
+          ]
+        },
+        "clarification_controls": {
+          "cases": 4,
+          "passed": 4,
+          "verified_browser_effects": 4,
+          "correct_spoken_replies": 4,
+          "settled": 4,
+          "browser_positive_cases": 3,
+          "model_runs_with_verified_learned_call": 3,
+          "one_call_per_hop": 1,
+          "successful_one_call_per_hop": 1,
+          "median_first_speaker_pcm_s": 16.009,
+          "median_completed_reply_ready_s": 30.2155,
+          "verified_model_selected_final_actions": 0,
+          "failures": []
+        },
+        "browser": {
+          "executor": {
+            "cases": 33,
+            "passed": 33,
+            "failures": [],
+            "details": {
+              "verified": 21,
+              "guarded": 10,
+              "retired": 2
+            }
+          },
+          "lifecycle": {
+            "cases": 11,
+            "passed": 11,
+            "failures": [],
+            "details": {
+              "unobserved": 3,
+              "candidate": 4,
+              "promoted": 3,
+              "retired": 1
+            }
+          }
+        },
+        "http_status_cases": [
+          {
+            "case": "success",
+            "passed": true,
+            "runtime_status": "ok",
+            "http_status": null,
+            "rendered": true
+          },
+          {
+            "case": "missing",
+            "passed": true,
+            "runtime_status": "error",
+            "http_status": 404,
+            "rendered": true
+          },
+          {
+            "case": "unavailable",
+            "passed": true,
+            "runtime_status": "error",
+            "http_status": 503,
+            "rendered": true
+          },
+          {
+            "case": "verified-link-to-http-error",
+            "passed": true,
+            "runtime_status": "error",
+            "error": "skill_destination_unverified",
+            "stage": "retired"
+          }
+        ],
+        "comparison_to_first_candidate": {
+          "paired_utterances": 23,
+          "matching_pcm_hashes": 23,
+          "old_passed": 14,
+          "new_passed": 14,
+          "recovered": [
+            "archive",
+            "catalog",
+            "library",
+            "merchant"
+          ],
+          "regressed": [
+            "sports",
+            "lab",
+            "arts",
+            "map"
+          ]
+        }
+      },
+      "ordered_recovery": {
+        "voice": {
+          "cases": 11,
+          "passed": 4,
+          "verified_browser_effects": 6,
+          "correct_spoken_replies": 5,
+          "settled": 11,
+          "browser_positive_cases": 10,
+          "model_runs_with_verified_learned_call": 7,
+          "one_call_per_hop": 0,
+          "successful_one_call_per_hop": 0,
+          "median_first_speaker_pcm_s": 36.236,
+          "median_completed_reply_ready_s": 34.295,
+          "verified_model_selected_final_actions": 4,
+          "failures": [
+            {
+              "id": "map",
+              "effect": true,
+              "reply": true,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": false,
+              "hops": [
+                "/voice/map/destination/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-museum",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-museum/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-repeat",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-repeat/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "multi-research",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 1,
+              "clock": true,
+              "hops": [
+                "/voice/multi-research/intermediate/"
+              ],
+              "native_tools": {
+                "browser_interact": 1,
+                "follow_verified_browser_link": 1
+              }
+            },
+            {
+              "id": "orchard",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            },
+            {
+              "id": "sports",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "near-label-negative",
+              "effect": true,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {
+                "browser_interact": 1
+              }
+            }
+          ]
+        },
+        "browser_controls": [
+          {
+            "case": "distinct",
+            "passed": true,
+            "expected_paths": [
+              "/voice/multi-research/intermediate/",
+              "/voice/multi-research/destination/"
+            ],
+            "actual_paths": [
+              "/voice/multi-research/intermediate/",
+              "/voice/multi-research/destination/"
+            ],
+            "receipt_status": "ok",
+            "verified_hops": [
+              "http://127.0.0.1:8083/voice/multi-research/intermediate/",
+              "http://127.0.0.1:8083/voice/multi-research/destination/"
+            ]
+          },
+          {
+            "case": "repeated-label",
+            "passed": true,
+            "expected_paths": [
+              "/voice/multi-repeat/intermediate/",
+              "/voice/multi-repeat/destination/"
+            ],
+            "actual_paths": [
+              "/voice/multi-repeat/intermediate/",
+              "/voice/multi-repeat/destination/"
+            ],
+            "receipt_status": "ok",
+            "verified_hops": [
+              "http://127.0.0.1:8083/voice/multi-repeat/intermediate/",
+              "http://127.0.0.1:8083/voice/multi-repeat/destination/"
+            ]
+          },
+          {
+            "case": "missing-second",
+            "passed": true,
+            "expected_paths": [
+              "/voice/multi-repeat/intermediate/"
+            ],
+            "actual_paths": [
+              "/voice/multi-repeat/intermediate/"
+            ],
+            "receipt_status": "error",
+            "verified_hops": [
+              "http://127.0.0.1:8083/voice/multi-repeat/intermediate/"
+            ]
+          },
+          {
+            "case": "wrong-destination",
+            "passed": true,
+            "expected_paths": [
+              "/voice/chain-redirect/intermediate/",
+              "/voice/chain-redirect/destination/",
+              "/voice/chain-redirect/wrong/"
+            ],
+            "actual_paths": [
+              "/voice/chain-redirect/intermediate/",
+              "/voice/chain-redirect/destination/",
+              "/voice/chain-redirect/wrong/"
+            ],
+            "receipt_status": "error",
+            "verified_hops": [
+              "http://127.0.0.1:8083/voice/chain-redirect/intermediate/"
+            ]
+          }
+        ],
+        "comparison": {
+          "paired_utterances": 11,
+          "matching_pcm_hashes": 11,
+          "prior_passed": 2,
+          "new_passed": 4,
+          "recovered": [
+            "community",
+            "lab",
+            "arts"
+          ],
+          "regressed": [
+            "near-label-negative"
+          ],
+          "successful_ordered_tasks": 0,
+          "rejected_ungrounded_navigations": 2
+        }
+      },
+      "compound_completion_retest": {
+        "voice": {
+          "cases": 5,
+          "passed": 2,
+          "verified_browser_effects": 2,
+          "correct_spoken_replies": 2,
+          "settled": 5,
+          "browser_positive_cases": 5,
+          "model_runs_with_verified_learned_call": 2,
+          "one_call_per_hop": 0,
+          "successful_one_call_per_hop": 0,
+          "median_first_speaker_pcm_s": 13.248,
+          "median_completed_reply_ready_s": 37.1555,
+          "verified_model_selected_final_actions": 2,
+          "failures": [
+            {
+              "id": "map",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": false,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "multi-museum",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            },
+            {
+              "id": "multi-repeat",
+              "effect": false,
+              "reply": false,
+              "settled": true,
+              "learned_tool_verified": 0,
+              "clock": true,
+              "hops": [],
+              "native_tools": {}
+            }
+          ]
+        },
+        "clock_and_browser": {
+          "passed": false,
+          "clock": false,
+          "browser": false
+        },
+        "guided_ordered_native_call": false,
+        "cases": [
+          {
+            "id": "map",
+            "passed": false,
+            "verified_hops": 0,
+            "browser_effect": false,
+            "clock_effect": false,
+            "call_counts": {}
+          },
+          {
+            "id": "multi-museum",
+            "passed": false,
+            "verified_hops": 0,
+            "browser_effect": false,
+            "clock_effect": true,
+            "call_counts": {}
+          },
+          {
+            "id": "multi-repeat",
+            "passed": false,
+            "verified_hops": 0,
+            "browser_effect": false,
+            "clock_effect": true,
+            "call_counts": {}
+          },
+          {
+            "id": "multi-research",
+            "passed": true,
+            "verified_hops": 2,
+            "browser_effect": true,
+            "clock_effect": true,
+            "call_counts": {
+              "browser_interact": 1,
+              "follow_verified_browser_link": 1
+            }
+          },
+          {
+            "id": "guided-route",
+            "passed": true,
+            "verified_hops": 2,
+            "browser_effect": true,
+            "clock_effect": true,
+            "call_counts": {
+              "browser_interact": 1,
+              "follow_verified_browser_link": 1
+            }
+          }
+        ]
+      }
+    },
+    "receipt_sha256": {
+      "baseline-voice.jsonl": "9ecd0ba7aa7bdaabda71d17f4f6edc29744aa41b9ff396841e8c597b01e8ebd8",
+      "baseline-executor.jsonl": "cf3d2b0d1f40bf6194087c1ea181dd738dcbf877d82bcdcb42b357dbc976c43d",
+      "candidate-voice.jsonl": "497ea6cd0a01a61635ed5f49867990c96347e0eee38b9feb601abb333423627e",
+      "candidate-executor.jsonl": "d9722afab8e1c571a9a376c6ca9f759e0aab4d63484795ae1f389ef6f88d8ad4",
+      "recovery-voice.jsonl": "d96c8571aa3546be2a69378f7d8ae559e2c44910da7953b586b5f56b970eae00",
+      "recovery-executor.jsonl": "d9722afab8e1c571a9a376c6ca9f759e0aab4d63484795ae1f389ef6f88d8ad4",
+      "recovery-http.jsonl": "73711f25849533e1b6b09fd5860eb18c541d9f203d6e1daf50ce4292fabeb1c9",
+      "summary.json": "62930c226d509533b5b26b4b71a20ebba94533686683236518d166ef219877fb",
+      "fixture-SHA256SUMS": "21fa05a8cf4e7b6c89190e0d29ef40cb570ad16fabca8df1954289210acff842",
+      "npm-verification.json": "a3e628714e73e86990356c3a89599232419fd9fcd5da04ef63d5a647ba760be0",
+      "validation-closed.json": "28d4118e6bad4600b3910862677eefb0aa75f511938cd90bec29bef60b31762f",
+      "chain-voice.jsonl": "613452a38b8760ea5731c37d659820fb7b07fdde9834bfc300a730b17d4ff049",
+      "chain-executor.jsonl": "f39da3771d4768095e23b0360341756e2aa8314018a6cd6574fb7bea6e750957",
+      "final-compound-voice.jsonl": "ad103b9d8770e24f61c6e450371efa54e36412210dd2b600759ab40343e8b08c",
+      "date-retest.jsonl": "0dffc099a42412e54c18f7f028f91e7b2443eb18b9ded36806a2c5b5b8851698",
+      "date-verified-weekday.jsonl": "a0f5c9ab674512ea678fece66e8fc95a9fee2b9690bc1672eb92450ba8c3be24"
+    }
   }
 }

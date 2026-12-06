@@ -188,7 +188,7 @@ class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
-                 allow_expression: bool = True):
+                 allow_expression: bool = True, exclude_consumer_wait: bool = False):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -205,6 +205,7 @@ class SophonSpeech:
         self.timeout_s = timeout_s
         self.voice = voice
         self.allow_expression = allow_expression
+        self.exclude_consumer_wait = exclude_consumer_wait
 
     @contextmanager
     def connect(self):
@@ -331,7 +332,11 @@ class SophonSpeech:
                     total += len(frame)
                     if not frame or len(frame) % 2 or total > MAX_AUDIO_BYTES:
                         raise SophonSpeechError("invalid or oversized Sophon PCM stream")
+                    delivered_at = time.monotonic() if self.exclude_consumer_wait else None
                     yield frame
+                    if delivered_at is not None:
+                        # A full playback queue delays the next pull from this iterator.
+                        deadline += time.monotonic() - delivered_at
             finally:
                 if not finished:
                     try:

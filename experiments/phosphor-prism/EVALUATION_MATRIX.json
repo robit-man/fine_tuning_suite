@@ -10764,6 +10764,17 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-replay-recovered.MDJVb7/final/verified-results.json",
         "sha256": "17b00d14d6ff7b02fd321190deb574b863fc7354e2e0fb9eca651591ca6e1f76"
       }
+    },
+    "confirmed_failure_diagnostic": {
+      "attempted": 4,
+      "matched_model_unrequested_dispatches": 1,
+      "synthesis_deadline_failures": 2,
+      "seconds_of_talker_pcm_before_each_deadline": 45.92,
+      "speaker_exit_code_on_both_failures": 0,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-failure-trace.KdPC3D/final.sha256",
+        "sha256": "601ccb9c3ce6a180bf3dacfef2cdded52b1ff18824230afdf52cc0488fc62cd2"
+      }
     }
   }
 }

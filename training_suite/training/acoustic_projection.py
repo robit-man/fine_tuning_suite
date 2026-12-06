@@ -9,6 +9,12 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class AcousticEntityFocus:
+    value: str
+    argument: str | None = None
+
+
+@dataclass(frozen=True)
 class AcousticExample:
     messages: list[dict]
     response: str | dict
@@ -17,6 +23,7 @@ class AcousticExample:
     audio_index: int | None = None
     target_kind: str | None = None
     source_id: str | None = None
+    entity_focus: AcousticEntityFocus | None = None
 
 
 def scheduled_examples(train, cycle: list[str], steps: int, seed: int) -> list[int]:
@@ -44,6 +51,7 @@ def fit_connector(
     save_every: int = 1, train_evaluation_examples: int | None = None, loss_for_packed=None,
     evaluation_groups: dict[str, list[AcousticExample]] | None = None,
     sample_cycle: list[str] | None = None,
+    loss_for_example=None,
 ):
     """Fit the projection while preserving gradients through frozen model inputs."""
     import torch
@@ -82,7 +90,7 @@ def fit_connector(
         if item.tools:
             options["tools"] = item.tools
         packed = backplane.pack(item.messages, span, response=item.response, **options)
-        value = packed_loss(packed)
+        value = packed_loss(packed) if loss_for_example is None else loss_for_example(packed, item)
         if not bool(torch.isfinite(value)):
             raise RuntimeError("non-finite connector loss")
         return value
@@ -149,6 +157,8 @@ def fit_connector(
         step_receipt = {"step": step + 1, "loss": float(current_loss.detach()), "grad_norm": grad}
         if item.target_kind is not None:
             step_receipt.update(target_kind=item.target_kind, source_id=item.source_id)
+        if item.entity_focus is not None:
+            step_receipt["entity_focus"] = item.entity_focus.argument or "transcript"
         report["steps"].append(step_receipt)
         if state_path is not None and ((step + 1) % save_every == 0 or step + 1 == steps):
             temporary = state_path.with_suffix(state_path.suffix + ".partial")

@@ -134,11 +134,49 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
                                tools=tools, audio=audio, frame_count=len(clip["frames"]))
 
 
-def load_video_projection(settings, donor_root, donor_pins, vision_config, *, width, device):
+def video_frontend(settings, vision_config):
+    from transformers import Qwen3VLVideoProcessor
+
+    metadata = settings["processor"]
+    check_digest(metadata / "video_preprocessor_config.json", settings["preprocessor_sha256"])
+    processor = Qwen3VLVideoProcessor.from_pretrained(metadata, local_files_only=True)
+    formatter = pinned_video_formatter(metadata, settings["processor_sha256"], vision_config)
+    if (processor.merge_size != vision_config.spatial_merge_size
+            or processor.temporal_patch_size != vision_config.temporal_patch_size):
+        raise ValueError("video preprocessing is incompatible with the original Qwen4 geometry")
+    return formatter, processor
+
+
+def bind_video_encoder(tower, processor, device, project=None):
     import numpy as np
     import torch
+
+    @torch.inference_mode()
+    def encode_video(frames):
+        # Both towers receive the 128px frame preprocessing used when the affine bridge was fitted.
+        video = np.stack([np.asarray(frame.resize((128, 128))) for frame in frames])
+        values = processor(videos=[video], do_sample_frames=False, do_resize=False, return_tensors="pt")
+        grid = values["video_grid_thw"].to(device)
+        patches = values["pixel_values_videos"].to(device, torch.bfloat16)
+        output = tower(patches, grid_thw=grid)
+        features = output[0] if isinstance(output, tuple) else output.pooler_output
+        return (features if project is None else project(features)), grid
+
+    return encode_video
+
+
+def load_original_video(settings, composite, *, device):
+    import torch
+
+    formatter, processor = video_frontend(settings, composite.config.vision_config)
+    tower = composite.model.visual.to(device=device, dtype=torch.bfloat16).eval()
+    return formatter, bind_video_encoder(tower, processor, device), len(tower.state_dict())
+
+
+def load_video_projection(settings, donor_root, donor_pins, vision_config, *, width, device):
+    import torch
     from safetensors.torch import load_file
-    from transformers import AutoConfig, Qwen3VLVideoProcessor
+    from transformers import AutoConfig
     from transformers.models.qwen3_omni_moe.modeling_qwen3_omni_moe import Qwen3OmniMoeVisionEncoder
 
     from training_suite.models.native_omni_towers import load_bf16_tower
@@ -157,30 +195,17 @@ def load_video_projection(settings, donor_root, donor_pins, vision_config, *, wi
     config._attn_implementation = "eager"
     tower, count = load_bf16_tower(donor_root, weights, "thinker.visual.",
                                   Qwen3OmniMoeVisionEncoder(config).to(device, torch.bfloat16))
-    metadata = settings["processor"]
-    check_digest(metadata / "video_preprocessor_config.json", settings["preprocessor_sha256"])
-    processor = Qwen3VLVideoProcessor.from_pretrained(metadata, local_files_only=True)
-    formatter = pinned_video_formatter(metadata, settings["processor_sha256"], vision_config)
+    formatter, processor = video_frontend(settings, vision_config)
     path = settings["projector"]
     check_digest(path, settings["projector_sha256"])
     state = load_file(str(path), device=device)
     if set(state) != {"weight", "bias"} or state["weight"].shape != (width, config.out_hidden_size) or state["bias"].shape != (width,):
         raise ValueError("video projection dimensions do not match the native donor and Qwen4")
     weight, bias = state["weight"].float(), state["bias"].float()
-    if (not torch.isfinite(weight).all() or not torch.isfinite(bias).all()
-            or processor.merge_size != vision_config.spatial_merge_size
-            or processor.temporal_patch_size != vision_config.temporal_patch_size):
-        raise ValueError("video projection or its preprocessing is incompatible with Qwen4")
+    if not torch.isfinite(weight).all() or not torch.isfinite(bias).all():
+        raise ValueError("video projection weights must be finite")
 
-    @torch.inference_mode()
-    def encode_video(frames):
-        # The projector was fitted on 128px square frames with no further resize.
-        video = np.stack([np.asarray(frame.resize((128, 128))) for frame in frames])
-        values = processor(videos=[video], do_sample_frames=False, do_resize=False, return_tensors="pt")
-        grid = values["video_grid_thw"].to(device)
-        patches = values["pixel_values_videos"].to(device, torch.bfloat16)
-        output = tower(patches, grid_thw=grid)
-        native = output[0] if isinstance(output, tuple) else output.pooler_output
-        return torch.nn.functional.linear(native.float(), weight, bias), grid
+    def project(features):
+        return torch.nn.functional.linear(features.float(), weight, bias)
 
-    return formatter, encode_video, count
+    return formatter, bind_video_encoder(tower, processor, device, project), count

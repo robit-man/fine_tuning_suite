@@ -28,5 +28,26 @@
     "joint_passed": 4,
     "transcript_passed": 4,
     "new_checkpoints_release_eligible": false
+  },
+  "scheduled_connector_decision": {
+    "selection": "preserved_native_qwen3_omni_audio_tap",
+    "cohort_size": 12,
+    "preserved_passed": 5,
+    "scheduled_passed": 2,
+    "scheduled_connector_release_eligible": false,
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-spoken-holdout.3NEVct/comparison.json",
+      "sha256": "11fc31515026dabaaaf142e7ae32d6706bda286e60ddce989b1d588d01f408d6"
+    }
+  },
+  "venue_av_decision": {
+    "cohort_size": 10,
+    "geometry_projection_passed": 0,
+    "original_qwen4_passed": 3,
+    "semantic_projection_release_eligible": false,
+    "original_control": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-original-qwen4-control.FC11ci/replay/summary.json",
+      "sha256": "64e8dd4ffe123d758dc184fdb41c6f6b3be4b70655019af5e7198a0de8cfd3e4"
+    }
   }
 }

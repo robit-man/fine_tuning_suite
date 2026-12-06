@@ -68,6 +68,16 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     profile_file.write_text(json.dumps(profile))
     assert read_profile(profile_file)["prism_video"]["projector"] == path / "video.safetensors"
 
+    native = {name: profile["prism_video"][name] for name in ("processor", "processor_sha256", "preprocessor_sha256")}
+    profile["prism_video"] = {**native, "source": "qwen4_original"}
+    profile_file.write_text(json.dumps(profile))
+    loaded = read_profile(profile_file)["prism_video"]
+    assert loaded["source"] == "qwen4_original" and loaded["processor"] == path / "video-processor"
+    profile["prism_video"]["projector"] = "video.safetensors"
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="source and pinned configuration"):
+        read_profile(profile_file)
+
 
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},

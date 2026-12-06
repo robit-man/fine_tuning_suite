@@ -204,6 +204,24 @@
     "exact_decoder_inputs": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/input.sha256",
       "sha256": "ab711068b867aeb98dd41561a7eb42646a2d93c8455fb86a91c23204619e8586"
+    },
+    "sign_tool_holdout": {
+      "manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-causal-control.Cnhved/fixtures/manifest.json",
+        "sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5"
+      },
+      "original_profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-original-qwen4-control.FC11ci/av-profile.json",
+        "sha256": "9436b959d66adc40d142ffaea38e8b5a0156f2f8e2fcb7157f34b7f3b64acfa3"
+      },
+      "projected_profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-venue-causal-control.Cnhved/av-profile.json",
+        "sha256": "aa8e9bc56af2388da7964444fb28c4756452cc14b8bde579e719c2939d80801e"
+      },
+      "sign_fit_corpus": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-semantic-visual-fit.ZHPKwn/fit/cohort.json",
+        "sha256": "ee0f2cadaf9d2e5e3a4c22b28235472a7931e6545a266b93bc4cb2565adaf347"
+      }
     }
   },
   "prism_native_tool_curriculum": {
@@ -284,6 +302,24 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-spoken-holdout.3NEVct/run-paired.sh",
         "sha256": "ee4ad6f6282b7a5b6eaa071534a86593d994b715e8bf3248fd16dec73a575fa8"
       }
+    },
+    "entity_emphasis_ablation": {
+      "recipe": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-emphasis-fit.CTlSBH/recipe.json",
+        "sha256": "35debf0706c9a0cd4e4a2e90f6b65f774eff5101c4647c89a871c79bd4d13b6b"
+      },
+      "token_label_mask_preflight": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-emphasis-fit.CTlSBH/label-mask-audit.json",
+        "sha256": "f846d987b086880b481a7f05e92eb8ea0e2a5b66c5847180e944f15bd328965c"
+      },
+      "runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-emphasis-fit.CTlSBH/run-scoped.sh",
+        "sha256": "a8db61803c487e3c897fd94dcb93b298f397635bb3708aa32666f5d774ca3ff1"
+      },
+      "matched_live_runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/run-paired.sh",
+        "sha256": "2cb2211f2ba3a750bccbe01b5b62613fd10a03d6e5715f4bbe6443a9a6959fa0"
+      }
     }
   },
   "long_form_conversation_intake": {
@@ -354,6 +390,10 @@
       "bounded_group_traversal_repro": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-reviewed-group-traversal.XXHT4B/repro.json",
         "sha256": "0a23029160178cf5bb2ec37232dff2dcbcd290c518d82d5e00fcac03ec44f04d"
+      },
+      "browser_page": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review.LbObpo/review/review.html",
+        "sha256": "9a547c8380be1a7ee83b8e746961f13c0563ee0c99d244eb70480696b280acb9"
       }
     }
   },

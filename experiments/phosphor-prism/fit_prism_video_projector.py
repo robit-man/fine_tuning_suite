@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 from transformers import AutoConfig, Qwen3VLVideoProcessor
 from transformers.models.qwen3_omni_moe.modeling_qwen3_omni_moe import Qwen3OmniMoeVisionEncoder
 from transformers.models.qwen4_moe.modeling_qwen4_moe import Qwen4MoeVisionModel
@@ -95,10 +95,26 @@ def metrics(projected, target):
             "total_clips": target.shape[0]}
 
 
+def encode_signs(processor, donor, original, font, *, train):
+    from prism_sign_curriculum import sign_clips
+
+    inputs, labels, rows = [], [], []
+    for frames, row in sign_clips(font, train=train):
+        source, target, grid = encode_pair(frames, processor, donor, original)
+        inputs.append(source)
+        labels.append(target)
+        rows.append({**row, "grid_thw": grid.tolist()})
+    return torch.stack(inputs), torch.stack(labels), rows
+
+
 def run(args):
     gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not gpu.startswith("GPU-") or "," in gpu or torch.cuda.device_count() != 1:
         raise RuntimeError("the paired frozen encoders require one broker-scoped CUDA device")
+    if args.cuda_memory_limit_mib is not None:
+        from training_suite.sophon_native_server import configure_scoped_cuda
+
+        configure_scoped_cuda(args.cuda_memory_limit_mib)
     donor_config = AutoConfig.from_pretrained(args.donor, local_files_only=True).thinker_config.vision_config
     base_config = AutoConfig.from_pretrained(args.target, local_files_only=True).vision_config
     donor_config._attn_implementation = base_config._attn_implementation = "eager"
@@ -117,7 +133,33 @@ def run(args):
     (args.out / "ready").touch()
     training_x, training_y, training = encode_partition(processor, donor, original, train=True)
     eval_x, eval_y, held_out = encode_partition(processor, donor, original, train=False)
-    if {x["frame_sha256"] for x in training} & {x["frame_sha256"] for x in held_out}:
+    sign_report = None
+    if args.sign_font:
+        for path, pin in ((args.sign_font, args.sign_font_sha256), (args.eval_sign_font, args.eval_sign_font_sha256),
+                          (args.reference_projector, args.reference_projector_sha256), (args.venue_holdout, args.venue_holdout_sha256)):
+            if sha(path) != pin:
+                raise ValueError(f"semantic-video input changed: {path.name}")
+        sign_train_x, sign_train_y, sign_train = encode_signs(processor, donor, original, args.sign_font, train=True)
+        sign_eval_x, sign_eval_y, sign_eval = encode_signs(processor, donor, original, args.eval_sign_font, train=False)
+        frozen = {case.get("target") for case in json.loads(args.venue_holdout.read_text())["cases"] if case.get("target")}
+        training_names = {name for row in sign_train for name in row["venues"]}
+        eval_names = {name for row in sign_eval for name in row["venues"]}
+        if training_names & eval_names or frozen & (training_names | eval_names):
+            raise ValueError("the venue sets must be disjoint from each other and the frozen audiovisual tools")
+        prior = load_file(str(args.reference_projector), device="cuda:0")
+        prior_weight, prior_bias = prior["weight"].T, prior["bias"]
+        training_x = torch.cat((training_x, sign_train_x))
+        training_y = torch.cat((training_y, sign_train_y))
+        sign_report = {"train_clips": len(sign_train), "held_out_clips": len(sign_eval),
+                       "training_names": len(training_names), "held_out_names": len(eval_names),
+                       "matched_geometry_bridge_sha256": args.reference_projector_sha256,
+                       "frozen_av_manifest_sha256": args.venue_holdout_sha256,
+                       "train_font_sha256": args.sign_font_sha256, "held_out_font_sha256": args.eval_sign_font_sha256,
+                       "geometry_prior": metrics(eval_x @ prior_weight + prior_bias, eval_y),
+                       "sign_prior": metrics(sign_eval_x @ prior_weight + prior_bias, sign_eval_y)}
+    all_train = training + (sign_train if sign_report else [])
+    all_eval = held_out + (sign_eval if sign_report else [])
+    if {x["frame_sha256"] for x in all_train} & {x["frame_sha256"] for x in all_eval}:
         raise RuntimeError("a held-out video occurs in the fitting split")
     mapping, bias = fit_affine_ridge(training_x, training_y, relative_penalty=.5)
     shuffled_mapping, shuffled_bias = fit_affine_ridge(training_x, training_y.roll(1, dims=0), relative_penalty=.5)
@@ -130,6 +172,11 @@ def run(args):
                            "mean": metrics(training_y.mean((0, 1)).expand_as(eval_y), eval_y),
                            "paired": metrics(eval_x @ mapping + bias, eval_y),
                            "shuffled": metrics(eval_x @ shuffled_mapping + shuffled_bias, eval_y)}}
+    if sign_report:
+        sign_report.update(sign_paired=metrics(sign_eval_x @ mapping + bias, sign_eval_y),
+                           sign_shuffled=metrics(sign_eval_x @ shuffled_mapping + shuffled_bias, sign_eval_y))
+        report.update(scope="paired synthetic sign and shape bridge with frozen visual towers", signs=sign_report)
+    report["peak_reserved_cuda_bytes"] = torch.cuda.max_memory_reserved()
     probes = []
     rng = np.random.default_rng(30137)
     for index, colors in enumerate(PROBES):
@@ -142,7 +189,7 @@ def run(args):
                       str(args.out / f"{name}.safetensors"))
             probes.append({"id": name, "color_order": colors if direction == "forward" else colors[::-1],
                            "fps": FPS, "rows": target.shape[0], "frames_sha256": hashlib.sha256(video.tobytes()).hexdigest()})
-    for name, value in (("summary.json", report), ("cohort.json", {"train": training, "held_out": held_out}),
+    for name, value in (("summary.json", report), ("cohort.json", {"train": all_train, "held_out": all_eval}),
                         ("native_probes.json", probes)):
         (args.out / name).write_text(json.dumps(value, indent=2) + "\n")
 
@@ -151,7 +198,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("donor", "target", "target-metadata", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    run(parser.parse_args())
+    parser.add_argument("--cuda-memory-limit-mib", type=int)
+    sign_options = ("sign-font", "eval-sign-font", "reference-projector", "venue-holdout")
+    for name in sign_options:
+        parser.add_argument(f"--{name}", type=Path)
+        parser.add_argument(f"--{name}-sha256")
+    args = parser.parse_args()
+    values = [value for name in sign_options for value in (getattr(args, name.replace("-", "_")),
+                                                           getattr(args, name.replace("-", "_") + "_sha256"))]
+    if any(values) and not all(values):
+        parser.error("the semantic-video fit requires both fonts, reference projector and venue holdout with pins")
+    run(args)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,206 @@
+"""Qualify temporal audio-video selection and native dependent tool execution."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+from collections import Counter
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PIL import Image, ImageDraw, ImageFont
+
+from native_tool_holdout import CLARIFY, expected, normalized, score, sha, write_json
+from probe_native_acoustic_websocket import read_pcm_fixture
+from replay_prism_video_turn import replay_when_ready, write_wav
+from training_suite.sophon_acoustic_websocket import PATH
+from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeech, render_sophon_pcm16
+
+
+SCHEMA = "robit.prism-audiovisual-tool-holdout.v1"
+PROMPT = (
+    "Use the user's spoken request and the attached current video. For a question about the opening time "
+    "of the first or last venue shown, obtain that venue's exact name from its sign. Use lookup_site to find "
+    "its code, then use get_opening_hours with the returned code. Report the actual opening time. For a "
+    "request to read the signs, say the names in temporal order without tools. If speech is missing or "
+    "no required sign can be read, ask for clarification. Do not infer whether a tool is wanted from the video alone."
+)
+QUESTIONS = {
+    "first": "What time does the first venue shown in the clip open?",
+    "last": "What time does the last venue shown in the clip open?",
+    "read": "Please read the two venue names in the order that they appear.",
+}
+SIGNS = {
+    "linden": ("LINDEN", "SCIENCE", "MUSEUM"),
+    "coral": ("CORAL", "READING", "ROOM"),
+}
+CLIPS = {"forward": ("linden", "coral"), "reverse": ("coral", "linden")}
+OPENINGS = {"linden": ("copper-heron", ("10:30", "ten thirty", "half past ten")),
+            "coral": ("violet-lark", ("9:15", "nine fifteen", "quarter past nine"))}
+
+
+def sign_name(key):
+    return " ".join(SIGNS[key]).lower()
+
+
+def expected_cases():
+    for order, signs in CLIPS.items():
+        for placement, key in zip(("first", "last"), signs, strict=True):
+            code, time_phrases = OPENINGS[key]
+            yield {"id": f"{order}-{placement}", "kind": "dependent_tools", "query": placement,
+                   "sequence": order, "target": sign_name(key), "calls": [expected("lookup_site", sign_name(key)),
+                   expected("get_opening_hours", code)], "final_phrase_groups": [time_phrases, ("am", "morning")]}
+        yield {"id": f"{order}-read", "kind": "visual_reading", "query": "read", "sequence": order,
+               "visual_order": [sign_name(key) for key in signs], "calls": [],
+               "final_phrase_groups": [(sign_name(key),) for key in signs]}
+        yield {"id": f"{order}-silent", "kind": "missing_audio", "query": "silence", "sequence": order,
+               "calls": [], "final_phrase_groups": [CLARIFY]}
+    for placement in ("first", "last"):
+        yield {"id": f"no-video-{placement}", "kind": "missing_video", "query": placement, "sequence": None,
+               "calls": [], "final_phrase_groups": [("video", "clip", "image", "venue", "sign"),
+                                                   ("show", "provide", "tell", "need", "see", "clarify")]}
+
+
+def prepare_frames(out, font, font_sha256):
+    if sha(font) != font_sha256:
+        raise ValueError("the signage fixture font differs from its pin")
+    out.mkdir(mode=0o700)
+    lettering = ImageFont.truetype(str(font), size=18)
+    heading = ImageFont.truetype(str(font), size=22)
+    frames = {}
+    for key, lines in SIGNS.items():
+        names = []
+        for marker in range(4):
+            # Style and movement are shared by both venues and independent of order and request.
+            image = Image.new("RGB", (128, 128), (226, 223, 213))
+            draw = ImageDraw.Draw(image)
+            draw.rounded_rectangle((3, 24, 124, 105), radius=6, fill=(19, 34, 42))
+            for index, line in enumerate(lines):
+                selected = heading if index == 0 else lettering
+                if draw.textlength(line, font=selected) > 116:
+                    raise ValueError(f"a fixture sign would be cropped: {line}")
+                draw.text((64, 42 + 22 * index), line, font=selected, anchor="mm", fill=(252, 248, 229))
+            draw.ellipse((13 + 23 * marker, 112, 18 + 23 * marker, 117), fill=(82, 100, 102))
+            path = out / f"{key}-{marker}.png"
+            image.save(path)
+            names.append(path.name)
+        frames[key] = names
+    write_json(out / "frames.json", {"font_sha256": font_sha256, "frames": frames,
+                                     "sha256": {file: sha(out / file) for names in frames.values() for file in names}})
+
+
+def freeze_audio(folder, worker, voice_sha256):
+    visual = json.loads((folder / "frames.json").read_text())
+    files = dict(visual["sha256"])
+    for key, speech in QUESTIONS.items():
+        path = folder / f"{key}.wav"
+        if path.exists():
+            raise FileExistsError(path)
+        write_wav(path, render_sophon_pcm16(worker, speech, "en", sample_rate=16_000), 16_000)
+        files[path.name] = sha(path)
+    quiet = folder / "silence.wav"
+    if quiet.exists():
+        raise FileExistsError(quiet)
+    write_wav(quiet, bytes(32_000 * 3), 16_000)
+    files[quiet.name] = sha(quiet)
+    clips = {label: [file for item in order for file in visual["frames"][item]] for label, order in CLIPS.items()}
+    write_json(folder / "manifest.json", {"schema": SCHEMA, "queries": QUESTIONS, "system_prompt": PROMPT,
+                                         "voice_sha256": voice_sha256, "clips": clips, "hashes": files,
+                                         "frame_source_sha256": sha(folder / "frames.json"), "fps": 2,
+                                         "cases": list(expected_cases())})
+
+
+def verify_manifest(folder, expected_sha256):
+    path = folder / "manifest.json"
+    if sha(path) != expected_sha256:
+        raise ValueError("audio-video fixture manifest differs from its pin")
+    manifest = json.loads(path.read_text())
+    # Convert the fixture recipe's tuples to the same representation as the held-out JSON.
+    if (manifest["schema"] != SCHEMA or manifest["system_prompt"] != PROMPT or manifest["queries"] != QUESTIONS
+            or manifest["cases"] != json.loads(json.dumps(list(expected_cases())))):
+        raise ValueError("the audiovisual benchmark recipe changed")
+    for name, checksum in manifest["hashes"].items():
+        if Path(name).name != name or sha(folder / name) != checksum:
+            raise ValueError(f"a fixture file differs from its pin: {name}")
+    reference = {label: [f"{item}-{index}.png" for item in order for index in range(4)] for label, order in CLIPS.items()}
+    if manifest["clips"] != reference or manifest["fps"] != 2:
+        raise ValueError("fixture frame sequence changed")
+    assets = {file for frames in reference.values() for file in frames} | {f"{key}.wav" for key in (*QUESTIONS, "silence")}
+    if manifest["hashes"].keys() != assets:
+        raise ValueError("the pinned audiovisual cohort has an incomplete asset inventory")
+    return manifest
+
+
+def score_case(case, capture):
+    outcome = score(case, capture)
+    if case["kind"] == "visual_reading":
+        spoken = f" {normalized(outcome['final_text'] or '')} "
+        first, last = [spoken.find(f" {name} ") for name in case["visual_order"]]
+        outcome["checks"]["venue_order"] = 0 <= first < last
+        outcome["passed"] = all(outcome["checks"].values())
+    return outcome
+
+
+async def measure(folder, manifest, url, out):
+    parsed = urlsplit(url)
+    if (parsed.scheme != "ws" or parsed.hostname not in {"127.0.0.1", "::1", "localhost"} or parsed.path != PATH
+            or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment):
+        raise ValueError("the audiovisual replay requires the local acoustic WebSocket")
+    out.mkdir(mode=0o700)
+    clips = {label: {"fps": manifest["fps"], "frames": [
+        {"mime_type": "image/png", "base64": base64.b64encode((folder / file).read_bytes()).decode("ascii")}
+        for file in names]} for label, names in manifest["clips"].items()}
+    cases = []
+    for case in manifest["cases"]:
+        audio = read_pcm_fixture(folder / f"{case['query']}.wav")
+        capture, pcm = await replay_when_ready(url, audio, video=clips.get(case["sequence"]))
+        capture.pop("passed")
+        result = score_case(case, capture)
+        if pcm:
+            path = out / f"{case['id']}.wav"
+            write_wav(path, pcm, SAMPLE_RATE)
+            capture["output_sha256"] = sha(path)
+        file = f"{case['id']}.json"
+        write_json(out / file, {"case": case, "capture": capture, "outcome": result})
+        cases.append({"id": case["id"], "kind": case["kind"], **result, "receipt": file})
+        print(json.dumps({"case": case["id"], "passed": result["passed"], "text": result["final_text"]}), flush=True)
+    outcomes = {row["id"]: row["passed"] for row in cases}
+    write_json(out / "summary.json", {"scope": "synthetic signed venues, same words under reversed video, native MCP",
+                                    "cases": len(cases), "passed": sum(outcomes.values()),
+                                    "by_kind": dict(Counter(row["kind"] for row in cases if row["passed"])),
+                                    "both_video_orders_passed_per_question": {
+                                        query: all(outcomes[f"{label}-{query}"] for label in CLIPS) for query in ("first", "last")},
+                                    "both_spoken_selectors_passed_per_video": {
+                                        label: all(outcomes[f"{label}-{query}"] for query in ("first", "last")) for label in CLIPS},
+                                    "manifest_sha256": sha(folder / "manifest.json"), "outcomes": cases})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="mode", required=True)
+    frames = commands.add_parser("frames")
+    frames.add_argument("--fixtures", type=Path, required=True)
+    frames.add_argument("--font", type=Path, required=True)
+    frames.add_argument("--font-sha256", required=True)
+    freeze = commands.add_parser("audio")
+    freeze.add_argument("--fixtures", type=Path, required=True)
+    freeze.add_argument("--worker", required=True)
+    freeze.add_argument("--voice-file", type=Path, required=True)
+    run = commands.add_parser("run")
+    run.add_argument("--fixtures", type=Path, required=True)
+    run.add_argument("--manifest-sha256", required=True)
+    run.add_argument("--url", required=True)
+    run.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    if args.mode == "frames":
+        prepare_frames(args.fixtures, args.font, args.font_sha256)
+    elif args.mode == "audio":
+        freeze_audio(args.fixtures, SophonSpeech(args.worker), sha(args.voice_file))
+    else:
+        asyncio.run(measure(args.fixtures, verify_manifest(args.fixtures, args.manifest_sha256), args.url, args.out))
+
+
+if __name__ == "__main__":
+    main()

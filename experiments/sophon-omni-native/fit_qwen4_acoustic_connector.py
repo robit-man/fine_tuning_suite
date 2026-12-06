@@ -10,12 +10,13 @@ from pathlib import Path
 
 from prepare_qwen4_native_acoustic_probe import AUDIO_PROMPT, sha256
 from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
-from training_suite.training.acoustic_projection import AcousticExample, fit_connector, load_acoustic_connector
+from training_suite.training.acoustic_projection import AcousticEntityFocus, AcousticExample, fit_connector, load_acoustic_connector
 from training_suite.training.omni_encoder_bridge import save_bridge_checkpoint
+from training_suite.training.qwen4_acoustic_entity_loss import entity_weighted_loss
 from training_suite.training.tool_acoustic_supervision import acoustic_tool_examples
 
 
-def _paired_targets(record, features, *, partition, stratified=False):
+def _paired_targets(record, features, *, partition, stratified=False, focus_entity=False):
     source_id = record["id"]
     transcript = record["supervision"]["transcript"]
     native = acoustic_tool_examples(record, features, partition=partition)
@@ -35,6 +36,18 @@ def _paired_targets(record, features, *, partition, stratified=False):
                    for i, item in enumerate(targets)]
     lexical = AcousticExample([{"role": "user", "content": AUDIO_PROMPT}], transcript, features,
                               target_kind=lexical_kind, source_id=source_id)
+    if focus_entity and behavior in {"weather", "site", "dependent_tools"}:
+        first_message = record["supervision"]["assistant_message_indices"][0]
+        call, = record["messages"][first_message]["tool_calls"]
+        (argument, value), = call["arguments"].items()
+        folded = transcript.casefold()
+        wanted = value.casefold()
+        start = folded.find(wanted)
+        if (len(folded) != len(transcript) or len(wanted) != len(value) or start < 0
+                or folded.find(wanted, start + 1) >= 0):
+            raise ValueError(f"no unique reviewed audible name in the authored request: {source_id}")
+        targets[0] = replace(targets[0], entity_focus=AcousticEntityFocus(value, argument))
+        lexical = replace(lexical, entity_focus=AcousticEntityFocus(transcript[start:start + len(value)]))
     return targets, lexical
 
 
@@ -109,12 +122,16 @@ def load_examples(recipe_path: Path):
     if sampling is not None and (objective != "joint" or not isinstance(sampling, list) or not sampling
                                  or not all(isinstance(kind, str) and kind for kind in sampling)):
         raise ValueError("entity stratification requires a joint teacher and an explicit target cycle")
+    weight = recipe.get("entity_loss_weight", 1.)
+    if type(weight) not in {int, float} or not math.isfinite(weight) or weight < 1 or (weight > 1 and sampling is None):
+        raise ValueError("a weighted entity fit requires a finite weight and a joint target cycle")
     if recipe.get("teacher_trajectories"):
         for record, feature in trajectories(recipe["teacher_trajectories"], recipe["teacher_media_root"]):
             if objective == "tools":
                 teacher_examples.extend(acoustic_tool_examples(record, feature))
                 continue
-            targets, lexical = _paired_targets(record, feature, partition="train", stratified=sampling is not None)
+            targets, lexical = _paired_targets(record, feature, partition="train", stratified=sampling is not None,
+                                               focus_entity=weight > 1)
             if lexical is None:
                 teacher_examples.extend(targets)
             elif objective == "joint":
@@ -161,6 +178,13 @@ def fit_cached_examples(backplane, recipe_path: Path, *, state: Path, checkpoint
             backplane.model.train(torch.is_grad_enabled())
         return backplane.supervised_loss(packed)
 
+    def supervised_example_loss(packed, example):
+        if example.entity_focus is None or not torch.is_grad_enabled():
+            return supervised_loss(packed)
+        if checkpoint_activations:
+            backplane.model.train()
+        return entity_weighted_loss(backplane, packed, example.entity_focus, recipe["entity_loss_weight"])
+
     try:
         report = fit_connector(
             backplane, connector, train + teacher * recipe["teacher_repeat"], validation,
@@ -168,6 +192,7 @@ def fit_cached_examples(backplane, recipe_path: Path, *, state: Path, checkpoint
             state_path=state, resume=resume, input_sha256=sha256(recipe_path), save_every=recipe["save_every"],
             train_evaluation_examples=recipe["train_evaluation_examples"], loss_for_packed=supervised_loss,
             evaluation_groups=evaluation_groups, sample_cycle=recipe.get("sample_cycle"),
+            loss_for_example=supervised_example_loss if recipe.get("entity_loss_weight", 1.) > 1 else None,
         )
     finally:
         if checkpoint_activations:
@@ -180,6 +205,9 @@ def fit_cached_examples(backplane, recipe_path: Path, *, state: Path, checkpoint
         report["evaluation_sources"] = {name: [example.source_id for example in items]
                                         for name, items in evaluation_groups.items()}
         report["observed_target_kinds"] = dict(Counter(step.get("target_kind", "clean_speech") for step in report["steps"]))
+    if recipe.get("entity_loss_weight", 1.) > 1:
+        report["entity_loss_weight"] = recipe["entity_loss_weight"]
+        report["focused_updates"] = dict(Counter(step["entity_focus"] for step in report["steps"] if "entity_focus" in step))
     save_bridge_checkpoint(checkpoint, connector, manifest={
         "schema": "robit.qwen4-native-acoustic-connector-checkpoint.v1",
         "recipe_sha256": sha256(recipe_path), "training": report,

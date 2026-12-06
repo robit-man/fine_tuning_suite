@@ -17,7 +17,7 @@ _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "
              "donor_projector", "donor_safetensors", "prism_video"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
-_VIDEO_PINS = {"projector_sha256", "processor_sha256", "preprocessor_sha256"}
+_VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -79,14 +79,26 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
     if "prism_video" in profile:
         video = profile["prism_video"]
-        if ("qwen4" not in profile or "donor_safetensors" not in profile or not isinstance(video, dict)
-                or video.keys() != _VIDEO_PINS | {"projector", "processor", "shards"}
-                or not all(_valid_sha256(video[name]) for name in _VIDEO_PINS)
-                or not isinstance(video["shards"], dict) or not video["shards"]
-                or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
-                           for name, digest in video["shards"].items())):
+        if "qwen4" not in profile or "donor_safetensors" not in profile or not isinstance(video, dict):
             raise ValueError("Prism video requires the pinned Qwen4 and Omni towers, metadata and projection")
-        for name in ("projector", "processor"):
+        source = video.get("source", "qwen3_omni_projected")
+        if source not in ("qwen4_original", "qwen3_omni_projected"):
+            raise ValueError("Prism video requires a supported encoder source")
+        pinned = set(_VIDEO_PROCESSOR_PINS)
+        paths = {"processor"}
+        if source == "qwen3_omni_projected":
+            pinned.add("projector_sha256")
+            paths.add("projector")
+            shards = video.get("shards")
+            if (not isinstance(shards, dict) or not shards
+                    or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
+                               for name, digest in shards.items())):
+                raise ValueError("Prism projected video requires exact Omni vision shard pins")
+        required = pinned | paths | ({"shards"} if source == "qwen3_omni_projected" else set())
+        if (not required <= video.keys() <= required | {"source"}
+                or not all(_valid_sha256(video[name]) for name in pinned)):
+            raise ValueError("Prism video source and pinned configuration do not match")
+        for name in paths:
             value = video[name]
             if not isinstance(value, str) or not value:
                 raise ValueError(f"Prism video {name} requires a local path")
@@ -223,11 +235,16 @@ def _load_backplane(profile: dict, load_default):
                 "native_host_expert_layers": list(layers)}
     if video is None:
         return Qwen4AudioBackplane(*options), metadata
-    from training_suite.models.qwen4_video_backplane import Qwen4VideoBackplane, load_video_projection
+    from training_suite.models.qwen4_video_backplane import Qwen4VideoBackplane, load_original_video, load_video_projection
 
-    formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
-                                                     composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
-    metadata.update(current_video=True, native_video_tensors=count, video_projection_sha256=video["projector_sha256"])
+    source = video.get("source", "qwen3_omni_projected")
+    if source == "qwen4_original":
+        formatter, encode, count = load_original_video(video, composite, device="cuda:0")
+    else:
+        formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
+                                                         composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
+        metadata["video_projection_sha256"] = video["projector_sha256"]
+    metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source)
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata
 
 

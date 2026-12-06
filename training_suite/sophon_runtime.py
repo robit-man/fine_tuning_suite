@@ -63,6 +63,7 @@ class NativeSpeechFrame:
 @dataclass(frozen=True)
 class NativeSpeechFailure:
     message: str
+    error_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -387,4 +388,4 @@ class NativeTurnRuntime:
                     yield NativeSpeechFrame(frame) if frame is not None else None
         except (SophonSpeechError, ValueError) as exc:
             if not cancelled.is_set():
-                yield NativeSpeechFailure(str(exc))
+                yield NativeSpeechFailure(str(exc), error_type=type(exc).__name__)

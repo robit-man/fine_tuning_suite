@@ -60,6 +60,10 @@ class SophonSpeechError(RuntimeError):
     """The configured speech worker failed or returned an invalid stream."""
 
 
+class SophonSpeechDeadlineExceeded(SophonSpeechError):
+    """The worker did not complete synthesis before the request deadline."""
+
+
 def _spell_english_temperatures(text: str) -> str:
     """Expand explicit English temperatures without changing model-visible text."""
     if not TEMPERATURE.search(text):
@@ -291,12 +295,12 @@ class SophonSpeech:
                         finish_input()
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise SophonSpeechError("Sophon synthesis deadline exceeded")
+                        raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded")
                     try:
                         frame = socket.recv(timeout=min(remaining, 0.05) if cancelled is not None else remaining)
-                    except TimeoutError:
+                    except TimeoutError as exc:
                         if cancelled is None:
-                            raise
+                            raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded") from exc
                         if final_text is not None:
                             yield None
                         continue

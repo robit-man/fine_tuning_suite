@@ -7,12 +7,13 @@ import wave
 from concurrent.futures import Future
 from contextlib import contextmanager
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
-from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechError, create_app
+from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechDeadlineExceeded, SophonSpeechError, create_app
 
 
 class Socket:
@@ -202,6 +203,17 @@ def test_speech_cancellation_is_observed_while_waiting_for_first_pcm(monkeypatch
     monkeypatch.setattr(Socket, "recv", waiting)
     worker = LocalWorker()
     assert list(worker.frames("Hello.", "en", cancelled=cancelled)) == []
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
+def test_synthesis_deadline_after_pcm_is_a_distinct_failure(monkeypatch):
+    clock = iter([0.0, 1.0, 46.0])
+    monkeypatch.setattr("training_suite.sophon_speech.time", SimpleNamespace(monotonic=lambda: next(clock)))
+    worker = LocalWorker(timeout_s=45)
+    frames = worker.frames("A reply that has begun.", "en", cancelled=Event())
+    assert next(frames) == b"\x00\x10"
+    with pytest.raises(SophonSpeechDeadlineExceeded):
+        next(frames)
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 

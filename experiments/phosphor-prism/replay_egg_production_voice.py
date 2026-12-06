@@ -143,7 +143,8 @@ def assess(case, events, deadline_expired=False):
                   unexpected_call=case["expected_tool"] is None and bool(all_calls),
                   exact_effect_verified=False, missed_replay_deadline=deadline_expired,
                   terminal_event=terminal["event"] if terminal else None,
-                  terminal_error=terminal.get("error_type") if terminal else None)
+                  terminal_error=terminal.get("error_type") if terminal else None,
+                  failure_stage=terminal.get("failure_stage") if terminal else None)
     if len(commits) != 1:
         result["diagnosis"] = "no_commit" if not commits else "multiple_commits"
         return result
@@ -163,6 +164,7 @@ def assess(case, events, deadline_expired=False):
     expected = [tool] if tool else []
     selection_ok = calls == expected
     receipt_ok = not tool or receipts == [{"name": tool, "status": "ok"}]
+    synthesis_errors = [event.get("error_type") for event in turn if event["event"] == "voice_synthesis_failed"]
     diagnostics = (
         "unrequested_native_call" if not tool and calls else
         "wrong_native_tool_selection" if not selection_ok else
@@ -177,10 +179,20 @@ def assess(case, events, deadline_expired=False):
                   extra_native_calls=list((Counter(calls) - Counter(expected)).elements()),
                   returned_success=bool(tool and selection_ok and receipt_ok),
                   completed_speaker_reply=bool(pcm and finished),
+                  synthesis_error_types=synthesis_errors,
                   reasoning_rebuffers=sum(event["event"] == "reasoning_playback_rebuffered" for event in turn),
                   commit_to_first_generated_pcm_seconds=generated["after_turn_commit_s"] if generated else None,
                   commit_to_first_speaker_pcm_seconds=pcm["after_turn_commit_s"] if pcm else None,
                   diagnosis=diagnostics)
+    commit_us = next(event.get("monotonic_us") for event in turn if event["event"] == "turn_committed")
+    if commit_us is not None:
+        stages = {}
+        for event in turn:
+            name = event["event"]
+            if name in {"voice_transcript", "tool_call", "tool_result", "voice_reply_prepared",
+                        "voice_synthesis_failed", "turn_complete", "turn_failed"}:
+                stages.setdefault(name, []).append(round((event["monotonic_us"] - commit_us) / 1_000_000, 3))
+        result["stage_seconds_after_commit"] = stages
     return result
 
 

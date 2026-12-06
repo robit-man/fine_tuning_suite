@@ -13,6 +13,25 @@ from training_suite.sophon_native_server import configure_scoped_cuda, read_prof
 from training_suite.training.acoustic_feature_cache import AcousticFeatureCache
 
 
+def verified_trajectories(path, root, partition, screen_sha):
+    path = path.resolve(strict=True)
+    root = root.resolve(strict=True)
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    if not records or len({record["id"] for record in records}) != len(records):
+        raise ValueError("matched tool supervision needs unique nonempty trajectory IDs")
+    work = []
+    for row in records:
+        if (row["split"] != partition or row["provenance"]["recording_fidelity_receipt_sha256"] != screen_sha
+                or row["provenance"]["recording_fidelity"] != "exact_normalized_words_independent_whisper"):
+            raise ValueError(f"invalid lexically checked {partition} trajectory: {row['id']}")
+        media, = row["media"]
+        source = (root / media["path"]).resolve(strict=True)
+        if not source.is_relative_to(root):
+            raise ValueError("tool audio escapes the pinned corpus")
+        work.append((source, media["sha256"]))
+    return path, root, records, work
+
+
 def run(args):
     import hashlib
 
@@ -30,23 +49,24 @@ def run(args):
                   for split, limit in (("train", args.train_clips), ("validation", args.validation_clips))}
     if len(partitions["train"]) != args.train_clips or len(partitions["validation"]) != args.validation_clips:
         raise ValueError("the frozen speech split cannot satisfy the requested control size")
-    resolved = args.trajectories.resolve(strict=True)
-    trajectory_rows = [json.loads(line) for line in resolved.read_text().splitlines()]
     screen_sha = sha(args.lexical_receipt)
-    if not trajectory_rows or any(
-        row["split"] != "train" or row["provenance"]["recording_fidelity_receipt_sha256"] != screen_sha
-        or row["provenance"]["recording_fidelity"] != "exact_normalized_words_independent_whisper"
-        for row in trajectory_rows
-    ):
-        raise ValueError("connector training requires lexically checked training-only trajectories")
-    media_root = args.media_root.resolve(strict=True)
+    resolved, media_root, trajectory_rows, tool_audio = verified_trajectories(
+        args.trajectories, args.media_root, "train", screen_sha,
+    )
     work = [(Path(row["audio"]), row["sha256"]) for partition in partitions.values() for row in partition]
-    for row in trajectory_rows:
-        media, = row["media"]
-        path = (media_root / media["path"]).resolve(strict=True)
-        if not path.is_relative_to(media_root):
-            raise ValueError("tool audio escapes the pinned training corpus")
-        work.append((path, media["sha256"]))
+    work.extend(tool_audio)
+    validation_recipe = {}
+    validation_count = 0
+    if args.validation_trajectories:
+        path, root, selected, validation_audio = verified_trajectories(
+            args.validation_trajectories, args.validation_media_root, "validation", screen_sha,
+        )
+        if {row["group_id"] for row in selected} & {row["group_id"] for row in trajectory_rows}:
+            raise ValueError("entity recording groups overlap across training and validation")
+        work.extend(validation_audio)
+        validation_count = len(selected)
+        validation_recipe = {"validation_trajectories": str(path), "validation_media_root": str(root),
+                             "validation_examples_per_group": args.validation_examples_per_group}
     if len({digest for _, digest in work}) != len(work):
         raise ValueError("an acoustic recording occurs twice across the fit input groups")
 
@@ -63,19 +83,26 @@ def run(args):
             cache.get(path, audio_sha256=digest,
                       encode=lambda source: encode_qwen_waveform(read_pcm(source), extractor, tower))
     checkpoint = profile["connector"]
-    inputs = (resolved, speech_manifest, args.lexical_receipt, checkpoint / "bridge.safetensors", checkpoint / "bridge_config.json")
+    inputs = [resolved, speech_manifest, args.lexical_receipt, checkpoint / "bridge.safetensors", checkpoint / "bridge_config.json"]
+    if validation_recipe:
+        inputs.append(Path(validation_recipe["validation_trajectories"]))
     recipe = {"schema": reference["schema"], "activation_checkpointing": "non_reentrant",
               "speech_manifest": str(speech_manifest), "feature_cache": str(args.cache.resolve()),
               "feature_extractor_sha256": extractor_sha, "initial_connector": str(checkpoint),
               "teacher_trajectories": str(resolved), "teacher_media_root": str(media_root),
               "teacher_repeat": args.teacher_repeat, "train_clips": args.train_clips,
               "validation_clips": args.validation_clips, "train_evaluation_examples": 8,
-              "updates": args.updates, "save_every": 8, "learning_rate": 0.00003, "seed": 81273,
-              "sha256": {str(path): sha(path) for path in inputs}}
+              "updates": args.updates, "save_every": 8, "learning_rate": args.learning_rate, "seed": 81273,
+              "sha256": {str(path): sha(path) for path in inputs}, **validation_recipe}
     summary = {"source": identity, "recordings_cached": len(work), "training_tool_recordings": len(trajectory_rows),
                "assistant_targets": sum(len(row["supervision"]["assistant_message_indices"]) for row in trajectory_rows),
+               "validation_tool_recordings": validation_count,
                "peak_reserved_cuda_bytes": torch.cuda.max_memory_reserved()}
-    (args.out / "recipe.json").write_text(json.dumps(recipe, indent=2) + "\n")
+    if validation_recipe:
+        for objective in ("joint", "transcript"):
+            (args.out / f"{objective}-recipe.json").write_text(json.dumps({**recipe, "teacher_objective": objective}, indent=2) + "\n")
+    else:
+        (args.out / "recipe.json").write_text(json.dumps(recipe, indent=2) + "\n")
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 
@@ -85,9 +112,15 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("train-clips", "validation-clips", "teacher-repeat", "updates", "cuda-memory-limit-mib"):
         parser.add_argument(f"--{name}", type=int, required=True)
+    parser.add_argument("--validation-trajectories", type=Path)
+    parser.add_argument("--validation-media-root", type=Path)
+    parser.add_argument("--validation-examples-per-group", type=int, default=8)
+    parser.add_argument("--learning-rate", type=float, default=0.00003)
     args = parser.parse_args()
-    if min(args.train_clips, args.validation_clips, args.teacher_repeat, args.updates) < 1:
+    if min(args.train_clips, args.validation_clips, args.teacher_repeat, args.updates, args.validation_examples_per_group) < 1:
         parser.error("fit sizes and budgets must be positive")
+    if bool(args.validation_trajectories) != bool(args.validation_media_root):
+        parser.error("validation trajectories and their media root must be supplied together")
     run(args)
 
 

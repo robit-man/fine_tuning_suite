@@ -100,6 +100,8 @@ For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and
 
 For a profile using the original Inkling conditional checkpoint, the native server advertises `input.current_image` in the ready event. On a specific `input.speech_stopped`, optionally attach `image` with `mime_type` and `base64` fields. That request passes the decoded JPEG or PNG and the projected audio to Inkling's original vision and recurrent language graph. The image belongs to that draft and must be supplied again for a later turn that uses a new frame. The wire test covers two consecutive audio turns, a frame on the first turn, and rejection of a mismatched image type.
 
+For a Prism profile with `prism_video`, the native server advertises `input.current_video`. Attach `video` with an `fps` value and an ordered `frames` list to `input.speech_stopped`. Each frame has the same `mime_type` and `base64` fields as an image. The clip carries 2–12 equal-sized frames, at 0.1–30 FPS, within the byte and pixel limits in the ready event. Bind it to the current audio draft and commit or interrupt that generation through the same protocol. The server runs the pinned Qwen3-Omni visual tower, applies the fitted video projection, and binds timestamped video and acoustic tokens to the Qwen4 turn. `prism_video` supplies local `projector` and Qwen4 metadata `processor` paths, the `projector_sha256`, `processor_sha256`, and `preprocessor_sha256` pins, and the SHA-256 map of the original donor vision `shards`.
+
 ### Use an Ollama intelligence backplane
 
 Start the selected Ollama model and the original Sophon speech engine under their configured GPU scopes. To run a local chat turn and capture the PCM as a WAV, pass both worker URLs and the exact installed tag.

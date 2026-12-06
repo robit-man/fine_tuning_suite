@@ -9,3 +9,5 @@ The synthetic tag replay supplies authored response tags with no aligned audio e
 The operator deferred the Egg for this round. SSH also reported a changed host key at the prior address. Verify the device identity before the next live deployment or physical replay. Workstation tests and training can continue.
 
 The first causal heads failed the premature-release gate. Expand supervision across speakers and backchannel contexts, then calibrate on a separate split before using any trained model to authorize turn commits.
+
+The Open Yap public shard verifies synchronized source audio. Corpus-scale training still depends on authorized access to the gated material and reviewer-verified event labels. The 1,125-hour otoSpeech package carries separate commercial terms. Broad conversational capability requires listening and live duplex evaluation across held-out speakers and sessions.

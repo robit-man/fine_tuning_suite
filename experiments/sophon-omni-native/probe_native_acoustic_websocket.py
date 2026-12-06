@@ -22,20 +22,22 @@ from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
-def speech_boundary(through_seq: int, image: dict | None) -> str:
+def speech_boundary(through_seq: int, image: dict | None, video: dict | None = None) -> str:
     control = {"type": "input.speech_stopped", "through_seq": through_seq}
     if image is not None:
         control["image"] = image
+    if video is not None:
+        control["video"] = video
     return json.dumps(control)
 
 
-async def stage_and_commit(socket, fixture, first_seq: int, image=None) -> tuple[int, float, int, list[dict]]:
+async def stage_and_commit(socket, fixture, first_seq: int, image=None, video=None) -> tuple[int, float, int, list[dict]]:
     await socket.send('{"type":"input.speech_started"}')
     started = time.monotonic()
     for index, offset in enumerate(range(0, len(fixture.pcm), INPUT_FRAME_BYTES)):
         await socket.send(INPUT_HEADER.pack(first_seq + index) + fixture.pcm[offset:offset + INPUT_FRAME_BYTES])
         await asyncio.sleep(max(0, started + (index + 1) * 0.02 - time.monotonic()))
-    await socket.send(speech_boundary(first_seq + fixture.through_seq, image))
+    await socket.send(speech_boundary(first_seq + fixture.through_seq, image, video))
     staged = json.loads(await socket.recv())
     if staged["type"] != "input.staged":
         raise RuntimeError("the frozen audio boundary was rejected")
@@ -52,7 +54,7 @@ async def stage_and_commit(socket, fixture, first_seq: int, image=None) -> tuple
 
 
 async def stage_with_vad(
-    socket, fixture, first_seq: int, detector: SophonVoiceBoundaries, image=None,
+    socket, fixture, first_seq: int, detector: SophonVoiceBoundaries, image=None, video=None,
 ) -> tuple[int, float, int, list[dict]]:
     pcm = fixture.pcm + bytes(40 * INPUT_FRAME_BYTES)
     controls = []
@@ -67,7 +69,7 @@ async def stage_with_vad(
                 await socket.send('{"type":"input.speech_started"}')
                 generation = None
             elif boundary.kind == "draft":
-                await socket.send(speech_boundary(first_seq + boundary.through_seq, image))
+                await socket.send(speech_boundary(first_seq + boundary.through_seq, image, video))
                 response = json.loads(await socket.recv())
                 if response["type"] != "input.staged":
                     raise RuntimeError("the detected draft audio boundary was rejected")
@@ -125,8 +127,10 @@ async def interrupt_playback(socket, generation: int) -> dict:
 
 async def replay(
     url: str, fixture, *, barge_in: bool = False, vad_model: Path | None = None, expected_phrase: str | None = None,
-    image: dict | None = None,
+    image: dict | None = None, video: dict | None = None,
 ) -> tuple[dict, bytes]:
+    if image is not None and video is not None:
+        raise ValueError("use one current video or image for a replay")
     result = {"fixture_pcm_sha256": fixture.receipt["committed_pcm_sha256"], "events": []}
     if vad_model is not None:
         result["boundary_source"] = "pinned_original_sophon_silero_vad"
@@ -134,9 +138,9 @@ async def replay(
 
     async def start(socket, first_seq):
         if vad_model is None:
-            return await stage_and_commit(socket, fixture, first_seq, image)
+            return await stage_and_commit(socket, fixture, first_seq, image, video)
         detector = SophonVoiceBoundaries(SileroSpeechProbability(vad_model))
-        return await stage_with_vad(socket, fixture, first_seq, detector, image)
+        return await stage_with_vad(socket, fixture, first_seq, detector, image, video)
 
     async with connect(url, proxy=None, max_size=65_536, close_timeout=2) as socket:
         async with asyncio.timeout(150):
@@ -147,6 +151,10 @@ async def replay(
                 input_image = ready["input"].get("current_image", {})
                 if image["mime_type"] not in input_image.get("mime_types", []):
                     raise ValueError("the selected native worker does not accept the fixture image format")
+            if video is not None:
+                input_video = ready["input"].get("current_video", {})
+                if any(frame["mime_type"] not in input_video.get("mime_types", []) for frame in video["frames"]):
+                    raise ValueError("the selected native worker does not accept the fixture video formats")
             result["contract"] = ready
             generation, committed, next_seq, first_boundaries = await start(socket, 0)
             if first_boundaries:

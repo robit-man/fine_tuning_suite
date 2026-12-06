@@ -3,96 +3,36 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
 from threading import Event
 from time import perf_counter
-from types import MethodType, SimpleNamespace
+from types import SimpleNamespace
 
 import torch
 from safetensors.torch import load_file
-from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 from training_suite.models.qwen4_audio_backplane import (
     Qwen4AudioBackplane,
-    Qwen4AudioInput,
     load_qwen4_conditional_checkpoint,
     place_qwen4_compute,
     qwen4_text_trunk,
     verified_qwen4_codec,
 )
 
+from training_suite.models.qwen4_video_backplane import pack_video_rows, pinned_video_formatter
+
 QUESTION = "What color is the object at the beginning of the video? Reply with only its English color name."
 AUDIO_QUESTION = "Listen to the audio and write only the exact spoken words."
 
 
-def pinned_processor(snapshot, sha256, config):
-    with (snapshot / "processing_qwen4.py").open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != sha256:
-            raise ValueError("the native Qwen4 video processor has changed")
-    processor = get_class_from_dynamic_module(
-        "processing_qwen4.Qwen4VLProcessor", str(snapshot), local_files_only=True,
-    )
-    native_settings = json.loads((snapshot / "video_preprocessor_config.json").read_text())
-    # The native replacement only needs this tokenizer vocabulary and the video geometry.
-    native = SimpleNamespace(
-        video_processor=SimpleNamespace(merge_size=config.spatial_merge_size,
-                                        temporal_patch_size=config.temporal_patch_size,
-                                        timestamp_anchor=native_settings.get("timestamp_anchor")),
-        vision_start_token="<|vision_start|>", vision_end_token="<|vision_end|>",
-        video_token="<|video_pad|>",
-    )
-    native.replace_video_token = MethodType(processor.replace_video_token, native)
-    native._calculate_timestamps = MethodType(processor._calculate_timestamps, native)
-    return native
-
-
 def pack_video(backplane, composite, processor, video, grid, fps, *, question=QUESTION, audio=None):
-    table = backplane.model.get_input_embeddings()
-    device = table.weight.device
-    tokenizer = backplane.tokenizer
-    grid = grid.to(device)
-    config = composite.config.vision_config
-    if grid.shape != (1, 3) or int(grid.min()) < 1 or fps <= 0:
-        raise ValueError("video requires a single nonempty positive token grid and frame rate")
-    frames, height, width = grid[0].tolist()
-    expected_rows = frames * (height // config.spatial_merge_size) * (width // config.spatial_merge_size)
-    if video.shape != (expected_rows, backplane.signature.hidden_width):
-        raise ValueError("video rows do not match the exact native grid and width")
     parts = [{"type": "video"}, {"type": "text", "text": question}]
     if audio is not None:
         parts.insert(0, {"type": "audio"})
-    prefix = backplane.encoder.render_tokens([{"role": "user", "content": parts}],
-                                             None, add_generation_prompt=True, enable_thinking=False)
-    marker = tokenizer.tokenize_segment("<|vision_start|><|video_pad|><|vision_end|>", allow_special=True)
-    anchors = [i for i in range(len(prefix)) if prefix[i:i + len(marker)] == marker]
-    if len(marker) != 3 or len(anchors) != 1:
-        raise ValueError("native codec must produce exactly one wrapped video placeholder")
-    metadata = SimpleNamespace(fps=fps, frames_indices=list(range(frames * config.temporal_patch_size)))
-    native_text = processor.replace_video_token({"video_grid_thw": grid, "video_metadata": [metadata]}, 0)
-    native_ids = tokenizer.tokenize_segment(native_text, allow_special=True)
-    start = anchors[0]
-    prefix[start:start + len(marker)] = native_ids
-    if audio is not None:
-        if audio.ndim != 2 or not audio.shape[0] or audio.shape[1] != backplane.signature.hidden_width:
-            raise ValueError("projected audio must contain native width rows")
-        if prefix.count(backplane.audio_token_id) != 1:
-            raise ValueError("joint prompt must have one acoustic placeholder")
-        start = prefix.index(backplane.audio_token_id)
-        prefix[start:start + 1] = [backplane.audio_token_id] * audio.shape[0]
-    ids = torch.tensor([prefix], dtype=torch.long, device=device)
-    video_mask = ids == marker[1]
-    if int(video_mask.sum()) != expected_rows:
-        raise RuntimeError("native video placeholder expansion did not match projected rows")
-    types = video_mask.to(torch.int) * 2
-    positions, delta = composite.model.get_rope_index(ids, types, video_grid_thw=grid)
-    embeddings = table(ids)
-    embeddings[video_mask] = video.to(device, table.weight.dtype)
-    if audio is not None:
-        embeddings[ids == backplane.audio_token_id] = audio.to(device, table.weight.dtype)
-    return Qwen4AudioInput(ids, embeddings, position_ids=positions, rope_delta=delta)
+    messages = [{"role": "user", "content": parts}]
+    return pack_video_rows(backplane, composite.model, processor, messages, video, grid, fps, audio=audio)
 
 
 def color_candidates(tokenizer, colors):
@@ -167,7 +107,7 @@ def run(args):
     print("Loading original model with strict key checks", flush=True)
     composite = load_qwen4_conditional_checkpoint(snapshot)
     model, tables = qwen4_text_trunk(composite)
-    processor = pinned_processor(processor_snapshot, args.processor_sha256, composite.config.vision_config)
+    processor = pinned_video_formatter(processor_snapshot, args.processor_sha256, composite.config.vision_config)
     layers = tuple(range(model.config.num_hidden_layers - args.host_expert_layers, model.config.num_hidden_layers))
     if len(layers) != args.host_expert_layers or not all(i >= 0 for i in layers):
         raise ValueError("invalid explicit host expert storage count")

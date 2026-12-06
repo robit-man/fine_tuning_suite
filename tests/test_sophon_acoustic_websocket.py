@@ -122,12 +122,24 @@ def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
     asyncio.run(check())
 
 
-def test_current_inkling_image_is_bound_to_one_audio_draft():
+@pytest.mark.parametrize("kind", ["image", "video"])
+def test_current_media_is_bound_to_one_audio_draft(kind):
     Image = pytest.importorskip("PIL.Image")
     observed = []
-    pixels = io.BytesIO()
-    Image.new("RGB", (30, 20), (0, 255, 0)).save(pixels, format="PNG")
-    frame = {"mime_type": "image/png", "base64": base64.b64encode(pixels.getvalue()).decode()}
+
+    def picture(color):
+        pixels = io.BytesIO()
+        Image.new("RGB", (30, 20), color).save(pixels, format="PNG")
+        return {"mime_type": "image/png", "base64": base64.b64encode(pixels.getvalue()).decode()}
+
+    frame = picture((0, 255, 0))
+    if kind == "video":
+        supplied = {"fps": 2, "frames": [frame, picture((255, 0, 0))]}
+        invalid = {**supplied, "fps": 0}
+    else:
+        supplied = frame
+        invalid = {**frame, "mime_type": "image/jpeg"}
+    support = {f"accepts_current_{kind}": True}
 
     def responses(messages, *, media, cancelled, await_commit):
         if await_commit():
@@ -137,16 +149,16 @@ def test_current_inkling_image_is_bound_to_one_audio_draft():
     @contextmanager
     def factory():
         with AcousticTurnSession(responses, lambda pcm, _: len(pcm)) as session:
-            yield AcousticWebSocketSession(session, _MESSAGES, accepts_current_image=True)
+            yield AcousticWebSocketSession(session, _MESSAGES, **support)
 
     async def check():
-        async with serve_acoustic_websocket(factory, port=0, accepts_current_image=True) as server:
+        async with serve_acoustic_websocket(factory, port=0, **support) as server:
             async with connect(_url(server), proxy=None) as socket:
                 ready = await _read(socket)
-                assert ready["input"]["current_image"]["mime_types"] == ["image/jpeg", "image/png"]
-                for seq, image in enumerate([{"image": frame}, {}]):
+                assert ready["input"][f"current_{kind}"]["mime_types"] == ["image/jpeg", "image/png"]
+                for seq, media in enumerate([{kind: supplied}, {}]):
                     await socket.send(_input(seq))
-                    await _control(socket, "input.speech_stopped", through_seq=seq, **image)
+                    await _control(socket, "input.speech_stopped", through_seq=seq, **media)
                     staged = await _read(socket)
                     generation = staged["generation"]
                     await _control(socket, "input.commit", generation=generation)
@@ -155,13 +167,19 @@ def test_current_inkling_image_is_bound_to_one_audio_draft():
                     assert await _read(socket) == {"type": "response.done", "generation": generation, "status": "ok"}
                     await _control(socket, "playback.finished", generation=generation)
                     assert (await _read(socket))["type"] == "playback.acknowledged"
-                await _control(socket, "input.speech_stopped", through_seq=2, image={**frame, "mime_type": "image/jpeg"})
-                assert await _read(socket) == {"type": "error", "code": "invalid_current_image"}
+                await _control(socket, "input.speech_stopped", through_seq=2, **{kind: invalid})
+                assert await _read(socket) == {"type": "error", "code": f"invalid_current_{kind}"}
 
     asyncio.run(check())
     assert len(observed) == 2
-    assert observed[0][1]["image"].size == (30, 20)
-    assert observed[0][1]["image"].getpixel((0, 0)) == (0, 255, 0)
+    media = observed[0][1]
+    assert media["type"] == kind
+    if kind == "video":
+        assert media["fps"] == 2
+        assert [frame.getpixel((0, 0)) for frame in media["frames"]] == [(0, 255, 0), (255, 0, 0)]
+    else:
+        assert media["image"].size == (30, 20)
+        assert media["image"].getpixel((0, 0)) == (0, 255, 0)
     assert observed[1] == ""
 
 

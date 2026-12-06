@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import anyio
-from mcp import stdio_server, types
-from mcp.server import Server
-
 TOOL_TABLES = {
     "get_weather": (
         "Read simulated current weather for the city actually spoken by the user.", "city",
@@ -29,6 +25,8 @@ TOOL_TABLES = {
 
 
 async def list_tools(_context, _params):
+    from mcp import types
+
     return types.ListToolsResult(tools=[
         types.Tool(name=name, description=description, input_schema={
             "type": "object", "properties": {arg: {"type": "string"}},
@@ -38,6 +36,8 @@ async def list_tools(_context, _params):
 
 
 async def call_tool(_context, params):
+    from mcp import types
+
     table = TOOL_TABLES.get(params.name)
     arguments = params.arguments or {}
     if table is not None:
@@ -50,10 +50,15 @@ async def call_tool(_context, params):
 
 
 async def main():
+    from mcp import stdio_server
+    from mcp.server import Server
+
     server = Server("sophon-heldout-tools", on_list_tools=list_tools, on_call_tool=call_tool)
     async with stdio_server() as (reader, writer):
         await server.run(reader, writer, server.create_initialization_options())
 
 
 if __name__ == "__main__":
+    import anyio
+
     anyio.run(main)

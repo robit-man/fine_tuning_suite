@@ -594,7 +594,93 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-media-tests.RhYtKu/pytest-final.log",
         "sha256": "451912e5c52832d8f5a3aa56bd44a7651542d6195627e2de6e3b3c07e1ea407f"
       }
-    ]
+    ],
+    "live_audio_video_control": {
+      "scope": "native audio-video WebSocket replay with paired spoken queries, reversed clips and protocol cancellation",
+      "color_cases": 4,
+      "color_passes": 3,
+      "protocol_stop_and_replay": true,
+      "interruption": {
+        "generation": 1,
+        "fence_rtt_ms": 0.39137200019467855,
+        "terminal_status": "cancelled",
+        "frames_received_before_fence": 5,
+        "stale_frames_after_fence": 0,
+        "physical_speaker_stop_measured": false
+      },
+      "trials": [
+        {
+          "id": "first-forward",
+          "expected_color": "red",
+          "passed": false,
+          "final_text": "blue",
+          "first_nonsilent_client_pcm_ms": 3790.7542169996304,
+          "precommit_output_empty": true,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/first-forward.json",
+            "sha256": "d53d43c57b70f77a2d88d309a32e84a37e4d14a75e17a455ccaf84f0e557eaae"
+          }
+        },
+        {
+          "id": "first-reverse",
+          "expected_color": "blue",
+          "passed": true,
+          "final_text": "blue",
+          "first_nonsilent_client_pcm_ms": 2490.6276399997296,
+          "precommit_output_empty": true,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/first-reverse.json",
+            "sha256": "51b65a9e269385474a875f77b3932acb852ff047b7dc7161eccba42e548490b2"
+          }
+        },
+        {
+          "id": "last-forward",
+          "expected_color": "blue",
+          "passed": true,
+          "final_text": "blue",
+          "first_nonsilent_client_pcm_ms": 2430.9250249998513,
+          "precommit_output_empty": true,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/last-forward.json",
+            "sha256": "9d98717e763658fc6ef2ee84c04f0bc03047ff8cbfb9c2c465b3e1783bee1dc1"
+          }
+        },
+        {
+          "id": "last-reverse",
+          "expected_color": "red",
+          "passed": true,
+          "final_text": "red",
+          "first_nonsilent_client_pcm_ms": 2458.564271999421,
+          "precommit_output_empty": true,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/last-reverse.json",
+            "sha256": "6a70d32f3840ffa9fb0044ccf6e6ce572cae0a8ec20517f7254fdb4b319f2292"
+          }
+        },
+        {
+          "id": "describe-forward",
+          "expected_color": null,
+          "passed": true,
+          "final_text": "The video shows a solid red square centered on a gray background. The square then changes color to blue while remaining in the same position.",
+          "first_nonsilent_client_pcm_ms": 7089.023630000156,
+          "precommit_output_empty": true,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/describe-forward.json",
+            "sha256": "6a2487fd29d5f25f783474c7be46ca7be5b88beb4682c9d5c8f4e8cff3b1d68a"
+          }
+        }
+      ],
+      "description_note": "The recovered reply called the triangle a square. The description trial scores protocol cancellation and recovery.",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/replay/summary.json",
+        "sha256": "523bbea0ae6607ace017019054a1ec6ce42353d006549485ca57b9227e23173a"
+      },
+      "speaker_playback_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-video.fPjw0c/local-speaker-video.log",
+        "sha256": "c4df784ec7d062cbc6f640a84856764d89d9d4cafd0c02472406f8189b13342a"
+      },
+      "qualification": "synthetic_fixed_resolution_experimental"
+    }
   },
   "prism_native_spoken_tools": {
     "qualification": "candidate_fails_tool_coverage_and_latency",
@@ -787,6 +873,77 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-typed-controls.8VD61m/results/summary.json",
         "sha256": "74b0af5d0004c34449ffaff0072f5b5e2e8d664cd838ee0ddaaa591807234875"
       }
+    },
+    "matched_entity_connector_fits": {
+      "scope": "paired 64-update connector fits with frozen Qwen4 and native input tower",
+      "lexical_screen": {
+        "train": {
+          "exact": 67,
+          "cases": 126,
+          "speech_cases": 120,
+          "no_speech_cases": 6,
+          "mean_clip_wer": 0.0819820226070226
+        },
+        "validation": {
+          "exact": 16,
+          "cases": 34,
+          "speech_cases": 30,
+          "no_speech_cases": 4,
+          "mean_clip_wer": 0.058121693121693116
+        }
+      },
+      "fits": {
+        "joint": {
+          "updates": 64,
+          "initial_group_loss": {
+            "entity_first_response": 0.8773038778454065,
+            "entity_transcript": 0.8095311522483826,
+            "entity_tool_continuation": 0.536326502362499,
+            "acoustic_abstention": 2.1950466632843018
+          },
+          "final_group_loss": {
+            "entity_first_response": 1.0473704934120178,
+            "entity_transcript": 0.5120184440165758,
+            "entity_tool_continuation": 0.41775815692381,
+            "acoustic_abstention": 2.263261556625366
+          },
+          "observed_target_kinds": {
+            "transcript": 19,
+            "tool_response": 40,
+            "clean_speech": 5
+          },
+          "peak_reserved_cuda_bytes": 53926166528,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-fit-joint.r7rNrX/summary.json",
+            "sha256": "1238669573e0081ff90d0319a1b55d07214a438f267f4d75216080b0dccbb1a1"
+          }
+        },
+        "transcript": {
+          "updates": 64,
+          "initial_group_loss": {
+            "entity_first_response": 0.8773038778454065,
+            "entity_transcript": 0.8095311522483826,
+            "entity_tool_continuation": 0.536326502362499,
+            "acoustic_abstention": 2.1950466632843018
+          },
+          "final_group_loss": {
+            "entity_first_response": 0.7049044538289309,
+            "entity_transcript": 0.2953574053244665,
+            "entity_tool_continuation": 0.5948868612758815,
+            "acoustic_abstention": 2.3704586029052734
+          },
+          "observed_target_kinds": {
+            "transcript": 59,
+            "clean_speech": 5
+          },
+          "peak_reserved_cuda_bytes": 53269757952,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-fit-transcript.cvTfFT/summary.json",
+            "sha256": "21ed87cee8696484586796d70c0aa348cbba3e240330fac9fdaa552c7016bde1"
+          }
+        }
+      },
+      "nonspeech_updates_observed_per_arm": 0
     }
   }
 }

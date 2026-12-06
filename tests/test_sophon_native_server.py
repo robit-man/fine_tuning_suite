@@ -49,6 +49,26 @@ def test_profile_accepts_pinned_safetensors_without_legacy_projector(profile_fil
         read_profile(profile_file)
 
 
+def test_video_profile_requires_native_backplane_and_pins(profile_file):
+    path = profile_file.parent
+    (path / "video.safetensors").touch()
+    (path / "video-processor").mkdir()
+    profile = json.loads(profile_file.read_text())
+    profile.pop("donor_projector")
+    pins = {"index_sha256": "1" * 64, "config_sha256": "2" * 64, "preprocessor_sha256": "3" * 64,
+            "shards": {"model-00001-of-00015.safetensors": "4" * 64}}
+    profile["donor_safetensors"] = pins
+    profile["prism_video"] = {"projector": "video.safetensors", "processor": "video-processor",
+                              "projector_sha256": "5" * 64, "processor_sha256": "6" * 64,
+                              "preprocessor_sha256": "7" * 64, "shards": pins["shards"]}
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="Prism video requires"):
+        read_profile(profile_file)
+    profile["qwen4"] = {"tokenizer_sha256": "8" * 64, "encoder_sha256": "9" * 64}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["prism_video"]["projector"] == path / "video.safetensors"
+
+
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},
     {"max_input_frames": False}, {"max_input_frames": 6001},

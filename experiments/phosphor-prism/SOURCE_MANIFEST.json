@@ -230,6 +230,88 @@
     "selected_trajectories": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-curriculum.xdr4PY/screen-repro/lexically-screened-trajectories.jsonl",
       "sha256": "761bf97cb3cfe5a11eae195d50225edeb338f8996ec9af98d9ae86a7b5f3df0a"
+    },
+    "entity_curriculum": {
+      "voices": {
+        "train": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-curriculum.Mp9KWI/train/clips/summary.json",
+          "sha256": "e402a5c4adc7238f6dcb54be88536fa7d2e849b2eacfa5e1e39bd7b80bbaed50"
+        },
+        "validation": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-curriculum.Mp9KWI/validation/clips/summary.json",
+          "sha256": "f4e1af027e8f6ab75abefac13cd69ed4653d79f68d739e74fc1ee1f33f051138"
+        }
+      },
+      "lexical_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-screen.RGvG9K/screen/summary.json",
+        "sha256": "2fab17b6a4e592d4b9f51c7cba55b5993a44ee0f379baa07b7ebce4321777cbb"
+      },
+      "native_feature_cache": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-fit-prep.IiI8e4/summary.json",
+        "sha256": "42f2290ba18e7eab5bc543eb9d8e853b7af271dd27a5f880343ed063582f218c"
+      },
+      "recipes": {
+        "joint": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-fit-prep.IiI8e4/joint-recipe.json",
+          "sha256": "d5cde60933a8619589daf2228ddd7f880ae7805bee648353ae884d75dec83a9f"
+        },
+        "transcript": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-fit-prep.IiI8e4/transcript-recipe.json",
+          "sha256": "6ddc0d394707841621d17314f2e106a1772d9c86cc8dd47e6f61583f72a14691"
+        }
+      }
     }
+  },
+  "long_form_conversation_intake": {
+    "verified_public_sample": {
+      "scope": "public sample archive verification; no extracted audio or training export",
+      "source": "TheAgenticDataCompany/open-yap-1k",
+      "revision": "b4b4a69af6ede56b387487bfc1404216e21a1748",
+      "license": "cc-by-4.0",
+      "archives": [
+        {
+          "name": "shard-00000.tar",
+          "sha256": "3e9da0c3d050bcd82527e75da7bddd39f16a236824a56b4ea96a55e6464f9dc0",
+          "bytes": 967020032
+        },
+        {
+          "name": "shard-00001.tar",
+          "sha256": "436d7661ddf39a93a9680d9c5487aa1cf99146d4cd593bb49993fded1d1b2dcf",
+          "bytes": 950066176
+        }
+      ],
+      "verified_members": 64,
+      "synchronized_pairs": 16,
+      "speaker_tracks": 32,
+      "expected_sample_pairs": 16,
+      "conversation_hours": 8.922301944444445,
+      "preview_files_excluded_from_tracks": 16,
+      "transcript_timeline": {
+        "provider_span_labels": {
+          "word": 89723,
+          "filler": 593
+        },
+        "out_of_range_or_reversed_spans": 0,
+        "adjacent_overlapping_spans": 399,
+        "distinct_provider_speaker_ids": 8,
+        "recurring_provider_speaker_ids": 6,
+        "speaker_connected_groups": 4
+      }
+    },
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/open-yap-1k-inventory.D7TiB0/sample-audit.json",
+      "sha256": "50655a5518a78d4ed5f3b074ec71b70505faa7f89abd71a02a92238ee1c86c58"
+    },
+    "inventory": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/open-yap-1k-inventory.D7TiB0/summary.json",
+      "sha256": "970297e829eb6561c23b957c88f84939a4e0df1e680f38573c09633702b060ac"
+    },
+    "source_verification_index": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/open-yap-1k-inventory.D7TiB0/verification.json",
+      "sha256": "6a5766b6ad79e367815c9ccfaa89064be011afdc95c5065477e19e64802c42bb"
+    },
+    "sample_hub": "https://huggingface.co/datasets/TheAgenticDataCompany/open-yap-1k",
+    "full_corpus_agreement": "https://theagenticdatacompany.com/open-yap-1k/license",
+    "training_export": false
   }
 }

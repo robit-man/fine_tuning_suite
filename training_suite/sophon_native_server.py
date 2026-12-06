@@ -14,9 +14,10 @@ from pathlib import Path
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
-             "donor_projector", "donor_safetensors"}
+             "donor_projector", "donor_safetensors", "prism_video"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
+_VIDEO_PINS = {"projector_sha256", "processor_sha256", "preprocessor_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -76,6 +77,23 @@ def read_profile(path: Path) -> dict:
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
+    if "prism_video" in profile:
+        video = profile["prism_video"]
+        if ("qwen4" not in profile or "donor_safetensors" not in profile or not isinstance(video, dict)
+                or video.keys() != _VIDEO_PINS | {"projector", "processor", "shards"}
+                or not all(_valid_sha256(video[name]) for name in _VIDEO_PINS)
+                or not isinstance(video["shards"], dict) or not video["shards"]
+                or not all(Path(name).name == name and name.endswith(".safetensors") and _valid_sha256(digest)
+                           for name, digest in video["shards"].items())):
+            raise ValueError("Prism video requires the pinned Qwen4 and Omni towers, metadata and projection")
+        for name in ("projector", "processor"):
+            value = video[name]
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"Prism video {name} requires a local path")
+            target = (path.parent / value).resolve(strict=True)
+            if not (target.is_file() if name == "projector" else target.is_dir()):
+                raise ValueError(f"Prism video {name} has an unexpected file type")
+            video[name] = target
     if "mcp" in profile:
         mcp = profile["mcp"]
         if (not isinstance(mcp, dict) or mcp.keys() != {"command", "args", "allowlist"}
@@ -140,6 +158,7 @@ def load_sessions(profile: dict, memory_limit_mib: int):
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     runtime = NativeTurnRuntime(backplane, speech)
     accepts_current_image = getattr(backplane, "processor", None) is not None
+    accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
         metadata["current_image"] = True
     messages = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
@@ -163,7 +182,8 @@ def load_sessions(profile: dict, memory_limit_mib: int):
             session = stack.enter_context(AcousticTurnSession(
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
             ))
-            yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image)
+            yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
+                                           accepts_current_video=accepts_current_video)
 
     return factory, {"architecture": backplane.signature.architecture, **metadata}
 
@@ -176,26 +196,39 @@ def _load_backplane(profile: dict, load_default):
 
     from training_suite.models.qwen4_audio_backplane import (
         Qwen4AudioBackplane,
+        load_qwen4_conditional_checkpoint,
         load_qwen4_text_checkpoint,
         place_qwen4_compute,
+        qwen4_text_trunk,
         verified_qwen4_codec,
     )
 
     settings = profile["qwen4"]
     tokenizer, codec = verified_qwen4_codec(model_path, **{name: settings[name] for name in _QWEN4_PINS})
-    model, host_tables = load_qwen4_text_checkpoint(model_path)
+    video = profile.get("prism_video")
+    if video is None:
+        model, host_tables = load_qwen4_text_checkpoint(model_path)
+    else:
+        composite = load_qwen4_conditional_checkpoint(model_path)
+        model, host_tables = qwen4_text_trunk(composite)
     storage_count = settings.get("host_expert_layers", 0)
     layer_count = model.config.num_hidden_layers
     if storage_count > layer_count:
         raise ValueError("Qwen4 host expert storage exceeds the native depth")
     layers = tuple(range(layer_count - storage_count, layer_count))
     place_qwen4_compute(model, host_tables, host_expert_layers=layers)
-    backplane = Qwen4AudioBackplane(
-        model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids,
-    )
+    options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
-    return backplane, {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
-                       "native_host_expert_layers": list(layers)}
+    metadata = {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
+                "native_host_expert_layers": list(layers)}
+    if video is None:
+        return Qwen4AudioBackplane(*options), metadata
+    from training_suite.models.qwen4_video_backplane import Qwen4VideoBackplane, load_video_projection
+
+    formatter, encode, count = load_video_projection(video, profile["donor_config"], profile["donor_safetensors"],
+                                                     composite.config.vision_config, width=model.config.hidden_size, device="cuda:0")
+    metadata.update(current_video=True, native_video_tensors=count, video_projection_sha256=video["projector_sha256"])
+    return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -218,6 +251,7 @@ def run_cli(args: argparse.Namespace) -> None:
         async with serve_acoustic_websocket(
             factory, port=args.port, allowed_origins=args.origin, max_sessions=1,
             accepts_current_image=runtime.get("current_image", False),
+            accepts_current_video=runtime.get("current_video", False),
         ) as server:
             port = server.sockets[0].getsockname()[1]
             print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)

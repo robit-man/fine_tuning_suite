@@ -7,8 +7,8 @@ a network-order uint64 generation and uint32 per-generation sequence, followed
 by mono PCM16LE at 24 kHz. Client controls and non-audio events are JSON text.
 
 Send input.speech_stopped with through_seq (inclusive) to request a private
-draft. When session.ready advertises current_image, the same control can
-attach one in-memory JPEG or PNG for that draft. input.staged returns its generation. Send input.commit with generation
+draft. When session.ready advertises current_image or current_video, the same control can
+attach a single image or an ordered clip of JPEG or PNG frames. input.staged returns its generation. Send input.commit with generation
 to release it, input.speech_started to interrupt, and playback.finished with
 generation once a completed response has played. The playback client discards
 queued audio for generations at or below a response.cancel fence.
@@ -31,6 +31,7 @@ import importlib
 import io
 import ipaddress
 import json
+import math
 from collections.abc import AsyncIterator, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
@@ -64,6 +65,10 @@ _MAX_CONTROL_BYTES = 1024
 _MAX_IMAGE_BYTES = 512 * 1024
 _MAX_IMAGE_PIXELS = 2_097_152
 _MAX_IMAGE_CONTROL_BYTES = 4 * ((_MAX_IMAGE_BYTES + 2) // 3) + _MAX_CONTROL_BYTES
+_MAX_VIDEO_FRAMES = 12
+_MAX_VIDEO_PIXELS = 8_388_608
+_MAX_VIDEO_ENCODED_BYTES = 4 * ((2 * 1024 * 1024 + 2) // 3)
+_MAX_VIDEO_CONTROL_BYTES = _MAX_VIDEO_ENCODED_BYTES + 2 * _MAX_CONTROL_BYTES
 _IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG"}
 _MAX_JSON_EVENT_BYTES = 65_536
 _SEND_TIMEOUT_S = 3.0
@@ -84,6 +89,7 @@ class AcousticWebSocketSession:
     session: AcousticTurnSession
     messages: Sequence[dict]
     accepts_current_image: bool = False
+    accepts_current_video: bool = False
 
 
 SessionFactory = Callable[[], AbstractContextManager[AcousticWebSocketSession]]
@@ -100,9 +106,12 @@ def _unique_keys(pairs: list[tuple]) -> dict:
     return values
 
 
-def _control(message: str, *, accepts_current_image: bool) -> tuple[str, int | None, dict | None]:
+def _control(message: str, *, accepts_current_image: bool, accepts_current_video: bool = False) -> tuple[str, int | None, dict | None]:
     size = len(message.encode("utf-8"))
-    if size > (_MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES):
+    cap = _MAX_VIDEO_CONTROL_BYTES if accepts_current_video else (
+        _MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES
+    )
+    if size > cap:
         raise _ProtocolError("control_too_large")
     try:
         body = json.loads(message, object_pairs_hook=_unique_keys)
@@ -114,7 +123,14 @@ def _control(message: str, *, accepts_current_image: bool) -> tuple[str, int | N
     field = _CONTROLS[kind]
     expected = {"type"} if field is None else {"type", field}
     with_image = kind == "input.speech_stopped" and accepts_current_image and "image" in body
-    if with_image:
+    with_video = kind == "input.speech_stopped" and accepts_current_video and "video" in body
+    if with_image and with_video:
+        raise _ProtocolError("invalid_control_fields")
+    if with_video:
+        expected.add("video")
+    elif with_image:
+        if size > _MAX_IMAGE_CONTROL_BYTES:
+            raise _ProtocolError("control_too_large")
         expected.add("image")
     elif size > _MAX_CONTROL_BYTES:
         raise _ProtocolError("control_too_large")
@@ -126,6 +142,8 @@ def _control(message: str, *, accepts_current_image: bool) -> tuple[str, int | N
     lower, upper = (1, 2**64) if field == "generation" else (0, 2**32)
     if type(value) is not int or not lower <= value < upper:
         raise _ProtocolError("invalid_control_value")
+    if with_video:
+        return kind, value, _decode_current_video(body["video"])
     return kind, value, _decode_current_image(body["image"]) if with_image else None
 
 
@@ -149,13 +167,37 @@ def _decode_current_image(payload) -> dict:
         raise _ProtocolError("invalid_current_image") from None
 
 
-def _with_current_image(messages: Sequence[dict], image: dict | None) -> Sequence[dict]:
-    if image is None:
+def _decode_current_video(payload) -> dict:
+    if not isinstance(payload, dict) or payload.keys() != {"fps", "frames"}:
+        raise _ProtocolError("invalid_current_video")
+    fps, frames = payload["fps"], payload["frames"]
+    if (type(fps) not in {int, float} or not 0.1 <= fps <= 30 or not math.isfinite(fps)
+            or not isinstance(frames, list) or not 2 <= len(frames) <= _MAX_VIDEO_FRAMES):
+        raise _ProtocolError("invalid_current_video")
+    if (any(not isinstance(frame, dict) or not isinstance(frame.get("base64"), str) for frame in frames)
+            or sum(len(frame["base64"]) for frame in frames) > _MAX_VIDEO_ENCODED_BYTES):
+        raise _ProtocolError("invalid_current_video")
+    decoded = []
+    pixels = 0
+    for frame in frames:
+        try:
+            image = _decode_current_image(frame)["image"]
+        except _ProtocolError:
+            raise _ProtocolError("invalid_current_video") from None
+        pixels += image.width * image.height
+        if pixels > _MAX_VIDEO_PIXELS or (decoded and image.size != decoded[0].size):
+            raise _ProtocolError("invalid_current_video")
+        decoded.append(image)
+    return {"type": "video", "frames": decoded, "fps": fps}
+
+
+def _with_current_media(messages: Sequence[dict], media: dict | None) -> Sequence[dict]:
+    if media is None:
         return messages
     current = messages[-1]
     content = current["content"]
     parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
-    return [*messages[:-1], {**current, "content": [*parts, image]}]
+    return [*messages[:-1], {**current, "content": [*parts, media]}]
 
 
 def _is_loopback(name: str | None) -> bool:
@@ -207,6 +249,7 @@ class _Connection:
         self.session = owned.session
         self.messages = owned.messages
         self.accepts_current_image = owned.accepts_current_image
+        self.accepts_current_video = owned.accepts_current_video
         self.executor = executor
         self.replies: asyncio.Queue[dict] = asyncio.Queue(maxsize=16)
         self.next_input_seq = 0
@@ -235,12 +278,13 @@ class _Connection:
                 self.next_input_seq += 1
                 continue
 
-            kind, value, image = _control(message, accepts_current_image=self.accepts_current_image)
+            kind, value, media = _control(message, accepts_current_image=self.accepts_current_image,
+                                          accepts_current_video=self.accepts_current_video)
             if kind == "input.speech_started":
                 self.session.speech_started()
             elif kind == "input.speech_stopped":
                 try:
-                    generation = self.session.speech_stopped(_with_current_image(self.messages, image), through_seq=value)
+                    generation = self.session.speech_stopped(_with_current_media(self.messages, media), through_seq=value)
                 except (RuntimeError, ValueError):
                     self._reply({"type": "input.rejected", "reason": "invalid_speech_boundary"})
                 else:
@@ -367,6 +411,12 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,
             }
+        if application.accepts_current_video:
+            ready["input"]["current_video"] = {
+                "mime_types": list(_IMAGE_FORMATS), "max_frames": _MAX_VIDEO_FRAMES,
+                "max_encoded_bytes": _MAX_VIDEO_ENCODED_BYTES, "max_pixels": _MAX_VIDEO_PIXELS,
+                "min_fps": 0.1, "max_fps": 30,
+            }
         await _send(socket, ready)
         connection = _Connection(socket, application, executor)
         tasks = [asyncio.create_task(connection.read()), asyncio.create_task(connection.write())]
@@ -400,6 +450,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
 async def serve_acoustic_websocket(
     factory: SessionFactory, *, host: str = "127.0.0.1", port: int = 8765,
     allowed_origins: Sequence[str] = (), max_sessions: int = 4, accepts_current_image: bool = False,
+    accepts_current_video: bool = False,
 ) -> AsyncIterator[Server]:
     """Bind the transport to a loopback address and yield the running server."""
     if not ipaddress.ip_address(host).is_loopback:
@@ -426,7 +477,8 @@ async def serve_acoustic_websocket(
 
     async with serve(
         handler, host, port, origins=(None, *allowed_origins), process_request=_handshake,
-        compression=None, max_size=_MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES,
+        compression=None, max_size=_MAX_VIDEO_CONTROL_BYTES if accepts_current_video else (
+            _MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES),
         max_queue=8, write_limit=16_384, close_timeout=1,
     ) as server:
         yield server

@@ -1,0 +1,186 @@
+"""Timestamped video tokens from the native Omni visual tower in Prism's Qwen4 trunk."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from types import MethodType, SimpleNamespace
+
+from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput
+
+
+def check_digest(path: Path, expected: str) -> None:
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError(f"pinned Prism video input changed: {path.name}")
+
+
+def pinned_video_formatter(snapshot, processor_sha256, config):
+    from transformers.dynamic_module_utils import get_class_from_dynamic_module
+
+    check_digest(snapshot / "processing_qwen4.py", processor_sha256)
+    processor = get_class_from_dynamic_module(
+        "processing_qwen4.Qwen4VLProcessor", str(snapshot), local_files_only=True,
+    )
+    settings = json.loads((snapshot / "video_preprocessor_config.json").read_text())
+    native = SimpleNamespace(
+        video_processor=SimpleNamespace(merge_size=config.spatial_merge_size,
+                                        temporal_patch_size=config.temporal_patch_size,
+                                        timestamp_anchor=settings.get("timestamp_anchor")),
+        vision_start_token="<|vision_start|>", vision_end_token="<|vision_end|>", video_token="<|video_pad|>",
+    )
+    native.replace_video_token = MethodType(processor.replace_video_token, native)
+    native._calculate_timestamps = MethodType(processor._calculate_timestamps, native)
+    return native
+
+
+def _anchor(ids, needle):
+    matches = [index for index in range(len(ids)) if ids[index:index + len(needle)] == needle]
+    if len(matches) != 1:
+        raise ValueError("native codec must emit one designated media placeholder")
+    return matches[0]
+
+
+def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *, tools=None, audio=None, frame_count=None):
+    import torch
+
+    tokenizer = backplane.tokenizer
+    table = backplane.model.get_input_embeddings()
+    device = table.weight.device
+    grid = grid.to(device)
+    merge = formatter.video_processor.merge_size
+    if grid.shape != (1, 3) or int(grid.min()) < 1 or not 0.1 <= fps <= 30:
+        raise ValueError("a video turn needs one positive grid and a valid frame rate")
+    temporal, height, width = grid[0].tolist()
+    tiles = temporal * (height // merge) * (width // merge)
+    if height % merge or width % merge or video.shape != (tiles, backplane.signature.hidden_width):
+        raise ValueError("video projections do not match the native Qwen4 grid")
+    prefix = backplane.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=backplane.think)
+    marker = tokenizer.tokenize_segment("<|vision_start|><|video_pad|><|vision_end|>", allow_special=True)
+    if len(marker) != 3:
+        raise ValueError("checkpoint lacks the native video delimiters")
+    start = _anchor(prefix, marker)
+    patch = formatter.video_processor.temporal_patch_size
+    if frame_count is None:
+        frame_count = temporal * patch
+    elif (frame_count + patch - 1) // patch != temporal:
+        raise ValueError("the supplied frame count differs from the processed video grid")
+    metadata = SimpleNamespace(fps=fps, frames_indices=list(range(frame_count)))
+    native_text = formatter.replace_video_token({"video_grid_thw": grid, "video_metadata": [metadata]}, 0)
+    prefix[start:start + len(marker)] = tokenizer.tokenize_segment(native_text, allow_special=True)
+    if audio is not None:
+        if audio.ndim != 2 or not audio.shape[0] or audio.shape[1] != backplane.signature.hidden_width:
+            raise ValueError("projected audio must contain native width rows")
+        start = _anchor(prefix, [backplane.audio_token_id])
+        prefix[start:start + 1] = [backplane.audio_token_id] * audio.shape[0]
+    if not 0 < len(prefix) <= backplane.signature.context_limit:
+        raise ValueError("Qwen4 audio-video turn exceeds the native context")
+    ids = torch.tensor([prefix], dtype=torch.long, device=device)
+    video_mask = ids == marker[1]
+    if int(video_mask.sum()) != tiles:
+        raise RuntimeError("native video marker expansion disagrees with the projected rows")
+    position, delta = geometry.get_rope_index(ids, video_mask.to(torch.int) * 2, video_grid_thw=grid)
+    embeddings = table(ids)
+    embeddings[video_mask] = video.to(device, table.weight.dtype)
+    if audio is not None:
+        embeddings[ids == backplane.audio_token_id] = audio.to(device, table.weight.dtype)
+    return Qwen4AudioInput(ids, embeddings, position_ids=position, rope_delta=delta)
+
+
+class Qwen4VideoBackplane(Qwen4AudioBackplane):
+    """Attach one current clip to the same audio turn, including tool continuations."""
+
+    accepts_current_video = True
+
+    def __init__(self, *args, geometry, formatter, encode_video, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.geometry = geometry
+        self.formatter = formatter
+        self.encode_video = encode_video
+        self._clip = None
+        self._video_features = None
+
+    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None):
+        import torch
+
+        clips = [(index, part) for index, message in enumerate(messages) if isinstance(message.get("content"), list)
+                 for part in message["content"] if part.get("type") == "video"]
+        if not clips:
+            self._clip, self._video_features = None, None
+            return super().pack(messages, media, tools=tools, audio_index=audio_index, response=response)
+        if len(clips) != 1 or response is not None:
+            raise ValueError("the audio-video route expects a single current clip during inference")
+        index, clip = clips[0]
+        turn_index = len(messages) - 1 if audio_index is None else audio_index
+        if index != turn_index or messages[index]["role"] != "user":
+            raise ValueError("video must belong to the current user turn")
+        history = list(messages)
+        parts = [part if part is not clip else {"type": "video"} for part in messages[index]["content"]]
+        audio = None
+        if media is not None:
+            mask = media.attention_mask
+            if (media.embeddings.ndim != 3 or media.embeddings.shape[0] != 1 or mask.dtype != torch.bool
+                    or mask.shape != media.embeddings.shape[:2]):
+                raise ValueError("invalid audio span for the video turn")
+            audio = media.embeddings[mask]
+            parts.insert(0, {"type": "audio"})
+        history[index] = {**messages[index], "content": parts}
+        if self._clip is not clip:
+            self._video_features = self.encode_video(clip["frames"])
+            self._clip = clip
+        rows, grid = self._video_features
+        return pack_video_rows(self, self.geometry, self.formatter, history, rows, grid, clip["fps"],
+                               tools=tools, audio=audio, frame_count=len(clip["frames"]))
+
+
+def load_video_projection(settings, donor_root, donor_pins, vision_config, *, width, device):
+    import numpy as np
+    import torch
+    from safetensors.torch import load_file
+    from transformers import AutoConfig, Qwen3VLVideoProcessor
+    from transformers.models.qwen3_omni_moe.modeling_qwen3_omni_moe import Qwen3OmniMoeVisionEncoder
+
+    from training_suite.models.native_omni_towers import load_bf16_tower
+
+    index = donor_root / "model.safetensors.index.json"
+    check_digest(index, donor_pins["index_sha256"])
+    check_digest(donor_root / "config.json", donor_pins["config_sha256"])
+    check_digest(donor_root / "preprocessor_config.json", donor_pins["preprocessor_sha256"])
+    weights = json.loads(index.read_text())["weight_map"]
+    shards = {shard for name, shard in weights.items() if name.startswith("thinker.visual.")}
+    if not shards or set(settings["shards"]) != shards:
+        raise ValueError("native Omni video pins must cover the exact vision shards")
+    for shard, digest in settings["shards"].items():
+        check_digest(donor_root / shard, digest)
+    config = AutoConfig.from_pretrained(donor_root, local_files_only=True).thinker_config.vision_config
+    config._attn_implementation = "eager"
+    tower, count = load_bf16_tower(donor_root, weights, "thinker.visual.",
+                                  Qwen3OmniMoeVisionEncoder(config).to(device, torch.bfloat16))
+    metadata = settings["processor"]
+    check_digest(metadata / "video_preprocessor_config.json", settings["preprocessor_sha256"])
+    processor = Qwen3VLVideoProcessor.from_pretrained(metadata, local_files_only=True)
+    formatter = pinned_video_formatter(metadata, settings["processor_sha256"], vision_config)
+    path = settings["projector"]
+    check_digest(path, settings["projector_sha256"])
+    state = load_file(str(path), device=device)
+    if set(state) != {"weight", "bias"} or state["weight"].shape != (width, config.out_hidden_size) or state["bias"].shape != (width,):
+        raise ValueError("video projection dimensions do not match the native donor and Qwen4")
+    weight, bias = state["weight"].float(), state["bias"].float()
+    if (not torch.isfinite(weight).all() or not torch.isfinite(bias).all()
+            or processor.merge_size != vision_config.spatial_merge_size
+            or processor.temporal_patch_size != vision_config.temporal_patch_size):
+        raise ValueError("video projection or its preprocessing is incompatible with Qwen4")
+
+    @torch.inference_mode()
+    def encode_video(frames):
+        # The projector was fitted on 128px square frames with no further resize.
+        video = np.stack([np.asarray(frame.resize((128, 128))) for frame in frames])
+        values = processor(videos=[video], do_sample_frames=False, do_resize=False, return_tensors="pt")
+        grid = values["video_grid_thw"].to(device)
+        patches = values["pixel_values_videos"].to(device, torch.bfloat16)
+        output = tower(patches, grid_thw=grid)
+        native = output[0] if isinstance(output, tuple) else output.pooler_output
+        return torch.nn.functional.linear(native.float(), weight, bias), grid
+
+    return formatter, encode_video, count

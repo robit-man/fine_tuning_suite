@@ -41,8 +41,9 @@ def verify(path, pin):
         raise ValueError(f"changed artifact: {path.name}")
 
 
-def pool_causal(row):
+def pool_causal(row, mel_root=None, mel_pins=None):
     frames = row["num_frames"].as_py()
+    session = row["session_id"].as_py()
     for ch in CHANNELS:
         own = row[f"vad_ch{ch}"].values.to_numpy()
         partner = row[f"vad_ch{1-ch}"].values.to_numpy()
@@ -58,15 +59,24 @@ def pool_causal(row):
         vad = np.column_stack([signal[prior[:, -width:]].mean(axis=1)
                                for signal in (own, partner) for width in (4, 12, HISTORY_FRAMES)])
         acoustic = mimi[prior[:, -12:]].mean(axis=1, dtype=np.float32)
-        yield vad, acoustic, ends[boundary]
+        mel = None
+        if mel_root is not None:
+            filename = f"sessions/{session}/mel_ch{ch}.npy"
+            path = mel_root / filename
+            verify(path, mel_pins[filename])
+            array = np.load(path, mmap_mode="r", allow_pickle=False)
+            if array.shape != (frames, 512) or array.dtype != np.float16:
+                raise ValueError("MelTurn and DualTurn frame shapes differ")
+            mel = array[prior[:, -12:]].mean(axis=1, dtype=np.float32)
+        yield vad, acoustic, mel, ends[boundary]
 
 
-def collect(root, count, split, assignments, pins):
+def collect(root, count, split, assignments, pins, mel_root=None, mel_pins=None):
     names = sorted(name for name in pins if name.startswith(f"data/{split}-") and name.endswith(".parquet"))
     if not 0 < count <= len(names):
         raise ValueError(f"invalid shard count for {split}")
     names = names[:count]
-    features, vectors, labels, sessions = [], [], [], set()
+    features, vectors, mel_vectors, labels, sessions = [], [], [], [], set()
     total_frames = 0
     for name in names:
         path = root / name
@@ -79,14 +89,18 @@ def collect(root, count, split, assignments, pins):
                 raise ValueError("repeated session or wrong pinned partition")
             sessions.add(session)
             total_frames += row["num_frames"].as_py()
-            for base, acoustic, target in pool_causal(row):
+            for base, acoustic, mel, target in pool_causal(row, mel_root, mel_pins):
                 features.append(base)
                 vectors.append(acoustic)
+                if mel is not None:
+                    mel_vectors.append(mel)
                 labels.append(target)
     base = np.concatenate(features)
-    combined = np.column_stack((base, np.concatenate(vectors)))
+    inputs = {"vad": base, "vad_mimi": np.column_stack((base, np.concatenate(vectors)))}
+    if mel_root is not None:
+        inputs["vad_mel"] = np.column_stack((base, np.concatenate(mel_vectors)))
     labels = np.concatenate(labels)
-    return {"vad": base, "vad_mimi": combined}, labels, {"sessions": len(sessions), "hours": total_frames / 45_000,
+    return inputs, labels, {"sessions": len(sessions), "hours": total_frames / 45_000,
             "boundary_count": len(labels),
             "end_of_turn": int(labels.sum()), "within_turn_hold": int((~labels).sum()),
             "shards": {name: pins[name]["digest"] for name in names}}
@@ -103,6 +117,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--shards", type=int, nargs=3, metavar=("TRAIN", "VAL", "TEST"), required=True)
+    parser.add_argument("--melturn", type=Path, help="Compare an aligned MelTurn derivative on the same named sessions")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     root = args.snapshot
@@ -112,11 +127,28 @@ def main():
     pins = {item["path"]: item for item in manifest["files"]}
     verify(root / "splits.json", pins["splits.json"])
     assignments = json.loads((root / "splits.json").read_text())["splits"]
-    data = {split: collect(root, count, split, assignments, pins) for split, count in zip(SPLITS, args.shards, strict=True)}
+    mel_pins, mel_source = None, None
+    if args.melturn is not None:
+        mel_source = json.loads((args.melturn / "SNAPSHOT.json").read_text())
+        if mel_source["repo"] != "RootAccess4Life/melturn-otospeech":
+            raise ValueError("expected the pinned MelTurn snapshot")
+        mel_pins = {item["path"]: item for item in mel_source["files"]}
+        verify(args.melturn / "splits.json", mel_pins["splits.json"])
+        verify(args.melturn / "mel_stats_sources.json", mel_pins["mel_stats_sources.json"])
+        if json.loads((args.melturn / "splits.json").read_text())["splits"] != assignments:
+            raise ValueError("MelTurn and DualTurn source split registries differ")
+        normalization = json.loads((args.melturn / "mel_stats_sources.json").read_text())["sessions"]
+        if not normalization or any(assignments[session] != "train" for session in normalization):
+            raise ValueError("MelTurn normalization includes non-training sessions")
+    data = {split: collect(root, count, split, assignments, pins, args.melturn, mel_pins)
+            for split, count in zip(SPLITS, args.shards, strict=True)}
     report = {"scope": "local noncommercial CPU probe at known VAD-derived boundaries; no replay, deployable artifact or live gate",
               "repo": SOURCE, "revision": manifest["revision"], "official_split_counts": dict(Counter(assignments.values())),
               "prefix_frames": HISTORY_FRAMES, "frames_per_second": 12.5, "validation_false_release_limit": FALSE_RELEASE_LIMIT,
               "cohorts": {split: data[split][2] for split in SPLITS}, "results": {}}
+    if mel_source is not None:
+        report["mel_source"] = {"repo": mel_source["repo"], "revision": mel_source["revision"],
+                                "alignment": mel_source["alignment_with_dualturn"]}
     train, train_y, _ = data["train"]
     val, val_y, _ = data["val"]
     test, test_y, _ = data["test"]

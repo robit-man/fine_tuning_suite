@@ -85,5 +85,17 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-placement-and-emphasis-holdout.eU8gF5/comparison-weighted.json",
       "sha256": "1853cd6463137b0537e93c80bb4771ef29045ce8c9f78cd5636626b54fea66c3"
     }
+  },
+  "receipt_lora_decision": {
+    "release_eligible": false,
+    "typed_baseline_passed": 19,
+    "typed_candidate_passed": 24,
+    "live_av_baseline_passed": 3,
+    "live_av_candidate_passed": 2,
+    "comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-av.AjEj8g/comparison.json",
+      "sha256": "8a40ec750943198d26b724dbdbac5c9d70037bb793e6c36b276e93e23f744021"
+    },
+    "reason": "typed gains alongside loss of the only strict dependent chain in spoken AV"
   }
 }

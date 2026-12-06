@@ -34,6 +34,7 @@ def replay_lane(path, expected):
         raise ValueError("a replay lane omits held-out cases")
     if summary["passed"] != sum(row["outcome"]["passed"] for row in rows.values()):
         raise ValueError("the replay summary pass count disagrees with the individual cases")
+    summary["passed_by_kind"] = dict(Counter(row["case"]["kind"] for row in rows.values() if row["outcome"]["passed"]))
     return summary, rows
 
 
@@ -51,7 +52,8 @@ def diagnose(receipt):
 
 def evaluate(manifest, baseline, candidate):
     raw_manifest = manifest.read_bytes()
-    cohort = json.loads(raw_manifest)["cases"]
+    manifest_data = json.loads(raw_manifest)
+    cohort = manifest_data["cases"]
     expected = {row["id"]: row for row in cohort}
     if len(expected) != len(cohort):
         raise ValueError("duplicate case IDs in frozen tool cohort")
@@ -71,7 +73,10 @@ def evaluate(manifest, baseline, candidate):
     paired_times = [(row["legacy"]["commit_to_first_pcm_ms"], row["native"]["commit_to_first_pcm_ms"])
                     for row in cases.values()]
     deltas = [native - legacy for legacy, native in paired_times if legacy is not None and native is not None]
-    return {"scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+    scope = "same committed acoustic input through native WebSocket and deterministic local MCP"
+    if "clips" in manifest_data:
+        scope = "same committed audio and video fixtures through native WebSocket and deterministic local MCP"
+    return {"scope": scope,
             "timing_boundary": "client commit to first nonsilent PCM at client",
             "manifest_sha256": prior["manifest_sha256"], "cases": len(cases),
             "legacy": {"passed": prior["passed"], "passed_by_kind": prior["passed_by_kind"],

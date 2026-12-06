@@ -71,12 +71,21 @@ def read_profile(path: Path) -> dict:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
     if "qwen4" in profile:
         pins = profile["qwen4"]
-        if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | {"host_expert_layers"}
+        if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | {"host_expert_layers", "adapter"}
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
+        if "adapter" in pins:
+            adapter = pins["adapter"]
+            if (not isinstance(adapter, dict) or adapter.keys() != {"path", "sha256"}
+                    or not _valid_sha256(adapter["sha256"]) or not isinstance(adapter["path"], str)):
+                raise ValueError("Qwen4 adapter requires a local artifact and SHA-256 pin")
+            path_to_adapter = (path.parent / adapter["path"]).resolve(strict=True)
+            if not path_to_adapter.is_file() or path_to_adapter.suffix != ".safetensors":
+                raise ValueError("Qwen4 adapter must be a local safetensors file")
+            adapter["path"] = path_to_adapter
     if "prism_video" in profile:
         video = profile["prism_video"]
         if "qwen4" not in profile or "donor_safetensors" not in profile or not isinstance(video, dict):
@@ -233,6 +242,14 @@ def _load_backplane(profile: dict, load_default):
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata = {"attention": "eager", "native_host_ngram_lookup_bytes": host_bytes,
                 "native_host_expert_layers": list(layers)}
+    if "adapter" in settings:
+        from training_suite.models.qwen4_tool_adapter import load_attention_adapter
+
+        adapter = settings["adapter"]
+        metadata["native_attention_adapter_targets"] = load_attention_adapter(
+            model, model_path, adapter["path"], adapter["sha256"],
+        )
+        metadata["native_attention_adapter_sha256"] = adapter["sha256"]
     if video is None:
         return Qwen4AudioBackplane(*options), metadata
     from training_suite.models.qwen4_video_backplane import Qwen4VideoBackplane, load_original_video, load_video_projection

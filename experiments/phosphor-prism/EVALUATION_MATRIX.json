@@ -1489,6 +1489,10 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-semantic-visual-fit.ZHPKwn/fit/summary.json",
         "sha256": "b9ffcb429dbdba3f85a8b61e4e7b78ea82bd3f07efaeb6b004cb84c48e22fb3f"
       }
+    },
+    "supervised_projection_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision.XwhPcv/run.sh",
+      "sha256": "efccb1900743bb9b0fd4ae9f63f251b5fe5b1a85c67b9001f2295a2d0db4a571"
     }
   },
   "prism_native_spoken_tools": {
@@ -3281,6 +3285,367 @@
       "receipt": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/basis-voxtral-acoustic-probe.Y1V6Kk/summary.json",
         "sha256": "4202a54e04be2395fecbe83100caaaf23b8335b29f5c28642458ebba398d9d9a"
+      }
+    },
+    "dualturn_matched_melturn": {
+      "scope": "local noncommercial CPU probe at known VAD-derived boundaries; no replay, deployable artifact or live gate",
+      "repo": "anyreach-ai/dualturn-otospeech-turn-taking",
+      "revision": "5b700b4b7fe6a21aa3a5acce5f235913fb40cb2e",
+      "official_split_counts": {
+        "train": 900,
+        "val": 112,
+        "test": 113
+      },
+      "prefix_frames": 24,
+      "frames_per_second": 12.5,
+      "validation_false_release_limit": 0.025,
+      "cohorts": {
+        "train": {
+          "sessions": 896,
+          "hours": 229.5297111111111,
+          "boundary_count": 296078,
+          "end_of_turn": 58850,
+          "within_turn_hold": 237228
+        },
+        "val": {
+          "sessions": 111,
+          "hours": 28.3398,
+          "boundary_count": 37461,
+          "end_of_turn": 7604,
+          "within_turn_hold": 29857
+        },
+        "test": {
+          "sessions": 113,
+          "hours": 29.099222222222224,
+          "boundary_count": 38359,
+          "end_of_turn": 7514,
+          "within_turn_hold": 30845
+        }
+      },
+      "results": {
+        "vad": {
+          "cutoff": 1.8709166146088316,
+          "solver_iterations": 13,
+          "validation": {
+            "release_recall": 0.40452393477117304,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.8048142333856619,
+            "auc": 0.78532923910831,
+            "average_precision": 0.609586707178668
+          },
+          "test": {
+            "release_recall": 0.38874101676869843,
+            "held_turn_false_release": 0.022272653590533313,
+            "precision": 0.809589800443459,
+            "auc": 0.7742994359952632,
+            "average_precision": 0.6026712368096483
+          }
+        },
+        "vad_mimi": {
+          "cutoff": 2.0220066704683184,
+          "solver_iterations": 250,
+          "validation": {
+            "release_recall": 0.3704629142556549,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.790625877069885,
+            "auc": 0.8345088706809137,
+            "average_precision": 0.62835311664372
+          },
+          "test": {
+            "release_recall": 0.3610593558690445,
+            "held_turn_false_release": 0.023310098881504294,
+            "precision": 0.7905011655011654,
+            "auc": 0.8229723665335703,
+            "average_precision": 0.6249724434837044
+          }
+        },
+        "vad_mel": {
+          "cutoff": 1.9172865254798046,
+          "solver_iterations": 488,
+          "validation": {
+            "release_recall": 0.3907154129405576,
+            "held_turn_false_release": 0.024985765482131495,
+            "precision": 0.799300511164918,
+            "auc": 0.7963051812975533,
+            "average_precision": 0.6162755775298573
+          },
+          "test": {
+            "release_recall": 0.3774287995741283,
+            "held_turn_false_release": 0.021916031771762035,
+            "precision": 0.8075170842824602,
+            "auc": 0.7863075929848008,
+            "average_precision": 0.6141108837911351
+          }
+        }
+      },
+      "mel_source": {
+        "repo": "RootAccess4Life/melturn-otospeech",
+        "revision": "b62325f9cac1ffb6f00d0919c9ddb79a57ddeb73",
+        "alignment": {
+          "sessions_checked": 1120,
+          "sessions_by_split": {
+            "train": 896,
+            "val": 111,
+            "test": 113
+          },
+          "hours_by_split": {
+            "train": 229.52,
+            "val": 28.34,
+            "test": 29.1
+          },
+          "registry_entries_without_features": {
+            "train": 4,
+            "val": 1
+          },
+          "same_split_registry": true,
+          "matching_mel_and_mimi_frame_counts": true,
+          "matching_dualturn_vad": true,
+          "mel_normalization_sessions_all_in_train": true
+        }
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/melturn-matched-causal-boundary.XvhnmD/summary.json",
+        "sha256": "bc5346231f84ed787065496a7ef2613c40f34a37f3edf20d32d471e385fb0a37"
+      }
+    }
+  },
+  "prism_native_receipt_grounding": {
+    "fit": {
+      "mode": "fit",
+      "profile_sha256": "a37e7ccd8973c14fd5b2bfdffd19644100d87a1ed4ca105810b6a173fd18f621",
+      "runtime": {
+        "attention": "eager",
+        "native_host_ngram_lookup_bytes": 40960917504,
+        "native_host_expert_layers": []
+      },
+      "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+      "completed_updates": 72,
+      "recipe_sha256": "26a4114b9cf6ffbd3fee87f5506cb7ccd9733d78364c5c36efad2aa9867226bf",
+      "parameters": 393216,
+      "best_validation_loss": 0.19470362925332868,
+      "adapter_sha256": "e13985019407a1a0beea45f63c9d3da4ea5ef36481e737e44a0eee4d721517a6",
+      "checkpoints": [
+        {
+          "step": 12,
+          "training_loss": 0.05482019484043121,
+          "grad_norm": 1.4989259243011475,
+          "validation_loss": 0.4064866920105285
+        },
+        {
+          "step": 24,
+          "training_loss": 0.004583395551890135,
+          "grad_norm": 0.032630033791065216,
+          "validation_loss": 0.30719641665928066
+        },
+        {
+          "step": 36,
+          "training_loss": 0.04358412325382233,
+          "grad_norm": 0.31395745277404785,
+          "validation_loss": 0.2278530573077862
+        },
+        {
+          "step": 48,
+          "training_loss": 0.022885935381054878,
+          "grad_norm": 0.19951461255550385,
+          "validation_loss": 0.19470362925332868
+        },
+        {
+          "step": 60,
+          "training_loss": 0.04576566070318222,
+          "grad_norm": 0.6940504908561707,
+          "validation_loss": 0.2423880221386854
+        },
+        {
+          "step": 72,
+          "training_loss": 0.0005225763889029622,
+          "grad_norm": 0.009656078182160854,
+          "validation_loss": 0.26913172298938864
+        }
+      ],
+      "peak_cuda_reserved_bytes": 71668072448,
+      "initial_validation_loss": 0.4354500338021252,
+      "selected_step": 48,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/fit/summary.json",
+        "sha256": "c60cd630a5256380810f75a2e43344f7ac5b1ed4c9c39ffcc9e784ad37b9fd8c"
+      }
+    },
+    "typed_cohort": {
+      "train": 68,
+      "validation": 18,
+      "holdout_unseen_domains": 24
+    },
+    "first_baseline_attempt": {
+      "status": "scorer_key_error_repaired",
+      "log": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/typed-baseline.log",
+        "sha256": "813bab176761fb8362d7ccb601cc2d407ea6bf3bc29b88c3fb44d2d10f0802f0"
+      }
+    },
+    "paired_typed_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/run-typed-pair.sh",
+      "sha256": "56453fe18c6f332321fb22fcbc7a7ca1817dcdc322d250a49e18f4e5f68d1a0f"
+    },
+    "paired_live_av_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-av.AjEj8g/run-decoder.sh",
+      "sha256": "488b0eb0763192925239a7ef075debb6a9c72a65d3962330ad1d762914bc7c0e"
+    },
+    "typed_holdout": {
+      "baseline": {
+        "mode": "holdout",
+        "profile_sha256": "4272ebd3b99c8f69cf3fde09579c4526490beb45ec3ec0c1e807598e1c445100",
+        "runtime": {
+          "attention": "eager",
+          "native_host_ngram_lookup_bytes": 40960917504,
+          "native_host_expert_layers": [
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39
+          ]
+        },
+        "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+        "cases": 24,
+        "passed": 19,
+        "by_kind": {
+          "chain": 9,
+          "parallel": 4,
+          "direct": 1,
+          "unmatched": 2,
+          "recovery": 2,
+          "clarify": 1
+        },
+        "exact_rounds": 23,
+        "log": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/typed-baseline-retry/holdout.jsonl",
+        "log_sha256": "073517508d3f3da9320b43dff6f5ad088c9ba4f6841551e80859288f4de77bc9",
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/typed-baseline-retry/summary.json",
+          "sha256": "404248ce61e3076f96bceda636016b0382a3c5b995043c7e0615a4a82587d600"
+        }
+      },
+      "candidate": {
+        "mode": "holdout",
+        "profile_sha256": "dc76ecff8d7a641b6bfb880eb5b898ac23d553cae8169e2e00c4d2ed81226c59",
+        "runtime": {
+          "attention": "eager",
+          "native_host_ngram_lookup_bytes": 40960917504,
+          "native_host_expert_layers": [
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39
+          ],
+          "native_attention_adapter_targets": [
+            "model.layers.36.linear_attn.out_proj",
+            "model.layers.37.linear_attn.out_proj",
+            "model.layers.38.linear_attn.out_proj",
+            "model.layers.39.self_attn.o_proj"
+          ],
+          "native_attention_adapter_sha256": "e13985019407a1a0beea45f63c9d3da4ea5ef36481e737e44a0eee4d721517a6"
+        },
+        "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+        "cases": 24,
+        "passed": 24,
+        "by_kind": {
+          "chain": 10,
+          "recovery": 4,
+          "parallel": 4,
+          "clarify": 2,
+          "direct": 2,
+          "unmatched": 2
+        },
+        "exact_rounds": 24,
+        "log": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/typed-candidate/holdout.jsonl",
+        "log_sha256": "5d8a6e6f15b0830ca1b3a69aeeb017ffb46f7802f4dd3492034ae7b8e1454faf",
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora.j4i4EX/typed-candidate/summary.json",
+          "sha256": "e13d08be8975a82558a330c87dc33e310cf59e7380a6b2cfc996ee6de265019c"
+        }
+      },
+      "candidate_gains": [
+        "parcel-repair-0",
+        "parcel-repair-1",
+        "parcel-missing",
+        "garden-0-chain-0",
+        "garden-direct"
+      ],
+      "candidate_regressions": []
+    },
+    "spoken_av_holdout": {
+      "scope": "same committed audio and video fixtures through native WebSocket and deterministic local MCP",
+      "timing_boundary": "client commit to first nonsilent PCM at client",
+      "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+      "cases": 10,
+      "legacy": {
+        "passed": 3,
+        "passed_by_kind": {
+          "visual_reading": 2,
+          "dependent_tools": 1
+        },
+        "pcm": {
+          "trials_with_pcm": 10,
+          "median_ms": 7654.734315499809,
+          "min_ms": 5073.57285100079,
+          "max_ms": 39719.83328200076
+        }
+      },
+      "native": {
+        "passed": 2,
+        "passed_by_kind": {
+          "visual_reading": 2
+        },
+        "pcm": {
+          "trials_with_pcm": 8,
+          "median_ms": 6583.44301049965,
+          "min_ms": 3555.317031999948,
+          "max_ms": 32033.604315000048
+        }
+      },
+      "both_pass": 2,
+      "both_fail": 7,
+      "native_only_pass": 0,
+      "legacy_only_pass": 1,
+      "paired_pcm_delta": {
+        "pairs": 8,
+        "median_native_minus_legacy_ms": -1071.291305000159
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-av.AjEj8g/comparison.json",
+        "sha256": "8a40ec750943198d26b724dbdbac5c9d70037bb793e6c36b276e93e23f744021"
+      }
+    },
+    "spoken_only_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-lora-live-audio.Vlh49J/run-paired.sh",
+      "sha256": "675a285286a3c21c48300e73d3446d2c295c0564bdcb10913122dfe34c493cf7"
+    },
+    "matched_workstation_speaker": {
+      "scope": "saved paired output into the selected system speaker",
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-lora-av-speaker.TNGRIf/matched-inputs.sha256",
+        "sha256": "0d77c10f505c95f7494cd7ffbd495a72d848b8f4863d9f5f365f6b4e4783ba8a"
+      },
+      "sink": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-lora-av-speaker.TNGRIf/sink.txt",
+        "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+      },
+      "exit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-lora-av-speaker.TNGRIf/matched.exit",
+        "sha256": "52f96c26a39ed25108a6db43d6e11c6051eba8a498a5baab1891adfa7ac7c262"
+      }
+    },
+    "suite_tests": {
+      "passed": 538,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-receipt-and-video-supervision-tests.nyypn0/pytest.log",
+        "sha256": "ab701d2ba5b03e2dd700221a1e33851b2288f927b1c16f963afd21470a0d868f"
       }
     }
   }

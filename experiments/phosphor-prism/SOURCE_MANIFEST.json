@@ -511,8 +511,44 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/dualturn-otospeech-turn-taking/splits.json",
             "sha256": "7550074d7b1761d946dcf3f0bb61fbf1372fe97becd68d752ce631a21ef8b436"
           }
+        },
+        {
+          "repo": "RootAccess4Life/melturn-otospeech",
+          "revision": "b62325f9cac1ffb6f00d0919c9ddb79a57ddeb73",
+          "file_count": 4933,
+          "bytes": 31767141667,
+          "publisher_license_tag": "cc-by-4.0",
+          "snapshot": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/public-derivatives/melturn-otospeech/SNAPSHOT.json",
+            "sha256": "e69c947dc0976fe9f3850ddddb26fad84106fbe3baf508f55dd9e9cb432ae852"
+          },
+          "dualturn_alignment": {
+            "sessions_checked": 1120,
+            "sessions_by_split": {
+              "train": 896,
+              "val": 111,
+              "test": 113
+            },
+            "hours_by_split": {
+              "train": 229.52,
+              "val": 28.34,
+              "test": 29.1
+            },
+            "registry_entries_without_features": {
+              "train": 4,
+              "val": 1
+            },
+            "same_split_registry": true,
+            "matching_mel_and_mimi_frame_counts": true,
+            "matching_dualturn_vad": true,
+            "mel_normalization_sessions_all_in_train": true
+          }
         }
-      ]
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/expressive-duplex-intake/INTAKE.json",
+        "sha256": "9e0d1a7c1c69655f3358aac3fb0d1abd9822e2ba9ad76ad78e1b28c0fa716a18"
+      }
     }
   },
   "prism_qwen4_recurrent_kernel": {

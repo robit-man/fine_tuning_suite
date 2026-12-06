@@ -1,0 +1,209 @@
+"""Fit the native Omni video projection to Qwen4 answer tokens and visual features."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import random
+from threading import Event
+
+from PIL import Image
+from safetensors.torch import load_file, save_file
+import torch
+from torch.nn import functional as F
+
+from fit_prism_video_projector import sha, synthetic_clip, TRAIN_SEED, EVAL_SEED, COLORS
+from native_tool_holdout import normalized
+from prism_sign_curriculum import sign_clips
+from training_suite.models.qwen4_video_backplane import bind_video_encoder, check_digest, load_omni_video_encoder, pack_video_rows
+from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
+
+
+@dataclass(frozen=True)
+class Example:
+    frames_sha256: str
+    kind: str
+    question: str
+    answer: str
+    source: torch.Tensor
+    target: torch.Tensor
+    grid: torch.Tensor
+    frame_count: int
+
+
+def samples(font, train):
+    import hashlib
+    import numpy as np
+
+    prompts = ("Read both signs in the order they appear.", "What does the first sign say?", "Read the last sign.")
+    for i, (frames, record) in enumerate(sign_clips(font, train=train)):
+        venues = [name.title() for name in record["venues"]]
+        question = prompts[i % 3]
+        answer = (f"{venues[0]}; then {venues[1]}", venues[0], venues[1])[i % 3]
+        yield frames, "sign", question, answer, record["frame_sha256"], record["venues"]
+    rng = np.random.default_rng(TRAIN_SEED if train else EVAL_SEED)
+    for _ in range(32 if train else 12):
+        colors = tuple(rng.choice(list(COLORS), size=2, replace=False).tolist())
+        frames = synthetic_clip(rng, "train" if train else "held_out", colors)
+        yield frames, "color", "What color appears first?", colors[0], hashlib.sha256(frames.tobytes()).hexdigest(), []
+
+
+def encode_cohort(font, train, donor, original):
+    items, venues = [], set()
+    for frames, kind, question, answer, digest, shown in samples(font, train):
+        images = [Image.fromarray(frame) for frame in frames]
+        source, source_grid = donor(images)
+        target, target_grid = original(images)
+        if not torch.equal(source_grid, target_grid) or source.shape != target.shape:
+            raise ValueError("native visual towers disagreed on the ordered clip grid")
+        items.append(Example(digest, kind, question, answer, source.detach().float(), target.detach().float(),
+                             source_grid.clone(), len(images)))
+        venues.update(shown)
+    return items, venues
+
+
+def outputs(backplane, projector, sample, *, supervised):
+    rows = projector(sample.source)
+    history = [{"role": "user", "content": [{"type": "video"}, {"type": "text", "text": sample.question}]}]
+    packed = pack_video_rows(backplane, backplane.geometry, backplane.formatter, history, rows, sample.grid, 2,
+                             frame_count=sample.frame_count, response=sample.answer if supervised else None)
+    if not supervised:
+        return packed
+    labels = packed.labels[0, 1:]
+    positions = (labels != -100).nonzero().flatten()
+    logits = backplane.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
+                             position_ids=packed.position_ids, logits_to_keep=positions, use_cache=False).logits[0]
+    return F.cross_entropy(logits.float(), labels[positions]), F.mse_loss(rows, sample.target)
+
+
+@torch.no_grad()
+def measure(backplane, projector, items):
+    groups = {}
+    backplane.model.eval()
+    for kind in ("sign", "color"):
+        cohort = [sample for sample in items if sample.kind == kind]
+        losses = [outputs(backplane, projector, sample, supervised=True) for sample in cohort]
+        decodes = []
+        for sample in cohort[:8]:
+            packed = outputs(backplane, projector, sample, supervised=False)
+            tokens, complete = backplane.generate_token_ids(packed, max_new_tokens=48, cancelled=Event())
+            try:
+                parsed = backplane.parse_assistant_ids(tokens, backplane.tokenizer)
+            except ValueError:
+                parsed = {"content": "", "tool_calls": []}
+            text = parsed["content"] or ""
+            decodes.append({"frames_sha256": sample.frames_sha256, "answer": sample.answer, "predicted": text,
+                            "exact": complete and not parsed["tool_calls"] and normalized(text) == normalized(sample.answer)})
+        groups[kind] = {"clips": len(losses), "token_loss": sum(float(token) for token, _ in losses) / len(losses),
+                        "feature_mse": sum(float(feature) for _, feature in losses) / len(losses),
+                        "exact_decodes": sum(row["exact"] for row in decodes), "decodes": decodes}
+    return groups
+
+
+def run(args):
+    reference = read_profile(args.original_profile)
+    source = read_profile(args.donor_profile)
+    if (reference["model"] != source["model"] or reference["prism_video"]["source"] != "qwen4_original"
+            or source["prism_video"].get("source", "qwen3_omni_projected") != "qwen3_omni_projected"
+            or "adapter" in reference["qwen4"]):
+        raise ValueError("video fit needs matching original and projected profiles with a frozen Qwen4 model")
+    check_digest(args.font, args.font_sha256)
+    check_digest(args.eval_font, args.eval_font_sha256)
+    check_digest(args.venue_holdout, args.venue_holdout_sha256)
+    geometry = json.loads(args.venue_holdout.read_text())
+    test_names = {case["target"] for case in geometry["cases"] if case.get("target")}
+    configure_scoped_cuda(args.cuda_memory_limit_mib)
+    backplane, runtime = _load_backplane(reference, None)
+    settings = source["prism_video"]
+    _, donor, processor, count = load_omni_video_encoder(settings, source["donor_config"], source["donor_safetensors"],
+                                                       backplane.geometry.config.vision_config, device="cuda:0")
+    encode = bind_video_encoder(donor, processor, "cuda:0")
+    if not args.resume:
+        args.out.mkdir(mode=0o700)
+    (args.out / "ready.json").write_text(json.dumps({"gpu": os.environ["CUDA_VISIBLE_DEVICES"], "native_vision_tensors": count}))
+    train, names = encode_cohort(args.font, True, encode, backplane.encode_video)
+    heldout, withheld = encode_cohort(args.eval_font, False, encode, backplane.encode_video)
+    if names & withheld or test_names & (names | withheld) or {row.frames_sha256 for row in train} & {row.frames_sha256 for row in heldout}:
+        raise ValueError("related visual examples overlap across training, validation and the frozen AV suite")
+    clip_manifest = {split: [{"frames_sha256": item.frames_sha256, "kind": item.kind, "question": item.question,
+                             "answer": item.answer} for item in rows] for split, rows in (("train", train), ("validation", heldout))}
+    recipe = {"train": clip_manifest["train"], "validation": clip_manifest["validation"],
+              "source_profile_sha256": sha(args.donor_profile), "original_profile_sha256": sha(args.original_profile),
+              "code_sha256": sha(Path(__file__)), "venue_holdout_sha256": args.venue_holdout_sha256,
+              "seed": 7501, "lr": 3e-5, "feature_loss_scale": 15, "updates": args.updates}
+    recipe_path = args.out / "cohort.json"
+    if args.resume and json.loads(recipe_path.read_text()) != recipe:
+        raise ValueError("visual fit resume requires the pinned cohort, model profiles and schedule")
+    if not args.resume:
+        recipe_path.write_text(json.dumps(recipe, indent=2) + "\n")
+    identity = sha(recipe_path)
+    del donor, encode
+    backplane.encode_video = None
+    check_digest(settings["projector"], settings["projector_sha256"])
+    tensors = load_file(settings["projector"], device="cuda:0")
+    projector = torch.nn.Linear(tensors["weight"].shape[1], tensors["weight"].shape[0], device="cuda")
+    projector.load_state_dict(tensors)
+    opt = torch.optim.AdamW(projector.parameters(), lr=recipe["lr"])
+    start = 0
+    if args.resume:
+        state = torch.load(args.out / "state.pt", map_location="cpu", weights_only=True)
+        if state["identity"] != identity:
+            raise ValueError("visual fit state does not match the signed input cohort")
+        projector.load_state_dict(state["projector"])
+        opt.load_state_dict(state["optimizer"])
+        start = state["step"]
+        initial = json.loads((args.out / "initial.json").read_text())
+    else:
+        initial = measure(backplane, projector, heldout)
+        (args.out / "initial.json").write_text(json.dumps(initial, indent=2) + "\n")
+    backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    indices = random.Random(recipe["seed"]).sample(range(len(train)), args.updates)
+    for step, index in enumerate(indices[start:], start=start + 1):
+        backplane.model.train()
+        opt.zero_grad(set_to_none=True)
+        token_loss, feature_mse = outputs(backplane, projector, train[index], supervised=True)
+        (token_loss + recipe["feature_loss_scale"] * feature_mse).backward()
+        grad = float(torch.nn.utils.clip_grad_norm_(projector.parameters(), 1.0, error_if_nonfinite=True))
+        opt.step()
+        row = {"update": step, "kind": train[index].kind, "token_loss": float(token_loss.detach()),
+               "feature_mse": float(feature_mse.detach()), "grad_norm": grad}
+        if step % 8 == 0 or step == args.updates:
+            temporary = args.out / "state.tmp"
+            torch.save({"identity": identity, "step": step, "projector": projector.state_dict(),
+                        "optimizer": opt.state_dict()}, temporary)
+            temporary.replace(args.out / "state.pt")
+        with (args.out / "steps.jsonl").open("a") as log:
+            log.write(json.dumps(row) + "\n")
+        print(json.dumps(row), flush=True)
+    backplane.model.gradient_checkpointing_disable()
+    final = measure(backplane, projector, heldout)
+    artifact = args.out / "video_projector.safetensors"
+    save_file({name: param.detach().cpu() for name, param in projector.state_dict().items()}, artifact)
+    report = {"scope": "masked answer CE plus frozen Qwen4 vision MSE; held-out synthetic sign and color controls",
+              "runtime": runtime, "cohort_sha256": sha(args.out / "cohort.json"), "source_profile_sha256": sha(args.donor_profile),
+              "original_profile_sha256": sha(args.original_profile), "artifact_sha256": sha(artifact),
+              "updates": args.updates, "initial": initial, "final": final,
+              "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved()}
+    (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("original-profile", "donor-profile", "font", "eval-font", "venue-holdout", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("font", "eval-font", "venue-holdout"):
+        parser.add_argument(f"--{name}-sha256", required=True)
+    parser.add_argument("--updates", type=int, default=32)
+    parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    if not 0 < args.updates <= 128:
+        parser.error("choose between 1 and 128 updates for the frozen fit")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

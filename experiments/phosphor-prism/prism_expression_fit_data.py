@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+from collections import Counter
 from dataclasses import dataclass
 import hashlib
 import io
@@ -99,6 +101,40 @@ def load_examples(render_manifest, screening_receipt):
     return splits
 
 
+def materialize_expression_corpus(inputs, output):
+    """Join independently screened groups while retaining their assignments."""
+    output.mkdir(mode=0o700)
+    renders, screens, sources = [], [], []
+    for manifest, screen in inputs:
+        render_bytes, screen_bytes = manifest.read_bytes(), screen.read_bytes()
+        groups = json.loads(render_bytes)["groups"]
+        evidence = json.loads(screen_bytes)["curriculum"]["groups"]
+        for group in groups:
+            names = [group["request_file"], *(asset["file"] for asset in group["variants"].values())]
+            for name in dict.fromkeys(names):
+                if Path(name).name != name:
+                    raise ValueError("expression audio must be local to its manifest")
+                (output / name).symlink_to((manifest.parent / name).resolve(strict=True))
+        renders.extend(groups)
+        screens.extend(evidence)
+        sources.append({"renders": str(manifest.resolve()), "screen": str(screen.resolve()),
+                        "renders_sha256": hashlib.sha256(render_bytes).hexdigest(),
+                        "screen_sha256": hashlib.sha256(screen_bytes).hexdigest()})
+    render_manifest, screen_receipt = output / "renders.json", output / "screen.json"
+    render_manifest.write_text(json.dumps({"groups": renders}, indent=2) + "\n")
+    screen_receipt.write_text(json.dumps({"curriculum": {"groups": screens}}, indent=2) + "\n")
+    splits = load_examples(render_manifest, screen_receipt)
+    admitted = {
+        split: {"targets": len(samples),
+                "recordings": len({sample.input_sha256 for sample in samples}),
+                "targets_by_style": dict(Counter(sample.style for sample in samples)),
+                "groups": sorted({sample.name for sample in samples})}
+        for split, samples in splits.items()
+    }
+    (output / "admitted.json").write_text(json.dumps({"sources": sources, "splits": admitted}, indent=2) + "\n")
+    return splits
+
+
 def media_for(examples, embed_pcm):
     media = {}
     for example in examples:
@@ -108,3 +144,16 @@ def media_for(examples, embed_pcm):
                 raise RuntimeError(f"native Omni encoder returned no features for {example.name}")
             media[example.input_sha256] = encoded
     return media
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", nargs=2, action="append", type=Path, required=True,
+                        metavar=("RENDERS", "SCREEN"), help="Repeat for each screened corpus")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    materialize_expression_corpus(args.input, args.out)
+
+
+if __name__ == "__main__":
+    main()

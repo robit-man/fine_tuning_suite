@@ -8130,6 +8130,46 @@
           "sha256": "0712ee1a53827174876d1d84d46fb640a6fcd626c7c584131b5930629ae642e5"
         }
       }
+    },
+    "extended_intensity_and_handling": {
+      "scope": "synthetic spoken input through private virtual capture, live native Prism server, physical speaker route",
+      "cases": 23,
+      "speaker_playback_completed": 22,
+      "caller_lexical_exact": 17,
+      "live_fixed_word_cases": 12,
+      "live_fixed_words_exact": 1,
+      "speech_error_cases": [
+        "fear-freeze",
+        "emotive-weather"
+      ],
+      "sandbox_tool_results": {
+        "get_weather": 1
+      },
+      "direct_talker_controls_played": 12,
+      "direct_control_lexical_exact": 10,
+      "direct_control_lexical_flags": [
+        "sadness-plain",
+        "sadness-restrained"
+      ],
+      "distinct_direct_waveforms_by_emotion": {
+        "fear": 3,
+        "anger": 3,
+        "sadness": 3,
+        "joy": 3
+      },
+      "source_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-extended.lUSTU9/input-screen/results/summary.json",
+        "sha256": "42311c378cfa42cfd8f6438a6c4fae6973df8ec50d77805c497a8692a20e230c"
+      },
+      "playback_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-handling-extended.lUSTU9/audit.json",
+        "sha256": "4d5c0b6d948e08e2cf5bef806efbbef0a0f42f93f45531fe5a943dddbeee0810"
+      },
+      "cue_training_preflight": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-dialogue.OUn46o/preflight.json",
+        "sha256": "4d8041ef8f2bd8930eecd5dbef189da335fe8d12a0c83b385cae82f4d9454021"
+      },
+      "planned_new_cue_groups": 22
     }
   },
   "prism_native_audio_mmau_pilot": {

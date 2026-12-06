@@ -8,33 +8,18 @@ import json
 from pathlib import Path
 
 from fit_prism_receipt_adapter import cue_locations, expression_eval, independent_eval, sha, write_json
-from prism_expression_fit_data import load_examples, media_for
+from prism_expression_fit_data import materialize_expression_corpus, media_for
 from prism_receipt_tasks import make_cases
 from training_suite.models.qwen4_tool_adapter import load_attention_adapter
 from training_suite.sophon_native_server import load_acoustic_stack, read_profile
 
 
 def paired_corpus(args):
-    combined = args.out / "verified-inputs"
-    combined.mkdir(mode=0o700)
-    renders, screens = [], []
-    for manifest, screen in ((args.base_renders, args.base_screen), (args.heldout_renders, args.heldout_screen)):
-        groups = json.loads(manifest.read_text())["groups"]
-        evidence = json.loads(screen.read_text())["curriculum"]["groups"]
-        if manifest == args.heldout_renders and any(group["split"] != "holdout" for group in groups):
-            raise ValueError("additional evaluation recordings must all belong to the held-out split")
-        for group in groups:
-            names = [group["request_file"], *(asset["file"] for asset in group["variants"].values())]
-            for name in dict.fromkeys(names):
-                if Path(name).name != name:
-                    raise ValueError("expression audio must be local to its manifest")
-                (combined / name).symlink_to((manifest.parent / name).resolve(strict=True))
-        renders.extend(groups)
-        screens.extend(evidence)
-    merged_renders, merged_screen = combined / "renders.json", combined / "screen.json"
-    write_json(merged_renders, {"groups": renders})
-    write_json(merged_screen, {"curriculum": {"groups": screens}})
-    return load_examples(merged_renders, merged_screen)["holdout"]
+    groups = json.loads(args.heldout_renders.read_text())["groups"]
+    if any(group["split"] != "holdout" for group in groups):
+        raise ValueError("additional evaluation recordings must all belong to the held-out split")
+    inputs = ((args.base_renders, args.base_screen), (args.heldout_renders, args.heldout_screen))
+    return materialize_expression_corpus(inputs, args.out / "verified-inputs")["holdout"]
 
 
 def cue_positions(report):

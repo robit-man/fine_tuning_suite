@@ -356,6 +356,8 @@ def main():
     modes.add_argument("--conversation", action="store_true",
                        help="Render spontaneous conversational supervision with contrast cases")
     modes.add_argument("--dialogue-manifest", type=Path, help="Render independently authored conversational groups")
+    parser.add_argument("--five-level-dialogue", action="store_true",
+                        help="Render a dialogue manifest at all five expression settings")
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
     parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
@@ -366,6 +368,8 @@ def main():
         parser.error("--repair-screen and --reuse-targets must be provided together")
     if bool(args.request_worker) != bool(args.request_voice_sha256):
         parser.error("the caller Talker needs its matching --request-voice-sha256")
+    if args.five_level_dialogue and args.dialogue_manifest is None:
+        parser.error("--five-level-dialogue requires --dialogue-manifest")
     worker = SophonSpeech(args.worker)
     caller = {"request_worker": SophonSpeech(args.request_worker) if args.request_worker else None,
               "request_voice_sha256": args.request_voice_sha256}
@@ -383,7 +387,7 @@ def main():
         if unknown := set(args.case) - {example.name for example in examples}:
             parser.error(f"unknown cases: {', '.join(sorted(unknown))}")
         examples = [example for example in examples if example.name in args.case]
-    levels = (0, 1, 2, 3, 4) if args.cue_expansion else (0, 2, 4)
+    levels = (0, 1, 2, 3, 4) if args.cue_expansion or args.five_level_dialogue else (0, 2, 4)
     requests = REPAIR_REQUEST if args.cue_expansion else SHORT_REQUEST if args.extra_holdout else {
         mood: f"Say this line {delivery}" for mood, delivery in DELIVERY.items()
     }

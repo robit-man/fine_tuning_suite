@@ -97,6 +97,22 @@ def group_first_expression_indices(train, indices, seed):
     return [next(schedules[train[i].target_kind]) if train[i].expression_recording is not None else i for i in indices]
 
 
+def pin_non_expression_indices(train, indices, reference):
+    """Keep the same replay examples while changing the size of expression buckets."""
+    fixed = [step for step, index in enumerate(indices, 1) if train[index].expression_recording is None]
+    slots = reference["fixed_non_expression_slots"]
+    if reference["updates"] != len(indices) or [step for step, _ in slots] != fixed:
+        raise ValueError("reference schedule has different non-expression positions")
+    result = list(indices)
+    for step, index in slots:
+        current = train[indices[step - 1]]
+        if (not 0 <= index < len(train) or train[index].expression_recording is not None
+                or train[index].target_kind != current.target_kind):
+            raise ValueError(f"reference schedule has a different replay lane at update {step}")
+        result[step - 1] = index
+    return result
+
+
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -338,6 +354,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             cycle = balanced_expression_cycle(cycle)
         if args.expression_group_first:
             recipe["expression_recording_schedule"] = "group_first_v1"
+        if args.expression_replay_schedule:
+            recipe["expression_replay_schedule_sha256"] = sha(args.expression_replay_schedule)
         recipe.update(expression_render_sha256=sha(args.expression_renders),
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
@@ -457,6 +475,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
     if args.acoustic_recipe:
         indices = scheduled_examples(train, cycle, args.updates, args.seed)
+        if args.expression_replay_schedule:
+            reference = json.loads(args.expression_replay_schedule.read_text())
+            indices = pin_non_expression_indices(train, indices, reference)
         if args.expression_group_first:
             reference_indices = indices
             indices = group_first_expression_indices(train, reference_indices, args.seed)
@@ -577,6 +598,8 @@ def main():
                         help="Allocate explicit fear and anger exposure within the three expression replay lanes")
     parser.add_argument("--expression-group-first", action="store_true",
                         help="Visit each recording before revisiting any delivery level in an expression bucket")
+    parser.add_argument("--expression-replay-schedule", type=Path,
+                        help="Pin non-expression replay indices to a previous recording-schedule.json")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--expression-reading-echo-contrast", action="store_true",
@@ -593,6 +616,8 @@ def main():
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:
         parser.error("recording-first selection requires balanced cue sampling")
+    if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
+        parser.error("fixed expression replay requires a screened recording-first run")
     profile = read_profile(args.profile)
     expression = None
     expression_tools = None

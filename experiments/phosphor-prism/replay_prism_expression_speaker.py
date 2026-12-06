@@ -108,10 +108,12 @@ async def play(args, prompt, case, pcm):
     acknowledged = latest(trace, "playback.acknowledged")
     generation = acknowledged["generation"] if acknowledged else None
     response = latest(trace, "response.done", generation)
+    speech_error = latest(trace, "response.speech_error", generation)
     commit = latest(trace, "input.committed", generation)
     first = latest(trace, "client.first_pcm_received", generation)
     result.update(reply=(case / "text.log").read_text().strip(),
                   status=response["status"] if response else None,
+                  speech_error=speech_error is not None,
                   speech_detections=sum(row["type"] == "client.speech_detected" for row in trace),
                   committed_generations=[row["generation"] for row in trace if row["type"] == "input.committed"],
                   played=bool(acknowledged and first and latest(trace, "client.playback_drained", generation)))

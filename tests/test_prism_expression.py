@@ -18,6 +18,7 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     expression_eval,
     expression_sampling_kind,
     group_first_expression_indices,
+    pin_non_expression_indices,
     reply_contrast,
 )
 from prism_expression_fit_data import ExpressionExample  # noqa: E402
@@ -89,3 +90,15 @@ def test_recording_first_keeps_non_expression_samples_and_visits_each_voice_vari
     assert len({train[i].expression_recording for i in dialogue[2:]}) == 2
     assert {i for i in dialogue if train[i].expression_recording == "audio-a"} == {1, 2}
     assert {actual[2], actual[8]} == {5, 6}
+
+
+def test_expression_corpus_growth_can_keep_identical_replay_indices():
+    typed = SimpleNamespace(target_kind="typed", expression_recording=None)
+    acoustic = SimpleNamespace(target_kind="weather_first", expression_recording=None)
+    expression = SimpleNamespace(target_kind="expression/fear_dialogue", expression_recording="new-prompt")
+    train = [typed, typed, acoustic, expression]
+    reference = {"updates": 3, "fixed_non_expression_slots": [[1, 0], [2, 2]]}
+    assert pin_non_expression_indices(train, [1, 2, 3], reference) == [0, 2, 3]
+    with pytest.raises(ValueError, match="different replay lane"):
+        pin_non_expression_indices(train, [1, 2, 3],
+                                   {"updates": 3, "fixed_non_expression_slots": [[1, 2], [2, 2]]})

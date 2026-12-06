@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 from tempfile import TemporaryDirectory
 from threading import Event
 
@@ -49,17 +50,20 @@ def write_json(path, value):
 
 
 def pack(backplane, case):
-    history = authored_history(case)
+    return pack_text_history(backplane, authored_history(case), case["tools"], case["id"])
+
+
+def pack_text_history(backplane, history, tools, name):
     options = {"enable_thinking": backplane.think}
-    ids, labels = backplane.encoder.render_tokens_and_labels(history, case["tools"], **options)
+    ids, labels = backplane.encoder.render_tokens_and_labels(history, tools, **options)
     for i in range(2, len(history)):
         if history[i]["role"] != "assistant":
             continue
-        prefix = backplane.encoder.render_tokens(history[:i], case["tools"], add_generation_prompt=True, **options)
+        prefix = backplane.encoder.render_tokens(history[:i], tools, add_generation_prompt=True, **options)
         if prefix != ids[:len(prefix)] or labels[len(prefix)] == -100:
-            raise ValueError(f"native training and decoding prefixes differ in {case['id']} at assistant turn {i}")
+            raise ValueError(f"native training and decoding prefixes differ in {name} at assistant turn {i}")
     if len(ids) != len(labels) or labels[0] != -100 or len(ids) > 700:
-        raise ValueError(f"invalid native supervised sequence in {case['id']}")
+        raise ValueError(f"invalid native supervised sequence in {name}")
     positions, target = zip(*[(i, label) for i, label in enumerate(labels[1:]) if label != -100], strict=True)
     return torch.tensor([ids], device="cuda"), torch.tensor(positions, device="cuda"), torch.tensor(target, device="cuda")
 
@@ -195,14 +199,28 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
         expected = [marker.group() for marker in MARKUP.finditer(example.response)]
         observed = [marker.group() for marker in MARKUP.finditer(answer)]
         wer = word_error_rate(example.verbatim, MARKUP.sub("", answer).strip()) if valid_cues else 1.0
+        exact_placement = valid_cues and wer == 0 and cue_locations(example.response) == cue_locations(answer)
         rows.append({"id": example.name, "style": example.style, "level": example.level, "answer": answer,
                      "expected": example.response, "wer": wer, "valid_cues": valid_cues, "error": error,
-                     "cue_sequence_exact": valid_cues and expected == observed})
+                     "cue_sequence_exact": valid_cues and expected == observed,
+                     "exact_words_and_cue_positions": exact_placement})
     result = {"cases": len(rows), "exact_words": sum(row["wer"] == 0 for row in rows),
               "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in rows),
-              "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in rows), "rows": rows}
+              "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in rows),
+              "exact_words_and_cue_positions": sum(row["exact_words_and_cue_positions"] for row in rows), "rows": rows}
     write_json(path, result)
     return result
+
+
+def cue_locations(text):
+    from training_suite.sophon_speech import MARKUP
+
+    locations = []
+    for marker in MARKUP.finditer(text):
+        prefix = MARKUP.sub("", text[:marker.start()]).casefold()
+        lexical_offset = sum(map(len, re.findall(r"\w+", prefix)))
+        locations.append((marker.group(), lexical_offset))
+    return locations
 
 
 def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
@@ -217,6 +235,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
         from prism_expression_fit_data import media_for
 
         cycle += ("expression",) * 6
+        if args.expression_text_replay:
+            cycle += ("expression_text",) * 2
         recipe.update(expression_render_sha256=sha(args.expression_renders),
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
@@ -252,9 +272,28 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
 
         train.extend(ScheduledTarget("expression", pack_expression(sample)) for sample in expression["train"])
         validation["expression"] = [pack_expression(sample) for sample in expression["validation"]]
+        if args.expression_text_replay:
+            @torch.no_grad()
+            def pack_expression_text(sample):
+                messages = sample.messages(profile["system_prompt"])
+                messages[-1]["content"] = sample.request
+                messages.append({"role": "assistant", "content": sample.response})
+                return pack_text_history(backplane, messages, None, sample.name)
+
+            train.extend(ScheduledTarget("expression_text", pack_expression_text(sample))
+                         for sample in expression["train"])
+            validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume:
             expression_eval(backplane, profile, expression["holdout"], audio, initial_expression)
+        if args.expression_text_replay:
+            holdout_transcripts = {sample.name: sample.request for sample in expression["holdout"]}
+            frozen_text = args.out / "expression-reference-transcript.json"
+            frozen_tools = args.out / "expression-reference-tools.jsonl"
+            if not args.resume:
+                expression_eval(backplane, profile, expression["holdout"], None, frozen_text,
+                                transcripts=holdout_transcripts)
+                independent_eval(backplane, cases["holdout"], frozen_tools, profile["max_new_tokens"])
     torch.manual_seed(args.seed)
     if "adapter" in profile["qwen4"]:
         targets = attention_output_targets(backplane.model, args.depth)
@@ -326,7 +365,15 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
         receipt["expression_holdout"] = {
             "reference_sha256": sha(initial_expression), "candidate_sha256": sha(args.out / "expression-candidate.json"),
             "candidate_strict_passed": candidate["exact_words_and_cues"], "cases": candidate["cases"],
+            "candidate_placement_passed": candidate["exact_words_and_cue_positions"],
         }
+        if args.expression_text_replay:
+            candidate_text = args.out / "expression-candidate-transcript.json"
+            expression_eval(backplane, profile, expression["holdout"], None, candidate_text,
+                            transcripts=holdout_transcripts)
+            receipt["exact_transcript_control"] = {"reference_sha256": sha(frozen_text),
+                                                   "candidate_sha256": sha(candidate_text)}
+            receipt["typed_reference_sha256"] = sha(frozen_tools)
         destination = args.out / "expression-typed-holdout.jsonl"
         with TemporaryDirectory(dir=args.out, prefix="typed-holdout-") as scratch:
             source = Path(scratch) / "holdout.jsonl"
@@ -354,13 +401,15 @@ def main():
     parser.add_argument("--acoustic-recipe", type=Path)
     parser.add_argument("--expression-renders", type=Path)
     parser.add_argument("--expression-screen", type=Path)
+    parser.add_argument("--expression-text-replay", action="store_true",
+                        help="Mix in exact-transcript versions of the screened acoustic expression prompts")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     profile = read_profile(args.profile)
     expression = None
-    if args.expression_renders or args.expression_screen:
+    if args.expression_renders or args.expression_screen or args.expression_text_replay:
         if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
             raise ValueError("expression fitting requires both receipts and acoustic retention replay")
         from prism_expression_fit_data import load_examples

@@ -22,6 +22,7 @@ class ExpressionExample:
     level: int
     input_sha256: str
     pcm: bytes
+    request: str
     verbatim: str
     response: str
 
@@ -49,15 +50,21 @@ def load_examples(render_manifest, screening_receipt):
 
     splits = {"train": [], "validation": [], "holdout": []}
     partitions = {}
+    lines = set()
     for group in renders["groups"]:
         name, split, style = (group[key] for key in ("id", "split", "style"))
         check = screened[name]
         digest = group["request_sha256"]
         source = _audio(render_manifest.parent, group["request_file"], digest)
+        levels = set(group["variants"])
         if (check["split"] != split or check["style"] != style or check["input_sha256"] != digest
                 or check["request"]["expected"] != group["spoken_request"]
-                or set(group["variants"]) != {"0", "2", "4"} or set(check["targets"]) != set(group["variants"])):
+                or levels not in ({"0", "2", "4"}, {"0", "1", "2", "3", "4"}) or set(check["targets"]) != levels):
             raise ValueError(f"expression evidence does not match {name}")
+        line = group["verbatim"].casefold()
+        if line in lines:
+            raise ValueError(f"expression source line is reused: {name}")
+        lines.add(line)
         with wave.open(io.BytesIO(source), "rb") as wav:
             if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16_000, 1, 2):
                 raise ValueError("expression input must be 16 kHz mono PCM16")
@@ -78,7 +85,8 @@ def load_examples(render_manifest, screening_receipt):
                     or MARKUP.sub("", reply).strip() != verbatim):
                 raise ValueError(f"expression cue changed the spoken target for {name}")
             if check["request"]["wer"] == 0 and target["wer"] == 0:
-                targets.append(ExpressionExample(name, split, style, int(level), digest, pcm, verbatim, reply))
+                targets.append(ExpressionExample(name, split, style, int(level), digest, pcm,
+                                                 group["spoken_request"], verbatim, reply))
         # Same words at multiple levels form the supervision. Preserve singleton results in the source receipt.
         if any(s.level == 0 for s in targets) and any(s.level > 0 for s in targets):
             splits[split].extend(targets)

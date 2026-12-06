@@ -5502,5 +5502,123 @@
         "sha256": "6bc5cf01b8e2200d05dc69c040ca5e936ba7c2683c20c441ebe461aed9dfdd4f"
       }
     }
+  },
+  "prism_expression_workstation": {
+    "scope": "Workstation speaker with virtual capture source on frozen Qwen4, native Omni audio and original Sophon speech",
+    "live_scenarios": 9,
+    "live_replies_completed_playback": 9,
+    "expression_setting": 2,
+    "matched_authored_clips_played": 10,
+    "factual_correction": "Thursday was retained",
+    "observed_failures": [
+      "fear prompt echo",
+      "misassigned roles in repair"
+    ],
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-wide-live.q8xHOQ/playback-verified.json",
+      "sha256": "552174f6feacf54925e3f1f5c437f5ff68240c9fb5d7108a527ce22af1af07ae"
+    },
+    "training_cohort": {
+      "groups": 24,
+      "levels": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "split_groups": {
+        "train": 12,
+        "validation": 6,
+        "holdout": 6
+      },
+      "render_manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-expansion.aL0uIr/targets/summary.json",
+        "sha256": "1ad8dbc8cf59f10eb36f2a485044acbbffceee21fa7ae506fd97bc2a0ae649bf"
+      },
+      "first_screen": {
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-expansion.aL0uIr/scored/summary.json",
+          "sha256": "85f5cccd7f29a38ec7853c8ae9d27d1f1ba18ed079f5fe4e3063c86d785646fb"
+        },
+        "eligible_targets_before_pairing": {
+          "train": {
+            "groups": 12,
+            "exact_spoken_requests": 7,
+            "lexically_eligible_targets": 28
+          },
+          "validation": {
+            "groups": 6,
+            "exact_spoken_requests": 4,
+            "lexically_eligible_targets": 18
+          },
+          "holdout": {
+            "groups": 6,
+            "exact_spoken_requests": 2,
+            "lexically_eligible_targets": 9
+          }
+        },
+        "exact_fear_requests": {
+          "passed": 0,
+          "total": 9
+        },
+        "joint_fit_preflight": "failed due to missing fear pairs"
+      },
+      "repair": {
+        "screen": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-repair.OdgrV0/scored/summary.json",
+          "sha256": "388b5430bd855fd332f14947c73a48ab7d4b644f8553de572120825f7d1611e0"
+        },
+        "source_verification": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-repair.OdgrV0/repair-verification.json",
+          "sha256": "99ab0f4c21be89bcad8b7996e7bd5a56ce05f43f18b774909d646a726f16949d"
+        },
+        "exact_fear_requests": {
+          "passed": 8,
+          "total": 9
+        },
+        "paired_split_targets": {
+          "train": 40,
+          "validation": 28,
+          "holdout": 27
+        }
+      },
+      "joint_fit": {
+        "planned_updates": 96,
+        "training_status": "retry_running_pending_qualification",
+        "preflight": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/preflight.json",
+          "sha256": "54a11d472c03cc09ce1ea02bc9ec7c29d0ca846cb11c5c90f823d8b7faf96744"
+        },
+        "recipe_input_digests": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/recipe-inputs.sha256",
+          "sha256": "fbe1b5ed3b15536254c0dde0dc0c3012457d0283bd11454eab755f0307795592"
+        },
+        "run_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl",
+        "initial_attempt": {
+          "status": "failed_text_packing_before_optimization",
+          "log": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.KuXEk2/worker.log",
+            "sha256": "9d04c03d9b9e6c28cfde1277489bc3ed6ec1874b7755d43887a86427fef8b365"
+          }
+        }
+      }
+    },
+    "word_checked_control_playback": {
+      "played": 6,
+      "settings": [
+        0,
+        2,
+        4
+      ],
+      "manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-repair.OdgrV0/qualified-word-preview/manifest.json",
+        "sha256": "cdfce88bf268ce2f0fb3c72612cc12165b6f078266d71e24a506c7690122f740"
+      },
+      "log": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-repair.OdgrV0/qualified-word-preview/playback.log",
+        "sha256": "32f8ac055c2434d4b9974ec8417adfd3c74ba2856a700d67550ba27e4b0bd957"
+      }
+    }
   }
 }

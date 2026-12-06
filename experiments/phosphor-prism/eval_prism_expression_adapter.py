@@ -6,14 +6,12 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
-import re
 
-from fit_prism_receipt_adapter import expression_eval, independent_eval, sha, write_json
+from fit_prism_receipt_adapter import cue_locations, expression_eval, independent_eval, sha, write_json
 from prism_expression_fit_data import load_examples, media_for
 from prism_receipt_tasks import make_cases
 from training_suite.models.qwen4_tool_adapter import load_attention_adapter
 from training_suite.sophon_native_server import load_acoustic_stack, read_profile
-from training_suite.sophon_speech import MARKUP
 
 
 def paired_corpus(args):
@@ -27,14 +25,12 @@ def paired_corpus(args):
             raise ValueError("additional evaluation recordings must all belong to the held-out split")
         for group in groups:
             names = [group["request_file"], *(asset["file"] for asset in group["variants"].values())]
-            for name in names:
+            for name in dict.fromkeys(names):
                 if Path(name).name != name:
                     raise ValueError("expression audio must be local to its manifest")
                 (combined / name).symlink_to((manifest.parent / name).resolve(strict=True))
         renders.extend(groups)
         screens.extend(evidence)
-    if len({group["verbatim"].casefold() for group in renders}) != len(renders):
-        raise ValueError("the independent expression cohort reuses a source line")
     merged_renders, merged_screen = combined / "renders.json", combined / "screen.json"
     write_json(merged_renders, {"groups": renders})
     write_json(merged_screen, {"curriculum": {"groups": screens}})
@@ -42,19 +38,11 @@ def paired_corpus(args):
 
 
 def cue_positions(report):
-    def positions(text):
-        locations = []
-        for marker in MARKUP.finditer(text):
-            prefix = MARKUP.sub("", text[:marker.start()]).casefold()
-            lexical_offset = sum(map(len, re.findall(r"\w+", prefix)))
-            locations.append((marker.group(), lexical_offset))
-        return locations
-
     rows = []
     for row in report["rows"]:
         if row["wer"] != 0 or not row["cue_sequence_exact"]:
             continue
-        expected, observed = positions(row["expected"]), positions(row["answer"])
+        expected, observed = cue_locations(row["expected"]), cue_locations(row["answer"])
         rows.append({"id": row["id"], "level": row["level"], "expected": expected, "observed": observed,
                      "exact": expected == observed})
     return {"exact_words_and_cue_positions": sum(row["exact"] for row in rows), "rows": rows}

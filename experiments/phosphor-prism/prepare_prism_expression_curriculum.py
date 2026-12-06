@@ -77,17 +77,84 @@ EXTRA_HOLDOUT = (
     Example("bus", "holdout", "neutral", "The next bus leaves at noon."),
 )
 SHORT_REQUEST = {"fear": "Sound scared. Say", "anger": "Sound angry. Say", "neutral": "Say plainly"}
+REPAIR_REQUEST = {"fear": "Please use a frightened voice to say these words",
+                  "anger": "Please say this sentence in an angry voice",
+                  "joy": "Please use a joyful voice to say these words",
+                  "neutral": "Please repeat this sentence in a plain voice"}
+
+# Disjoint lines exercise distinct fear responses and anger supported only by emphasis.
+# Neutral targets remain plain through the full dial range.
+CUE_EXPANSION = (
+    Example("tracks", "train", "fear", "The footsteps stopped right behind us.",
+            ("The footsteps", "right behind us"), "[gasp]"),
+    Example("attic", "train", "fear", "I heard something moving in the attic.",
+            ("heard something", "in the attic"), "[breath]"),
+    Example("rail", "train", "fear", "Take my hand and keep moving slowly.",
+            ("Take my hand", "moving slowly")),
+    Example("curtain", "train", "fear", "There is someone behind the curtain.",
+            ("someone", "behind the curtain"), "[gasp]"),
+    Example("scraping", "train", "fear", "That scraping sound is getting closer.",
+            ("scraping sound", "getting closer"), "[breath]"),
+    Example("drawer", "train", "anger", "Leave my things where you found them.",
+            ("Leave my things", "where you found them")),
+    Example("fair", "train", "anger", "That was unfair and you know it.",
+            ("That was unfair", "you know it")),
+    Example("word", "train", "anger", "You gave me your word last week.",
+            ("gave me your word", "last week")),
+    Example("name", "train", "anger", "Take my name off that message.",
+            ("Take my name", "off that message")),
+    Example("limit", "train", "anger", "You crossed a line when you said that.",
+            ("crossed a line", "when you said that")),
+    Example("paper", "train", "neutral", "The paper is beside the printer."),
+    Example("hall", "train", "neutral", "The red hall is on the left."),
+    Example("bolt", "validation", "fear", "Someone is turning the bolt from outside.",
+            ("turning the bolt", "from outside"), "[gasp]"),
+    Example("torch", "validation", "fear", "Keep the light on until we are clear.",
+            ("Keep the light on", "until we are clear"), "[breath]"),
+    Example("seat", "validation", "anger", "I saved that seat for someone else.",
+            ("I saved that seat", "someone else")),
+    Example("permission", "validation", "anger", "You had no right to open that box.",
+            ("no right", "open that box")),
+    Example("linen", "validation", "neutral", "The clean towels are in the basket."),
+    Example("bowl", "validation", "neutral", "There are three apples in the bowl."),
+    Example("ceiling", "holdout", "fear", "I saw the ceiling start to shift.",
+            ("the ceiling", "start to shift"), "[gasp]"),
+    Example("tunnel", "holdout", "fear", "Let us get out of this tunnel.",
+            ("Let us get out", "of this tunnel"), "[breath]"),
+    Example("photos", "holdout", "anger", "Delete those photos from your phone.",
+            ("Delete those photos", "from your phone")),
+    Example("blame", "holdout", "anger", "Stop blaming me for your mistake.",
+            ("Stop blaming me", "your mistake")),
+    Example("path", "holdout", "neutral", "The path turns left at the stone wall."),
+    Example("pot", "holdout", "neutral", "The small pot holds a cup of water."),
+)
 
 
-def authored_target(example, level):
+def authored_target(example, level, *, full_dial=False):
     if level == 0 or example.focus is None:
         return example.line
     text = example.line
-    for phrase in example.focus[-1:] if level == 2 else example.focus:
+    if level == 1:
+        # A restrained reading stresses just one word inside the authored span.
+        focus = (example.focus[-1],)
+    elif level == 2 or (level == 3 and example.cue == "[breath]"):
+        focus = example.focus[-1:]
+    elif full_dial and level == 4 and not example.cue:
+        first, last = example.focus
+        start = text.index(first)
+        end = text.index(last, start + len(first)) + len(last)
+        focus = (text[start:end],)
+    else:
+        focus = example.focus
+    for phrase in focus:
         if text.count(phrase) != 1:
             raise ValueError(f"ambiguous emphasis span in {example.name}")
-        text = text.replace(phrase, f"<strong>{phrase}</strong>", 1)
-    if level == 4 and example.cue:
+        emphasis = f"<strong>{phrase}</strong>"
+        if level == 1:
+            before, _, word = phrase.rpartition(" ")
+            emphasis = f"{before} <strong>{word}</strong>" if before else emphasis
+        text = text.replace(phrase, emphasis, 1)
+    if (level == 4 or level == 3 and example.cue == "[breath]") and example.cue:
         text = f"{example.cue} {text}"
     validate_speech_text(text)
     if MARKUP.sub("", text).strip() != example.line:
@@ -95,29 +162,36 @@ def authored_target(example, level):
     return text
 
 
-def prepare(worker, output, voice_sha256, extra_holdout=False):
+def write_request(worker, request, path):
+    signal = render_sophon_pcm16(worker, request, "en", sample_rate=16_000)
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
+        wav.writeframes(signal)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def prepare(worker, output, voice_sha256, examples, levels, requests):
     output.mkdir(mode=0o700)
     report = {"scope": "authored synthetic draft supervision, cue realization requires independent review",
               "voice_sha256": voice_sha256, "groups": [], "pairs": []}
     (output / "ready").touch()
-    for item in EXTRA_HOLDOUT if extra_holdout else EXAMPLES:
-        instruction = SHORT_REQUEST[item.emotion] if extra_holdout else f"Say this line {DELIVERY[item.emotion]}"
-        request = f"{instruction}: {item.line}"
-        signal = render_sophon_pcm16(worker, request, "en", sample_rate=16_000)
+    for item in examples:
+        request = f"{requests[item.emotion]}: {item.line}"
         source = output / f"{item.name}-request.wav"
-        with wave.open(str(source), "wb") as wav:
-            wav.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
-            wav.writeframes(signal)
+        request_digest = write_request(worker, request, source)
         variants = {}
-        for level in (0, 2, 4):
-            variants[str(level)] = render(worker, authored_target(item, level),
-                                          output / f"{item.name}-{level}.wav")
+        rendered = {}
+        for level in levels:
+            target = authored_target(item, level, full_dial=len(levels) == 5)
+            # Identical instructions share the same recording rather than introducing sampling noise.
+            if target not in rendered:
+                rendered[target] = render(worker, target, output / f"{item.name}-{level}.wav")
+            variants[str(level)] = rendered[target]
         report["groups"].append({"id": item.name, "split": item.split, "style": item.emotion,
                                  "verbatim": item.line, "spoken_request": request,
-                                 "request_file": source.name, "request_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                                 "request_file": source.name, "request_sha256": request_digest,
                                  "variants": variants})
-        # Use the established lexical fidelity scorer on both expression levels.
-        for level in ("2", "4"):
+        for level in (str(value) for value in levels if value):
             report["pairs"].append({"id": f"{item.name}-{level}", "requested_expression": item.emotion,
                                     "plain": variants["0"], "expressive": variants[level]})
         temporary = output / "summary.tmp"
@@ -126,15 +200,75 @@ def prepare(worker, output, voice_sha256, extra_holdout=False):
         print(f"{item.split} {item.emotion} {item.name}", flush=True)
 
 
+def repair_requests(worker, output, voice_sha256, manifest, screen):
+    """Rerender failed instructions and preserve the verified delivery targets byte for byte."""
+    raw = manifest.read_bytes()
+    evidence = screen.read_bytes()
+    report = json.loads(raw)
+    original = {row["id"]: row for row in json.loads(evidence)["curriculum"]["groups"]}
+    if report["voice_sha256"] != voice_sha256 or len(original) != len(report["groups"]):
+        raise ValueError("repair requires the same bundled voice and a complete lexical screen")
+    output.mkdir(mode=0o700)
+    repaired = []
+
+    def verified_path(name, digest):
+        source = manifest.parent / name
+        if source.name != name or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"repair source changed: {name}")
+        return source.resolve(strict=True)
+
+    for group in report["groups"]:
+        name = group["id"]
+        check = original.pop(name)
+        original_request = group["spoken_request"]
+        if (check["request"]["expected"] != original_request or check["input_sha256"] != group["request_sha256"]
+                or check["style"] != group["style"] or check["split"] != group["split"]):
+            raise ValueError(f"repair evidence mismatches {name}")
+        targets = {asset["file"]: asset["waveform_sha256"] for asset in group["variants"].values()}
+        for file, digest in targets.items():
+            (output / file).symlink_to(verified_path(file, digest))
+        source = verified_path(group["request_file"], group["request_sha256"])
+        destination = output / group["request_file"]
+        if check["request"]["wer"] == 0:
+            destination.symlink_to(source)
+            continue
+        request = f"{REPAIR_REQUEST[group['style']]}: {group['verbatim']}"
+        old_digest = group["request_sha256"]
+        group["request_sha256"] = write_request(worker, request, destination)
+        group["spoken_request"] = request
+        repaired.append({"id": name, "request": original_request, "request_sha256": old_digest})
+        print(f"Rerendered {group['split']} {group['style']} {name}", flush=True)
+    report["request_repair"] = {"source_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+                                "source_screen_sha256": hashlib.sha256(evidence).hexdigest(),
+                                "replaced_requests": repaired}
+    (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--voice-sha256", required=True)
-    parser.add_argument("--extra-holdout", action="store_true",
-                        help="Render separate short fear, anger and neutral test prompts")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--extra-holdout", action="store_true",
+                       help="Render separate short fear, anger and neutral test prompts")
+    modes.add_argument("--cue-expansion", action="store_true",
+                       help="Render short fear, anger and neutral prompts across all five settings")
+    modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
+    parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
     args = parser.parse_args()
-    prepare(SophonSpeech(args.worker), args.out, args.voice_sha256, extra_holdout=args.extra_holdout)
+    if bool(args.repair_screen) != bool(args.reuse_targets):
+        parser.error("--repair-screen and --reuse-targets must be provided together")
+    worker = SophonSpeech(args.worker)
+    if args.repair_screen:
+        repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen)
+        return
+    examples = CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES
+    levels = (0, 1, 2, 3, 4) if args.cue_expansion else (0, 2, 4)
+    requests = REPAIR_REQUEST if args.cue_expansion else SHORT_REQUEST if args.extra_holdout else {
+        mood: f"Say this line {delivery}" for mood, delivery in DELIVERY.items()
+    }
+    prepare(worker, args.out, args.voice_sha256, examples, levels, requests)
 
 
 if __name__ == "__main__":

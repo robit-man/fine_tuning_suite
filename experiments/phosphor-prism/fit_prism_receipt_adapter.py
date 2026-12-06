@@ -190,7 +190,7 @@ def reuse_initial_validation(path, digest, recipe):
     parent = json.loads(path.with_name("recipe.json").read_text())
     fields = ("profile_sha256", "cases", "acoustic_recipe_sha256", "acoustic_feature_sha256", "expression_render_sha256",
               "expression_screen_sha256", "expression_loader_sha256", "expression_tool_definitions")
-    if any(parent.get(key) != recipe.get(key) for key in fields):
+    if any(json.dumps(parent.get(key), sort_keys=True) != json.dumps(recipe.get(key), sort_keys=True) for key in fields):
         raise ValueError("initial validation did not use the same model, inputs and tool conditions")
     measured = json.loads(path.read_text())
     if not measured.get("validation_groups") or not math.isfinite(measured["validation_loss"]):
@@ -696,8 +696,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 temporary = artifact.with_suffix(".tmp")
                 save_file({name: p.detach().cpu() for name, p in parameters.items()}, temporary, metadata)
                 temporary.replace(artifact)
-            save_state(checkpoint, identity, step + 1, parameters, optimizer, best_loss=best)
             validation_log.append(row)
+        if (step + 1) % (args.state_every or args.save_every) == 0 or step + 1 == args.updates:
+            save_state(checkpoint, identity, step + 1, parameters, optimizer, best_loss=best)
         with (args.out / "steps.jsonl").open("a") as stream:
             stream.write(json.dumps(row) + "\n")
         print(json.dumps(row), flush=True)
@@ -750,6 +751,7 @@ def main():
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--updates", type=int, default=72)
     parser.add_argument("--save-every", type=int, default=12)
+    parser.add_argument("--state-every", type=int, help="Write resumable optimizer state without repeating validation")
     parser.add_argument("--learning-rate", type=float, default=0.0007)
     parser.add_argument("--seed", type=int, default=4721)
     parser.add_argument("--acoustic-recipe", type=Path)
@@ -787,6 +789,8 @@ def main():
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
+    if args.state_every is not None and args.state_every < 1:
+        parser.error("the optimizer state interval must be positive")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
         parser.error("expression echo contrast requires a finite nonnegative weight")
     if not 0 <= args.expression_transcript_distill_weight <= 1:

@@ -64,11 +64,11 @@ def timing(trace: dict, words: list[dict]) -> dict:
     }
 
 
-def transcribe(model, audio: Path) -> list[dict]:
+def transcribe(model, audio: Path, sample_rate: int = 24_000) -> list[dict]:
     import numpy as np
 
     with wave.open(str(audio), "rb") as wav:
-        if wav.getparams()[:3] != (1, 2, 24_000):
+        if sample_rate not in {16_000, 24_000} or wav.getparams()[:3] != (1, 2, sample_rate):
             raise ValueError(f"unexpected v3 capture format for {audio.parent.name}")
         if not wav.getnframes():
             return []
@@ -148,7 +148,7 @@ def score(args) -> dict:
                 decoder = faster_whisper.WhisperModel(
                     str(model), device="cpu", compute_type="int8", cpu_threads=args.cpu_threads, local_files_only=True,
                 )
-            words = transcribe(decoder, audio)
+            words = transcribe(decoder, audio, trace.get("sample_rate", 24_000))
             row = {"recording_id": name, "inputs": pinned, "words": words, "timing": timing(trace, words)}
             atomic_json(path, row)
         rows.append(row)

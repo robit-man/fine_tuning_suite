@@ -15,21 +15,22 @@ from replay_egg_production_voice import TERMINAL, inject, journal, pin_cases, ru
 
 
 PCM_RATE = 16_000
-BLOCK_BYTES = PCM_RATE * 2 // 50
 AUDIBLE_PEAK = 200
 MAX_MONITOR_TAIL_MS = 150
 
 
 class SpeakerMonitor:
-    def __init__(self, sink, wav):
+    def __init__(self, sink, wav, *, sample_rate=PCM_RATE):
         self.source = f"{sink}.monitor"
         self.wav = wav
+        self.sample_rate = sample_rate
+        self.block_bytes = sample_rate * 2 // 50
         self.blocks = []
 
     def __enter__(self):
         self.start_ns = time.monotonic_ns()
         self.process = subprocess.Popen([
-            "parec", "--raw", "--format=s16le", f"--rate={PCM_RATE}", "--channels=1",
+            "parec", "--raw", "--format=s16le", f"--rate={self.sample_rate}", "--channels=1",
             "--latency-msec=40", f"--device={self.source}",
         ], stdout=subprocess.PIPE)
         self.reader = Thread(target=self.capture, daemon=True)
@@ -44,8 +45,8 @@ class SpeakerMonitor:
 
     def capture(self):
         with wave.open(str(self.wav), "wb") as stream:
-            stream.setparams((1, 2, PCM_RATE, 0, "NONE", "not compressed"))
-            while payload := self.process.stdout.read(BLOCK_BYTES):
+            stream.setparams((1, 2, self.sample_rate, 0, "NONE", "not compressed"))
+            while payload := self.process.stdout.read(self.block_bytes):
                 block = payload[:len(payload) // 2 * 2]
                 stream.writeframesraw(block)
                 peak = max((abs(value) for value in array("h", block)), default=0)

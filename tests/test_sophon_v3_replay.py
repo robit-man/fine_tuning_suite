@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import json
 import time
+import wave
 from pathlib import Path
 
 import httpx
@@ -122,11 +123,23 @@ def test_v3_ornith_requires_unique_fixture_receipt_and_current_native_commit(mon
                "schema_valid": True, "start_monotonic_ns": 114_000, "result_monotonic_ns": 233_000}
     result = bridge.link_native_results(rows, [receipt], {"search_flights"}, 99_000)
     assert [(call["function"], call["args"]) for call in result["calls"]] == [("search_flights", arguments)]
+    call, = result["calls"]
+    assert call["observed_s"] < call["native_call_log_received_s"] < call["result_sent_s"]
     duplicate = bridge.link_native_results(rows, [receipt, receipt], {"search_flights"}, 99_000)
     assert duplicate["calls"] == [] and duplicate["unlinked_fixture_receipts"] == [0, 1]
     cancelled = [*rows[:-1], {"event": "barge_in", "generation": 2, "monotonic_us": 201}, rows[-1]]
     fenced = bridge.link_native_results(cancelled, [receipt], {"search_flights"}, 99_000)
     assert fenced["calls"] == [] and len(fenced["unlinked_native_calls"]) == 1
+
+
+def test_v3_audio_checks_recorded_waveform_rate_against_its_receipt(replay_tools, tmp_path):
+    audio = importlib.import_module("score_duplex_v3_audio")
+    capture = tmp_path / "output.wav"
+    with wave.open(str(capture), "wb") as stream:
+        stream.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
+    assert audio.transcribe(None, capture, 16_000) == []
+    with pytest.raises(ValueError, match="unexpected v3 capture format"):
+        audio.transcribe(None, capture, 24_000)
 
 
 def test_v3_native_trace_retains_arguments_and_requires_a_linked_mcp_result(replay_tools):

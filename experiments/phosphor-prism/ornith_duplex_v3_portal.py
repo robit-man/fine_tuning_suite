@@ -167,7 +167,10 @@ def link_native_results(events, portal_rows, benchmark_tools, start_ns):
         scoreable.append({
             "call_id": f"{generation}:{fingerprint}", "function": row["function"], "args": row["args"],
             "result": row["mock_result"], "schema_valid": row["schema_valid"], "status": "result_delivered",
-            "observed_s": (dispatch_ns - start_ns) / 1e9, "result_sent_s": (row["result_monotonic_ns"] - start_ns) / 1e9,
+            "observed_s": (row["start_monotonic_ns"] - start_ns) / 1e9,
+            "result_sent_s": (row["result_monotonic_ns"] - start_ns) / 1e9,
+            "native_call_log_received_s": (dispatch_ns - start_ns) / 1e9,
+            "native_result_log_received_s": (end_ns - start_ns) / 1e9,
         })
     return {
         "calls": scoreable, "unlinked_native_calls": unlinked,

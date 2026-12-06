@@ -49,7 +49,7 @@ def collect(args, directory, pcm, profile_path, decoder_ports, discovery, latenc
                 "--vad", str(args.vad), "--echo-cancelled-input",
             ]
             with (isolated_client_command(command, directory, (*decoder_ports, local_port(portal))) as isolated,
-                  SpeakerMonitor(output_sink, directory / "output.wav") as monitor,
+                  SpeakerMonitor(output_sink, directory / "output.wav", sample_rate=24_000) as monitor,
                   (directory / "client.log").open("x") as log):
                 env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": os.pathsep.join(
                     str(path) for path in (args.harness, args.suite, *args.client_dep)),
@@ -129,6 +129,7 @@ def replay(args, rows, definitions):
                 "identity": identity, "sample_rate": 24_000, "output_sha256": digest(folder / "output.wav"),
                 "raw_sha256": {name: digest(folder / name) for name in ("client.log", "events.json", "portal.json")},
                 "capture_error": error, "audible_playback": audible, "playback_clock": "independent_pipewire_monitor",
+                "tool_event_clock": "portal_request_and_result_ready",
                 "simulated_tool_delay_s": PROFILE_DELAY_S[row["latency_profile"]],
                 "tool_bridge_connected": bool(one_event(events, "listening")),
                 "events": [{**event, "type": {"turn_failed": "response.done", "barge_in": "response.cancel"}.get(

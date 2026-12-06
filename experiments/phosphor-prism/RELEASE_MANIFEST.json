@@ -20,5 +20,13 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-fitted-tool-holdout.DgvBVd/comparison.json",
       "sha256": "fbb02e43ea227b05f2e91b5ae9f51db8828805054f2c70da0c781203be161bb8"
     }
+  },
+  "matched_connector_decision": {
+    "selection": "preserved_native_qwen3_omni_audio_tap",
+    "cohort_size": 12,
+    "preserved_passed": 5,
+    "joint_passed": 4,
+    "transcript_passed": 4,
+    "new_checkpoints_release_eligible": false
   }
 }

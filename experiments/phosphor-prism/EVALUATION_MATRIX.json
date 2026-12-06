@@ -943,7 +943,250 @@
           }
         }
       },
-      "nonspeech_updates_observed_per_arm": 0
+      "nonspeech_updates_observed_per_arm": 0,
+      "frozen_spoken_tool_replay": {
+        "qualification": "both_new_fits_rejected_for_tool_retention",
+        "historical_frozen_host_expert_layers": 8,
+        "both_fitted_host_expert_layers": 16,
+        "pcm_comparability": "Compare fit-arm timing under the shared placement. Frozen timing is historical.",
+        "comparisons": {
+          "frozen-vs-joint": {
+            "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+            "timing_boundary": "client commit to first nonsilent PCM at client",
+            "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+            "cases": 12,
+            "legacy": {
+              "passed": 5,
+              "passed_by_kind": {
+                "weather": 2,
+                "no_tool": 1,
+                "clarification": 1,
+                "silence": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 12,
+                "median_ms": 6041.052653999941,
+                "min_ms": 2549.4316680005795,
+                "max_ms": 12341.839209000682
+              }
+            },
+            "native": {
+              "passed": 4,
+              "passed_by_kind": {
+                "weather": 2,
+                "clarification": 1,
+                "nonverbal": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 11,
+                "median_ms": 10566.35445899974,
+                "min_ms": 4503.2084150006995,
+                "max_ms": 20818.219327000406
+              }
+            },
+            "both_pass": 3,
+            "both_fail": 6,
+            "native_only_pass": 1,
+            "legacy_only_pass": 2,
+            "paired_pcm_delta": {
+              "pairs": 11,
+              "median_native_minus_legacy_ms": 3965.360463998877
+            },
+            "outcome_changes": {
+              "direct": {
+                "legacy": {
+                  "passed": true,
+                  "failed_checks": []
+                },
+                "native": {
+                  "passed": false,
+                  "failed_checks": [
+                    "exact_tool_order_and_count",
+                    "typed_arguments",
+                    "linked_successful_results",
+                    "final_grounding_or_clarification"
+                  ]
+                }
+              },
+              "silence": {
+                "legacy": {
+                  "passed": true,
+                  "failed_checks": []
+                },
+                "native": {
+                  "passed": false,
+                  "failed_checks": [
+                    "final_grounding_or_clarification"
+                  ]
+                }
+              },
+              "tone": {
+                "legacy": {
+                  "passed": false,
+                  "failed_checks": [
+                    "final_grounding_or_clarification"
+                  ]
+                },
+                "native": {
+                  "passed": true,
+                  "failed_checks": []
+                }
+              }
+            },
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/frozen-vs-joint.json",
+              "sha256": "2e9d9af4af85de2d6a6352eb4a9434100769bdbee0f8698a653151cefd8ccbac"
+            }
+          },
+          "frozen-vs-transcript": {
+            "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+            "timing_boundary": "client commit to first nonsilent PCM at client",
+            "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+            "cases": 12,
+            "legacy": {
+              "passed": 5,
+              "passed_by_kind": {
+                "weather": 2,
+                "no_tool": 1,
+                "clarification": 1,
+                "silence": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 12,
+                "median_ms": 6041.052653999941,
+                "min_ms": 2549.4316680005795,
+                "max_ms": 12341.839209000682
+              }
+            },
+            "native": {
+              "passed": 4,
+              "passed_by_kind": {
+                "weather": 2,
+                "clarification": 1,
+                "silence": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 12,
+                "median_ms": 8029.87843200026,
+                "min_ms": 4459.343638000064,
+                "max_ms": 29732.399989999976
+              }
+            },
+            "both_pass": 4,
+            "both_fail": 7,
+            "native_only_pass": 0,
+            "legacy_only_pass": 1,
+            "paired_pcm_delta": {
+              "pairs": 12,
+              "median_native_minus_legacy_ms": 2038.5820325000168
+            },
+            "outcome_changes": {
+              "direct": {
+                "legacy": {
+                  "passed": true,
+                  "failed_checks": []
+                },
+                "native": {
+                  "passed": false,
+                  "failed_checks": [
+                    "final_grounding_or_clarification"
+                  ]
+                }
+              }
+            },
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/frozen-vs-transcript.json",
+              "sha256": "26b85524ffd46267e914606b71a086a571af24fbb2048433a1e661e4e60b50e7"
+            }
+          },
+          "joint-vs-transcript": {
+            "scope": "same committed acoustic input through native WebSocket and deterministic local MCP",
+            "timing_boundary": "client commit to first nonsilent PCM at client",
+            "manifest_sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8",
+            "cases": 12,
+            "legacy": {
+              "passed": 4,
+              "passed_by_kind": {
+                "weather": 2,
+                "clarification": 1,
+                "nonverbal": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 11,
+                "median_ms": 10566.35445899974,
+                "min_ms": 4503.2084150006995,
+                "max_ms": 20818.219327000406
+              }
+            },
+            "native": {
+              "passed": 4,
+              "passed_by_kind": {
+                "weather": 2,
+                "clarification": 1,
+                "silence": 1
+              },
+              "pcm": {
+                "trials_with_pcm": 12,
+                "median_ms": 8029.87843200026,
+                "min_ms": 4459.343638000064,
+                "max_ms": 29732.399989999976
+              }
+            },
+            "both_pass": 3,
+            "both_fail": 7,
+            "native_only_pass": 1,
+            "legacy_only_pass": 1,
+            "paired_pcm_delta": {
+              "pairs": 11,
+              "median_native_minus_legacy_ms": 843.6854779993155
+            },
+            "outcome_changes": {
+              "silence": {
+                "legacy": {
+                  "passed": false,
+                  "failed_checks": [
+                    "final_grounding_or_clarification"
+                  ]
+                },
+                "native": {
+                  "passed": true,
+                  "failed_checks": []
+                }
+              },
+              "tone": {
+                "legacy": {
+                  "passed": true,
+                  "failed_checks": []
+                },
+                "native": {
+                  "passed": false,
+                  "failed_checks": [
+                    "final_grounding_or_clarification"
+                  ]
+                }
+              }
+            },
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/joint-vs-transcript.json",
+              "sha256": "b7346bb96433d8e051cc1d3e1c1bc033bc0faf677645c48046ce7882e009eac6"
+            }
+          }
+        },
+        "pair_profiles": {
+          "joint": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/joint.json",
+            "sha256": "37ab449c13cf6a80ac06d1a412f9ae8bc6363838850c7e508a872f2252971a85"
+          },
+          "transcript": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/transcript.json",
+            "sha256": "cea6af70d8c29620766c527ba9bc7e892e3cf92f7748c1a99f70c68593ddeffd"
+          }
+        },
+        "final_broker_release": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-entity-heldout.uL9lAX/final-broker-discovery.json",
+          "sha256": "e603e95aacf005bc2e7f26e1f402f6837bf244557658ffb522e0a0887f8a088f"
+        }
+      }
     }
   }
 }

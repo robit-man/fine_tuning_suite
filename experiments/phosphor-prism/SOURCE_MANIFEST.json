@@ -589,5 +589,24 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-full-resident-native-recognition.1ZMBCv/run-scoped.sh",
       "sha256": "17f35eb5bf3cd975437b5fba48a8da413ef9616813dda5cd4a56ed987907c158"
     }
+  },
+  "prism_mmau_evaluation_only": {
+    "dataset": {
+      "file": "test_mini.parquet",
+      "license": "CC-BY-NC-4.0",
+      "repo": "gamma-lab-umd/MMAU-test-mini",
+      "revision": "ccd9696c0111ea7060827598f310558df0b71b0a",
+      "rows": 1000,
+      "sha256": "54b76f440db843546f9ad49a1518cc22371f63a266f034ba6bd4343b7b6fde86"
+    },
+    "pilot_cohort": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/cohort.json",
+      "sha256": "e1fa418f1b61d5f5c491de2aae718ccd4bc6d7023a3dcff9197fdd3958b3f14a"
+    },
+    "archived_teacher_selection": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/teacher-selection.json",
+      "sha256": "1f9d7699eb631bdaa56524d8226a7116ac82006a30d3c919ad19187dc1bb5ef2"
+    },
+    "use": "Local noncommercial evaluation. Evaluation questions and audio are excluded from fitting."
   }
 }

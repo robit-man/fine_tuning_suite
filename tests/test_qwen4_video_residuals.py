@@ -177,3 +177,22 @@ def test_combined_video_preserves_native_rows_and_requires_aligned_donor_grid():
     mismatched = combine_video_encoders(original, lambda incoming: (taps, torch.tensor([[1, 2, 4]])), residual)
     with pytest.raises(ValueError, match="disagree on clip geometry"):
         mismatched(frames)
+
+
+def test_order_probe_changes_only_frame_order_or_selector(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(root))
+    from probe_prism_video_order import prepare
+
+    stage = tmp_path / "fixtures"
+    prepare(stage)
+    manifest = json.loads((stage / "manifest.json").read_text())
+    assert len(manifest["cases"]) == 16
+    for clip in range(4):
+        rows = {(row["order"], row["selector"]): row for row in manifest["cases"] if row["clip"] == clip}
+        for order, opposite in (("forward", "reverse"), ("reverse", "forward")):
+            first, last = (rows[order, selector] for selector in ("first", "last"))
+            assert first["frames"] == last["frames"]
+            assert first["frames"] == rows[opposite, "first"]["frames"][::-1]
+            assert first["prompt"] == rows[opposite, "first"]["prompt"]
+            assert first["answer"] == rows[opposite, "last"]["answer"] != last["answer"]

@@ -3014,7 +3014,7 @@
       }
     },
     "native_rows_omni_residuals": {
-      "status": "running_fit_initial_native_logits_verified",
+      "status": "original_vision_preserved_audiovisual_tools_regressed",
       "scope": "original Qwen4 video tokens with additive Omni DeepStack residuals under the native decoder",
       "inputs": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/inputs.sha256",
@@ -3065,6 +3065,153 @@
       "fallback_color_teacher_inputs": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/inputs.sha256",
         "sha256": "84341dda42d994cc9c868126ccb4f0bef4203670dd3612a9c27d19733d870874"
+      },
+      "result": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/fit/summary.json",
+        "sha256": "21f2b0bbfd396a74940fb4c7ef012bf83fec38938224c2910c35cddd7bbcdba4"
+      },
+      "artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/fit/layerwise_projector.safetensors",
+        "sha256": "4e32d8090e52f992d8b03546dad4bd8f35d96536fa9f84150d0a50f834da71e5"
+      },
+      "semantic_review": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/fit/semantic-review.json",
+        "sha256": "e8af5ae6c8e55df8fdcaa6112da9556e739aed8e81908e0f327397ee38399558"
+      },
+      "independent_signs": {
+        "combined": {
+          "text-first": {
+            "cases": 4,
+            "passed": 4,
+            "names_exact": 8,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-signs/read/combined/text-first/summary.json",
+              "sha256": "3532abe4299fa52baa4b46ebe504812ac5e621d59d55d7466c6282cec5be83d5"
+            }
+          },
+          "video-first": {
+            "cases": 4,
+            "passed": 4,
+            "names_exact": 8,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-signs/read/combined/video-first/summary.json",
+              "sha256": "c7aae9a1fe12a93e5e6fc61bd5ef5251ad70ac60b253ce4d8966c06c016da4f5"
+            }
+          }
+        },
+        "withheld": {
+          "text-first": {
+            "cases": 4,
+            "passed": 4,
+            "names_exact": 8,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-signs/read/withheld/text-first/summary.json",
+              "sha256": "8e4b285221209c7c40c7e2d2d6b9b27bfa2b7b98557e34de5e81036ed797ffef"
+            }
+          },
+          "video-first": {
+            "cases": 4,
+            "passed": 4,
+            "names_exact": 8,
+            "receipt": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-signs/read/withheld/video-first/summary.json",
+              "sha256": "0dd006c511c9c5c41fb4a843408c74729a32cb6feadd1edd87470309f30db69f"
+            }
+          }
+        }
+      },
+      "final_metrics": {
+        "sign": {
+          "clips": 32,
+          "token_loss": 0.5323668815253768,
+          "feature_mse": 0.0,
+          "exact_decodes": 4,
+          "answer_kl": 0.5172693119384348
+        },
+        "color": {
+          "clips": 12,
+          "token_loss": 2.3462036649386087,
+          "feature_mse": 0.0,
+          "exact_decodes": 5,
+          "answer_kl": 0.772519301623106
+        }
+      },
+      "temporal_order_inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/temporal-order/inputs.sha256",
+        "sha256": "777b05c3ce9d2c2edd37a03ae5d3878e655a75142709c83fc90056001bc9ad8b"
+      },
+      "audiovisual": {
+        "cases": 10,
+        "original": 4,
+        "combined": 3,
+        "original_by_kind": {
+          "dependent_tools": 3,
+          "visual_reading": 1
+        },
+        "combined_by_kind": {
+          "visual_reading": 2,
+          "dependent_tools": 1
+        },
+        "gained": [
+          "reverse-read"
+        ],
+        "lost": [
+          "forward-last",
+          "reverse-first"
+        ],
+        "comparison": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-av/paired-original.json",
+          "sha256": "8328a5eb8c716738c708259d4bc1c8bf82d2e3f0435bc0829d153dee1eb382eb"
+        },
+        "workstation_speaker_playback": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/independent-av/forward-read-speaker.json",
+          "sha256": "b83bd1c482e6f8c80233a64d65b1a991c29c417a6bfa32bc501c43f178d3863b"
+        }
+      },
+      "typed_selector_control": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/typed-venue-attribution/inputs.sha256",
+        "sha256": "1a24ba19d95982fede84cf7f05466c0eda1dabcc1dee920f1b9974e9c0dc6ab1"
+      },
+      "still_image_parity": {
+        "cases": 4,
+        "matched_all_logits_and_tokens": 4,
+        "cached_decode_steps": 113,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/image-parity/summary.json",
+          "sha256": "f65fdb72f11ed8c1900f2f6ff053186e7949e59af4020ecbfa14f7dc0da0ada7"
+        }
+      },
+      "temporal_order": {
+        "scope": "held-out three-color video and first-or-last question cross",
+        "lanes": {
+          "combined": {
+            "exact_answers": 16,
+            "cases": 16,
+            "complete_counterfactual_groups": 4,
+            "groups": 4
+          },
+          "withheld": {
+            "exact_answers": 16,
+            "cases": 16,
+            "complete_counterfactual_groups": 4,
+            "groups": 4
+          }
+        },
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-residual.kimmZp/temporal-order/read/summary.json",
+          "sha256": "256ff2e04cea8da58953847a56eb4ee46aa3e1890436486e643d99107ff7600c"
+        }
+      },
+      "fallback_color_teacher": {
+        "status": "active_frozen_teacher_comparison",
+        "inputs": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/inputs.sha256",
+          "sha256": "84341dda42d994cc9c868126ccb4f0bef4203670dd3612a9c27d19733d870874"
+        },
+        "native_teacher_control": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/native-teacher-control.json",
+          "sha256": "6581c60c24e3591b63ddc206c8c99a3f5edea88b085df20654b543524bd01eb1"
+        }
       }
     }
   },
@@ -7337,6 +7484,71 @@
           "Grief turn triggered a site lookup"
         ]
       }
+    },
+    "balanced_cue_fit": {
+      "status": "active_optimizer_updates",
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit-inputs.sha256",
+        "sha256": "78b662049bdce67fadfa3d79da7ce1753dcc205d41a2dc3656d58a4fa9a0be94"
+      },
+      "schedule": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/schedule-preflight.json",
+        "sha256": "7b123ca40b997e79c86c0363b90553875a12ea928756bde3a78efa4dbcb8f153"
+      },
+      "same_frozen_model_updates": 144,
+      "qualification_inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/inputs.sha256",
+        "sha256": "941c8445d196ff76f9dc0a59c76aae4a00cbcd8dc72dedef1109f8c9f2bb44f6"
+      }
+    },
+    "shorter_caller_lexical_control": {
+      "status": "exercise_timing_and_lexical_proxy",
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-source-clarity.Cinzx3/inputs.sha256",
+        "sha256": "9efce957b98b8ed02f98be624b47bc8fc9032d652b87904e0afa05535ac105bb"
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-source-clarity.Cinzx3/screen/summary.json",
+        "sha256": "fd1964fb8a4ba2ebfc7953b771e3c920540da53badf64d604c80869fd900e4b2"
+      },
+      "exact": 3,
+      "cases": 6,
+      "exact_cases": [
+        "theatre-dread",
+        "loss-without-advice",
+        "exuberant-delight"
+      ],
+      "comparison_scope": "prospectively authored shorter controls stored alongside unchanged sealed inputs",
+      "separate_live_replay_queue": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-source-clarity.Cinzx3/dialogue-replay/inputs.sha256",
+        "sha256": "5064e4eb6b3edfcf581a06f6e07abddba7dec5bcfa2600f168cf8f23c2f48d21"
+      }
+    },
+    "physical_route_probe": {
+      "status": "weak_physical_loopback_no_model_response_test",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-microphone-route.6izyAg/summary.json",
+        "sha256": "424d9892d810a42d9c24a4bfb8ea992b59c747ffcca2542323abc718cf6d35f4"
+      },
+      "scope": "speaker-to-physical-microphone coupling only using a frozen synthetic WAV",
+      "source_api": "bluez5",
+      "peak_absolute_correlation": 0.10571001847806992
     }
+  },
+  "prism_native_audio_mmau_pilot": {
+    "status": "pinned_evaluation_waiting_for_gpu",
+    "input_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/inputs.sha256",
+      "sha256": "6c82bc1e252ef8c03e78e2d9f56817e2790e849c0d99b191549f7ba289bb3ec3"
+    },
+    "cohort": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/cohort.json",
+      "sha256": "e1fa418f1b61d5f5c491de2aae718ccd4bc6d7023a3dcff9197fdd3958b3f14a"
+    },
+    "teacher_reference": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mmau-pilot.mOr1Ny/teacher-selection.json",
+      "sha256": "1f9d7699eb631bdaa56524d8226a7116ac82006a30d3c919ad19187dc1bb5ef2"
+    },
+    "scope": "18 evaluation-only rows over music, environmental sounds and speech, native audio versus a question-only control"
   }
 }

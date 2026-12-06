@@ -8,6 +8,8 @@ The synthetic tag replay supplies authored response tags with no aligned audio e
 
 The operator deferred the Egg for this round. SSH also reported a changed host key at the prior address. Verify the device identity before the next live deployment or physical replay. Workstation tests and training can continue.
 
+The workstation's default Bluetooth speaker-to-microphone acoustic probe produced a weak signal. The front and rear analog microphone ports both report unavailable. A speaking operator or a verified audible physical input path is required for the live microphone and interruption acceptance checks.
+
 The first causal heads failed the premature-release gate. Expand supervision across speakers and backchannel contexts, then calibrate on a separate split before using any trained model to authorize turn commits.
 
 The projected Omni video path misses exact sign sequences at both tested raster sizes, and neither learned projection passes the typed venue-tool control. The shot-resolution change alone did not close either gate. The mixed attention fit also lost two frozen spoken cases while retaining its typed improvement. Live workstation tests still require correct grounded turns with an actual microphone and speaker.

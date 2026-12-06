@@ -32,6 +32,7 @@ class ScheduledTarget:
     target_kind: str
     sample: tuple | Qwen4AudioInput
     contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
+    expression_case: tuple[str, int] | None = None
 
 
 ACOUSTIC_CYCLE = (
@@ -39,6 +40,32 @@ ACOUSTIC_CYCLE = (
     "clarification_first", "silence", "typed", "nonverbal", "venue_transcript", "weather_transcript",
     "typed", "other_transcript", "continuation", "clean_speech",
 )
+
+EXPRESSION_CUE_EXPOSURE = {
+    "expression": (
+        "fear_reading", "anger_reading", "controls",
+        "fear_dialogue", "anger_dialogue", "fear_reading",
+        "anger_reading", "fear_reading", "controls",
+        "fear_dialogue", "anger_dialogue", "anger_reading",
+        "fear_reading", "anger_reading", "controls",
+        "fear_dialogue", "anger_dialogue", "fear_reading",
+    ),
+    "expression_tools": ("fear", "anger", "controls") * 6,
+    "expression_text": ("fear", "anger", "controls") * 4,
+}
+
+
+def balanced_expression_cycle(cycle):
+    """Reallocate samples within each expression lane without changing the lane order."""
+    buckets = {lane: iter(slots) for lane, slots in EXPRESSION_CUE_EXPOSURE.items()}
+    return tuple(f"{kind}/{next(buckets[kind])}" if kind in buckets else kind for kind in cycle * 6)
+
+
+def expression_sampling_kind(lane, sample):
+    bucket = sample.style if sample.style in ("fear", "anger") else "controls"
+    if lane == "expression" and bucket != "controls":
+        bucket += "_dialogue" if sample.task == "conversational_reply" else "_reading"
+    return f"{lane}/{bucket}"
 
 
 def sha(path):
@@ -274,6 +301,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             recipe["expression_tool_definitions"] = expression_tools
         if args.expression_text_replay:
             cycle += ("expression_text",) * 2
+        if args.expression_balance_cues:
+            cycle = balanced_expression_cycle(cycle)
         recipe.update(expression_render_sha256=sha(args.expression_renders),
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
@@ -316,7 +345,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
                 echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
                 contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
-            return ScheduledTarget(kind, packed, contrast)
+            if args.expression_balance_cues:
+                kind = expression_sampling_kind(kind, sample)
+            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level))
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -343,8 +374,11 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 messages.append({"role": "assistant", "content": sample.response})
                 return pack_text_history(backplane, messages, None, sample.name)
 
-            train.extend(ScheduledTarget("expression_text", pack_expression_text(sample))
-                         for sample in expression["train"])
+            for sample in expression["train"]:
+                kind = "expression_text"
+                if args.expression_balance_cues:
+                    kind = expression_sampling_kind(kind, sample)
+                train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level)))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume:
@@ -411,6 +445,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         gradient = float(torch.nn.utils.clip_grad_norm_(parameters.values(), 1.0, error_if_nonfinite=True))
         optimizer.step()
         row = {"step": step + 1, "target_kind": item.target_kind, "training_loss": float(value.detach()), "grad_norm": gradient}
+        if item.expression_case is not None:
+            row["expression_case"], row["expression_level"] = item.expression_case
         if contrast_loss is not None:
             row["echo_contrast_loss"] = float(contrast_loss.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
@@ -485,6 +521,8 @@ def main():
                         help="Mix in exact-transcript versions of the screened acoustic expression prompts")
     parser.add_argument("--expression-tool-context", action="store_true",
                         help="Include the profile's MCP schemas on ordinary conversational replay turns")
+    parser.add_argument("--expression-balance-cues", action="store_true",
+                        help="Allocate explicit fear and anger exposure within the three expression replay lanes")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--resume", action="store_true")
@@ -493,6 +531,8 @@ def main():
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
         parser.error("expression echo contrast requires a finite nonnegative weight")
+    if args.expression_balance_cues and not (args.expression_tool_context and args.expression_text_replay):
+        parser.error("balanced cue sampling requires tool-context and transcript replay")
     profile = read_profile(args.profile)
     expression = None
     expression_tools = None
@@ -503,6 +543,12 @@ def main():
         from prism_expression_fit_data import load_examples
 
         expression = load_examples(args.expression_renders, args.expression_screen)
+        if args.expression_balance_cues:
+            for lane, slots in EXPRESSION_CUE_EXPOSURE.items():
+                available = {expression_sampling_kind(lane, sample) for sample in expression["train"]
+                             if lane != "expression_tools" or sample.task == "conversational_reply"}
+                if missing := {f"{lane}/{slot}" for slot in slots} - available:
+                    parser.error(f"balanced cue sampling lacks valid training samples for {', '.join(sorted(missing))}")
         if args.expression_echo_contrast and not any(sample.task == "conversational_reply" for sample in expression["train"]):
             parser.error("expression echo contrast requires conversational training pairs")
         if args.expression_tool_context:

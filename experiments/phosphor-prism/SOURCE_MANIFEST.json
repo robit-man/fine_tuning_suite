@@ -205,5 +205,31 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video.mjZDZE/input.sha256",
       "sha256": "ab711068b867aeb98dd41561a7eb42646a2d93c8455fb86a91c23204619e8586"
     }
+  },
+  "prism_native_tool_curriculum": {
+    "train_conditioning_voice_sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072",
+    "holdout_conditioning_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "original_32b_worker_sha256": "5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93",
+    "asr_model": "/eval/speech-to-speech/cache/huggingface/hub/models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+    "asr_input_and_weight_hashes": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-curriculum.xdr4PY/screen-repro-inputs.sha256",
+      "sha256": "275542f5db567742eea9d16aac7fd86961d1474dd929f00826a2d575a72bd67e"
+    },
+    "original_holdout": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-spoken-tools.RLI6hL/fixtures/manifest.json",
+      "sha256": "8346c8abd00cc73c608483d792d9cec5075c3f1581ff6bb1f47b2eda5a9173b8"
+    },
+    "supplemental_holdout": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-curriculum.xdr4PY/holdout/clips/manifest.json",
+      "sha256": "66dfd5f305c8eb3ea17460a9485656b650cec90977a7bc659597283be74dbdc3"
+    },
+    "fit_recipe": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-tool-fit-prep.MtiUYU/recipe.json",
+      "sha256": "6d4441e7fc5121913d73bd5446f948f5ee946fd262be5e52cd5238f4a69f2d15"
+    },
+    "selected_trajectories": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-curriculum.xdr4PY/screen-repro/lexically-screened-trajectories.jsonl",
+      "sha256": "761bf97cb3cfe5a11eae195d50225edeb338f8996ec9af98d9ae86a7b5f3df0a"
+    }
   }
 }

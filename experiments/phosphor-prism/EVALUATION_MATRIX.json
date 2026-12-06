@@ -10708,7 +10708,7 @@
     ]
   },
   "egg_production_tool_intent_diagnostic": {
-    "status": "baseline_failures_reproduced_collection_running",
+    "status": "diagnostic_baseline_complete_release_gate_failed",
     "full_release_panel_turns": 96,
     "planned_diagnostic_turns": 16,
     "input_route": "paced PCM through the production Ornith voice service",
@@ -10742,6 +10742,27 @@
       "receipt": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-replay-recovered.MDJVb7/matched-first-four.sha256",
         "sha256": "b2ff666a08a9acb04df01ff763414b6bec21e29411db79d85aa3d34f7be6b7c3"
+      }
+    },
+    "repeat_final": {
+      "attempted": 16,
+      "action_expected_name_with_success_status": [8, 8],
+      "action_expected_name_with_success_status_and_timely_playback": [6, 8],
+      "conversational_unrequested_dispatches": [1, 8],
+      "conversational_no_dispatch_and_timely_playback": [5, 8],
+      "completed_speaker_replies": [13, 16],
+      "timely_speaker_replies": [12, 16],
+      "terminal_failures": 3,
+      "post_input_deadline_misses": 4,
+      "commit_to_first_speaker_pcm_seconds": {
+        "p50": 19.1955,
+        "p95_nearest_rank": 88.119,
+        "attempts": 16
+      },
+      "independently_verified_exact_effects": null,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-replay-recovered.MDJVb7/final/verified-results.json",
+        "sha256": "17b00d14d6ff7b02fd321190deb574b863fc7354e2e0fb9eca651591ca6e1f76"
       }
     }
   }

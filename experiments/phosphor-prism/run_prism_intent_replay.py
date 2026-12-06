@@ -235,12 +235,28 @@ def replay(args):
         mode = "a" if args.resume else "x"
         with (args.output / "replay.jsonl").open(mode, buffering=1) as results:
             for name in (name for name in order if name not in completed):
-                result = run_case(args, panel[name], inputs[name], input_sink, output_sink)
+                case = panel[name]
+                before = observe_read_host(case) if args.observe_read_host else None
+                result = run_case(args, case, inputs[name], input_sink, output_sink)
+                if before is not None:
+                    witness = args.output / name / "read-witness.json"
+                    evidence = {"before": before, "after": observe_read_host(case)}
+                    with witness.open("x") as stream:
+                        json.dump(evidence, stream, indent=2)
+                        stream.write("\n")
+                    result["read_witness_sha256"] = hashlib.sha256(witness.read_bytes()).hexdigest()
                 print(json.dumps(result), file=results)
                 print(json.dumps(result), flush=True)
     finally:
         for module in reversed(modules):
             command("pactl", "unload-module", module)
+
+
+def observe_read_host(case):
+    from egg_intent_effects import host_observation
+
+    return {"monotonic_ns": time.monotonic_ns(), "wall_ns": time.time_ns(),
+            "facts": host_observation({"expected_tool": case.expected_tool, "pair": case.pair})}
 
 
 def main():
@@ -260,6 +276,8 @@ def main():
     driver.add_argument("--url", required=True)
     driver.add_argument("--timeout", type=float, default=120)
     driver.add_argument("--resume", action="store_true", help="Keep completed cases and retry cases without an admitted session")
+    driver.add_argument("--observe-read-host", action="store_true",
+                        help="Capture independent local read-only tool witnesses before and after each utterance")
     args = parser.parse_args()
     args.run(args)
 

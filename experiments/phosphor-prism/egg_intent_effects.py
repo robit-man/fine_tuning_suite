@@ -23,6 +23,8 @@ ARITHMETIC = {
     "workshop": ("7**2-5", "7*7-5", "pow(7,2)-5"),
     "nervous-budget": ("800-635",),
     "credit": ("35/100*200", "200*35/100", "35*200/100", "0.35*200", "200*0.35", "200*(35/100)"),
+    "entry-count": ("31*11", "11*31"),
+    "packing-comparison": ("378/9", "378//9"),
 }
 SYSTEM_FIELDS = {
     "stalled": ("cpu_model",),
@@ -37,6 +39,8 @@ SYSTEM_FIELDS = {
     "documentation": ("architecture",),
     "memory-term": ("memory_total_gib",),
     "first-boot": ("system", "cpu_model"),
+    "kernel-description": ("release",),
+    "processor-correction": ("cpu_model",),
 }
 INVENTORY = {
     "stolen-cable": ("serial",),
@@ -51,6 +55,8 @@ INVENTORY = {
     "equipment-list": ("serial", "usb", "bluetooth"),
     "exhibit": ("serial",),
     "demo-day": ("usb",),
+    "usb-story": ("usb",),
+    "serial-story": ("serial",),
 }
 SCOPES = {"serial": "serial", "usb": "usb", "bluetooth": "wireless", "network": "network"}
 

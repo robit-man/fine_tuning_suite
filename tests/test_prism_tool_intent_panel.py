@@ -50,6 +50,65 @@ def test_positive_arithmetic_requires_native_selection_and_exact_result(monkeypa
     assert score_intent(case, rows)["reason"] == "incorrect_arithmetic_receipt"
 
 
+def test_workstation_read_effect_requires_the_requested_calculation(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from score_prism_receipt_development import verified_effect
+    from tool_intent_panel import IntentCase
+
+    case = IntentCase("entry-count-act", "entry-count", "neutral", "Multiply 31 by 11.", "safe_math_eval", 341)
+    call = {"name": case.expected_tool, "arguments": {"expression": "11*31"}}
+    result = {"name": case.expected_tool, "status": "ok", "data": {"expression": "11 * 31", "result": 341}}
+    witness = {"before": {}, "after": {}}
+    assert verified_effect(case, call, result, witness)
+    result["data"]["expression"] = call["arguments"]["expression"] = "340+1"
+    assert not verified_effect(case, call, result, witness)
+
+
+def test_workstation_clock_verification_rejects_stale_receipt(monkeypatch):
+    from datetime import datetime
+
+    monkeypatch.syspath_prepend(str(ROOT))
+    from score_prism_receipt_development import clock_matches
+
+    wall_ns = int(datetime.fromisoformat("2026-12-06T12:45:59-08:00").timestamp()) * 10**9
+    before = {"monotonic_ns": 0, "wall_ns": wall_ns, "facts": {"utc_offset": "-0800"}}
+    after = {"monotonic_ns": 3 * 10**9, "wall_ns": wall_ns + 3 * 10**9, "facts": before["facts"]}
+    result = {"time": "2026-12-06T12:46:00-08:00", "utc_offset": "-0800", "date": "2026-12-06", "weekday": "Sunday"}
+    assert clock_matches(result, 10**9, 2 * 10**9, before, after)
+    result["time"] = "2026-12-06T12:45:30-08:00"
+    assert not clock_matches(result, 10**9, 2 * 10**9, before, after)
+
+
+def test_workstation_trace_with_redacted_final_text_still_records_reply_stage(monkeypatch, tmp_path):
+    from hashlib import sha256
+    from jsonschema import Draft202012Validator
+
+    monkeypatch.syspath_prepend(str(ROOT))
+    from score_prism_receipt_development import read_stage
+    from tool_intent_panel import IntentCase
+
+    case = IntentCase("entry-count-act", "entry-count", "neutral", "Multiply 31 by 11.", "safe_math_eval", 341)
+    rows = [
+        {"type": "input.committed", "monotonic_ns": 1},
+        {"type": "response.tool.call", "monotonic_ns": 2, "name": case.expected_tool,
+         "arguments": {"expression": "31*11"}, "id": "calc"},
+        {"type": "tool.result", "monotonic_ns": 3, "name": case.expected_tool, "id": "calc",
+         "status": "ok", "data": {"expression": "31*11", "result": 341}},
+        {"type": "response.text.final", "monotonic_ns": 4},
+        {"type": "client.first_pcm_received", "monotonic_ns": 5},
+    ]
+    (tmp_path / "events.jsonl").write_text("\n".join(json.dumps({**row, "generation": 1}) for row in rows) + "\n")
+    (tmp_path / "speaker.wav").write_bytes(b"output")
+    witness = b'{"before":{},"after":{}}'
+    (tmp_path / "read-witness.json").write_bytes(witness)
+    transport = {"playback_drained": True, "playback_acknowledged": True, "nonzero_speaker_pcm": True,
+                 "committed": True, "error": None, "read_witness_sha256": sha256(witness).hexdigest()}
+    validators = {"safe_math_eval": Draft202012Validator({"type": "object", "required": ["expression"]})}
+    evidence = read_stage(case, tmp_path, transport, validators)
+    assert evidence["verified_read_effect"]
+    assert evidence["first_final_event_after_matching_receipt_ns"] == 4
+
+
 def test_replay_summary_keeps_precommit_calls_in_the_unwanted_count(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(ROOT))
     from score_prism_intent_replay import case_evidence

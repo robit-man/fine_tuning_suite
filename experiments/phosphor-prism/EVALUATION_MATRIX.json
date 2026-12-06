@@ -10925,5 +10925,64 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/dualturn-melturn-floor-onset-retry.L1yr9x/evidence.sha256",
       "sha256": "b9fd267a5e201d6d6fa2a8d7abf9fdf18ff96cc9ccb579ca6b553260f0f86e56"
     }
+  },
+  "egg_verified_integer_development": {
+    "status": "both_arms_complete_audio_recognition_and_turn_boundary_varied",
+    "arm_order": [
+      "reference",
+      "verified_integer_renderer"
+    ],
+    "requested_effects_verified": [
+      2,
+      4
+    ],
+    "requested_calculations_per_arm": 4,
+    "completed_replies": [
+      4,
+      5
+    ],
+    "reply_attempts_per_arm": 5,
+    "unwanted_calls": [
+      0,
+      0
+    ],
+    "no_call_controls_per_arm": 1,
+    "asr_correct_numeric_result_in_verified_replies": [
+      2,
+      4
+    ],
+    "matched_shared_verified_and_recognized_results": [
+      2,
+      2
+    ],
+    "scope": "Injected PCM through the production Egg client, digital speaker and independent ASR.",
+    "review": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-verified-integer.mYYXM8/review.sha256",
+      "sha256": "e8e4760615eaa0aa916f43af8fd2c26b194dc83c933518fe29f6cd46c5734257"
+    },
+    "replay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-verified-integer.mYYXM8/final.sha256",
+      "sha256": "254bc68c16a4789801da5a724e736e8f16ca3da8bfdca372058ad6227a1df05e"
+    }
+  },
+  "prism_receipt_development": {
+    "status": "paired_reference_replay_live",
+    "cases_per_arm": 16,
+    "reasoning": "native low",
+    "phase_scope": "Production microphone client on a private PipeWire route, digital loudspeaker capture, independent host witness.",
+    "first_preflight_verified_calculation_and_completed_playback": true,
+    "first_admission_failure": "private portal workspace directory missing before startup",
+    "inputs": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/inputs.sha256",
+      "sha256": "ecccf5ba7617f45e7a14134796a09f513e4e6625a8da6949537115734cab9048"
+    },
+    "launch_lineage": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/admission-lineage.sha256",
+      "sha256": "c21b5bf28d7b145d35566456fc8487f6380718a02991ad6bfbfaaa9255ff5ea4"
+    },
+    "matched_portal_schemas": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/portal-schema-comparison.json",
+      "sha256": "7ca616c0be0e14d2a7a9cc427f2801d29402622750de8a7d9ef3c4b08617d00f"
+    }
   }
 }

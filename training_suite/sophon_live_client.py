@@ -205,7 +205,9 @@ async def run_live(
 
 
 async def microphone(args, log):
-    boundaries = SophonVoiceBoundaries(SileroSpeechProbability(args.vad_model))
+    boundaries = SophonVoiceBoundaries(
+        SileroSpeechProbability(args.vad_model), commit_silence_ms=args.commit_silence_ms,
+    )
 
     async def effective_device(value, kind):
         if value != f"@DEFAULT_{kind.upper()}@":

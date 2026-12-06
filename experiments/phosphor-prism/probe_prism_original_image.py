@@ -45,6 +45,15 @@ def cases(args):
     return rows
 
 
+def select_cases(args):
+    rows = cases(args)
+    if args.split is not None:
+        rows = [row for row in rows if row.get("split") == args.split]
+        if not rows:
+            raise ValueError(f"no image replay cases for {args.split}")
+    return rows
+
+
 def native_decode(backplane, messages, values, processor, limit):
     import torch
 
@@ -129,11 +138,7 @@ async def replay_images(args):
     from replay_prism_video_turn import replay_when_ready, write_wav
     from training_suite.sophon_speech import SAMPLE_RATE
 
-    rows = cases(args)
-    if args.split is not None:
-        rows = [row for row in rows if row.get("split") == args.split]
-        if not rows:
-            raise ValueError(f"no image replay cases for {args.split}")
+    rows = select_cases(args)
     args.out.mkdir(mode=0o700)
     evidence = []
     for row in rows:
@@ -164,6 +169,45 @@ async def replay_images(args):
                                            "manifest_sha256": args.manifest_sha256, "results": evidence})
 
 
+def compare_replays(args):
+    rows = select_cases(args)
+    expected = {row["id"]: row for row in rows}
+    lanes = {"frozen": args.frozen, "adapted": args.adapted}
+    captures = {}
+    summaries = {}
+    for name, directory in lanes.items():
+        report = json.loads((directory / "summary.json").read_text())
+        cases_by_id = {row["id"]: row for row in report["results"]}
+        if (report["manifest_sha256"] != args.manifest_sha256 or report["cases"] != len(expected)
+                or len(report["results"]) != len(expected) or cases_by_id.keys() != expected.keys()):
+            raise ValueError(f"{name} replay differs from the frozen image cohort")
+        captures[name] = cases_by_id
+        summaries[name] = {"passed": report["passed"], "summary_sha256": sha(directory / "summary.json")}
+    outcomes = []
+    for case in rows:
+        key = case["id"]
+        records = {name: json.loads((directory / f"{key}.json").read_text()) for name, directory in lanes.items()}
+        if any(item["case"] != case or item["outcome"] != captures[name][key] for name, item in records.items()):
+            raise ValueError(f"case or outcome differs from the manifest or summary: {key}")
+        hashes = {item["capture"]["fixture_pcm_sha256"] for item in records.values()}
+        if len(hashes) != 1:
+            raise ValueError(f"{key} used different committed PCM across lanes")
+        results = {}
+        for name, item in records.items():
+            calls = [event["name"] for event in item["capture"]["events"] if event["type"] == "response.tool.call"]
+            results[name] = {"passed": item["outcome"]["passed"], "calls": calls, "reply": item["outcome"]["reply"],
+                             "failed_checks": [label for label, ok in item["outcome"]["checks"].items() if not ok]}
+        outcomes.append({"id": key, "kind": case.get("kind", case["pair"]), **results})
+    for name, summary in summaries.items():
+        if summary["passed"] != sum(row[name]["passed"] for row in outcomes):
+            raise ValueError(f"{name} summary pass count disagrees with individual receipts")
+    write_json(args.out, {"scope": "paired native spoken-image replay on identical images and recorded PCM",
+                          "manifest_sha256": args.manifest_sha256, "cases": len(rows), **summaries,
+                          "gains": [row["id"] for row in outcomes if row["adapted"]["passed"] and not row["frozen"]["passed"]],
+                          "losses": [row["id"] for row in outcomes if row["frozen"]["passed"] and not row["adapted"]["passed"]],
+                          "results": outcomes})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -172,16 +216,22 @@ def main():
     reference.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     replay = modes.add_parser("replay")
     replay.add_argument("--url", required=True)
-    replay.add_argument("--split", choices=("train", "validation", "holdout"))
-    for mode in (reference, replay):
+    compare = modes.add_parser("compare")
+    compare.add_argument("--frozen", type=Path, required=True)
+    compare.add_argument("--adapted", type=Path, required=True)
+    for mode in (replay, compare):
+        mode.add_argument("--split", choices=("train", "validation", "holdout"))
+    for mode in (reference, replay, compare):
         mode.add_argument("--manifest", type=Path, required=True)
         mode.add_argument("--manifest-sha256", required=True)
         mode.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.mode == "parity":
         parity(args)
-    else:
+    elif args.mode == "replay":
         asyncio.run(replay_images(args))
+    else:
+        compare_replays(args)
 
 
 if __name__ == "__main__":

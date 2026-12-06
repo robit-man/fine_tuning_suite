@@ -11150,5 +11150,63 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/first-11-paired-receipt-prefix.json",
       "sha256": "8fe8aa96773c45ff7a8883297c32ffdec20ab49acec5376f95a0a31bf35d99e3"
     }
+  },
+  "prism_receipt_static_candidate_paired_completion": {
+    "status": "completed_paired_development_candidate_failed_tool_retention",
+    "scope": "Production workstation client, injected matched PCM, digital speaker monitor, original Talker and bundled voice, native thinking low and 54 visible tool schemas.",
+    "arm_order": [
+      "reference",
+      "static_candidate"
+    ],
+    "turns_per_arm": 16,
+    "requested_read_cases_per_arm": 8,
+    "no_tool_controls_per_arm": 8,
+    "totals": [
+      {
+        "attempted": 16,
+        "unrequested_call": 0,
+        "premature_call": 0,
+        "first_choice_expected_tool": 6,
+        "verified_read_effect": 3,
+        "completed_playback": 13,
+        "repeated_committed_call": 1,
+        "first_pcm_after_receipt": 4,
+        "verified_read_with_post_receipt_final_and_completed_playback": 3
+      },
+      {
+        "attempted": 16,
+        "unrequested_call": 1,
+        "premature_call": 0,
+        "first_choice_expected_tool": 6,
+        "verified_read_effect": 4,
+        "completed_playback": 14,
+        "repeated_committed_call": 1,
+        "first_pcm_after_receipt": 5,
+        "verified_read_with_post_receipt_final_and_completed_playback": 4
+      }
+    ],
+    "paired_commit_to_first_client_pcm": {
+      "observations": {
+        "both_observed": 13,
+        "neither_observed": 3
+      },
+      "median_delta_ms": -11758.429
+    },
+    "regressions": [
+      "unrequested_camera_proposal_on_packing_conversation"
+    ],
+    "remaining_failure_examples": [
+      "continued_unrelated_calls_after_calendar_clock_receipt",
+      "incorrect_arithmetic_arguments_on_entry_count"
+    ],
+    "qualification": "Neither output timing nor objective tool effects establish physical mic-to-speaker behavior or audible fact fidelity.",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/evidence.sha256",
+      "sha256": "10e9d85e4a587cdcf29e05fbae3c86c0689b6ead092c4c2dddc2729ef5424bb6"
+    },
+    "latency_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/latency/evidence.sha256",
+      "sha256": "ffe24a9876f4bb7789b5d736f796ff37c22dee0c7d80db6b627c7adfd44288ba"
+    }
   }
 }

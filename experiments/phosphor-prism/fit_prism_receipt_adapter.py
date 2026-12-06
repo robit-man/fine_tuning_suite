@@ -136,7 +136,7 @@ def pack_text_history(backplane, history, tools, name):
         prefix = backplane.encoder.render_tokens(history[:i], tools, add_generation_prompt=True, **options)
         if prefix != ids[:len(prefix)] or labels[len(prefix)] == -100:
             raise ValueError(f"native training and decoding prefixes differ in {name} at assistant turn {i}")
-    if len(ids) != len(labels) or labels[0] != -100 or len(ids) > 700:
+    if not ids or len(ids) != len(labels) or labels[0] != -100 or len(ids) > backplane.signature.context_limit:
         raise ValueError(f"invalid native supervised sequence in {name}")
     positions, target = zip(*[(i, label) for i, label in enumerate(labels[1:]) if label != -100], strict=True)
     return torch.tensor([ids], device="cuda"), torch.tensor(positions, device="cuda"), torch.tensor(target, device="cuda")
@@ -381,6 +381,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
     recipe = {"schema": SCHEMA, "cases": cases, "seed": args.seed, "depth": args.depth, "rank": args.rank,
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
+    if args.defer_generation_eval:
+        recipe["generation_evaluation"] = receipt["generation_evaluation"] = "pending_deployed_harness"
     cycle = ACOUSTIC_CYCLE
     reviewed_preferences = {}
     echo_tasks = ("conversational_reply",)
@@ -484,8 +486,6 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                                                if sample.task == "conversational_reply"]
             tool_holdout = [sample for sample in expression["holdout"] if sample.task == "conversational_reply"]
             frozen_expression_tools = args.out / "expression-reference-tools-present.json"
-            if not args.resume:
-                expression_eval(backplane, profile, tool_holdout, audio, frozen_expression_tools, tools=expression_tools)
         if args.expression_text_replay:
             @torch.no_grad()
             def pack_expression_text(sample):
@@ -502,13 +502,15 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                                              expression_recording=sample.input_sha256))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
-        if not args.resume:
+        if not args.resume and not args.defer_generation_eval:
+            if expression_tools is not None:
+                expression_eval(backplane, profile, tool_holdout, audio, frozen_expression_tools, tools=expression_tools)
             expression_eval(backplane, profile, expression["holdout"], audio, initial_expression)
         if args.expression_text_replay:
             holdout_transcripts = {sample.name: sample.request for sample in expression["holdout"]}
             frozen_text = args.out / "expression-reference-transcript.json"
             frozen_tools = args.out / "expression-reference-tools.jsonl"
-            if not args.resume:
+            if not args.resume and not args.defer_generation_eval:
                 expression_eval(backplane, profile, expression["holdout"], None, frozen_text,
                                 transcripts=holdout_transcripts)
                 independent_eval(backplane, cases["holdout"], frozen_tools, profile["max_new_tokens"])
@@ -639,7 +641,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         with (args.out / "steps.jsonl").open("a") as stream:
             stream.write(json.dumps(row) + "\n")
         print(json.dumps(row), flush=True)
-    if expression:
+    if expression and not args.defer_generation_eval:
         with torch.no_grad():
             best_weights = load_file(str(artifact), device="cuda:0")
             for name, parameter in parameters.items():
@@ -713,6 +715,8 @@ def main():
                         help="Replace echo controls on selected training turns with reviewed native observations")
     parser.add_argument("--expression-review-sha256",
                         help="SHA-256 of the reviewed observation selection")
+    parser.add_argument("--defer-generation-eval", action="store_true",
+                        help="Keep all validation losses and defer behavior qualification to the deployed voice harness")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
@@ -729,6 +733,8 @@ def main():
         parser.error("observed expression preferences require a review and its SHA-256")
     if args.expression_review and not (args.expression_echo_contrast and args.expression_replay_schedule):
         parser.error("reviewed expression preferences require a positive contrast weight and fixed replay schedule")
+    if args.defer_generation_eval and not (args.mode == "fit" and args.expression_renders):
+        parser.error("generation deferral applies only to an expression fit")
     if args.expression_balance_cues and not (args.expression_tool_context and args.expression_text_replay):
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:

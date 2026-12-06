@@ -7,3 +7,5 @@ The 32B-compatible voice prerequisites, exact native donor tensor mappings, and 
 The synthetic tag replay supplies authored response tags with no aligned audio event annotations or speaker IDs. Build the remaining paired supervision and independently grouped held-out audio. The stock replay's VAD and cancellation receipts cannot measure the playback buffer or the speaker.
 
 The operator deferred the Egg for this round. SSH also reported a changed host key at the prior address. Verify the device identity before the next live deployment or physical replay. Workstation tests and training can continue.
+
+The first causal heads failed the premature-release gate. Expand supervision across speakers and backchannel contexts, then calibrate on a separate split before using any trained model to authorize turn commits.

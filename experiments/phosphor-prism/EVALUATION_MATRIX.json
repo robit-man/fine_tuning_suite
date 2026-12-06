@@ -1,5 +1,5 @@
 {
-  "status": "first_ornith_transcript_expression_pilot_completed",
+  "status": "paired_ornith_tool_retention_completed_turn_heads_rejected",
   "release_contract": "../sophon-omni-native/PLAN.md",
   "historical": {
     "egg_matched_spoken": [
@@ -225,6 +225,224 @@
     "scoped_broker_exit": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/all-three-broker-after.json",
       "sha256": "fd75162a39a293c033d5226d8823e179c8f64e15859e92b85958f3f8b6e2e1d4"
+    }
+  },
+  "ornith_tool_retention": {
+    "scope": "workstation CUDA, deploy-pinned llama.cpp and model, original harness, frozen transcript and isolated tool replay",
+    "released_harness_passes": {
+      "base": [
+        9,
+        10
+      ],
+      "expression_adapter": [
+        9,
+        10
+      ]
+    },
+    "coverage_candidate_passes": {
+      "base": [
+        10,
+        10
+      ],
+      "expression_adapter": [
+        10,
+        10
+      ]
+    },
+    "precommit_dispatches": 0,
+    "released_harness_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/released/summary.json",
+      "sha256": "fea8209e3714fca760fa2d2424085b9e7e6d88220c264a7c0dd156d04925bf85"
+    },
+    "coverage_candidate_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/coverage/summary.json",
+      "sha256": "46dafb95673d2291377538552e030114d50c1692847457c68c461da486a68d3a"
+    },
+    "harness_tests": {
+      "passed": 78,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-tool-retention.wy6oHl/harness-final-tests.txt",
+        "sha256": "cbe8cfc73a0097931adb430e3f7eb26c7069a0c379ad6c4c68f87c34f28cff4f"
+      }
+    },
+    "suite_tests": {
+      "passed": 21,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/suite-focused-tests.txt",
+        "sha256": "39b26fc67e26cd3d3ec9de57895926ef81845c8b04dacd19b014660c38fc9635"
+      }
+    }
+  },
+  "causal_turn_taking": {
+    "scope": "synthetic voice-disjoint waveform prefixes at 200 and 500 ms added silence",
+    "held_out_clips": 24,
+    "held_out_observations": 48,
+    "head_gate": "rejected",
+    "ornith_native_acoustic_baseline": {
+      "correct": [
+        12,
+        48
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/native-turn-base/summary.json",
+        "sha256": "92750b55bc1a96406d4f92a98f18f77b5554812e49e6e14407a6fdcf33729632"
+      }
+    },
+    "ornith_native_acoustic_adapter": {
+      "correct": [
+        12,
+        48
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/native-turn-lora/summary.json",
+        "sha256": "92750b55bc1a96406d4f92a98f18f77b5554812e49e6e14407a6fdcf33729632"
+      }
+    },
+    "median_donor_feature_ms": 10.858,
+    "variants": {
+      "stock_teacher": {
+        "correct": 22,
+        "cases": 48,
+        "finished_released": 4,
+        "true_finished": 12,
+        "premature_release": 1,
+        "must_hold": 36,
+        "confusion": {
+          "finished": {
+            "finished": 7,
+            "unfinished": 5,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "unfinished": {
+            "finished": 3,
+            "unfinished": 9,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "backchannel": {
+            "finished": 2,
+            "unfinished": 10,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "thinking": {
+            "finished": 1,
+            "unfinished": 5,
+            "backchannel": 0,
+            "thinking": 6
+          }
+        }
+      },
+      "signal_only": {
+        "teacher_weight": 0.0,
+        "correct": 12,
+        "cases": 48,
+        "finished_released": 0,
+        "true_finished": 12,
+        "premature_release": 2,
+        "must_hold": 36,
+        "confusion": {
+          "finished": {
+            "finished": 5,
+            "unfinished": 2,
+            "backchannel": 0,
+            "thinking": 5
+          },
+          "unfinished": {
+            "finished": 5,
+            "unfinished": 2,
+            "backchannel": 0,
+            "thinking": 5
+          },
+          "backchannel": {
+            "finished": 1,
+            "unfinished": 2,
+            "backchannel": 0,
+            "thinking": 9
+          },
+          "thinking": {
+            "finished": 6,
+            "unfinished": 1,
+            "backchannel": 0,
+            "thinking": 5
+          }
+        }
+      },
+      "audio_supervised": {
+        "teacher_weight": 0.0,
+        "correct": 17,
+        "cases": 48,
+        "finished_released": 12,
+        "true_finished": 12,
+        "premature_release": 26,
+        "must_hold": 36,
+        "confusion": {
+          "finished": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "unfinished": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "backchannel": {
+            "finished": 7,
+            "unfinished": 0,
+            "backchannel": 5,
+            "thinking": 0
+          },
+          "thinking": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          }
+        }
+      },
+      "audio_distilled": {
+        "teacher_weight": 0.35,
+        "correct": 13,
+        "cases": 48,
+        "finished_released": 11,
+        "true_finished": 12,
+        "premature_release": 30,
+        "must_hold": 36,
+        "confusion": {
+          "finished": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "unfinished": {
+            "finished": 11,
+            "unfinished": 1,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "backchannel": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          },
+          "thinking": {
+            "finished": 12,
+            "unfinished": 0,
+            "backchannel": 0,
+            "thinking": 0
+          }
+        }
+      }
+    },
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/causal-turn-head.GSWvW0/fit/summary.json",
+      "sha256": "8156679e76e8a347e25bd7566ae94079b60fb977a7b3743a47df16044f8da1c0"
     }
   }
 }

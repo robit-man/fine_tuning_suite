@@ -25,7 +25,23 @@
     "harness": "614ca44851e2f3156f1a4716c17f6ad29cf25625",
     "hub": "cudabenchmarktest/Phosphor",
     "revision": "3b83fc1271aac584988ec4a244e45beafb2eb933",
-    "default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1"
+    "default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "candidate_harness_tool_coverage": {
+      "branch": "phosphor-prism-tool-retention",
+      "revision": "73ca22d740c93d36d591e0f63bd02fa095ea87c4",
+      "repository": "https://github.com/robit-man/phosphor-harness"
+    },
+    "native_tool_retention_runtime": {
+      "llama_cpp_revision": "458681e1d5d4a29a1463c4732e03226cf384b997",
+      "cuda_libraries_and_binary": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/runtime.sha256",
+        "sha256": "57ae03f0aeba071dcff1fade53e481ce0bf0e16744849c312fc2daa51b907adc"
+      },
+      "released_catalogue_parity": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-pinned-retention.icRi9E/catalogue-parity.txt",
+        "sha256": "5aa9eab2aa149549f769964626b460443c35fa0d50b7baf2f3708d0fe8a129e8"
+      }
+    }
   },
   "local_verified_intake": {
     "qwen4_shard_index": {
@@ -122,6 +138,38 @@
     "verified": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-full.7OLRCx/verified.json",
       "sha256": "190eb8074d21f9b2f573c9f8d48ddcb6607ac160c7afd0bf38e2e90ece98684b"
+    }
+  },
+  "synthetic_turn_curriculum": {
+    "train_recordings": 56,
+    "held_out_recordings": 24,
+    "added_silence_ms": [
+      200,
+      500
+    ],
+    "render_assets": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/turn-curriculum.csunTP/assets.sha256",
+      "sha256": "0c0135a6852182d33acb2ef74c35aa342a8baf60a3db4d4d608fb638cdc3c97c"
+    },
+    "train": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/turn-curriculum.csunTP/train-voice/clips/manifest.jsonl",
+      "sha256": "144de23273b75f0f61c1670a478a653f8d6432431e64dd4e3d59b08ac8687675"
+    },
+    "held_out": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/turn-curriculum.csunTP/eval-voice/clips/manifest.jsonl",
+      "sha256": "4dd9070aeabc2f417dda1d8f67107cc28ca11f94300fa7ed58445cae968dbe18"
+    },
+    "stock_teacher": {
+      "source": "adventists-ai/Sophon-Realtime-4B-E2E",
+      "revision": "a22679ad0017328835854d262e73679ef85b3429",
+      "train": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/stock-turn-teacher.bFk3oF/distillation/train.jsonl",
+        "sha256": "04e08274e92172c9e6e1a02c9085920bd151f34b83d209481f2ce81b22b66f89"
+      },
+      "held_out": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/stock-turn-teacher.bFk3oF/distillation/eval.jsonl",
+        "sha256": "57083229f5055dabeae9e5b68594982f153cac1f547b3be08a3da5fcfa5bd5a3"
+      }
     }
   }
 }

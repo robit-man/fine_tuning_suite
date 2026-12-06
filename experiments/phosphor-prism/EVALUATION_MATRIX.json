@@ -10692,7 +10692,7 @@
     }
   },
   "native_tool_intent_panel": {
-    "status": "input_verified_replay_pending",
+    "status": "input_verified_production_replays_running",
     "pairs": 48,
     "anger_pairs": 24,
     "holdout_pcm": {
@@ -10706,5 +10706,43 @@
       "verified_result",
       "completed_client_playback"
     ]
+  },
+  "egg_production_tool_intent_diagnostic": {
+    "status": "baseline_failures_reproduced_collection_running",
+    "full_release_panel_turns": 96,
+    "planned_diagnostic_turns": 16,
+    "input_route": "paced PCM through the production Ornith voice service",
+    "voice_engine": "original Sophon Talker with bundled voice",
+    "output_route": "Phosphor playback through the configured ReSpeaker sink",
+    "physical_microphone_qualification": null,
+    "effective_tool_catalog": {
+      "available": 55,
+      "initial": 15,
+      "portal": 47,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-replay-recovered.MDJVb7/effective-native-catalog.json",
+        "sha256": "6eb66b2fc1eb0c227a266abb77bdcc31643294db7bb93363668def38ac8c0030"
+      }
+    },
+    "first_attempt": {
+      "attempted": 3,
+      "completed_speaker_replies": 2,
+      "unrequested_dispatches": 1,
+      "exact_effects_with_completed_speech": 0,
+      "complete": false
+    },
+    "repeat_first_four": {
+      "attempted": 4,
+      "completed_speaker_replies": 2,
+      "unrequested_dispatches": 1,
+      "terminal_failures": 2,
+      "post_input_deadline_misses": 2,
+      "synthesis_failure_type": null,
+      "exact_effects_with_completed_speech": 0,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-intent-replay-recovered.MDJVb7/matched-first-four.sha256",
+        "sha256": "b2ff666a08a9acb04df01ff763414b6bec21e29411db79d85aa3d34f7be6b7c3"
+      }
+    }
   }
 }

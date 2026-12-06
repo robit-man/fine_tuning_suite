@@ -184,6 +184,16 @@ def assess(case, events, deadline_expired=False):
                   commit_to_first_generated_pcm_seconds=generated["after_turn_commit_s"] if generated else None,
                   commit_to_first_speaker_pcm_seconds=pcm["after_turn_commit_s"] if pcm else None,
                   diagnosis=diagnostics)
+    decisions = [event for event in turn if event["event"] == "voice_native_decision" and event.get("committed")]
+    proposals = {(call["name"], call["id_sha256"]) for event in decisions for call in event["calls"]}
+    issued = [call for event in turn if event["event"] == "tool_call" for call in event.get("calls", ())]
+    receipt_ids = {(event["name"], event["id_sha256"]) for event in turn if event["event"] == "tool_result"
+                   and event["status"] == "ok" and "id_sha256" in event}
+    result["model_call_decisions"] = decisions
+    result["attributed_model_dispatches"] = [
+        {**call, "successful_receipt": key in receipt_ids}
+        for call in issued if (key := (call["name"], call["id_sha256"])) in proposals
+    ]
     commit_us = next(event.get("monotonic_us") for event in turn if event["event"] == "turn_committed")
     if commit_us is not None:
         stages = {}

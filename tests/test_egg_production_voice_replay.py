@@ -65,3 +65,18 @@ def test_replay_does_not_advance_on_an_unrelated_terminal():
     commit = {"event": "turn_committed", "generation": 8}
     terminal = {"event": "turn_complete", "generation": 7}
     assert turn_boundary([commit, terminal]) == ([8], None)
+
+
+def test_replay_attributes_model_calls_by_id_and_then_matches_receipts():
+    model = {"name": "get_current_time", "id_sha256": "model-call"}
+    routed = {"name": "get_current_time", "id_sha256": "runtime-call"}
+    stored = [
+        {"event": "turn_committed", "generation": 2},
+        {"event": "voice_native_decision", "committed": True, "generation": 2, "calls": [model]},
+        {"event": "tool_call", "generation": 2, "names": ["get_current_time", "get_current_time"],
+         "calls": [model, routed]},
+        {"event": "tool_result", "generation": 2, "status": "ok", **routed},
+        {"event": "turn_complete", "generation": 2},
+    ]
+    result = assess({"expected_tool": "get_current_time"}, stored)
+    assert result["attributed_model_dispatches"] == [{**model, "successful_receipt": False}]

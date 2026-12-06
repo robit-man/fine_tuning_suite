@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
+from functools import partial
 from threading import Event
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -214,6 +215,8 @@ class NativeTurnRuntime:
         result_values = {(binding.source_tool, binding.result_path): set() for binding in bindings}
         verified_integers = set()
         format_integers = getattr(self.speech, "format_verified_integers", None)
+        trace_decode = (getattr(await_commit, "trace_decode", None)
+                        if getattr(self.backplane, "supports_decode_timing", False) else None)
 
         def speech_text(text):
             if callable(format_integers) and verified_integers:
@@ -238,14 +241,17 @@ class NativeTurnRuntime:
                 raise ValueError("tool selection expanded beyond the configured catalog")
             prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
             release = await_commit if round_index == 0 else None
+            trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
                 continuing = None
                 if self.progressive_speech and speak and language == "en":
                     turn, continuing = yield from self._complete_with_speech_prefix(
                         prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
+                        trace_round,
                     )
                 else:
-                    turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel)
+                    turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel,
+                                               trace_decode=trace_round)
                 if turn is None or cancel.is_set():
                     return
                 if turn.calls:
@@ -334,12 +340,13 @@ class NativeTurnRuntime:
 
     def _complete_with_speech_prefix(
         self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
+        trace_decode,
     ):
         prefix = Future()
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
             self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
-            on_speech_prefix=prefix.set_result,
+            on_speech_prefix=prefix.set_result, trace_decode=trace_decode,
         )
 
         def stop_pending_decode():
@@ -365,9 +372,12 @@ class NativeTurnRuntime:
                 yield frame
         return completion.result(), (final_text, frames)
 
-    def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel, *, on_speech_prefix=None):
+    def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel, *,
+                       on_speech_prefix=None, trace_decode=None):
         if isinstance(self.backplane, StructuredIntelligenceBackplane):
             options = {"on_speech_prefix": on_speech_prefix} if on_speech_prefix is not None else {}
+            if trace_decode is not None:
+                options["trace_decode"] = trace_decode
             turn = self.backplane.complete_turn(
                 history, media=media, tools=definitions, audio_index=audio_index,
                 max_new_tokens=max_new_tokens, cancelled=cancel, **options,

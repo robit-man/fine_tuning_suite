@@ -105,7 +105,25 @@ def test_qwen4_defers_eos_only_inside_a_native_block(thinking):
 
     backplane = Qwen4AudioBackplane(Model(), tokenizer, None, None, think=thinking, defer_eos_in_native_blocks=True)
     packed = Qwen4AudioInput(torch.tensor([[1]]))
-    assert backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event()) == ([opener, 20, closer], True)
+    traces = []
+    generation = backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event(), trace_decode=traces.append)
+    assert generation == ([opener, 20, closer], True)
+    assert generation == backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event())
+    timing, = traces
+    assert timing["prompt_tokens"] == 1
+    assert timing["generated_tokens"] == (2 if thinking else 3)
+    assert timing["reasoning_tokens"] == (1 if thinking else None)
+    assert timing["stop_reason"] == "eos"
+    assert timing["prefill_started_ns"] <= timing["first_token_ns"] <= timing["decode_finished_ns"]
+    if thinking:
+        assert timing["first_token_ns"] <= timing["reasoning_closed_ns"] <= timing["decode_finished_ns"]
+        traces.clear()
+        generation = backplane.generate_token_ids(packed, max_new_tokens=1, cancelled=Event(), trace_decode=traces.append)
+        assert generation == ([opener, 20], False)
+        assert traces[0]["stop_reason"] == "budget"
+        assert traces[0]["reasoning_closed_ns"] is None and traces[0]["reasoning_tokens"] == 1
+    else:
+        assert timing["reasoning_closed_ns"] is None
     backplane.defer_eos_in_native_blocks = False
     assert backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event()) == ([opener, 20], True)
 

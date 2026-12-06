@@ -124,6 +124,7 @@ def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(capl
 
     def run(_messages, *, media, cancelled, await_commit):
         assert media is not None
+        await_commit.trace_decode(0, {"prompt_tokens": 80, "generated_tokens": 32})
         if await_commit():
             assert not cancelled.is_set()
             yield NativeAssistantTurn("Private fixture phrase", ())
@@ -141,10 +142,16 @@ def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(capl
         assert session.playback_finished(generation)
         trace_id = session.turn_timing_trace_id
     traces = [json.loads(record.message) for record in caplog.records if record.name == logger]
-    assert all(set(row) == {"type", "session", "generation", "phase", "monotonic_ns"} for row in traces)
     assert {row["session"] for row in traces} == {trace_id}
     assert {row["generation"] for row in traces} == {generation}
-    times = {row["phase"]: row["monotonic_ns"] for row in traces}
-    assert len(times) == len(traces) == 9
+    decode = [row for row in traces if row["type"] == "trace.turn.decode"]
+    assert decode == [{"type": "trace.turn.decode", "session": trace_id, "generation": generation,
+                       "round": 0, "prompt_tokens": 80, "generated_tokens": 32}]
+    phases = [row for row in traces if row["type"] == "trace.turn.timing"]
+    assert all(set(row) == {"type", "session", "generation", "phase", "monotonic_ns"} for row in phases)
+    assert "Private fixture phrase" not in str(traces)
+    times = {row["phase"]: row["monotonic_ns"] for row in phases}
+    assert len(times) == len(phases) == 10
     assert times["staged"] <= times["encode_start"] <= times["encode_end"] <= times["model_start"] <= times["reply_ready"]
-    assert times["committed"] <= times["first_reply"] <= times["first_nonzero_pcm"] <= times["worker_done"]
+    assert (times["committed"] <= times["first_reply"] <= times["first_public_text"]
+            <= times["first_nonzero_pcm"] <= times["worker_done"])

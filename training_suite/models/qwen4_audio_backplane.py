@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
+from time import monotonic_ns
 from typing import Any
 
 from training_suite.models.backplane import BackplaneSignature
@@ -203,6 +204,7 @@ class Qwen4AudioBackplane:
     """Use a loaded native Qwen4 text MoE and its checkpoint-supplied chat codec."""
 
     supports_speech_prefix = True
+    supports_decode_timing = True
 
     def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
                  think: bool | None = None, reasoning_effort: str | None = None,
@@ -318,7 +320,8 @@ class Qwen4AudioBackplane:
         return self.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
                           labels=packed.labels, use_cache=False).loss
 
-    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None):
+    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None,
+                           trace_decode=None):
         """Return native greedy IDs and whether the model emitted a pinned stop token."""
         import torch
 
@@ -335,16 +338,48 @@ class Qwen4AudioBackplane:
             if block_ends and stop_ids & (block_ends.keys() | block_ends.values()):
                 raise ValueError("Qwen4 stop tokens overlap its native block delimiters")
             close_id = block_ends.get(self.think_start_id) if self.think else None
-            logits = self.prefill(packed)
             tokens = [self.think_start_id] if self.think else []
+            seeded = len(tokens)
+            reason_start = 0 if self.think else None
+            reason_close = None
+            reasoning_end = None
+            first_token_ns = None
+            reasoning_closed_ns = None
+            if trace_decode is not None:
+                ends = self.tokenizer.tokenize_segment("</think>", allow_special=True)
+                reason_close = ends[0] if len(ends) == 1 and ends[0] != self.think_start_id else None
+                prefill_started_ns = monotonic_ns()
+
+            def finish(stop_reason):
+                if trace_decode is None:
+                    return
+                trace_decode({
+                    "prefill_started_ns": prefill_started_ns,
+                    "first_token_ns": first_token_ns,
+                    "reasoning_closed_ns": reasoning_closed_ns,
+                    "decode_finished_ns": monotonic_ns(),
+                    "prompt_tokens": packed.input_ids.shape[1],
+                    "generated_tokens": len(tokens) - seeded,
+                    "reasoning_tokens": (
+                        (reasoning_end if reasoning_end is not None else len(tokens)) - reason_start - 1
+                        if reason_start is not None and reason_close is not None else None
+                    ),
+                    "stop_reason": stop_reason,
+                })
+
+            logits = self.prefill(packed)
             for step in range(max_new_tokens):
                 if cancelled.is_set():
+                    finish("cancelled")
                     return None
                 scores = logits.logits[:, -1]
                 token = scores.argmax(-1, keepdim=True)
                 token_id = token.item()
+                if trace_decode is not None and first_token_ns is None:
+                    first_token_ns = monotonic_ns()
                 if token_id in stop_ids:
                     if close_id is None:
+                        finish("eos")
                         return tokens, True
                     scores = scores.clone()
                     scores[:, list(stop_ids)] = -torch.inf
@@ -356,6 +391,12 @@ class Qwen4AudioBackplane:
                     close_id = block_ends.get(token_id)
                 elif token_id == close_id:
                     close_id = None
+                if trace_decode is not None and reasoning_end is None:
+                    if step == 0 and reason_start is None and token_id == self.think_start_id:
+                        reason_start = len(tokens)
+                    elif reason_start is not None and token_id == reason_close:
+                        reasoning_end = len(tokens)
+                        reasoning_closed_ns = monotonic_ns()
                 tokens.append(token_id)
                 if observe is not None and observe(tokens):
                     observe = None
@@ -364,18 +405,25 @@ class Qwen4AudioBackplane:
                     if packed.rope_delta is not None:
                         options["position_ids"] = packed.rope_delta + packed.input_ids.shape[1] + step
                     logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1, **options)
+            finish("budget")
             return tokens, False
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
-        on_speech_prefix=None,
+        on_speech_prefix=None, trace_decode=None,
     ) -> NativeAssistantTurn | None:
         import torch
 
         if cancelled.is_set():
             return None
+        if trace_decode is not None:
+            pack_started_ns = monotonic_ns()
         with torch.inference_mode():
             packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
+
+        def trace(timing):
+            trace_decode({"pack_started_ns": pack_started_ns, **timing})
+
         def observe(tokens):
             if sentence := self._speakable_sentence(tokens):
                 on_speech_prefix(sentence)
@@ -383,6 +431,8 @@ class Qwen4AudioBackplane:
             return False
 
         options = {"observe": observe} if on_speech_prefix is not None else {}
+        if trace_decode is not None:
+            options["trace_decode"] = trace
         generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled, **options)
         if generation is None or cancelled.is_set():
             return None

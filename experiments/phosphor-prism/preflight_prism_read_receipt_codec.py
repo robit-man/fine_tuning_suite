@@ -38,7 +38,8 @@ def serving_catalog(raw_catalog):
 def target_tokens(encoder, history, tools, target, options):
     prefix = encoder.render_tokens(history, tools, add_generation_prompt=True, **options)
     ids, labels = encoder.render_tokens_and_labels([*history, target], tools, **options)
-    if ids[:len(prefix)] != prefix or len(ids) != len(labels) or labels[len(prefix)] == -100:
+    if (ids[:len(prefix)] != prefix or len(ids) != len(labels) or len(ids) <= len(prefix)
+            or labels[len(prefix)] == -100):
         raise ValueError("read-receipt target does not preserve the native serving prefix")
     suffix = ids[len(prefix):]
     supervised = [label for label in labels[len(prefix):] if label != -100]
@@ -59,9 +60,15 @@ def verify_target(row, kind, system, catalog, initial, encoder, tokenizer, codec
     if audio_prefix.count(marker) != 1 or marker in prefix:
         raise ValueError(f"read-receipt audio marker drifted: {row['id']}")
     think, = tokenizer.tokenize_segment("<think>", allow_special=True)
-    if prefix[-1] != think or audio_prefix[-1] != think:
-        raise ValueError("expected native thinking prefill in both modalities")
-    parsed = codec.parse_assistant_response_ids([think, *suffix], tokenizer)
+    stop_thinking, = tokenizer.tokenize_segment("</think>", allow_special=True)
+    thinking = options["enable_thinking"]
+    boundary = [think] if thinking else [think, stop_thinking]
+    if prefix[-len(boundary):] != boundary or audio_prefix[-len(boundary):] != boundary:
+        raise ValueError("expected the configured native assistant prefill in both modalities")
+    if not thinking and {think, stop_thinking}.intersection(suffix):
+        raise ValueError(f"direct target emits a reasoning delimiter: {row['id']}")
+    generation = [think, *suffix] if thinking else suffix
+    parsed = codec.parse_assistant_response_ids(generation, tokenizer)
     intended = [entry["function"] for entry in target.get("tool_calls", ())]
     got = [{field: item[field] for field in ("name", "arguments")} for item in parsed["tool_calls"]]
     if (parsed["content"] or "").strip() != target["content"].strip() or intended != got:
@@ -90,7 +97,8 @@ def run(args):
     tokenizer, codec = verified_qwen4_codec(Path(profile["model"]), tokenizer_sha256=settings["tokenizer_sha256"],
                                            encoder_sha256=settings["encoder_sha256"])
     encoder = codec.Qwen4ChatEncoder(tokenizer)
-    options = {"enable_thinking": True, "reasoning_effort": settings["reasoning_effort"]}
+    effort = settings["reasoning_effort"]
+    options = {"enable_thinking": effort != "off", "reasoning_effort": effort}
     system = {"role": "system", "content": _speech_prompt(profile_prompt, profile.get("speech_expression"))}
     rows = [verify_target(row, kind, system, catalog, initial, encoder, tokenizer, codec, options)
             for row in fixture["rows"] for kind in ("first", "close", "conversation") if kind in row]
@@ -101,7 +109,8 @@ def run(args):
               "fixture_sha256": sha(args.fixtures), "raw_catalog_sha256": sha(args.raw_catalog),
               "observed_harness_sha256": sha(args.ready), "native_codec_pins": {
                   key: settings[key] for key in ("tokenizer_sha256", "encoder_sha256")},
-              "initial_tools": initial, "serving_catalog": catalog, "summary": summary, "targets": rows}
+              "reasoning_effort": effort, "initial_tools": initial, "serving_catalog": catalog,
+              "summary": summary, "targets": rows}
     with args.output.open("x") as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False)
         stream.write("\n")

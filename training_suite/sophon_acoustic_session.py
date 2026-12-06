@@ -35,6 +35,7 @@ class AcousticCommitGate:
 
     wait: Callable[[], bool]
     committed: Callable[[], bool]
+    trace_decode: Callable[[int, dict], None] | None = None
 
     def __call__(self) -> bool:
         return self.wait()
@@ -280,6 +281,10 @@ class AcousticTurnSession:
                                               "generation": turn.generation, "phase": phase,
                                               "monotonic_ns": monotonic_ns()}))
 
+    def _trace_decode(self, turn: _Turn, round_index: int, timing: dict) -> None:
+        _TURN_TIMING_LOG.info(json.dumps({"type": "trace.turn.decode", "session": self.turn_timing_trace_id,
+                                          "generation": turn.generation, "round": round_index, **timing}))
+
     def _await_commit(self, turn: _Turn) -> bool:
         with self._changed:
             self._changed.wait_for(lambda: self._active is not turn or turn.committed)
@@ -313,6 +318,9 @@ class AcousticTurnSession:
             self._trace(turn, "reply_ready")
             return self._await_commit(turn)
 
+        def trace_decode(round_index, timing):
+            self._trace_decode(turn, round_index, timing)
+
         try:
             if turn.cancelled.is_set():
                 return
@@ -325,7 +333,8 @@ class AcousticTurnSession:
                 raise ValueError("acoustic embedder returned no audio for the input span")
             self._trace(turn, "model_start")
             observed = set()
-            gate = AcousticCommitGate(release_reply, lambda: turn.committed)
+            gate = AcousticCommitGate(release_reply, lambda: turn.committed,
+                                      trace_decode if self.turn_timing_trace_id is not None else None)
             with closing(self._run_turn(
                 turn.messages, media=media, cancelled=turn.cancelled,
                 await_commit=gate,
@@ -335,6 +344,10 @@ class AcousticTurnSession:
                         if isinstance(event, NativeAssistantTurn) and "first_reply" not in observed:
                             self._trace(turn, "first_reply")
                             observed.add("first_reply")
+                        if (isinstance(event, NativeAssistantTurn) and event.text
+                                and "first_public_text" not in observed):
+                            self._trace(turn, "first_public_text")
+                            observed.add("first_public_text")
                         if isinstance(event, NativeSpeechFrame) and "first_nonzero_pcm" not in observed and any(event.pcm):
                             self._trace(turn, "first_nonzero_pcm")
                             observed.add("first_nonzero_pcm")

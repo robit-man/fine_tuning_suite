@@ -466,7 +466,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--trace-input-digests", action="store_true",
                         help="Write committed audio frame counts and SHA-256 digests to the server diagnostic log")
     parser.add_argument("--trace-turn-timing", action="store_true",
-                        help="Write generation phase timestamps with no text, audio or tool content")
+                        help="Write turn timestamps and native Qwen4 decode counts without recording content")
     parser.add_argument("--progressive-speech", action="store_true",
                         help="Test committed Qwen4 sentence streaming with a stock Talker using T32_SPLIT=1")
 

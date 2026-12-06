@@ -285,14 +285,19 @@ def test_invalid_or_cancelled_tool_call_cannot_dispatch():
 
 def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_tool():
     pytest.importorskip("referencing")
+    from training_suite.sophon_acoustic_session import AcousticCommitGate
+
     release_decode, committed, dispatched = Event(), Event(), Event()
     sentence = "Let me check the weather for you."
     call = NativeToolCall("weather-1", "weather", {"city": "Seattle"})
+    traces = []
 
     class Backplane:
         supports_speech_prefix = True
+        supports_decode_timing = True
 
-        def complete_turn(self, messages, *, on_speech_prefix, **_options):
+        def complete_turn(self, messages, *, on_speech_prefix, trace_decode, **_options):
+            trace_decode({"prompt_tokens": len(messages)})
             if messages[-1]["role"] == "tool":
                 assert messages[-1]["tool_call_id"] == call.id
                 return NativeAssistantTurn("It is seventeen degrees.", ())
@@ -325,7 +330,8 @@ def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_to
         return True
 
     events = NativeTurnRuntime(Backplane(), Speech(), progressive_speech=True).run_committed_turn(
-        _USER, tools=_DEFINITIONS, dispatch=dispatch, await_commit=commit,
+        _USER, tools=_DEFINITIONS, dispatch=dispatch,
+        await_commit=AcousticCommitGate(commit, committed.is_set, lambda index, timing: traces.append((index, timing))),
     )
     assert next(events) == NativeSpeechFrame(b"\x00\x10")
     assert not dispatched.is_set()
@@ -336,6 +342,7 @@ def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_to
     ]
     assert rest[0].calls == (call,)
     assert rest[1] == NativeSpeechFrame(b"\x00\x20")
+    assert traces == [(0, {"prompt_tokens": 1}), (1, {"prompt_tokens": 3})]
 
 
 def test_rejected_progressive_draft_cancels_decode_before_opening_the_talker():

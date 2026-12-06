@@ -1,6 +1,24 @@
 {
   "status": "paired_ornith_tool_retention_completed_turn_heads_rejected",
   "release_contract": "../sophon-omni-native/PLAN.md",
+  "prism_first_speech_decode_attribution": {
+    "status": "isolated production-client instrumentation verified, latency milestone open",
+    "planned_milestone": "Warm speech-end to physically audible meaningful reply p95 under 3 seconds, with existing quality gates",
+    "isolated_a100_host_expert_layers": 20,
+    "native_reasoning_effort": "low",
+    "catalog_schemas": 54,
+    "paired_intent_and_virtual_playback_passed": [2, 2],
+    "commit_to_first_client_pcm_ms": {"clock": 40667.214376, "conversation": 43578.330196},
+    "final_to_first_client_pcm_ms": {"clock": 66.442316, "conversation": 67.388374},
+    "clock_initial_prompt_tokens": 4530,
+    "clock_initial_prefill_to_first_token_ms": 10706.42194,
+    "clock_initial_first_token_to_thinking_close_ms": 7867.045735,
+    "clock_call_to_receipt_ms": 138.564141,
+    "clock_continuation_prompt_tokens": 4651,
+    "clock_continuation_prefill_to_first_token_ms": 6937.736215,
+    "codec_roundtrip_targets_per_effort": {"low": 88, "off": 88},
+    "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-production-decode-timing.gKmL0I/evidence.sha256"
+  },
   "historical": {
     "egg_matched_spoken": [
       5,

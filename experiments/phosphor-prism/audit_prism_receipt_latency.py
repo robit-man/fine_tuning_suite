@@ -1,7 +1,7 @@
 """Attribute receipt replay latency using matched local client and server clocks."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 from statistics import median
@@ -17,7 +17,30 @@ def elapsed(start, end):
     return None
 
 
-def trace_row(path, receipt, server_trace, seen):
+def load_decode_timing(path):
+    rounds = defaultdict(dict)
+    with path.open() as log:
+        for line in log:
+            if not line.startswith('{"type": "trace.turn.decode",'):
+                continue
+            row = json.loads(line)
+            key = (row["session"], row["generation"])
+            index = row["round"]
+            if type(index) is not int or index < 0 or index in rounds[key]:
+                raise ValueError("duplicate or invalid native decode round")
+            rounds[key][index] = {
+                "round": index, "prompt_tokens": row["prompt_tokens"], "generated_tokens": row["generated_tokens"],
+                "reasoning_tokens": row["reasoning_tokens"], "stop_reason": row["stop_reason"],
+                "pack_ms": elapsed(row["pack_started_ns"], row["prefill_started_ns"]),
+                "prefill_to_first_token_ms": elapsed(row["prefill_started_ns"], row["first_token_ns"]),
+                "first_token_to_reasoning_close_ms": elapsed(row["first_token_ns"], row["reasoning_closed_ns"]),
+                "reasoning_close_to_stop_ms": elapsed(row["reasoning_closed_ns"], row["decode_finished_ns"]),
+                "total_decode_ms": elapsed(row["prefill_started_ns"], row["decode_finished_ns"]),
+            }
+    return {key: [rows[index] for index in sorted(rows)] for key, rows in rounds.items()}
+
+
+def trace_row(path, receipt, server_trace, seen, decode_timing):
     rows = events(path) if path.is_file() else []
     commits = [row for row in rows if row["type"] == "input.committed"]
     item = {"case": receipt["case"], "client_commits": len(commits), "events_sha256": digest(path) if rows else None,
@@ -59,6 +82,8 @@ def trace_row(path, receipt, server_trace, seen):
         "commit_to_client_pcm_ms": elapsed(commit["monotonic_ns"], first_pcm),
         "first_client_pcm_to_player_open_ms": elapsed(first_pcm, first_open),
     })
+    if rounds := decode_timing.get((timing["session"], generation)):
+        item["decode_rounds"] = rounds
     return item
 
 
@@ -69,12 +94,14 @@ def main():
     args = parser.parse_args()
     panel = load_panel(args.panel)
     server_trace = load_server_timing(args.server_log)
+    decode_timing = load_decode_timing(args.server_log)
     receipts = events(args.ledger)
     identifiers = [receipt["case"] for receipt in receipts]
     if len(identifiers) != len(set(identifiers)) or not set(identifiers) <= panel.keys():
         raise ValueError("replay ledger does not match the pinned case names")
     seen = set()
-    rows = [trace_row(args.run / receipt["case"] / "events.jsonl", receipt, server_trace, seen) for receipt in receipts]
+    rows = [trace_row(args.run / receipt["case"] / "events.jsonl", receipt, server_trace, seen, decode_timing)
+            for receipt in receipts]
     totals = {}
     for label, selected in {
         "action_requested": [row for row in rows if panel[row["case"]].expected_tool],

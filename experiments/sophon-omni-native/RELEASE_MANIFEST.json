@@ -627,5 +627,32 @@
     "weights_changed": "default_voice_conditioning",
     "baked_default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
     "deployed_context_tokens": 32768
+  },
+  "phosphor_harness_0_4_13": {
+    "harness_revision": "614ca44851e2f3156f1a4716c17f6ad29cf25625",
+    "npm": {
+      "version": "0.4.13",
+      "integrity": "sha512-C3JYBjuZg9Q3/zmkRg7+d/B2kfhjIxc1nyYQ70W66WVrkHl6Dir3dOf/4XcyB3ImyhpYAqZE4XH/n66DEXgRpA==",
+      "runtime_sha256_list": "4283ccf5583843e68aaed3ce73e1b58fd296342340656510632f2f97d0193c50",
+      "verified_python_files": 20,
+      "anonymous_download_and_clean_install": true,
+      "cli_help": true
+    },
+    "strict_fixture_evaluation": "phosphor_grounded_browser_clock_v6"
+  },
+  "phosphor_ollama_three_reference_default": {
+    "manifest_verified": true,
+    "previous_digest": "8354548084ce16913044c4e3add199595729fd0c3289359d7ca3ed4e05519ae6",
+    "published_digest": "786a3951627039cdcd6116115ea90deccd0871643bc0eac8bfbf5dd8f67a9e99",
+    "tag": "robit/phosphor:iq3-xxs-preview",
+    "verified_anonymous_blob": "afcea8c157c4ce7110f0b1882b48a82c1e9aa3b63445c79860a681ca00554549",
+    "voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "unchanged_layers": 4,
+    "adapter_revision": "95aca35c8922af866cabdc7f96a5ea1033b8d310",
+    "clean_managed_store_verified": true,
+    "public_voice_range_verified": true,
+    "supported_runtime": "Qwen Omni Adapters on Jetson AGX Orin",
+    "original_release_archived_locally": true,
+    "qualification": "anonymous layer and managed extraction verified"
   }
 }

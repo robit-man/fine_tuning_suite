@@ -7919,5 +7919,158 @@
       "date-retest.jsonl": "0dffc099a42412e54c18f7f028f91e7b2443eb18b9ded36806a2c5b5b8851698",
       "date-verified-weekday.jsonl": "a0f5c9ab674512ea678fece66e8fc95a9fee2b9690bc1672eb92450ba8c3be24"
     }
+  },
+  "phosphor_grounded_browser_clock_v6": {
+    "baseline_release": {
+      "passed": 2,
+      "cases": 5
+    },
+    "candidate_1": {
+      "passed": 0,
+      "cases": 5
+    },
+    "matched_candidates": {
+      "passed": 5,
+      "cases": 5,
+      "same_pcm": 5
+    },
+    "held_out": {
+      "passed": 2,
+      "cases": 4
+    },
+    "median_first_speaker_seconds": 21.606,
+    "rows": {
+      "map": {
+        "passed": true,
+        "same_pcm_as_previous_release": true,
+        "tool_calls": {
+          "follow_verified_browser_link": 1,
+          "get_current_time": 1
+        },
+        "verified_hops": 1,
+        "actual_paths": [
+          "/voice/map/destination/"
+        ],
+        "clock_required_and_used": true,
+        "first_speaker_seconds": 25.738,
+        "used_scoped_generation": true
+      },
+      "multi-museum": {
+        "passed": true,
+        "same_pcm_as_previous_release": true,
+        "tool_calls": {
+          "follow_verified_browser_link": 2
+        },
+        "verified_hops": 2,
+        "actual_paths": [
+          "/voice/multi-museum/intermediate/",
+          "/voice/multi-museum/destination/"
+        ],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 26.342,
+        "used_scoped_generation": true
+      },
+      "multi-repeat": {
+        "passed": true,
+        "same_pcm_as_previous_release": true,
+        "tool_calls": {
+          "follow_verified_browser_link": 1
+        },
+        "verified_hops": 2,
+        "actual_paths": [
+          "/voice/multi-repeat/intermediate/",
+          "/voice/multi-repeat/destination/"
+        ],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 15.486,
+        "used_scoped_generation": true
+      },
+      "multi-research": {
+        "passed": true,
+        "same_pcm_as_previous_release": true,
+        "tool_calls": {
+          "follow_verified_browser_link": 1
+        },
+        "verified_hops": 2,
+        "actual_paths": [
+          "/voice/multi-research/intermediate/",
+          "/voice/multi-research/destination/"
+        ],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 16.035,
+        "used_scoped_generation": true
+      },
+      "guided-route": {
+        "passed": true,
+        "same_pcm_as_previous_release": true,
+        "tool_calls": {
+          "follow_verified_browser_link": 2
+        },
+        "verified_hops": 2,
+        "actual_paths": [
+          "/voice/guided-route/intermediate/",
+          "/voice/guided-route/destination/"
+        ],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 33.531,
+        "used_scoped_generation": true
+      },
+      "holdout-station": {
+        "passed": false,
+        "same_pcm_as_previous_release": false,
+        "tool_calls": {},
+        "verified_hops": 0,
+        "actual_paths": [],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": null,
+        "used_scoped_generation": false
+      },
+      "holdout-three": {
+        "passed": false,
+        "same_pcm_as_previous_release": false,
+        "tool_calls": {
+          "follow_verified_browser_link": 1
+        },
+        "verified_hops": 2,
+        "actual_paths": [
+          "/voice/holdout-three/step-1/",
+          "/voice/holdout-three/step-2/"
+        ],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 17.474,
+        "used_scoped_generation": true
+      },
+      "holdout-clock": {
+        "passed": true,
+        "same_pcm_as_previous_release": false,
+        "tool_calls": {
+          "get_current_time": 1,
+          "follow_verified_browser_link": 1
+        },
+        "verified_hops": 1,
+        "actual_paths": [
+          "/voice/holdout-clock/step-1/"
+        ],
+        "clock_required_and_used": true,
+        "first_speaker_seconds": 30.848,
+        "used_scoped_generation": true
+      },
+      "holdout-unclear": {
+        "passed": true,
+        "same_pcm_as_previous_release": false,
+        "tool_calls": {
+          "follow_verified_browser_link": 1
+        },
+        "verified_hops": 0,
+        "actual_paths": [],
+        "clock_required_and_used": false,
+        "first_speaker_seconds": 15.087,
+        "used_scoped_generation": true
+      }
+    },
+    "receipt_sha256": "05c87061400a8bbb8b038b315c10dfcf76c88c3b33253c81adc1d0eababf1a90",
+    "harness_revision": "614ca44851e2f3156f1a4716c17f6ad29cf25625",
+    "physical_clock_passed": true,
+    "unit_tests_passed": 77
   }
 }

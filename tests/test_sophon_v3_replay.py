@@ -104,6 +104,31 @@ def test_v3_deployed_client_keeps_later_tools_and_does_not_mix_playback_clocks(r
     assert timing["observed_cancellations"] == 1
 
 
+def test_v3_ornith_requires_unique_fixture_receipt_and_current_native_commit(monkeypatch):
+    probe_path = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(probe_path))
+    bridge = importlib.import_module("ornith_duplex_v3_portal")
+    calls = [{"name": "search_flights", "id_sha256": "decision"}]
+    rows = [
+        {"event": "turn_committed", "generation": 2, "monotonic_us": 100},
+        {"event": "voice_native_decision", "generation": 2, "monotonic_us": 110, "committed": True,
+         "tool_choice": "auto", "calls": calls},
+        {"event": "tool_call", "generation": 2, "monotonic_us": 115, "calls": calls},
+        {"event": "tool_result", "generation": 2, "monotonic_us": 235, "id_sha256": "decision",
+         "name": "search_flights", "status": "ok"},
+    ]
+    arguments = {"destination": "Seattle", "date": "May 8"}
+    receipt = {"function": "search_flights", "args": arguments, "mock_result": {"status": "success"},
+               "schema_valid": True, "start_monotonic_ns": 114_000, "result_monotonic_ns": 233_000}
+    result = bridge.link_native_results(rows, [receipt], {"search_flights"}, 99_000)
+    assert [(call["function"], call["args"]) for call in result["calls"]] == [("search_flights", arguments)]
+    duplicate = bridge.link_native_results(rows, [receipt, receipt], {"search_flights"}, 99_000)
+    assert duplicate["calls"] == [] and duplicate["unlinked_fixture_receipts"] == [0, 1]
+    cancelled = [*rows[:-1], {"event": "barge_in", "generation": 2, "monotonic_us": 201}, rows[-1]]
+    fenced = bridge.link_native_results(cancelled, [receipt], {"search_flights"}, 99_000)
+    assert fenced["calls"] == [] and len(fenced["unlinked_native_calls"]) == 1
+
+
 def test_v3_native_trace_retains_arguments_and_requires_a_linked_mcp_result(replay_tools):
     module = importlib.import_module("replay_duplex_v3")
     first = {"type": "response.tool.call", "id": "call-a", "name": "order",

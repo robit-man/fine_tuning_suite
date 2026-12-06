@@ -124,6 +124,8 @@ def read_profile(path: Path) -> dict:
         pinned = set(_VIDEO_PROCESSOR_PINS)
         paths = {"processor"}
         optional = {"source", "frame_size"}
+        if "image_preprocessor_sha256" in video:
+            pinned.add("image_preprocessor_sha256")
         if source == "qwen3_omni_projected":
             pinned.add("projector_sha256")
             paths.add("projector")
@@ -222,7 +224,7 @@ def load_sessions(profile: dict, memory_limit_mib: int):
                           allow_expression=expression != 0)
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     runtime = NativeTurnRuntime(backplane, speech)
-    accepts_current_image = getattr(backplane, "processor", None) is not None
+    accepts_current_image = getattr(backplane, "accepts_current_image", getattr(backplane, "processor", None) is not None)
     accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
         metadata["current_image"] = True
@@ -299,7 +301,9 @@ def _load_backplane(profile: dict, load_default):
         metadata["native_attention_adapter_sha256"] = adapter["sha256"]
     if video is None:
         return Qwen4AudioBackplane(*options), metadata
-    from training_suite.models.qwen4_video_backplane import Qwen4VideoBackplane, load_original_video, load_video_projection
+    from training_suite.models.qwen4_video_backplane import (
+        Qwen4VideoBackplane, load_original_image, load_original_video, load_video_projection,
+    )
 
     source = video.get("source", "qwen3_omni_projected")
     if source == "qwen4_original":
@@ -314,7 +318,13 @@ def _load_backplane(profile: dict, load_default):
             metadata["video_layerwise_sha256"] = video["layerwise_projector_sha256"]
     metadata.update(current_video=True, native_video_tensors=count, video_encoder_source=source,
                     video_frame_size=video.get("frame_size", 128))
-    return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode), metadata
+    encode_image = None
+    if "image_preprocessor_sha256" in video:
+        encode_image, image_count = load_original_image(video, composite, device="cuda:0")
+        metadata.update(current_image=True, native_image_tensors=image_count,
+                        image_encoder_source="qwen4_original", image_preprocessor_sha256=video["image_preprocessor_sha256"])
+    return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode,
+                              encode_image=encode_image), metadata
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

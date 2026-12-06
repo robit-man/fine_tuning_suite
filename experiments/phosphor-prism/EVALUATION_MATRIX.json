@@ -2461,6 +2461,71 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-geometry.MBqanN/probe.py",
         "sha256": "1e3c93f0626a5437b672ee5f17ddf9e23a142af0e66c02a1df9bcfdfc9737587"
       }
+    },
+    "original_image_native_preservation": {
+      "scope": "Pinned original image tower inside the frozen Qwen4 Prism profile with Omni video and native Omni audio",
+      "prefill_and_greedy_parity_cases": 4,
+      "exact_cached_decode_steps": 113,
+      "reference": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/parity/summary.json",
+        "sha256": "a4382e9f9c2c60def99777c0aefccf21c9308b416a35d5939e506df54dea5de1"
+      },
+      "native_image_tensors": 333,
+      "image_source": "qwen4_original",
+      "original_image_preprocessor_sha256": "87f21cf5bc2c54d3932ae6f9c1a7a7bae4fa08f622a78b92242ff291f1aaad3b",
+      "first_live": {
+        "cases": 8,
+        "passed": 6,
+        "image_conditioned_tool_chains_passed": 2,
+        "missing_speech_clarified": true,
+        "unwanted_lookup_cases": [
+          "jasper",
+          "gold-left"
+        ],
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/live/summary.json",
+          "sha256": "3c4931df07055f5d20c8990b5a1280f3af28ea0bc28639995407cd060089b520"
+        },
+        "speaker_playback": [
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/speaker/gold.finished",
+            "sha256": "7b447d112e8829e3e7bc178ae02917aa8c277f3be20fa21dbf211f6161b69450"
+          },
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/speaker/blue.finished",
+            "sha256": "4aaab59ae35e79cec1e6174a838b9216d2be8d542e7316270fc18010e822c447"
+          },
+          {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/speaker/copper-heron.finished",
+            "sha256": "b092b1aa322d9c6951e05da00c9390a25acd09c54db0d70df59b0e95561448f1"
+          }
+        ],
+        "captured_pcm_verification": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/speaker/audio-check.log",
+          "sha256": "05df72464d0dc63cb176d584b1b4022474984f368f9a19a6826a0896fd00fd9d"
+        }
+      },
+      "tool_instruction_comparison_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-tool-policy.FOQTFk",
+      "tool_instruction_comparison": {
+        "cases": 8,
+        "original_passed": 6,
+        "explicit_tool_policy_passed": 5,
+        "gains": [
+          "gold-left"
+        ],
+        "losses": [
+          "tamarack",
+          "missing-speech"
+        ]
+      },
+      "tool_instruction_comparison_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-tool-policy.FOQTFk/comparison.json",
+        "sha256": "99db72d32636eab1c2d8a6642420bdef12397f1c90322a034de05ae8ad781bbb"
+      },
+      "input_audio_asr": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/input-asr/summary.json",
+        "sha256": "99042cf7c172b517cce93a5cfdc7d1abb7dddb7e8d8d2ccaa646bc9b4775924a"
+      }
     }
   },
   "prism_native_spoken_tools": {

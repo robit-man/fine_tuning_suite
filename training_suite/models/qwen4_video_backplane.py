@@ -69,9 +69,12 @@ def pinned_video_formatter(snapshot, processor_sha256, config):
         video_processor=SimpleNamespace(merge_size=config.spatial_merge_size,
                                         temporal_patch_size=config.temporal_patch_size,
                                         timestamp_anchor=settings.get("timestamp_anchor")),
-        vision_start_token="<|vision_start|>", vision_end_token="<|vision_end|>", video_token="<|video_pad|>",
+        image_processor=SimpleNamespace(merge_size=config.spatial_merge_size),
+        vision_start_token="<|vision_start|>", vision_end_token="<|vision_end|>",
+        video_token="<|video_pad|>", image_token="<|image_pad|>",
     )
     native.replace_video_token = MethodType(processor.replace_video_token, native)
+    native.replace_image_token = MethodType(processor.replace_image_token, native)
     native._calculate_timestamps = MethodType(processor._calculate_timestamps, native)
     return native
 
@@ -85,88 +88,112 @@ def _anchor(ids, needle):
 
 def pack_video_rows(backplane, geometry, formatter, history, video, grid, fps, *, tools=None, audio=None,
                     frame_count=None, response=None):
+    return _pack_visual_rows(backplane, geometry, formatter, history, video, grid, "video", tools=tools,
+                             audio=audio, response=response, fps=fps, frame_count=frame_count)
+
+
+def pack_image_rows(backplane, geometry, formatter, history, image, grid, *, tools=None, audio=None, response=None):
+    return _pack_visual_rows(backplane, geometry, formatter, history, image, grid, "image", tools=tools,
+                             audio=audio, response=response)
+
+
+def _pack_visual_rows(backplane, geometry, formatter, history, visual, grid, kind, *, tools, audio, response,
+                      fps=None, frame_count=None):
     import torch
 
     tokenizer = backplane.tokenizer
     table = backplane.model.get_input_embeddings()
     device = table.weight.device
     grid = grid.to(device)
-    merge = formatter.video_processor.merge_size
-    if grid.shape != (1, 3) or int(grid.min()) < 1 or not 0.1 <= fps <= 30:
-        raise ValueError("a video turn needs one positive grid and a valid frame rate")
+    image = kind == "image"
+    processor = formatter.image_processor if image else formatter.video_processor
+    merge = processor.merge_size
+    if grid.shape != (1, 3) or int(grid.min()) < 1:
+        raise ValueError("a visual turn needs one positive grid")
     temporal, height, width = grid[0].tolist()
+    if image and temporal != 1:
+        raise ValueError("a current image needs one temporal patch")
     tiles = temporal * (height // merge) * (width // merge)
-    layerwise = video if isinstance(video, LayerwiseVideoRows) else None
+    layerwise = visual if not image and isinstance(visual, LayerwiseVideoRows) else None
     if layerwise is not None:
-        video = layerwise.embeddings
-        if len(layerwise.residuals) != 3 or any(rows.shape != video.shape for rows in layerwise.residuals):
+        visual = layerwise.embeddings
+        if len(layerwise.residuals) != 3 or any(rows.shape != visual.shape for rows in layerwise.residuals):
             raise ValueError("each native visual tap needs the same video grid and Qwen4 width")
-    if height % merge or width % merge or video.shape != (tiles, backplane.signature.hidden_width):
-        raise ValueError("video projections do not match the native Qwen4 grid")
+    if height % merge or width % merge or visual.shape != (tiles, backplane.signature.hidden_width):
+        raise ValueError(f"{kind} features do not match the native Qwen4 grid")
     prefix = backplane.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=backplane.think)
     target_ids, target_labels = [], []
     if response is not None:
         if isinstance(response, str) and response.strip():
             response = {"role": "assistant", "content": response}
         if not isinstance(response, dict) or response.get("role") != "assistant":
-            raise ValueError("native video supervision requires one assistant response")
+            raise ValueError("native visual supervision requires one assistant response")
         full_ids, full_labels = backplane.encoder.render_tokens_and_labels(
             [*history, response], tools, enable_thinking=backplane.think,
         )
         if full_ids[:len(prefix)] != prefix or len(full_ids) != len(full_labels):
-            raise ValueError("video supervision changed the native generation prefix")
+            raise ValueError("visual supervision changed the native generation prefix")
         target_ids, target_labels = full_ids[len(prefix):], full_labels[len(prefix):]
         if not any(label != -100 for label in target_labels):
-            raise ValueError("native video response has no trainable tokens")
-    marker = tokenizer.tokenize_segment("<|vision_start|><|video_pad|><|vision_end|>", allow_special=True)
+            raise ValueError("native visual response has no trainable tokens")
+    marker = tokenizer.tokenize_segment(f"<|vision_start|><|{kind}_pad|><|vision_end|>", allow_special=True)
     if len(marker) != 3:
-        raise ValueError("checkpoint lacks the native video delimiters")
+        raise ValueError(f"checkpoint lacks the native {kind} delimiters")
     start = _anchor(prefix, marker)
-    patch = formatter.video_processor.temporal_patch_size
-    if frame_count is None:
-        frame_count = temporal * patch
-    elif (frame_count + patch - 1) // patch != temporal:
-        raise ValueError("the supplied frame count differs from the processed video grid")
-    metadata = SimpleNamespace(fps=fps, frames_indices=list(range(frame_count)))
-    native_text = formatter.replace_video_token({"video_grid_thw": grid, "video_metadata": [metadata]}, 0)
-    prefix[start:start + len(marker)] = tokenizer.tokenize_segment(native_text, allow_special=True)
+    if image:
+        native_text = formatter.replace_image_token({"image_grid_thw": grid}, 0)
+        prefix[start + 1:start + 2] = tokenizer.tokenize_segment(native_text, allow_special=True)
+    else:
+        if not 0.1 <= fps <= 30:
+            raise ValueError("a video turn needs a valid frame rate")
+        patch = processor.temporal_patch_size
+        if frame_count is None:
+            frame_count = temporal * patch
+        elif (frame_count + patch - 1) // patch != temporal:
+            raise ValueError("the supplied frame count differs from the processed video grid")
+        metadata = SimpleNamespace(fps=fps, frames_indices=list(range(frame_count)))
+        native_text = formatter.replace_video_token({"video_grid_thw": grid, "video_metadata": [metadata]}, 0)
+        prefix[start:start + len(marker)] = tokenizer.tokenize_segment(native_text, allow_special=True)
     if audio is not None:
         if audio.ndim != 2 or not audio.shape[0] or audio.shape[1] != backplane.signature.hidden_width:
             raise ValueError("projected audio must contain native width rows")
         start = _anchor(prefix, [backplane.audio_token_id])
         prefix[start:start + 1] = [backplane.audio_token_id] * audio.shape[0]
     if not 0 < len(prefix) + len(target_ids) <= backplane.signature.context_limit:
-        raise ValueError("Qwen4 audio-video turn exceeds the native context")
+        raise ValueError("Qwen4 multimodal turn exceeds the native context")
     ids = torch.tensor([prefix + target_ids], dtype=torch.long, device=device)
     labels = torch.tensor([[-100] * len(prefix) + target_labels], dtype=torch.long, device=device) if target_ids else None
-    video_mask = ids == marker[1]
-    video_positions = video_mask[0].nonzero(as_tuple=True)[0]
-    if video_positions.numel() != tiles:
-        raise RuntimeError("native video marker expansion disagrees with the projected rows")
-    position, delta = geometry.get_rope_index(ids, video_mask.to(torch.int) * 2, video_grid_thw=grid)
+    visual_mask = ids == marker[1]
+    visual_positions = visual_mask[0].nonzero(as_tuple=True)[0]
+    if visual_positions.numel() != tiles:
+        raise RuntimeError(f"native {kind} marker expansion disagrees with the feature rows")
+    modality = visual_mask.to(torch.int) * (1 if image else 2)
+    position, delta = geometry.get_rope_index(ids, modality, **{f"{kind}_grid_thw": grid})
     # Activation checkpointing can make frozen token embeddings a gradient leaf.
-    embeddings = table(ids).index_copy(1, video_positions, video.to(device, table.weight.dtype).unsqueeze(0))
+    embeddings = table(ids).index_copy(1, visual_positions, visual.to(device, table.weight.dtype).unsqueeze(0))
     if audio is not None:
         audio_positions = (ids[0] == backplane.audio_token_id).nonzero(as_tuple=True)[0]
         embeddings = embeddings.index_copy(1, audio_positions, audio.to(device, table.weight.dtype).unsqueeze(0))
     if layerwise is not None:
         return Qwen4LayerwiseVideoInput(ids, embeddings, labels, position_ids=position, rope_delta=delta,
-                                        visual_positions=video_positions, layer_residuals=layerwise.residuals)
+                                        visual_positions=visual_positions, layer_residuals=layerwise.residuals)
     return Qwen4AudioInput(ids, embeddings, labels, position_ids=position, rope_delta=delta)
 
 
 class Qwen4VideoBackplane(Qwen4AudioBackplane):
-    """Attach one current clip to the same audio turn, including tool continuations."""
+    """Attach the current image or clip to an audio turn, including tool continuations."""
 
     accepts_current_video = True
 
-    def __init__(self, *args, geometry, formatter, encode_video, **kwargs):
+    def __init__(self, *args, geometry, formatter, encode_video, encode_image=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.geometry = geometry
         self.formatter = formatter
         self.encode_video = encode_video
-        self._clip = None
-        self._video_features = None
+        self.encode_image = encode_image
+        self.accepts_current_image = encode_image is not None
+        self._current_visual = None
+        self._visual_features = None
 
     def prefill(self, packed):
         with video_layer_residuals(self.model, packed):
@@ -175,37 +202,44 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
     def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None):
         import torch
 
-        clips = [(index, part) for index, message in enumerate(messages) if isinstance(message.get("content"), list)
-                 for part in message["content"] if part.get("type") == "video"]
-        if not clips:
-            self._clip, self._video_features = None, None
+        visuals = [(index, part) for index, message in enumerate(messages) if isinstance(message.get("content"), list)
+                   for part in message["content"] if part.get("type") in ("image", "video")]
+        if not visuals:
+            self._current_visual, self._visual_features = None, None
             return super().pack(messages, media, tools=tools, audio_index=audio_index, response=response)
-        if len(clips) != 1:
-            raise ValueError("the audio-video route expects a single current clip")
-        index, clip = clips[0]
-        # A visual-only turn keeps the clip on its user message through tool reinjection.
+        if len(visuals) != 1:
+            raise ValueError("the multimodal route expects a single current image or clip")
+        index, visual = visuals[0]
+        kind = visual["type"]
+        if kind == "image" and not self.accepts_current_image:
+            raise ValueError("the profile has no pinned original image processor")
+        # A visual-only turn keeps its attachment on the user message through tool reinjection.
         turn_index = audio_index
         if turn_index is None:
             turn_index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), None)
         if index != turn_index or messages[index]["role"] != "user":
-            raise ValueError("video must belong to the current user turn")
+            raise ValueError(f"{kind} must belong to the current user turn")
         history = list(messages)
-        parts = [part if part is not clip else {"type": "video"} for part in messages[index]["content"]]
+        parts = [part if part is not visual else {"type": kind} for part in messages[index]["content"]]
         audio = None
         if media is not None:
             mask = media.attention_mask
             if (media.embeddings.ndim != 3 or media.embeddings.shape[0] != 1 or mask.dtype != torch.bool
                     or mask.shape != media.embeddings.shape[:2]):
-                raise ValueError("invalid audio span for the video turn")
+                raise ValueError("invalid audio span for the visual turn")
             audio = media.embeddings[mask]
             parts.insert(0, {"type": "audio"})
         history[index] = {**messages[index], "content": parts}
-        if self._clip is not clip:
-            self._video_features = self.encode_video(clip["frames"])
-            self._clip = clip
-        rows, grid = self._video_features
-        return pack_video_rows(self, self.geometry, self.formatter, history, rows, grid, clip["fps"],
-                               tools=tools, audio=audio, frame_count=len(clip["frames"]), response=response)
+        if self._current_visual is not visual:
+            self._visual_features = (self.encode_image(visual["image"]) if kind == "image"
+                                     else self.encode_video(visual["frames"]))
+            self._current_visual = visual
+        rows, grid = self._visual_features
+        if kind == "image":
+            return pack_image_rows(self, self.geometry, self.formatter, history, rows, grid,
+                                   tools=tools, audio=audio, response=response)
+        return pack_video_rows(self, self.geometry, self.formatter, history, rows, grid, visual["fps"],
+                               tools=tools, audio=audio, frame_count=len(visual["frames"]), response=response)
 
 
 def video_frontend(settings, vision_config):
@@ -257,6 +291,31 @@ def load_original_video(settings, composite, *, device):
     tower = composite.model.visual.to(device=device, dtype=torch.bfloat16).eval()
     encode_video = bind_video_encoder(tower, processor, device, frame_size=settings.get("frame_size", 128))
     return formatter, encode_video, len(tower.state_dict())
+
+
+def load_original_image(settings, composite, *, device):
+    import torch
+    from transformers import Qwen2VLImageProcessor
+
+    snapshot = settings["processor"]
+    check_digest(snapshot / "preprocessor_config.json", settings["image_preprocessor_sha256"], artifact="Qwen4 image processor")
+    processor = Qwen2VLImageProcessor.from_pretrained(snapshot, local_files_only=True)
+    config = composite.config.vision_config
+    if (processor.merge_size != config.spatial_merge_size or processor.patch_size != config.patch_size
+            or processor.temporal_patch_size != config.temporal_patch_size):
+        raise ValueError("image preprocessing is incompatible with the original Qwen4 geometry")
+    model = composite.model
+    tower = model.visual.to(device=device, dtype=torch.bfloat16).eval().requires_grad_(False)
+
+    @torch.inference_mode()
+    def encode_image(image):
+        values = processor(images=[image], return_tensors="pt")
+        grid = values["image_grid_thw"].to(device)
+        result = model.get_image_features(values["pixel_values"].to(device), image_grid_thw=grid, return_dict=True)
+        rows, = result.pooler_output
+        return rows, grid
+
+    return encode_image, len(tower.state_dict())
 
 
 def load_omni_video_encoder(settings, donor_root, donor_pins, vision_config, *, device):

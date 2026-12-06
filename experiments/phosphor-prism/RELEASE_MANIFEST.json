@@ -400,5 +400,16 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/fit/attention.safetensors",
       "sha256": "08abcd76fdd719a37aed61ab6b0bf00a182cadc12b6acbcf04605d70ba8e87b7"
     }
+  },
+  "prism_original_image_preservation": {
+    "release_eligible": false,
+    "parity_cases": 4,
+    "exact_cached_decode_steps": 113,
+    "first_live_replay_passed": 6,
+    "first_live_replay_cases": 8,
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/live/summary.json",
+      "sha256": "3c4931df07055f5d20c8990b5a1280f3af28ea0bc28639995407cd060089b520"
+    }
   }
 }

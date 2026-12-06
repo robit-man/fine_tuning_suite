@@ -82,6 +82,14 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     projected = read_profile(profile_file)["prism_video"]
     assert projected["projector"] == path / "video.safetensors"
     assert projected["frame_size"] == 128
+    profile["prism_video"]["image_preprocessor_sha256"] = "0" * 64
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["prism_video"]["image_preprocessor_sha256"] == "0" * 64
+    profile["prism_video"]["image_preprocessor_sha256"] = "unversioned"
+    profile_file.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="source and pinned configuration"):
+        read_profile(profile_file)
+    del profile["prism_video"]["image_preprocessor_sha256"]
     for size in (256, 384):
         profile["prism_video"]["frame_size"] = size
         profile_file.write_text(json.dumps(profile))

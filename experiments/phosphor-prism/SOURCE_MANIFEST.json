@@ -222,6 +222,26 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-semantic-visual-fit.ZHPKwn/fit/cohort.json",
         "sha256": "ee0f2cadaf9d2e5e3a4c22b28235472a7931e6545a266b93bc4cb2565adaf347"
       }
+    },
+    "original_qwen4_image_processor": {
+      "artifact_pins": [
+        {
+          "path": "/eval/fine-tuning-suite/sophon-omni-native/model-cache/qwen4/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920/processing_qwen4.py",
+          "sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/sophon-omni-native/model-cache/qwen4/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920/preprocessor_config.json",
+          "sha256": "87f21cf5bc2c54d3932ae6f9c1a7a7bae4fa08f622a78b92242ff291f1aaad3b"
+        }
+      ],
+      "source_parity_profile": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/profile.json",
+        "sha256": "6f8e553b9614e7f98498e2b6b8cfdc7968d693ef5f1280190352ed0bec40c164"
+      },
+      "native_image_preservation_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-preservation.SYcyMK/parity/summary.json",
+        "sha256": "a4382e9f9c2c60def99777c0aefccf21c9308b416a35d5939e506df54dea5de1"
+      }
     }
   },
   "prism_native_tool_curriculum": {

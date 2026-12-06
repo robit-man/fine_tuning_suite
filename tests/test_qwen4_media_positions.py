@@ -64,7 +64,7 @@ def test_video_only_tool_continuation_keeps_current_clip(monkeypatch):
     encoded = object(), object()
     clip = {"type": "video", "frames": [object()], "fps": 2}
     calls = []
-    backplane._clip = backplane._video_features = None
+    backplane._current_visual = backplane._visual_features = None
     backplane.geometry = backplane.formatter = None
 
     def encode(frames):
@@ -111,6 +111,48 @@ def test_video_answer_labels_follow_expanded_native_media_prefix():
     packed.inputs_embeds.sum().backward()
     torch.testing.assert_close(rows.grad, torch.ones_like(rows))
     torch.testing.assert_close(audio.grad, torch.ones_like(audio))
+
+
+def test_image_media_type_and_embeddings_survive_acoustic_tool_continuation():
+    table = torch.nn.Embedding(32, 2).requires_grad_(False)
+    image = {"type": "image", "image": object()}
+    pixels = torch.tensor([[2., 3.], [4., 5.]])
+    acoustic = torch.tensor([[[7., 8.]]])
+    seen = []
+
+    def encode(still):
+        seen.append(still)
+        return pixels, torch.tensor([[1, 2, 4]])
+
+    def rope(ids, modalities, *, image_grid_thw):
+        assert modalities.tolist() == [[0, 0, 0, 1, 1, 0, 0]]
+        assert image_grid_thw.tolist() == [[1, 2, 4]]
+        return ids.expand(3, -1, -1), torch.tensor([[-1]])
+
+    tokenizer = SimpleNamespace(tokenize_segment=lambda key, **_: {
+        "<|audio_pad|>": [6], "<think>": [24], "<|vision_start|><|image_pad|><|vision_end|>": [7, 8, 9],
+        "<|image_pad|><|image_pad|>": [8, 8],
+    }[key])
+    model = SimpleNamespace(config=SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,
+                                                     max_position_embeddings=32), get_input_embeddings=lambda: table)
+    formatter = SimpleNamespace(image_processor=SimpleNamespace(merge_size=2),
+                                replace_image_token=lambda *_: "<|image_pad|><|image_pad|>")
+    encoder = SimpleNamespace(render_tokens=lambda *_args, **_options: [1, 6, 7, 8, 9, 3])
+    backplane = qwen4_video_backplane.Qwen4VideoBackplane(
+        model, tokenizer, encoder, None, geometry=SimpleNamespace(get_rope_index=rope), formatter=formatter,
+        encode_video=None, encode_image=encode,
+    )
+    media = SimpleNamespace(embeddings=acoustic, attention_mask=torch.tensor([[True]]))
+    user = {"role": "user", "content": [image]}
+    for history in ([user], [user, {"role": "assistant", "content": ""}, {"role": "tool", "content": "Verified"}]):
+        packed = backplane.pack(history, media, audio_index=0)
+        assert isinstance(packed, Qwen4AudioInput)
+        assert not isinstance(packed, qwen4_video_backplane.Qwen4LayerwiseVideoInput)
+        assert packed.input_ids.tolist() == [[1, 6, 7, 8, 8, 9, 3]]
+        assert packed.rope_delta.item() == -1
+        torch.testing.assert_close(packed.inputs_embeds[:, 1:2], acoustic)
+        torch.testing.assert_close(packed.inputs_embeds[0, 3:5], pixels)
+    assert seen == [image["image"]]
 
 
 def test_omni_deepstack_projection_preserves_the_pooler_and_order_of_native_taps():

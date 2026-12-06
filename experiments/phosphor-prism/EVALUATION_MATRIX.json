@@ -2682,7 +2682,7 @@
       }
     },
     "video_decoder_state_ridge": {
-      "status": "independent_signs_missed_live_av_replay_running",
+      "status": "rejected_visual_and_audiovisual_regressions",
       "rank": 16,
       "source_clips_per_layer": 24,
       "inputs": {
@@ -2758,6 +2758,15 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/independent-signs/read/video-first/summary.json",
             "sha256": "dfcb2c2988786c9c5dae0b6fbb8a44e95bf1e0bee7f6f71a51b5496d5aa30007"
           }
+        }
+      },
+      "audiovisual_tools": {
+        "cases": 10,
+        "prior_layerwise_passed": 1,
+        "aligned_state_model_passed": 0,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-native-decoder-alignment.crlCp6/independent-av/paired-previous-layerwise.json",
+          "sha256": "356781b75df97248aa6716611d9669020bfa876630321bb76b4300e4f8a70f03"
         }
       }
     }

@@ -8854,7 +8854,7 @@
       }
     },
     "transcript_guided_continuation": {
-      "status": "resident_transcript_teacher_materialized",
+      "status": "distillation_optimizer_completed_candidate_evaluation_running",
       "initial_adapter_sha256": "8228b82f01a461b29602bbebec6eb27f2259624ab77321c73a4f8ce225b12765",
       "matching_native_answer_tokens": 249,
       "acoustic_training_pairs": 18,
@@ -8927,6 +8927,68 @@
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/recording-schedule.json",
             "sha256": "e94b59b307c7347c14864367bef376f6e5ff1c934e4867e0e9ee2e49356807c5"
           }
+        }
+      },
+      "distillation_progress": {
+        "status": "distillation_optimizer_completed_candidate_evaluation_running",
+        "optimizer_updates": 72,
+        "distilled_updates": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70
+        ],
+        "initial_mixed_validation_loss": 0.5320936326590061,
+        "validation": [
+          {
+            "step": 24,
+            "loss": 0.5439721838781318
+          },
+          {
+            "step": 48,
+            "loss": 0.5397107323670493
+          },
+          {
+            "step": 72,
+            "loss": 0.5387215337111937
+          }
+        ],
+        "best_candidate_mixed_validation_loss": 0.5387215337111937,
+        "receipts": {
+          "initial": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/initial.json",
+            "sha256": "cde625a04a370469e6bff6da7db81d1713610fc529fe72a044616e40bb71721b"
+          },
+          "optimizer_steps": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/steps.jsonl",
+            "sha256": "1bee6e25d5f97b1e6bbf48fcbd468e9d76b8a45442f635eca99088dacd265336"
+          },
+          "attention_artifact": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/attention.safetensors",
+            "sha256": "4caf578de7de1328c0784d08f3bd6a11fd2b2045c85db39c449b5493134eb671"
+          },
+          "resumption_state": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/distill/state.pt",
+            "sha256": "f9813643a7a3453715e79e0397abd775546a6bc8562b7df7826862acc081b490"
+          }
+        },
+        "audit": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-transcript-distill-retry.WKxhS1/optimizer-audit.json",
+          "sha256": "2c0e6b2e605008cc42c63e5434cd9a087b5a4f769e4c3a6565b164e41b864bf2"
         }
       }
     }

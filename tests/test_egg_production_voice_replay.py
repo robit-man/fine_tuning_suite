@@ -3,7 +3,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "experiments" / "phosphor-prism"))
-from replay_egg_production_voice import assess, play_case, turn_boundary
+from replay_egg_production_voice import assess, drained_terminal, play_case, turn_boundary
 
 
 def test_replay_keeps_native_result_and_speaker_completion_independent():
@@ -33,6 +33,33 @@ def test_replay_does_not_hide_an_unwanted_call_on_an_ambiguous_turn():
     assert result["diagnosis"] == "multiple_commits"
     assert result["unexpected_call"]
     assert result["all_native_calls"] == ["get_current_time"]
+
+
+def test_expression_replay_drains_a_superseded_generation_without_passing_the_turn(monkeypatch):
+    import replay_egg_production_voice as replay
+
+    first = {"event": "turn_committed", "generation": 18, "monotonic_us": 10_100_000}
+    barge = {"event": "barge_in", "generation": 18, "monotonic_us": 10_161_000, "merged": True}
+    second = {"event": "turn_committed", "generation": 19, "monotonic_us": 12_100_000}
+    terminal = {"event": "turn_complete", "generation": 19, "monotonic_us": 19_100_000}
+    batches = iter([
+        [{"__CURSOR": "baseline"}],
+        [{"__CURSOR": index, "voice": row} for index, row in enumerate((first, barge, second))],
+        [{"__CURSOR": "drained", "voice": terminal}],
+    ])
+    monkeypatch.setattr(replay, "journal", lambda *_: next(batches))
+    monkeypatch.setattr(replay, "voice_event", lambda row: row.get("voice"))
+    monkeypatch.setattr(replay, "inject", lambda *_: None)
+    monkeypatch.setattr(replay.time, "monotonic_ns", lambda: 10_000_000_000)
+    monkeypatch.setattr(replay.time, "sleep", lambda _: None)
+
+    events, expired = play_case(None, b"", timeout=80, drain_timeout=65, drain_superseded=True)
+    assert not expired
+    assert drained_terminal(events) == terminal
+    assert drained_terminal([first, second, terminal]) is None
+    result = assess({"expected_tool": None}, events)
+    assert result["diagnosis"] == "multiple_commits"
+    assert not result["completed_speaker_reply"]
 
 
 def test_replay_waits_for_the_committed_generation_and_records_late_failure(monkeypatch):

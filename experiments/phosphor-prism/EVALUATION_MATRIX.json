@@ -10831,6 +10831,66 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-duplex-barge.7WCbhC/final.sha256",
         "sha256": "f4cafbb3ad1f4b93f0d9d96355761e61d7fbbd87377f970a815e0b5fe2d6b30f"
       }
+    },
+    "interrupted_context_candidate": {
+      "status": "stale_topic_reproduced_correction_phrase_audible_in_separate_case",
+      "harness_source": "55ba9b00be9e02f6b2049296b5dac8e922f321e7",
+      "grounded_barge_in_recovery": [
+        0,
+        1
+      ],
+      "playback_stop_monitor_only": [
+        1,
+        1
+      ],
+      "same_turn_correction_commits": 1,
+      "same_turn_correction_stale_or_precommit_outputs": 0,
+      "same_turn_correction_expected_fact_heard": true,
+      "unrequested_date_added_in_prepared_reply": true,
+      "physical_latency_qualified": false,
+      "panel": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-interrupted-context.avWUv2/final-panel.sha256",
+        "sha256": "90a5196f65dfeeb5b8e2bb4d8c704f8b3e4e0031fc656954c0abb4e6a50739ea"
+      },
+      "independent_asr": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-interrupted-context.avWUv2/speaker-asr.json",
+        "sha256": "b88e4825b8a745e9b269a657e4e0f9813937af3287b29ca1e39fc74364627427"
+      }
+    },
+    "expression_replay_drain": {
+      "status": "paired_replay_running",
+      "original_reference_attempted": [
+        8,
+        14
+      ],
+      "original_reference_playback_completed": [
+        7,
+        14
+      ],
+      "original_adapter_attempted": [
+        0,
+        14
+      ],
+      "original_reference_double_commit_failures": 1,
+      "original_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-expressive-lora.S9A8B5/final-panel.sha256",
+        "sha256": "30102cd583aa98c66c6ea25e4e795debd70de751e221557cff0afef28c273a98"
+      },
+      "rerun_inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-expression-drain.7cuHZf/inputs.sha256",
+        "sha256": "2e38bcfa63a9386c65403af780993aaccd14549f113726e0f83bdc9eb8d7fa69"
+      }
+    },
+    "same_host_effect_witness": {
+      "status": "component_pass_production_smoke_queued",
+      "harness_source": "05b0f1002c7f7869770c28ab461bc9f7e494c969",
+      "family_count": 4,
+      "planned_production_smoke_turns": 5,
+      "exact_effects_verified": null,
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/egg-production-tool-effects.3bEU8j/inputs.sha256",
+        "sha256": "7c1324e34382c9d2e8dd0e13bd3683f746ef54eb10229abcbcc7b25ef4fa814e"
+      }
     }
   }
 }

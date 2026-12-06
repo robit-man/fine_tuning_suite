@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 
 from replay_egg_duplex_barge import SpeakerMonitor
-from replay_egg_production_voice import assess, play_case, runtime
+from replay_egg_production_voice import assess, drained_terminal, play_case, runtime
 
 
 CUES = ("[laugh]", "[laughter]", "[breath]", "[cough]", "[gasp]", "[sigh]", "[whisper]", "<strong>")
@@ -35,7 +35,7 @@ def run(args):
                     time.sleep(.05)
                 if not monitor.blocks:
                     raise RuntimeError("the production ReSpeaker monitor returned no PCM")
-                events, expired = play_case(endpoint, pcm, 80, 80)
+                events, expired = play_case(endpoint, pcm, 80, 80, drain_superseded=True)
                 time.sleep(.3)
             event_bytes = (json.dumps(events, ensure_ascii=False, indent=2) + "\n").encode()
             (args.out / f"{name}.events.json").write_bytes(event_bytes)
@@ -45,20 +45,22 @@ def run(args):
                 "path": speaker.name, "sha256": hashlib.sha256(speaker.read_bytes()).hexdigest(),
                 "captured_audible_pcm": any(row["peak"] >= 200 for row in monitor.blocks),
             }
-            result.update(prepared_expression_cues=[cue for cue in CUES if cue in prepared],
+            result.update(resolved_for_collection=drained_terminal(events) is not None,
+                          prepared_expression_cues=[cue for cue in CUES if cue in prepared],
                           trace_sha256=hashlib.sha256(event_bytes).hexdigest(), speaker=speaker_pcm)
             observations.append(result)
             results.write(json.dumps(result, ensure_ascii=False) + "\n")
             print(json.dumps({k: result[k] for k in ("case", "affect", "diagnosis", "completed_speaker_reply",
                                                       "prepared_expression_cues")}), flush=True)
-            if result["terminal_event"] is None:
+            if not result["resolved_for_collection"]:
                 break
     complete = (len(observations) == len(manifest["cases"])
-                and all(row["terminal_event"] is not None for row in observations))
+                and all(row["resolved_for_collection"] for row in observations))
     summary = {
         "arm": args.arm, "planned": len(manifest["cases"]), "attempted": len(observations),
         "collection_complete": complete,
         "completed_speaker_replies": sum(row["completed_speaker_reply"] for row in observations),
+        "multiple_commit_turns": sum(row["diagnosis"] == "multiple_commits" for row in observations),
         "unwanted_dispatches": sum(row["unexpected_call"] for row in observations),
         "prepared_cue_cases": sum(bool(row["prepared_expression_cues"]) for row in observations),
         "input_manifest_sha256": hashlib.sha256(args.panel.read_bytes()).hexdigest(),

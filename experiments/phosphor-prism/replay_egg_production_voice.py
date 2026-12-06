@@ -115,7 +115,26 @@ def turn_boundary(events):
     return commits, None
 
 
-def play_case(endpoint, audio, timeout, drain_timeout):
+def drained_terminal(events):
+    """Find the final terminal after all prior committed generations have drained or barged."""
+    active = set()
+    latest = None
+    terminal = None
+    for row in events:
+        event, generation = row["event"], row.get("generation")
+        if event == "turn_committed":
+            latest = generation
+            active.add(generation)
+            terminal = None
+        elif event in TERMINAL or event == "barge_in":
+            if generation in active:
+                active.remove(generation)
+                if generation == latest and event in TERMINAL:
+                    terminal = row
+    return terminal if not active else None
+
+
+def play_case(endpoint, audio, timeout, drain_timeout, *, drain_superseded=False):
     cursor = journal("-n", "1")[-1]["__CURSOR"]
     inject(endpoint, audio)
     events = []
@@ -127,9 +146,11 @@ def play_case(endpoint, audio, timeout, drain_timeout):
             if event := voice_event(entry):
                 events.append(event)
         commits, terminal = turn_boundary(events)
+        if drain_superseded and terminal is None:
+            terminal = drained_terminal(events)
         if terminal is not None:
             return events, terminal["monotonic_us"] > deadline_us
-        if len(commits) > 1 or time.monotonic_ns() // 1000 >= drain_until_us:
+        if (len(commits) > 1 and not drain_superseded) or time.monotonic_ns() // 1000 >= drain_until_us:
             return events, time.monotonic_ns() // 1000 >= deadline_us
         time.sleep(.6)
 
@@ -215,20 +236,36 @@ def run(args):
             raise ValueError("selected cases must be in the pinned replay cohort")
     endpoint, provenance = runtime()
     args.out.mkdir(mode=0o700)
+    if args.verify_effects:
+        from egg_intent_effects import assess_effect, host_observation
+
     start = {
         "configuration": provenance, "source": manifest, "planned_cases": len(cases),
         "input_path": "private PCM socket of the running production Phosphor microphone service",
         "output_path": "configured production speaker stream",
         "post_input_deadline_seconds": args.timeout,
         "passive_terminal_drain_seconds": args.drain_timeout,
-        "tool_effect_scope": "journal confirms native tool names and receipt status; review arguments and effects separately",
+        "tool_effect_scope": (
+            "native arguments and receipt checked against independent same-host observations; spoken grounding needs review"
+            if args.verify_effects else "native tool names and receipt status only"
+        ),
     }
     (args.out / "manifest.json").write_text(json.dumps(start, indent=2) + "\n")
     attempted = 0
     with (args.out / "rows.jsonl").open("x", buffering=1) as results:
         for case in cases:
+            if args.verify_effects:
+                before = host_observation(case)
             events, deadline_expired = play_case(endpoint, case["pcm"], args.timeout, args.drain_timeout)
             outcome = assess(case, events, deadline_expired)
+            if args.verify_effects:
+                after = host_observation(case)
+                effect = assess_effect(case, events, before, after)
+                outcome["exact_effect_verified"] = effect["verified"]
+                outcome["effect_evidence"] = effect
+                witness = args.out / f"{case['case']}.witness.json"
+                witness.write_text(json.dumps({"before": before, "after": after}, indent=2) + "\n")
+                outcome["witness_sha256"] = hashlib.sha256(witness.read_bytes()).hexdigest()
             path = args.out / f"{case['case']}.events.json"
             path.write_text(json.dumps(events, indent=2) + "\n")
             outcome["trace_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -252,6 +289,7 @@ def run(args):
         "terminal_failures": sum(row["terminal_event"] == "turn_failed" for row in rows),
         "unexpected_calls": sum(row["unexpected_call"] for row in rows),
         "tool_receipt_successes": sum(row["returned_success"] for row in rows),
+        "exact_verified_tool_effects": sum(row["exact_effect_verified"] for row in rows),
         "diagnoses": dict(Counter(row["diagnosis"] for row in rows)),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -268,6 +306,7 @@ def main():
     parser.add_argument("--case", action="append", help="Replay a named case from the selected cohort", default=[])
     parser.add_argument("--timeout", default=80, type=float)
     parser.add_argument("--drain-timeout", default=65, type=float)
+    parser.add_argument("--verify-effects", action="store_true", help="Verify allowlisted receipts on the Egg")
     args = parser.parse_args()
     if args.pairs < 1 or args.timeout <= 0:
         parser.error("pairs and timeout must be positive")

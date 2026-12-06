@@ -32,12 +32,31 @@ def cohort(path, per_label):
     return [(group, audio[group]) for group in groups]
 
 
-def run(args):
+def load_decoder(path):
     gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
         raise RuntimeError("the transcription pilot requires one broker-scoped CUDA device")
-    model = WhisperModel(str(args.model), device="cuda", device_index=0,
+    model = WhisperModel(str(path), device="cuda", device_index=0,
                          compute_type="float16", local_files_only=True)
+    return model, gpu
+
+
+def transcribe(model, wav, *, language=None):
+    pcm = subprocess.check_output(
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0", "-ac", "1",
+         "-ar", "16000", "-f", "f32le", "pipe:1"], input=wav,
+    )
+    segments, info = model.transcribe(np.frombuffer(pcm, dtype="<f4"), beam_size=1, word_timestamps=True,
+                                      condition_on_previous_text=False, language=language)
+    spans = [{"start": word.start, "end": word.end, "word": word.word,
+              "asr_word_probability": word.probability}
+             for segment in segments for word in (segment.words or [])]
+    return {"text": "".join(word["word"] for word in spans).strip(),
+            "language": info.language, "words": spans}
+
+
+def run(args):
+    model, gpu = load_decoder(args.model)
     args.out.mkdir(mode=0o700)
     (args.out / "resident").touch()
     counts = {}
@@ -49,22 +68,13 @@ def run(args):
                 wav = path.read_bytes()
                 if hashlib.sha256(wav).hexdigest() != audio["sha256"]:
                     raise ValueError(f"audio digest mismatch: {path}")
-                pcm = subprocess.check_output(
-                    ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0", "-ac", "1",
-                     "-ar", "16000", "-f", "f32le", "pipe:1"], input=wav,
-                )
-                segments, info = model.transcribe(np.frombuffer(pcm, dtype="<f4"), beam_size=1, word_timestamps=True,
-                                                  condition_on_previous_text=False)
-                spans = [{"start": word.start, "end": word.end, "word": word.word,
-                          "asr_word_probability": word.probability}
-                         for segment in segments for word in (segment.words or [])]
-                text = "".join(word["word"] for word in spans).strip()
+                evidence = transcribe(model, wav)
                 output.write(json.dumps({"recording_group": group, "audio_sha256": audio["sha256"],
-                                         "text": text, "language": info.language, "words": spans},
+                                         **evidence},
                                         ensure_ascii=False) + "\n")
                 output.flush()
                 counts[split]["recordings"] += 1
-                counts[split]["nonempty"] += bool(text)
+                counts[split]["nonempty"] += bool(evidence["text"])
     summary = {"label_origin": "weak ASR transcripts", "model": str(args.model.resolve()),
                "gpu_uuid": gpu, "counts": counts}
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

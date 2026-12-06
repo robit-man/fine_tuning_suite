@@ -62,6 +62,11 @@
           },
           "tensor_bytes": 1077262816
         }
+      },
+      "native_tower_shard_sha256": "f95d142b727fbd0698f0ed9478e222d4f29467df855e21862e46bd1401049065",
+      "native_tower_shard_hash_receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/omni-donor-probe.xXgxmd/donor-shard.sha256",
+        "sha256": "6d6a628c3de3236c4eb36682a0d793056b90bd1b6b57a6b678b868f83cbef736"
       }
     },
     "speech_output_paths": {

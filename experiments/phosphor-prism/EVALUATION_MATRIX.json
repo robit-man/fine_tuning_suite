@@ -1,5 +1,5 @@
 {
-  "status": "workstation_intake_stock_control_and_optimizer_smoke_completed",
+  "status": "first_ornith_transcript_expression_pilot_completed",
   "release_contract": "../sophon-omni-native/PLAN.md",
   "historical": {
     "egg_matched_spoken": [
@@ -29,7 +29,39 @@
     "barge_in_playback_stop_p95_ms": 150,
     "same_audio_video_content_and_settings": true
   },
-  "candidates": [],
+  "candidates": [
+    {
+      "id": "ornith-expression-text-pilot-r8-64",
+      "status": "experimental_unqualified",
+      "scope": "text-only weak transcripts against authored expressive targets",
+      "baseline": {
+        "cases": 27,
+        "mean_reference_loss": 1.8927617249665436,
+        "speech_safe": 17,
+        "exact_authored_tags": 3,
+        "marked_responses": 3,
+        "neutral_false_marks": 1
+      },
+      "candidate": {
+        "cases": 27,
+        "mean_reference_loss": 1.5510473394835438,
+        "speech_safe": 23,
+        "exact_authored_tags": 13,
+        "marked_responses": 15,
+        "neutral_false_marks": 2
+      },
+      "paired_authored_tag_matches": {
+        "gained": 11,
+        "lost": 1,
+        "both": 2,
+        "neither": 13
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-expression-fit.owJv0L/fit/summary.json",
+        "sha256": "cf7b91527e84981830d9b2af9e64504ed1c1be73473cc7fd6c5ab2740ccf2db8"
+      }
+    }
+  ],
   "intake": {
     "gpu1_short_cuda_smoke": {
       "gpu_uuid": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
@@ -136,6 +168,32 @@
       "receipt": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-controls.gK104y/controls/summary.json",
         "sha256": "dd4aad4ac28367b6d5d827c022ca3e0fa94173cb34ceb6a033a1e751b476aae0"
+      },
+      "lexical_control": {
+        "plain": [
+          10,
+          10
+        ],
+        "tagged": [
+          8,
+          10
+        ],
+        "full_sentence_emphasis": [
+          0,
+          2
+        ],
+        "focused_rerender": [
+          2,
+          2
+        ],
+        "initial_receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/expression-fidelity.6sczhN/scored/summary.json",
+          "sha256": "1c15d5cb40990c14e411fe0a8af55a9d288343fe1f3d0468387153b381968eee"
+        },
+        "focused_receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/narrow-emphasis.6VXS8j/scored/summary.json",
+          "sha256": "d386c669993361d79185ddd0d34ae1f316d465f5d4bf28a02f7956eff0306cc3"
+        }
       }
     },
     "grouped_weak_transcripts": {

@@ -21,8 +21,8 @@ FIXTURES = (
 )
 
 
-def encode(tokenizer, prompt, reply):
-    conversation = [{"role": "system", "content": "You are a voice assistant."},
+def encode(tokenizer, prompt, reply, *, system="You are a voice assistant."):
+    conversation = [{"role": "system", "content": system},
                     {"role": "user", "content": prompt}]
     prefix = tokenizer.apply_chat_template(conversation, tokenize=False,
                                            add_generation_prompt=True, enable_thinking=False)
@@ -37,20 +37,19 @@ def encode(tokenizer, prompt, reply):
     tokens = torch.tensor([all_ids], dtype=torch.long, device="cuda")
     labels = tokens.clone()
     labels[:, :len(prefix_ids)] = -100
-    return {"input_ids": tokens, "labels": labels, "use_cache": False}
+    return {"input_ids": tokens, "labels": labels, "use_cache": False}, tokens[:, :len(prefix_ids)]
 
 
-def run(args):
+def load_trainable(snapshot):
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not visible.startswith("GPU-") or torch.cuda.device_count() != 1 or "," in visible:
         raise RuntimeError("the probe requires exactly one broker-scoped CUDA GPU")
     if not torch.cuda.is_bf16_supported():
         raise RuntimeError("the scoped GPU does not support BF16")
     torch.manual_seed(90210)
-    tokenizer = AutoTokenizer.from_pretrained(args.snapshot, local_files_only=True)
-    batches = [encode(tokenizer, *fixture) for fixture in FIXTURES]
+    tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True)
     base = Qwen3_5ForConditionalGeneration.from_pretrained(
-        args.snapshot, local_files_only=True, dtype=torch.bfloat16, device_map={"": 0},
+        snapshot, local_files_only=True, dtype=torch.bfloat16, device_map={"": 0},
     )
     if {parameter.device.type for parameter in base.parameters()} != {"cuda"}:
         raise RuntimeError("Ornith weights must remain resident on the scoped GPU")
@@ -66,6 +65,12 @@ def run(args):
     trainable = {name: parameter for name, parameter in model.named_parameters() if parameter.requires_grad}
     if len(trainable) != 2 * len(targets) or any(".lora_" not in name for name in trainable):
         raise RuntimeError("unexpected trainable tensors")
+    return visible, tokenizer, model, targets, trainable
+
+
+def run(args):
+    visible, tokenizer, model, targets, trainable = load_trainable(args.snapshot)
+    batches = [encode(tokenizer, *fixture)[0] for fixture in FIXTURES]
     args.out.mkdir(mode=0o700)
     (args.out / "resident").touch()
     optimizer = torch.optim.AdamW(trainable.values(), lr=5e-4)

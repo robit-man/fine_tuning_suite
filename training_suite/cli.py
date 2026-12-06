@@ -474,6 +474,12 @@ def cmd_sophon_serve(args: argparse.Namespace) -> None:
     create_app(worker).run(host="127.0.0.1", port=args.port, threaded=True)
 
 
+def cmd_sophon_live_mic(args: argparse.Namespace) -> None:
+    from training_suite.sophon_live_client import run_cli
+
+    run_cli(args)
+
+
 def cmd_sophon_stage_bundle(args: argparse.Namespace) -> None:
     from training_suite.models.sophon_bundle import stage_bundle
 
@@ -898,6 +904,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sophon_native_server.add_arguments(sophon_native)
     sophon_native.set_defaults(func=sophon_native_server.run_cli)
+
+    sophon_live = sub.add_parser("sophon-live-mic", help="Connect the local microphone and speaker to native Sophon")
+    sophon_live.add_argument("--url", default="ws://127.0.0.1:8765/acoustic")
+    sophon_live.add_argument("--vad-model", type=Path, required=True)
+    sophon_live.add_argument("--source", default="@DEFAULT_SOURCE@")
+    sophon_live.add_argument("--sink", default="@DEFAULT_SINK@")
+    sophon_live.add_argument("--events", type=Path, help="Write client timing without speech text or tool payloads")
+    sophon_live.set_defaults(func=cmd_sophon_live_mic)
 
     sophon_backed = sub.add_parser(
         "sophon-backed-chat", help="Run native Ollama chat and tools with optional original Sophon speech",

@@ -1,0 +1,121 @@
+import asyncio
+from contextlib import contextmanager
+
+import pytest
+
+pytest.importorskip("websockets")
+
+from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_acoustic_session import AcousticTurnSession, INPUT_FRAME_BYTES
+from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
+from training_suite.sophon_live_client import run_live
+from training_suite.sophon_runtime import NativeSpeechFrame
+from training_suite.sophon_vad import SpeechBoundary
+
+
+def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in():
+    async def exercise():
+        first_written = asyncio.Event()
+        final_ack = asyncio.Event()
+        saw_discard = asyncio.Event()
+        committed = []
+        players = []
+        events = []
+        spoken = []
+
+        class Playback:
+            def __init__(self):
+                self.stdin = self
+                self.returncode = None
+                self.done = asyncio.Event()
+                self.chunks = []
+
+            def write(self, data):
+                self.chunks.append(data)
+                first_written.set()
+
+            async def drain(self):
+                await asyncio.sleep(0)
+
+            def close(self):
+                self.returncode = 0
+                self.done.set()
+
+            def kill(self):
+                self.returncode = -9
+                self.done.set()
+
+            async def wait(self):
+                await self.done.wait()
+                return self.returncode
+
+        class Boundaries:
+            has_pending_speech = False
+
+            def feed(self, seq, _pcm):
+                return {
+                    0: [SpeechBoundary("speech_started", 0)],
+                    1: [SpeechBoundary("draft", 1, 0)],
+                    2: [SpeechBoundary("speech_resumed", 2)],
+                    3: [SpeechBoundary("draft", 3, 2)],
+                    4: [SpeechBoundary("commit", 4, 2)],
+                    5: [SpeechBoundary("speech_started", 5)],
+                    6: [SpeechBoundary("draft", 6, 5)],
+                    7: [SpeechBoundary("commit", 7, 5)],
+                }.get(seq, [])
+
+        def runtime(_messages, *, media, await_commit, cancelled):
+            if not await_commit():
+                return
+            committed.append(media)
+            if len(committed) == 1:
+                yield NativeAssistantTurn("Interrupted answer", ())
+                while not cancelled.is_set():
+                    yield NativeSpeechFrame(b"\x01\x00" * 480)
+                    cancelled.wait(0.015)
+            else:
+                yield NativeAssistantTurn("New answer", ())
+                yield NativeSpeechFrame(b"\x02\x00" * 480)
+
+        @contextmanager
+        def factory():
+            messages = [{"role": "user", "content": ""}]
+            with AcousticTurnSession(runtime, lambda pcm, _cancelled: pcm, max_input_frames=80) as session:
+                yield AcousticWebSocketSession(session, messages)
+
+        async def frames():
+            for index in range(53):
+                if index == 5:
+                    await first_written.wait()
+                if index == 8:
+                    await final_ack.wait()
+                yield bytes([index]) * INPUT_FRAME_BYTES
+            await saw_discard.wait()
+
+        async def open_player():
+            player = Playback()
+            players.append(player)
+            return player
+
+        def log(event):
+            events.append(event)
+            if event["type"] == "playback.acknowledged" and event["generation"] == 3:
+                final_ack.set()
+            if event["type"] == "input.discarded":
+                saw_discard.set()
+
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            port = server.sockets[0].getsockname()[1]
+            await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", frames(), Boundaries(),
+                                            open_player, spoken.append, log), timeout=5)
+
+        assert committed == [bytes(index for index in (0, 1, 2) for _ in range(INPUT_FRAME_BYTES)),
+                             bytes(index for index in (3, 4, 5) for _ in range(INPUT_FRAME_BYTES))]
+        assert spoken == ["Interrupted answer", "New answer"]
+        assert len(players) == 2 and players[0].returncode == -9 and players[1].returncode == 0
+        assert set(players[0].chunks) == {b"\x01\x00" * 480}
+        assert players[1].chunks == [b"\x02\x00" * 480]
+        assert {event["generation"] for event in events if event["type"] == "playback.acknowledged"} == {3}
+        assert any(event["type"] == "response.cancel" and event["generation"] == 2 for event in events)
+
+    asyncio.run(exercise())

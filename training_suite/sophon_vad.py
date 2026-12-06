@@ -87,6 +87,10 @@ class SophonVoiceBoundaries:
         self._draft_boundary = None
         self._last_speech_sample = None
 
+    @property
+    def has_pending_speech(self) -> bool:
+        return self._speaking or self._voiced_ms > 0
+
     def feed(self, seq: int, pcm: bytes) -> list[SpeechBoundary]:
         """Accept one ordered 20 ms PCM16LE frame and return boundary events."""
         if type(seq) is not int or seq != self._next_seq or not isinstance(pcm, bytes) or len(pcm) != 2 * _INPUT_SAMPLES:

@@ -61,6 +61,11 @@
     "typed_semantic_control": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-av-typed-control.bZSpFk/semantic/summary.json",
       "sha256": "ae0d56e0c0f0e3081ca798b0ad001f674286a010fac0c943f663519d8e918cb3"
+    },
+    "supervised_pooled_passed": 0,
+    "supervised_pooled_comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-live-av.wSPNi8/comparison.json",
+      "sha256": "da025d4fabcc6952f5206ed3bdaf3e76cb2a410eb8855a4787c969f09e20a78e"
     }
   },
   "workstation_placement_decision": {

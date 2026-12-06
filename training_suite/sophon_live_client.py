@@ -1,0 +1,267 @@
+"""Use a local microphone and PulseAudio-compatible speaker with native Sophon duplex."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import signal
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing, suppress
+from time import monotonic
+from urllib.parse import urlsplit
+
+from websockets.asyncio.client import connect
+
+from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
+from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL
+from training_suite.sophon_speech import SAMPLE_RATE
+from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
+
+
+async def stop_process(process: asyncio.subprocess.Process) -> None:
+    if process.returncode is None:
+        with suppress(ProcessLookupError):
+            process.kill()
+    await process.wait()
+
+
+class _Duplex:
+    def __init__(self, socket, boundaries, open_player, report, log):
+        self.socket = socket
+        self.boundaries = boundaries
+        self.open_player = open_player
+        self.report = report
+        self.log = log
+        self.failure = asyncio.get_running_loop().create_future()
+        self.staged = asyncio.Queue(maxsize=1)
+        self.send_lock = asyncio.Lock()
+        self.requested = self.committed = self.fence = 0
+        self.pcm_sequence = 0
+        self.playback = None
+
+    async def control(self, kind, **fields):
+        async with self.send_lock:
+            await self.socket.send(json.dumps({"type": kind, **fields}))
+
+    async def finish(self, generation):
+        async with self.send_lock:
+            if generation == self.committed and generation > self.fence:
+                await self.socket.send(json.dumps({"type": "playback.finished", "generation": generation}))
+
+    def playback_failure(self, task):
+        if not task.cancelled() and (error := task.exception()) is not None and not self.failure.done():
+            self.failure.set_exception(error)
+
+    async def play(self, generation, frames):
+        process = await self.open_player()
+        self.log({"type": "client.playback_opened", "generation": generation})
+        try:
+            while (frame := await frames.get()) is not None:
+                process.stdin.write(frame)
+                await process.stdin.drain()
+            process.stdin.close()
+            if await process.wait():
+                raise RuntimeError("the audio playback process failed")
+            self.log({"type": "client.playback_drained", "generation": generation})
+            await self.finish(generation)
+            if self.playback is not None and self.playback[0] == generation:
+                self.playback = None
+        finally:
+            if process.returncode is None:
+                await stop_process(process)
+                self.log({"type": "client.playback_aborted", "generation": generation})
+
+    async def abort_playback(self, through_generation):
+        if self.playback is None or self.playback[0] > through_generation:
+            return
+        _, _, task = self.playback
+        self.playback = None
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    def pcm(self, data):
+        if len(data) <= OUTPUT_HEADER.size or (len(data) - OUTPUT_HEADER.size) % 2:
+            raise RuntimeError("invalid PCM frame from the native server")
+        generation, sequence = OUTPUT_HEADER.unpack_from(data)
+        if generation <= self.fence:
+            self.log({"type": "client.playback_frame_dropped", "generation": generation, "seq": sequence})
+            return
+        if generation != self.committed or sequence != self.pcm_sequence:
+            raise RuntimeError("unexpected generation or sequence in the native playback stream")
+        self.pcm_sequence += 1
+        if self.playback is None:
+            if sequence != 0:
+                raise RuntimeError("native PCM continued after playback drained")
+            self.log({"type": "client.first_pcm_received", "generation": generation})
+            frames = asyncio.Queue(maxsize=3000)
+            task = asyncio.create_task(self.play(generation, frames))
+            task.add_done_callback(self.playback_failure)
+            self.playback = generation, frames, task
+        if self.playback[0] != generation:
+            raise RuntimeError("two playback generations overlapped")
+        self.playback[1].put_nowait(data[OUTPUT_HEADER.size:])
+
+    async def receive(self):
+        async for message in self.socket:
+            if isinstance(message, bytes):
+                self.pcm(message)
+                continue
+            event = json.loads(message)
+            kind = event["type"]
+            generation = event.get("generation")
+            self.log({key: event[key] for key in ("type", "generation", "status", "through_seq") if key in event})
+            if kind == "input.staged":
+                self.staged.put_nowait(event)
+            elif kind == "input.committed":
+                if generation != self.requested or generation <= self.committed:
+                    raise RuntimeError("unexpected native commit acknowledgement")
+                self.committed = generation
+                self.pcm_sequence = 0
+            elif kind == "response.cancel":
+                self.fence = max(self.fence, generation)
+                await self.abort_playback(self.fence)
+            elif kind == "response.done" and generation > self.fence:
+                if generation != self.committed:
+                    raise RuntimeError("native completion named an uncommitted generation")
+                if event["status"] == "ok" and self.playback is not None:
+                    self.playback[1].put_nowait(None)
+                else:
+                    await self.abort_playback(generation)
+                    await self.finish(generation)
+            elif kind == "response.text.final" and generation > self.fence:
+                self.report(event["text"])
+            elif kind in {"input.rejected", "error"}:
+                raise RuntimeError(f"native acoustic server rejected the stream: {event.get('reason') or event.get('code')}")
+
+    async def feed(self, frames):
+        generation = None
+        seq = 0
+        async for pcm in frames:
+            await self.socket.send(INPUT_HEADER.pack(seq) + pcm)
+            for boundary in self.boundaries.feed(seq, pcm):
+                if boundary.kind in {"speech_started", "speech_resumed"}:
+                    generation = None
+                    self.fence = max(self.fence, self.committed, self.requested)
+                    self.log({"type": "client.speech_detected", "seq": seq})
+                    await self.control("input.speech_started")
+                    await self.abort_playback(self.fence)
+                elif boundary.kind == "draft":
+                    await self.control("input.speech_stopped", through_seq=boundary.through_seq)
+                    staged = await asyncio.wait_for(self.staged.get(), timeout=3)
+                    if staged["through_seq"] != boundary.through_seq:
+                        raise RuntimeError("native server staged the wrong input boundary")
+                    generation = staged["generation"]
+                elif boundary.kind == "commit" and generation is not None:
+                    self.requested = generation
+                    await self.control("input.commit", generation=generation)
+                    generation = None
+            if seq % 50 == 0 and seq >= 50 and not self.boundaries.has_pending_speech:
+                await self.control("input.discard_before", before_seq=seq - 24)
+            seq += 1
+
+
+async def run_live(
+    url: str,
+    frames: AsyncIterator[bytes],
+    boundaries: SophonVoiceBoundaries,
+    open_player: Callable[[], Awaitable[asyncio.subprocess.Process]],
+    report: Callable[[str], None],
+    log: Callable[[dict], None],
+) -> None:
+    endpoint = urlsplit(url)
+    if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
+            or endpoint.username is not None or endpoint.password is not None or endpoint.path != PATH
+            or endpoint.query or endpoint.fragment):
+        raise ValueError("native audio requires a loopback ws:// URL ending in /acoustic")
+    async with connect(url, proxy=None, max_size=65_536, close_timeout=2) as socket:
+        reply = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
+        if (reply.get("type") != "session.ready" or reply.get("protocol") != PROTOCOL
+                or reply["input"].get("frame_samples") != INPUT_FRAME_BYTES // 2
+                or reply["input"].get("sample_rate_hz") != 16_000
+                or reply["output"].get("sample_rate_hz") != SAMPLE_RATE
+                or any(reply[key].get("encoding") != "pcm_s16le" or reply[key].get("channels") != 1
+                       for key in ("input", "output"))):
+            raise RuntimeError("unexpected native acoustic wire format")
+        duplex = _Duplex(socket, boundaries, open_player, report, log)
+        tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await duplex.abort_playback(duplex.committed)
+
+
+async def microphone(args, log):
+    boundaries = SophonVoiceBoundaries(SileroSpeechProbability(args.vad_model))
+
+    async def effective_device(value, kind):
+        if value != f"@DEFAULT_{kind.upper()}@":
+            return value
+        process = await asyncio.create_subprocess_exec("pactl", f"get-default-{kind}", stdout=asyncio.subprocess.PIPE)
+        output, _ = await process.communicate()
+        device = output.decode().strip()
+        if process.returncode or not device:
+            raise RuntimeError(f"cannot resolve the default audio {kind}")
+        return device
+
+    source, sink = await asyncio.gather(effective_device(args.source, "source"), effective_device(args.sink, "sink"))
+    log({"type": "client.audio_route", "source": source, "sink": sink})
+
+    async def capture():
+        recorder = await asyncio.create_subprocess_exec(
+            "parec", "--raw", "--rate=16000", "--format=s16le", "--channels=1", "--latency-msec=40",
+            "--client-name=Phosphor microphone", f"--device={source}", stdout=asyncio.subprocess.PIPE,
+        )
+        try:
+            while True:
+                yield await recorder.stdout.readexactly(INPUT_FRAME_BYTES)
+        except asyncio.IncompleteReadError:
+            raise RuntimeError("the microphone capture stream ended") from None
+        finally:
+            await stop_process(recorder)
+
+    async def open_player():
+        return await asyncio.create_subprocess_exec(
+            "pacat", "--playback", "--raw", f"--rate={SAMPLE_RATE}", "--format=s16le", "--channels=1",
+            "--latency-msec=40", "--client-name=Phosphor speech", f"--device={sink}",
+            stdin=asyncio.subprocess.PIPE,
+        )
+
+    async with aclosing(capture()) as frames:
+        await run_live(args.url, frames, boundaries, open_player, lambda text: print(text, flush=True), log)
+
+
+def run_cli(args):
+    async def run(log):
+        loop = asyncio.get_running_loop()
+        task = asyncio.create_task(microphone(args, log))
+        terminated = False
+
+        def stop():
+            nonlocal terminated
+            terminated = True
+            task.cancel()
+
+        loop.add_signal_handler(signal.SIGTERM, stop)
+        try:
+            await task
+        except asyncio.CancelledError:
+            if not terminated:
+                raise
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
+
+    if not args.events:
+        asyncio.run(run(lambda _event: None))
+        return
+    clock = monotonic()
+    with args.events.open("x", encoding="utf-8") as output:
+        def log(event):
+            output.write(json.dumps({"elapsed_ms": (monotonic() - clock) * 1000, **event}) + "\n")
+            output.flush()
+
+        asyncio.run(run(log))

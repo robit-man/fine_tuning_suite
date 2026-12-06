@@ -149,6 +149,18 @@ When `session.ready` advertises `input.discard_before`, the caller may release a
 
 Install `training_suite/requirements-sophon-vad.txt` to use voice activity detection in the probe. Pass `--vad-model` the original `e2e/config/silero_vad.onnx` file. The probe starts a private draft during the pause and commits after the longer silence interval. Resumed speech cancels the draft. `--barge-in` interrupts the first turn on its first non-silent PCM and replays the request in a new generation. Clients can keep explicit boundaries for nonverbal acoustic requests.
 
+### Local microphone and speaker
+
+Run the client against an already running native acoustic server. It uses `parec`, `pacat`, and `pactl` on a PulseAudio-compatible workstation, including the PipeWire Pulse server.
+
+```sh
+python -m training_suite sophon-live-mic \
+  --vad-model "$SOPHON_SNAPSHOT/e2e/config/silero_vad.onnx" \
+  --events "$SESSION_EVENTS_JSONL"
+```
+
+The client fixes the session to the system default microphone and speaker at startup. Pass `--source` and `--sink` to select other devices. Speak, then pause to commit the private draft. Speaking again interrupts playback and stops the active speaker stream. Press Ctrl+C to end capture. The optional event file records device names, speech detection, server cancellation, first PCM arrival and playback drain using the client clock. It omits waveform data, assistant text, and tool payloads. Use a separate acoustic or device monitor to measure first audible playback and the audible stop.
+
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)

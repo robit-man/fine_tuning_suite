@@ -1604,6 +1604,121 @@
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-deepstack-tests.UhT6Fy/pytest.log",
           "sha256": "398e0bf2ad7947575a08504f986030e85a69519a87113af39e7546cc91b0a62d"
         }
+      },
+      "training": {
+        "scope": "masked answer CE plus frozen Qwen4 vision MSE; held-out synthetic sign and color controls",
+        "runtime": {
+          "attention": "eager",
+          "native_host_ngram_lookup_bytes": 40960917504,
+          "native_host_expert_layers": [
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39
+          ],
+          "current_video": true,
+          "native_video_tensors": 333,
+          "video_encoder_source": "qwen4_original"
+        },
+        "cohort_sha256": "63ea4d92e1a7a2f6666ba9f11226ef89b9cc9a8523314cbefe7172eaf70d0477",
+        "source_profile_sha256": "9bc20ef9f0f0f6f601bbdff1facc5fb4f8a3ee4d8882aaf4de0b4a4467dda006",
+        "original_profile_sha256": "9436b959d66adc40d142ffaea38e8b5a0156f2f8e2fcb7157f34b7f3b64acfa3",
+        "artifact_sha256": "8431b177674bb4aea02c9ed42528e13e3e5f3b282c1ecc7383d3fc2091643344",
+        "video_feature_layout": "pooler_deepstack",
+        "native_deepstack_taps": 3,
+        "updates": 24,
+        "initial": {
+          "sign": {
+            "clips": 32,
+            "token_loss": 4.783243089914322,
+            "feature_mse": 0.0007416407461278141,
+            "exact_decodes": 0,
+            "decoded_cases": 8
+          },
+          "color": {
+            "clips": 12,
+            "token_loss": 3.481849412123362,
+            "feature_mse": 0.0024312964524142444,
+            "exact_decodes": 2,
+            "decoded_cases": 8
+          }
+        },
+        "final": {
+          "sign": {
+            "clips": 32,
+            "token_loss": 4.390757795423269,
+            "feature_mse": 0.005166409915545955,
+            "exact_decodes": 0,
+            "decoded_cases": 8
+          },
+          "color": {
+            "clips": 12,
+            "token_loss": 0.0014417894652372827,
+            "feature_mse": 0.005224049168949326,
+            "exact_decodes": 8,
+            "decoded_cases": 8
+          }
+        },
+        "peak_cuda_reserved_bytes": 47022342144,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-deepstack-token-fit.J4ZuCk/fit/summary.json",
+          "sha256": "cbdfd874322a79cea9470e9d91558f0ab8f507de189b9ca40d38c1b3e23bc7e0"
+        }
+      },
+      "paired_typed_av_runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-deepstack-typed-av.Jdg44Lc/run.sh",
+        "sha256": "a43250d49470f86c87bad1277c496528bf85b1aa44a7e8fc7618e4482bed76b8"
+      },
+      "initial_decode_matched_to_pooled": false
+    },
+    "supervised_projection_live": {
+      "scope": "same committed audio and video fixtures through native WebSocket and deterministic local MCP",
+      "timing_boundary": "client commit to first nonsilent PCM at client",
+      "manifest_sha256": "63f6af8341bdc0ebddf8bf1a4c9afa3fe21e2c6afa1361e22b3df1efffc173d5",
+      "cases": 10,
+      "legacy": {
+        "passed": 0,
+        "passed_by_kind": {},
+        "pcm": {
+          "trials_with_pcm": 7,
+          "median_ms": 6023.356928000794,
+          "min_ms": 4259.930235999491,
+          "max_ms": 15154.675056000997
+        }
+      },
+      "native": {
+        "passed": 0,
+        "passed_by_kind": {},
+        "pcm": {
+          "trials_with_pcm": 8,
+          "median_ms": 5620.899830999406,
+          "min_ms": 4029.268165999383,
+          "max_ms": 14830.376625001009
+        }
+      },
+      "both_pass": 0,
+      "both_fail": 10,
+      "native_only_pass": 0,
+      "legacy_only_pass": 0,
+      "paired_pcm_delta": {
+        "pairs": 7,
+        "median_native_minus_legacy_ms": -17.074877998311422
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-token-supervision-live-av.wSPNi8/comparison.json",
+        "sha256": "da025d4fabcc6952f5206ed3bdaf3e76cb2a410eb8855a4787c969f09e20a78e"
       }
     }
   },
@@ -3985,7 +4100,107 @@
       "spoken_holdout_runner": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/run-paired.sh",
         "sha256": "675a285286a3c21c48300e73d3446d2c295c0564bdcb10913122dfe34c493cf7"
+      },
+      "typed_holdout": {
+        "mode": "holdout",
+        "profile_sha256": "fd9bc6531c3c69bf33bf3bbe0c89e2db7527b890f1fc960efe586166e13ace96",
+        "runtime": {
+          "attention": "eager",
+          "native_host_ngram_lookup_bytes": 40960917504,
+          "native_host_expert_layers": [
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39
+          ],
+          "native_attention_adapter_targets": [
+            "model.layers.36.linear_attn.out_proj",
+            "model.layers.37.linear_attn.out_proj",
+            "model.layers.38.linear_attn.out_proj",
+            "model.layers.39.self_attn.o_proj"
+          ],
+          "native_attention_adapter_sha256": "ce7c9e934292363dd7da64541a09a91d6c5e98678378525bb512c5b86bb7e21b"
+        },
+        "gpu": "GPU-3538758b-6ba7-fa1b-a80c-e315a606c3f0",
+        "cases": 24,
+        "passed": 24,
+        "by_kind": {
+          "chain": 10,
+          "recovery": 4,
+          "parallel": 4,
+          "clarify": 2,
+          "direct": 2,
+          "unmatched": 2
+        },
+        "exact_rounds": 24,
+        "log": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/typed-mixed/holdout.jsonl",
+        "log_sha256": "493388e3de341215db4256e23c11ee15e19b5afff9c8c64388f6815527330406",
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-receipt-holdouts.umoxCv/typed-mixed/summary.json",
+          "sha256": "9cc2928fe1267845bdda7277a3ee625e385d42b04da5afa0a6b91c7cab555392"
+        }
       }
     }
+  },
+  "workstation_native_microphone_client": {
+    "virtual_sink_monitor": {
+      "scope": "actual local PipeWire Pulse server with a virtual sink and monitor, simulated model and microphone",
+      "sink": "phosphor_local_tfvD0a",
+      "speech_detected_ms": 247.21,
+      "last_old_tone_frame_received_ms": 272.313,
+      "first_new_tone_frame_received_ms": 432.331,
+      "after_detection_to_last_old_tone_frame_upper_on_client_clock_ms": 25.103,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-pulse-loop.tfvD0a/summary.json",
+        "sha256": "2dc51c081c73dc934dec07977a8b9674e603167e9fb8f6c05e5b5e92a90b2160"
+      },
+      "harness": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-pulse-loop.tfvD0a/verify_loop.py",
+        "sha256": "501342645e1cf9242dacc2c262d498043ec88662e9d933aacf42d23ba7ddf33d"
+      },
+      "defaults_unchanged": true
+    },
+    "stock_silero_virtual_device_cli": {
+      "scope": "real Sophon speech clips through virtual input, real pinned Silero and native WebSocket client, real Pulse processing, simulated response generation",
+      "capture_device": "phos_capture_xZJ1v0.monitor",
+      "playback_device": "phos_playback_xZJ1v0",
+      "committed_audio_bytes": [
+        158080,
+        188160
+      ],
+      "barge_in_abort_client_ms": 6684.598877000099,
+      "next_playback_drained_client_ms": 16645.7428169997,
+      "test_wall_ms": 18276.606,
+      "detection_to_playback_process_abort_ms": 0.7413720013573766,
+      "events": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-cli-shutdown.xZJ1v0/events.jsonl",
+        "sha256": "3b5ddb80fa83b47e4ca3ca769d185530a1907d9e969ac1f0565bffa07a318e99"
+      },
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-cli-shutdown.xZJ1v0/summary.json",
+        "sha256": "7d8f6cc0eabde8ac5bd63094a0217444151bd3b8cbde31d30d07636e368f74c0"
+      },
+      "source_assets": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-cli-shutdown.xZJ1v0/inputs.sha256",
+        "sha256": "89ae159561256ff272e8c51d4c43f2b5abf3a63f835855d4b705f0dc2a8a903c"
+      },
+      "harness": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-cli-shutdown.xZJ1v0/smoke_cli.py",
+        "sha256": "49d7e87e0f2e5785884d6877d4fe676305072188f47dd5e2a58bdf40520fdf5c"
+      },
+      "defaults_unchanged": true
+    },
+    "suite_tests": {
+      "passed": 540,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-mic-final-tests.AGp1Yw/pytest.log",
+        "sha256": "2534c016b3a3476202752d80b5e0c00eecb969fbd2a09b9ad4b1de9a21dca5ca"
+      }
+    },
+    "physical_qualification": "open"
   }
 }

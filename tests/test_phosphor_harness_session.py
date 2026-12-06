@@ -5,7 +5,7 @@ import pytest
 
 from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 from training_suite.sophon_harness_session import PhosphorConversation
-from training_suite.sophon_runtime import NativeToolResult
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeToolResult
 
 
 def test_prism_retains_completed_audio_and_receipts_without_a_second_decode():
@@ -37,6 +37,21 @@ def test_projected_audio_token_positions_follow_history_order():
     tokens, positions = expand_audio_tokens([1, 100, 2, 3, 100, 4], 100, [[0, 0], [0, 0, 0]])
     assert tokens == [1, 100, 100, 2, 3, 100, 100, 100, 4]
     assert positions == [1, 2, 5, 6, 7]
+
+
+def test_failed_speech_stays_out_of_later_native_turns():
+    contexts = []
+
+    def failed_turn(messages, **_options):
+        contexts.append(messages)
+        yield NativeAssistantTurn("Invalid speech markup.", ())
+        yield NativeSpeechFailure("Speech worker rejected the markup.")
+
+    conversation = PhosphorConversation(failed_turn)
+    messages = [{"role": "system", "content": "Live policy."}, {"role": "user", "content": ""}]
+    list(conversation(messages, media=None, cancelled=Event()))
+    list(conversation(messages, media=None, cancelled=Event()))
+    assert contexts == [messages, messages]
 
 
 def test_live_workflow_guidance_uses_only_active_turn_receipts():

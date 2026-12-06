@@ -4,7 +4,7 @@ from collections import deque
 import json
 
 from training_suite.models.native_turn import NativeAssistantTurn
-from training_suite.sophon_runtime import NativeToolResult
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeToolResult
 
 
 def phosphor_live_prompt(instructions: str) -> str:
@@ -42,13 +42,16 @@ class PhosphorConversation:
         history = [*system, *(message for turn, _, _ in self._turns for message in turn), user]
         receipts = []
         settled = False
+        speech_failed = False
         for event in self._run_turn(history, media=media, cancelled=cancelled, **options):
             if isinstance(event, (NativeAssistantTurn, NativeToolResult)):
                 receipts.append(event.as_message())
             if isinstance(event, NativeAssistantTurn) and event.text and not event.calls:
                 settled = True
+            if isinstance(event, NativeSpeechFailure):
+                speech_failed = True
             yield event
-        if cancelled.is_set() or not settled:
+        if cancelled.is_set() or not settled or speech_failed:
             return
         # Retain the actual voice across turns without a second decode or an invented transcript.
         span = media.embeddings[media.attention_mask].detach().to("cpu")

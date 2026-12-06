@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing, suppress
@@ -26,12 +27,13 @@ async def stop_process(process: asyncio.subprocess.Process) -> None:
 
 
 class _Duplex:
-    def __init__(self, socket, boundaries, open_player, report, log):
+    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False):
         self.socket = socket
         self.boundaries = boundaries
         self.open_player = open_player
         self.report = report
         self.log = log
+        self.trace_tools = trace_tools
         self.failure = asyncio.get_running_loop().create_future()
         self.staged = asyncio.Queue(maxsize=1)
         self.send_lock = asyncio.Lock()
@@ -109,7 +111,10 @@ class _Duplex:
             event = json.loads(message)
             kind = event["type"]
             generation = event.get("generation")
-            self.log({key: event[key] for key in ("type", "generation", "status", "through_seq") if key in event})
+            fields = ("type", "generation", "status", "through_seq")
+            if self.trace_tools and kind in {"response.tool.call", "tool.result"}:
+                fields += ("id", "name", "arguments", "data")
+            self.log({key: event[key] for key in fields if key in event})
             if kind == "input.staged":
                 self.staged.put_nowait(event)
             elif kind == "input.committed":
@@ -167,6 +172,8 @@ async def run_live(
     open_player: Callable[[], Awaitable[asyncio.subprocess.Process]],
     report: Callable[[str], None],
     log: Callable[[dict], None],
+    *,
+    trace_tools: bool = False,
 ) -> None:
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
@@ -182,7 +189,7 @@ async def run_live(
                 or any(reply[key].get("encoding") != "pcm_s16le" or reply[key].get("channels") != 1
                        for key in ("input", "output"))):
             raise RuntimeError("unexpected native acoustic wire format")
-        duplex = _Duplex(socket, boundaries, open_player, report, log)
+        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -232,7 +239,8 @@ async def microphone(args, log):
         )
 
     async with aclosing(capture()) as frames:
-        await run_live(args.url, frames, boundaries, open_player, lambda text: print(text, flush=True), log)
+        await run_live(args.url, frames, boundaries, open_player, lambda text: print(text, flush=True), log,
+                       trace_tools=args.trace_tools)
 
 
 def run_cli(args):
@@ -256,10 +264,13 @@ def run_cli(args):
             loop.remove_signal_handler(signal.SIGTERM)
 
     if not args.events:
+        if args.trace_tools:
+            raise SystemExit("--trace-tools requires --events")
         asyncio.run(run(lambda _event: None))
         return
     clock = monotonic_ns()
-    with args.events.open("x", encoding="utf-8") as output:
+    opener = (lambda path, flags: os.open(path, flags, 0o600)) if args.trace_tools else None
+    with open(args.events, "x", encoding="utf-8", opener=opener) as output:
         def log(event):
             now = monotonic_ns()
             output.write(json.dumps({"elapsed_ms": (now - clock) / 1e6, "monotonic_ns": now, **event}) + "\n")

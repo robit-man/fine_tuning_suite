@@ -194,7 +194,7 @@ def save_state(path, identity, step, parameters, optimizer, *, best_loss):
     temp.replace(path)
 
 
-def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None):
+def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None, tools=None):
     from training_suite.evals.transcription import word_error_rate
     from training_suite.sophon_speech import MARKUP, validate_speech_text
 
@@ -203,14 +203,17 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
         error = None
         answer = ""
         valid_cues = False
+        calls = []
         try:
             messages = example.messages(profile["system_prompt"])
             if transcripts is not None:
                 messages[-1]["content"] = transcripts[example.name]
             reply = backplane.complete_turn(
-                messages, media=audio[example.input_sha256] if transcripts is None else None, tools=None,
+                messages, media=audio[example.input_sha256] if transcripts is None else None, tools=tools,
                 max_new_tokens=profile["max_new_tokens"], cancelled=Event(),
             )
+            if reply is not None:
+                calls = [call.name for call in reply.calls]
             if reply is not None and not reply.calls and reply.text:
                 answer = reply.text
                 validate_speech_text(answer)
@@ -226,6 +229,7 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
         rows.append({"id": example.name, "style": example.style, "level": example.level, "task": example.task,
                      "answer": answer,
                      "expected": example.response, "wer": wer, "valid_cues": valid_cues, "error": error,
+                     **({"unrequested_tools": calls} if tools is not None else {}),
                      "cue_sequence_exact": valid_cues and expected == observed,
                      "exact_words_and_cue_positions": exact_placement})
     fixed = [row for row in rows if row["task"] == "fixed_reading"]
@@ -234,6 +238,9 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
               "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in fixed),
               "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in fixed),
               "exact_words_and_cue_positions": sum(row["exact_words_and_cue_positions"] for row in fixed), "rows": rows}
+    if tools is not None:
+        result["turns_with_unrequested_tools"] = sum(bool(row["unrequested_tools"]) for row in rows)
+        result["speakable_replies"] = sum(row["valid_cues"] for row in rows)
     write_json(path, result)
     return result
 
@@ -249,7 +256,7 @@ def cue_locations(text):
     return locations
 
 
-def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
+def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expression_tools=None):
     from training_suite.training.acoustic_projection import scheduled_examples
 
     cases = {split: list(make_cases(split)) for split in ("train", "validation", "holdout")}
@@ -260,7 +267,11 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
     if expression:
         from prism_expression_fit_data import media_for
 
-        cycle += ("expression",) * 6
+        if expression_tools is None:
+            cycle += ("expression",) * 6
+        else:
+            cycle += ("expression", "expression_tools") * 3
+            recipe["expression_tool_definitions"] = expression_tools
         if args.expression_text_replay:
             cycle += ("expression_text",) * 2
         recipe.update(expression_render_sha256=sha(args.expression_renders),
@@ -295,22 +306,35 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
         audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
 
         @torch.no_grad()
-        def pack_expression(sample):
-            return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
-                                  response=sample.response)
-
-        for sample in expression["train"]:
-            packed = pack_expression(sample)
-            contrastive = None
+        def pack_expression(sample, tools=None, kind="expression"):
+            messages = sample.messages(profile["system_prompt"])
+            encoded = audio[sample.input_sha256]
+            packed = backplane.pack(messages, encoded, tools=tools, response=sample.response)
+            contrast = None
             if args.expression_echo_contrast and sample.task == "conversational_reply":
-                messages = sample.messages(profile["system_prompt"])
-                encoded = audio[sample.input_sha256]
                 # Keep expression tags in the main target. The separate preference concerns the words.
-                preferred = backplane.pack(messages, encoded, response=sample.verbatim)
-                echoed = backplane.pack(messages, encoded, response=sample.request)
-                contrastive = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
-            train.append(ScheduledTarget("expression", packed, contrastive))
-        validation["expression"] = [pack_expression(sample) for sample in expression["validation"]]
+                preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
+                echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
+                contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
+            return ScheduledTarget(kind, packed, contrast)
+
+        @torch.no_grad()
+        def pack_expression_validation(sample, tools=None):
+            return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
+                                  tools=tools, response=sample.response)
+
+        train.extend(pack_expression(sample) for sample in expression["train"])
+        validation["expression"] = [pack_expression_validation(sample) for sample in expression["validation"]]
+        if expression_tools is not None:
+            train.extend(pack_expression(sample, expression_tools, "expression_tools")
+                         for sample in expression["train"] if sample.task == "conversational_reply")
+            validation["expression_tools"] = [pack_expression_validation(sample, expression_tools)
+                                               for sample in expression["validation"]
+                                               if sample.task == "conversational_reply"]
+            tool_holdout = [sample for sample in expression["holdout"] if sample.task == "conversational_reply"]
+            frozen_expression_tools = args.out / "expression-reference-tools-present.json"
+            if not args.resume:
+                expression_eval(backplane, profile, tool_holdout, audio, frozen_expression_tools, tools=expression_tools)
         if args.expression_text_replay:
             @torch.no_grad()
             def pack_expression_text(sample):
@@ -415,6 +439,14 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
             "conversational_cases": candidate["conversational_cases"],
             "candidate_placement_passed": candidate["exact_words_and_cue_positions"],
         }
+        if expression_tools is not None:
+            destination = args.out / "expression-candidate-tools-present.json"
+            tool_candidate = expression_eval(backplane, profile, tool_holdout, audio, destination, tools=expression_tools)
+            receipt["expression_tools_present"] = {
+                "reference_sha256": sha(frozen_expression_tools), "candidate_sha256": sha(destination),
+                "cases": tool_candidate["cases"], "unrequested_tool_turns": tool_candidate["turns_with_unrequested_tools"],
+                "speakable_replies": tool_candidate["speakable_replies"],
+            }
         if args.expression_text_replay:
             candidate_text = args.out / "expression-candidate-transcript.json"
             expression_eval(backplane, profile, expression["holdout"], None, candidate_text,
@@ -451,6 +483,8 @@ def main():
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
                         help="Mix in exact-transcript versions of the screened acoustic expression prompts")
+    parser.add_argument("--expression-tool-context", action="store_true",
+                        help="Include the profile's MCP schemas on ordinary conversational replay turns")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--resume", action="store_true")
@@ -461,7 +495,9 @@ def main():
         parser.error("expression echo contrast requires a finite nonnegative weight")
     profile = read_profile(args.profile)
     expression = None
-    if args.expression_renders or args.expression_screen or args.expression_text_replay or args.expression_echo_contrast:
+    expression_tools = None
+    if (args.expression_renders or args.expression_screen or args.expression_text_replay
+            or args.expression_echo_contrast or args.expression_tool_context):
         if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
             raise ValueError("expression fitting requires both receipts and acoustic retention replay")
         from prism_expression_fit_data import load_examples
@@ -469,6 +505,17 @@ def main():
         expression = load_examples(args.expression_renders, args.expression_screen)
         if args.expression_echo_contrast and not any(sample.task == "conversational_reply" for sample in expression["train"]):
             parser.error("expression echo contrast requires conversational training pairs")
+        if args.expression_tool_context:
+            if "mcp" not in profile or not all(any(s.task == "conversational_reply" for s in rows)
+                                               for rows in expression.values()):
+                parser.error("expression tool context requires an MCP profile and conversational pairs in each split")
+            from mcp import StdioServerParameters
+            from training_suite.sophon_mcp import open_local_mcp_tools
+
+            mcp = profile["mcp"]
+            with open_local_mcp_tools(StdioServerParameters(command=mcp["command"], args=mcp["args"]),
+                                      allowlist=mcp["allowlist"]) as discovery:
+                expression_tools = discovery.definitions
     if "qwen4" not in profile:
         raise ValueError("the receipt experiment needs an explicit native Qwen4 profile")
     if args.acoustic_recipe and (args.mode != "fit" or "donor_safetensors" not in profile
@@ -489,7 +536,7 @@ def main():
     receipt = {"mode": args.mode, "profile_sha256": sha(args.profile), "runtime": runtime, "gpu": os.environ["CUDA_VISIBLE_DEVICES"]}
     write_json(args.out / "ready.json", receipt)
     if args.mode == "fit":
-        fit(args, backplane, profile, receipt, expression, embed_pcm)
+        fit(args, backplane, profile, receipt, expression, embed_pcm, expression_tools)
     else:
         cases = list(make_cases("holdout"))
         result = independent_eval(backplane, cases, args.out / "holdout.jsonl", profile["max_new_tokens"])

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -81,7 +82,8 @@ async def play(args, prompt, case, pcm):
         client = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "training_suite", "sophon-live-mic", "--url", args.url,
             "--source", f"{args.source}.monitor", "--sink", args.sink, "--vad-model", str(args.vad),
-            "--events", str(events_path), stdout=replies, stderr=errors,
+            "--events", str(events_path), *(["--trace-tools"] if args.trace_tools else []),
+            stdout=replies, stderr=errors,
         )
         try:
             await wait_event(client, events_path, "client.audio_route", 12)
@@ -97,7 +99,7 @@ async def play(args, prompt, case, pcm):
                     raise RuntimeError(f"virtual capture injection exited with {inject.returncode}")
             finally:
                 await stop(inject)
-            await wait_event(client, events_path, "playback.acknowledged", 30)
+            await wait_event(client, events_path, "playback.acknowledged", args.playback_timeout)
         except (TimeoutError, RuntimeError) as error:
             result["error"] = str(error)
         finally:
@@ -123,11 +125,14 @@ async def run(args):
     if unknown := set(args.case or ()) - {name for name, _ in scenarios}:
         raise ValueError(f"unknown scenarios: {', '.join(sorted(unknown))}")
     profile = json.loads(args.profile.read_text())
-    worker = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
+    worker = SophonSpeech(args.request_worker or profile["speech_worker_url"],
+                          voice=None if args.request_worker else profile.get("voice"))
     args.out.mkdir(mode=0o700)
     report = {"scope": "synthetic spoken input through private virtual capture, live native Prism server, physical speaker route",
               "speech_expression": profile["speech_expression"], "sink": args.sink,
-              "scenario_manifest_sha256": scenario_digest, "cases": []}
+              "scenario_manifest_sha256": scenario_digest, "playback_timeout_s": args.playback_timeout, "cases": []}
+    if args.request_worker:
+        report["request_voice_sha256"] = args.request_voice_sha256
     try:
         for name, prompt in scenarios:
             if args.case and name not in args.case:
@@ -153,9 +158,23 @@ def main():
     parser.add_argument("--vad", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--replay", type=Path, help="Reuse the exact input WAVs from a prior pass")
+    parser.add_argument("--request-worker", help="Use a separate original Talker to render the caller")
+    parser.add_argument("--request-voice-sha256", help="Conditioning digest verified by the caller worker launcher")
+    parser.add_argument("--playback-timeout", type=float, default=30,
+                        help="Seconds to wait for playback acknowledgement after injecting the prompt")
+    parser.add_argument("--trace-tools", action="store_true", help="Record tool arguments and results in private event logs")
     parser.add_argument("--scenarios", type=Path, help="JSON list of scenario ids and spoken prompts")
     parser.add_argument("--case", action="append", help="Run only the named scenario. Repeat to select several.")
-    asyncio.run(run(parser.parse_args()))
+    args = parser.parse_args()
+    if args.request_worker and args.replay:
+        parser.error("--request-worker only applies when rendering new inputs")
+    if bool(args.request_worker) != bool(args.request_voice_sha256):
+        parser.error("--request-worker and --request-voice-sha256 must be paired")
+    if args.request_voice_sha256 and not re.fullmatch(r"[a-f0-9]{64}", args.request_voice_sha256):
+        parser.error("--request-voice-sha256 must be a SHA256 digest")
+    if not math.isfinite(args.playback_timeout) or args.playback_timeout <= 0:
+        parser.error("--playback-timeout must be a positive finite duration")
+    asyncio.run(run(args))
 
 
 if __name__ == "__main__":

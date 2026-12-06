@@ -910,7 +910,9 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_live.add_argument("--vad-model", type=Path, required=True)
     sophon_live.add_argument("--source", default="@DEFAULT_SOURCE@")
     sophon_live.add_argument("--sink", default="@DEFAULT_SINK@")
-    sophon_live.add_argument("--events", type=Path, help="Write client timing without speech text or tool payloads")
+    sophon_live.add_argument("--events", type=Path, help="Write client timing with tool payloads excluded by default")
+    sophon_live.add_argument("--trace-tools", action="store_true",
+                             help="Include tool arguments and results in a private --events file")
     sophon_live.set_defaults(func=cmd_sophon_live_mic)
 
     sophon_backed = sub.add_parser(

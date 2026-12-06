@@ -233,15 +233,48 @@ def write_request(worker, request, path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(worker, output, voice_sha256, examples, levels, requests):
+def load_dialogue_examples(manifest):
+    values = json.loads(manifest.read_text())
+    if not isinstance(values, list) or not values:
+        raise ValueError("the dialogue curriculum must contain authored groups")
+    examples = []
+    ids, prompts, answers = set(), set(), set()
+    for row in values:
+        item = Example(**row)
+        if not item.name or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in item.name):
+            raise ValueError("dialogue case names must be safe local fixture identifiers")
+        if (item.split not in {"train", "validation", "holdout"}
+                or item.emotion not in {"fear", "anger", "neutral", "sadness", "joy"}):
+            raise ValueError(f"invalid dialogue partition or style: {item.name}")
+        if not item.spoken_prompt or len(item.spoken_prompt) > 260 or len(item.line) > 180:
+            raise ValueError(f"dialogue training needs one short request and reply: {item.name}")
+        if item.focus is not None and (not isinstance(item.focus, list) or len(item.focus) != 2):
+            raise ValueError(f"expected two emphasis spans: {item.name}")
+        request, answer = (" ".join(text.casefold().split()) for text in (item.spoken_prompt, item.line))
+        if item.name in ids or request in prompts or answer in answers:
+            raise ValueError(f"duplicate dialogue input or reply: {item.name}")
+        for level in (0, 2, 4):
+            validate_speech_text(authored_target(item, level))
+        ids.add(item.name)
+        prompts.add(request)
+        answers.add(answer)
+        examples.append(item)
+    if {item.split for item in examples} != {"train", "validation", "holdout"}:
+        raise ValueError("dialogue curriculum requires separate train, validation and holdout groups")
+    return examples
+
+
+def prepare(worker, output, voice_sha256, examples, levels, requests, *, request_worker=None, request_voice_sha256=None):
     output.mkdir(mode=0o700)
     report = {"scope": "authored synthetic draft supervision, cue realization requires independent review",
               "voice_sha256": voice_sha256, "groups": [], "pairs": []}
+    if request_worker is not None:
+        report["request_voice_sha256"] = request_voice_sha256
     (output / "ready").touch()
     for item in examples:
         request = item.spoken_prompt or f"{requests[item.emotion]}: {item.line}"
         source = output / f"{item.name}-request.wav"
-        request_digest = write_request(worker, request, source)
+        request_digest = write_request(request_worker or worker, request, source)
         variants = {}
         rendered = {}
         for level in levels:
@@ -264,13 +297,14 @@ def prepare(worker, output, voice_sha256, examples, levels, requests):
         print(f"{item.split} {item.emotion} {item.name}", flush=True)
 
 
-def repair_requests(worker, output, voice_sha256, manifest, screen):
+def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_worker=None, request_voice_sha256=None):
     """Rerender failed instructions and preserve the verified delivery targets byte for byte."""
     raw = manifest.read_bytes()
     evidence = screen.read_bytes()
     report = json.loads(raw)
     original = {row["id"]: row for row in json.loads(evidence)["curriculum"]["groups"]}
-    if report["voice_sha256"] != voice_sha256 or len(original) != len(report["groups"]):
+    if (report["voice_sha256"] != voice_sha256 or report.get("request_voice_sha256") != request_voice_sha256
+            or len(original) != len(report["groups"])):
         raise ValueError("repair requires the same bundled voice and a complete lexical screen")
     output.mkdir(mode=0o700)
     repaired = []
@@ -299,7 +333,7 @@ def repair_requests(worker, output, voice_sha256, manifest, screen):
         request = (original_request if group.get("task") == "conversational_reply"
                    else f"{REPAIR_REQUEST[group['style']]}: {group['verbatim']}")
         old_digest = group["request_sha256"]
-        group["request_sha256"] = write_request(worker, request, destination)
+        group["request_sha256"] = write_request(request_worker or worker, request, destination)
         group["spoken_request"] = request
         repaired.append({"id": name, "request": original_request, "request_sha256": old_digest})
         print(f"Rerendered {group['split']} {group['style']} {name}", flush=True)
@@ -321,21 +355,30 @@ def main():
                        help="Render short fear, anger and neutral prompts across all five settings")
     modes.add_argument("--conversation", action="store_true",
                        help="Render spontaneous conversational supervision with contrast cases")
+    modes.add_argument("--dialogue-manifest", type=Path, help="Render independently authored conversational groups")
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
     parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
+    parser.add_argument("--request-worker", help="Optional second original Talker endpoint for the caller voice")
+    parser.add_argument("--request-voice-sha256")
     args = parser.parse_args()
     if bool(args.repair_screen) != bool(args.reuse_targets):
         parser.error("--repair-screen and --reuse-targets must be provided together")
+    if bool(args.request_worker) != bool(args.request_voice_sha256):
+        parser.error("the caller Talker needs its matching --request-voice-sha256")
     worker = SophonSpeech(args.worker)
+    caller = {"request_worker": SophonSpeech(args.request_worker) if args.request_worker else None,
+              "request_voice_sha256": args.request_voice_sha256}
     if args.repair_screen:
         if args.case:
             parser.error("--case applies only to initial rendering")
-        repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen)
+        repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen, **caller)
         return
     examples = CONVERSATION if args.conversation else (
         CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES
     )
+    if args.dialogue_manifest is not None:
+        examples = load_dialogue_examples(args.dialogue_manifest)
     if args.case:
         if unknown := set(args.case) - {example.name for example in examples}:
             parser.error(f"unknown cases: {', '.join(sorted(unknown))}")
@@ -344,7 +387,7 @@ def main():
     requests = REPAIR_REQUEST if args.cue_expansion else SHORT_REQUEST if args.extra_holdout else {
         mood: f"Say this line {delivery}" for mood, delivery in DELIVERY.items()
     }
-    prepare(worker, args.out, args.voice_sha256, examples, levels, requests)
+    prepare(worker, args.out, args.voice_sha256, examples, levels, requests, **caller)
 
 
 if __name__ == "__main__":

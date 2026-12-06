@@ -572,5 +572,63 @@
         "sha256": "3d5510ee79b858bc3eb02ecdd0fc9cc44563c7d7bd41fb3ea24a7b6c9f573160"
       }
     }
+  },
+  "prism_experimental_video_answer_distillation": {
+    "release_eligible": false,
+    "reason": "Independent sign reading and audiovisual tools still failed",
+    "status": "experimental_no_independent_sign_or_av_passes",
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-answer-distillation.yBxiLC/fit/summary.json",
+      "sha256": "68d8c9bfa1786373bed06cadd4f167ccd4d48d7b81be01f51d57c4459e65e5dd"
+    },
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-answer-distillation.yBxiLC/fit/layerwise_projector.safetensors",
+      "sha256": "79935e48ef0fa6dbf5ffb45d144d42cfe9256e347bca1acf0cf99319211f096d"
+    },
+    "validation": {
+      "sign_answer_kl": [
+        3.385696154087782,
+        2.114443597383797
+      ],
+      "sign_exact": [
+        0,
+        0
+      ],
+      "color_exact": [
+        8,
+        8
+      ],
+      "sign_decodes_per_lane": 8,
+      "color_decodes_per_lane": 8
+    },
+    "independent_signs": {
+      "text-first": {
+        "cases": 4,
+        "complete": 0,
+        "exact_venue_names": 0,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-answer-distillation.yBxiLC/independent-signs/read/text-first/summary.json",
+          "sha256": "72607126336451b1b1bb0f352d310a92160fb742d2c42e273371bfc1b221f36f"
+        }
+      },
+      "video-first": {
+        "cases": 4,
+        "complete": 0,
+        "exact_venue_names": 0,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-answer-distillation.yBxiLC/independent-signs/read/video-first/summary.json",
+          "sha256": "feaa253cdc8a13de5871e8cd2ee2a87cc7f100a7cdf34923fef12cc416255132"
+        }
+      }
+    },
+    "independent_av": {
+      "cases": 10,
+      "prior_layerwise_passed": 1,
+      "answer_distilled_passed": 0,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-answer-distillation.yBxiLC/independent-av/paired-previous-layerwise.json",
+        "sha256": "205b623760af9971d9857b59f96968e231a8c91fe92f595bf21e48349494855d"
+      }
+    }
   }
 }

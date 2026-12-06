@@ -5,15 +5,16 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 from training_suite.sophon_acoustic_session import AcousticTurnSession, INPUT_FRAME_BYTES
 from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
 from training_suite.sophon_live_client import run_live
-from training_suite.sophon_runtime import NativeSpeechFrame
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_vad import SpeechBoundary
 
 
-def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in():
+@pytest.mark.parametrize("trace_tools", [False, True])
+def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(trace_tools):
     async def exercise():
         first_written = asyncio.Event()
         final_ack = asyncio.Event()
@@ -74,6 +75,9 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in():
                     yield NativeSpeechFrame(b"\x01\x00" * 480)
                     cancelled.wait(0.015)
             else:
+                call = NativeToolCall("lookup-1", "lookup", {"name": "frozen fixture"})
+                yield NativeAssistantTurn("", (call,))
+                yield NativeToolResult(call, "ok", {"opening_time": "9:15 AM"})
                 yield NativeAssistantTurn("New answer", ())
                 yield NativeSpeechFrame(b"\x02\x00" * 480)
 
@@ -107,7 +111,7 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in():
         async with serve_acoustic_websocket(factory, port=0) as server:
             port = server.sockets[0].getsockname()[1]
             await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", frames(), Boundaries(),
-                                            open_player, spoken.append, log), timeout=5)
+                                            open_player, spoken.append, log, trace_tools=trace_tools), timeout=5)
 
         assert committed == [bytes(index for index in (0, 1, 2) for _ in range(INPUT_FRAME_BYTES)),
                              bytes(index for index in (3, 4, 5) for _ in range(INPUT_FRAME_BYTES))]
@@ -117,5 +121,14 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in():
         assert players[1].chunks == [b"\x02\x00" * 480]
         assert {event["generation"] for event in events if event["type"] == "playback.acknowledged"} == {3}
         assert any(event["type"] == "response.cancel" and event["generation"] == 2 for event in events)
+        request = next(event for event in events if event["type"] == "response.tool.call")
+        result = next(event for event in events if event["type"] == "tool.result")
+        if trace_tools:
+            assert request["id"] == result["id"] == "lookup-1"
+            assert request["arguments"] == {"name": "frozen fixture"}
+            assert result["data"] == {"opening_time": "9:15 AM"}
+        else:
+            for event in (request, result):
+                assert not {"id", "name", "data", "arguments"} & event.keys()
 
     asyncio.run(exercise())

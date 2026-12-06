@@ -179,6 +179,7 @@ class NativeTurnRuntime:
         media=None,
         tools: list[dict] | None = None,
         select_tools: Callable[[list[dict], Sequence[dict], int | None], list[dict]] | None = None,
+        prepare_messages: Callable[[Sequence[dict], list[dict], int | None], Sequence[dict]] | None = None,
         dispatch: Callable[[NativeToolCall, Event], NativeToolResult] | None = None,
         tool_result_bindings: Sequence[dict] = (),
         cancelled: Event | None = None,
@@ -227,15 +228,16 @@ class NativeTurnRuntime:
             visible_names = {entry["function"]["name"] for entry in visible}
             if not visible_names <= validators.keys():
                 raise ValueError("tool selection expanded beyond the configured catalog")
+            prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
             release = await_commit if round_index == 0 else None
             with ExitStack() as resources:
                 continuing = None
                 if self.progressive_speech and speak and language == "en":
                     turn, continuing = yield from self._complete_with_speech_prefix(
-                        history, media, visible, audio_index, max_new_tokens, cancel, language, release, resources,
+                        prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources,
                     )
                 else:
-                    turn = self._complete_turn(history, media, visible, audio_index, max_new_tokens, cancel)
+                    turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel)
                 if turn is None or cancel.is_set():
                     return
                 if turn.calls:

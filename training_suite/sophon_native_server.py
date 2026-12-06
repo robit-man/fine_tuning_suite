@@ -254,7 +254,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     harness_settings = profile.get("phosphor_harness")
     if harness_settings is not None:
         from sophon_harness.tools import FILE_TOOL_ROUNDS, PortalTools, active_tools
-        from training_suite.sophon_harness_session import PhosphorConversation, phosphor_live_prompt
+        from training_suite.sophon_harness_session import PhosphorConversation, phosphor_live_prompt, phosphor_round_prompt
 
         class PrismPortalTools(PortalTools):
             def _camera_result(self, call, observe, question, cancelled):
@@ -304,7 +304,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             if harness_settings is not None:
                 tools = stack.enter_context(PrismPortalTools(harness_settings["url"], harness_settings["token_file"]))
                 run_turn = partial(tools.run_committed_turn, runtime, select_tools=active_tools,
-                                   max_tool_rounds=FILE_TOOL_ROUNDS, **options)
+                                   prepare_messages=phosphor_round_prompt, max_tool_rounds=FILE_TOOL_ROUNDS, **options)
                 if "qwen4" in profile:
                     run_turn = PhosphorConversation(run_turn)
             elif mcp_settings is None:

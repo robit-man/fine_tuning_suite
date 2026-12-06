@@ -1,6 +1,7 @@
 """Keep recent native voice turns together across a Phosphor conversation."""
 
 from collections import deque
+import json
 
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.sophon_runtime import NativeToolResult
@@ -10,6 +11,21 @@ def phosphor_live_prompt(instructions: str) -> str:
     from qwen_omni_adapters.context import live_call_system_prompt
 
     return f"{live_call_system_prompt(engaged=True)}\n\n{instructions}"
+
+
+def phosphor_round_prompt(messages, visible_tools, audio_index):
+    """Add the shared guidance when the model discovers tools or obtains relevant evidence."""
+    from sophon_harness.tool_workflows import workflow_context
+    from sophon_harness.tools import current_turn
+
+    workflows, outcomes = workflow_context(current_turn(messages, audio_index), visible_tools, set())
+    if not workflows:
+        return messages
+    guidance = "\n".join(workflow.guidance for workflow in workflows)
+    if outcomes:
+        guidance += "\nObserved progress for this request: " + json.dumps(outcomes, ensure_ascii=False)
+    system, *history = messages
+    return [{**system, "content": f"{system['content']}\n\n{guidance}"}, *history]
 
 
 class PhosphorConversation:

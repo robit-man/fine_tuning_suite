@@ -6,7 +6,9 @@ import json
 import subprocess
 import time
 from pathlib import Path
+import wave
 
+from replay_prism_expression_speaker import load_scenarios
 from training_suite.sophon_speech import SophonSpeech, render_sophon_pcm16
 
 
@@ -25,6 +27,10 @@ CASES = {
                      {"tool_search", "workspace_file"}),
     "shell": ("Use your shell to count the lines in counts dot txt in the workspace. Use the command's output to give me just the number.",
               {"tool_search", "shell"}),
+    "shell-lines-clarified": (
+        "Use the shell to count the lines inside the counts text file in your workspace. The filename is counts dot T X T. "
+        "Read the number from the command output.", {"tool_search", "shell"},
+    ),
 }
 
 
@@ -45,9 +51,25 @@ def events(path):
     return [json.loads(row) for row in rows if row.endswith("}")]
 
 
+def replay_input(root, name):
+    raw = root / f"{name}.pcm"
+    if raw.is_file():
+        return raw.read_bytes()
+    with wave.open(str(root / name / "input.wav"), "rb") as recording:
+        if (recording.getframerate(), recording.getnchannels(), recording.getsampwidth()) != (16_000, 1, 2):
+            raise ValueError("the frozen spoken input must be 16 kHz mono PCM16")
+        return recording.readframes(recording.getnframes())
+
+
 def run(args):
+    cases = CASES
+    if args.conversation_scenarios:
+        scenarios, _ = load_scenarios(args.conversation_scenarios)
+        cases = {name: (prompt, set()) for name, prompt in scenarios}
+    if not set(args.case or ()) <= cases.keys():
+        raise ValueError("a selected case does not exist in the fixture manifest")
     args.out.mkdir(mode=0o700)
-    selected = [(key, CASES[key]) for key in (args.case or CASES)]
+    selected = [(key, cases[key]) for key in (args.case or cases)]
     base = args.deployment
     config = json.loads((base / "profile.json").read_text())
     worker = SophonSpeech(config["speech_worker_url"], voice=config.get("voice"))
@@ -61,7 +83,7 @@ def run(args):
         command("pactl", "move-source-output", stream, f"{sink}.monitor")
         time.sleep(.65)
         for name, (prompt, expected) in selected:
-            pcm = ((args.replay / f"{name}.pcm").read_bytes() if args.replay else
+            pcm = (replay_input(args.replay, name) if args.replay else
                    render_sophon_pcm16(worker, prompt, "en", sample_rate=16_000))
             (args.out / f"{name}.pcm").write_bytes(pcm)
             start = len(events(log))
@@ -107,7 +129,8 @@ def main():
     parser.add_argument("deployment", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--replay", type=Path)
-    parser.add_argument("--case", action="append", choices=CASES)
+    parser.add_argument("--case", action="append")
+    parser.add_argument("--conversation-scenarios", type=Path, help="Use a no-tool conversation scenario manifest")
     parser.add_argument("--timeout", type=float, default=75)
     run(parser.parse_args())
 

@@ -19,7 +19,10 @@
     "robit-man/voxrn-speech": "022aeaaba84759d84ac337d15750efc77e46d174",
     "DanielLin94144/Full-Duplex-Bench": "35c6a95dfb0070341b148498d590b589e0f0ce55",
     "huggingface/transformers-qwen4": "c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c",
-    "ggml-org/llama.cpp-qwen4-ollama": "59b716523f1ba73be12a9f0f51eb4c072b7fa523"
+    "ggml-org/llama.cpp-qwen4-ollama": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+    "robit-man/phosphor-harness": "614ca44851e2f3156f1a4716c17f6ad29cf25625",
+    "robit-man/qwen-omni-adapters-egg-live-tool-portal": "3c84f89822666a81d67094ddf105fcf589658dbd",
+    "elder-plinius/OBLITERATUS": "efa56de0cb68261460321f1501f1b3cb7c9729c3"
   },
   "phosphor": {
     "harness": "614ca44851e2f3156f1a4716c17f6ad29cf25625",

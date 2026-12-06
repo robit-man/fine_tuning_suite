@@ -33,6 +33,7 @@ import io
 import ipaddress
 import json
 import math
+import os
 from collections.abc import AsyncIterator, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
@@ -229,8 +230,6 @@ def _validate_local_url(url: str, schemes: set[str]) -> bool:
 
 def read_acoustic_token(path: Path) -> str:
     with path.open(encoding="ascii") as handle:
-        import os
-
         if os.fstat(handle.fileno()).st_mode & 0o077:
             raise ValueError("the acoustic token file must be readable only by its owner")
         token = handle.read(257).strip()

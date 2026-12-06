@@ -190,6 +190,25 @@ Set `speech_expression` in the native server's profile or pass `--speech-express
 
 For a pinned Prism video profile, `prism_video.frame_size` sets the square raster given to either native visual tower. Omit it for the 128-pixel default. The 256- and 384-pixel options support controlled visual transfer experiments. The 384-pixel setting matches the spatial grid produced by the stock Omni adaptive processor on the frozen square sign cohort. Wider deployment involves the input geometry and token budget of real clips.
 
+### Phosphor Harness tools on Prism
+
+Use the Phosphor Harness portal from the revisions pinned in the [Prism source manifest](../../experiments/phosphor-prism/SOURCE_MANIFEST.json). Follow the harness setup instructions to start the CPU tool portal from the matching adapter checkout. Make the harness and adapter Python packages available in the native Prism interpreter. [Phosphor Harness setup](https://github.com/robit-man/phosphor-harness)
+
+Add the portal to the native Prism profile.
+
+```json
+{
+  "phosphor_harness": {
+    "url": "http://127.0.0.1:18214",
+    "token_file": "state/portal.token"
+  }
+}
+```
+
+The native server loads the adapter's engaged live-call prompt above the profile instructions. Qwen4 uses low native reasoning by default in this profile. The model discovers exact schemas through the portal and receives a typed receipt for each committed action. Successful voice turns retain bounded projected audio and structured receipts within the same connection. A fresh connection starts a new recent conversation. The portal keeps its own persistent tool state.
+
+Start `sophon-live-mic` with `--token-file` pointing to the same owner-only token file. Pass `--playback-prebuffer-ms 900` to use the Phosphor initial speech buffer. The transport records first PCM separately from playback start. Configure hardware and connector-backed tools in the local tool portal.
+
 ## Original realtime tool replay
 
 `prepare_duplex_v3.py` verifies the 100 released recordings against the pinned upstream scenarios, tool signatures, and mock APIs. `replay_duplex_v3.py` replays the frozen audio at real-time speed against a loopback Sophon worker and records PCM, captions, raw tool announcements, and deliveries of deterministic mock results. The replay records released schema and result-reference inconsistencies with the original expected calls. Use the released scoring procedure for benchmark comparisons. [Pinned Full-Duplex-Bench source](https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55/v3)

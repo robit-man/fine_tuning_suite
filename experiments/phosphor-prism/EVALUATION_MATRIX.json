@@ -10575,5 +10575,120 @@
       "sha256": "1d7dba2b15f0d0cca6133a8fff4d6e7f6392a6dcd815cb6b27c12c27b9037df3"
     },
     "obliteratus_commit": "efa56de0cb68261460321f1501f1b3cb7c9729c3"
+  },
+  "prism_phosphor_harness_live": {
+    "status": "development_runtime_screened_full_qualification_pending",
+    "scope": "Identical saved caller frames injected into the actual workstation microphone client and played on the selected workstation speaker. Independent semantic gate and tool-name-plus-playback counts.",
+    "candidate": {
+      "suite_commit": "2503a7b",
+      "reasoning_effort": "low",
+      "gpu": 1,
+      "attention": "sdpa",
+      "host_expert_layers": [
+        38,
+        39
+      ],
+      "commit_silence_ms": 1024,
+      "playback_prebuffer_ms": 900
+    },
+    "baseline": {
+      "reasoning_effort": "low",
+      "gpu": 1,
+      "attention": "eager",
+      "host_expert_layers": [],
+      "commit_silence_ms": 1024,
+      "playback_prebuffer_ms": 0
+    },
+    "baseline_exact_tasks": [
+      2,
+      7
+    ],
+    "candidate_exact_tasks": [
+      3,
+      7
+    ],
+    "baseline_played": [
+      2,
+      7
+    ],
+    "candidate_played": [
+      7,
+      7
+    ],
+    "baseline_expected_tool_selection": [
+      2,
+      7
+    ],
+    "candidate_expected_tool_selection": [
+      6,
+      7
+    ],
+    "candidate_commit_to_first_client_pcm_ms_median": 17757.624,
+    "candidate_failures": {
+      "clock": "Correct local date after an unnecessary location call.",
+      "create-file": "Created and read garden_dot.txt rather than the requested garden.txt.",
+      "recover-file": "Read the correct fallback. Skipped the missing-file attempt and identified a different file as the requested path.",
+      "shell": "Counted directory entries and reported three. The requested input file contains five lines.",
+      "resume-file": "Chose the backup file in the prior conversation. No exact continuation of the intended file workflow."
+    },
+    "catalog": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-parity.b4OYQA/catalog.json",
+      "sha256": "161c7f333fa4ba7484c71af5b662b338ea1b75e989b606cf9494dcb6722df328"
+    },
+    "component_probes": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-parity.b4OYQA/component-probes.jsonl",
+      "sha256": "2a46052b27a89d9878ad071d6e852ae5a6913e984d2ac1a9810244c61b453526"
+    },
+    "baseline_replay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-parity.b4OYQA/live_probes/replay.jsonl",
+      "sha256": "f7ad657b2cb31cfdb1cb4aeaf499e6c3a3b3465c44825a99cf0c945aab345fbc"
+    },
+    "candidate_replay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-deployed.h0lBOR/live_paired_tools/replay.jsonl",
+      "sha256": "0e02fd1c5ffd778c01f14640d4c46beb08a54a5714a3c7ac4bbdce3c53ff738d"
+    },
+    "followup_replay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-deployed.h0lBOR/live_followup/replay.jsonl",
+      "sha256": "f5e3c3566762434520d2c249a666c06e54bd9acb6a1efd10b18aed27a5975b13"
+    },
+    "activation_probe": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-router-alignment.YCXdF6/diagnostic/summary.json",
+      "sha256": "c4b2cd89edfc9e5a41efbb000ff0768a23881c8739d44d8b8741b778f9a11e7e"
+    },
+    "expression_pilot_inputs": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-expression-fit.9MpBWG/inputs.sha256",
+      "sha256": "922623f7000e9cb69ac05189dfd8fa0d62339fe38475b06724181246c9a43969"
+    },
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-deployed.h0lBOR/paired-tools-summary.json",
+      "sha256": "156422c2c4e3c61d958ddb06bdc1413c614cb23a0c1217a617879fd5120a3a28"
+    },
+    "direct_browser_navigation": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-parity.b4OYQA/browser-navigation.json",
+      "sha256": "ed168ac1a91830ed2ef536245e9e892f83ac00807fa0506aa717f9a829972065"
+    },
+    "clarified_shell_followup": {
+      "result": "failed",
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-deployed.h0lBOR/live_shell_positive_control/replay.jsonl",
+        "sha256": "b75befa78a7fc46be1d89912a8a6e44845b816aee59a6a8501a0abd3b5356540"
+      }
+    },
+    "no_tool_speech_baseline": {
+      "completed_physical_speaker_replays": [
+        8,
+        8
+      ],
+      "unrequested_tool_calls": [
+        0,
+        8
+      ],
+      "delivery_listener_rating": null,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-deployed.h0lBOR/live_expression_baseline/replay.jsonl",
+        "sha256": "66a358e59de0a6421fc049aca3def119484bbfd086a2e3ba1edfcb72606c58a4"
+      },
+      "observed": "Laughter on celebration and exact plain reading. Misread fear and anger instructions. Carried prior role-play into the grief response."
+    }
   }
 }

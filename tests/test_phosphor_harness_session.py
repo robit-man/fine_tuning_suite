@@ -37,3 +37,18 @@ def test_projected_audio_token_positions_follow_history_order():
     tokens, positions = expand_audio_tokens([1, 100, 2, 3, 100, 4], 100, [[0, 0], [0, 0, 0]])
     assert tokens == [1, 100, 100, 2, 3, 100, 100, 100, 4]
     assert positions == [1, 2, 5, 6, 7]
+
+
+def test_live_workflow_guidance_uses_only_active_turn_receipts():
+    pytest.importorskip("sophon_harness.tools")
+    from training_suite.sophon_harness_session import phosphor_round_prompt
+
+    inventory = [{"function": {"name": "peripheral_inventory"}}]
+    call = NativeToolCall("observed", "peripheral_inventory", {"scope": "serial"})
+    messages = [{"role": "system", "content": "Live policy."}, {"role": "user", "content": ""},
+                NativeAssistantTurn("", (call,)).as_message(), NativeToolResult(call, "ok", {}).as_message()]
+    prompt = phosphor_round_prompt(messages, inventory, 1)
+    assert '"action": "serial"' in prompt[0]["content"]
+    assert messages[0]["content"] == "Live policy."
+    next_turn = [*messages, {"role": "user", "content": ""}]
+    assert phosphor_round_prompt(next_turn, inventory, 4) is next_turn

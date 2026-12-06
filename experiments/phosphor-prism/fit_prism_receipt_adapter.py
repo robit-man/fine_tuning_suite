@@ -25,7 +25,7 @@ from prism_receipt_tasks import authored_history, make_cases, normalize, same_ar
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
 from training_suite.models.qwen4_tool_adapter import SCHEMA, adapter_parameters, attention_output_targets, install_adapter
-from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, load_acoustic_stack, read_profile
+from training_suite.sophon_native_server import _load_backplane, _speech_prompt, configure_scoped_cuda, load_acoustic_stack, read_profile
 from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
 
 
@@ -342,11 +342,19 @@ def read_receipt_admission(args, tools):
     return manifest["rows"], admitted, identity
 
 
+def read_receipt_serving_prompt(history, catalog):
+    from sophon_harness.tools import active_tools
+    from training_suite.sophon_harness_session import phosphor_round_prompt
+
+    visible = active_tools(catalog, history, 1)
+    return phosphor_round_prompt(history, visible, 1), visible
+
+
 @torch.no_grad()
-def pack_read_receipts(backplane, profile, tools, embed_pcm, rows, admitted):
+def pack_read_receipts(backplane, profile, catalog, embed_pcm, rows, admitted):
     training = []
     validation = {name: [] for name in READ_RECEIPT_CYCLE}
-    system = {"role": "system", "content": profile["system_prompt"]}
+    system = {"role": "system", "content": _speech_prompt(profile["system_prompt"], profile.get("speech_expression"))}
     for row in rows:
         if row["split"] == "holdout":
             continue
@@ -361,13 +369,14 @@ def pack_read_receipts(backplane, profile, tools, embed_pcm, rows, admitted):
         for field, lane in (("first", "read_select"), ("close", "read_close"), ("conversation", "read_conversation")):
             if field not in row:
                 continue
-            history = [system, *row[field]]
+            target = row[field][-1]
+            prompt, tools = read_receipt_serving_prompt([system, *row[field][:-1]], catalog)
             kind = f"{lane}_text"
-            text = pack_text_history(backplane, history, tools, row["id"], only_final=True)
+            text = pack_text_history(backplane, [*prompt, target], tools, row["id"], only_final=True)
             examples = [ScheduledTarget(kind, text)]
             if encoded is not None:
-                acoustic = [history[0], {**history[1], "content": ""}, *history[2:-1]]
-                sample = backplane.pack(acoustic, encoded, tools=tools, audio_index=1, response=history[-1])
+                acoustic = [prompt[0], {**prompt[1], "content": ""}, *prompt[2:]]
+                sample = backplane.pack(acoustic, encoded, tools=tools, audio_index=1, response=target)
                 examples.append(ScheduledTarget(f"{lane}_audio", sample))
             if row["split"] == "train":
                 training.extend(examples)
@@ -569,12 +578,21 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                               "capture_prism_expression_preferences.py")),
                           )
     read_admission = None
+    read_catalog = None
     if args.read_receipt_data:
         read_admission = read_receipt_admission(args, expression_tools)
+        context = json.loads(args.read_receipt_context.read_text())
+        if (context["schema"] != "robit.prism-read-receipt-native-context.v1"
+                or context["profile_sha256"] != sha(args.profile)
+                or context["fixture_sha256"] != sha(args.read_receipt_data)
+                or context["initial_tools"] != expression_tools):
+            raise ValueError("read-receipt fit differs from the verified serving context")
+        read_catalog = context["serving_catalog"]
         cycle = mix_read_receipt_cycle(cycle)
         recipe["read_receipts"] = {
             "dataset_sha256": sha(args.read_receipt_data), "render_sha256": sha(args.read_receipt_renders),
             "screen_sha256": sha(args.read_receipt_screen), "admitted_waveforms": read_admission[2],
+            "serving_context_sha256": sha(args.read_receipt_context),
         }
     if args.acoustic_recipe:
         acoustic_source = json.loads(args.acoustic_recipe.read_text())
@@ -599,7 +617,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         validation.update(acoustic_validation)
     if read_admission is not None:
         read_train, read_validation = pack_read_receipts(
-            backplane, profile, expression_tools, embed_pcm, *read_admission[:2],
+            backplane, profile, read_catalog, embed_pcm, *read_admission[:2],
         )
         train.extend(read_train)
         validation.update(read_validation)
@@ -868,6 +886,7 @@ def main():
     parser.add_argument("--read-receipt-data", type=Path)
     parser.add_argument("--read-receipt-renders", type=Path)
     parser.add_argument("--read-receipt-screen", type=Path)
+    parser.add_argument("--read-receipt-context", type=Path)
     parser.add_argument("--expression-renders", type=Path)
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
@@ -938,10 +957,11 @@ def main():
         reference = json.loads(args.expression_replay_schedule.read_text())
         if reference.get("updates") != args.updates:
             parser.error("the pinned replay schedule must cover the requested number of updates")
-    receipt_inputs = (args.read_receipt_data, args.read_receipt_renders, args.read_receipt_screen)
+    receipt_inputs = (args.read_receipt_data, args.read_receipt_renders, args.read_receipt_screen,
+                      args.read_receipt_context)
     if any(receipt_inputs) and not (all(receipt_inputs) and args.mode == "fit" and args.expression_tool_context
                                     and args.acoustic_recipe and not args.expression_replay_schedule):
-        parser.error("read-receipt training requires all three inputs, acoustic replay, and live expression tool context")
+        parser.error("read-receipt training requires verified serving context, recordings, and acoustic replay")
     profile = read_profile(args.profile)
     if args.expression_transcript_distill_weight and "adapter" not in profile.get("qwen4", {}):
         parser.error("expression transcript distillation requires a pinned initial adapter")

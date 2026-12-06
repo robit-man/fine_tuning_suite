@@ -245,6 +245,21 @@ class SophonSpeech:
         sentence, language = self._prepare_text(sentence, language)
         yield from self._stream_frames(sentence, language, cancelled, final_text=final_text)
 
+    def format_verified_integers(self, text: str, language: str, values: set[int]) -> str:
+        """Pronounce successful integer results in the final utterance."""
+        if language != "en" or not values:
+            return text
+        from num2words import num2words
+
+        spellings = {str(value): num2words(value, lang="en").replace(" and ", " ") for value in values}
+        words = _spell_english_multiplication(text).split(" ")
+        for index, word in enumerate(words):
+            token = word.lstrip("([\t\r\n\"“‘").rstrip(")]\t\r\n\"”’.,!?:;")
+            if expanded := spellings.get(token.replace("−", "-")):
+                start = word.index(token)
+                words[index] = f"{word[:start]}{expanded}{word[start + len(token):]}"
+        return " ".join(words)
+
     def _prepare_text(self, text: str, language: str) -> tuple[str, str]:
         text, language = _speech_request({"text": text, "language": language}, max_text_chars=MAX_ASSISTANT_TEXT_CHARS)
         if not self.allow_expression:

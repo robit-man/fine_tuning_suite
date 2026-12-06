@@ -170,6 +170,18 @@ def test_english_speech_reads_explicit_integer_multiplication_without_changing_o
     assert worker.sockets[-1].sent[1]["t"] == "19 x 23 = 437."
 
 
+def test_verified_integer_speech_keeps_decimals_and_identifiers_intact():
+    worker = LocalWorker()
+    line = "The balance is −312. File ID408 and version 408.2 stay literal. (408)"
+    assert worker.format_verified_integers(line, "en", {-312, 408}) == (
+        "The balance is minus three hundred twelve. File ID408 and version 408.2 stay literal. (four hundred eight)"
+    )
+    assert worker.format_verified_integers(line, "ja", {-312, 408}) == line
+    assert worker.format_verified_integers("17 x 24 = 408. Both totals are 408.", "en", {408}) == (
+        "Seventeen times twenty-four equals four hundred eight. Both totals are four hundred eight."
+    )
+
+
 def test_configured_voice_is_bound_to_the_speech_connection():
     a = LocalWorker(voice="synthetic_a")
     b = LocalWorker(voice="synthetic_b")

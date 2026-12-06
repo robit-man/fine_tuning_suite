@@ -212,6 +212,13 @@ class NativeTurnRuntime:
         audio_index = len(history) - 1 if media is not None else None
         seen_calls = set()
         result_values = {(binding.source_tool, binding.result_path): set() for binding in bindings}
+        verified_integers = set()
+        format_integers = getattr(self.speech, "format_verified_integers", None)
+
+        def speech_text(text):
+            if callable(format_integers) and verified_integers:
+                return format_integers(text, language, verified_integers)
+            return text
 
         def execute(call, rejected):
             if cancel.is_set():
@@ -235,7 +242,7 @@ class NativeTurnRuntime:
                 continuing = None
                 if self.progressive_speech and speak and language == "en":
                     turn, continuing = yield from self._complete_with_speech_prefix(
-                        prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources,
+                        prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
                     )
                 else:
                     turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel)
@@ -267,10 +274,10 @@ class NativeTurnRuntime:
                     return
                 if continuing is not None:
                     final_text, frames = continuing
-                    final_text.set_result(turn.text)
+                    final_text.set_result(speech_text(turn.text))
                     speech_frames = (frame for frame in frames if frame is not None)
                 elif speak and turn.text:
-                    speech_frames = resources.enter_context(closing(self._speech(turn.text, language, cancel)))
+                    speech_frames = resources.enter_context(closing(self._speech(speech_text(turn.text), language, cancel)))
                 else:
                     speech_frames = ()
                 if not turn.calls:
@@ -304,6 +311,11 @@ class NativeTurnRuntime:
                             raise ValueError("tool result does not match its committed call")
                         results.append((result, result.as_message()))
                         if result.status == "ok":
+                            if result.call.name == "safe_math_eval" and isinstance(result.data, dict):
+                                value = result.data.get("result")
+                                if (type(value) in (int, float) and abs(value) <= 999_999_999
+                                        and int(value) == value):
+                                    verified_integers.add(int(value))
                             for (source_tool, path), values in result_values.items():
                                 if result.call.name == source_tool:
                                     value = _bound_result_value(result.data, path)
@@ -321,7 +333,7 @@ class NativeTurnRuntime:
                     executor.shutdown(wait=False, cancel_futures=True)
 
     def _complete_with_speech_prefix(
-        self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources,
+        self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
     ):
         prefix = Future()
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -342,7 +354,7 @@ class NativeTurnRuntime:
             return None, None
         final_text = Future()
         frames = resources.enter_context(closing(self._speech_events(
-            self.speech.continuing_frames(prefix.result(), final_text, language, cancelled=cancel), cancel,
+            self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel), cancel,
         )))
         while not completion.done() and not cancel.is_set():
             try:

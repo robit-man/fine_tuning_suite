@@ -300,3 +300,8 @@ Preserve the existing Silero and generation-fence behavior. The causal transfer 
 ## Conversational alignment qualification
 
 - Registered the two-backplane training and release plan in [CONVERSATION_ALIGNMENT_PLAN.md](CONVERSATION_ALIGNMENT_PLAN.md) and the numeric gates in [CONVERSATION_GATES.json](CONVERSATION_GATES.json). Verified the 96 input digests, the completed Prism intent adapter digest, and the 45,309-entry starting review receipt. The production client is live on the pinned old revision. The next run is the matched production-path replay at an isolated audio boundary.
+
+## Egg full harness restored
+
+- The Egg transcript matched the request for spoken thoughts, but the preview voice harness generated zero tool calls. Restored the standalone Ornith voice service and the authenticated tool portal. The live catalog exposes all 55 configured tools, the 32k Ornith backend is loaded, and ReSpeaker is the active input and output route. The bundled clone hash matched the pinned three-reference conditioning.
+- The deployed voice service processed three synthetic audio inputs on its private production PCM validation route. It called the registered speak-thinking tool to disable and enable the feature, and called the device clock. All three had successful receipts, non-silent speaker-stream PCM, and completed turns. Spoken reasoning is enabled. Removed the fixture socket and restored normal microphone capture. The standalone service owns login startup, and the preview updater defers while that service is active.

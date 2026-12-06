@@ -33,6 +33,7 @@ class ScheduledTarget:
     sample: tuple | Qwen4AudioInput
     contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
     expression_case: tuple[str, int] | None = None
+    expression_recording: str | None = None
 
 
 ACOUSTIC_CYCLE = (
@@ -66,6 +67,34 @@ def expression_sampling_kind(lane, sample):
     if lane == "expression" and bucket != "controls":
         bucket += "_dialogue" if sample.task == "conversational_reply" else "_reading"
     return f"{lane}/{bucket}"
+
+
+def group_first_expression_indices(train, indices, seed):
+    """Replace only expression slots, using every recording before revisiting a recording in its bucket."""
+    lanes = {}
+    for index, item in enumerate(train):
+        if item.expression_recording is not None:
+            lanes.setdefault(item.target_kind, {}).setdefault(item.expression_recording, []).append(index)
+
+    def variants(lane, recordings):
+        rng = random.Random(f"{seed}:{lane}:expression-recordings")
+        levels = {recording: [] for recording in recordings}
+        last = None
+        while True:
+            order = list(recordings)
+            rng.shuffle(order)
+            if len(order) > 1 and order[0] == last:
+                order[0], order[1] = order[1], order[0]
+            for recording in order:
+                available = levels[recording]
+                if not available:
+                    available.extend(recordings[recording])
+                    rng.shuffle(available)
+                last = recording
+                yield available.pop()
+
+    schedules = {lane: variants(lane, recordings) for lane, recordings in lanes.items()}
+    return [next(schedules[train[i].target_kind]) if train[i].expression_recording is not None else i for i in indices]
 
 
 def sha(path):
@@ -291,6 +320,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
     cycle = ACOUSTIC_CYCLE
+    echo_tasks = ("conversational_reply",)
+    if args.expression_reading_echo_contrast:
+        echo_tasks += ("fixed_reading",)
+        recipe["expression_echo_tasks"] = echo_tasks
     if expression:
         from prism_expression_fit_data import media_for
 
@@ -303,6 +336,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             cycle += ("expression_text",) * 2
         if args.expression_balance_cues:
             cycle = balanced_expression_cycle(cycle)
+        if args.expression_group_first:
+            recipe["expression_recording_schedule"] = "group_first_v1"
         recipe.update(expression_render_sha256=sha(args.expression_renders),
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
@@ -340,14 +375,14 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             encoded = audio[sample.input_sha256]
             packed = backplane.pack(messages, encoded, tools=tools, response=sample.response)
             contrast = None
-            if args.expression_echo_contrast and sample.task == "conversational_reply":
+            if args.expression_echo_contrast and sample.task in echo_tasks:
                 # Keep expression tags in the main target. The separate preference concerns the words.
                 preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
                 echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
                 contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
-            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level))
+            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -378,7 +413,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 kind = "expression_text"
                 if args.expression_balance_cues:
                     kind = expression_sampling_kind(kind, sample)
-                train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level)))
+                train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level),
+                                             expression_recording=sample.input_sha256))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume:
@@ -421,6 +457,22 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         write_json(args.out / "initial.json", {"validation_loss": best, "validation_groups": initial_groups})
     if args.acoustic_recipe:
         indices = scheduled_examples(train, cycle, args.updates, args.seed)
+        if args.expression_group_first:
+            reference_indices = indices
+            indices = group_first_expression_indices(train, reference_indices, args.seed)
+            write_json(args.out / "recording-schedule.json", {
+                "recipe_sha256": identity, "updates": len(indices),
+                "fixed_non_expression_slots": [
+                    [step, index] for step, index in enumerate(indices, 1) if train[index].expression_recording is None
+                ],
+                "expression_slots": [
+                    {"step": step, "bucket": train[index].target_kind, "case": train[index].expression_case,
+                     "recording_sha256": train[index].expression_recording, "reference_case": train[prior].expression_case,
+                     "reference_recording_sha256": train[prior].expression_recording}
+                    for step, (index, prior) in enumerate(zip(indices, reference_indices, strict=True), 1)
+                    if train[index].expression_recording is not None
+                ],
+            })
     else:
         rng = random.Random(args.seed)
         indices = []
@@ -523,16 +575,24 @@ def main():
                         help="Include the profile's MCP schemas on ordinary conversational replay turns")
     parser.add_argument("--expression-balance-cues", action="store_true",
                         help="Allocate explicit fear and anger exposure within the three expression replay lanes")
+    parser.add_argument("--expression-group-first", action="store_true",
+                        help="Visit each recording before revisiting any delivery level in an expression bucket")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
+    parser.add_argument("--expression-reading-echo-contrast", action="store_true",
+                        help="Also contrast the requested line with echoes of its delivery instruction during fitting")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
         parser.error("expression echo contrast requires a finite nonnegative weight")
+    if args.expression_reading_echo_contrast and not args.expression_echo_contrast:
+        parser.error("reading echo contrast requires a positive expression echo contrast weight")
     if args.expression_balance_cues and not (args.expression_tool_context and args.expression_text_replay):
         parser.error("balanced cue sampling requires tool-context and transcript replay")
+    if args.expression_group_first and not args.expression_balance_cues:
+        parser.error("recording-first selection requires balanced cue sampling")
     profile = read_profile(args.profile)
     expression = None
     expression_tools = None
@@ -551,6 +611,8 @@ def main():
                     parser.error(f"balanced cue sampling lacks valid training samples for {', '.join(sorted(missing))}")
         if args.expression_echo_contrast and not any(sample.task == "conversational_reply" for sample in expression["train"]):
             parser.error("expression echo contrast requires conversational training pairs")
+        if args.expression_reading_echo_contrast and not any(sample.task == "fixed_reading" for sample in expression["train"]):
+            parser.error("reading echo contrast requires fixed-reading training pairs")
         if args.expression_tool_context:
             if "mcp" not in profile or not all(any(s.task == "conversational_reply" for s in rows)
                                                for rows in expression.values()):

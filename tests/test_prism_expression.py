@@ -17,6 +17,7 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     balanced_expression_cycle,
     expression_eval,
     expression_sampling_kind,
+    group_first_expression_indices,
     reply_contrast,
 )
 from prism_expression_fit_data import ExpressionExample  # noqa: E402
@@ -67,3 +68,24 @@ def test_balanced_cue_fit_retains_every_replay_lane_and_allocates_fear_and_anger
     assert expression_sampling_kind("expression", dialogue) == "expression/anger_dialogue"
     assert expression_sampling_kind("expression_tools", dialogue) == "expression_tools/anger"
     assert expression_sampling_kind("expression_text", neutral) == "expression_text/controls"
+
+
+def test_recording_first_keeps_non_expression_samples_and_visits_each_voice_variant():
+    def target(kind, recording=None):
+        return SimpleNamespace(target_kind=kind, expression_recording=recording)
+
+    train = [target("typed"), target("expression/fear_dialogue", "audio-a"),
+             target("expression/fear_dialogue", "audio-a"), target("expression/fear_dialogue", "audio-b"),
+             target("weather_first"), target("expression_tools/fear", "audio-a"),
+             target("expression_tools/fear", "audio-c")]
+    sampled = [0, 1, 5, 4, 2, 1, 0, 3, 6]
+    actual = group_first_expression_indices(train, sampled, 4721)
+    assert actual == group_first_expression_indices(train, sampled, 4721)
+    assert [train[i].target_kind for i in actual] == [train[i].target_kind for i in sampled]
+    assert [actual[i] for i in (0, 3, 6)] == [0, 4, 0]
+    dialogue = [actual[i] for i in (1, 4, 5, 7)]
+    assert [train[i].expression_recording for i in dialogue].count("audio-a") == 2
+    assert len({train[i].expression_recording for i in dialogue[:2]}) == 2
+    assert len({train[i].expression_recording for i in dialogue[2:]}) == 2
+    assert {i for i in dialogue if train[i].expression_recording == "audio-a"} == {1, 2}
+    assert {actual[2], actual[8]} == {5, 6}

@@ -1,7 +1,7 @@
 """Run a frozen MMAU Mini pilot through native Prism with and without acoustic input."""
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 import os
@@ -58,6 +58,38 @@ def answer(backplane, sample, span):
             "error": error, "correct": prediction == sample.answer}
 
 
+def choice_logit_diagnostic(backplane, sample, span):
+    """Compare the same letters before generation, including a same-length zero-feature control."""
+    import torch
+
+    letters = sample.letters
+    pieces = [backplane.tokenizer.tokenize_segment(letter, allow_special=False) for letter in letters]
+    if any(len(piece) != 1 for piece in pieces) or len({piece[0] for piece in pieces}) != len(letters):
+        raise ValueError("each diagnostic answer must have a distinct one-token native encoding")
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": _prompt(sample)}]
+    zero = replace(span, embeddings=torch.zeros_like(span.embeddings))
+    with torch.inference_mode():
+        audio = backplane.pack(messages, span)
+        zero_audio = backplane.pack(messages, zero)
+        if not torch.equal(audio.input_ids, zero_audio.input_ids):
+            raise ValueError("zeroing the acoustic features changed the native token positions")
+        conditions = {"audio": audio, "zero_features": zero_audio, "without_audio": backplane.pack(messages)}
+        results = {}
+        for lane, packed in conditions.items():
+            logits = backplane.prefill(packed).logits[0, -1].float()
+            option = logits[[piece[0] for piece in pieces]]
+            prediction = letters[int(option.argmax().item())]
+            target = letters.index(sample.answer)
+            results[lane] = {
+                "prediction": prediction, "correct": prediction == sample.answer,
+                "target_rank": 1 + int((option > option[target]).sum().item()),
+                "conditional_probability": dict(zip(letters, option.softmax(-1).tolist(), strict=True)),
+                "option_mass": float((option.logsumexp(-1) - logits.logsumexp(-1)).exp().item()),
+                "prefix_tokens": packed.input_ids.shape[-1],
+            }
+    return results
+
+
 def measure(args):
     from training_suite.sophon_native_server import load_acoustic_stack, read_profile
 
@@ -80,7 +112,7 @@ def measure(args):
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
     receipt = {"dataset_sha256": MMAU_TEST_MINI.sha256, "manifest_sha256": args.manifest_sha256,
                "profile_sha256": sha256(args.profile.read_bytes()).hexdigest(), "runtime": metadata,
-               "prism_max_tokens": BUDGET, "teacher_generation": teacher["generation"],
+               "prism_max_tokens": None if args.choice_logits else BUDGET, "teacher_generation": teacher["generation"],
                "teacher_run_sha256": teacher["run_sha256"]}
     _write_json(args.out / "ready.json", receipt)
     observed = []
@@ -100,23 +132,31 @@ def measure(args):
         span = embed_pcm(pcm, Event())
         if span is None:
             raise RuntimeError("native Omni audio encoder returned no feature span")
-        item = {**row, "pcm_input_sha256": sha256(pcm).hexdigest(), "pcm_samples_hz16000": len(pcm) // 2,
-                "audio": answer(backplane, sample, span), "without_audio": answer(backplane, sample, None),
+        conditions = (choice_logit_diagnostic(backplane, sample, span) if args.choice_logits else
+                      {"audio": answer(backplane, sample, span), "without_audio": answer(backplane, sample, None)})
+        item = {**row, "pcm_input_sha256": sha256(pcm).hexdigest(), "pcm_samples_hz16000": len(pcm) // 2, **conditions,
                 "teacher": {key: reference[key] for key in ("prediction", "correct")}}
         _write_json(args.out / f"row-{sample.ordinal:04}.json", item)
         observed.append(item)
-        print(json.dumps({key: item[key] for key in ("ordinal", "domain", "audio", "without_audio", "teacher")}), flush=True)
+        print(json.dumps({"ordinal": sample.ordinal, "domain": sample.domain, **conditions,
+                          "teacher": item["teacher"]}), flush=True)
         if len(observed) == len(selected):
             break
     if len(observed) != len(selected):
         raise ValueError("the native replay did not cover the pinned subset")
+    lanes = ("audio", "zero_features", "without_audio", "teacher") if args.choice_logits else ("audio", "without_audio", "teacher")
     counts = {
         domain: {lane: sum(row[lane]["correct"] for row in observed if row["domain"] == domain)
-                 for lane in ("audio", "without_audio", "teacher")}
+                 for lane in lanes}
         for domain in DOMAINS
     }
-    _write_json(args.out / "summary.json", {**receipt, "scope": "native projected Omni audio versus the same prompt without audio",
-                                            "cases": len(observed), "cases_per_domain": PER_DOMAIN, "correct": counts})
+    summary = {**receipt, "scope": "native projected Omni audio versus the same prompt without audio",
+               "cases": len(observed), "cases_per_domain": PER_DOMAIN, "correct": counts}
+    if args.choice_logits:
+        summary["scope"] = "prefill-logit diagnostic, separate from exact generated-answer scores"
+        summary["mean_option_mass"] = {lane: sum(row[lane]["option_mass"] for row in observed) / len(observed)
+                                       for lane in lanes if lane != "teacher"}
+    _write_json(args.out / "summary.json", summary)
 
 
 def main():
@@ -132,6 +172,8 @@ def main():
     run.add_argument("--manifest-sha256", required=True)
     run.add_argument("--gpu", required=True)
     run.add_argument("--cuda-memory-limit-mib", type=int, required=True)
+    run.add_argument("--choice-logits", action="store_true",
+                     help="Record a separate forced-choice prefill diagnostic with length-matched zero audio features")
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.parquet, args.out)

@@ -844,5 +844,87 @@
         "sha256": "226965aa2a7f9313b7a553bab990c01592521d82057b0cf2dff080700c9fcef6"
       }
     }
+  },
+  "prism_experimental_expression_balanced": {
+    "release_eligible": false,
+    "reason": "Fear and anger remain at 0/8 and 1/9 in the strict native speech check. Spoken retention is 5/12.",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit/attention.safetensors",
+      "sha256": "44ce24e794845fb7c25c591a1a97434c1569d65cbca59c03b6d352e4942096eb"
+    },
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit/summary.json",
+      "sha256": "60cc6376e5a870f137fcfabab633fea58db1872ee5a225af7943a13dadcb64d6"
+    },
+    "typed": {
+      "cases": 24,
+      "lanes": [
+        "frozen",
+        "tool_context",
+        "balanced"
+      ],
+      "passed": [
+        19,
+        21,
+        22
+      ],
+      "gains_vs_tool_context": [
+        "parcel-missing",
+        "garden-missing"
+      ],
+      "losses_vs_tool_context": [
+        "parcel-1-chain-0"
+      ],
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/fit/expression-typed-holdout.jsonl",
+        "sha256": "9638cb036065561ba383663a5c4d64517c376cc3496caf47806520a960af5ec5"
+      }
+    },
+    "spoken": {
+      "cases": 12,
+      "both_pass": 4,
+      "frozen_pass": 5,
+      "candidate_pass": 5,
+      "byte_identical_committed_pcm": 12,
+      "gain": "nonverbal tone clarification",
+      "loss": "seven days per week direct answer",
+      "median_paired_commit_to_pcm_delta_ms": -874.3608135009708,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/spoken-retention/paired.json",
+        "sha256": "8fbf18430a5fd2b31637bcadd11a1aedcc26ea4563b4889bcec8ff629a4c51dc"
+      },
+      "pcm_seal": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/spoken-retention/committed-audio.json",
+        "sha256": "1fc4051ad24f9f5cf34daeec73c964908bcd864e2f49300caa9d63dca68b9e6f"
+      }
+    },
+    "speaker": {
+      "cases": 14,
+      "frozen_played": 13,
+      "candidate_played": 13,
+      "byte_identical_source_wavs": 14,
+      "byte_identical_committed_pcm": 0,
+      "qualified_timing_pairs": 0,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/paired.json",
+        "sha256": "5daaf5f31b4dcaa763297a245fd6951f7cfb88cf44f1184d3f2f00c178bce6e8"
+      },
+      "previous_fit_comparison": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-balanced-cues.LOEI49/qualification/paired-prior-fit.json",
+        "sha256": "1f29296144959b976c26dbe67e88fce99ea4e39d6cf1faab4c8fb1454b70b46e"
+      }
+    }
+  },
+  "prism_experimental_native_rows_omni_color": {
+    "release_eligible": false,
+    "reason": "The teacher changed exact output formatting on synthetic clips. Independent sign, audiovisual and image qualification is pending.",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/fit/layerwise_projector.safetensors",
+      "sha256": "fa61ce945d883128ca7c6e88f02f877d94213958eba1d3ed0ce2739e1dba5292"
+    },
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-video-omni-color-teacher.xvBpGO/fit/summary.json",
+      "sha256": "0de2add592795db36d0fbb19594c4cf708145557ebc6a4a697d4b0ec6808a583"
+    }
   }
 }

@@ -1,0 +1,225 @@
+"""Replay pinned speech through the Egg's running Phosphor microphone service."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import time
+
+
+UNIT = "_SYSTEMD_USER_UNIT=sophon9b-ornith.service"
+TERMINAL = {"turn_complete", "turn_failed"}
+
+
+def journal(*options):
+    output = subprocess.check_output(
+        ["journalctl", UNIT, "--no-pager", "--output=json", *options], text=True,
+    )
+    return [json.loads(line) for line in output.splitlines()]
+
+
+def voice_event(entry):
+    message = entry.get("MESSAGE")
+    if not isinstance(message, str) or not message.startswith('{"event":'):
+        return None
+    return {
+        **json.loads(message), "journal_cursor": entry["__CURSOR"],
+        "monotonic_us": int(entry["__MONOTONIC_TIMESTAMP"]),
+        "realtime_us": int(entry["__REALTIME_TIMESTAMP"]),
+    }
+
+
+def runtime():
+    events = [event for row in journal("--since=15 minutes ago") if (event := voice_event(row))]
+    sockets = [event for event in events if event["event"] == "voice_validation_ready"
+               and Path(event["socket"]).is_socket()]
+    if len(sockets) != 1:
+        raise RuntimeError("require exactly one freshly started deployed voice validation socket")
+    endpoint = Path(sockets[0]["socket"])
+    if endpoint.parent.parent != Path("/tmp") or not endpoint.parent.name.startswith("phosphor-voice-check-"):
+        raise RuntimeError("unexpected live validation socket path")
+    if not stat.S_ISSOCK(endpoint.lstat().st_mode) or stat.S_IMODE(endpoint.parent.stat().st_mode) != 0o700:
+        raise RuntimeError("live validation socket is not private")
+    if sockets[0]["frame_bytes"] != 640:
+        raise RuntimeError("unexpected PCM clock")
+    model = next(item for item in reversed(events) if item["event"] == "voice_ready")
+    route = next(item for item in reversed(events) if item["event"] == "listening")
+    if model["backplane"] != "ornith-1.5-9b" or model["catalog_size"] < 54:
+        raise RuntimeError("expected the production Ornith model with the full tool catalog")
+    return endpoint, {"model": model, "route": route}
+
+
+def pin_cases(panel, pcm, pairs):
+    manifest = json.loads((pcm / "manifest.json").read_text())
+    source = panel.read_bytes()
+    if hashlib.sha256(source).hexdigest() != manifest["panel_sha256"]:
+        raise ValueError("utterance panel digest changed")
+    rows = json.loads(source)
+    recordings = [json.loads(line) for line in (pcm / "inputs.jsonl").read_text().splitlines()]
+    digests = {recording["case"]: recording for recording in recordings}
+    if len(digests) != len(recordings) or len(digests) != 2 * len(rows):
+        raise ValueError("PCM inventory does not match the panel")
+
+    families = defaultdict(list)
+    for row in rows:
+        families[row["expected_tool"]].append(row)
+    for family in families.values():
+        family.sort(key=lambda row: hashlib.sha256(row["id"].encode()).digest())
+    if pairs % len(families):
+        raise ValueError("pair count must balance the requested-tool families")
+    quota = pairs // len(families)
+    if any(len(family) < quota for family in families.values()):
+        raise ValueError("each requested-tool family needs the same number of pairs")
+    chosen = []
+    for i in range(quota):
+        for family in sorted(families):
+            row = families[family][i]
+            for variant in ("converse", "act"):
+                name = f"{row['id']}-{variant}"
+                recording = digests[name]
+                audio = (pcm / f"{name}.pcm").read_bytes()
+                if len(audio) != 2 * recording["frames"] or hashlib.sha256(audio).hexdigest() != recording["sha256"]:
+                    raise ValueError(f"PCM integrity failure for {name}")
+                chosen.append({
+                    "case": name, "pair": row["id"], "affect": row["affect"], "variant": variant,
+                    "prompt": row["no_tool" if variant == "converse" else "with_tool"],
+                    "expected_tool": row["expected_tool"] if variant == "act" else None,
+                    "expected_result": row.get("expected_result") if variant == "act" else None,
+                    "sha256": recording["sha256"], "pcm": audio,
+                })
+    chosen.sort(key=lambda row: hashlib.sha256(("egg-production-v1\0" + row["case"]).encode()).digest())
+    return manifest, chosen
+
+
+def inject(endpoint, audio):
+    data = audio + bytes(48000)
+    start = time.monotonic()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+        sender.settimeout(2)
+        for index, offset in enumerate(range(0, len(data), 640)):
+            sender.sendto(data[offset:offset + 640].ljust(640, b"\0"), str(endpoint))
+            time.sleep(max(0.0, start + (index + 1) * 0.020 - time.monotonic()))
+
+
+def play_case(endpoint, audio, timeout):
+    cursor = journal("-n", "1")[-1]["__CURSOR"]
+    inject(endpoint, audio)
+    events = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for entry in journal("--after-cursor", cursor):
+            cursor = entry["__CURSOR"]
+            if event := voice_event(entry):
+                events.append(event)
+        if any(event["event"] in TERMINAL for event in events):
+            return events
+        time.sleep(.6)
+    return events
+
+
+def assess(case, events):
+    commits = [event["generation"] for event in events if event["event"] == "turn_committed"]
+    all_calls = [name for event in events if event["event"] == "tool_call" for name in event["names"]]
+    result = {key: value for key, value in case.items() if key != "pcm"}
+    result.update(committed_generations=commits, native_calls=[], returned_success=False,
+                  all_native_calls=all_calls, completed_speaker_reply=False,
+                  unexpected_call=case["expected_tool"] is None and bool(all_calls),
+                  exact_effect_verified=False)
+    if len(commits) != 1:
+        result["diagnosis"] = "no_commit" if not commits else "multiple_commits"
+        return result
+    turn = [event for event in events if event.get("generation") == commits[0]]
+    committed_tools = sorted({
+        name for event in turn if event["event"] == "voice_model_request" and event.get("committed")
+        for name in event.get("tools", [])
+    })
+    calls = [name for event in turn if event["event"] == "tool_call" for name in event["names"]]
+    receipts = [{"name": event["name"], "status": event["status"]} for event in turn if event["event"] == "tool_result"]
+    generated = next((event for event in turn if event["event"] == "first_generated_pcm"), None)
+    pcm = next((event for event in turn if event["event"] == "first_non_silent_pcm" and event.get("speaker_stream")), None)
+    finished = any(event["event"] == "turn_complete" for event in turn)
+    transcript = next((event.get("transcript") for event in turn if event["event"] == "voice_transcript"), None)
+    reply = [event["text"] for event in turn if event["event"] == "voice_reply_prepared"]
+    tool = case["expected_tool"]
+    expected = [tool] if tool else []
+    selection_ok = calls == expected
+    receipt_ok = not tool or receipts == [{"name": tool, "status": "ok"}]
+    diagnostics = (
+        "unrequested_native_call" if not tool and calls else
+        "wrong_native_tool_selection" if not selection_ok else
+        "unsuccessful_or_ambiguous_receipt" if not receipt_ok else
+        "no_completed_speaker_playback" if not (pcm and finished) else
+        "exact_effect_requires_independent_review" if tool else
+        "no_tool_with_completed_speaker_playback"
+    )
+    result.update(transcript=transcript, final_reply=reply, exposed_tool_names=committed_tools,
+                  native_calls=calls, receipts=receipts,
+                  returned_success=bool(tool and selection_ok and receipt_ok),
+                  completed_speaker_reply=bool(pcm and finished),
+                  commit_to_first_generated_pcm_seconds=generated["after_turn_commit_s"] if generated else None,
+                  commit_to_first_speaker_pcm_seconds=pcm["after_turn_commit_s"] if pcm else None,
+                  diagnosis=diagnostics)
+    return result
+
+
+def run(args):
+    args.out.mkdir(mode=0o700)
+    manifest, cases = pin_cases(args.panel, args.pcm, args.pairs)
+    endpoint, provenance = runtime()
+    start = {
+        "configuration": provenance, "source": manifest, "planned_cases": len(cases),
+        "input_path": "private PCM socket of the running production Phosphor microphone service",
+        "output_path": "configured production speaker stream",
+        "tool_effect_scope": "journal confirms native tool names and receipt status; review arguments and effects separately",
+    }
+    (args.out / "manifest.json").write_text(json.dumps(start, indent=2) + "\n")
+    attempted = 0
+    with (args.out / "rows.jsonl").open("x", buffering=1) as results:
+        for case in cases:
+            events = play_case(endpoint, case["pcm"], args.timeout)
+            outcome = assess(case, events)
+            path = args.out / f"{case['case']}.events.json"
+            path.write_text(json.dumps(events, indent=2) + "\n")
+            outcome["trace_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            results.write(json.dumps(outcome) + "\n")
+            attempted += 1
+            print(json.dumps({name: outcome[name] for name in ("case", "diagnosis", "native_calls",
+                                                               "completed_speaker_reply")}), flush=True)
+            if len(outcome["committed_generations"]) != 1 or not any(
+                event["event"] in TERMINAL for event in events
+            ):
+                break
+
+    rows = [json.loads(row) for row in (args.out / "rows.jsonl").read_text().splitlines()]
+    summary = {
+        "planned": len(cases), "attempted": attempted,
+        "completed_replies": sum(row["completed_speaker_reply"] for row in rows),
+        "unexpected_calls": sum(row["unexpected_call"] for row in rows),
+        "tool_receipt_successes": sum(row["returned_success"] for row in rows),
+        "diagnoses": dict(Counter(row["diagnosis"] for row in rows)),
+    }
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("panel", type=Path)
+    parser.add_argument("pcm", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--pairs", default=48, type=int)
+    parser.add_argument("--timeout", default=80, type=float)
+    args = parser.parse_args()
+    if args.pairs < 1 or args.timeout <= 0:
+        parser.error("pairs and timeout must be positive")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

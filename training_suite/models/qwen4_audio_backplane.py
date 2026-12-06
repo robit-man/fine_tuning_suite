@@ -147,7 +147,8 @@ class Qwen4AudioBackplane:
     supports_speech_prefix = True
 
     def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
-                 think: bool | None = None, reasoning_effort: str | None = None):
+                 think: bool | None = None, reasoning_effort: str | None = None,
+                 defer_eos_in_native_blocks: bool = False):
         config = model.config
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
@@ -167,6 +168,17 @@ class Qwen4AudioBackplane:
             self.think = reasoning_effort != "off"
         self.reasoning_effort = reasoning_effort
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
+        self.defer_eos_in_native_blocks = defer_eos_in_native_blocks
+        self._native_block_ends = {}
+        if defer_eos_in_native_blocks:
+            delimiters = [think_start, *(
+                tokenizer.tokenize_segment(tag, allow_special=True)
+                for tag in ("</think>", "<tool_call>", "</tool_call>")
+            )]
+            if any(len(tokens) != 1 for tokens in delimiters) or len({tokens[0] for tokens in delimiters}) != 4:
+                raise ValueError("Qwen4 native block delimiters must be distinct control tokens")
+            think_open, think_close, tool_open, tool_close = (tokens[0] for tokens in delimiters)
+            self._native_block_ends = {think_open: think_close, tool_open: tool_close}
 
     def thinking_controls(self) -> dict:
         options = {"enable_thinking": self.think}
@@ -260,15 +272,31 @@ class Qwen4AudioBackplane:
             stop_ids = {stop} if isinstance(stop, int) else set(stop or ())
             if not stop_ids:
                 raise ValueError("Qwen4 generation requires pinned stop tokens")
+            block_ends = self._native_block_ends if self.defer_eos_in_native_blocks else {}
+            if block_ends and stop_ids & (block_ends.keys() | block_ends.values()):
+                raise ValueError("Qwen4 stop tokens overlap its native block delimiters")
+            close_id = block_ends.get(self.think_start_id) if self.think else None
             logits = self.prefill(packed)
             tokens = [self.think_start_id] if self.think else []
             for step in range(max_new_tokens):
                 if cancelled.is_set():
                     return None
-                token = logits.logits[:, -1].argmax(-1, keepdim=True)
+                scores = logits.logits[:, -1]
+                token = scores.argmax(-1, keepdim=True)
                 token_id = token.item()
                 if token_id in stop_ids:
-                    return tokens, True
+                    if close_id is None:
+                        return tokens, True
+                    scores = scores.clone()
+                    scores[:, list(stop_ids)] = -torch.inf
+                    token = scores.argmax(-1, keepdim=True)
+                    token_id = token.item()
+                    if not bool(torch.isfinite(scores[0, token_id])):
+                        raise RuntimeError("Qwen4 has no finite continuation inside its native assistant block")
+                if close_id is None:
+                    close_id = block_ends.get(token_id)
+                elif token_id == close_id:
+                    close_id = None
                 tokens.append(token_id)
                 if observe is not None and observe(tokens):
                     observe = None

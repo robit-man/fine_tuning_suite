@@ -76,6 +76,40 @@ def test_qwen4_native_reasoning_control_sets_prompt_and_generated_body(effort, t
     )
 
 
+@pytest.mark.parametrize("thinking", [False, True])
+def test_qwen4_defers_eos_only_inside_a_native_block(thinking):
+    ids = {"<|audio_pad|>": 17, "<think>": 24, "</think>": 25, "<tool_call>": 26, "</tool_call>": 27}
+    tokenizer = SimpleNamespace(tokenize_segment=lambda key, **_: [ids[key]])
+    table = torch.nn.Embedding(32, 2)
+    opener, closer = (24, 25) if thinking else (26, 27)
+
+    def logits(values):
+        scores = torch.full((1, 1, 32), -torch.inf)
+        for token_id, score in values.items():
+            scores[0, 0, token_id] = score
+        return SimpleNamespace(logits=scores, cache=None)
+
+    class Model:
+        config = SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,
+                                 max_position_embeddings=64)
+        generation_config = SimpleNamespace(eos_token_id=[3, 4])
+
+        def get_input_embeddings(self):
+            return table
+
+        def __call__(self, **options):
+            token = options["input_ids"].item()
+            by_token = {1: {20 if thinking else opener: 3}, opener: {20: 3},
+                        20: {3: 9, 4: 8, closer: 4}, closer: {4: 9}}
+            return logits(by_token[token])
+
+    backplane = Qwen4AudioBackplane(Model(), tokenizer, None, None, think=thinking, defer_eos_in_native_blocks=True)
+    packed = Qwen4AudioInput(torch.tensor([[1]]))
+    assert backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event()) == ([opener, 20, closer], True)
+    backplane.defer_eos_in_native_blocks = False
+    assert backplane.generate_token_ids(packed, max_new_tokens=5, cancelled=Event()) == ([opener, 20], True)
+
+
 def test_affine_alignment_handles_nonaligned_feature_width_and_unseen_rows():
     source = torch.tensor([[[0., 0.], [1., 0.]], [[0., 1.], [1., 1.]]])
     expected_weight = torch.tensor([[1., 2., 3.], [-1., -2., 1.]])

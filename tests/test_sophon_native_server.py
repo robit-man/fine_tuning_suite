@@ -167,6 +167,7 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_layers": -1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "defer_eos_in_native_blocks": "yes"}},
 ])
 def test_profile_rejects_invalid_settings_before_cuda(profile_file, invalid):
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), **invalid}))

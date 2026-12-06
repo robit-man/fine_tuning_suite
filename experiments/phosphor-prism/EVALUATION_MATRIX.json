@@ -8950,7 +8950,7 @@
         }
       },
       "speech_subspace_controls": {
-        "status": "spoken_retention_failed_audiovisual_replay_running",
+        "status": "rejected_for_spoken_and_audiovisual_retention",
         "training_recordings": 104,
         "training_frames": 6294,
         "protected_support": [
@@ -9092,6 +9092,19 @@
           "error_log": {
             "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-subspace-native-retention.mlgQ6K/spoken-candidate/model.log",
             "sha256": "7fc28b620c00765d8e2b287cd5c9014861ce0c79cc7e98b46a0565c785714478"
+          }
+        },
+        "native_audiovisual_retention": {
+          "reference": 5,
+          "candidate": 3,
+          "cases": 10,
+          "lost": [
+            "reverse-first",
+            "reverse-last"
+          ],
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-subspace-native-retention.mlgQ6K/audiovisual-paired.json",
+            "sha256": "0f318ee723207355e8d85c13dd50825ac3a6bed56cb130130e300b51520eea6a"
           }
         }
       }
@@ -9776,7 +9789,7 @@
       "sha256": "5f8b0e71e5ff713701f1bbf85d70a859dbcf6c293e8df2e83f7af563ac286ec3"
     },
     "native_replay": {
-      "status": "frozen_native_audiovisual_diagnostic_queued",
+      "status": "completed_two_case_native_speech_diagnostic",
       "scope": "two original audio and video cases plus the original Talker",
       "case_ids": [
         "reverse-first",
@@ -9790,7 +9803,93 @@
       "tests": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-result-binding-tests.KAA5QL/pytest-exact.log",
         "sha256": "cbbb6c77735e53b7ec09e074cbb95eaf5e8420c9aea9339a89842c5de430c18f"
+      },
+      "passed": 1,
+      "cases": 2,
+      "reverse_first_blocked_proposals": 1,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-result-binding-native-diagnostic.LNffL9/replay/summary.json",
+        "sha256": "87efd49e5ca87c9307f47513a54eb5280ee09813de8705f809e6554d4f40d2b6"
+      },
+      "reverse_first": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-result-binding-native-diagnostic.LNffL9/replay/reverse-first.json",
+        "sha256": "2c8c650d40a8bbd874b057caae923480180ce0b290ce23236590e34830602be3"
+      },
+      "forward_last": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-result-binding-native-diagnostic.LNffL9/replay/forward-last.json",
+        "sha256": "182e27e666e0f0341abf13a17fc7f0b33e1a0972d34b4f344d30a068e03d4906"
+      },
+      "speaker_playback": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-result-binding-speaker.ELgh19/playback.jsonl",
+        "sha256": "1608677cb4e37e57609c9434ec0443b569118725ddc6f4ad0d390ba40ba906ce"
       }
+    }
+  },
+  "prism_native_assistant_block_eos": {
+    "status": "experimental_eos_deferral_does_not_restore_maple",
+    "scope": "actual native acoustic decoder and sandboxed MCP, speech disabled",
+    "maple": [
+      {
+        "defer_eos": false,
+        "passed": false,
+        "native_rounds": [
+          {
+            "tokens": 26,
+            "stopped_at_eos": true,
+            "unclosed_delimiter_id": 248059,
+            "token_ids_sha256": "86f742f3a268a39dfe4a11e81c2843cdadb83596dd0ffc03ed6bded8a72589e9"
+          }
+        ],
+        "codec_errors": [
+          "incomplete assistant block: missing </tool_call> control ID"
+        ]
+      },
+      {
+        "defer_eos": true,
+        "passed": false,
+        "native_rounds": [
+          {
+            "tokens": 132,
+            "stopped_at_eos": true,
+            "unclosed_delimiter_id": null,
+            "token_ids_sha256": "6b9c7fb682c5085a21471a320f01e08f028b38bd22b9a54a68daa9628c6de9be"
+          }
+        ],
+        "codec_errors": [
+          "invalid tool-call function/parameter markup"
+        ]
+      }
+    ],
+    "controls": {
+      "baltimore": {
+        "passed_in_both": true,
+        "exact_native_round_hashes": true
+      },
+      "missing_city": {
+        "passed_in_both": true,
+        "exact_native_round_hashes": true
+      }
+    },
+    "same_maple_pcm_as_spoken_replay": true,
+    "runtime": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos.KPsa5d/live/summary.json",
+      "sha256": "e8d88bb9267f223980963e370200af1d7217f1b6b6e1e759d8b01ec27099ed1b"
+    },
+    "error_detail": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos-error-detail.sjUxYT/live/summary.json",
+      "sha256": "7902ca148cd6fd85291f48eb3406eae906a0b153029f8462e2c059364cd6ec60"
+    },
+    "codec": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos.KPsa5d/native-codec.json",
+      "sha256": "b5f21f302cd57dbdac665aacf5f18dada66f6ef78c6dcc5c00b82a137e4e51bf"
+    },
+    "input_pins": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos.KPsa5d/inputs.sha256",
+      "sha256": "92a8fb8a0525b8b81e361b196d017766d9c78008f9ae730f9e38bff32b3f8c46"
+    },
+    "tests": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-block-eos-tests.6B3HMO/pytest-final.log",
+      "sha256": "5865fdd5ffbae0b1d6ab6ec8bb1c6220c792938c01ad966c45100d5dc9b32311"
     }
   }
 }

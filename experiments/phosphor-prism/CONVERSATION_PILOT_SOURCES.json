@@ -1,6 +1,53 @@
 {
+  "candor_variants": {
+    "canary_annotations": {
+      "files": {
+        "README.md": {
+          "bytes": 4158,
+          "sha256": "9b9bda5adc0bd13d355db6e4721ada558fcb9a0f1453655df2eab7b272723a53"
+        },
+        "data/train-00000-of-00001.parquet": {
+          "bytes": 36078846,
+          "sha256": "6a8a55ee667cdd75817b9dc18dfef3b0f0b99613c82fb954431abf2dcc9a1513"
+        }
+      },
+      "repository": "hirotakahiraki/candor-turntaking-annotations",
+      "revision": "e7df6800b01971db5dcf5a581f0bfc836cfb8cad"
+    },
+    "cornell_backbiter": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/"
+  },
   "empathetic_dialogues_revision": "9649114c71e1af32189a3973b3598dc311297560",
   "files": {
+    "cornell-candor-backbiter/conversations.json": {
+      "bytes": 663695,
+      "file": "cornell-candor-backbiter/conversations.json",
+      "sha256": "8694920771362009db175aa86f19de398cb898c2371174dee1602498290ab625",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/conversations.json"
+    },
+    "cornell-candor-backbiter/corpus.json": {
+      "bytes": 2,
+      "file": "cornell-candor-backbiter/corpus.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/corpus.json"
+    },
+    "cornell-candor-backbiter/index.json": {
+      "bytes": 11294,
+      "file": "cornell-candor-backbiter/index.json",
+      "sha256": "14deaf3391bec7811a8ce895e17b58e5f810a3917401ca2380e685a6431d3f04",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/index.json"
+    },
+    "cornell-candor-backbiter/speakers.json": {
+      "bytes": 10602,
+      "file": "cornell-candor-backbiter/speakers.json",
+      "sha256": "ffc256023927ccaf302904baa50befa129d64cc3b8122d12bfb48a141367c51d",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/speakers.json"
+    },
+    "cornell-candor-backbiter/utterances.jsonl": {
+      "bytes": 18357845,
+      "file": "cornell-candor-backbiter/utterances.jsonl",
+      "sha256": "7e8f34804c95afd8a02f3698fb1e7eebbf77a2a7167bc3cedac5f718e3aed9b9",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/utterances.jsonl"
+    },
     "empathetic-dialogues-LICENSE": {
       "bytes": 19332,
       "file": "empathetic-dialogues-LICENSE",
@@ -66,14 +113,15 @@
       "file": "valid.parquet",
       "sha256": "3e813e5b14c4edca5849cb7922f9c38568ecb71f27931a7c4c29ec1160bd0d1c",
       "url": "https://huggingface.co/datasets/allenai/soda/resolve/fdc848ab0183208ea7808206c91c724414d0a071/valid.parquet"
+    },
+    "xlam/xlam_function_calling_60k.json": {
+      "bytes": 96116570,
+      "file": "xlam/xlam_function_calling_60k.json",
+      "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6",
+      "url": "https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k/resolve/26d14ebfe18b1f7b524bd39b404b50af5dc97866/xlam_function_calling_60k.json"
     }
   },
   "gated": {
-    "Salesforce/xlam-function-calling-60k": {
-      "path": "xlam_function_calling_60k.json",
-      "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
-      "status": "account access denied"
-    },
     "betterup/candor-tabular": {
       "path": "transcripts/transcript_natural_turn.parquet",
       "revision": "e8f875b09d8172124d82f0aed49961783adb9b00",
@@ -91,5 +139,10 @@
       "lib/enterpriseAgentService.js": "57437e6e5df076f632d22cd2614c225b2fef4f802e75284c79bbfdf75228bf21"
     },
     "revision": "233831cd02285c72522ce67734df333906d4a12b"
+  },
+  "xlam": {
+    "path": "xlam_function_calling_60k.json",
+    "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+    "status": "pinned snapshot acquired"
   }
 }

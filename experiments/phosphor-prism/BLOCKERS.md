@@ -24,5 +24,5 @@ The corrected Prism runtime completed playback on all seven production-client re
 
 ## Conversational pilot access and release scope
 
-- The configured Hugging Face account was denied access to the pinned CANDOR Tabular parquet and original xLAM JSON. Preserve the 12,000 and 4,941 unfilled slots. For CANDOR, verify the mapping to the sealed benchmark before admitting any candidate conversation and apply the publisher removal log.
+- The exact NaturalTurn parquet remains pending. Cornell Backbiter is available and fills 7,309 review slots. Text matching positively identified 17 sealed pause clips from 14 source conversations. A complete benchmark-to-recording and speaker mapping is needed for fit admission. The xLAM access blocker is resolved, and its combined tool quota is filled.
 - MSC archive use terms remain unverified for release. EmpatheticDialogues and the downloaded Switchboard release carry noncommercial conditions. Santa Barbara has a no-derivatives term. Keep those material and model lineages local while the applicable release rights are resolved.

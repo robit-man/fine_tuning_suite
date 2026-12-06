@@ -672,17 +672,96 @@
   "conversation_pilot": {
     "source_pins": "CONVERSATION_PILOT_SOURCES.json",
     "private_review": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/MANIFEST.json",
-      "sha256": "eb5dfc3714480e0f7149663c1dba91120431d383391f80342ddfeaacbd5530c3"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/cornell-xlam-review/MANIFEST.json",
+      "sha256": "8596d6ccb2812cd0e90335bf9fb5a472fb48b901a3c0396758a47ef4ddb69b15"
     },
     "audit": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/AUDIT.json",
-      "sha256": "61a17d847c23071484f7a9ee20bec1c347cabe4426152139ef52305ac22d72b5"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/cornell-xlam-review/AUDIT.json",
+      "sha256": "b62ba40f12909ffe7f03cc9e894660b604e1b3b26f015e63987177f5b6e1af35"
     },
     "datahive": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/datahive-natural-conversation.s38zKV/INTAKE.json",
       "sha256": "578ff454c8daccecdba5eca25083d85c9ef3008ea0e3c7369616dba035946807"
     },
-    "review_rubric": "CONVERSATION_PILOT.md"
+    "review_rubric": "CONVERSATION_PILOT.md",
+    "current_sources": {
+      "cornell_intake": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/CORNELL_CANDOR_INTAKE.json",
+        "sha256": "efbf8641a6b652aecdca3e1d6481903abdb28806e3d2f127e710fa670a2d21be"
+      },
+      "cornell_overlap": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/CORNELL_CANDOR_BENCHMARK_OVERLAP.json",
+        "sha256": "1111802e159552bb3fbd0639dfadd0f244b1bb50dde00769afd58e24424bd7db"
+      },
+      "canary_audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/CANDOR_ANNOTATIONS_AUDIT.json",
+        "sha256": "acd3d496d686c873e73033d7d0591fe11a1271853d0a27927d72edbb251490f9"
+      },
+      "duplexchat": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/supplemental/duplexchat-en-AUDIT.json",
+        "sha256": "545ae0f1b3c52c1360da38f12abb5e1b51b6bfe0274c0cc2a4223c188c1ae747"
+      },
+      "supplemental": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/supplemental/AUDIT.json",
+        "sha256": "cf4e0537862f3d5e34987ef7b3d4bfa39fac51552c69f51ffe66934b8cb23dd0"
+      },
+      "edacc": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/supplemental/edacc-AUDIT.json",
+        "sha256": "49e2294c7f0dfb62dd6b00864ead5ae57b0b1d60b3bec4e44c6e747a675bb073"
+      }
+    },
+    "supplemental_sources": {
+      "files": {
+        "daily-dialog-reupload.zip": {
+          "sha256": "c641e88cbf21fd7c1b57289387f9107d33fe8685a2b37fe8066b82776535ea89",
+          "url": "https://raw.githubusercontent.com/diixo/daily-dialogs-dataset/d74f69c3184b1771f5f92bd06bebffbe42b541bb/ijcnlp_dailydialog.zip"
+        },
+        "daily_dialog.py": {
+          "bytes": 4851,
+          "sha256": "d83839dd06214f26da6ce6eababf51844cfc1b5b765ae30bc706aa374bdb8047",
+          "url": "https://huggingface.co/datasets/li2017dailydialog/daily_dialog/resolve/ffde34acefcd956529c39c4fc78d993b5b7f7520/daily_dialog.py"
+        },
+        "duplexchat-en.jsonl.gz": {
+          "bytes": 507842097,
+          "sha256": "3289e1a0468e35465a8bad0f48d88b915f519439129a85c863c62d444fd1ab00",
+          "url": "https://huggingface.co/datasets/sarulab-speech/DuplexChat/resolve/ff5c4181a8c6dd7a771361d5165951242d0157ae/duplexchat_manifest_en.jsonl.gz"
+        },
+        "duplexchat-manifest_counts.json": {
+          "bytes": 183,
+          "sha256": "87a0d3061cd4236a3761f727718481ab9252b433287de0e1352a378a04fc5ed3",
+          "url": "https://huggingface.co/datasets/sarulab-speech/DuplexChat/resolve/ff5c4181a8c6dd7a771361d5165951242d0157ae/manifest_counts.json"
+        },
+        "maichat_dataset.tar.gz": {
+          "bytes": 2721082,
+          "sha256": "f887e32adc10b5394e6b8255135f74fb6ede1a176e71726135bf7e7c53582124",
+          "url": "https://datashare.ed.ac.uk/bitstreams/5e731957-f140-4ce5-b1ed-6877ad3839a7/download"
+        },
+        "real-human-conversations-test.parquet": {
+          "bytes": 33410443,
+          "sha256": "57e27b6ab68bdd23f260c6d22dfb0e0de314a49666935c889bde4d25d403e3d6",
+          "url": "https://huggingface.co/datasets/asdf98/real-human-conversations/resolve/7f553ab029571d7bb586735fb6abdf6a800cb49a/test.parquet"
+        },
+        "ubuntu_dialogs.tgz": {
+          "bytes": 552499372,
+          "sha256": "c4acbc55b7f83bc6a9a420960047360e352f50dfc76b3891f89b2ad0e2401354",
+          "url": "https://dataset.cs.mcgill.ca/ubuntu-corpus-1.0/ubuntu_dialogs.tgz"
+        },
+        "edacc_v1.0.tar.gz": {
+          "url": "https://datashare.ed.ac.uk/bitstreams/819f726e-1a65-4b3c-88d2-efdf0a7021ce/download",
+          "sha256": "428e5b5d678ee2dba9ec7362878324a2e5fac1f13ac7b7266cacbcade52bb61b",
+          "bytes": 5916732170
+        }
+      },
+      "reference_only": {
+        "datahive": "https://huggingface.co/datasets/datahiveai/en-us-conversations-sample",
+        "santa_barbara_audio": "https://www.openslr.org/155/",
+        "switchboard": "https://compprag.christopherpotts.net/swda.html",
+        "talkbank_candor": "https://talkbank.org/ca/access/CANDOR.html"
+      }
+    },
+    "previous_review": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/frozen-review/MANIFEST.json",
+      "sha256": "eb5dfc3714480e0f7149663c1dba91120431d383391f80342ddfeaacbd5530c3"
+    }
   }
 }

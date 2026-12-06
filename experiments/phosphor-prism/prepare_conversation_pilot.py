@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import hashlib
 import heapq
 import io
+from itertools import chain, islice
 import json
+import math
 import os
 import tarfile
 import zipfile
@@ -15,6 +18,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from training_suite.datasets.sophon_tool_trajectories import json_bytes, sha256
+from training_suite.models.native_turn import NativeToolCall
+from prepare_natural_dialogue_review import partition
 
 
 SPLITS = ("train", "valid", "test")
@@ -27,6 +32,26 @@ RAW_INPUTS = (
     "msc.tar.gz", "empathetic-dialogues.tar.gz", "switchboard.zip", "santa-barbara.zip",
     "train.parquet", "valid.parquet", "test.parquet", "tm1-woz-dialogs.json",
 )
+XLAM_TOOLS = frozenset("""
+    calculate_standard_deviation is_perfect_square is_sum_of_cubes is_power_of_two
+    find_n_largest_numbers sort_numbers circle_area triangle_area is_leap_year euclidean_distance
+    chi_square_independence_test std_deviation average reverse_string find_pairs_with_sum
+    batting_average numerical_derivative is_power binary_addition count_bits find_next_greater_element
+    is_valid_parentheses dice_roll_probability is_prime find_majority_element calculate_angle
+    calculate_median min_meeting_rooms calculate_distance calculate_factorial solve_quadratic
+    find_kth_smallest_number polygon_area_shoelace note_duration merge_sorted_lists
+    find_max_subarray_sum is_palindrome is_rotation least_common_multiple greatest_common_divisor
+    fibonacci is_valid_palindrome cosine_similarity permutation_count create_histogram
+    linear_regression_prediction fibonacci_numbers merge_dictionaries find_equilibrium_index
+    flatten_list factorial binary_search find_first_non_repeating_char find_longest_word
+    find_minimum_rotated_sorted_array is_anagram probability_of_consecutive_rolls
+    mean_confidence_interval find_longest_palindromic_substring find_duplicate_number reverse_words
+    is_armstrong_number independent_samples_t_test expand_around_center count_occurrences
+    find_peak_element find_missing_number can_attend_all_meetings prime_factorization
+    is_anagram_phrase remove_duplicates word_frequency split_list binomial_probability
+    is_valid_sudoku longest_common_prefix count_vowels matrix_multiply find_missing_ranges
+    calculate_card_game_probability
+""".split())
 
 
 def row(source, group, item, split, stratum, turns, index, **extra):
@@ -42,6 +67,46 @@ def row(source, group, item, split, stratum, turns, index, **extra):
 def turns_by_split(key):
     bucket = int(sha256(key.encode())[:8], 16) % 20
     return SPLITS[0 if bucket < 18 else bucket - 17]
+
+
+def cornell_backbiter(path):
+    dialogues = defaultdict(list)
+    with path.open() as stream:
+        for turn in map(json.loads, stream):
+            data = turn["meta"]
+            if not isinstance(turn["text"], str) or not turn["text"].strip():
+                continue
+            if not (math.isfinite(data["start"]) and math.isfinite(data["stop"])
+                    and 0 <= data["start"] <= data["stop"]):
+                continue
+            dialogues[turn["conversation_id"]].append(turn)
+    ordered = sorted(dialogues.items())
+    calls = [
+        {"speakers": [{"speaker_id": speaker} for speaker in sorted({turn["speaker"] for turn in turns})],
+         "duration_seconds": max(turn["meta"]["stop"] for turn in turns)}
+        for _, turns in ordered
+    ]
+    speakers_only = {"train": "train", "calibration": "valid", "holdout": "test"}
+    splits, _, _ = partition(calls)
+    for recording_index, (group, records) in enumerate(ordered):
+        records.sort(key=lambda record: record["meta"]["turn_id"])
+        turns = [(turn["speaker"], turn["text"]) for turn in records]
+        for index, record in enumerate(records[1:], 1):
+            metadata = record["meta"]
+            onset = metadata["start"]
+            # Only words available before the next turn may condition it.
+            context = [turn for prior, turn in zip(records[:index], turns[:index], strict=True)
+                       if prior["meta"]["stop"] <= onset]
+            prefix = [*context[-12:], turns[index]]
+            link = {}
+            if metadata["backchannel_count"]:
+                link = {"text": metadata["backchannel"], "count": metadata["backchannel_count"],
+                        "speaker": metadata["backchannel_speaker"],
+                        "interval": [metadata["backchannel_start"], metadata["backchannel_stop"]]}
+            yield row("candor", group, record["id"], speakers_only[splits[recording_index]],
+                      "with_listener_cue" if link else "primary_turn", prefix, len(prefix) - 1,
+                      source_variant="cornell_backbiter", interval=[onset, metadata["stop"]],
+                      attached_listener_cues=link, training_eligible=False)
 
 
 def multi_session_chat(path):
@@ -261,11 +326,108 @@ def read_tool_rows(input_path, expected_sha256):
             }
 
 
+def xlam_parameter(annotation):
+    atoms = {"str": "string", "int": "integer", "float": "number", "bool": "boolean",
+             "list": "array", "dict": "object", "List": "array", "Dict": "object"}
+    if isinstance(annotation, ast.Name) and annotation.id in atoms:
+        return {"type": atoms[annotation.id]}
+    if isinstance(annotation, ast.Subscript) and isinstance(annotation.value, ast.Name):
+        kind, value = annotation.value.id, annotation.slice
+        if kind == "List":
+            return {"type": "array", "items": xlam_parameter(value)}
+        types = value.elts if isinstance(value, ast.Tuple) else [value]
+        if kind == "Union":
+            return {"anyOf": [xlam_parameter(item) for item in types]}
+        if kind == "Tuple" and all(not isinstance(item, ast.Constant) or item.value is not Ellipsis
+                                   for item in types):
+            return {"type": "array", "prefixItems": [xlam_parameter(item) for item in types],
+                    "minItems": len(types), "maxItems": len(types)}
+    raise ValueError("unsupported publisher parameter annotation")
+
+
+def xlam_function(definition):
+    properties, required = {}, []
+    for name, field in definition["parameters"].items():
+        kind = field["type"].strip()
+        annotation = kind.removesuffix(", optional")
+        optional = annotation != kind
+        schema = xlam_parameter(ast.parse(annotation, mode="eval").body)
+        schema["description"] = field["description"]
+        if "default" in field:
+            schema["default"] = field["default"]
+        if field.get("required", not optional and "default" not in field):
+            required.append(name)
+        properties[name] = schema
+    return {"name": definition["name"], "description": definition["description"],
+            "parameters": {"type": "object", "properties": properties, "required": required,
+                           "additionalProperties": False}}
+
+
+def xlam_call_targets(path, limit, rejected):
+    from jsonschema import Draft202012Validator, ValidationError
+
+    if limit <= 0:
+        return
+    candidates, prompts = defaultdict(list), set()
+    for record in json.loads(path.read_bytes()):
+        source_tools = json.loads(record["tools"])
+        if not {tool["name"] for tool in source_tools} <= XLAM_TOOLS:
+            continue
+        query = record["query"]
+        normalized = " ".join(query.casefold().split())
+        if not normalized or normalized in prompts:
+            rejected["xlam_duplicate_or_empty_query"] += 1
+            continue
+        try:
+            definitions = [xlam_function(tool) for tool in source_tools]
+            schema = {tool["name"]: Draft202012Validator(tool["parameters"]) for tool in definitions}
+            answers = json.loads(record["answers"])
+            if not answers or len(schema) != len(definitions):
+                raise ValueError("empty answer or ambiguous tools")
+            source_id = record["id"]
+            calls = []
+            for index, answer in enumerate(answers):
+                validator = schema[answer["name"]]
+                validator.validate(answer["arguments"])
+                calls.append(NativeToolCall(f"xlam_{source_id}_{index}", answer["name"],
+                                            answer["arguments"]).as_message_call())
+        except (KeyError, SyntaxError, ValueError, ValidationError):
+            rejected["xlam_unsupported_or_invalid_schema"] += 1
+            continue
+        prompts.add(normalized)
+        identity = f"xlam-{source_id}"
+        stratum = "parallel_calls" if len(calls) > 1 else "single_call"
+        candidates[stratum].append({
+            "id": identity, "group": sha256(json_bytes(sorted(schema))), "source": "tools",
+            "item": identity, "split": "train", "stratum": stratum,
+            "review_status": "schema_validated_call_target", "has_execution_receipt": False,
+            "tools": [{"type": "function", "function": tool} for tool in definitions],
+            "messages": [{"role": "user", "content": query},
+                         {"role": "assistant", "content": "", "tool_calls": calls}],
+        })
+    queues = [
+        iter(sorted(group, key=lambda row: sha256(row["id"].encode())))
+        for _, group in sorted(candidates.items())
+    ]
+    emitted = 0
+    while queues and emitted < limit:
+        active = []
+        for queue in queues:
+            if (record := next(queue, None)) is not None:
+                yield record
+                emitted += 1
+                if emitted == limit:
+                    return
+                active.append(queue)
+        queues = active
+
+
 def build(raw, out, tool_sources, source_pins):
     os.umask(0o077)
     pin_data = source_pins.read_bytes()
     pins = json.loads(pin_data)["files"]
-    for name in RAW_INPUTS:
+    optional = ("cornell-candor-backbiter/utterances.jsonl", "xlam/xlam_function_calling_60k.json")
+    for name in (*RAW_INPUTS, *(name for name in optional if (raw / name).is_file())):
         with (raw / name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != pins[name]["sha256"]:
                 raise ValueError(f"source archive digest changed: {name}")
@@ -286,8 +448,13 @@ def build(raw, out, tool_sources, source_pins):
             records = choose(reader(input_path), TARGETS[source])
         elif source == "soda":
             records = choose(soda(raw, rejected), TARGETS[source])
-        elif source == "tools" and tool_sources:
-            records = (record for path, digest in tool_sources for record in read_tool_rows(Path(path), digest))
+        elif source == "candor" and (raw / optional[0]).is_file():
+            records = choose(cornell_backbiter(raw / optional[0]), TARGETS[source])
+        elif source == "tools":
+            local = [record for path, digest in tool_sources for record in read_tool_rows(Path(path), digest)]
+            external = (xlam_call_targets(raw / optional[1], TARGETS[source] - len(local), rejected)
+                        if (raw / optional[1]).is_file() else ())
+            records = chain(local, external)
         else:
             continue
         splits = Counter()

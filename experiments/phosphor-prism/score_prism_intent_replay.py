@@ -73,6 +73,7 @@ def arm_report(folder, panel, validators, reviews, gate):
     observed_negative = [row for name, row in evidence.items() if panel[name].expected_tool is None]
     exact = sum(row["exact_candidate"] and row.get("review_pass") is True for row in observed_positive)
     upper = sum(row["exact_candidate"] and row.get("review_pass") is not False for row in observed_positive)
+    awaiting_review = sum(row["exact_candidate"] and "review_pass" not in row for row in observed_positive)
     positive_target = gate["explicit_action_turns"]
     negative_target = gate["no_tool_turns"]
     negative_calls = sum(row["unrequested_call"] for row in observed_negative)
@@ -85,11 +86,21 @@ def arm_report(folder, panel, validators, reviews, gate):
         status = "passed"
     else:
         status = "pending"
+    by_affect = {}
+    for affect in sorted({case.affect for case in panel.values()}):
+        negatives = [row for row in observed_negative if row["affect"] == affect]
+        by_affect[affect] = proportion(sum(row["unrequested_call"] for row in negatives), len(negatives))
+    exact_interval = proportion(exact, positive_target) if len(observed_positive) == positive_target and not awaiting_review else None
     return {"status": status, "recorded": len(evidence), "planned": len(panel),
             "unwanted_calls": proportion(negative_calls, len(observed_negative)),
+            "unwanted_calls_by_affect": by_affect,
             "no_tool_commits": proportion(negative_commits, len(observed_negative)),
             "completed_playback": proportion(sum(row["completed_playback"] for row in evidence.values()), len(evidence)),
-            "reviewed_exact_effects_with_playback": proportion(exact, positive_target),
+            "confirmed_exact_effects_with_playback": exact,
+            "exact_effect_rate_with_playback": exact_interval,
+            "positive_target": positive_target,
+            "attempted_positive": len(observed_positive),
+            "positive_pending_grounding_review": awaiting_review,
             "remaining_possible_exact_effects": possible,
             "failures": [name for name, row in evidence.items()
                          if row["unrequested_call"] or row["premature_call"] or not row["committed"]

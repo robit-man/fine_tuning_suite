@@ -182,7 +182,8 @@ def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
-    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None):
+    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
+                 allow_expression: bool = True):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -198,6 +199,7 @@ class SophonSpeech:
         self.url = url
         self.timeout_s = timeout_s
         self.voice = voice
+        self.allow_expression = allow_expression
 
     @contextmanager
     def connect(self):
@@ -220,6 +222,11 @@ class SophonSpeech:
             return
         # The original worker partitions finalized speech into sentences within its own streaming session.
         text, language = _speech_request({"text": text, "language": language}, max_text_chars=MAX_ASSISTANT_TEXT_CHARS)
+        if not self.allow_expression:
+            # Validation above limits the removed markup to the original renderer's cue grammar.
+            text = MARKUP.sub("", text).strip()
+            if not text:
+                raise ValueError("plain speech requires speakable text")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
         deadline = time.monotonic() + self.timeout_s

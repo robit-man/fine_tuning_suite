@@ -285,6 +285,22 @@
     "receipt": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-emotive-retry.l1HGmz/summary.json",
       "sha256": "2ecb4f8e0c62ff54bc881eb8ce8340432c34313dbcc37f00ef556ecfaa924587"
+    },
+    "intensity": {
+      "played_all_live_extreme_controls": true,
+      "neutral_plain_request_passed_at_high": false,
+      "exact_spoken_words_qualified": false,
+      "release_eligible": false,
+      "receipts": [
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/exuberant/summary.json",
+          "sha256": "e95bd2d47538c81114859bd92b99123d01deae45dd69b7856418168c9dce4e88"
+        },
+        {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/flat/summary.json",
+          "sha256": "05c8487aa33831034bf257e480db03228f13582fb11b0858401ae02b1b10e853"
+        }
+      ]
     }
   }
 }

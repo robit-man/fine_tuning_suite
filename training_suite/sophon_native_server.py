@@ -14,12 +14,36 @@ from pathlib import Path
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
-             "donor_projector", "donor_safetensors", "prism_video"}
+             "donor_projector", "donor_safetensors", "prism_video", "speech_expression"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+_EXPRESSION_LEVELS = (
+    "Keep the delivery flat and steady. Use plain words and punctuation without expression cues.",
+    "Keep the delivery restrained. Use one focused emphasis span only when needed.",
+    "Keep the delivery natural. Use a brief expressive cue or emphasis when it fits.",
+    "Use animated delivery with clear emphasis and a brief cue where the situation supports it.",
+    "Use vivid, exuberant delivery when the mood supports it. For difficult emotions, convey the requested "
+    "feeling strongly and appropriately. A cue and a focused emphasis span can work together.",
+)
+_EXPRESSION_GRAMMAR = (
+    "Use only these exact point cues when appropriate: [breath], [laughter], [sigh], [cry], and [gasp]. "
+    "Use <strong> and </strong> around a word or short phrase for emphasis. "
+    "Fear can use [gasp] when startled, [breath] to gather composure, or emphasis for urgency. "
+    "Express requested anger with firm words and focused emphasis. "
+    "An ordinary or factual reply can be plain."
+)
+
+
+def _speech_prompt(prompt: str, level: int | None) -> str:
+    if level is None:
+        return prompt
+    policy = "For the final spoken reply, preserve the requested words, facts, and tool results. " + _EXPRESSION_LEVELS[level]
+    if level > 0:
+        policy += " " + _EXPRESSION_GRAMMAR
+    return f"{prompt.rstrip()}\n\n{policy}"
 
 
 def _valid_sha256(value) -> bool:
@@ -61,6 +85,10 @@ def read_profile(path: Path) -> dict:
     prompt = profile["system_prompt"]
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("the native acoustic profile requires an application prompt")
+    if "speech_expression" in profile:
+        level = profile["speech_expression"]
+        if type(level) is not int or level not in range(len(_EXPRESSION_LEVELS)):
+            raise ValueError("speech_expression must be an integer from 0 to 4")
     budget = profile.setdefault("max_new_tokens", 160)
     if type(budget) is not int or budget <= 0:
         raise ValueError("max_new_tokens requires a positive integer")
@@ -182,14 +210,19 @@ def load_sessions(profile: dict, memory_limit_mib: int):
     from training_suite.sophon_runtime import NativeTurnRuntime
     from training_suite.sophon_speech import SophonSpeech
 
-    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"))
+    expression = profile.get("speech_expression")
+    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"),
+                          allow_expression=expression != 0)
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     runtime = NativeTurnRuntime(backplane, speech)
     accepts_current_image = getattr(backplane, "processor", None) is not None
     accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
         metadata["current_image"] = True
-    messages = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
+    if expression is not None:
+        metadata["speech_expression"] = expression
+    messages = [{"role": "system", "content": _speech_prompt(profile["system_prompt"], expression)},
+                {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}
     mcp_settings = profile.get("mcp")
     if mcp_settings is not None:
@@ -279,13 +312,18 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--origin", action="append", default=[], help="Allowed loopback browser origin")
+    parser.add_argument("--speech-expression", type=int, choices=range(len(_EXPRESSION_LEVELS)),
+                        help="Override the profile's spoken delivery level, from 0 flat to 4 exuberant")
 
 
 def run_cli(args: argparse.Namespace) -> None:
     from training_suite.sophon_acoustic_websocket import PATH, serve_acoustic_websocket
 
     try:
-        factory, runtime = load_sessions(read_profile(args.profile), args.cuda_memory_limit_mib)
+        profile = read_profile(args.profile)
+        if args.speech_expression is not None:
+            profile["speech_expression"] = args.speech_expression
+        factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 

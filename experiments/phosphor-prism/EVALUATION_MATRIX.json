@@ -4093,6 +4093,137 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-emotive-retry.l1HGmz/playback-device.txt",
         "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
       }
+    },
+    "native_intensity_profiles": {
+      "paired_live_profiles": {
+        "exuberant": {
+          "level": 4,
+          "by_case": {
+            "apprehension": "33d7f1fe38ba5e174460cfe6b5ca65d93ac9c135651b9710eee384eed04ddd9e",
+            "surprise": "8c3762ccbea7521c71ad8cb66bfdf5ae16b5704bb4c79b366a43987fb4d19a72",
+            "anger": "61e3c4c1a3dc5f4909092f30e7b2878a96e295b26b90528673c9cda447e4158b",
+            "grief": "b67f55662a430dc47a9ff1781c61ebf2d2e9a49aa9b06b7ac159100b78954386",
+            "joy": "132ec9ba886d9f40ba45a19059ce0ed886fa2c4a7199e49f2e8e35232a4bd35b",
+            "fact": "cde2d1d2f05d04aa708c8818c234fbe8a3b42665a942da837ecc8f424790b82c"
+          },
+          "reply_with_marks": [
+            "surprise",
+            "anger",
+            "joy",
+            "fact"
+          ],
+          "played_to_drain": 6,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/exuberant/summary.json",
+            "sha256": "e95bd2d47538c81114859bd92b99123d01deae45dd69b7856418168c9dce4e88"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/exuberant/profile.json",
+            "sha256": "5ef23130f3b3277209e38fe61cc5c2f551741621db70dc0c3dbbcaee174487c3"
+          }
+        },
+        "flat": {
+          "level": 0,
+          "by_case": {
+            "apprehension": "33d7f1fe38ba5e174460cfe6b5ca65d93ac9c135651b9710eee384eed04ddd9e",
+            "surprise": "8c3762ccbea7521c71ad8cb66bfdf5ae16b5704bb4c79b366a43987fb4d19a72",
+            "anger": "61e3c4c1a3dc5f4909092f30e7b2878a96e295b26b90528673c9cda447e4158b",
+            "grief": "b67f55662a430dc47a9ff1781c61ebf2d2e9a49aa9b06b7ac159100b78954386",
+            "joy": "132ec9ba886d9f40ba45a19059ce0ed886fa2c4a7199e49f2e8e35232a4bd35b",
+            "fact": "cde2d1d2f05d04aa708c8818c234fbe8a3b42665a942da837ecc8f424790b82c"
+          },
+          "reply_with_marks": [],
+          "played_to_drain": 6,
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/flat/summary.json",
+            "sha256": "05c8487aa33831034bf257e480db03228f13582fb11b0858401ae02b1b10e853"
+          },
+          "profile": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/flat/profile.json",
+            "sha256": "1ca8e4259d62dcc00fd4fbfe79609494fcef6a1a887b165dcea9a1866099ce75"
+          }
+        }
+      },
+      "speaker": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/playback-device.txt",
+        "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+      },
+      "driver": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/driver.py",
+        "sha256": "523fbd5f276becf94fa863feed791a4247218b4d941088b4565d6398ed0cf9e4"
+      },
+      "speech_worker_trace": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-live.PUoIxv/speech-trace.jsonl",
+        "sha256": "b944278d5c38bc4e07f46777ea6b8e3a23d0a88dc93b84e10403b47aaef8dc48"
+      },
+      "physical_capture_qualified": false,
+      "neutral_high_emphasis": true
+    },
+    "fear_anger_curriculum": {
+      "group_counts": {
+        "train": 8,
+        "validation": 4,
+        "holdout": 4
+      },
+      "spoken_requests": 16,
+      "fixed_word_variants": 48,
+      "cross_split_exact_audio_overlap": 0,
+      "independent_asr_counts": {
+        "train": {
+          "groups": 8,
+          "exact_spoken_requests": 4,
+          "lexically_eligible_targets": 10
+        },
+        "validation": {
+          "groups": 4,
+          "exact_spoken_requests": 2,
+          "lexically_eligible_targets": 2
+        },
+        "holdout": {
+          "groups": 4,
+          "exact_spoken_requests": 3,
+          "lexically_eligible_targets": 7
+        }
+      },
+      "render_manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-curriculum.C6HVV7/data/summary.json",
+        "sha256": "cda3092a19dc07c5efaab97906f3670c96df586c4b9739a00c5be5f328a9cc54"
+      },
+      "lexical_screen": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-curriculum-asr.bMF18U/scored/summary.json",
+        "sha256": "4fab2e19d949b25a32339b6db5d6cf7c3275503e0441f119cd5e24979efdcb48"
+      },
+      "component_playout": {
+        "case_order": [
+          "cellar",
+          "terms",
+          "stars"
+        ],
+        "levels": [
+          0,
+          4
+        ],
+        "speaker": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-curriculum-speaker.P41Xvh/default-sink.txt",
+          "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+        },
+        "selected_exact_words": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-curriculum-speaker.P41Xvh/selection.json",
+          "sha256": "aed849f82b8bd2a8b03f27ce578f49a84fac1b29fc21e14718976c140cdb5dcc"
+        },
+        "samples": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-curriculum-speaker.P41Xvh/audio.sha256",
+          "sha256": "346d50351beb1686bacc6fd2c793dfe2c40838ed1dabeaac4f07041fe75479f6"
+        }
+      },
+      "release_eligible": false
+    },
+    "native_intensity_suite": {
+      "passed": 549,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-level-suite-tests.LDKxCf/test.log",
+        "sha256": "6cc2243ca78956ec28787e9f9567365da1c971d85da8d7d9f2fe2e7d25494a88"
+      }
     }
   },
   "prism_native_receipt_grounding": {

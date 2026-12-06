@@ -111,6 +111,16 @@ def test_native_long_reply_streams_in_one_worker_session():
     assert len(worker.sockets) == 1
 
 
+def test_flat_delivery_removes_supported_cues_after_validation():
+    worker = LocalWorker(allow_expression=False)
+    assert list(worker.frames("[gasp] We should leave <strong>now</strong>.", "en"))
+    assert worker.sockets[0].sent[1]["t"] == "We should leave now."
+    for text in ("[gasp]", "[soft sigh] Tomorrow is another day.", "<think>Private reasoning</think>"):
+        with pytest.raises(ValueError):
+            list(worker.frames(text, "en"))
+    assert len(worker.sockets) == 1
+
+
 def test_english_speech_reads_explicit_integer_multiplication_without_changing_other_notation():
     worker = LocalWorker()
     assert list(worker.frames("19 x 23 = 437. The decimal is 1.9 x 2 = 3.8.", "en"))

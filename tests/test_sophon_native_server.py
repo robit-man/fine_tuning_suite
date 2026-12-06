@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from training_suite.sophon_native_server import PROFILE_SCHEMA, read_profile
+from training_suite.sophon_native_server import PROFILE_SCHEMA, _speech_prompt, read_profile
 
 
 @pytest.fixture
@@ -31,6 +31,19 @@ def test_profile_accepts_pinned_qwen4_codec(profile_file):
     pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64}
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), "qwen4": pins}))
     assert read_profile(profile_file)["qwen4"] == pins
+
+
+def test_native_expression_is_opt_in_and_instructs_only_spoken_delivery(profile_file):
+    profile = json.loads(profile_file.read_text())
+    assert "speech_expression" not in read_profile(profile_file)
+    assert _speech_prompt(profile["system_prompt"], None) == profile["system_prompt"]
+    for level in range(5):
+        profile_file.write_text(json.dumps({**profile, "speech_expression": level}))
+        assert read_profile(profile_file)["speech_expression"] == level
+    assert "flat and steady" in _speech_prompt(profile["system_prompt"], 0)
+    prompt = _speech_prompt(profile["system_prompt"], 4)
+    assert prompt.startswith(profile["system_prompt"])
+    assert "final spoken reply" in prompt and "[gasp]" in prompt and "<strong>" in prompt
 
 
 def test_profile_accepts_pinned_safetensors_without_legacy_projector(profile_file):
@@ -94,6 +107,8 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
 @pytest.mark.parametrize("invalid", [
     {"unknown": True}, {"language": ["en"]}, {"max_new_tokens": True}, {"system_prompt": " "},
     {"max_input_frames": False}, {"max_input_frames": 6001},
+    {"speech_expression": False}, {"speech_expression": -1}, {"speech_expression": 5},
+    {"speech_expression": "2"}, {"speech_expression": None},
     {"mcp": {"command": "fixture", "args": [], "allowlist": []}},
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},

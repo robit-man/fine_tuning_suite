@@ -152,6 +152,51 @@
         "probe": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-native-omni.dKL7G7/probe.sha256",
           "sha256": "d48f88d5c6d13e755cec3bf6c225c2bdfe86869b703a59630b154f74daeee6cc"
+        },
+        "adaptive": {
+          "cases": 4,
+          "passed": 4,
+          "names_exact": 8,
+          "runtime": {
+            "video_encoder_source": "qwen3_omni_original",
+            "video_frame_size": null,
+            "video_grids": [
+              [
+                4,
+                24,
+                24
+              ],
+              [
+                4,
+                24,
+                24
+              ],
+              [
+                4,
+                24,
+                24
+              ],
+              [
+                4,
+                24,
+                24
+              ]
+            ]
+          },
+          "fixture_sha256": "edcd0837b531991cfbf93d3103ded671d96f648a362e00aafd38fb2c8b1ffbf1",
+          "gpu": "GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-omni-adaptive.AQZY7d/probe/adaptive/summary.json",
+            "sha256": "d1bb38b158c39891ef0959f4297b4d89bc13ef8946b00f1d2775b33cf33e0e48"
+          },
+          "processor_comparison": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-omni-adaptive-video-grid.6vgf9M/summary.json",
+            "sha256": "1c0afca4157357090a57bacdc302544006685af3bb4d56cd1277409d991e4859"
+          },
+          "source": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-video-raster-omni-adaptive.AQZY7d/probe.sha256",
+            "sha256": "c29314d4abfb13a62c84f8da9df025854844dbe89d157c4d038062420b65de04"
+          }
         }
       }
     }
@@ -230,6 +275,16 @@
     "receipt": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-device-native.fpqmWD/summary.json",
       "sha256": "e03d1e357bbe17bf9d3eb70481ce49b32897c1ca72ebd5826dd4816c35e89fb3"
+    }
+  },
+  "workstation_expressive_playback_decision": {
+    "literal_cue_played_all_matched_inputs": true,
+    "sadness_audible_replies": 2,
+    "controlled_angry_repetition_qualified": false,
+    "release_eligible": false,
+    "receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-emotive-retry.l1HGmz/summary.json",
+      "sha256": "2ecb4f8e0c62ff54bc881eb8ce8340432c34313dbcc37f00ef556ecfaa924587"
     }
   }
 }

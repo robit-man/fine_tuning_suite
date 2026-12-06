@@ -152,22 +152,28 @@ def measure_teacher(args):
     ]}]
     template = processor.apply_chat_template(prompt, add_generation_prompt=True, tokenize=False)
     args.out.mkdir(mode=0o700)
-    for size in (128, 256):
-        output = args.out / str(size)
+    sizes = (None,) if args.adaptive_only else (128, 256)
+    for size in sizes:
+        output = args.out / ("adaptive" if size is None else str(size))
         output.mkdir(mode=0o700)
+        observed_grids = []
         receipt = {"gpu": args.gpu, "fixture_sha256": args.fixtures_sha256, "system": SYSTEM, "request": PROMPT,
                    "fps": 2, "max_new_tokens": 96, "runtime": {"video_encoder_source": "qwen3_omni_original",
-                                                              "video_frame_size": size},
+                                                              "video_frame_size": size, "video_grids": observed_grids},
                    "layout": layout, "toolchain": toolchain}
 
         def decode(clip_frames):
-            video = np.stack([np.asarray(frame.resize((size, size))) for frame in clip_frames])
+            video = np.stack([np.asarray(frame if size is None else frame.resize((size, size)))
+                              for frame in clip_frames])
+            resize = {} if size is None else {"do_resize": False}
             with worker.torch.inference_mode():
-                inputs = processor(text=template, videos=[video], do_sample_frames=False, do_resize=False,
-                                   fps=2.0, return_tensors="pt", use_audio_in_video=False)
-                expected = [[len(clip_frames) // 2, size // 16, size // 16]]
-                if inputs["video_grid_thw"].tolist() != expected:
+                inputs = processor(text=template, videos=[video], do_sample_frames=False, fps=2.0,
+                                   return_tensors="pt", use_audio_in_video=False, **resize)
+                temporal, height, width = inputs["video_grid_thw"][0].tolist()
+                if (temporal != len(clip_frames) // 2
+                        or (size is not None and (height, width) != (size // 16, size // 16))):
                     raise ValueError("the teacher preprocessing changed the requested video geometry")
+                observed_grids.append([temporal, height, width])
                 inputs = inputs.to(worker.model.device).to(worker.model.dtype)
                 reply, audio = worker.model.generate(**inputs, return_audio=False, thinker_max_new_tokens=96,
                                                      thinker_do_sample=False, thinker_return_dict_in_generate=True,
@@ -197,6 +203,8 @@ def main():
     teacher.add_argument("--snapshot", required=True, type=Path)
     teacher.add_argument("--source-manifest", required=True, type=Path)
     teacher.add_argument("--acquisition", required=True, type=Path)
+    teacher.add_argument("--adaptive-only", action="store_true",
+                         help="Use the untouched Omni processor's native spatial resizing")
     for probe in (run, teacher):
         probe.add_argument("--fixtures", required=True, type=Path)
         probe.add_argument("--fixtures-sha256", required=True)

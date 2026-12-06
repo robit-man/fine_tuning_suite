@@ -23,6 +23,7 @@ def speaker_groups(records):
         for participant in participants:
             sessions[participant].add(key)
     seen = set()
+    visited_speakers = set()
     groups = []
     for key in sorted(speakers):
         if key in seen:
@@ -33,7 +34,9 @@ def speaker_groups(records):
         while pending:
             current = pending.pop()
             group.append(current)
-            neighbors = set().union(*(sessions[person] for person in speakers[current])) - seen
+            new_speakers = speakers[current] - visited_speakers
+            visited_speakers.update(new_speakers)
+            neighbors = set().union(*(sessions[person] for person in new_speakers)) - seen
             seen.update(neighbors)
             pending.extend(neighbors)
         groups.append(tuple(sorted(group)))

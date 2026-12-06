@@ -279,6 +279,10 @@
           "silence": 2,
           "nonverbal": 2
         }
+      },
+      "paired_runner": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-spoken-holdout.3NEVct/run-paired.sh",
+        "sha256": "ee4ad6f6282b7a5b6eaa071534a86593d994b715e8bf3248fd16dec73a575fa8"
       }
     }
   },
@@ -346,6 +350,10 @@
       "reproducibility_with_reversed_shards": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-review-repro.qdnRwk/repro.json",
         "sha256": "5e18ae5f4d0c1dbacaf41a54c16db6a68d7575bab674b7a025ffa24026405335"
+      },
+      "bounded_group_traversal_repro": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/open-yap-reviewed-group-traversal.XXHT4B/repro.json",
+        "sha256": "0a23029160178cf5bb2ec37232dff2dcbcd290c518d82d5e00fcac03ec44f04d"
       }
     }
   },
@@ -358,6 +366,14 @@
     "geometry_and_code_pins": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-recurrent-cuda.NjMxEq/inputs.sha256",
       "sha256": "7ec9ee5e49cd3594c1eb5eea01f1b75a731e8069c04ba164a4114d26a82d1892"
+    },
+    "resident_tensor_header_inventory": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-full-resident-native-recognition.1ZMBCv/tensor-inventory.json",
+      "sha256": "5899be75b8fdf3cb246165f6515fb256e115423b13494bb1ec0bd85b82461d08"
+    },
+    "full_resident_runner": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-full-resident-native-recognition.1ZMBCv/run-scoped.sh",
+      "sha256": "17f35eb5bf3cd975437b5fba48a8da413ef9616813dda5cd4a56ed987907c158"
     }
   }
 }

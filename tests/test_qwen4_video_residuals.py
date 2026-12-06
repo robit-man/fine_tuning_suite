@@ -29,6 +29,25 @@ def test_decoder_state_alignment_targets_one_shared_stream_residual(monkeypatch)
         broadcast_residual_target(native, inherited[:1], streams=3)
 
 
+def test_answer_distillation_uses_native_target_positions_and_frozen_probabilities(monkeypatch):
+    root = Path(__file__).resolve().parents[1] / "experiments"
+    monkeypatch.syspath_prepend(str(root / "sophon-omni-native"))
+    monkeypatch.syspath_prepend(str(root / "phosphor-prism"))
+    from fit_prism_video_supervised import answer_distribution_loss
+
+    labels = torch.tensor([0, 1])
+    scores = torch.tensor([[4., -1., 0.], [-1., 2., 0.]])
+    teacher = (labels, scores.log_softmax(-1))
+    student = torch.zeros_like(scores, requires_grad=True)
+    loss = answer_distribution_loss(student, labels, teacher)
+    assert loss > 0
+    loss.backward()
+    assert student.grad[0, 0] < 0 and student.grad[1, 1] < 0
+    assert abs(float(answer_distribution_loss(scores, labels, teacher))) < 1e-6
+    with pytest.raises(ValueError, match="native answer positions"):
+        answer_distribution_loss(scores, labels.flip(0), teacher)
+
+
 def test_layerwise_rows_are_scoped_to_visual_positions_and_prefill():
     model = SimpleNamespace(model=SimpleNamespace(layers=[torch.nn.Identity() for _ in range(3)]),
                             config=SimpleNamespace(hc_count=4))

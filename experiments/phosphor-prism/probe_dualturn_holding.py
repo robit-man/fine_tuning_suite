@@ -12,6 +12,7 @@ import numpy as np
 import pyarrow.parquet as pq
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -41,7 +42,7 @@ def verify(path, pin):
         raise ValueError(f"changed artifact: {path.name}")
 
 
-def pool_causal(row, mel_root=None, mel_pins=None):
+def pool_causal(row, mel_root=None, mel_pins=None, *, temporal_mel=False):
     frames = row["num_frames"].as_py()
     session = row["session_id"].as_py()
     for ch in CHANNELS:
@@ -60,6 +61,7 @@ def pool_causal(row, mel_root=None, mel_pins=None):
                                for signal in (own, partner) for width in (4, 12, HISTORY_FRAMES)])
         acoustic = mimi[prior[:, -12:]].mean(axis=1, dtype=np.float32)
         mel = None
+        temporal = None
         if mel_root is not None:
             filename = f"sessions/{session}/mel_ch{ch}.npy"
             path = mel_root / filename
@@ -68,15 +70,21 @@ def pool_causal(row, mel_root=None, mel_pins=None):
             if array.shape != (frames, 512) or array.dtype != np.float16:
                 raise ValueError("MelTurn and DualTurn frame shapes differ")
             mel = array[prior[:, -12:]].mean(axis=1, dtype=np.float32)
-        yield vad, acoustic, mel, ends[boundary]
+            if temporal_mel:
+                # Each mean uses a distinct part of the same causal 1.92-second history.
+                final = array[prior[:, -4:]].mean(axis=1, dtype=np.float32)
+                preceding = array[prior[:, -12:-4]].mean(axis=1, dtype=np.float32)
+                earlier = array[prior[:, :12]].mean(axis=1, dtype=np.float32)
+                temporal = np.column_stack((mel, final - preceding, preceding - earlier))
+        yield vad, acoustic, mel, temporal, ends[boundary]
 
 
-def collect(root, count, split, assignments, pins, mel_root=None, mel_pins=None):
+def collect(root, count, split, assignments, pins, mel_root=None, mel_pins=None, *, temporal_mel=False):
     names = sorted(name for name in pins if name.startswith(f"data/{split}-") and name.endswith(".parquet"))
     if not 0 < count <= len(names):
         raise ValueError(f"invalid shard count for {split}")
     names = names[:count]
-    features, vectors, mel_vectors, labels, sessions = [], [], [], [], set()
+    features, vectors, mel_vectors, temporal_vectors, labels, sessions = [], [], [], [], [], set()
     total_frames = 0
     for name in names:
         path = root / name
@@ -89,16 +97,20 @@ def collect(root, count, split, assignments, pins, mel_root=None, mel_pins=None)
                 raise ValueError("repeated session or wrong pinned partition")
             sessions.add(session)
             total_frames += row["num_frames"].as_py()
-            for base, acoustic, mel, target in pool_causal(row, mel_root, mel_pins):
+            for base, acoustic, mel, temporal, target in pool_causal(row, mel_root, mel_pins, temporal_mel=temporal_mel):
                 features.append(base)
                 vectors.append(acoustic)
                 if mel is not None:
                     mel_vectors.append(mel)
+                if temporal is not None:
+                    temporal_vectors.append(temporal)
                 labels.append(target)
     base = np.concatenate(features)
     inputs = {"vad": base, "vad_mimi": np.column_stack((base, np.concatenate(vectors)))}
     if mel_root is not None:
         inputs["vad_mel"] = np.column_stack((base, np.concatenate(mel_vectors)))
+    if temporal_mel:
+        inputs["vad_temporal_mel"] = np.column_stack((base, np.concatenate(temporal_vectors)))
     labels = np.concatenate(labels)
     return inputs, labels, {"sessions": len(sessions), "hours": total_frames / 45_000,
             "boundary_count": len(labels),
@@ -113,13 +125,26 @@ def evaluate(logits, truth, cutoff):
             "auc": float(roc_auc_score(truth, logits)), "average_precision": float(average_precision_score(truth, logits))}
 
 
+def calibrated_result(validation_scores, validation_labels, test_scores, test_labels):
+    validation_scores = np.asarray(validation_scores, dtype=np.float64)
+    test_scores = np.asarray(test_scores, dtype=np.float64)
+    negatives = np.sort(validation_scores[~validation_labels])
+    allowed = int(len(negatives) * FALSE_RELEASE_LIMIT)
+    cutoff = float(np.nextafter(negatives[-allowed - 1], np.inf))
+    return {"cutoff": cutoff, "validation": evaluate(validation_scores, validation_labels, cutoff),
+            "test": evaluate(test_scores, test_labels, cutoff)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--shards", type=int, nargs=3, metavar=("TRAIN", "VAL", "TEST"), required=True)
     parser.add_argument("--melturn", type=Path, help="Compare an aligned MelTurn derivative on the same named sessions")
+    parser.add_argument("--temporal-mel", action="store_true", help="Compare nonlinear pooled and temporal context controls")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.temporal_mel and args.melturn is None:
+        parser.error("--temporal-mel requires the aligned --melturn snapshot")
     root = args.snapshot
     manifest = json.loads((root / "SNAPSHOT.json").read_text())
     if manifest["repo"] != SOURCE:
@@ -140,7 +165,7 @@ def main():
         normalization = json.loads((args.melturn / "mel_stats_sources.json").read_text())["sessions"]
         if not normalization or any(assignments[session] != "train" for session in normalization):
             raise ValueError("MelTurn normalization includes non-training sessions")
-    data = {split: collect(root, count, split, assignments, pins, args.melturn, mel_pins)
+    data = {split: collect(root, count, split, assignments, pins, args.melturn, mel_pins, temporal_mel=args.temporal_mel)
             for split, count in zip(SPLITS, args.shards, strict=True)}
     report = {"scope": "local noncommercial CPU probe at known VAD-derived boundaries; no replay, deployable artifact or live gate",
               "repo": SOURCE, "revision": manifest["revision"], "official_split_counts": dict(Counter(assignments.values())),
@@ -153,15 +178,23 @@ def main():
     val, val_y, _ = data["val"]
     test, test_y, _ = data["test"]
     for name in train:
+        if name == "vad_temporal_mel":
+            continue
         classifier = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1_000, class_weight="balanced"))
         classifier.fit(train[name], train_y)
-        val_scores = classifier.decision_function(val[name])
-        negatives = np.sort(val_scores[~val_y])
-        allowed = int(len(negatives) * FALSE_RELEASE_LIMIT)
-        cutoff = float(np.nextafter(negatives[-allowed - 1], np.inf))
-        report["results"][name] = {"cutoff": cutoff, "solver_iterations": int(classifier[-1].n_iter_[0]),
-                                   "validation": evaluate(val_scores, val_y, cutoff),
-                                   "test": evaluate(classifier.decision_function(test[name]), test_y, cutoff)}
+        report["results"][name] = calibrated_result(classifier.decision_function(val[name]), val_y,
+                                                    classifier.decision_function(test[name]), test_y)
+        report["results"][name]["solver_iterations"] = int(classifier[-1].n_iter_[0])
+    if args.temporal_mel:
+        mlp = {"hidden_layer_sizes": (64,), "random_state": 347, "batch_size": 1024, "max_iter": 14}
+        report["temporal_mel"] = {"windows_frames": [12, 8, 4], "nonlinear_controls": mlp}
+        for name in ("vad", "vad_mel", "vad_temporal_mel"):
+            classifier = make_pipeline(StandardScaler(), MLPClassifier(**mlp))
+            classifier.fit(train[name], train_y)
+            result = calibrated_result(classifier.predict_proba(val[name])[:, 1], val_y,
+                                       classifier.predict_proba(test[name])[:, 1], test_y)
+            result["solver_iterations"] = int(classifier[-1].n_iter_)
+            report["results"][f"{name}_mlp"] = result
     with args.out.open("x") as file:
         json.dump(report, file, indent=2)
         file.write("\n")

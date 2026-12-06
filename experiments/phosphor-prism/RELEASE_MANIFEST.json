@@ -538,5 +538,21 @@
         "sha256": "356781b75df97248aa6716611d9669020bfa876630321bb76b4300e4f8a70f03"
       }
     }
+  },
+  "prism_experimental_conversational_echo_contrast": {
+    "release_eligible": false,
+    "reason": "native speech echoes remained on held-out requests",
+    "artifact": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/fit/attention.safetensors",
+      "sha256": "b30070b25ecef2557a3e120c2f3d84a6cb02fe4602b1a1b4986cdb5b06949f22"
+    },
+    "fit": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/fit/summary.json",
+      "sha256": "7e36ad4de8149fdce7188e8c86c15c3cc7ebc89f302ff911a30e63c8284d5c33"
+    },
+    "live_replay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-conversational-echo-contrast.sUCfVI/paired/paired.json",
+      "sha256": "90444512cb049b311096561382eb316d985811276ce5dc677909c3c407957472"
+    }
   }
 }

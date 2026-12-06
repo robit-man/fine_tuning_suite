@@ -93,16 +93,56 @@ def project_example(backplane, projector, sample, *, supervised, layerwise=None)
     return pack_example(backplane, sample, video, supervised=supervised), rows
 
 
-def losses(backplane, packed, rows, sample):
+def answer_logits(backplane, packed):
     labels = packed.labels[0, 1:]
     positions = (labels != -100).nonzero().flatten()
     logits = backplane.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
                              position_ids=packed.position_ids, logits_to_keep=positions, use_cache=False).logits[0]
-    return F.cross_entropy(logits.float(), labels[positions]), F.mse_loss(rows, sample.target.to(rows.device))
+    return logits.float(), labels[positions]
 
 
 @torch.no_grad()
-def measure(backplane, projector, items, decode_budget, *, layerwise=None):
+def answer_teachers(backplane, projector, layerwise, items):
+    """Use native visual answers for signs and the inherited color lane for retention."""
+    backplane.model.eval()
+    targets = {}
+    stats = {kind: {"clips": 0, "tokens": 0, "argmax_agrees": 0} for kind in ("sign", "color")}
+    for sample in items:
+        student, _ = project_example(backplane, projector, sample, supervised=True, layerwise=layerwise)
+        if sample.kind == "sign":
+            teacher = pack_example(backplane, sample, sample.target, supervised=True)
+        else:
+            teacher, _ = project_example(backplane, projector, sample, supervised=True)
+        if not all(torch.equal(getattr(student, key), getattr(teacher, key))
+                   for key in ("input_ids", "position_ids", "labels")):
+            raise ValueError("video teacher and student must use identical native answer prefixes")
+        logits, labels = answer_logits(backplane, teacher)
+        logp = logits.log_softmax(-1)
+        if not torch.isfinite(logp).all():
+            raise ValueError("nonfinite answer distribution in the frozen video teacher")
+        targets[sample.frames_sha256] = (labels.cpu(), logp.cpu())
+        record = stats[sample.kind]
+        record["clips"] += 1
+        record["tokens"] += labels.numel()
+        record["argmax_agrees"] += int((labels == logits.argmax(-1)).sum())
+    return targets, stats
+
+
+def answer_distribution_loss(logits, labels, teacher):
+    teacher_labels, teacher_logp = (tensor.to(logits.device) for tensor in teacher)
+    if not torch.equal(labels, teacher_labels) or logits.shape != teacher_logp.shape:
+        raise ValueError("native answer positions or vocabulary changed")
+    return F.kl_div(logits.log_softmax(-1), teacher_logp, log_target=True, reduction="batchmean")
+
+
+def losses(backplane, packed, rows, sample, teacher=None):
+    logits, labels = answer_logits(backplane, packed)
+    decision = answer_distribution_loss(logits, labels, teacher) if teacher is not None else None
+    return F.cross_entropy(logits, labels), F.mse_loss(rows, sample.target.to(rows.device)), decision
+
+
+@torch.no_grad()
+def measure(backplane, projector, items, decode_budget, *, layerwise=None, teachers=None):
     groups = {}
     backplane.model.eval()
     for kind in ("sign", "color"):
@@ -111,7 +151,8 @@ def measure(backplane, projector, items, decode_budget, *, layerwise=None):
         for sample in cohort:
             packed, rows = project_example(backplane, projector, sample, supervised=True, layerwise=layerwise)
             with video_layer_residuals(backplane.model, packed):
-                values.append(losses(backplane, packed, rows, sample))
+                teacher = teachers[sample.frames_sha256] if teachers is not None else None
+                values.append(losses(backplane, packed, rows, sample, teacher))
         decodes = []
         for sample in cohort[:8]:
             packed, _ = project_example(backplane, projector, sample, supervised=False, layerwise=layerwise)
@@ -124,9 +165,11 @@ def measure(backplane, projector, items, decode_budget, *, layerwise=None):
             decodes.append({"frames_sha256": sample.frames_sha256, "answer": sample.answer, "predicted": text,
                             "complete": complete,
                             "exact": complete and not parsed["tool_calls"] and normalized(text) == normalized(sample.answer)})
-        groups[kind] = {"clips": len(values), "token_loss": sum(float(token) for token, _ in values) / len(values),
-                        "feature_mse": sum(float(feature) for _, feature in values) / len(values),
+        groups[kind] = {"clips": len(values), "token_loss": sum(float(token) for token, _, _ in values) / len(values),
+                        "feature_mse": sum(float(feature) for _, feature, _ in values) / len(values),
                         "exact_decodes": sum(row["exact"] for row in decodes), "decodes": decodes}
+        if teachers is not None:
+            groups[kind]["answer_kl"] = sum(float(decision) for _, _, decision in values) / len(values)
     return groups
 
 
@@ -279,6 +322,9 @@ def run(args):
         recipe.update(objective="reduced_rank_native_decoder_state_regression", layerwise_ridge_relative_penalty=0.25,
                       capture_code_sha256=sha(Path(__file__).with_name("probe_prism_layer_states.py")))
         del recipe["lr"]
+    if args.answer_distillation:
+        recipe.update(objective="native_answer_distribution_distillation", answer_kl_weight=0.75,
+                      answer_teachers={"sign": "qwen4_original", "color": "inherited_omni"}, lr=3e-4)
     recipe_path = args.out / "cohort.json"
     if args.resume and json.loads(recipe_path.read_text()) != recipe:
         raise ValueError("visual fit resume requires the pinned cohort, model profiles and schedule")
@@ -307,6 +353,15 @@ def run(args):
                                            args.layerwise_rank, device="cuda")
         trainable = layerwise
     reference_metrics = None
+    teachers = None
+    if args.answer_distillation:
+        teachers, train_stats = answer_teachers(backplane, projector, layerwise, [train[index] for index in indices])
+        validation_teachers, heldout_stats = answer_teachers(backplane, projector, layerwise, heldout)
+        teachers.update(validation_teachers)
+        (args.out / "answer-teachers.json").write_text(json.dumps({"train": train_stats, "validation": heldout_stats},
+                                                                  indent=2) + "\n")
+        print(json.dumps({"status": "answer_distributions_ready", "train": train_stats, "validation": heldout_stats}),
+              flush=True)
     opt = torch.optim.AdamW(trainable.parameters(), lr=recipe["lr"]) if not args.decoder_alignment else None
     start = 0
     if args.resume:
@@ -345,7 +400,7 @@ def run(args):
                 "frames_sha256": sample.frames_sha256, "positions": zero.visual_positions.numel()}) + "\n")
             if not exact:
                 raise RuntimeError("zero layerwise projections changed the inherited image prefill")
-        initial = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise)
+        initial = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise, teachers=teachers)
         (args.out / "initial.json").write_text(json.dumps(initial, indent=2) + "\n")
     decoder_alignment = None
     if args.decoder_alignment:
@@ -359,12 +414,18 @@ def run(args):
         sample = train[index]
         packed, rows = project_example(backplane, projector, sample, supervised=True, layerwise=layerwise)
         with video_layer_residuals(backplane.model, packed):
-            token_loss, feature_mse = losses(backplane, packed, rows, sample)
-            (token_loss + recipe["feature_loss_scale"] * feature_mse).backward()
+            teacher = teachers[sample.frames_sha256] if teachers is not None else None
+            token_loss, feature_mse, decision = losses(backplane, packed, rows, sample, teacher)
+            loss = token_loss + recipe["feature_loss_scale"] * feature_mse
+            if decision is not None:
+                loss = loss + recipe["answer_kl_weight"] * decision
+            loss.backward()
         grad = float(torch.nn.utils.clip_grad_norm_(trainable.parameters(), 1.0, error_if_nonfinite=True))
         opt.step()
         row = {"update": step, "kind": train[index].kind, "token_loss": float(token_loss.detach()),
                "feature_mse": float(feature_mse.detach()), "grad_norm": grad}
+        if decision is not None:
+            row["answer_kl"] = float(decision.detach())
         if step % 8 == 0 or step == args.updates:
             temporary = args.out / "state.tmp"
             torch.save({"identity": identity, "step": step, "projector": trainable.state_dict(),
@@ -375,7 +436,7 @@ def run(args):
         print(json.dumps(row), flush=True)
     if opt is not None:
         backplane.model.gradient_checkpointing_disable()
-    final = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise)
+    final = measure(backplane, projector, heldout, args.decode_budget, layerwise=layerwise, teachers=teachers)
     artifact = args.out / ("layerwise_projector.safetensors" if layerwise is not None else "video_projector.safetensors")
     metadata = None
     if layerwise is not None:
@@ -402,6 +463,10 @@ def run(args):
     if decoder_alignment is not None:
         report.update(scope="sequential reduced-rank regression to original Qwen4 visual decoder states",
                       decoder_alignment=decoder_alignment, updates=0, source_clips_per_layer=len(indices))
+    if teachers is not None:
+        report.update(scope="answer CE plus matched native sign and inherited color answer distributions",
+                      answer_teachers=recipe["answer_teachers"], answer_kl_weight=recipe["answer_kl_weight"],
+                      answer_teacher_receipt_sha256=sha(args.out / "answer-teachers.json"))
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -415,8 +480,11 @@ def main():
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--feature-initializer", choices=("profile", "ridge"), default="profile")
     parser.add_argument("--layerwise-rank", type=int, help="Fit three residual projections with the input projector frozen")
-    parser.add_argument("--decoder-alignment", action="store_true",
-                        help="Fit broadcast residuals to original Qwen4 decoder states at matched visual positions")
+    objective = parser.add_mutually_exclusive_group()
+    objective.add_argument("--decoder-alignment", action="store_true",
+                           help="Fit broadcast residuals to original Qwen4 decoder states at matched visual positions")
+    objective.add_argument("--answer-distillation", action="store_true",
+                           help="Distill native sign answers and preserve inherited color answer distributions")
     parser.add_argument("--paired-order", action="store_true",
                         help="Reverse every sign clip with the same question and updated target order")
     parser.add_argument("--decode-budget", type=int, default=48)
@@ -428,8 +496,8 @@ def main():
         parser.error("choose a decode budget from 1 to 256 tokens")
     if args.layerwise_rank is not None and (not 0 < args.layerwise_rank <= 256 or args.feature_initializer != "profile"):
         parser.error("layerwise fitting requires a rank from 1 to 256 and the original input projection")
-    if args.decoder_alignment and args.layerwise_rank is None:
-        parser.error("decoder alignment requires --layerwise-rank")
+    if (args.decoder_alignment or args.answer_distillation) and args.layerwise_rank is None:
+        parser.error("decoder alignment and answer distillation require --layerwise-rank")
     run(args)
 
 

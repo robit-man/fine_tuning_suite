@@ -11208,5 +11208,106 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-receipt-development-paired-retry.Gw6N1G/latency/evidence.sha256",
       "sha256": "ffe24a9876f4bb7789b5d736f796ff37c22dee0c7d80db6b627c7adfd44288ba"
     }
+  },
+  "prism_operator_physical_clock_barge_and_settings": {
+    "status": "physical_input_verified_replacement_context_failed",
+    "scope": "Live workstation microphone and Bluetooth output route, two host expert layers, native thinking low, original Talker, 54 full catalog schemas. Playback is measured at the software open and abort events.",
+    "clock_commit_to_player_open_ms": 9318.607,
+    "clock_tool_effect": "verified_local_clock",
+    "clock_playback_acknowledged": true,
+    "interruption": {
+      "detected_to_player_abort_ms": 3.629,
+      "playback_opened_to_abort_ms": 1379.265,
+      "response_cancelled": true,
+      "replacement_acknowledged": true,
+      "replacement_answer": "stale_clock_answer_repeated",
+      "linked_current_tool_calls": 0
+    },
+    "reported_setting": {
+      "native_calls": 0,
+      "native_receipts": 0,
+      "status_route": {
+        "http_status": 200,
+        "durable": true,
+        "enabled": false
+      },
+      "unsupported_claim": "said changing the setting was rejected"
+    },
+    "history_repair": "Retain committed interrupted question audio and linked tool receipts within the bounded history. Preserve private draft fencing and omit unconfirmed past output.",
+    "physical_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-physical-clock-interruption.gvReJj/evidence.sha256",
+      "sha256": "a3f5f3ec11dfe785d5f042a2ec6106a1273e4aa3abce52433c6368c9f6d453f0"
+    }
+  },
+  "icsi_stream_floor_speaker_disjoint_test": {
+    "status": "held_out_streaming_onset_probe_failed_recall_and_false_cut_gates",
+    "scope": "Offline causal headset replay. The 64 ms streaming VAD proposes an onset; the policy can act immediately or on two bounded follow-ups. Human labels associate events with detections. Clean floor reference audio and annotation-local clips do not establish continuous live behavior.",
+    "decoded_headset_channels": 124,
+    "meetings": 20,
+    "counts": {
+      "test/False": 463,
+      "test/True": 53,
+      "train/False": 1957,
+      "train/True": 183,
+      "calibration/False": 124,
+      "calibration/True": 13
+    },
+    "excluded": {
+      "not_one_current_partner": 355,
+      "missing_publisher_channel": 3
+    },
+    "cutoffs": {
+      "actor": 1.0813807611608077,
+      "actor_and_floor_reference": 0.9242652963074148
+    },
+    "evaluation": {
+      "stock_128ms": {
+        "floor_grabs": 53,
+        "backchannels": 463,
+        "retained": 39,
+        "false_cuts": 318,
+        "retained_by_150_ms": 24,
+        "retained_by_320_ms": 38,
+        "matched_detection_median_ms": 140.0
+      },
+      "actor": {
+        "floor_grabs": 53,
+        "backchannels": 463,
+        "retained": 24,
+        "false_cuts": 53,
+        "retained_by_150_ms": 18,
+        "retained_by_320_ms": 23,
+        "matched_detection_median_ms": 100.0
+      },
+      "actor_and_floor_reference": {
+        "floor_grabs": 53,
+        "backchannels": 463,
+        "retained": 27,
+        "false_cuts": 69,
+        "retained_by_150_ms": 20,
+        "retained_by_320_ms": 26,
+        "matched_detection_median_ms": 80.0
+      }
+    },
+    "source_split_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/icsi-floor-split.H5dlTO/split.json",
+      "sha256": "0726a5e91b091ab7f7e305545b59924662b0cc4270a7ccccd5df066ca526b795"
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-causal-floor-split.b3q8QG/evidence.sha256",
+      "sha256": "9a9d143cbbe595d96413ba2f4b851a34a773c5a6045b3e3a8d72edd837857e0f"
+    }
+  },
+  "prism_serving_context_two_scope_comparison": {
+    "status": "paired_replay_preflight_passed_waiting_for_fit_and_its_lease_release",
+    "scope": "Unchanged matched 16-turn panel. Rerun both arms with independent decoder and Talker GPU scopes before attributing speed or behavior changes.",
+    "comparison": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-context-paired.VQdzLF/comparison.json",
+      "sha256": "cb8c2ff4c19fe41f07f975ad0317e390490a274ebcdfcebddf2f611d483d7d56"
+    },
+    "receipts": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-context-paired.VQdzLF/inputs.sha256",
+      "sha256": "530863c4a327d37111655c552846e5b4aa6d81bb5a3eb4781f44335be5d99da3"
+    }
   }
 }

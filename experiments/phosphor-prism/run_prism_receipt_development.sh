@@ -7,7 +7,12 @@ root=$(cd "$run/../.." && pwd)
 live="$root/receipts/prism-harness-active.HZFnYM"
 pinned="$root/receipts/prism-harness-parity.b4OYQA"
 fit=$1
-gpu=GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a
+decoder_gpu=${SOPHON_REPLAY_DECODER_GPU:-GPU-fc9d264d-8a20-bf8c-eb72-72a6dcbdaf2a}
+talker_gpu=${SOPHON_REPLAY_TALKER_GPU:-$decoder_gpu}
+lease_owner=${SOPHON_REPLAY_OWNER:-phosphor-prism-receipt-development}
+for device in "$decoder_gpu" "$talker_gpu"; do
+    [[ "$device" =~ ^GPU-[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]
+done
 model_port=19844
 tools_python=/home/roko/Documents/qwen-omni-adapters-main/.venv/bin/python
 vad=/work/fine_tuning_suite/runs/sophon-omni-native/intake/sophon/e2e/config/silero_vad.onnx
@@ -64,10 +69,10 @@ relay=$!
 docker gpu discover > "$run/broker-before-talker.json"
 jq -ce '{warnings,gpu_health,active_leases:[.active_leases[]|{owner,state,committed_mib,gpu_uuids}]} |
          select(.gpu_health.admission_blocked != true)' "$run/broker-before-talker.json"
-docker gpu run --owner phosphor-prism-receipt-development-talker --gpu "$gpu" --vram-mib 8500 \
+docker gpu run --owner "$lease_owner-talker" --gpu "$talker_gpu" --vram-mib 8500 \
     --expected-duration 5400 --ttl 120 --ready-timeout 115 --ready-command "test -s $run/speech.ready" \
     --justification "Pinned cloned voice and original Talker for both matched production-client replay arms" \
-    -- bash "$run/start-speech.sh" > "$run/broker-talker.log" 2>&1 &
+    -- bash "$run/start-speech.sh" "$talker_gpu" > "$run/broker-talker.log" 2>&1 &
 speech=$!
 for _ in $(seq 1 120); do
     if test -s "$run/speech.ready" && rg -q '"listening": 19843' "$run/scoped-portal.log"; then break; fi
@@ -125,10 +130,10 @@ for arm in parent candidate; do
     docker gpu discover > "$run/broker-before-$arm.json"
     jq -ce '{warnings,gpu_health,active_leases:[.active_leases[]|{owner,state,committed_mib,gpu_uuids}]} |
              select(.gpu_health.admission_blocked != true)' "$run/broker-before-$arm.json"
-    docker gpu run --owner "phosphor-prism-receipt-development-$arm" --gpu "$gpu" --vram-mib 55100 \
+    docker gpu run --owner "$lease_owner-$arm" --gpu "$decoder_gpu" --vram-mib 55100 \
         --expected-duration 3300 --ttl 120 --ready-timeout 225 --ready-command "test -s $run/$arm.ready" \
         --justification "Receipt closure pilot on fixed development audio with native thinking and production client" \
-        -- bash "$run/serve-arm.sh" "$server" "$run" "$arm" > "$run/broker-$arm.log" 2>&1 &
+        -- bash "$run/serve-arm.sh" "$server" "$run" "$arm" "$decoder_gpu" > "$run/broker-$arm.log" 2>&1 &
     model=$!
     for _ in $(seq 1 230); do
         if test -s "$run/$arm.ready"; then break; fi

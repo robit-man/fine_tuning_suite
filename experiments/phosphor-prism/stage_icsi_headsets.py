@@ -64,15 +64,24 @@ def prepare_channel(root, meeting, channel, source):
             "url": source}
 
 
-def stage(manifest, index, root, meetings):
+def stage(manifest, index, root, meetings, *, allow_missing_channels=False):
     available = published_channels(manifest)
+    folded = {(meeting, channel.casefold()): url for (meeting, channel), url in available.items()}
+    if len(folded) != len(available):
+        raise ValueError("publisher manifest is ambiguous under channel case folding")
     labels = json.loads(index.read_text())["rows"]
     required = {(row["meeting"], channel) for row in labels if row["meeting"] in meetings
                 for channel in [row["channel"], *row["other_channels"]]}
-    if {meeting for meeting, _ in required} != set(meetings) or not required <= available.keys():
+    available = {key: folded[key[0], key[1].casefold()] for key in required
+                 if (key[0], key[1].casefold()) in folded}
+    missing = required - available.keys()
+    if {meeting for meeting, _ in available} != set(meetings) or (missing and not allow_missing_channels):
         raise ValueError("selected annotation channels are missing from the publisher manifest")
     pins = {"source": "ICSI Meeting Corpus via University of Edinburgh", "license": "CC-BY-4.0",
             "annotations_sha256": digest(index), "publisher_urls_sha256": digest(manifest)}
+    if missing:
+        pins["unavailable_annotation_channels"] = [list(key) for key in sorted(missing)]
+    required = available.keys()
     inventory = root / "headset-inventory.json"
     if inventory.is_file():
         data = json.loads(inventory.read_text())
@@ -101,8 +110,11 @@ def main():
     for name in ("manifest", "index", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--meeting", action="append", required=True)
+    parser.add_argument("--allow-missing-channels", action="store_true",
+                        help="Retain the available channels and record every unmatched annotation channel")
     args = parser.parse_args()
-    stage(args.manifest, args.index, args.output, frozenset(args.meeting))
+    stage(args.manifest, args.index, args.output, frozenset(args.meeting),
+          allow_missing_channels=args.allow_missing_channels)
 
 
 if __name__ == "__main__":

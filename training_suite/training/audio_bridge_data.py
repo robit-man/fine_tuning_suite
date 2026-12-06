@@ -6,11 +6,12 @@ import json
 import math
 import random
 import shutil
-import subprocess
-import tempfile
 import wave
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from training_suite.sophon_speech import SophonSpeech
 
 AUDIO_BRIDGE_DATASET_SCHEMA = "robit.qwen3a-audio-bridge-dataset.v1"
 SAMPLE_RATE = 16_000
@@ -139,32 +140,6 @@ def _read_resampled(path: Path):
     return samples
 
 
-def _synthesize(text: str, *, voice: str, speed: int, pitch: int):
-    executable = shutil.which("espeak-ng")
-    if not executable:
-        raise RuntimeError("espeak-ng is required to generate the bridge corpus")
-    with tempfile.TemporaryDirectory(prefix="audio-bridge-espeak-") as tmp:
-        wav = Path(tmp) / "speech.wav"
-        subprocess.run(
-            [
-                executable,
-                "-v",
-                voice,
-                "-s",
-                str(speed),
-                "-p",
-                str(pitch),
-                "-w",
-                str(wav),
-                text,
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        return _read_resampled(wav)
-
-
 def _event(kind: str, length: int, rng: Any):
     import numpy as np
 
@@ -213,6 +188,7 @@ def _speech_observation(augmentation: str) -> str:
 def build_synthetic_audio_bridge_dataset(
     output_dir: Path,
     *,
+    speech_workers: tuple[SophonSpeech, ...],
     phrase_count: int = 320,
     variants_per_phrase: int = 2,
     nonspeech_count: int = 80,
@@ -220,25 +196,27 @@ def build_synthetic_audio_bridge_dataset(
 ) -> dict[str, Any]:
     import numpy as np
 
+    from training_suite.sophon_speech import render_sophon_pcm16
+
     if phrase_count <= 0 or variants_per_phrase <= 0 or nonspeech_count <= 0:
         raise ValueError("dataset counts must be positive")
+    if not speech_workers:
+        raise ValueError("synthetic speech requires an original Sophon Talker worker")
     destination = output_dir.expanduser().resolve()
     audio_dir = destination / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = destination / "manifest.jsonl"
     rng = np.random.default_rng(seed)
     py_rng = random.Random(seed)
-    voices = ("en-us", "en-gb", "en-sc", "en")
     augmentations = ("clean", "room-tone", "fan", "alarm")
     records: list[dict[str, Any]] = []
 
     for phrase_index, phrase in enumerate(training_phrases(phrase_count)):
         split = _split_for(phrase)
         for variant in range(variants_per_phrase):
-            voice = voices[(phrase_index + variant) % len(voices)]
-            speed = py_rng.randint(135, 195)
-            pitch = py_rng.randint(35, 65)
-            speech = _synthesize(phrase, voice=voice, speed=speed, pitch=pitch)
+            worker = speech_workers[(phrase_index + variant) % len(speech_workers)]
+            pcm = render_sophon_pcm16(worker, phrase, "en", sample_rate=SAMPLE_RATE)
+            speech = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
             augmentation = augmentations[(phrase_index + variant) % len(augmentations)]
             if augmentation != "clean":
                 noise = _event(augmentation, len(speech), rng)
@@ -260,7 +238,7 @@ def build_synthetic_audio_bridge_dataset(
                     ),
                     "current_visual_input": False,
                     "augmentation": augmentation,
-                    "source": "espeak-ng plus deterministic procedural ambience",
+                    "source": "Sophon Talker with procedural ambience",
                     "license": "generated for this release; Apache-2.0 script",
                 }
             )
@@ -521,6 +499,7 @@ def main() -> None:
     parser.add_argument("--librispeech-dir")
     parser.add_argument("--librispeech-samples", type=int, default=1_200)
     parser.add_argument("--max-duration-seconds", type=float, default=12.0)
+    parser.add_argument("--speech-worker-url", action="append", help="Loopback Sophon Talker for synthetic recordings")
     args = parser.parse_args()
     if bool(args.base_manifest) != bool(args.librispeech_dir):
         parser.error("--base-manifest and --librispeech-dir must be provided together")
@@ -534,8 +513,13 @@ def main() -> None:
             seed=args.seed,
         )
     else:
+        if not args.speech_worker_url:
+            parser.error("synthetic corpus generation requires --speech-worker-url")
+        from training_suite.sophon_speech import SophonSpeech
+
         report = build_synthetic_audio_bridge_dataset(
             Path(args.out),
+            speech_workers=tuple(SophonSpeech(url) for url in args.speech_worker_url),
             phrase_count=args.phrases,
             variants_per_phrase=args.variants,
             nonspeech_count=args.nonspeech,

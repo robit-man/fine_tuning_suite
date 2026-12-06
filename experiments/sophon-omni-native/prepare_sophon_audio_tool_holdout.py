@@ -12,6 +12,7 @@ import subprocess
 import wave
 from pathlib import Path
 
+from training_suite.sophon_speech import SophonSpeech, render_sophon_pcm16
 
 SAMPLE_RATE = 16_000
 WEATHER = "For weather requests, use get_weather. Give the forecast from the tool result."
@@ -48,13 +49,17 @@ CASES = (
 )
 
 
-def audio_fixture(case: str, text: str | None, voice: str | None) -> bytes:
+def talker_fixture_pcm(worker: SophonSpeech, text: str) -> bytes:
+    return render_sophon_pcm16(worker, text, "en", sample_rate=SAMPLE_RATE)
+
+
+def speech_workers(primary: str, alternate: str | None) -> dict[str, SophonSpeech]:
+    return {"en-us": SophonSpeech(primary), "en-gb": SophonSpeech(alternate or primary)}
+
+
+def audio_fixture(case: str, text: str | None, voice: str | None, *, workers: dict[str, SophonSpeech]) -> bytes:
     if text is not None:
-        generated = subprocess.check_output(["espeak-ng", "--stdout", "-s", "150", "-v", voice, text])
-        return subprocess.check_output([
-            "ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
-            "-ar", str(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "pipe:1",
-        ], input=generated)
+        return talker_fixture_pcm(workers[voice], text)
 
     samples = [0] * (2 * SAMPLE_RATE)
     if case == "double_beep":
@@ -77,11 +82,11 @@ def write_json(path: Path, content: dict) -> str:
     return write_bytes(path, (json.dumps(content, ensure_ascii=False, indent=2) + "\n").encode())
 
 
-def prepare(out: Path) -> None:
+def prepare(out: Path, workers: dict[str, SophonSpeech]) -> None:
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     rows = []
     for case, text, voice, instructions, tools, name, arguments, result, phrases in CASES:
-        samples = audio_fixture(case, text, voice)
+        samples = audio_fixture(case, text, voice, workers=workers)
         data = io.BytesIO()
         with wave.open(data, "wb") as stream:
             stream.setparams((1, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
@@ -92,13 +97,14 @@ def prepare(out: Path) -> None:
         }
         audio_file, scenario_file = f"{case}.wav", f"{case}.json"
         rows.append({
-            "id": case, "source": "synthetic", "spoken_request": text, "espeak_voice": voice,
+            "id": case, "source": "synthetic", "spoken_request": text,
+            "speech_worker": workers[voice].url if voice else None,
             "audio_file": audio_file, "audio_sha256": write_bytes(out / audio_file, data.getvalue()),
             "scenario_file": scenario_file, "scenario_sha256": write_json(out / scenario_file, scenario),
         })
     write_json(out / "manifest.json", {
         "schema": "robit.sophon-audio-tool-holdout.v1", "sample_rate_hz": SAMPLE_RATE,
-        "espeak": subprocess.check_output(["espeak-ng", "--version"], text=True).splitlines()[0],
+        "speech_engine": "Sophon Talker",
         "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
         "rows": rows,
     })
@@ -107,7 +113,10 @@ def prepare(out: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
-    prepare(parser.parse_args().out)
+    parser.add_argument("--speech-worker-url", required=True)
+    parser.add_argument("--alternate-speech-worker-url")
+    args = parser.parse_args()
+    prepare(args.out, speech_workers(args.speech_worker_url, args.alternate_speech_worker_url))
 
 
 if __name__ == "__main__":

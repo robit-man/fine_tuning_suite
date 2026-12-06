@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import time
 import wave
 from copy import deepcopy
@@ -14,6 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Event, Lock
 
+from prepare_sophon_audio_tool_holdout import talker_fixture_pcm
 from probe_runtime_tool_turn import FIXTURE, TOOLS, dispatch_weather, load_backplane
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE, qwen_pcm_embedder
 from training_suite.models.native_turn import NativeAssistantTurn
@@ -61,22 +61,11 @@ def _write_wav(path: Path, pcm: bytes, rate: int) -> None:
         stream.writeframes(pcm)
 
 
-def prepare_fixture(out: Path) -> dict:
-    """Freeze synthetic 16 kHz speech, a committed prefix and subsequent silence."""
+def prepare_fixture(out: Path, raw: bytes, *, synthesis: dict) -> dict:
+    """Freeze 16 kHz PCM, its committed prefix and subsequent silence."""
     if out.suffix != ".json":
         raise ValueError("fixture receipt must use a .json filename")
     out.parent.mkdir(parents=True, exist_ok=True)
-    speech_flags = ["-v", "en-us", "-s", "155", "-p", "50", "-a", "100", "-z"]
-    convert_flags = [
-        "-nostdin", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", str(AUDIO_SAMPLE_RATE),
-        "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1",
-    ]
-    tts = subprocess.run(
-        ["espeak-ng", *speech_flags, "--stdout", REQUEST], check=True, capture_output=True, timeout=15,
-    )
-    raw = subprocess.run(
-        ["ffmpeg", *convert_flags], input=tts.stdout, check=True, capture_output=True, timeout=15,
-    ).stdout
     if not raw or len(raw) % 2 or not any(raw):
         raise ValueError("fixture synthesis returned invalid or silent PCM")
     voiced_span = raw + bytes((-len(raw)) % INPUT_FRAME_BYTES)
@@ -96,12 +85,7 @@ def prepare_fixture(out: Path) -> dict:
         "pcm_sha256": _sha(pcm),
         "committed_pcm_sha256": _sha(voiced_span),
         "wav_sha256": _file_sha(wav),
-        "synthesis": {
-            "espeak_ng": subprocess.check_output(["espeak-ng", "--version"], text=True, timeout=5).splitlines()[0],
-            "speech_flags": speech_flags,
-            "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True, timeout=5).splitlines()[0],
-            "conversion_flags": convert_flags,
-        },
+        "synthesis": synthesis,
     }
     _write_json(out, receipt)
     return receipt
@@ -383,6 +367,7 @@ def main() -> None:
     modes = parser.add_subparsers(dest="mode", required=True)
     prepare = modes.add_parser("prepare-fixture", help="synthesize and hash the fixed Seattle audio")
     prepare.add_argument("--out", type=Path, required=True)
+    prepare.add_argument("--speech-worker-url", required=True)
     replay = modes.add_parser("run", help="run on a broker-scoped native model")
     replay.add_argument("--fixture", type=Path, required=True)
     replay.add_argument("--model", type=Path, required=True)
@@ -397,7 +382,9 @@ def main() -> None:
     replay.add_argument("--timeout-s", type=float, default=120.0)
     args = parser.parse_args()
     if args.mode == "prepare-fixture":
-        print(json.dumps(prepare_fixture(args.out), indent=2))
+        worker = SophonSpeech(args.speech_worker_url)
+        raw = talker_fixture_pcm(worker, REQUEST)
+        print(json.dumps(prepare_fixture(args.out, raw, synthesis={"engine": "Sophon Talker", "worker": worker.url}), indent=2))
         return
     if args.out.suffix != ".json" or not 0 < args.timeout_s <= 600 or args.max_new_tokens <= 0:
         parser.error("run requires a .json receipt, a positive token budget, and a timeout at most 600 seconds")

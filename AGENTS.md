@@ -14,3 +14,11 @@
   a latency target was reached.
 
 Read `training_suite/AGENTS.md` when working in the training suite.
+
+## Speech engines
+
+- Use the original Sophon Talker with the pinned conditioning voice for Phosphor
+  synthesis, including rerendered spoken evaluation and training fixtures.
+- Never run eSpeak or eSpeak NG for model output, fixture generation, or tests.
+  Keep archived benchmark inputs and their original provenance available for
+  historical comparisons.

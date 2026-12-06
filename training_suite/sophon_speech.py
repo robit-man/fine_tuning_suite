@@ -6,6 +6,7 @@ import io
 import json
 import math
 import re
+import subprocess
 import time
 import wave
 from collections.abc import Iterator
@@ -282,6 +283,19 @@ class SophonSpeech:
                     except Exception:
                         # Cleanup must preserve the original stream error.
                         pass
+
+
+def render_sophon_pcm16(worker: SophonSpeech, text: str, language: str, *, sample_rate: int) -> bytes:
+    """Render a corpus clip with the configured Talker and resample its mono PCM."""
+    pcm = b"".join(worker.frames(text, language))
+    if not pcm or len(pcm) % 2:
+        raise SophonSpeechError("Sophon returned an invalid corpus clip")
+    if sample_rate == SAMPLE_RATE:
+        return pcm
+    return subprocess.check_output([
+        "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "s16le", "-ar", str(SAMPLE_RATE),
+        "-ac", "1", "-i", "pipe:0", "-ar", str(sample_rate), "-ac", "1", "-f", "s16le", "pipe:1",
+    ], input=pcm)
 
 
 def _wav(pcm: bytes) -> bytes:

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosedError
 
 from native_tool_holdout_mcp import TOOL_TABLES
-from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, write_json
+from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, speech_workers, write_json
 from probe_native_acoustic_websocket import read_pcm_fixture, replay
 from training_suite.sophon_acoustic_websocket import PATH
 from training_suite.sophon_speech import SAMPLE_RATE as OUTPUT_RATE
@@ -106,7 +106,7 @@ def _write_wav(path: Path, pcm: bytes, rate: int) -> None:
         stream.writeframes(pcm)
 
 
-def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
+def prepare(output: Path, exclusions: list[Path], selection_wav: Path, workers: dict) -> dict:
     excluded_hashes = {sha(selection_wav)}
     excluded_text = set()
     source_pins = []
@@ -128,7 +128,7 @@ def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
         elif kind == "nonverbal":
             pcm = _tone()
         else:
-            pcm = audio_fixture(case, utterance, voice)
+            pcm = audio_fixture(case, utterance, voice, workers=workers)
         path = output / f"{case}.wav"
         _write_wav(path, pcm, SAMPLE_RATE)
         digest = sha(path)
@@ -137,11 +137,11 @@ def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
         excluded_hashes.add(digest)
         rows.append({"id": case, "kind": kind, "utterance": utterance, "voice": voice, "wav": path.name,
                      "wav_sha256": digest, "calls": list(calls), "final_phrase_groups": phrases})
-    manifest = {"schema": SCHEMA, "sample_rate_hz": SAMPLE_RATE, "source": "deterministic synthetic speech and tones",
+    manifest = {"schema": SCHEMA, "sample_rate_hz": SAMPLE_RATE, "source": "synthetic speech and deterministic tones",
                 "system_prompt": PROMPT, "excluded_manifests": source_pins, "selection_wav_sha256": sha(selection_wav),
                 "recording_and_transcript_overlap": 0, "cases": rows, "synthesis": {
-                    tool: subprocess.check_output([tool, flag], text=True).splitlines()[0]
-                    for tool, flag in (("espeak-ng", "--version"), ("ffmpeg", "-version"))
+                    "engine": "Sophon Talker", "workers": {label: worker.url for label, worker in workers.items()},
+                    "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
                 }}
     write_json(output / "manifest.json", manifest)
     return manifest
@@ -248,13 +248,16 @@ def main() -> None:
     freeze.add_argument("--exclude-manifest", action="append", type=Path, required=True)
     freeze.add_argument("--selection-wav", type=Path, required=True)
     freeze.add_argument("--out", type=Path, required=True)
+    freeze.add_argument("--speech-worker-url", required=True)
+    freeze.add_argument("--alternate-speech-worker-url")
     run = commands.add_parser("replay")
     run.add_argument("--url", required=True)
     run.add_argument("--manifest", type=Path, required=True)
     run.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
-        print(json.dumps({"cases": len(prepare(args.out, args.exclude_manifest, args.selection_wav)["cases"])}))
+        workers = speech_workers(args.speech_worker_url, args.alternate_speech_worker_url)
+        print(json.dumps({"cases": len(prepare(args.out, args.exclude_manifest, args.selection_wav, workers)["cases"])}))
     else:
         asyncio.run(evaluate(args.url, args.manifest, args.out))
 

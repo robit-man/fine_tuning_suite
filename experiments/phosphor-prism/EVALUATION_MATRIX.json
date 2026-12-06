@@ -713,6 +713,25 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-tool-fit-prep.MtiUYU/summary.json",
         "sha256": "e953766a2cc552fde1cead1c35829aa6118e1371851c769ced0241f67868fad6"
       }
+    },
+    "fitted_connector": {
+      "optimizer_updates": 32,
+      "held_out_read_speech_initial_loss": 0.4545253242831677,
+      "held_out_read_speech_final_loss": 0.3941548062139191,
+      "peak_reserved_cuda_bytes": 51411681280,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-tool-fit.CWMtbn/summary.json",
+        "sha256": "99b625bfc76beddbd888c8c1a858155752dfff17c75cac7ecf0814b9bc411a42"
+      },
+      "artifact": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-tool-fit.CWMtbn/connector/bridge.safetensors",
+        "sha256": "4505df80a3a967852805406f9e10991d1521d96e5c016521f00a9ef2036ecdc5"
+      },
+      "state": "experimental_unqualified"
+    },
+    "regression_test_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-suite-no-espeak.rkxQa4/pytest.log",
+      "sha256": "f005c28394cc29bedff217d3f31a52430256088eaf9abe5906cbf988e4b78398"
     }
   }
 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import math
@@ -31,6 +31,7 @@ from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
 class ScheduledTarget:
     target_kind: str
     sample: tuple | Qwen4AudioInput
+    contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
 
 
 ACOUSTIC_CYCLE = (
@@ -79,6 +80,28 @@ def loss(backplane, sample):
         inputs = {"input_ids": ids}
     logits = backplane.model(**inputs, use_cache=False, logits_to_keep=positions).logits
     return F.cross_entropy(logits[0].float(), labels)
+
+
+def reply_contrast(direct, echoed, *, tokens=4):
+    """Supervise only the first divergent content tokens of two native assistant turns."""
+    direct_targets, echoed_targets = (packed.labels[0].ne(-100).nonzero(as_tuple=True)[0] for packed in (direct, echoed))
+    direct_ids = direct.labels[0, direct_targets].tolist()
+    echoed_ids = echoed.labels[0, echoed_targets].tolist()
+    divergence = next((i for i, (a, b) in enumerate(zip(direct_ids, echoed_ids)) if a != b), None)
+    if divergence is None:
+        raise ValueError("the direct reply and echoed request have no contrastive token")
+    cutoff = int(direct_targets[divergence])
+    if cutoff != int(echoed_targets[divergence]) or not torch.equal(direct.input_ids[:, :cutoff], echoed.input_ids[:, :cutoff]):
+        raise ValueError("the native contrastive pair has different prefixes")
+
+    def retain_span(packed, targets):
+        labels = packed.labels
+        positions = targets[divergence:divergence + tokens]
+        masked = labels.new_full(labels.shape, -100)
+        masked[:, positions] = labels[:, positions]
+        return replace(packed, labels=masked)
+
+    return retain_span(direct, direct_targets), retain_span(echoed, echoed_targets)
 
 
 def acoustic_replay(backplane, profile, recipe_path):
@@ -244,6 +267,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
                       expression_counts={split: len(items) for split, items in expression.items()})
+        if args.expression_echo_contrast:
+            recipe.update(expression_echo_contrast=args.expression_echo_contrast, expression_echo_tokens=4,
+                          expression_echo_margin=0.5)
     if args.acoustic_recipe:
         acoustic_source = json.loads(args.acoustic_recipe.read_text())
         cache = Path(acoustic_source["feature_cache"]) / acoustic_source["feature_extractor_sha256"]
@@ -273,7 +299,17 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
             return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
                                   response=sample.response)
 
-        train.extend(ScheduledTarget("expression", pack_expression(sample)) for sample in expression["train"])
+        for sample in expression["train"]:
+            packed = pack_expression(sample)
+            contrastive = None
+            if args.expression_echo_contrast and sample.task == "conversational_reply":
+                messages = sample.messages(profile["system_prompt"])
+                encoded = audio[sample.input_sha256]
+                # Keep expression tags in the main target. The separate preference concerns the words.
+                preferred = backplane.pack(messages, encoded, response=sample.verbatim)
+                echoed = backplane.pack(messages, encoded, response=sample.request)
+                contrastive = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
+            train.append(ScheduledTarget("expression", packed, contrastive))
         validation["expression"] = [pack_expression(sample) for sample in expression["validation"]]
         if args.expression_text_replay:
             @torch.no_grad()
@@ -341,10 +377,18 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None):
         optimizer.zero_grad(set_to_none=True)
         item = train[indices[step]]
         value = loss(backplane, item.sample)
+        contrast_loss = None
+        if item.contrast is not None:
+            direct, echo = item.contrast
+            contrast_loss = F.softplus(loss(backplane, direct) - loss(backplane, echo)
+                                       + recipe["expression_echo_margin"])
+            value = value + args.expression_echo_contrast * contrast_loss
         value.backward()
         gradient = float(torch.nn.utils.clip_grad_norm_(parameters.values(), 1.0, error_if_nonfinite=True))
         optimizer.step()
         row = {"step": step + 1, "target_kind": item.target_kind, "training_loss": float(value.detach()), "grad_norm": gradient}
+        if contrast_loss is not None:
+            row["echo_contrast_loss"] = float(contrast_loss.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
             heldout_loss, group_losses = mixed_validation(backplane, validation)
             row["validation_loss"] = heldout_loss
@@ -407,18 +451,24 @@ def main():
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
                         help="Mix in exact-transcript versions of the screened acoustic expression prompts")
+    parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
+                        help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
+    if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
+        parser.error("expression echo contrast requires a finite nonnegative weight")
     profile = read_profile(args.profile)
     expression = None
-    if args.expression_renders or args.expression_screen or args.expression_text_replay:
+    if args.expression_renders or args.expression_screen or args.expression_text_replay or args.expression_echo_contrast:
         if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
             raise ValueError("expression fitting requires both receipts and acoustic retention replay")
         from prism_expression_fit_data import load_examples
 
         expression = load_examples(args.expression_renders, args.expression_screen)
+        if args.expression_echo_contrast and not any(sample.task == "conversational_reply" for sample in expression["train"]):
+            parser.error("expression echo contrast requires conversational training pairs")
     if "qwen4" not in profile:
         raise ValueError("the receipt experiment needs an explicit native Qwen4 profile")
     if args.acoustic_recipe and (args.mode != "fit" or "donor_safetensors" not in profile

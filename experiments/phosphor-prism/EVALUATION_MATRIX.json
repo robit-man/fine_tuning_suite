@@ -9774,6 +9774,23 @@
     "profile": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-result-bound-mcp.UoyQpv/profile.json",
       "sha256": "5f8b0e71e5ff713701f1bbf85d70a859dbcf6c293e8df2e83f7af563ac286ec3"
+    },
+    "native_replay": {
+      "status": "frozen_native_audiovisual_diagnostic_queued",
+      "scope": "two original audio and video cases plus the original Talker",
+      "case_ids": [
+        "reverse-first",
+        "forward-last"
+      ],
+      "commit": "c65fe2571ede8259b410cf1d4dde33986c799875",
+      "inputs": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-result-binding-native-diagnostic.LNffL9/inputs.sha256",
+        "sha256": "d19c63aba5f19b4b93d14d9d97f22aff29b8ac1e4270cad5f606558f1c7ec5e1"
+      },
+      "tests": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-tool-result-binding-tests.KAA5QL/pytest-exact.log",
+        "sha256": "cbbb6c77735e53b7ec09e074cbb95eaf5e8420c9aea9339a89842c5de430c18f"
+      }
     }
   }
 }

@@ -1,0 +1,219 @@
+"""Run frozen Prism intent inputs through an isolated production client process."""
+
+import argparse
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import random
+import re
+import subprocess
+import time
+from urllib.parse import urlsplit
+import wave
+
+from replay_prism_deployed_tools import command, events, replay_input
+from tool_intent_panel import TOOLS, load_panel, score_intent
+
+
+PORTAL_CATALOG = "/api/tools"
+THINKING_STATUS = "/api/harness/speak-thinking"
+PORTAL_CORE = re.compile(r"/api/tools/([a-z_]+)/call")
+SAFE_TOOLS = TOOLS | {"tool_search"}
+PCM_OPTIONS = ("--raw", "--format=s16le", "--channels=1", "--latency-msec=40")
+
+
+def portal(args):
+    """Forward the production catalog and the panel's real read-only operations."""
+    import httpx
+
+    origin = urlsplit(args.upstream)
+    if (origin.scheme != "http" or origin.hostname not in {"127.0.0.1", "::1", "localhost"}
+            or origin.username or origin.password or origin.path not in {"", "/"} or origin.query or origin.fragment):
+        raise ValueError("the replay portal requires a loopback HTTP origin")
+    local_auth = "Bearer " + args.token.read_text().strip()
+    upstream_auth = "Bearer " + args.upstream_token.read_text().strip()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *details):
+            pass
+
+        def relay(self):
+            authorization = self.headers.get("Authorization", "").encode()
+            if not hmac.compare_digest(authorization, local_auth.encode()):
+                self.send_error(401)
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_error(400)
+                return
+            if size < 0 or size > 65536:
+                self.send_error(413)
+                return
+            body = self.rfile.read(size)
+            upstream_tool = PORTAL_CORE.fullmatch(self.path)
+            read_paths = {PORTAL_CATALOG, THINKING_STATUS} if args.thinking_status else {PORTAL_CATALOG}
+            permitted = ((self.command == "GET" and self.path in read_paths)
+                         or (self.command == "POST" and upstream_tool and upstream_tool[1] in SAFE_TOOLS))
+            if permitted:
+                headers = {"Authorization": upstream_auth, "Content-Type": "application/json"}
+                if cookie := self.headers.get("Cookie"):
+                    headers["Cookie"] = cookie
+                try:
+                    result = upstream.request(self.command, self.path, content=body, headers=headers)
+                    status, payload = result.status_code, result.content
+                    if self.path == PORTAL_CATALOG and status == 200:
+                        print(json.dumps({"catalog_sha256": hashlib.sha256(payload).hexdigest()}), flush=True)
+                except httpx.HTTPError:
+                    status, payload = 502, b'{"error":"production_portal_unavailable"}'
+            else:
+                status, payload = 403, b'{"error":"operation_outside_intent_replay"}'
+            print(json.dumps({"method": self.command, "path": self.path, "status": status}), flush=True)
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        do_GET = relay
+        do_POST = relay
+        do_DELETE = relay
+
+    with httpx.Client(base_url=args.upstream, timeout=22, trust_env=False) as upstream:
+        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+            print(json.dumps({"listening": args.port}), flush=True)
+            server.serve_forever()
+
+
+def wait_for_capture(source, client):
+    index = next(line.split()[0] for line in command("pactl", "list", "short", "sources").splitlines()
+                 if line.split()[1] == source)
+    expires = time.monotonic() + 10
+    while client.poll() is None and time.monotonic() < expires:
+        streams = json.loads(command("pactl", "-f", "json", "list", "source-outputs"))
+        if any(str(stream["source"]) == index and
+               stream["properties"].get("application.name") == "Phosphor microphone" for stream in streams):
+            return
+        time.sleep(.1)
+    raise RuntimeError("the deployed client did not open the isolated capture source")
+
+
+def stop(process):
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def run_case(args, case, pcm, input_sink, output_sink):
+    case_dir = args.output / case.name
+    case_dir.mkdir(mode=0o700)
+    event_path = case_dir / "events.jsonl"
+    log_path = case_dir / "client.log"
+    client_env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    error = None
+    with (case_dir / "speaker.pcm").open("wb") as recorded, log_path.open("wb") as client_log:
+        capture = subprocess.Popen(["parec", *PCM_OPTIONS, "--rate=24000", "--client-name=Prism replay recorder",
+                                    f"--device={output_sink}.monitor"], stdout=recorded)
+        try:
+            client = subprocess.Popen([
+                str(args.client_python), "-u", "-m", "training_suite", "sophon-live-mic", "--url", args.url,
+                "--token-file", str(args.token), "--commit-silence-ms", "1024", "--playback-prebuffer-ms", "900",
+                "--trace-tools", "--source", f"{input_sink}.monitor", "--sink", output_sink,
+                "--vad-model", str(args.vad), "--events", str(event_path),
+            ], cwd=args.deployed_suite, env=client_env, stdout=client_log, stderr=subprocess.STDOUT)
+            try:
+                wait_for_capture(f"{input_sink}.monitor", client)
+                subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
+                               input=pcm + bytes(16_000), check=True, timeout=35)
+                expires = time.monotonic() + args.timeout
+                while time.monotonic() < expires and client.poll() is None:
+                    if any(row["type"] == "playback.acknowledged" for row in events(event_path)):
+                        break
+                    time.sleep(.15)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                error = str(exc)
+            finally:
+                stop(client)
+        finally:
+            stop(capture)
+
+    speaker_pcm = (case_dir / "speaker.pcm").read_bytes()
+    speaker_pcm = speaker_pcm[:len(speaker_pcm) // 2 * 2]
+    with wave.open(str(case_dir / "speaker.wav"), "wb") as recording:
+        recording.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        recording.writeframes(speaker_pcm)
+    (case_dir / "speaker.pcm").unlink()
+    rows = events(event_path) if event_path.exists() else []
+    commit = next((row for row in rows if row["type"] == "input.committed"), None)
+    first = next((row for row in rows if row["type"] == "client.first_pcm_received"), None)
+    return {"case": case.name, "spoken_input_sha256": hashlib.sha256(pcm).hexdigest(),
+            "error": error, "committed": commit is not None,
+            "playback_drained": any(row["type"] == "client.playback_drained" for row in rows),
+            "playback_acknowledged": any(row["type"] == "playback.acknowledged" for row in rows),
+            "nonzero_speaker_pcm": any(speaker_pcm),
+            "first_client_pcm_after_commit_ms": ((first["monotonic_ns"] - commit["monotonic_ns"]) / 1e6
+                                                  if commit and first else None),
+            **score_intent(case, rows)}
+
+
+def replay(args):
+    panel = load_panel(args.panel)
+    manifest = json.loads((args.inputs / "manifest.json").read_text())
+    digests = {row["case"]: row["sha256"] for row in events(args.inputs / "inputs.jsonl")}
+    if (manifest["panel_sha256"] != hashlib.sha256(args.panel.read_bytes()).hexdigest()
+            or set(digests) != set(panel) or manifest["cases"] != len(panel)):
+        raise ValueError("the panel does not match the frozen audio inventory")
+    order = list(panel)
+    random.Random(3127).shuffle(order)
+    inputs = {name: replay_input(args.inputs, name) for name in order}
+    for name, pcm in inputs.items():
+        if hashlib.sha256(pcm).hexdigest() != digests[name]:
+            raise ValueError(f"the frozen recording changed for {name}")
+    args.output.mkdir(mode=0o700)
+    input_sink = f"prism_replay_{os.getpid()}_input"
+    output_sink = f"prism_replay_{os.getpid()}_output"
+    modules = []
+    try:
+        for name, rate in ((input_sink, 16000), (output_sink, 24000)):
+            modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
+                                   f"rate={rate}", "channels=1", "format=s16le"))
+        with (args.output / "replay.jsonl").open("x", buffering=1) as results:
+            for name in order:
+                result = run_case(args, panel[name], inputs[name], input_sink, output_sink)
+                print(json.dumps(result), file=results)
+                print(json.dumps(result), flush=True)
+    finally:
+        for module in reversed(modules):
+            command("pactl", "unload-module", module)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    relay = commands.add_parser("portal")
+    relay.set_defaults(run=portal)
+    relay.add_argument("--port", type=int, required=True)
+    relay.add_argument("--upstream", required=True)
+    relay.add_argument("--upstream-token", type=Path, required=True)
+    relay.add_argument("--token", type=Path, required=True)
+    relay.add_argument("--thinking-status", action="store_true", help="Read the isolated portal's reasoning setting")
+    driver = commands.add_parser("replay")
+    driver.set_defaults(run=replay)
+    for name in ("panel", "inputs", "output", "token", "deployed-suite", "client-python", "vad"):
+        driver.add_argument(f"--{name}", type=Path, required=True)
+    driver.add_argument("--url", required=True)
+    driver.add_argument("--timeout", type=float, default=120)
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

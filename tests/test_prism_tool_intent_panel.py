@@ -1,5 +1,5 @@
+import json
 from pathlib import Path
-import sys
 
 
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
@@ -48,3 +48,44 @@ def test_positive_arithmetic_requires_native_selection_and_exact_result(monkeypa
     assert score_intent(case, rows)["intent_pass"]
     reply["data"]["result"] = 4080
     assert score_intent(case, rows)["reason"] == "incorrect_arithmetic_receipt"
+
+
+def test_replay_summary_keeps_precommit_calls_in_the_unwanted_count(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from score_prism_intent_replay import case_evidence
+    from tool_intent_panel import load_panel
+
+    case = load_panel(ROOT / "tool_intent_holdout.json")["deadline-converse"]
+    rows = [
+        {"type": "response.tool.call", "generation": 3, "monotonic_ns": 1, "name": "get_current_time"},
+        {"type": "input.committed", "generation": 3, "monotonic_ns": 2},
+    ]
+    (tmp_path / "events.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n")
+    receipt = {"playback_drained": False, "playback_acknowledged": False, "committed": True}
+    result = case_evidence(case, tmp_path, receipt, {}, None)
+    assert result["unrequested_call"] and result["premature_call"]
+
+
+def test_replay_requires_an_exact_receipt_and_playback_acknowledgment(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from jsonschema import Draft202012Validator
+    from score_prism_intent_replay import case_evidence
+    from tool_intent_panel import load_panel
+
+    case = load_panel(ROOT / "tool_intent_holdout.json")["invoice-act"]
+    rows = [
+        {"type": "input.committed", "generation": 3, "monotonic_ns": 1},
+        {"type": "response.tool.call", "generation": 3, "monotonic_ns": 2, "name": "safe_math_eval",
+         "id": "arithmetic", "arguments": {"expression": "17 * 24"}},
+        {"type": "tool.result", "generation": 3, "name": "safe_math_eval", "id": "arithmetic", "status": "ok",
+         "data": {"result": 408}},
+    ]
+    (tmp_path / "events.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n")
+    validators = {"safe_math_eval": Draft202012Validator({"type": "object", "required": ["expression"]})}
+    receipt = {"playback_drained": True, "playback_acknowledged": False, "nonzero_speaker_pcm": True,
+               "committed": True, "error": None}
+    assert not case_evidence(case, tmp_path, receipt, validators, None)["exact_candidate"]
+    receipt["playback_acknowledged"] = True
+    result = case_evidence(case, tmp_path, receipt, validators, None)
+    assert result["exact_candidate"] and result["matching_receipts"] == ["arithmetic"]
+    assert "review_pass" not in result

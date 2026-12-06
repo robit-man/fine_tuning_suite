@@ -384,6 +384,12 @@
     "artifact": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-video-fit.9qNpLN/fit/layerwise_projector.safetensors",
       "sha256": "85ffd05ee058442ad882a87dce90183fe521c29a51a68362a4f650f5ec61bdb6"
+    },
+    "audiovisual_cases": 10,
+    "audiovisual_passed": 1,
+    "audiovisual_receipt": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-av-holdout.93VPx7/paired-inherited.json",
+      "sha256": "6b474d94caf2babe77a623fdbffdd560519eaf0aa94273679a4517c45033734b"
     }
   },
   "prism_experimental_five_level_expression_fit": {

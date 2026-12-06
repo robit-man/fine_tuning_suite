@@ -2428,6 +2428,38 @@
             "sha256": "316f3c9c9e0d958f65f1e328e183828d9682c39cad9358806122fc5751b1f445"
           }
         }
+      },
+      "audiovisual_holdout": {
+        "scope": "Same frozen native WebSocket audiovisual input and local MCP fixtures",
+        "cases": 10,
+        "inherited_passed": 0,
+        "layerwise_passed": 1,
+        "original_qwen4_vision_reference_passed": 4,
+        "changed_passes": [
+          "reverse-silent"
+        ],
+        "new_exact_grounded_tool_sequences": 0,
+        "receipt": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-layerwise-av-holdout.93VPx7/paired-inherited.json",
+          "sha256": "6b474d94caf2babe77a623fdbffdd560519eaf0aa94273679a4517c45033734b"
+        }
+      }
+    },
+    "original_image_geometry": {
+      "summary": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-geometry.MBqanN/summary.json",
+        "sha256": "287cabec284d8e04d6af0334398e6576b04958ff28c10a53f660a5d60332596f"
+      },
+      "status": "native_image_preprocessor_and_position_check_only",
+      "image_tokens": 192,
+      "patch_grid": [
+        1,
+        32,
+        24
+      ],
+      "source": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-image-geometry.MBqanN/probe.py",
+        "sha256": "1e3c93f0626a5437b672ee5f17ddf9e23a142af0e66c02a1df9bcfdfc9737587"
       }
     }
   },
@@ -5660,7 +5692,7 @@
       },
       "joint_fit": {
         "planned_updates": 96,
-        "training_status": "complete_experimental_spoken_retention_pending",
+        "training_status": "complete_experimental",
         "preflight": {
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/preflight.json",
           "sha256": "54a11d472c03cc09ce1ea02bc9ec7c29d0ca846cb11c5c90f823d8b7faf96744"
@@ -5823,7 +5855,39 @@
           "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-cue-mixed-fit.jw9Ksl/paired-heldout.json",
           "sha256": "2bcff910b2ee31072480fd5016441d6bb6a17151914e8c5c1545bde2436eb0d8"
         },
-        "spoken_retention_run_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI"
+        "spoken_retention_run_directory": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI",
+        "spoken_retention": {
+          "cases": 12,
+          "frozen_passed": 5,
+          "adapted_passed": 5,
+          "identical_passing_cases": 5,
+          "scope": "Paired committed WebSocket WAV replay with frozen local MCP and original conditioned Talker",
+          "first_pcm_descriptive_only": "The AV Talker shared the output GPU during part of the paired replay.",
+          "receipt": {
+            "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI/comparison.json",
+            "sha256": "ad887c9bbe9d8700a45ae157c9a9b0512b0f91c45013e6852f36aa837ad1a6f5"
+          },
+          "speaker_playback": {
+            "case": "boston",
+            "frozen_and_adapted": true,
+            "audio_checksums": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI/speaker/audio.sha256",
+              "sha256": "d1606c27b84223aef0a7ba579b2cc2e8b9dc0d54a45cd471271f2a2625fa6fed"
+            },
+            "sink": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI/speaker/sink.txt",
+              "sha256": "8e7d405ea85788a77c5ba4b0e26dba6c259846e9bf31c5fe8329c80203c375db"
+            },
+            "frozen": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI/speaker/frozen.finished",
+              "sha256": "9d37f4716e3f76fff008eb61cad3e675cefb595481e9ec8248a45fa02c92aba4"
+            },
+            "adapted": {
+              "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-expression-spoken-tool-retention.4o2scI/speaker/adapted.finished",
+              "sha256": "a0661a117e1592d15b3e125ec88b00b2e4510d519681e3139eac3a062582cae0"
+            }
+          }
+        }
       }
     },
     "word_checked_control_playback": {

@@ -1264,6 +1264,43 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-spoken-entity-diagnostic.PIbwxM/results/cases.jsonl",
         "sha256": "82eb42440cffb8e0b80c4ad799fdfbc13bc0a8b0e884e94596bd0185f3512793"
       }
+    },
+    "scheduled_entity_connector": {
+      "scope": "connector-only update, lexical replay and screened structured tool targets",
+      "qualification": "frozen_spoken_replay_pending",
+      "updates": 96,
+      "target_counts": {
+        "venue_transcript": 18,
+        "weather_transcript": 12,
+        "venue_first": 12,
+        "conversation_first": 6,
+        "continuation": 12,
+        "silence": 6,
+        "other_transcript": 6,
+        "clarification_first": 6,
+        "weather_first": 6,
+        "nonverbal": 6,
+        "clean_speech": 6
+      },
+      "initial_validation_loss": 0.3311533227097243,
+      "final_validation_loss": 0.2994471045676619,
+      "initial_group_loss": {
+        "entity_first_response": 0.8773038778454065,
+        "entity_transcript": 0.8095311522483826,
+        "entity_tool_continuation": 0.536326502362499,
+        "acoustic_abstention": 2.031815618276596
+      },
+      "final_group_loss": {
+        "entity_first_response": 0.6655669454485178,
+        "entity_transcript": 0.4551485285628587,
+        "entity_tool_continuation": 0.46882874402217567,
+        "acoustic_abstention": 1.6077162325382233
+      },
+      "peak_reserved_cuda_bytes": 53953429504,
+      "receipt": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-stratified-connector-fit.Ghm53w/fit/summary.json",
+        "sha256": "79caa5ff1b0c86cd61c08dfa787de9b9734a2e27d4f9899fadcebce4e47efd2f"
+      }
     }
   },
   "long_form_conversation_review_intake": {

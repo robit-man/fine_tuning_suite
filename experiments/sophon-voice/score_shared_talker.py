@@ -13,14 +13,14 @@ from training_suite.evals.transcription import word_error_rate
 from training_suite.sophon_speech import MARKUP
 
 
-ARMS = ("stock", "latent", "latent-and-codec")
+DEFAULT_ARMS = ("stock", "latent", "latent-and-codec")
 
 
-def load_runs(comparison, panel, voice_digest):
+def load_runs(comparison, panel, voice_digest, names):
     panel_digest = sha256(panel)
     expected = json.loads(panel.read_bytes())
     result = {}
-    for name in ARMS:
+    for name in names:
         directory = comparison / name
         source = json.loads((directory / "source.json").read_bytes())
         observed = json.loads((directory / "summary.json").read_bytes())
@@ -52,9 +52,13 @@ def run(args):
     verify(args.asr / "model.bin", args.asr_sha256)
     verify(args.speaker_model, args.speaker_model_sha256)
     verify(args.voice, args.voice_sha256)
-    arms = load_runs(args.comparison, args.panel, args.voice_sha256)
     panel = json.loads(args.panel.read_bytes())
     cohorts = json.loads(args.cohorts.read_bytes())
+    names = cohorts.get("arms", DEFAULT_ARMS)
+    if (not names or names[0] != "stock" or len(set(names)) != len(names)
+            or set(names) - {*DEFAULT_ARMS, "latent-and-codec-rehearsal"}):
+        raise ValueError("the native speech comparison requires distinct registered arms including stock")
+    arms = load_runs(args.comparison, args.panel, args.voice_sha256, names)
     torch.set_num_threads(2)
     model = WhisperModel(str(args.asr), device="cuda", compute_type="float16", local_files_only=True)
     options = ort.SessionOptions()
@@ -103,7 +107,7 @@ def run(args):
                    "reference_words": words, "utterances": len(selected),
                    "median_baked_voice_cosine": median(row["arms"][name]["baked_voice_cosine"] for row in selected),
                    "median_audio_seconds": median(row["arms"][name]["audio_seconds"] for row in selected)}
-            for name in ARMS
+            for name in names
         }
     report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
               "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,

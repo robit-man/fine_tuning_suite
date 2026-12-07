@@ -15,7 +15,8 @@ from pathlib import Path
 PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
-             "donor_projector", "donor_safetensors", "prism_video", "speech_expression", "phosphor_harness"}
+             "donor_projector", "donor_safetensors", "prism_video", "speech_expression", "phosphor_harness",
+             "speech_end_fade_ms"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
@@ -90,6 +91,9 @@ def read_profile(path: Path) -> dict:
         level = profile["speech_expression"]
         if type(level) is not int or level not in range(len(_EXPRESSION_LEVELS)):
             raise ValueError("speech_expression must be an integer from 0 to 4")
+    fade = profile.get("speech_end_fade_ms", 0)
+    if type(fade) is not int or not 0 <= fade <= 20:
+        raise ValueError("speech_end_fade_ms must be an integer from 0 to 20")
     budget = profile.setdefault("max_new_tokens", 160)
     if type(budget) is not int or budget <= 0:
         raise ValueError("max_new_tokens requires a positive integer")
@@ -319,7 +323,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                                 "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
     expression = profile.get("speech_expression")
     speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"),
-                          allow_expression=expression != 0)
+                          allow_expression=expression != 0, end_fade_ms=profile.get("speech_end_fade_ms", 0))
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     if harness_settings is not None:
         metadata["phosphor_harness"] = harness_metadata
@@ -333,6 +337,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         metadata["current_image"] = True
     if expression is not None:
         metadata["speech_expression"] = expression
+    if profile.get("speech_end_fade_ms", 0):
+        metadata["speech_end_fade_ms"] = profile["speech_end_fade_ms"]
     messages = [{"role": "system", "content": _speech_prompt(prompt, expression)},
                 {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}

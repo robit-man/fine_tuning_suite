@@ -6,6 +6,7 @@ import io
 import json
 import math
 import re
+import struct
 import subprocess
 import time
 import wave
@@ -191,11 +192,22 @@ def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple
     return text, language
 
 
+def fade_pcm16_endpoint(pcm: bytes) -> bytes:
+    """Taper a held final PCM segment without changing its sample count."""
+    count = len(pcm) // 2
+    if count < 2:
+        return bytes(len(pcm))
+    fmt = f"<{count}h"
+    samples = struct.unpack(fmt, pcm)
+    return struct.pack(fmt, *(round(sample * 0.5 * (1 + math.cos(math.pi * i / (count - 1))))
+                              for i, sample in enumerate(samples)))
+
+
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
-                 allow_expression: bool = True, refresh_on_pcm: bool = False):
+                 allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -208,11 +220,14 @@ class SophonSpeech:
             raise ValueError("timeout must be positive")
         if voice is not None and (not isinstance(voice, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", voice)):
             raise ValueError("invalid configured Sophon voice name")
+        if type(end_fade_ms) is not int or not 0 <= end_fade_ms <= 20:
+            raise ValueError("Sophon PCM end fade must be an integer from 0 to 20 ms")
         self.url = url
         self.timeout_s = timeout_s
         self.voice = voice
         self.allow_expression = allow_expression
         self.refresh_on_pcm = refresh_on_pcm
+        self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
 
     @contextmanager
     def connect(self):
@@ -287,6 +302,7 @@ class SophonSpeech:
         total = 0
         finished = False
         ended = False
+        tail = b""
         with self.connect() as socket:
             socket.send(json.dumps({"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}))
 
@@ -352,13 +368,23 @@ class SophonSpeech:
                         if any(isinstance(segment, dict) and segment.get("truncated") for segment in stats):
                             raise SophonSpeechError("Sophon truncated the utterance")
                         finished = True
+                        if tail:
+                            yield fade_pcm16_endpoint(tail)
                         return
                     total += len(frame)
                     if not frame or len(frame) % 2 or total > MAX_AUDIO_BYTES:
                         raise SophonSpeechError("invalid or oversized Sophon PCM stream")
                     if self.refresh_on_pcm:
                         deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)
-                    yield frame
+                    if not self.end_fade_bytes:
+                        yield frame
+                    else:
+                        stream = tail + frame
+                        if len(stream) > self.end_fade_bytes:
+                            tail = stream[-self.end_fade_bytes:]
+                            yield stream[:-self.end_fade_bytes]
+                        else:
+                            tail = stream
             finally:
                 if not finished:
                     try:

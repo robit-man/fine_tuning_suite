@@ -70,6 +70,32 @@ def test_wav_and_batch_passthrough():
     ]
 
 
+def test_optional_endpoint_fade_changes_only_final_samples_across_frames():
+    import struct
+
+    worker = LocalWorker(end_fade_ms=8)
+    signal = struct.pack("<500h", *([2000] * 500))
+    worker.frames_to_return = [signal[:300], signal[300:850], signal[850:], '{"type":"done"}']
+    chunks = list(worker.frames("The voice trails off.", "en"))
+    audio = b"".join(chunks)
+    samples = struct.unpack("<500h", audio)
+    assert len(audio) == len(signal) and len(chunks) > 1
+    assert audio[:-384] == signal[:-384]
+    assert samples[-192] == 2000 and samples[-1] == 0
+    assert all(a >= b for a, b in zip(samples[-192:], samples[-191:]))
+
+
+def test_cancel_discards_pcm_held_for_endpoint_fade():
+    cancelled = Event()
+    worker = LocalWorker(end_fade_ms=8)
+    worker.frames_to_return = [b"\x00\x10" * 500, '{"type":"done"}']
+    output = worker.frames("Stop here.", "en", cancelled=cancelled)
+    assert len(next(output)) == (500 - 192) * 2
+    cancelled.set()
+    assert list(output) == []
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
 @pytest.mark.parametrize(
     "payload",
     [

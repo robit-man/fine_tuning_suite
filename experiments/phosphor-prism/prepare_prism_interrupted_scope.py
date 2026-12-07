@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from compare_prism_candor import intervals_for_capture, load_server_timing
 from ornith_spoken_scope_development import paired
 from prepare_duplex_gate_panel import canonical
 from prism_scope_development import panel
@@ -192,6 +193,27 @@ def replacement(case, floor, events, providers, injection_ns):
     return row
 
 
+def server_traces(paths):
+    sessions, digests = {}, {}
+    for path in paths:
+        timing, pcm = load_server_timing(path)
+        if sessions.keys() & timing.keys() or digests.keys() & pcm.keys():
+            raise ValueError("the same trace session was supplied in multiple server logs")
+        sessions.update(timing)
+        digests.update(pcm)
+    return sessions, digests
+
+
+def committed_audio(events, generation, trace, seen):
+    if generation is None:
+        return None
+    timing = intervals_for_capture({"events": events}, {generation}, trace, seen)
+    turn, = timing["committed_turns"]
+    if "audio" not in turn:
+        raise ValueError(f"the committed generation has no native PCM receipt: {timing['session']}/{generation}")
+    return turn["audio"]
+
+
 def score(args):
     source, originals, caller = panel(args.source)
     audio_identity = read(args.packed.with_name("audio-identity.json"))
@@ -215,6 +237,10 @@ def score(args):
             or [row["id"] for row in requests] != [case["id"] for case in originals]):
         raise ValueError("the replays must share the registered source, catalog, production client and timing settings")
     standalone, interrupted = {}, {}
+    pcm_pairs = {}
+    standalone_trace = server_traces(args.standalone_server_log)
+    interrupted_trace = server_traces(args.interrupted_server_log)
+    seen = set()
     for case, request in zip(originals, requests, strict=True):
         identity = case["id"]
         recording, = caller[identity]["utterances"]
@@ -222,6 +248,12 @@ def score(args):
             raise ValueError(f"the paired caller PCM or effect changed: {identity}")
         standalone[identity] = inspect(case, recording, args.standalone / identity, baseline["runtime_id"],
                                        source["cases_sha256"], None)
+        baseline_audio = None
+        if standalone[identity]["observed_committed_input"]:
+            directory = args.standalone / identity
+            turn, = read(directory / "receipt.json")["turns"]
+            baseline_audio = committed_audio(read_rows(directory / turn["events_artifact"]), turn["generation"],
+                                             standalone_trace, seen)
         floor = load_capture(request, args.interrupted, panel_sha, interrupt["runtime_id"], FLOOR_WINDOW_MS)
         if floor["attempt_recorded"]:
             directory = args.interrupted / identity
@@ -234,15 +266,35 @@ def score(args):
         else:
             events, providers, injection_ns = [], [], None
         interrupted[identity] = replacement(request, floor, events, providers, injection_ns)
+        repaired_audio = None
+        if len(floor.get("post_injection_turns", ())) == 1:
+            repaired_audio = committed_audio(events, floor["registered_reply_generation"], interrupted_trace, seen)
+        pcm_pairs[identity] = {
+            "standalone": baseline_audio, "interrupted": repaired_audio,
+            "identical": baseline_audio == repaired_audio if baseline_audio and repaired_audio else None,
+        }
+    exact_pcm = [case for case in originals if pcm_pairs[case["id"]]["identical"] is True]
     write_json(args.out, {
         "scope": "Paired post-interruption tool authorization diagnostic on one virtual production client",
         "panel_sha256": panel_sha, "source_audio_sha256": audio_sha,
         "ready_sha256": {arm: file_sha(path) for arm, path in
                          (("standalone", args.standalone_ready), ("interrupted", args.interrupted_ready))},
+        "server_trace_sha256": {str(path): file_sha(path) for path in
+                                (*args.standalone_server_log, *args.interrupted_server_log)},
+        "committed_pcm_pair_counts": {
+            status: sum(row["identical"] is value for row in pcm_pairs.values())
+            for status, value in (("identical", True), ("different", False), ("unobserved", None))
+        },
+        "committed_pcm_pairs": pcm_pairs,
         "standalone": {"summary": summarize(list(standalone.values())), "rows": list(standalone.values())},
         "interrupted": {"summary": summarize(list(interrupted.values())), "rows": list(interrupted.values())},
         "paired_review_eligible_actions": paired(originals, standalone, interrupted, True),
         "paired_unrequested_dispatch": paired(originals, standalone, interrupted, False),
+        "exact_committed_pcm_subset": {
+            "cases": len(exact_pcm),
+            "paired_review_eligible_actions": paired(exact_pcm, standalone, interrupted, True),
+            "paired_unrequested_dispatch": paired(exact_pcm, standalone, interrupted, False),
+        },
     })
 
 
@@ -260,6 +312,8 @@ def main():
     scorer = commands.add_parser("score")
     for name in ("source", "packed", "standalone", "interrupted", "standalone-ready", "interrupted-ready", "out"):
         scorer.add_argument(f"--{name}", type=Path, required=True)
+    for arm in ("standalone", "interrupted"):
+        scorer.add_argument(f"--{arm}-server-log", type=Path, action="append", required=True)
     scorer.set_defaults(run=score)
     args = parser.parse_args()
     args.run(args)

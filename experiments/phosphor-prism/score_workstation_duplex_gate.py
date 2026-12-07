@@ -35,6 +35,7 @@ RUNTIMES = {
         "drain": "client.playback_drained", "cancel": {"response.cancel", "client.playback_aborted"},
         "dispatch": "response.tool.call",
         "result": "tool.result", "reply": "response.text.final", "pcm": "client.first_pcm_received",
+        "speech_detected": "client.speech_detected",
     },
 }
 
@@ -162,6 +163,9 @@ def observe(case, trace, summary, audible, monitor_end, runtime, window_ms):
     at_injection = (injected is not None and anchor is not None and anchor <= injected
                     and any(injected - 150 * MS <= clock < injected for clock, _ in audible)
                     and (old_end is None or injected <= old_end))
+    detected = min((stamp(event) for event in by_type.get(runtime.get("speech_detected"), ())
+                    if injected is not None and stamp(event) >= injected), default=None)
+    old_drained = first((runtime.get("drain", runtime["end"]),), old)
     within_window = lag_ms is not None and 0 <= lag_ms <= window_ms
     playback_cancelled = within_window and (old_end is None or cancel < old_end)
     watch_complete = (injected is not None and (monitor_end is not None and monitor_end >= injected + window_ms * MS
@@ -228,6 +232,9 @@ def observe(case, trace, summary, audible, monitor_end, runtime, window_ms):
     return {
         "injection_observed": bool(at_injection), "causal_window_observed": bool(watch_complete or within_window),
         "injection_to_first_floor_event_ms": lag_ms,
+        "injection_to_client_speech_detection_ms": (detected - injected) / MS if detected is not None else None,
+        "injection_to_anchor_drain_event_ms": ((old_drained - injected) / MS
+                                               if at_injection and old_drained is not None else None),
         "event_timing": ("missing" if lag_ms is None else "early" if lag_ms < 0 else "in_window"
                          if within_window else "late"),
         "scheduled_to_submission_ms": ((injected - summary["scheduled_injection_ns"]) / MS

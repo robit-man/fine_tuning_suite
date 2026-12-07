@@ -22,6 +22,39 @@
       "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
     }
   },
+  "prism_duplex_native_pcm_attribution": {
+    "status": "recovered_audio_and_verified_native_turn_digests",
+    "scope": "Frozen matched Prism duplex panel. Same-host native digest and playback clocks on the virtual PipeWire route.",
+    "development_audio": {
+      "anchors_rendered": 4,
+      "matched_caller_recordings": 40,
+      "anchor_word_screen": {
+        "registered": 4,
+        "paired": 4,
+        "exact_both": 2,
+        "exact_either": 4
+      },
+      "paired_replay": "waiting_for_broker_scopes"
+    },
+    "qualification_cut": {
+      "sealed": 9,
+      "registered": 160,
+      "phase_result": "pending",
+      "cases_with_verified_commit_identity": 9,
+      "verified_commit_generations": 18,
+      "attempted_interruptions": 6,
+      "detected_interruptions": 5,
+      "complete_floor_transfers": 1,
+      "misses_detected_after_playback_drained": [
+        "duplex-03-correction-take-floor"
+      ]
+    },
+    "focused_tests_passed": 31,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-duplex-pcm-attribution.Hpuyqk/evidence.sha256",
+      "sha256": "94c158ddb016e92dc22891989af40232ef702fa54accf6ef4ddf1f87a09b5c7e"
+    }
+  },
   "prism_interrupted_scope_development": {
     "status": "paired_audio_replay_queued",
     "development_groups": 20,

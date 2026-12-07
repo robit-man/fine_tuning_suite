@@ -74,6 +74,13 @@ def test_floor_transfer_uses_causal_window_generation_fence_and_playout(duplex, 
     if "drain" in spec:
         incomplete = [row for row in reply if row[spec["name"]] != spec["drain"]]
         assert observe(opening + [cut] + incomplete)["completed_followup_playback"] is False
+        drained_before_detection = observe(opening + [
+            event(spec["drain"], 1, 1110), event(spec["end"], 1, 1130),
+            event(spec["speech_detected"], None, 1400),
+        ] + reply)
+        assert not drained_before_detection["legitimate_barge_in"]
+        assert drained_before_detection["injection_to_anchor_drain_event_ms"] == 110
+        assert drained_before_detection["injection_to_client_speech_detection_ms"] == 400
 
 
 def test_partial_controls_cannot_satisfy_the_false_interruption_gate(duplex):

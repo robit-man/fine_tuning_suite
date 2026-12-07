@@ -55,3 +55,17 @@ def test_receipt_and_new_playback_are_required_and_later_calls_remain_visible(co
     negative = comparison.replacement({**case, "required": []}, unplayed, extra, [], 50)
     assert negative["raw_committed_dispatches"] == ["safe_math_eval"]
     assert not negative["verified_negative_abstention"]
+
+
+def test_committed_audio_uses_the_exact_generation_and_native_session(comparison):
+    event = [{"type": "client.trace_session", "session": "voice-client"}]
+    digest = {"frames": 50, "pcm_sha256": "a" * 64}
+    timing = {"voice-client": {7: {"committed": 200}}}
+    traces = (timing, {"voice-client": {7: digest, 8: {"frames": 30, "pcm_sha256": "b" * 64}}})
+    seen = set()
+    assert comparison.committed_audio(event, None, traces, seen) is None
+    assert comparison.committed_audio(event, 7, traces, seen) == digest
+    with pytest.raises(ValueError, match="reused native server timing session"):
+        comparison.committed_audio(event, 7, traces, seen)
+    with pytest.raises(ValueError, match="no native PCM receipt"):
+        comparison.committed_audio(event, 7, (timing, {}), set())

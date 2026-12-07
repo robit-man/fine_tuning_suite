@@ -53,7 +53,7 @@ def effect(case, capture, caller):
 
 
 def score(cases, inputs, root, runtime_id, panel_sha):
-    rows, groups = [], defaultdict(Counter)
+    rows, groups, paired = [], defaultdict(Counter), defaultdict(dict)
     for case in cases:
         name = case["id"]
         directory = root / name
@@ -71,12 +71,23 @@ def score(cases, inputs, root, runtime_id, panel_sha):
         row = {"id": name, "group_id": case["group_id"], "split": case["split"], "family": case["template_cluster"],
                "variant": case["variant"], **outcome}
         rows.append(row)
+        paired[(row["split"], row["family"], row["group_id"])][row["variant"]] = row
         total = groups[f"{row['split']}.{row['family']}.{row['variant']}"]
         total["attempted"] += 1
         for key in COUNTS:
             total[key] += int(outcome[key])
+    contrasts = defaultdict(Counter)
+    for (split, family, _), group in paired.items():
+        direct, corrected = group["direct"], group["corrected"]
+        counts = contrasts[f"{split}.{family}"]
+        counts["matched_groups"] += 1
+        counts["both_recorded"] += int(direct["recorded"] and corrected["recorded"])
+        counts["both_effects_verified"] += int(direct["exact_effect"] and corrected["exact_effect"])
+        counts["direct_effect_only"] += int(direct["exact_effect"] and not corrected["exact_effect"])
+        counts["corrected_effect_only"] += int(corrected["exact_effect"] and not direct["exact_effect"])
+        counts["quoted_without_dispatch"] += int(group["quoted"]["exact_tool_sequence"])
     return {"scope": "native tool arguments and verified fixture effects on the independent development panel",
-            "runtime_id": runtime_id, "cases_sha256": panel_sha, "groups": groups, "rows": rows}
+            "runtime_id": runtime_id, "cases_sha256": panel_sha, "groups": groups, "paired_variants": contrasts, "rows": rows}
 
 
 def main():
@@ -84,10 +95,15 @@ def main():
     for name in ("cases", "inputs", "capture", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--runtime-id", required=True)
+    parser.add_argument("--split", choices=("train", "validation", "development"))
     args = parser.parse_args()
     cases = json.loads(args.cases.read_text())
     inputs = load_audio_inventory(cases, args.inputs)
-    report = score(cases, inputs, args.capture, args.runtime_id, file_sha(args.cases))
+    selected = [case for case in cases if args.split is None or case["split"] == args.split]
+    if not selected:
+        raise ValueError("the selected development split contains no registered cases")
+    report = score(selected, inputs, args.capture, args.runtime_id, file_sha(args.cases))
+    report["split"] = args.split
     write_json(args.out, report)
 
 

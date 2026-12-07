@@ -3,23 +3,26 @@
     "status": "failed_minimum_review_coverage",
     "scope": "Sealed Ornith parent turns through the deployed client, frozen caller PCM, and original Talker",
     "registered_turns": 264,
-    "sealed_conversations": 50,
-    "sealed_turns": 200,
-    "completed_single_commit": 174,
-    "verified_native_thinking_requests": 489,
-    "losses": {"synthesis_deadline": 13, "multiple_commits": 11, "failed_before_client_pcm": 2},
-    "maximum_reviewable_pairs": 238,
+    "sealed_conversations": 60,
+    "sealed_turns": 264,
+    "completed_single_commit": 228,
+    "verified_native_thinking_requests": 679,
+    "losses": {"synthesis_deadline": 18, "multiple_commits": 16, "failed_before_client_pcm": 2},
+    "maximum_reviewable_pairs": 228,
     "minimum_reviewable_pairs": 240,
-    "historical_matched_completed_single_commit": 166,
-    "historical_paired_delta": 0.04,
-    "historical_paired_delta_95_interval": [-0.01, 0.09],
+    "registered_continuity_checks": 54,
+    "continuity_checks_with_reviewable_playback": 44,
+    "minimum_grounded_continuity_checks": 49,
+    "historical_matched_completed_single_commit": 223,
+    "historical_paired_delta": 0.01893939393939394,
+    "historical_paired_delta_95_interval": [-0.019230769230769232, 0.05952380952380952],
     "evidence": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-naturalness-coverage-fence.Ez9G8t/evidence.sha256",
-      "sha256": "eb4907f845234db4acc52c34f381c1cfee3966b51321ba5ad8891126d583669f"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-native-thinking-naturalness-complete.gsH7HC/evidence.sha256",
+      "sha256": "569a26a9c106302d36ae72e79fb34b76781aed4639f7457cdf4f2f4011b9c470"
     },
     "paired_historical_evidence": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-naturalness-coverage-fence.Ez9G8t/paired-evidence.sha256",
-      "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-native-thinking-naturalness-complete.gsH7HC/paired-historical-evidence.sha256",
+      "sha256": "a8051381b8f974d8dcf79898d6ccf69656be54e85476ac9f2eeaea783156c8f9"
     }
   },
   "prism_duplex_spoken_repair_and_pcm_capture": {

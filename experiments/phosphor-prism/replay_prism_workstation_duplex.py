@@ -1,9 +1,11 @@
 """Replay matched duplex stimuli through Prism's deployed microphone client."""
 
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import re
+import socket
 import time
 from urllib.parse import urlsplit
 
@@ -11,6 +13,7 @@ from replay_egg_duplex_barge import AUDIBLE_PEAK, SpeakerMonitor
 from replay_ornith_workstation_duplex import load_fixture
 from replay_prism_tool_horizon import first_event, production_client, read_trace, send_turn
 from run_prism_intent_replay import isolated_replay_sinks
+from tool_horizon_portal import horizon_portal_listener
 from tool_horizon_recording import file_sha, next_attempt, publish_receipt, recording_directory, write_json
 
 
@@ -56,13 +59,19 @@ def summarize(case, events, blocks, old, followup, scheduled_ns, injection_ns, f
     }
 
 
-def capture_case(args, case, directory, input_sink, output_sink, panel_sha):
+def capture_case(args, case, directory, input_sink, output_sink, panel_sha, use_workspace):
     initial, followup = (load_fixture(args.panel.parent, case[key]) for key in ("initial", "followup"))
     raw = directory / "speaker.wav"
     old = fresh = scheduled = injected = fault = None
+    provider = []
     monitor = SpeakerMonitor(output_sink, raw, sample_rate=24_000)
     try:
-        with production_client(args, directory, f"{input_sink}.monitor", output_sink) as trace, monitor:
+        with (production_client(args, directory, f"{input_sink}.monitor", output_sink) as trace,
+              ExitStack() as stack, monitor):
+            if use_workspace is not None:
+                workspace = directory / "workspace"
+                workspace.mkdir(mode=0o700)
+                stack.enter_context(use_workspace(workspace, provider.append))
             trace.wait(lambda _: monitor.blocks, "speaker monitor did not deliver data", 5)
             with send_turn(initial, input_sink):
                 opened = trace.wait(lambda rows: first_event(rows, "client.playback_opened"),
@@ -94,11 +103,23 @@ def capture_case(args, case, directory, input_sink, output_sink, panel_sha):
     result = summarize(case, events, monitor.blocks, old, fresh, scheduled, injected, fault)
     write_json(directory / "speaker-blocks.json", monitor.blocks)
     write_json(directory / "summary.json", result)
+    if use_workspace is not None:
+        write_json(directory / "provider.json", provider)
     publish_receipt(directory, {"schema": "prism-matched-duplex.v1", "case": case["id"], "runtime_id": args.runtime_id,
                                 "panel_sha256": panel_sha, "error": fault,
                                 "raw_artifacts": {path.name: file_sha(path) for path in directory.iterdir()
                                                   if path.is_file()}})
     print(json.dumps({key: result[key] for key in ("case", "kind", "barge_in_detected", "error")}), flush=True)
+
+
+def wait_for_workers(args):
+    deadline = time.monotonic() + args.startup_timeout
+    while time.monotonic() < deadline:
+        if args.decoder_ready.is_file() and args.speech_ready.is_file():
+            with socket.create_connection(("127.0.0.1", args.decoder_port), timeout=2):
+                return
+        time.sleep(.25)
+    raise TimeoutError("the scoped Prism decoder and original Talker did not report readiness")
 
 
 def main():
@@ -108,12 +129,19 @@ def main():
     parser.add_argument("--url", required=True)
     parser.add_argument("--runtime-id", required=True)
     parser.add_argument("--timeout", type=float, default=175)
+    for name in ("catalog", "gateway-ready", "decoder-ready", "speech-ready"):
+        parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--portal-port", type=int)
+    parser.add_argument("--startup-timeout", type=float, default=300)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--case", action="append", default=[])
     args = parser.parse_args()
     endpoint = urlsplit(args.url)
     if endpoint.scheme != "ws" or endpoint.hostname != "127.0.0.1" or not endpoint.port:
         parser.error("the private benchmark decoder needs an explicit loopback port")
+    provider_args = (args.catalog, args.gateway_ready, args.decoder_ready, args.speech_ready, args.portal_port)
+    if any(provider_args) and not all(provider_args):
+        parser.error("supply the catalog, Portal port and three readiness paths together")
     args.decoder_port = endpoint.port
     args.out = args.out.resolve()
     args.deployed_suite = args.deployed_suite.resolve(strict=True)
@@ -125,12 +153,21 @@ def main():
     panel_sha = file_sha(args.panel)
     identity = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "url": args.url,
                 "deployed_suite": str(args.deployed_suite), "client_python": str(args.client_python),
-                "vad_sha256": file_sha(args.vad), "timeout": args.timeout}
-    with recording_directory(args.out, identity, resume=args.resume), isolated_replay_sinks() as (incoming, outgoing):
+                "vad_sha256": file_sha(args.vad), "timeout": args.timeout,
+                "catalog_sha256": file_sha(args.catalog) if args.catalog else None, "portal_port": args.portal_port}
+    with recording_directory(args.out, identity, resume=args.resume), ExitStack() as stack:
+        use_workspace = None
+        if args.catalog:
+            portal_url, use_workspace = stack.enter_context(horizon_portal_listener(
+                json.loads(args.catalog.read_text()), args.token_file.read_text().strip(), port=args.portal_port
+            ))
+            write_json(args.gateway_ready, {"scoped_portal": portal_url, "catalog_sha256": identity["catalog_sha256"]})
+            wait_for_workers(args)
+        incoming, outgoing = stack.enter_context(isolated_replay_sinks())
         for case in cases:
             case_id = case["id"]
             if (not args.case or case_id in args.case) and next_attempt(args.out, case_id, args.runtime_id, panel_sha):
-                capture_case(args, case, args.out / case_id, incoming, outgoing, panel_sha)
+                capture_case(args, case, args.out / case_id, incoming, outgoing, panel_sha, use_workspace)
 
 
 if __name__ == "__main__":

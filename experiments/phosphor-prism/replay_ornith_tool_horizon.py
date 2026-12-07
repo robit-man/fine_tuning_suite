@@ -22,13 +22,8 @@ from replay_ornith_workstation_duplex import ClientEvents, terminal
 from run_prism_intent_replay import isolated_replay_sinks, stop
 from score_tool_horizon import load_audio_inventory
 from tool_horizon_portal import HeldCall, horizon_portal
+from tool_horizon_recording import file_sha, next_attempt, publish_receipt, recording_directory, write_json
 from verify_tool_horizon_provider import materialize
-
-
-def write_json(path, value):
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(value, stream, indent=2, allow_nan=False)
-        stream.write("\n")
 
 
 @contextmanager
@@ -148,6 +143,16 @@ def native_executions(events, provider, generation, commit, fence):
                              and (not fence or result_us < fence))
             if valid:
                 possible.append(row)
+        local = result.get("validation_regex_receipt") if result else None
+        if (key not in repeated and not possible and call["name"] == "regex_build" and isinstance(local, dict)
+                and isinstance(local.get("arguments"), dict) and isinstance(local.get("result"), dict)
+                and result["name"] == "regex_build" and result["status"] in {"ok", "error"}
+                and result_us > dispatch_us and (not fence or result_us < fence)
+                and not any(entry["tool"] == "regex_build" for entry in provider)):
+            linked.append({**local, "tool": "regex_build", "status": result["status"], "dispatch_id": key,
+                           "generation": generation, "model_native": native, "dispatch_after_commit": dispatch_us > commit,
+                           "authority": "native_harness_regex_provider"})
+            continue
         if key in repeated or len(possible) != 1:
             unlinked.append({"dispatch_id": key, "tool": call["name"], "model_native": native,
                              "matching_provider_receipts": len(possible), "after_commit": dispatch_us > commit})
@@ -307,10 +312,12 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
     write_json(directory / "speaker-blocks.json", monitor.blocks if "monitor" in locals() else [])
     observed = list(turns)
     for index, row in enumerate(turns, 1):
-        if row.get("generation") is None or not row.get("end_ns"):
+        if row.get("generation") is None:
             continue
         start_ns = row["commit_us"] * 1000
-        ceiling = observed[index]["injection_ns"] if index < len(observed) and row.get("cancelled_while_pending") else row["end_ns"]
+        following_input = observed[index]["injection_ns"] if index < len(observed) else None
+        capture_end = row.get("end_ns") or following_input or time.monotonic_ns()
+        ceiling = (following_input if following_input and row.get("cancelled_while_pending") else capture_end)
         phase = [event for event in provider_rows if start_ns < event["start_monotonic_ns"]
                  and (event["start_monotonic_ns"] < ceiling or event["id"] == row.get("hold_receipt_id"))]
         events = json.loads((directory / row["events_artifact"]).read_text())
@@ -325,10 +332,10 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
             continue
         first_pcm = row.get("client_first_pcm_ns")
         clip_name = f"turn-{index:02}.wav"
-        clip_playback(raw, monitor.blocks, directory / clip_name, start_ns, row["end_ns"])
+        clip_playback(raw, monitor.blocks, directory / clip_name, start_ns, capture_end)
         row.update(speaker_artifact=clip_name, speaker_sha256=sha256((directory / clip_name).read_bytes()).hexdigest(),
                    completed_playback=bool(row["commit_count"] == 1 and row.get("terminal") == "turn_complete" and first_pcm
-                                           and monitor.audible(first_pcm, row["end_ns"])))
+                                           and monitor.audible(first_pcm, capture_end)))
     if len(turns) < len(case["turns"]):
         turns.extend({"events_artifact": "speaker-blocks.json", "executions": [], "not_attempted": True}
                      for _ in range(len(case["turns"]) - len(turns)))
@@ -337,7 +344,7 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                  and not path.name.endswith(".sqlite3-shm")}
     result = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "turns": turns,
               "independent_end_files_sha256": end_files, "raw_artifacts": artifacts, "error": fault}
-    write_json(directory / "receipt.json", result)
+    publish_receipt(directory, result)
     print(json.dumps({"case": case["id"], "turns": len(observed), "error": fault}), flush=True)
 
 
@@ -350,6 +357,7 @@ def main():
     cli.add_argument("--episode-adapters", type=Path, help="Pinned production Portal checkout for an episodic-memory profile")
     cli.add_argument("--case", action="append")
     cli.add_argument("--timeout", type=float, default=125)
+    cli.add_argument("--resume", action="store_true", help="Continue the identical capture, preserving completed case receipts")
     args = cli.parse_args()
     args.loopback_isolate = True
     args.out = args.out.resolve()
@@ -367,12 +375,17 @@ def main():
     if args.case and not set(args.case) <= keys:
         raise ValueError("the selected case is not in the caller manifest")
     inventory = load_audio_inventory(cases, args.inputs)
+    panel_sha = sha256(panel).hexdigest()
+    identity = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "inputs_sha256": file_sha(args.inputs),
+                "catalog_sha256": file_sha(args.catalog), "profile_sha256": file_sha(args.profile), "vad_sha256": file_sha(args.vad),
+                "ornith_url": args.ornith_url, "suite": str(args.suite), "timeout": args.timeout,
+                "episode_adapters": str(args.episode_adapters) if args.episode_adapters else None}
     args.catalog = json.loads(args.catalog.read_text())
-    args.out.mkdir(mode=0o700)
-    with isolated_replay_sinks() as (input_sink, output_sink):
+    with recording_directory(args.out, identity, resume=args.resume), isolated_replay_sinks() as (input_sink, output_sink):
         for case in cases:
             if not args.case or case["id"] in args.case:
-                capture_case(args, case, inventory[case["id"]], sha256(panel).hexdigest(), input_sink, output_sink)
+                if next_attempt(args.out, case["id"], args.runtime_id, panel_sha):
+                    capture_case(args, case, inventory[case["id"]], panel_sha, input_sink, output_sink)
 
 
 if __name__ == "__main__":

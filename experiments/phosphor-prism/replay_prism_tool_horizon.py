@@ -16,10 +16,11 @@ from urllib.parse import urlsplit
 
 from ornith_duplex_v3_portal import isolated_client_command
 from replay_egg_duplex_barge import MAX_MONITOR_TAIL_MS, SpeakerMonitor
-from replay_ornith_tool_horizon import clip_playback, write_json
+from replay_ornith_tool_horizon import clip_playback
 from run_prism_intent_replay import PCM_OPTIONS, admitted_prism_client, isolated_replay_sinks, stop
 from score_tool_horizon import load_audio_inventory
 from tool_horizon_portal import HeldCall, horizon_portal_listener
+from tool_horizon_recording import file_sha, next_attempt, publish_receipt, recording_directory, write_json
 from verify_tool_horizon_provider import materialize
 
 
@@ -274,8 +275,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink, use_
                  for _ in range(len(case["turns"]) - len(turns)))
     artifacts = {path.relative_to(directory).as_posix(): sha256(path.read_bytes()).hexdigest()
                  for path in directory.rglob("*") if path.is_file() and not path.is_relative_to(workspace)}
-    write_json(directory / "receipt.json", {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "turns": turns,
-               "independent_end_files_sha256": end_files, "raw_artifacts": artifacts, "error": fault})
+    publish_receipt(directory, {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "turns": turns,
+                    "independent_end_files_sha256": end_files, "raw_artifacts": artifacts, "error": fault})
     print(json.dumps({"case": case["id"], "turns": attempted, "error": fault}), flush=True)
 
 
@@ -289,6 +290,8 @@ def main():
     cli.add_argument("--case", action="append")
     cli.add_argument("--timeout", type=float, default=180)
     cli.add_argument("--startup-timeout", type=float, default=180)
+    cli.add_argument("--speech-ready", type=Path, help="Wait for the isolated Talker readiness receipt before feeding audio")
+    cli.add_argument("--resume", action="store_true", help="Continue the identical capture, preserving completed case receipts")
     args = cli.parse_args()
     endpoint = urlsplit(args.url)
     if endpoint.scheme != "ws" or endpoint.hostname != "127.0.0.1" or endpoint.port is None:
@@ -307,22 +310,35 @@ def main():
     token = args.token_file.read_text().strip()
     if not token:
         raise ValueError("the replay requires a private portal and acoustic token")
-    args.out.mkdir(mode=0o700)
-    with horizon_portal_listener(catalog, token, port=args.portal_port) as (portal, use_workspace):
-        write_json(args.gateway_ready, {"scoped_portal": portal, "catalog_sha256": sha256(args.catalog.read_bytes()).hexdigest()})
+    panel_sha = sha256(panel).hexdigest()
+    identity = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "inputs_sha256": file_sha(args.inputs),
+                "catalog_sha256": file_sha(args.catalog), "vad_sha256": file_sha(args.vad), "url": args.url,
+                "portal_port": args.portal_port, "deployed_suite": str(args.deployed_suite.resolve(strict=True)),
+                "timeout": args.timeout}
+    with (recording_directory(args.out, identity, resume=args.resume),
+          horizon_portal_listener(catalog, token, port=args.portal_port) as (portal, use_workspace)):
+        ready = {"scoped_portal": portal, "catalog_sha256": identity["catalog_sha256"]}
+        if args.resume and args.gateway_ready.is_file():
+            if json.loads(args.gateway_ready.read_text()) != ready:
+                raise ValueError("gateway readiness artifact differs from the resumed replay")
+        else:
+            write_json(args.gateway_ready, ready)
         deadline = time.monotonic() + args.startup_timeout
         while True:
             try:
+                if args.speech_ready and json.loads(args.speech_ready.read_text()).get("ok") is not True:
+                    raise OSError("the original Talker has not reported readiness")
                 with socket.create_connection((endpoint.hostname, endpoint.port), timeout=1):
                     break
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise TimeoutError("the isolated Prism decoder missed its startup deadline")
+                    raise TimeoutError("the isolated Prism decoder or Talker missed its startup deadline")
                 time.sleep(.25)
         with isolated_replay_sinks() as (input_sink, output_sink):
             for case in cases:
                 if not args.case or case["id"] in args.case:
-                    capture_case(args, case, inventory[case["id"]], sha256(panel).hexdigest(), input_sink, output_sink, use_workspace)
+                    if next_attempt(args.out, case["id"], args.runtime_id, panel_sha):
+                        capture_case(args, case, inventory[case["id"]], panel_sha, input_sink, output_sink, use_workspace)
 
 
 if __name__ == "__main__":

@@ -203,3 +203,46 @@ def test_horizon_default_provider_never_reads_episodic_state(horizon, tmp_path):
     scoped_recall = portal.WorkspaceScope(workspace, lambda *_: {"results": []}, traces.append, 1, episodic=True)
     assert scoped_recall.call("episodic_search", {"query": "test note"}) == (200, {"results": []})
     assert scoped_recall.call("conversation_search", {"query": "test note"})[0] == 403
+
+
+def test_horizon_resume_preserves_completed_failures_and_archives_partial_audio(horizon, tmp_path):
+    recordings = importlib.import_module("tool_horizon_recording")
+    output = tmp_path / "captures"
+    identity = {"runtime_id": "pinned", "panel_sha256": "frozen"}
+    with recordings.recording_directory(output, identity, resume=False):
+        done = output / "done"
+        done.mkdir()
+        event = done / "client.json"
+        event.write_text("[]")
+        recordings.publish_receipt(done, {**identity, "error": "missed turn", "turns": [{"events_artifact": event.name}],
+                                          "raw_artifacts": {event.name: recordings.file_sha(event)}})
+        partial = output / "partial"
+        partial.mkdir()
+        (partial / "partial.pcm").write_bytes(b"\0\1")
+
+    with recordings.recording_directory(output, identity, resume=True):
+        assert not recordings.next_attempt(output, "done", "pinned", "frozen")
+        assert recordings.next_attempt(output, "partial", "pinned", "frozen")
+        assert not partial.exists()
+        archived, = (output / "interrupted-attempts").glob("partial-*")
+        assert (archived / "partial.pcm").read_bytes() == b"\0\1"
+        event.write_text('["changed"]')
+        with pytest.raises(ValueError, match="evidence changed"):
+            recordings.next_attempt(output, "done", "pinned", "frozen")
+
+    with pytest.raises(ValueError, match="configuration changed"), recordings.recording_directory(
+            output, {**identity, "runtime_id": "different"}, resume=True):
+        pass
+
+
+def test_ornith_local_regex_requires_a_bounded_result_and_same_generation(horizon):
+    capture = importlib.import_module("replay_ornith_tool_horizon")
+    reference = {"id_sha256": "call", "name": "regex_build"}
+    call = {"event": "tool_call", "generation": 4, "monotonic_us": 22, "calls": [reference]}
+    proposal = {**call, "event": "voice_native_decision", "monotonic_us": 20, "committed": True, "tool_choice": "auto"}
+    result = {"event": "tool_result", "name": "regex_build", "id_sha256": "call", "generation": 4,
+              "monotonic_us": 30, "status": "ok", "validation_regex_receipt": {"arguments": {}, "result": {"pattern": "x"}}}
+    linked, unlinked, _ = capture.native_executions([proposal, call, result], [], 4, 10, None)
+    assert linked[0]["authority"] == "native_harness_regex_provider" and linked[0]["model_native"] and not unlinked
+    linked, unlinked, _ = capture.native_executions([proposal, call, result], [], 4, 10, 29)
+    assert not linked and unlinked[0]["tool"] == "regex_build"

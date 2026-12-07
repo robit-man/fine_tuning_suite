@@ -56,10 +56,14 @@ def summarize(args, selection, manifest):
             if reference != words(w[key]["reference"]) or reference[:2] != c[key]["expected_prefix"]:
                 raise ValueError(f"recognizer changed the expected lexical target for {key}")
             wr, cr = w[key]["transcript"], c[key]["decoded"]
-            both = all(opening(reference, observed)["status"] == "first_word" for observed in (wr, cr))
-            record = {"both_first_word": both, "whisper": wr, "ctc": cr, "reference_words": len(reference),
-                      "whisper_edits": len(min_edits(reference, words(wr))),
-                      "ctc_edits": len(min_edits(reference, words(cr)))}
+            wt, ct = words(wr), words(cr)
+            opening_results = [opening(reference, observed) for observed in (wr, cr)]
+            record = {"both_first_word": all(check["status"] == "first_word" for check in opening_results),
+                      "neither_recovers_reference_words": not any(check["any_reference_word"] for check in opening_results),
+                      "neither_emits_words": not (wt or ct),
+                      "whisper": wr, "ctc": cr, "reference_words": len(reference),
+                      "whisper_edits": len(min_edits(reference, wt)),
+                      "ctc_edits": len(min_edits(reference, ct))}
             native = targets[row["id"]].get(arm)
             if native:
                 record.update({name: native[name] for name in (

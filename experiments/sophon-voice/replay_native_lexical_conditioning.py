@@ -62,11 +62,19 @@ class NativeCodecTrace:
                 raise RuntimeError("a native adapter result was not consumed by the single renderer")
             self.pending = result
 
-    def begin(self, labels, arm):
+    def begin(self, labels, arm, *, residual_gain=None):
         if self.labels is not None or self.pending is not None:
             raise RuntimeError("the previous native conditioning trace is still open")
+        substitute, include_residual = ARMS[arm]
+        if residual_gain is not None:
+            if (not include_residual or residual_gain.shape not in {(1,), (80,)}
+                    or residual_gain.device != labels.device
+                    or not torch.isfinite(residual_gain).all()
+                    or ((residual_gain < 0) | (residual_gain > 1)).any()):
+                raise ValueError("residual gain must lie in [0, 1] on the native mel grid")
         self.labels = labels
-        self.substitute, self.include_residual = ARMS[arm]
+        self.substitute, self.include_residual = substitute, include_residual
+        self.gain = residual_gain
         self.original, self.served = [], []
         self.residual_power = []
 
@@ -82,10 +90,10 @@ class NativeCodecTrace:
         if original.shape != (1, 4 * (stop - start)) or residual.shape != (1, 8 * (stop - start), 80):
             raise ValueError("original E2 adapter window shape changed")
         chosen = replace_window_codes(original, start, self.labels) if self.substitute else original
-        if self.substitute or not self.include_residual:
+        if self.substitute or not self.include_residual or self.gain is not None:
             code_condition = self.adapter.pla(self.adapter.emb(chosen)).repeat_interleave(2, dim=1)
             if self.include_residual:
-                code_condition = code_condition + residual
+                code_condition = code_condition + (residual if self.gain is None else residual * self.gain)
             conditioning = code_condition.transpose(1, 2)
         emitted = slice(4 * (first - start), 4 * (last - start))
         mask = self.engine.keep65(4 * first, 4 * (last - first))

@@ -93,9 +93,7 @@ def describe(frames, stop):
     return np.concatenate((recent.mean(axis=0), recent.std(axis=0), recent.max(axis=0), change))
 
 
-def collect(rows, assignments, assets, vad, *, caller_prefix=None):
-    examples, excluded = [], Counter()
-    actor_features, floor_features, owners, times = [], [], [], []
+def annotated_clips(rows, assignments, assets, excluded):
     for row in rows:
         meeting = row["meeting"]
         if meeting not in assignments:
@@ -114,8 +112,15 @@ def collect(rows, assignments, assets, vad, *, caller_prefix=None):
         if actor is None or floor is None:
             excluded["outside_headset_window"] += 1
             continue
+        yield row, actor, floor, round(row["end_s"] * RATE) - origin
+
+
+def collect(rows, assignments, assets, vad, *, caller_prefix=None):
+    examples, excluded = [], Counter()
+    actor_features, floor_features, owners, times = [], [], [], []
+    for row, actor, floor, end in annotated_clips(rows, assignments, assets, excluded):
+        meeting = row["meeting"]
         starts, activity = vad_triggers(actor, vad)
-        end = round(row["end_s"] * RATE) - origin
         # The annotations associate emitted VAD starts with the labeled event for scoring.
         # The delay schedule, acoustic features, and model do not receive the annotation clock.
         first = {ms: next((step for step in seq if LEAD - TOLERANCE <= step * FRAME <= end + TOLERANCE), None)

@@ -164,8 +164,8 @@ def attach_breath_strength(upstream, percent):
     upstream.Session.refresh = refresh
 
 
-def attach_breath_timing(upstream, scale):
-    from fit_e2_breath_duration import compress_prefix
+def attach_breath_timing(upstream, scale, *, leave_first_block=False):
+    from fit_e2_breath_duration import compress_prefix, second_block_scale
     from training_suite.training.sophon_voice.latent_targets import leading_breath_condition
 
     if not upstream.EVTOK or not .60 <= scale <= 1:
@@ -174,6 +174,7 @@ def attach_breath_timing(upstream, scale):
     native_refresh = upstream.Session.refresh
     native_render = upstream.Render
     first_compile = ContextVar("opening_breath_render", default=None)
+    scales = (1., second_block_scale(NATIVE_MEL_BLOCK_FRAMES, scale)) if leave_first_block else (scale, scale)
 
     class BreathRender(native_render):
         def __init__(self, core, language):
@@ -191,7 +192,7 @@ def attach_breath_timing(upstream, scale):
                 # The original scheduler calls refresh before every frame. A transition
                 # inhibits all remaining edits, including when a later refresh changes memory.
                 if not self.left_first_token and not final and frames == NATIVE_MEL_BLOCK_FRAMES:
-                    mel = compress_prefix(mel, frames, scale)
+                    mel = compress_prefix(mel, frames, scales[index])
                 print("BREATH_TIMING " + json.dumps({
                     "block": index, "cursor": self.pre_step_cursor, "final": final,
                     "frames": frames, "removed": frames - mel.shape[-1],
@@ -225,6 +226,41 @@ def attach_breath_timing(upstream, scale):
     upstream.FG.prep = prep
 
 
+def attach_first_vocoder_trace(upstream, torch):
+    native_batch = upstream.EN._hift_batch
+    native_output = upstream.Render.after_wav
+
+    def batch(vocoder, requests):
+        openings = [(render, offset) for render, offset, _ in requests if render.off == 0]
+        if not openings:
+            return native_batch(vocoder, requests)
+        start = torch.cuda.Event(enable_timing=True)
+        end = torch.cuda.Event(enable_timing=True)
+        wall = monotonic()
+        start.record()
+        outputs = native_batch(vocoder, requests)
+        end.record()
+        for render, offset in openings:
+            render.opening_vocoder = (wall, start, end, render.mel_cum.shape[-1] - offset)
+        return outputs
+
+    def output(render, waveform, offset):
+        samples = native_output(render, waveform, offset)
+        trace = getattr(render, "opening_vocoder", None)
+        if trace is not None and len(samples):
+            render.opening_vocoder = None
+            wall, start, end, frames = trace
+            # The original PCM handoff copies device output to host on this stream.
+            print("FIRST_VOCODER " + json.dumps({
+                "entered": wall, "pcm_ready": monotonic(), "frames": frames,
+                "samples": len(samples), "gpu_stream_ms": start.elapsed_time(end) if end.query() else None,
+            }), flush=True)
+        return samples
+
+    upstream.EN._hift_batch = batch
+    upstream.Render.after_wav = output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", type=Path, required=True)
@@ -237,6 +273,8 @@ def main():
     parser.add_argument("--breath-timing-fit", type=Path)
     parser.add_argument("--breath-timing-fit-sha256")
     parser.add_argument("--breath-timing-control", action="store_true")
+    parser.add_argument("--breath-timing-second-block", action="store_true")
+    parser.add_argument("--trace-first-vocoder", action="store_true")
     args = parser.parse_args()
     if args.leading_breath_percent is not None and (
         args.arm != "stock" or not 0 < args.leading_breath_percent < 100
@@ -245,7 +283,8 @@ def main():
     if args.breath_timing_fit and (args.arm != "stock" or args.leading_breath_percent is not None
                                   or not args.breath_timing_fit_sha256):
         parser.error("breath timing requires its pinned fit and the original Talker settings")
-    if not args.breath_timing_fit and (args.breath_timing_fit_sha256 or args.breath_timing_control):
+    if not args.breath_timing_fit and (args.breath_timing_fit_sha256 or args.breath_timing_control
+                                      or args.breath_timing_second_block):
         parser.error("breath timing comparisons require a fit")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
@@ -275,7 +314,10 @@ def main():
         verify(args.breath_timing_fit, args.breath_timing_fit_sha256)
         info = json.loads(args.breath_timing_fit.read_bytes())
         attach_breath_timing(importlib.import_module("engine220"),
-                             1. if args.breath_timing_control else info["selected_scale"])
+                             1. if args.breath_timing_control else info["selected_scale"],
+                             leave_first_block=args.breath_timing_second_block)
+    if args.trace_first_vocoder:
+        attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
     runpy.run_path(str(worker), run_name="__main__")

@@ -18,6 +18,7 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 FRAMES_PER_SECOND = SAMPLE_RATE / HOP
 TRANSITION_GUARD_S = .16
 MAX_REMOVAL_FRAMES = 12
+EDGE_FRAMES = 2
 FIXED_SCALE = .8
 
 
@@ -31,13 +32,21 @@ def compress_prefix(mel, limit, scale):
     if limit < 8 or scale == 1:
         return mel
     # Keep the opening boundary and the two frames immediately before the untouched suffix exact.
-    interior = mel[..., 2:limit - 2]
+    interior = mel[..., EDGE_FRAMES:limit - EDGE_FRAMES]
     removed = min(MAX_REMOVAL_FRAMES, round(interior.shape[-1] * (1 - scale)))
     if not removed:
         return mel
     prefix = interpolate(interior.float(), size=interior.shape[-1] - removed,
                          mode="linear", align_corners=True).to(mel.dtype)
-    return torch.cat((mel[..., :2], prefix, mel[..., limit - 2:]), dim=-1)
+    return torch.cat((mel[..., :EDGE_FRAMES], prefix, mel[..., limit - EDGE_FRAMES:]), dim=-1)
+
+
+def second_block_scale(frames, scale):
+    """Consolidate a two-block timing edit within the same per-block limits."""
+    interior = frames - 2 * EDGE_FRAMES
+    removed = min(MAX_REMOVAL_FRAMES, round(interior * (1 - scale)))
+    permitted = min(MAX_REMOVAL_FRAMES, round(interior * .4))
+    return max(.60, 1. - min(2 * removed, permitted) / interior)
 
 
 def longest_run(mask):

@@ -52,7 +52,10 @@ def test_native_streaming_breath_strength_only_applies_before_the_reply_continue
     assert upstream.FG.prep(None, None, ["Hello"], ["en"], conditions) is conditions
 
 
-def test_native_breath_timing_only_edits_committed_opening_mels(monkeypatch):
+@pytest.mark.parametrize(("leave_first_block", "first_frames", "second_frames"), [(False, 14, 14), (True, 16, 12)])
+def test_native_breath_timing_only_edits_committed_opening_mels(
+    monkeypatch, leave_first_block, first_frames, second_frames,
+):
     monkeypatch.syspath_prepend(str(SOURCE.parent))
     tensors = torch.arange(16, dtype=torch.float32).reshape(1, 1, 16)
 
@@ -82,11 +85,11 @@ def test_native_breath_timing_only_edits_committed_opening_mels(monkeypatch):
     upstream = SimpleNamespace(EVTOK=True, Session=Session, Render=Render,
                                FG=SimpleNamespace(prep=lambda *_: None),
                                MK=SimpleNamespace(PT={"[breath]": 1}), S=SimpleNamespace(P_ID=99))
-    GUARD.attach_breath_timing(upstream, .8)
+    GUARD.attach_breath_timing(upstream, .8, leave_first_block=leave_first_block)
     first = Session()
     first.refresh(None, 0, 0)
     shortened = first.R.after_mel(tensors, False)
-    assert shortened.shape[-1] == 14
+    assert shortened.shape[-1] == first_frames
     assert torch.equal(shortened[..., -3:], tensors[..., -3:])
     first.refresh(None, 0, 1)
     first.refresh(None, 0, 0)
@@ -94,8 +97,8 @@ def test_native_breath_timing_only_edits_committed_opening_mels(monkeypatch):
 
     full = Session()
     full.refresh(None, 0, 0)
-    assert full.R.after_mel(tensors, False).shape[-1] == 14
-    assert full.R.after_mel(tensors, False).shape[-1] == 14
+    assert full.R.after_mel(tensors, False).shape[-1] == first_frames
+    assert full.R.after_mel(tensors, False).shape[-1] == second_frames
     assert full.R.after_mel(tensors, False) is tensors
     for session, final in ((Session(continuation=True), False), (Session(leading_cue=1), False),
                            (Session(tag="[gasp]"), False), (Session(), True)):

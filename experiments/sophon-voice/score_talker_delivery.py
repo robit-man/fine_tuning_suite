@@ -13,6 +13,8 @@ from score_shared_talker import load_runs
 SAMPLE_RATE = 24_000
 HOP = 240
 WINDOW = 1024
+ONSET_MINIMUM_DBFS = -35
+ONSET_MINIMUM_FRAMES = 4
 
 
 def describe_audio(path, digest):
@@ -32,12 +34,18 @@ def describe_audio(path, digest):
         raise ValueError("pitch and loudness clocks diverged")
     seen = voiced & np.isfinite(pitch)
     measurements = {"duration_s": signal.size / SAMPLE_RATE, "voiced_frame_fraction": float(seen.mean()),
-                    "voiced_f0_hz": None, "voiced_f0_span_semitones": None, "voiced_rms_dbfs": None}
+                    "voiced_f0_hz": None, "voiced_f0_span_semitones": None, "voiced_rms_dbfs": None,
+                    "first_sustained_voicing_ms": None}
     if seen.any():
         lower, higher = np.percentile(pitch[seen], [10, 90])
         measurements.update(voiced_f0_hz=float(np.median(pitch[seen])),
                             voiced_f0_span_semitones=float(12 * np.log2(higher / lower)),
                             voiced_rms_dbfs=float(np.median(20 * np.log10(np.maximum(energy[seen], 1e-5)))))
+        audible_voice = seen & (energy >= 10 ** (ONSET_MINIMUM_DBFS / 20))
+        onset = np.flatnonzero(np.convolve(audible_voice, np.ones(ONSET_MINIMUM_FRAMES, dtype=np.int16),
+                                           mode="valid") == ONSET_MINIMUM_FRAMES)
+        if onset.size:
+            measurements["first_sustained_voicing_ms"] = int(onset[0]) * HOP * 1000 / SAMPLE_RATE
     return measurements
 
 
@@ -46,9 +54,11 @@ def changes(plain, directed):
 
     f0 = plain["voiced_f0_hz"], directed["voiced_f0_hz"]
     rms = plain["voiced_rms_dbfs"], directed["voiced_rms_dbfs"]
+    onset = plain["first_sustained_voicing_ms"], directed["first_sustained_voicing_ms"]
     return {"duration_delta_s": directed["duration_s"] - plain["duration_s"],
             "f0_delta_semitones": 12 * math.log2(f0[1] / f0[0]) if None not in f0 else None,
             "voiced_rms_delta_db": rms[1] - rms[0] if None not in rms else None,
+            "voicing_onset_delta_ms": onset[1] - onset[0] if None not in onset else None,
             "voiced_frame_fraction_delta": directed["voiced_frame_fraction"] - plain["voiced_frame_fraction"]}
 
 
@@ -79,7 +89,9 @@ def run(args):
         print(control, flush=True)
     report = {"panel_sha256": sha256(args.panel), "cohorts_sha256": sha256(args.cohorts), "voice_sha256": args.voice_sha256,
               "scope": "native waveform measurements, with pYIN pitch and voiced RMS",
-              "sample_rate_hz": SAMPLE_RATE, "hop_samples": HOP, "frame_samples": WINDOW, "delivery_controls": result}
+              "sample_rate_hz": SAMPLE_RATE, "hop_samples": HOP, "frame_samples": WINDOW,
+              "onset_minimum_dbfs": ONSET_MINIMUM_DBFS, "onset_minimum_voiced_frames": ONSET_MINIMUM_FRAMES,
+              "delivery_controls": result}
     with args.out.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")

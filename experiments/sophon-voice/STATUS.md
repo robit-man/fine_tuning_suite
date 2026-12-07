@@ -15,8 +15,14 @@ The live Prism GPU 1 decoder is still on native low thinking, original visual we
 
 The operator heard both blind Phosphor decoder variants for the celebratory line and described them as “expressive but far from natural.” This is a joint qualitative observation. There is no preference vote between the two conditions. The last speaker playback used a shared 3.2× signal gain with peak limiting. Retain the original unprocessed captures for acoustic measurement and the level-matched packet for the rating phase. Give the next listening comparison explicit human reference controls for casual phrasing, breath timing, stress, and pause placement.
 
+The private human calibration reel contains ten source-pinned natural conversation clips. The quiet inbreath and breath-laugh clips played twice on the workstation. These clips are reserved for listening calibration. The next native comparison holds text, voice and decoder steps fixed while sweeping the Talker's emphasis conditioning gain. [Human listening calibration](NATURALNESS.md)
+
 ## Training and deployment
 
-The native-generated reconstruction bootstrap is ready for its bounded analysis-encoder fit. The human oracle, 16–32 clip Talker fit, three passing seeds, and qualified checkpoint are still pending. The supervisor persists job and checkpoint lineage and enforces a review before each segment of up to 100 elapsed training hours. No long segment or candidate release has started. After the component and oracle checks, test the candidate on the GPU 1 Prism harness with the original voice as the paired reference. [Supervision contract](SUPERVISION.md)
+The bounded analysis-encoder bootstrap completed 12 AdamW epochs on GPU 0. The model used 80 train clips and held out 20 clips by whole text group. Its held-out normalized latent MSE was 0.649 versus 0.838 for a train mean and 0.804 for an interpolated train trajectory. Mean normalized standard deviation was 0.499 for predictions versus 0.955 for targets. The pilot produced lower latent error and still compressed expressive variation. All 20 independent reconstructed waveform sets were rendered with the frozen native decoder and matched sample counts. Independent lexical scoring of the reconstructions is running. This checkpoint is an analysis encoder for offline target experiments.
+
+The human oracle, 16–32 clip Talker fit, three passing seeds, and qualified speech checkpoint are pending. The supervisor persists job and checkpoint lineage and enforces a review before each segment of up to 100 elapsed training hours. No long segment or candidate release has started. After the component and oracle checks, test the candidate on the GPU 1 Prism harness with the original voice as the paired reference. [Supervision contract](SUPERVISION.md)
 
 Local P0 evidence is pinned at `/eval/fine-tuning-suite/sophon-voice/receipts/p0-comparison.F4iKB2/evidence.sha256`. SHA-256 `a67f017a1dc4508c3336512f3e0c881b2b82ffef16acbac40e2ed4dcc7fe992e`.
+
+The analysis fit is pinned at `/eval/fine-tuning-suite/sophon-voice/receipts/analysis-encoder-pilot.wn1S9C/evidence.sha256`. SHA-256 `ac77edb0cb62b94f518dfa4f5011d791ced66e3071c28f002981c09772252e8a`.

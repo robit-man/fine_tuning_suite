@@ -51,7 +51,7 @@ def audit(args):
                  for segment in segments for word in segment.words or ()]
         rows.append({"id": case["id"], "input_sha256": sha256(audio), "reference": reference,
                      "transcript": transcript, "word_error_rate": word_error_rate(reference, transcript),
-                     "words": words, "duration_s": case["samples"] / SAMPLE_RATE,
+                     "words": words, "duration_s": case["samples"] / case.get("sample_rate_hz", SAMPLE_RATE),
                      "pcm_arrival_gap_max_ms": case["max_arrival_gap_ms"]})
         print(f"{case['id']} {transcript!r}", flush=True)
     report = {"scope": "Recorded native PCM and recognizer words before acoustic playback or remote transport",

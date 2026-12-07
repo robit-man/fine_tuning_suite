@@ -777,6 +777,60 @@
       "sha256": "3e229a5762b08b36e76f61547b69d862170ccb47b057b67cdbb8f00449e22c9b"
     }
   },
+  "ornith_horizon_all_cohort_failure": {
+    "status": "all_cohorts_failed_frozen_replay_continues",
+    "registered_cases": 160,
+    "sealed_at_cut": 53,
+    "verified_native_thinking_requests": 651,
+    "required_per_cohort": 30,
+    "ceilings": {
+      "short": 26,
+      "medium": 25,
+      "long": 29,
+      "recovery": 29
+    },
+    "review_only_cases": [
+      "medium-calculate-05",
+      "short-calculate-04"
+    ],
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-horizon-all-cohort-bounds.zyVzHp/evidence.sha256",
+      "sha256": "9dad6c6230535cc6308901b154d0c6b05b0f59966dc3f03e50802adebdcef7d9"
+    },
+    "listening_packet": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-horizon-follow-on.T64e4y/follow-on-evidence.sha256",
+      "sha256": "c36c82d9833672a3abd82eb69da669012117a89211813835c6dbd966aa7da214"
+    }
+  },
+  "ornith_thinking_extended_intent_first_cut": {
+    "status": "unwanted_dispatch_gate_failed_frozen_replay_continues",
+    "registered_attempts": 420,
+    "registered_conversational_controls": 300,
+    "registered_actions": 120,
+    "sealed_at_cut": 3,
+    "native_thinking_requests_verified": 14,
+    "confirmed_unwanted_dispatches": 1,
+    "decisive_case": "intent-ext-write-spade-quotation",
+    "decisive_native_tool": "get_current_time",
+    "expected_actions_verified": 0,
+    "expected_actions_observed": 2,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-extended-first-capture.5jJxUQ/evidence.sha256",
+      "sha256": "1316c1f660654ed4d25fe9c881bdf92c765cf268f7c4dddc6918c28135cd1386"
+    }
+  },
+  "ornith_fdb_v3_native_fixture_id_diagnostic": {
+    "status": "two_deployed_diagnostic_replays_complete",
+    "recordings": 2,
+    "linked_native_finance_calls": 2,
+    "linked_finance_calls_with_ids_removed_from_same_trace": 0,
+    "identical_finance_fixture_arguments_and_results": true,
+    "ecommerce_benchmark_calls_observed": 0,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-v3-receipt-link-result.CbyatE/evidence.sha256",
+      "sha256": "ad5de6b1a3759f7b9c215f9def80d9eaca4f741c903674ab06ec0094a8009641"
+    }
+  },
   "ornith_horizon_short_cohort_failure": {
     "status": "short_horizon_failed_full_replay_continues",
     "scope": "Native-thinking Ornith on the deployed microphone client and original Talker",

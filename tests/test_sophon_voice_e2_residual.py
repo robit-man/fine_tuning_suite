@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "experiments/sophon-voice"))
 
 from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # noqa: E402
 from fit_e2_speaker_probe import predict  # noqa: E402
+from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():
@@ -69,3 +70,9 @@ def test_speaker_probe_has_finite_acoustic_gradients():
     torch.testing.assert_close(embedding.norm(dim=-1), torch.ones(1))
     embedding[0, 0].backward()
     assert torch.isfinite(mels.grad).all() and mels.grad.norm() > 0
+
+
+def test_human_codec_frame_budget_tracks_the_native_cadence_drop():
+    for codes, frames in ((24, 6), (25, 7), (26, 7), (50, 13), (51, 14), (250, 65)):
+        assert minimum_talker_frames(codes) == frames
+        assert emitted_codes(frames - 1) < codes <= emitted_codes(frames) < codes + 4

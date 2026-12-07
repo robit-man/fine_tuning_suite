@@ -59,6 +59,45 @@ def between_rounds(calls, results):
     return gaps
 
 
+def before_final_budget(start, end, model_start, final, calls, results):
+    """Account for observed tool waits without summing overlapping calls."""
+    stop = final if final is not None else end
+    if model_start is None or not start <= stop <= end or model_start > stop:
+        return None
+    active = max(model_start, start)
+
+    seen, pending, boundaries = set(), {}, []
+    for event in sorted([*calls, *results], key=lambda row: row["monotonic_ns"]):
+        stamp = event["monotonic_ns"]
+        if stamp > stop:
+            break
+        key = event["id"], event["name"]
+        if event["type"] == "response.tool.call":
+            if key[0] in seen:
+                return None
+            seen.add(key[0])
+            pending[key] = stamp
+        elif key not in pending:
+            return None
+        else:
+            boundaries.append((pending.pop(key), stamp))
+    boundaries.extend((called, stop) for called in pending.values())
+    clock, waited = active, 0
+    for called, returned in sorted(boundaries):
+        begin, finish = max(called, clock), min(returned, stop)
+        if finish > begin:
+            waited += finish - begin
+            clock = finish
+    return {
+        "commit_to_model_entry_ms": elapsed_ms(start, active),
+        "tool_outstanding_ms": elapsed_ms(0, waited),
+        "after_model_entry_to_final_or_cut_ms": elapsed_ms(active, stop),
+        "after_model_entry_without_outstanding_tool_ms": elapsed_ms(active, stop - waited),
+        "after_final_to_cut_ms": elapsed_ms(stop, end),
+        "tools_outstanding_at_final_or_cut": len(pending),
+    }
+
+
 def turn_timing(turn, raw_events, trace):
     generation, start, end = (turn[key] for key in ("generation", "commit_ns", "observation_end_ns"))
     client = [event for event in raw_events[turn["start_event_index"]:]
@@ -99,6 +138,8 @@ def turn_timing(turn, raw_events, trace):
 
     return {
         "outcome": outcome,
+        "commit_ns": start,
+        "observation_end_ns": end,
         "server_commit_trace_linked": "committed" in server,
         "tool_calls": len(calls),
         "tool_results": len(results),
@@ -107,6 +148,7 @@ def turn_timing(turn, raw_events, trace):
         "provider_execution_ms": [elapsed_ms(row["start_monotonic_ns"], row["result_monotonic_ns"])
                                   for row in turn["executions"] if row.get("model_native")
                                   and row["status"] != "cancelled" and "start_monotonic_ns" in row],
+        "before_final_budget": before_final_budget(start, end, server.get("model_start"), final, calls, results),
         "elapsed_ms": {
             "commit_to_observation_end": elapsed_ms(start, end),
             "server_commit_to_model_start": elapsed_ms(server.get("committed"), server.get("model_start")),
@@ -126,6 +168,24 @@ def turn_timing(turn, raw_events, trace):
 
 def stats(values):
     return {"n": len(values), "median_ms": round(median(values), 3), "max_ms": max(values)}
+
+
+def deadline_budget(rows, timeout):
+    expired = [row for row in rows if row["case_error"] == "Prism did not acknowledge playback"
+               and row["outcome"] not in {"completed_playback", "verified_pending_cancel"}
+               and row["elapsed_ms"]["commit_to_observation_end"] >= timeout * 1_000]
+    complete = [row["before_final_budget"] for row in expired if row["before_final_budget"] is not None]
+    result = {"timeout_seconds": timeout, "expired_turns": len(expired), "turns_with_budget": len(complete),
+              "outcomes": dict(Counter(row["outcome"] for row in expired))}
+    if complete:
+        result["timing"] = {key: stats([row[key] for row in complete]) for key in complete[0] if key.endswith("_ms")}
+        result["turns_with_tool_outstanding_at_final_or_cut"] = sum(
+            row["tools_outstanding_at_final_or_cut"] > 0 for row in complete)
+        observed = sum(row["commit_to_model_entry_ms"] + row["after_model_entry_to_final_or_cut_ms"]
+                       + row["after_final_to_cut_ms"] for row in complete)
+        result["pooled_fraction_with_tool_outstanding"] = (
+            sum(row["tool_outstanding_ms"] for row in complete) / observed if observed else None)
+    return result
 
 
 def summarize(rows):
@@ -186,7 +246,8 @@ def audit(capture, server_log):
         "runtime_id": identity["runtime_id"], "panel_sha256": identity["panel_sha256"],
         "server_log": str(server_log), "server_log_sha256": log_sha,
         "cases_captured": len(receipts), "cases": case_evidence,
-        "counts": {"committed_turns": len(rows), **counts}, "outcomes": summarize(rows), "turns": rows,
+        "counts": {"committed_turns": len(rows), **counts}, "outcomes": summarize(rows),
+        "deadline_budget": deadline_budget(rows, identity["timeout"]), "turns": rows,
     }
 
 

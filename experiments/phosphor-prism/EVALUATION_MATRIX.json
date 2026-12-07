@@ -1,4 +1,27 @@
 {
+  "ornith_native_thinking_naturalness_coverage": {
+    "status": "failed_minimum_review_coverage",
+    "scope": "Sealed Ornith parent turns through the deployed client, frozen caller PCM, and original Talker",
+    "registered_turns": 264,
+    "sealed_conversations": 50,
+    "sealed_turns": 200,
+    "completed_single_commit": 174,
+    "verified_native_thinking_requests": 489,
+    "losses": {"synthesis_deadline": 13, "multiple_commits": 11, "failed_before_client_pcm": 2},
+    "maximum_reviewable_pairs": 238,
+    "minimum_reviewable_pairs": 240,
+    "historical_matched_completed_single_commit": 166,
+    "historical_paired_delta": 0.04,
+    "historical_paired_delta_95_interval": [-0.01, 0.09],
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-naturalness-coverage-fence.Ez9G8t/evidence.sha256",
+      "sha256": "eb4907f845234db4acc52c34f381c1cfee3966b51321ba5ad8891126d583669f"
+    },
+    "paired_historical_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-naturalness-coverage-fence.Ez9G8t/paired-evidence.sha256",
+      "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
+    }
+  },
   "prism_matched_duplex_first_capture": {
     "status": "virtual_replay_running",
     "registered": 160,

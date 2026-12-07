@@ -663,6 +663,44 @@
       "sha256": "bc968dc5c574009ed93e43ce5555c69ca4903e2ecef26d8b48e79679d8aca16a"
     }
   },
+  "prism_matched_duplex_false_interruption_failure": {
+    "status": "false_interruption_and_floor_transfer_failed_frozen_replay_continues",
+    "scope": "Deployed Prism client and original Talker on virtual PipeWire audio",
+    "registered_cases": 160,
+    "sealed_at_cut": 36,
+    "registered_controls": 80,
+    "verified_controls_at_cut": 15,
+    "confirmed_false_cuts": 5,
+    "maximum_false_cuts": 4,
+    "false_cuts_on_spoken_backchannels": 5,
+    "false_cuts_before_replacement_commit_or_tool_dispatch": 5,
+    "reviewable_speaker_clips": 32,
+    "completed_replacement_playbacks": 10,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-duplex-follow-on-bounds.OLjoGy/follow-on-evidence.sha256",
+      "sha256": "0a5b4f9549e10ad1500d800dd1797b0cb2de718c7c93b210efd76630f20d1b66"
+    }
+  },
+  "causal_duplex_threshold_feasibility": {
+    "status": "no_constant_threshold_met_joint_offline_targets",
+    "scope": "Retrospective sweep on the same ICSI speaker-disjoint development split and annotation clock",
+    "test_floor_grabs": 53,
+    "test_backchannels": 463,
+    "timely_window_ms": 150,
+    "required_timely_floor_grabs": 48,
+    "allowed_false_cuts": 23,
+    "best_timely_count_within_false_cut_budget": {
+      "stock_64ms": 14,
+      "short_rearm_64ms": 15,
+      "every_frame": 9,
+      "pretrained_acoustic_features": 12
+    },
+    "highest_timely_count_at_any_threshold": 34,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-causal-floor-threshold-feasibility.aF1tyj/evidence.sha256",
+      "sha256": "81642127cb4a96cc3cd56f7fcf01cd0a7f890ff4f8ece70be9aed6caee325704"
+    }
+  },
   "prism_native_typed_preference_validation": {
     "status": "all_training_arms_exported_typed_paired_comparison_complete_spoken_replay_pending",
     "scope": "Held-out typed continuation rankings on 12 disjoint scenarios. Each scenario contributes one action and one non-action preference. Native reasoning was low.",

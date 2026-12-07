@@ -30,7 +30,7 @@ def test_blind_adjacent_scores_keep_missing_audio_and_unreturned_ratings(monkeyp
                 case["error"] = "render timed out"
             else:
                 wav = tmp_path / f"{identifier}.wav"
-                wav.write_bytes(identifier.encode())
+                wav.write_bytes(("garden-plain" if identifier == "garden-restrained" else identifier).encode())
                 case.update(file=wav.name, waveform_sha256=sha256(wav.read_bytes()).hexdigest())
             cases.append(case)
     renders.write_text(json.dumps({"manifest_sha256": sha256(panel.read_bytes()).hexdigest(),
@@ -63,6 +63,36 @@ def test_blind_adjacent_scores_keep_missing_audio_and_unreturned_ratings(monkeyp
     assert report["counts"] == {"correct": 1, "wrong": 1, "tie": 1, "missing_audio": 1, "missing_rating": 2}
     assert report["accuracy"] == pytest.approx(1 / 6)
     assert not (output / "listening/private-key.json").exists()
+
+    gates = tmp_path / "gates.json"
+    gates.write_text(json.dumps({"gates": {"expressiveness": {
+        "intensity_levels": 3, "matched_intensity_items_min": 3, "blind_adjacent_ordering_accuracy_min": .5,
+    }}}))
+    qualification = {"panel": panel, "renders": renders, "gates": gates}
+    pending = score(key_path, [], **qualification)
+    assert pending["qualification"] == {
+        "registered_adjacent_comparisons": 6, "identical_waveform_adjacent_pairs": 1, "ratings_received": 0,
+        "possible_final_accuracy": [0, 4 / 6], "threshold": .5, "result": "pending",
+    }
+    verified = score(key_path, [sheet], **qualification)
+    assert verified["counts"]["correct"] == 0
+    assert verified["qualification"]["ratings_received"] == 3
+    assert verified["qualification"]["possible_final_accuracy"] == [0, 2 / 6]
+    assert verified["qualification"]["result"] == "failed"
+
+    clip = next((output / "listening" / "audio").glob("*.wav"))
+    original_audio = clip.read_bytes()
+    clip.write_bytes(b"substituted audio")
+    with pytest.raises(ValueError, match="review audio differs"):
+        score(key_path, [sheet], **qualification)
+    clip.write_bytes(original_audio)
+
+    original_key = key_path.read_text()
+    key["pairs"][0]["stronger"] = "left" if key["pairs"][0]["stronger"] == "right" else "right"
+    key_path.write_text(json.dumps(key))
+    with pytest.raises(ValueError, match="private key differs"):
+        score(key_path, [sheet], **qualification)
+    key_path.write_text(original_key)
 
     rows[0]["left_clip"] = "clip-swapped.wav"
     with sheet.open("w", newline="") as file:

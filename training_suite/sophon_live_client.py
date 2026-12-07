@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from base64 import b64encode
+from hashlib import sha256
 import json
 import os
+from pathlib import Path
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing, suppress
@@ -15,7 +18,8 @@ from websockets.asyncio.client import connect
 
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
 from training_suite.sophon_acoustic_websocket import (
-    INPUT_HEADER, OUTPUT_HEADER, PROTOCOL, acoustic_path_variant, read_acoustic_token,
+    INPUT_HEADER, OUTPUT_HEADER, PROTOCOL, _IMAGE_FORMATS, _MAX_IMAGE_BYTES, _MAX_VIDEO_FRAMES, _control,
+    acoustic_path_variant, read_acoustic_token,
 )
 from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
@@ -28,15 +32,64 @@ async def stop_process(process: asyncio.subprocess.Process) -> None:
     await process.wait()
 
 
+def read_turn_media(path: Path) -> list[dict]:
+    """Load local media in committed-turn order for the native microphone client."""
+    turns = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(turns, list):
+        raise ValueError("turn media must be a JSON array")
+
+    def still(reference):
+        if (not isinstance(reference, dict) or not {"path"} <= reference.keys() <= {"path", "sha256"}
+                or not isinstance(reference["path"], str)):
+            raise ValueError("a still requires a filename and can include its SHA-256")
+        source = path.parent / reference["path"]
+        by_extension = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+        mime = by_extension.get(source.suffix.lower().removeprefix("."))
+        if mime not in _IMAGE_FORMATS:
+            raise ValueError(f"unsupported still image format for {source.name}")
+        with source.open("rb") as stream:
+            data = stream.read(_MAX_IMAGE_BYTES + 1)
+        if not data or len(data) > _MAX_IMAGE_BYTES:
+            raise ValueError(f"still image exceeds the native byte limit or is empty: {source.name}")
+        if "sha256" in reference and sha256(data).hexdigest() != reference["sha256"]:
+            raise ValueError(f"turn media SHA-256 differs for {source.name}")
+        return {"mime_type": mime, "base64": b64encode(data).decode("ascii")}
+
+    result = []
+    for index, item in enumerate(turns):
+        if item is None:
+            result.append({})
+            continue
+        if not isinstance(item, dict) or item.keys() not in ({"video"}, {"image"}):
+            raise ValueError(f"turn {index + 1} requires one image, one video, or null")
+        kind, reference = next(iter(item.items()))
+        if kind == "image":
+            media = {kind: still(reference)}
+        else:
+            if (not isinstance(reference, dict) or reference.keys() != {"fps", "frames"}
+                    or not isinstance(reference["frames"], list)
+                    or not 2 <= len(reference["frames"]) <= _MAX_VIDEO_FRAMES):
+                raise ValueError(f"turn {index + 1} video requires frames and fps")
+            media = {kind: {"fps": reference["fps"], "frames": [still(frame) for frame in reference["frames"]]}}
+        try:
+            _control(json.dumps({"type": "input.speech_stopped", "through_seq": 0, **media}),
+                     accepts_current_image=True, accepts_current_video=True)
+        except ValueError as error:
+            raise ValueError(f"turn {index + 1} media violates the native acoustic contract: {error}") from error
+        result.append(media)
+    return result
+
+
 class _Duplex:
-    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, prebuffer_ms=0,
-                 max_buffered_frames=None):
+    def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, trace_final_text=False, prebuffer_ms=0,
+                 max_buffered_frames=None, turn_media=()):
         self.socket = socket
         self.boundaries = boundaries
         self.open_player = open_player
         self.report = report
         self.log = log
         self.trace_tools = trace_tools
+        self.trace_final_text = trace_final_text
         self.prebuffer_ms = prebuffer_ms
         self.max_buffered_frames = max_buffered_frames
         self.failure = asyncio.get_running_loop().create_future()
@@ -45,6 +98,8 @@ class _Duplex:
         self.requested = self.committed = self.fence = 0
         self.pcm_sequence = 0
         self.playback = None
+        self.turn_media = iter(turn_media)
+        self.attachment = next(self.turn_media, {})
 
     async def control(self, kind, **fields):
         async with self.send_lock:
@@ -139,6 +194,8 @@ class _Duplex:
             fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code")
             if self.trace_tools and kind in {"response.tool.call", "tool.result"}:
                 fields += ("id", "name", "arguments", "data")
+            if self.trace_final_text and kind == "response.text.final" and generation > self.fence:
+                fields += ("text",)
             self.log({key: event[key] for key in fields if key in event})
             if kind == "input.staged":
                 self.staged.put_nowait(event)
@@ -147,6 +204,9 @@ class _Duplex:
                     raise RuntimeError("unexpected native commit acknowledgement")
                 self.committed = generation
                 self.pcm_sequence = 0
+                if self.attachment:
+                    self.log({"type": "client.media_committed", "generation": generation, "kind": next(iter(self.attachment))})
+                self.attachment = next(self.turn_media, {})
             elif kind == "response.cancel":
                 self.fence = max(self.fence, generation)
                 await self.abort_playback(self.fence)
@@ -203,7 +263,7 @@ class _Duplex:
                     await self.control("input.speech_started")
                     await self.abort_playback(self.fence)
                 elif boundary.kind == "draft":
-                    await self.control("input.speech_stopped", through_seq=boundary.through_seq)
+                    await self.control("input.speech_stopped", through_seq=boundary.through_seq, **self.attachment)
                     staged = await asyncio.wait_for(self.staged.get(), timeout=3)
                     if staged["through_seq"] != boundary.through_seq:
                         raise RuntimeError("native server staged the wrong input boundary")
@@ -230,8 +290,10 @@ async def run_live(
     log: Callable[[dict], None],
     *,
     trace_tools: bool = False,
+    trace_final_text: bool = False,
     token: str | None = None,
     prebuffer_ms: int = 0,
+    turn_media: tuple[dict, ...] | list[dict] = (),
 ) -> None:
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
@@ -259,8 +321,12 @@ async def run_live(
         limit = reply["input"].get("max_buffered_frames")
         if limit is not None and (type(limit) is not int or limit < 1 or reply["input"].get("discard_before") is not True):
             raise RuntimeError("invalid acoustic buffer contract")
-        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools,
-                         prebuffer_ms=prebuffer_ms, max_buffered_frames=limit)
+        for attachment in turn_media:
+            if any(f"current_{kind}" not in reply["input"] for kind in attachment):
+                raise ValueError("the acoustic server does not advertise the requested turn media")
+        log({"type": "client.session_ready"})
+        duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, trace_final_text=trace_final_text,
+                         prebuffer_ms=prebuffer_ms, max_buffered_frames=limit, turn_media=turn_media)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -311,13 +377,18 @@ async def microphone(args, log):
             stdin=asyncio.subprocess.PIPE,
         )
 
+    manifest = getattr(args, "turn_media", None)
     async with aclosing(capture()) as frames:
         await run_live(args.url, frames, boundaries, open_player, lambda text: print(text, flush=True), log,
                        trace_tools=args.trace_tools, token=read_acoustic_token(args.token_file) if args.token_file else None,
-                       prebuffer_ms=args.playback_prebuffer_ms)
+                       trace_final_text=getattr(args, "trace_final_text", False),
+                       prebuffer_ms=args.playback_prebuffer_ms,
+                       turn_media=read_turn_media(manifest) if manifest else ())
 
 
 def run_cli(args):
+    trace_final_text = getattr(args, "trace_final_text", False)
+
     async def run(log):
         loop = asyncio.get_running_loop()
         task = asyncio.create_task(microphone(args, log))
@@ -340,10 +411,12 @@ def run_cli(args):
     if not args.events:
         if args.trace_tools:
             raise SystemExit("--trace-tools requires --events")
+        if trace_final_text:
+            raise SystemExit("--trace-final-text requires --events")
         asyncio.run(run(lambda _event: None))
         return
     clock = monotonic_ns()
-    opener = (lambda path, flags: os.open(path, flags, 0o600)) if args.trace_tools else None
+    opener = (lambda path, flags: os.open(path, flags, 0o600)) if args.trace_tools or trace_final_text else None
     with open(args.events, "x", encoding="utf-8", opener=opener) as output:
         def log(event):
             now = monotonic_ns()

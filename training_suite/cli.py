@@ -915,6 +915,8 @@ def build_parser() -> argparse.ArgumentParser:
                              help="Wait this many milliseconds of silence before committing the microphone turn")
     sophon_live.add_argument("--playback-prebuffer-ms", type=int, default=0,
                              help="Buffer this much initial speech or wait at most this many milliseconds")
+    sophon_live.add_argument("--turn-media", type=Path, help="Attach local stills or clips from a committed-turn manifest")
+    sophon_live.add_argument("--trace-final-text", action="store_true", help="Include final assistant text in the optional event log")
     sophon_live.add_argument("--events", type=Path, help="Write client timing with tool payloads excluded by default")
     sophon_live.add_argument("--trace-tools", action="store_true",
                              help="Include tool arguments and results in a private --events file")

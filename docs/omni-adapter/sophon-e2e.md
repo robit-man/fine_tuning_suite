@@ -192,6 +192,18 @@ python -m training_suite sophon-live-mic \
 
 The client fixes the session to the system default microphone and speaker at startup. Pass `--source` and `--sink` to select other devices. Speak, then pause to commit the private draft. Speaking again interrupts playback and stops the active speaker stream. Press Ctrl+C to end capture. The optional event file records device names, speech detection, server cancellation, first PCM arrival and playback drain. It includes elapsed milliseconds and the workstation monotonic timestamp in nanoseconds so a local device monitor can share the clock. The file omits waveform data, assistant text, and tool payloads. Use an acoustic or device monitor to measure first audible playback and the audible stop.
 
+Use `--turn-media path/to/turns.json` to attach local scenes when the acoustic server advertises the corresponding image or video input. Each array entry corresponds to one committed microphone turn. Use `null` for an audio-only turn. An abandoned draft keeps its attachment for the replacement draft. The next commit advances the schedule and logs the kind and generation of any attachment. Relative paths resolve beside the manifest. Each image or video frame accepts an optional `sha256` field to verify the source bytes.
+
+```json
+[
+  {"video": {"fps": 2, "frames": [{"path": "first.png"}, {"path": "last.png"}]}},
+  {"image": {"path": "still.jpg"}},
+  null
+]
+```
+
+Pass `--trace-final-text` with `--events` to record final assistant text with each generation for a local evaluation. The [scene recall replay](../../experiments/phosphor-prism/replay_prism_visual_history.py) uses this option to score answers on identical spoken questions with the forward clip, the reversed clip and the clip omitted. It captures a virtual speaker for listening review.
+
 The Prism experiment `probe_prism_virtual_duplex.py` runs this same client against the native server with two private PipeWire null sinks. It injects the frozen Boston and Baltimore requests through the capture sink's monitor and checks cancellation and subsequent playback on the separate output sink. Its output includes the client trace, monitor levels and fixture replies for semantic review. The monitor timestamps mark completion of captured Pulse blocks. Use a physical microphone and speaker to qualify acoustic latency and echo behavior.
 
 Set `speech_expression` in the native server's profile or pass `--speech-expression` at startup. The five levels are 0 flat, 1 restrained, 2 natural, 3 animated, and 4 exuberant. Level 0 disables the original Talker's validated cue markup in spoken output. Levels 1 through 4 guide the backplane's choice of existing cues and emphasis. The effect depends on the generated reply and the Talker. The setting is optional.

@@ -1,4 +1,18 @@
 {
+  "prism_spoken_scene_recall": {
+    "status": "microphone_route_and_caller_fixtures_verified_full_decoder_replay_pending",
+    "scope": "Production microphone client attachment tests and original Sophon caller recordings. The full native Prism answer replay still requires a decoder scope.",
+    "paired_episodes": ["forward", "reverse", "missing"],
+    "registered_spoken_cases": 12,
+    "caller_wavs": 4,
+    "caller_vad_start_phases": 8,
+    "single_commit_checks_passed": 32,
+    "caller_word_error_rates": [0.0, 0.15384615384615385, 0.0, 0.17647058823529413],
+    "focused_tests": 63,
+    "native_prism_answer_results": null,
+    "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-spoken-visual-history.rIcGB6/evidence.sha256",
+    "evidence_sha256": "6b2b5e41dea23e2224bf8568319d4f661d16800f4bfa909c9686cc7e2802182a"
+  },
   "prism_native_multimodal_history": {
     "status": "native_visual_history_packing_verified_full_spoken_recall_pending",
     "scope": "Pinned original Qwen4 vision tower, tokenizer and rotary geometry with production conversation wrapper. Scripted audio rows and language replies.",

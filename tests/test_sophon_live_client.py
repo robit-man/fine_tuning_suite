@@ -1,5 +1,7 @@
 import asyncio
 from contextlib import contextmanager
+from hashlib import sha256
+import json
 
 import pytest
 
@@ -8,7 +10,7 @@ pytest.importorskip("websockets")
 from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 from training_suite.sophon_acoustic_session import AcousticTurnSession, INPUT_FRAME_BYTES
 from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
-from training_suite.sophon_live_client import run_live
+from training_suite.sophon_live_client import read_turn_media, run_live
 from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_vad import SpeechBoundary
 
@@ -75,6 +77,86 @@ def test_live_client_discards_expired_input_and_commits_only_the_next_utterance(
         assert not any(event["type"] == "error" for event in events)
 
     asyncio.run(exercise())
+
+
+def test_committed_turn_media_survives_a_replaced_draft_and_advances_on_ack(tmp_path):
+    from PIL import Image
+
+    def still(name, color):
+        path = tmp_path / name
+        Image.new("RGB", (24, 24), color).save(path)
+        return {"path": name, "sha256": sha256(path.read_bytes()).hexdigest()}
+
+    scene = {"video": {"fps": 2, "frames": [still("red.png", "red"), still("blue.png", "blue")]}}
+    picture = {"image": still("green.png", "lime")}
+    manifest = tmp_path / "media.json"
+    manifest.write_text(json.dumps([scene, picture, None]))
+    media = read_turn_media(manifest)
+
+    async def exercise():
+        acknowledged = [asyncio.Event() for _ in range(3)]
+        committed, events = [], []
+
+        class Boundaries:
+            has_pending_speech = False
+
+            def feed(self, seq, _pcm):
+                schedule = {
+                    0: ("speech_started", None), 1: ("draft", 0),
+                    2: ("speech_resumed", None), 3: ("draft", 2), 4: ("commit", 2),
+                    5: ("speech_started", None), 6: ("draft", 5), 7: ("commit", 5),
+                    8: ("speech_started", None), 9: ("draft", 8), 10: ("commit", 8),
+                }
+                kind, edge = schedule[seq]
+                return [SpeechBoundary(kind, seq, edge)]
+
+        def run_turn(messages, *, media, await_commit, cancelled):
+            if not await_commit():
+                return
+            current = messages[-1]["content"]
+            if isinstance(current, list) and current[-1]["type"] == "video":
+                committed.append([image.getpixel((0, 0)) for image in current[-1]["frames"]])
+            elif isinstance(current, list):
+                committed.append(current[-1]["image"].getpixel((0, 0)))
+            else:
+                committed.append(current)
+            yield NativeAssistantTurn("Completed.\nNext line.", ())
+
+        @contextmanager
+        def factory():
+            with AcousticTurnSession(run_turn, lambda *_: object()) as session:
+                yield AcousticWebSocketSession(session, [{"role": "user", "content": ""}],
+                                               accepts_current_image=True, accepts_current_video=True)
+
+        async def frames():
+            for seq in range(11):
+                if seq in (5, 8):
+                    await acknowledged[(seq - 5) // 3].wait()
+                yield b"\0" * INPUT_FRAME_BYTES
+            await acknowledged[2].wait()
+
+        async def open_player():
+            pytest.fail("this attachment scheduling test needs no speech")
+
+        def log(event):
+            events.append(event)
+            if event["type"] == "playback.acknowledged":
+                acknowledged[event["generation"] - 2].set()
+
+        async with serve_acoustic_websocket(factory, port=0, accepts_current_image=True, accepts_current_video=True) as server:
+            port = server.sockets[0].getsockname()[1]
+            await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", frames(), Boundaries(),
+                                            open_player, lambda _text: None, log, trace_final_text=True, turn_media=media), timeout=5)
+        assert committed == [[(255, 0, 0), (0, 0, 255)], (0, 255, 0), ""]
+        assert [(row["generation"], row["kind"]) for row in events if row["type"] == "client.media_committed"] == [
+            (2, "video"), (3, "image"),
+        ]
+        assert [row["text"] for row in events if row["type"] == "response.text.final"] == ["Completed.\nNext line."] * 3
+
+    asyncio.run(exercise())
+    (tmp_path / "green.png").write_bytes(b"modified")
+    with pytest.raises(ValueError, match="SHA-256 differs"):
+        read_turn_media(manifest)
 
 
 @pytest.mark.parametrize("trace_tools", [False, True])
@@ -180,6 +262,7 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(tr
         assert committed == [bytes(index for index in (0, 1, 2) for _ in range(INPUT_FRAME_BYTES)),
                              bytes(index for index in (3, 4, 5) for _ in range(INPUT_FRAME_BYTES))]
         assert spoken == ["Interrupted answer", "New answer"]
+        assert all("text" not in row for row in events if row["type"] == "response.text.final")
         assert len(players) == 2 and players[0].returncode == -9 and players[1].returncode == 0
         assert set(players[0].chunks) == {b"\x01\x00" * 480}
         assert players[1].chunks == [b"\x02\x00" * 480]

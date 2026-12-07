@@ -1,14 +1,17 @@
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+import pytest
 import torch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments/sophon-voice"))
 
-from fit_e2_reference_residual import differentiate_chunk  # noqa: E402
+from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # noqa: E402
+from fit_e2_speaker_probe import predict  # noqa: E402
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():
@@ -35,3 +38,34 @@ def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_conte
     torch.testing.assert_close(eager_input.grad, recomputed_input.grad)
     assert (recomputed_input.grad.abs() > 0).all()
     assert stream.n == 1 and stream.chunks == [past]
+
+
+def test_pinned_centroid_uses_only_same_speaker_references_from_other_sessions(tmp_path):
+    def row(name, session):
+        return {"id": name, "session_id": session, "speaker_id": "speaker", "split": "dev",
+                "text_verbatim": f"text {name}", "audio": {"sha256": name}}
+
+    target, reference, third, fourth = (row("target", "chapter-a"), row("reference", "chapter-b"),
+                                        row("third", "chapter-b"), row("fourth", "chapter-c"))
+    manifest = tmp_path / "corpus.json"
+    selection = tmp_path / "selection.json"
+    manifest.write_text(json.dumps({"samples": [target, reference, third, fourth]}))
+    entries = [{"id": value["id"], "session": value["session_id"], "sha256": value["audio"]["sha256"]}
+               for value in (reference, third, fourth)]
+    selection.write_text(json.dumps({"target": entries}))
+    assert load_enrollment(selection, manifest, [(target, reference)]) == {"target": [reference, third, fourth]}
+    entries[2] = {"id": "target", "session": "chapter-a", "sha256": "target"}
+    selection.write_text(json.dumps({"target": entries}))
+    with pytest.raises(ValueError, match="independent chapters"):
+        load_enrollment(selection, manifest, [(target, reference)])
+
+
+def test_speaker_probe_has_finite_acoustic_gradients():
+    generator = torch.Generator().manual_seed(4)
+    mels = torch.randn(1, 20, 80, generator=generator, requires_grad=True)
+    weights = {"mean": torch.zeros(240), "scale": torch.ones(240), "bias": torch.zeros(192),
+               "readout": torch.randn(240, 192, generator=generator)}
+    embedding = predict(mels, weights)
+    torch.testing.assert_close(embedding.norm(dim=-1), torch.ones(1))
+    embedding[0, 0].backward()
+    assert torch.isfinite(mels.grad).all() and mels.grad.norm() > 0

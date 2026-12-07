@@ -693,6 +693,14 @@
         "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/CORNELL_CANDOR_BENCHMARK_OVERLAP.json",
         "sha256": "1111802e159552bb3fbd0639dfadd0f244b1bb50dde00769afd58e24424bd7db"
       },
+      "cornell_holdout_exclusions": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/candor-v1-transcript-source-neighborhood.N18Y5A/holdout-overlay.json",
+        "sha256": "2c5c834365cae28837ff39459ac385cc9d66a9f3e751132c1b36f0fbc6fabb57"
+      },
+      "cornell_holdout_lineage": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/candor-v1-transcript-source-neighborhood.N18Y5A/evidence.sha256",
+        "sha256": "be9eb6f0615b3a3eb64b3ad1a7f527923e2795565263d825b1ad2bfa1c7e77d0"
+      },
       "canary_audit": {
         "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/conversation-pilot.Jq9sCt/CANDOR_ANNOTATIONS_AUDIT.json",
         "sha256": "acd3d496d686c873e73033d7d0591fe11a1271853d0a27927d72edbb251490f9"

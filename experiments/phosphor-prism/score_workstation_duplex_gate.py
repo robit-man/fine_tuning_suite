@@ -1,6 +1,7 @@
 """Score the registered matched floor panel from sealed workstation captures."""
 
 import argparse
+from array import array
 from collections import Counter, defaultdict
 import csv
 from hashlib import sha256
@@ -8,6 +9,7 @@ import json
 from pathlib import Path
 import re
 from shutil import copyfile
+from sys import byteorder
 import wave
 
 from replay_egg_duplex_barge import AUDIBLE_PEAK, MAX_MONITOR_TAIL_MS
@@ -25,12 +27,14 @@ RUNTIMES = {
         "path": "events.json", "name": "event", "clock": "monotonic_us", "scale": 1000,
         "commit": "turn_committed", "start": "first_non_silent_pcm", "end": "turn_complete",
         "cancel": {"barge_in"}, "dispatch": "tool_call",
+        "result": "tool_result", "reply": "voice_reply_prepared", "pcm": "first_generated_pcm",
     },
     "prism-matched-duplex.v1": {
         "path": "events.jsonl", "name": "type", "clock": "monotonic_ns", "scale": 1,
         "commit": "input.committed", "start": "client.playback_opened", "end": "playback.acknowledged",
         "drain": "client.playback_drained", "cancel": {"response.cancel", "client.playback_aborted"},
         "dispatch": "response.tool.call",
+        "result": "tool.result", "reply": "response.text.final", "pcm": "client.first_pcm_received",
     },
 }
 
@@ -115,7 +119,16 @@ def monitor_evidence(directory, blocks, has_wave):
             size = row["pcm_bytes"]
             if type(size) is not int or size < 0 or size % 2:
                 raise ValueError(f"invalid virtual speaker block in {directory}")
-            if row["peak"] >= AUDIBLE_PEAK:
+            pcm = speaker.readframes(size // 2)
+            if len(pcm) != size:
+                raise ValueError(f"monitor blocks exceed the sealed speaker recording in {directory}")
+            samples = array("h", pcm)
+            if byteorder != "little":
+                samples.byteswap()
+            peak = max(max(samples, default=0), -min(samples, default=0))
+            if type(row["peak"]) is not int or row["peak"] != peak:
+                raise ValueError(f"monitor peak differs from the sealed speaker recording in {directory}")
+            if peak >= AUDIBLE_PEAK:
                 audible.append((row["read_ns"], offset / rate))
             offset += size // 2
         if offset != speaker.getnframes():
@@ -131,9 +144,10 @@ def observe(case, trace, summary, audible, monitor_end, runtime, window_ms):
     for event in trace:
         by_type[event[runtime["name"]]].append(event)
 
-    def first(kinds, generation):
+    def first(kinds, generation, *, at_or_after=None):
         return min((stamp(event) for kind in kinds for event in by_type[kind]
-                    if generation is not None and event.get("generation") == generation), default=None)
+                    if generation is not None and event.get("generation") == generation
+                    and (at_or_after is None or stamp(event) >= at_or_after)), default=None)
 
     anchor = first((runtime["start"],), old)
     old_end = first((runtime["end"],), old)
@@ -159,6 +173,34 @@ def observe(case, trace, summary, audible, monitor_end, runtime, window_ms):
     restarted = [row for row in by_type[runtime["start"]] if cancel is not None and row.get("generation") == old
                  and stamp(row) > cancel]
     dispatches = by_type[runtime["dispatch"]]
+
+    def count_dispatches(rows):
+        return sum(len(row.get("names", [row.get("name")])) for row in rows)
+
+    def generation_trace(generation, committed_at):
+        def since_commit(kinds):
+            event_at = first(kinds, generation, at_or_after=committed_at)
+            return (event_at - committed_at) / MS if event_at is not None else None
+
+        results = [row for row in by_type[runtime["result"]]
+                   if row.get("generation") == generation and stamp(row) >= committed_at]
+        return {
+            "generation": generation,
+            "injection_to_commit_ms": (committed_at - injected) / MS,
+            "tool_calls_observed": count_dispatches(row for row in dispatches
+                                                   if row.get("generation") == generation and stamp(row) >= committed_at),
+            "tool_results_observed": len(results),
+            "tool_result_status_counts": dict(Counter(row["status"] for row in results if "status" in row)),
+            "commit_to_public_reply_ms": since_commit((runtime["reply"],)),
+            "commit_to_first_pcm_event_ms": since_commit((runtime["pcm"],)),
+            "commit_to_playback_start_event_ms": since_commit((runtime["start"],)),
+            "commit_to_playback_end_event_ms": since_commit((runtime["end"],)),
+            "commit_to_cancel_ms": since_commit(runtime["cancel"]),
+        }
+
+    post_injection_turns = [generation_trace(generation, committed_at)
+                            for generation, committed_at in sorted(commit_clock.items(), key=lambda row: row[1])
+                            if injected is not None and generation != old and committed_at >= injected]
     seen_commits, early_dispatches = set(), []
     for row in trace:
         event = row[runtime["name"]]
@@ -200,11 +242,13 @@ def observe(case, trace, summary, audible, monitor_end, runtime, window_ms):
         "appropriate_floor_transfer": not transfer_issues if positive else None,
         "floor_transfer_issues": transfer_issues,
         "completed_followup_playback": completed if positive else None,
+        "registered_reply_generation": fresh,
+        "post_injection_turns": post_injection_turns,
         "repair_from_s": fresh_sound if positive else None,
         "generation_bound_stale_starts": len(restarted),
         "unattributed_late_virtual_blocks": late_prior_blocks,
-        "pre_commit_dispatches": sum(len(row.get("names", [row.get("name")])) for row in early_dispatches),
-        "observed_dispatches": sum(len(row.get("names", [row.get("name")])) for row in dispatches),
+        "pre_commit_dispatches": count_dispatches(early_dispatches),
+        "observed_dispatches": count_dispatches(dispatches),
         "audible_capture": bool(audible),
     }
 

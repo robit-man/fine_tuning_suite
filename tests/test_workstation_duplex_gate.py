@@ -2,6 +2,8 @@ import csv
 from hashlib import sha256
 import importlib
 from pathlib import Path
+import struct
+import wave
 
 import pytest
 
@@ -55,6 +57,19 @@ def test_floor_transfer_uses_causal_window_generation_fence_and_playout(duplex, 
     assert violation["unattributed_late_virtual_blocks"] == 1
     assert violation["pre_commit_dispatches"] == 1
     assert violation["appropriate_floor_transfer"] is False
+    assert violation["post_injection_turns"][0]["tool_calls_observed"] == 1
+
+    missing_reply = observe(opening + [cut, event(spec["commit"], 3, 1600),
+                                       event(spec["dispatch"], 3, 1700, name="safe_math_eval"),
+                                       event(spec["result"], 3, 1750, status="error"),
+                                       event(spec["commit"], 4, 1850),
+                                       event(spec["reply"], 4, 1950), event(spec["pcm"], 4, 2000)])
+    first_repair, later_turn = missing_reply["post_injection_turns"]
+    assert missing_reply["registered_reply_generation"] == 3
+    assert first_repair["tool_results_observed"] == 1 and first_repair["commit_to_public_reply_ms"] is None
+    assert first_repair["tool_result_status_counts"] == {"error": 1}
+    assert later_turn["commit_to_public_reply_ms"] == 100 and later_turn["commit_to_first_pcm_event_ms"] == 150
+    assert missing_reply["completed_followup_playback"] is False
 
     if "drain" in spec:
         incomplete = [row for row in reply if row[spec["name"]] != spec["drain"]]
@@ -74,6 +89,17 @@ def test_partial_controls_cannot_satisfy_the_false_interruption_gate(duplex):
     assert failed["numerator_confirmed"] == 5
     assert failed["denominator_registered"] == 80
     assert failed["result"] == "failed"
+
+
+def test_speaker_audibility_is_bound_to_pcm_not_just_logged_peaks(duplex, tmp_path):
+    with wave.open(str(tmp_path / "speaker.wav"), "wb") as speaker:
+        speaker.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
+        speaker.writeframes(struct.pack("<4h", 0, 199, -32768, 250))
+    blocks = [{"read_ns": 10, "pcm_bytes": 4, "peak": 199}, {"read_ns": 20, "pcm_bytes": 4, "peak": 32768}]
+    assert duplex.monitor_evidence(tmp_path, blocks, True) == ([(20, 2 / 24_000)], 20)
+    blocks[0]["peak"] = 200
+    with pytest.raises(ValueError, match="monitor peak differs"):
+        duplex.monitor_evidence(tmp_path, blocks, True)
 
 
 def test_listening_import_rejects_changed_reviewer_audio(duplex, tmp_path):

@@ -146,6 +146,14 @@ def test_profile_accepts_fused_decode_for_resident_int8(profile_file):
     assert read_profile(profile_file)["qwen4"]["fused_int8_decode"] is True
 
 
+def test_profile_accepts_grouped_prefill_independently_of_decode(profile_file):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64,
+                       "resident_int8_experts": True, "fused_int8_prefill": True}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"]["fused_int8_prefill"] is True
+
+
 def test_video_profile_requires_native_backplane_and_pins(profile_file):
     path = profile_file.parent
     (path / "video.safetensors").touch()
@@ -228,6 +236,9 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_layers": -1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "fused_int8_decode": True}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "fused_int8_prefill": True}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "resident_int8_experts": True, "fused_int8_prefill": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
                "resident_int8_experts": True, "fused_int8_decode": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": True,

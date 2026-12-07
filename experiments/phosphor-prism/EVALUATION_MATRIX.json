@@ -1,4 +1,68 @@
 {
+  "prism_native_grouped_int8_prefill": {
+    "status": "component_and_native_single_layer_integration_verified",
+    "scope": "Paired same-A100 expert projection component benchmark from the pinned checkpoint with synthetic hidden states, plus the native expert replacement on one pinned layer.",
+    "profile_flag": "qwen4.fused_int8_prefill",
+    "layer_token_pairs": 15,
+    "tokens_per_prompt": [
+      8,
+      64,
+      256,
+      1024,
+      4096
+    ],
+    "prompt_4096_component_ms": {
+      "20": {
+        "eager_int8_median_ms": 83.83111400326015,
+        "grouped_int8_median_ms": 4.933052499836776,
+        "relative_l2_to_eager_int8": 0.004143193364143372
+      },
+      "30": {
+        "eager_int8_median_ms": 85.36041800107341,
+        "grouped_int8_median_ms": 4.965132997313049,
+        "relative_l2_to_eager_int8": 0.0035247644409537315
+      },
+      "39": {
+        "eager_int8_median_ms": 82.82565999979852,
+        "grouped_int8_median_ms": 5.14930349891074,
+        "relative_l2_to_eager_int8": 0.0028872874099761248
+      }
+    },
+    "maximum_relative_l2_to_eager_int8": 0.004217613022774458,
+    "all_sentinel_columns_exact_zero": true,
+    "cold_first_dispatch_ms": 1963.8000929990085,
+    "native_module_smoke": {
+      "scope": "Native expert replacement and warmup with one real Qwen4 checkpoint layer and synthetic routed inputs.",
+      "dispatch_calls": [
+        [
+          "decode",
+          1
+        ],
+        [
+          "prefill",
+          8
+        ],
+        [
+          "decode",
+          1
+        ],
+        [
+          "prefill",
+          128
+        ]
+      ],
+      "single_token_relative_l2": 0.0,
+      "multi_token_relative_l2": 0.004219047725200653,
+      "resident_weight_bytes": 830472192
+    },
+    "focused_tests_passed": 58,
+    "default_changed": false,
+    "spoken_replay_plan": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-fused-int8-prefill-spoken.jzm4Z0",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-int8-grouped-prefill.mJPMHp/combined-evidence.sha256",
+      "sha256": "57319285805e6ec3d0202a618bd4e3173d068a20517256d0089a1f6b454ee31d"
+    }
+  },
   "prism_native_fused_int8_decode": {
     "status": "component_and_checkpoint_layer_integration_verified",
     "scope": "Scoped A100 component test using original routed expert weights and synthetic hidden states. Started and timed separately from native speech.",

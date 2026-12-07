@@ -65,7 +65,7 @@ def assistant_target_loss(model, ids, target_start, *, target_logits_only=False)
     return model(input_ids=ids, labels=labels, use_cache=False).loss
 
 
-def train(args, updates, validation, *, target_logits_only=False):
+def train(args, updates, validation, *, target_logits_only=False, loss_weights=None):
     import torch
     from peft import get_peft_model_state_dict, set_peft_model_state_dict
     from probe_ornith_lora import load_trainable
@@ -104,9 +104,12 @@ def train(args, updates, validation, *, target_logits_only=False):
     for step, batch in enumerate(updates[completed:], start=completed + 1):
         optimizer.zero_grad()
         losses = {}
-        for row in batch:
+        weights = loss_weights[step - 1] if loss_weights is not None else None
+        normalizer = sum(weights) if weights is not None else len(batch)
+        for index, row in enumerate(batch):
             value = loss(row)
-            (value / len(batch)).backward()
+            weighted = value if weights is None else value * weights[index]
+            (weighted / normalizer).backward()
             losses[row["id"]] = value.item()
         norm = torch.nn.utils.clip_grad_norm_(list(trainable.values()), 1.0, error_if_nonfinite=True).item()
         optimizer.step()

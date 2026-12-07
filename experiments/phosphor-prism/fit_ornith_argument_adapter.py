@@ -1,7 +1,7 @@
 """Fit a native Ornith development adapter on literal argument and receipt targets."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from fcntl import LOCK_EX, LOCK_NB, flock
 import json
 from pathlib import Path
@@ -54,6 +54,21 @@ def schedule(rows, rehearsal, epochs, seed):
     return updates, evaluation
 
 
+def balanced_variant_weights(updates):
+    """Give the three speech acts equal weight within each literal-argument group."""
+    weights = []
+    for batch in updates:
+        # The last two targets are the independently scheduled typed rehearsal.
+        literal = batch[:-2]
+        variants = [row["id"].split("/", 1)[0].rsplit("-", 1)[-1] for row in literal]
+        counts = Counter(variants)
+        if set(counts) != {"direct", "corrected", "quoted"}:
+            raise ValueError("balanced variant loss requires all three speech acts")
+        mass = len(literal) / len(counts)
+        weights.append([*(mass / counts[variant] for variant in variants), 1.0, 1.0])
+    return weights
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("packed", "rehearsal", "snapshot", "out"):
@@ -66,6 +81,8 @@ def main():
     parser.add_argument("--allocator-mib", type=int, default=46_000)
     parser.add_argument("--target-logits-only", action="store_true",
                         help="Project only native positions that predict unmasked assistant targets")
+    parser.add_argument("--balance-variants", action="store_true",
+                        help="Give direct, corrected and quoted speech equal literal-argument loss weight")
     parser.add_argument("--plan-only", action="store_true")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
@@ -74,6 +91,7 @@ def main():
     targets = frozen_rows(args.packed, args.packed_sha256)
     rehearsal = read_rows(args.rehearsal, args.rehearsal_sha256)
     updates, evaluation = schedule(targets, rehearsal, args.epochs, args.seed)
+    weights = balanced_variant_weights(updates) if args.balance_variants else None
     recipe = {"packed_sha256": args.packed_sha256, "rehearsal_sha256": args.rehearsal_sha256,
               "model_snapshot": str(args.snapshot.resolve(strict=True)),
               "chat_template_sha256": file_sha(args.snapshot / "chat_template.jinja"),
@@ -85,6 +103,8 @@ def main():
               "validation": [row["id"] for row in evaluation]}
     if args.target_logits_only:
         recipe["loss_projection"] = "assistant_targets_only"
+    if weights is not None:
+        recipe["loss_weights"] = weights
     args.out.mkdir(mode=0o700, exist_ok=True)
     with (args.out / "fit.lock").open("a") as lock:
         flock(lock, LOCK_EX | LOCK_NB)
@@ -95,7 +115,7 @@ def main():
             raise ValueError("resume requires the original recipe and its optimizer checkpoint")
         path.write_text(json.dumps(recipe, indent=2) + "\n")
         if not args.plan_only:
-            train(args, updates, evaluation, target_logits_only=args.target_logits_only)
+            train(args, updates, evaluation, target_logits_only=args.target_logits_only, loss_weights=weights)
     print(json.dumps({"updates": len(updates), "validation_targets": len(evaluation), "plan_only": args.plan_only}))
 
 

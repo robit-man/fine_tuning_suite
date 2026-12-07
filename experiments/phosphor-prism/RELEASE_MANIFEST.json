@@ -1,4 +1,18 @@
 {
+  "conversation_frozen_speech_lineage": {
+    "profiles": [
+      "Ornith Phosphor",
+      "Qwen4 Prism"
+    ],
+    "publisher_declared_sophon_license": "Apache-2.0",
+    "duplexjev_research_release_license": "CC BY-NC 4.0",
+    "publisher_statement": "https://github.com/adventists-ai/sophon-realtime/issues/3#issuecomment-6886030745",
+    "tested_voice_distribution_permission": "unverified",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/conversation-frozen-speech-lineage.gKdQo4/evidence.sha256",
+      "sha256": "4e835ac7619a55df113d12aa0960ed61b76616f97f3de029191c6eaf0c45c88b"
+    }
+  },
   "prism_local_offline_acoustic_bundle": {
     "status": "local_bundle_and_native_components_verified",
     "release_eligible": false,

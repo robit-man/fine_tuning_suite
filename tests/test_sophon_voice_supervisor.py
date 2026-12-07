@@ -4,10 +4,13 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
 
 import pytest
 
 from training_suite.core.state import StateStore
+from training_suite.training.sophon_voice import campaign
 from training_suite.training.sophon_voice import cycles
 from training_suite.training.sophon_voice import supervisor
 
@@ -183,6 +186,123 @@ def test_unattended_cycle_resumes_only_after_passing_review(tmp_path, plan, monk
     if converges:
         assert steps[1] == load(tmp_path / "cycle/000001.review.json")["resume"]
     assert cycles._run_cycle(settings, runner) == result
+
+
+def test_campaign_waits_for_admission_and_resumes_winner_without_rerunning_pilots(tmp_path, plan, monkeypatch):
+    runner = RegistryRunner(tmp_path)
+    monkeypatch.setattr(supervisor, "discover", snapshot)
+    variants = ["latent-control", "codec-rehearsal"]
+    config = put(tmp_path / "campaign.json", {
+        "schema": campaign.SCHEMA, "variants": [{"id": name} for name in variants],
+        "seeds": [11, 22, 33], "promote": "codec-rehearsal", "selection_metric": "heldout_score",
+    })
+    assert campaign.run_campaign(config, runner)["status"] == "waiting_for_admitted_inputs"
+    assert runner.store.list_jobs() == []
+    entry = put(tmp_path / "native.py", {})
+    command = {"entry": ref(entry), "argv": [str(entry)]}
+    rollout = {"gpu_uuids": [GPU_A], "vram_mib": 10_000, "segment_seconds": 100}
+
+    for name in variants:
+        directory = tmp_path / name
+        directory.mkdir()
+        put(directory / "admitted.json", {
+            "variant": name, "trainer": command, "evaluator": command, "sanity": command,
+            "working_directory": str(tmp_path), "inputs": plan["inputs"],
+            "checkpoint_every_updates": 200, "quality_gates": list(GATES),
+            "pilot": {**rollout, "max_segments": 1}, "long": {**rollout, "max_segments": 2},
+        })
+
+    actual_start = runner.start
+
+    def start(**kwargs):
+        job_id = actual_start(**kwargs)
+        ticket = Path(kwargs["environment"]["SOPHON_VOICE_ADMISSION"])
+        data = load(ticket)
+        next_step = (load(Path(data["resume"]["path"]))["step"] if data["resume"] else 0) + 16
+        worker_receipt(ticket, step=next_step)
+        runner.finish(job_id)
+        return job_id
+
+    def evaluate_or_sanity(argv, **kwargs):
+        output = Path(argv[-1])
+        if "--completion" not in argv:
+            return put(output, {"kind": "sanity", "evidence": [plan["inputs"]["targets"]],
+                                "inputs": {key: item["sha256"] for key, item in plan["inputs"].items()},
+                                "gates": dict.fromkeys(campaign.SANITY_GATES, True)})
+        completion = Path(argv[-3])
+        completed = load(completion)
+        admission = load(Path(completed["admission"]["path"]))
+        evaluate(output, plan, completion, passed=True)
+        data = {**load(output), "metrics": {"heldout_score": admission["seed"]},
+                "converged": admission["phase"] == "long" and admission["index"] == 2}
+        return put(output, data)
+
+    monkeypatch.setattr(runner, "start", start)
+    monkeypatch.setattr(cycles.subprocess, "run", evaluate_or_sanity)
+    result = campaign.run_campaign(config, runner)
+    assert result["status"] == "converged"
+    assert result["selected"] == "codec-rehearsal"
+    assert load(tmp_path / "selected.json")["seed"] == 33
+    assert len(runner.store.list_jobs()) == 8
+    assert campaign.run_campaign(config, runner) == result
+    assert len(runner.store.list_jobs()) == 8
+
+
+def test_cycle_distinguishes_reboot_from_a_same_boot_stale_job(tmp_path, plan, monkeypatch):
+    run, runner = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, runner, tmp_path)
+    boot = put(tmp_path / "boot", "boot-1")
+    monkeypatch.setattr(supervisor, "BOOT_ID", boot)
+    job = runner.store.get_job(job_id)
+    metadata = {**job["metadata"], "host_boot_id": boot.read_text(),
+                "gpu_lease": {**job["metadata"]["gpu_lease"], "owner": "voice-test"}}
+    runner.store.update_job(job_id, status="running", started_at=NOW.isoformat(), metadata=metadata)
+    active = runner.store.get_job(job_id)
+    assert not cycles._record_reboot(runner, active, ticket)
+    boot.write_text("boot-2", encoding="ascii")
+    monkeypatch.setattr(supervisor, "discover", lambda: snapshot([{"owner": "voice-test"}]))
+    assert not cycles._record_reboot(runner, active, ticket)
+    monkeypatch.setattr(supervisor, "discover", snapshot)
+    assert cycles._record_reboot(runner, active, ticket)
+    assert runner.store.get_job(job_id)["metadata"]["confirmed_host_restart"]
+    assert runner.store.get_job(job_id)["status"] == "failed"
+
+
+def test_supervised_talker_optimizer_continues_exactly_across_boundary(tmp_path, plan, monkeypatch):
+    import torch
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    import fit_shared_talker as fit
+
+    monkeypatch.setattr(torch.nn.Module, "cuda", lambda self: self)
+    monkeypatch.setattr(torch.cuda, "get_rng_state", torch.get_rng_state)
+    monkeypatch.setattr(torch.cuda, "set_rng_state", lambda state: None)
+    inputs = {
+        "train": [fit.Utterance(torch.eye(2) * strength, torch.zeros((2, 2)),
+                               torch.full((2, 2), strength), torch.zeros(2, dtype=torch.long))
+                  for strength in (.25, .5, 1.)],
+    }
+    plan_pin = ref(put(tmp_path / "native-plan.json", plan))
+
+    def fit_updates(name, updates, resume=None):
+        out = tmp_path / name
+        out.mkdir()
+        args = SimpleNamespace(seed=42, rank=2, rate=.001, out=out, supervised_arm="latent")
+        admission = {"plan": plan_pin, "resume": resume, "elapsed_seconds": 400,
+                     "checkpoint_every_updates": 2}
+        ticket = ref(put(out / "admission.json", admission))
+        fit.fit_supervised(args, (ticket, admission, updates), monotonic(), (2, 2), inputs,
+                           None, torch.ones(2), torch.eye(2), None)
+        training = load(out / "training.json")
+        return training["checkpoints"][-1]
+
+    first = fit_updates("first", 3)
+    second = fit_updates("second", 4, first)
+    direct = fit_updates("direct", 7)
+    resumed = load(Path(second["path"]))
+    uninterrupted = load(Path(direct["path"]))
+    assert resumed["step"] == uninterrupted["step"] == 7
+    assert resumed["files"]["weights"]["sha256"] == uninterrupted["files"]["weights"]["sha256"]
 
 
 def test_broker_submission_and_verified_resume_roundtrip(tmp_path, plan, monkeypatch):

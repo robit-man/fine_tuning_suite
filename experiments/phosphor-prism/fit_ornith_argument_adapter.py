@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--seed", type=int, default=831017)
     parser.add_argument("--allocator-mib", type=int, default=46_000)
+    parser.add_argument("--target-logits-only", action="store_true",
+                        help="Project only native positions that predict unmasked assistant targets")
     parser.add_argument("--plan-only", action="store_true")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
@@ -81,6 +83,8 @@ def main():
               "epochs": args.epochs, "seed": args.seed, "learning_rate": args.learning_rate,
               "allocator_mib": args.allocator_mib, "updates": [[row["id"] for row in batch] for batch in updates],
               "validation": [row["id"] for row in evaluation]}
+    if args.target_logits_only:
+        recipe["loss_projection"] = "assistant_targets_only"
     args.out.mkdir(mode=0o700, exist_ok=True)
     with (args.out / "fit.lock").open("a") as lock:
         flock(lock, LOCK_EX | LOCK_NB)
@@ -91,7 +95,7 @@ def main():
             raise ValueError("resume requires the original recipe and its optimizer checkpoint")
         path.write_text(json.dumps(recipe, indent=2) + "\n")
         if not args.plan_only:
-            train(args, updates, evaluation)
+            train(args, updates, evaluation, target_logits_only=args.target_logits_only)
     print(json.dumps({"updates": len(updates), "validation_targets": len(evaluation), "plan_only": args.plan_only}))
 
 

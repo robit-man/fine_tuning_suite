@@ -50,7 +50,22 @@ def schedule(rows, rehearsal, epochs, seed):
     return updates, [row for pair in grouped["validation"].values() for row in pair.values()]
 
 
-def train(args, updates, validation):
+def assistant_target_loss(model, ids, target_start, *, target_logits_only=False):
+    if target_logits_only:
+        import torch
+        from torch.nn.functional import cross_entropy
+
+        # The final user token predicts the first assistant token. The full input
+        # is still passed through the native trunk, so attention keeps its context.
+        positions = torch.arange(target_start - 1, ids.shape[1] - 1, device=ids.device)
+        logits = model(input_ids=ids, logits_to_keep=positions, use_cache=False).logits
+        return cross_entropy(logits.float().flatten(0, 1), ids[:, target_start:].flatten())
+    labels = ids.clone()
+    labels[:, :target_start] = -100
+    return model(input_ids=ids, labels=labels, use_cache=False).loss
+
+
+def train(args, updates, validation, *, target_logits_only=False):
     import torch
     from peft import get_peft_model_state_dict, set_peft_model_state_dict
     from probe_ornith_lora import load_trainable
@@ -63,9 +78,7 @@ def train(args, updates, validation):
 
     def loss(row):
         ids = torch.tensor([row["input_ids"]], dtype=torch.long, device="cuda")
-        labels = ids.clone()
-        labels[:, :row["assistant_target_start"]] = -100
-        return model(input_ids=ids, labels=labels, use_cache=False).loss
+        return assistant_target_loss(model, ids, row["assistant_target_start"], target_logits_only=target_logits_only)
 
     def evaluate():
         with torch.inference_mode():

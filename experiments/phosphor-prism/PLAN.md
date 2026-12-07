@@ -32,6 +32,8 @@ Phase 2 is the priority. Phase 0–1 artifact inventory and the independent Pris
 
 The [conversational alignment plan](CONVERSATION_ALIGNMENT_PLAN.md) registers the current two-model goal, the training comparisons, and the quantitative acceptance gates for naturalness, native tools, expressiveness, and duplex execution.
 
+The [FT-VOICE-001 speech qualification plan](../sophon-voice/PLAN.md) governs independent Talker, decoder, vocoder, and conditioning candidates. Use the existing Phosphor and Prism speech packages as references. Test each eligible speech checkpoint through the resident GPU 1 Prism harness with full tools and the original playback and interruption controls.
+
 ## Workstation qualification with Phosphor Harness
 
 1. Pin Phosphor Harness and the adapter revision running on the Egg. Verify the adapter schema inventory and load the same engaged live-call prompt. Use the canonical local portal for discovery and execution while Prism owns native acoustic decoding, committed tool calls, history, and the original Talker. Keep workstation state and test files on the workstation. Qualify device-dependent tools, worker connectors, and recall individually.

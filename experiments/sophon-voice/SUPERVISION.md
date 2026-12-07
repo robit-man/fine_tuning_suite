@@ -1,0 +1,44 @@
+# FT-VOICE-001 training supervision
+
+The supervisor coordinates one seed and one immutable recipe in a private run directory on the experiment volume. Use human and open-reference evaluation under the voice runbook. Dataset, model, audited target, recipe, and held-out manifest revisions remain pinned through resume. No segment changes a production speech asset.
+
+## Training and review intervals
+
+| Boundary | Enforcement |
+|---|---|
+| Before native fitting | The pinned preflight records the native forward, target reconstruction, stock baseline, and dataset admission gates. The target branch is A or B. Actual evidence files are verified. |
+| Before long training | Three distinct, successful pilot seeds with the same model, data, targets, and held-out evaluation. Combined charged execution fits within 72 GPU-hours. |
+| During fitting | Checkpoint after the recipe's interval of 100–500 optimizer updates or 30 minutes, whichever comes first, and at a cooperative stop. Retain weight and training-state files for the latest resumable checkpoint. |
+| At each segment | Allow up to 100 elapsed training hours between successful reviews. Include wall time since the previous review in retries. On two GPUs, a 100-hour segment requires up to 200 GPU-hours. |
+| Before continuation | Verify the terminal job, checkpoint hashes, and held-out evidence against the registered gates. A failure blocks the next segment. A terminal failed job may be explicitly retried from a verified saved state or the preceding verified state. |
+
+Start with the runbook's 16–32-clip overfit sanity check and bounded pilot. Measure training throughput over 100 steady-state updates before budgeting a long segment. Use the measured audio seconds per wall second, peak memory, and actual GPU count to size the run. Routine checkpoint or audit churn is independent of the longer review interval.
+
+## Submit and resume through the suite
+
+Use an existing persistent `JobRunner` (such as one held by the suite service) and a dedicated `SegmentSupervisor` rooted outside production. Initialize it once with this plan structure. File references use an absolute local path and a lowercase SHA-256, produced by `artifact_ref(path)`.
+
+- `schema` is `robit.sophon-voice-supervision.v1`. Include `run_id`, `phase` (`pilot` or `long`), `seed`, and `checkpoint_every_updates`.
+- `inputs` is a mapping with `model`, `dataset`, `targets`, `evaluation`, `recipe`, and `preflight` file references. The preflight is a JSON object with `kind: preflight`, `target_branch: A` or `B`, and an `inputs` mapping of the other named pins to their SHA-256 values. Include a boolean `gates` map with `native_forward`, `target_reconstruction`, `stock_baseline`, and `dataset_admission`, plus an `evidence` list of file references produced by those checks.
+- `quality_gates` lists the evaluator's named requirements. Freeze the suite and numeric thresholds behind the evaluation manifest before selecting checkpoints. The supervisor verifies the evaluator's signed-off boolean decisions and evidence pins. Actual biometric identity, audio fidelity, naturalness, latency, and tool measurements come from the evaluator.
+- A long plan includes `pilot_reviews`, three file pins to supervisor-generated passing review receipts. Its seed selects the corresponding pilot checkpoint for initial resume. An optional `max_gpu_seconds` limits cumulative training cost for the run. The shared campaign should also allocate the 72 GPU-hour pilot envelope across the individual seed plans.
+
+`submit(runner, command=..., cwd=..., gpu_uuids=..., vram_mib=..., elapsed_seconds=...)` obtains current broker discovery and records relevant lease warnings and commitments. An occupied multi-GPU scope waits until the affected leases release or are lawfully relocated through the broker. A compatible positively budgeted single-GPU scope can share. The broker remains the final capacity authority. The module supplies exact GPU UUIDs through the existing broker wrapper. The trainer reports readiness through the suite's `DISTILL_READY_FILE` after CUDA residency. The launcher wraps the trainer in a timeout whose TERM grace fits inside the approved interval.
+
+The trainer obtains its unique output directory and admission from `SOPHON_VOICE_SEGMENT_OUT` and `SOPHON_VOICE_ADMISSION`. Verify the pinned graph and data files before fitting. Restore the exact `resume` checkpoint pin when present. Keep original planner and voice snapshots outside the run directory. The trainer writes immutable JSON records under the segment output directory.
+
+| Receipt | Required values |
+|---|---|
+| Checkpoint manifest | `schema`, `kind: checkpoint`, `admission_sha256`, cumulative optimizer `step`, segment `elapsed_seconds`, `state_has` containing `optimizer`, `scheduler`, `rng`, and `sampler`, and `files.weights` and `files.trainer_state` as file pins. |
+| Worker completion | `schema`, `kind: training`, `admission_sha256`, `resumed_from` equal to the admission's `resume` pin or null, measured training `elapsed_seconds` rounded up to seconds, final `step`, and ordered `checkpoints` as manifest pins. The final checkpoint records the segment's final state. |
+| Evaluation | `kind: evaluation`, exact `checkpoint` pin, held-out `evaluation_manifest_sha256`, explicit boolean `gates`, and pinned `evidence` from the registered evaluation. |
+
+A monitor reopens the run directory and uses the recorded job ID and live suite job state. A turn timeout or missing status update is insufficient to mark a job terminal. If killed before the job receipt was persisted, recover the database job by its `sophon_voice_admission_sha256` metadata before retrying any launch.
+
+Call `finish(runner, index, job_id, worker_receipt=...)` once the job registry reports terminal. Intermediate checkpoint manifests establish cadence. Terminal and resume manifests additionally verify weight and private state content. Call `review(index, evaluation=...)` with held-out evidence bound to that checkpoint. On an interrupted job, a verified trainer receipt can preserve a complete checkpoint. Use `review(index, retry_failed_job=True)` for an intentional retry after the failed job has been recorded and diagnosed. If the crashed trainer left no valid receipt, the registry interval up to the segment cap supplies a conservative cost charge, and restart uses the preceding pinned checkpoint when available.
+
+For agent supervision, assign one coordinator to the scoped job and review ledger, one reviewer to audio and retention evidence, and one engineer to diagnosis or repair. Independent evidence can run in parallel within broker capacity. Only reviewed checkpoint lineage enters the next interval. A runtime lease, transcript, or fixture test does not establish voice qualification or permission to publish.
+
+## Current scope
+
+The code verifies receipt mechanics through CPU fixtures and the suite's persistent job store. End-to-end training admission still depends on measured preflight evidence, a trainer that writes the defined manifests, and actual broker admission. The initial supervisor tests create no CUDA process or model checkpoint.

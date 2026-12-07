@@ -80,6 +80,41 @@ _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
 
 
+@pytest.mark.parametrize("progressive", [False, True])
+def test_final_speech_policy_keeps_tool_prefaces_private(progressive):
+    pytest.importorskip("referencing")
+    call = NativeToolCall("weather-1", "weather", {"city": "Seattle"})
+    drafts = "I have no weather report."
+    spoken = []
+
+    class Backplane:
+        supports_speech_prefix = True
+
+        def complete_turn(self, messages, *, on_speech_prefix=None, **_options):
+            assert on_speech_prefix is None
+            if messages[-1]["role"] == "tool":
+                assert messages[-2] == NativeAssistantTurn(drafts, (call,)).as_message()
+                assert messages[-1]["tool_call_id"] == call.id
+                return NativeAssistantTurn("It is seventeen degrees.", ())
+            return NativeAssistantTurn(drafts, (call,))
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            spoken.append(text)
+            yield b"\0\1"
+
+        def continuing_frames(self, *_args, **_kwargs):
+            pytest.fail("the decoder can still emit a tool call in this round")
+
+    runtime = NativeTurnRuntime(Backplane(), Speech(), progressive_speech=progressive, speak_tool_prefaces=False)
+    events = list(runtime.run_committed_turn(
+        _USER, tools=_DEFINITIONS, dispatch=lambda call, _: NativeToolResult(call, "ok", {"degrees": 17}),
+    ))
+    assert events == [NativeAssistantTurn("", (call,)), NativeToolResult(call, "ok", {"degrees": 17}),
+                      NativeAssistantTurn("It is seventeen degrees.", ()), NativeSpeechFrame(b"\0\1")]
+    assert spoken == ["It is seventeen degrees."]
+
+
 @pytest.mark.parametrize("receipt_status,spoken", [("ok", "The answer is four hundred eight."),
                                                   ("error", "The answer is 408.")])
 def test_verified_integer_is_spoken_without_changing_native_results(receipt_status, spoken):

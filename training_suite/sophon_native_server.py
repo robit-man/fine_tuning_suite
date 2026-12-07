@@ -255,7 +255,7 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
 
 def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,
                   trace_turn_timing: bool = False, progressive_speech: bool = False,
-                  cache_system_prefix: bool = False):
+                  cache_system_prefix: bool = False, speak_tool_prefaces: bool = True):
     from training_suite.sophon_acoustic_session import AcousticTurnSession
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, _tool_validators
@@ -331,6 +331,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         metadata["progressive_speech"] = True
     if cache_system_prefix:
         metadata["system_prefix_cache"] = True
+    if not speak_tool_prefaces:
+        metadata["speak_tool_prefaces"] = False
     accepts_current_image = getattr(backplane, "accepts_current_image", getattr(backplane, "processor", None) is not None)
     accepts_current_video = getattr(backplane, "accepts_current_video", False)
     if accepts_current_image:
@@ -361,7 +363,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
 
             prefix_cache = Qwen4SystemPrefixCache()
         runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech,
-                                    system_prefix_cache=prefix_cache)
+                                    system_prefix_cache=prefix_cache, speak_tool_prefaces=speak_tool_prefaces)
         with ExitStack() as stack:
             if harness_settings is not None:
                 tools = stack.enter_context(PrismPortalTools(harness_settings["url"], harness_settings["token_file"]))
@@ -488,6 +490,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Test committed Qwen4 sentence streaming with a stock Talker using T32_SPLIT=1")
     parser.add_argument("--cache-system-prefix", action="store_true",
                         help="Test native Qwen4 prompt prefill reuse within the current voice session")
+    parser.add_argument("--no-tool-prefaces", action="store_true",
+                        help="Publish spoken replies only after the model has completed its tool calls")
 
 
 def run_cli(args: argparse.Namespace) -> None:
@@ -502,7 +506,8 @@ def run_cli(args: argparse.Namespace) -> None:
         factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
                                          trace_turn_timing=args.trace_turn_timing,
                                          progressive_speech=args.progressive_speech,
-                                         cache_system_prefix=args.cache_system_prefix)
+                                         cache_system_prefix=args.cache_system_prefix,
+                                         speak_tool_prefaces=not args.no_tool_prefaces)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 

@@ -165,7 +165,7 @@ class NativeTurnRuntime:
 
     def __init__(
         self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None,
-        *, progressive_speech: bool = False, system_prefix_cache=None,
+        *, progressive_speech: bool = False, system_prefix_cache=None, speak_tool_prefaces: bool = True,
     ):
         if progressive_speech and (not getattr(backplane, "supports_speech_prefix", False)
                                    or not callable(getattr(speech, "continuing_frames", None))):
@@ -174,6 +174,7 @@ class NativeTurnRuntime:
         self.speech = speech
         self.progressive_speech = progressive_speech
         self.system_prefix_cache = system_prefix_cache
+        self.speak_tool_prefaces = speak_tool_prefaces
 
     def run_committed_turn(
         self,
@@ -233,6 +234,7 @@ class NativeTurnRuntime:
             result = dispatch(call, cancel)
             return result, time.monotonic()
 
+        defer_tool_speech = speak and not self.speak_tool_prefaces
         for round_index in range(max_tool_rounds + 1):
             if cancel.is_set():
                 return
@@ -245,7 +247,8 @@ class NativeTurnRuntime:
             trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
                 continuing = None
-                if self.progressive_speech and speak and language == "en":
+                if (self.progressive_speech and speak and language == "en"
+                        and (not defer_tool_speech or not definitions)):
                     turn, continuing = yield from self._complete_with_speech_prefix(
                         prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
                         trace_round,
@@ -276,14 +279,16 @@ class NativeTurnRuntime:
                         seen_calls.add(call.id)
                 if continuing is None and release is not None and (not release() or cancel.is_set()):
                     return
-                yield turn
+                tool_preface = defer_tool_speech and bool(turn.calls)
+                # Keep the model's tool round in history without treating its text as a user-facing reply.
+                yield NativeAssistantTurn("", turn.calls) if tool_preface else turn
                 if cancel.is_set():
                     return
                 if continuing is not None:
                     final_text, frames = continuing
                     final_text.set_result(speech_text(turn.text))
                     speech_frames = (frame for frame in frames if frame is not None)
-                elif speak and turn.text:
+                elif speak and turn.text and not tool_preface:
                     speech_frames = resources.enter_context(closing(self._speech(speech_text(turn.text), language, cancel)))
                 else:
                     speech_frames = ()

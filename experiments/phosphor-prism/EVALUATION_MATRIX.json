@@ -498,6 +498,42 @@
     "pre_commit_dispatches_at_cut": 0,
     "focused_tests_passed": 9
   },
+  "ornith_horizon_short_cohort_failure": {
+    "status": "short_horizon_failed_full_replay_continues",
+    "scope": "Native-thinking Ornith on the deployed microphone client and original Talker",
+    "registered_cases": 160,
+    "sealed_at_decision": 34,
+    "native_thinking_requests_verified": 398,
+    "cohort_order": [
+      "short",
+      "medium",
+      "long",
+      "recovery"
+    ],
+    "captured_per_cohort": [
+      11,
+      11,
+      5,
+      7
+    ],
+    "maximum_possible_passes_per_cohort": [
+      29,
+      30,
+      35,
+      33
+    ],
+    "required_passes_per_cohort": 30,
+    "short_required_effects": 14,
+    "short_effects_verified_in_sequence": 1,
+    "short_effects_without_linked_required_tool": 5,
+    "short_effects_linked_with_different_arguments": 5,
+    "short_effects_with_required_arguments_without_verified_result": 1,
+    "short_effects_with_missing_or_multiple_commits": 2,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-horizon-expanded-cut.fyHO6D/short-audit-evidence.sha256",
+      "sha256": "3c35f2007e1002bc2298ee951d7af6bd7edea3a66d0a23c978cc86796ba06a5d"
+    }
+  },
   "prism_matched_duplex_floor_transfer_failure": {
     "status": "floor_transfer_failed_frozen_replay_continues",
     "scope": "Deployed Prism microphone client and original Talker on the virtual PipeWire route",

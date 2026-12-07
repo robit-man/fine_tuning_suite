@@ -9,7 +9,6 @@ import numpy as np
 
 from fit_icsi_causal_pause import FIXED_FAST, FIXED_HOLD, FRAME_BYTES, HISTORY, MODELS, pause_features, sections
 from probe_prism_candor_boundaries import FRAME_SECONDS, TRAILING_FRAMES, summarize
-from replay_ornith_duplex_v1 import digest, load_cohort, load_recording
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
@@ -62,6 +61,8 @@ def replay(pcm, vad, fitted, *, start_ms=256, fixed_windows=(FIXED_FAST, FIXED_H
 
 
 def main():
+    from replay_ornith_duplex_v1 import digest, load_cohort, load_recording
+
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("fit", "dataset", "manifest", "vad", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)

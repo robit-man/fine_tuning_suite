@@ -22,7 +22,8 @@ def replay(args):
             name, language = (case[key] for key in ("id", "language"))
             cancel = case.get("cancel", False)
             if "schedule" in case:
-                frames, event = asyncio.run(raw_replay(args.url, language, case["schedule"], None, cancel))
+                frames, event = asyncio.run(raw_replay(args.url, language, case["schedule"],
+                                                       case.get("wait_for_pcm_index"), cancel))
                 path = "native Talker websocket"
             else:
                 started = monotonic()
@@ -45,6 +46,6 @@ if __name__ == "__main__":
     for name in ("panel", "out"):
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--url", required=True)
-    parser.add_argument("--arm", choices=("stock", "causal"), required=True)
+    parser.add_argument("--arm", choices=("stock", "causal", "breath-lead"), required=True)
     parser.add_argument("--reverse", action="store_true")
     replay(parser.parse_args())

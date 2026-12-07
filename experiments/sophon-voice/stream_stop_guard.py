@@ -158,7 +158,8 @@ def attach_breath_strength(upstream, percent):
     reply_opening = ContextVar("initial_native_speech_segment", default=False)
 
     def refresh(session, core, slot, cursor=0):
-        scope = reply_opening.set(initial_segment(session))
+        # The upstream compiler aliases breath and gasp to the same feature.
+        scope = reply_opening.set(initial_segment(session) and session.text.lstrip().startswith("[breath]"))
         try:
             return native_refresh(session, core, slot, cursor)
         finally:

@@ -27,13 +27,16 @@ def test_guard_keeps_terminal_events_in_original_talker_control(tokens, expected
     assert GUARD.terminal_suffix(tokens) == expected
 
 
-def test_native_streaming_breath_strength_only_applies_before_the_reply_continues():
+def test_native_streaming_breath_strength_requires_literal_breath_in_the_opening_segment():
     conditions = [{"ids": [99, 8], "evv": torch.tensor([[1., 0., 1.], [0., 0., 1.]])}]
 
     def prepare(model, tokenizer, lines, languages, conds=None):
         return conds
 
     class Session:
+        def __init__(self, text):
+            self.text = text
+
         def refresh(self, core, slot, cursor=0):
             return upstream.FG.prep(None, None, ["Hello"], ["en"], conditions)
 
@@ -42,13 +45,16 @@ def test_native_streaming_breath_strength_only_applies_before_the_reply_continue
             pass
 
     upstream = SimpleNamespace(EVTOK=True, Session=Session, FG=SimpleNamespace(prep=prepare),
-                               S=SimpleNamespace(P_ID=99), MK=SimpleNamespace(PT={"[breath]": 1}))
+                               S=SimpleNamespace(P_ID=99), MK=SimpleNamespace(PT={"[breath]": 1, "[gasp]": 1}))
     GUARD.attach_breath_strength(upstream, 50)
-    initial, continuation = Session(), Session()
+    initial, continuation = Session(" [breath] Hello."), Session("[breath] Hello.")
     initial.emit = list().append
     continuation.emit = NativeReply()._emit_after_gap
+    gasp = Session("[gasp] Hello.")
+    gasp.emit = list().append
     assert initial.refresh(None, 0)[0]["evv"][0, 0] == .5
     assert continuation.refresh(None, 0) is conditions
+    assert gasp.refresh(None, 0) is conditions
     assert upstream.FG.prep(None, None, ["Hello"], ["en"], conditions) is conditions
 
 

@@ -48,11 +48,11 @@ def capture(root, proof, item):
             "schedule": [[row["adapter_windows"], row["decoder_batches"]] for row in linked]}
 
 
-def stage(root, panel, panel_sha256):
+def stage(root, panel, panel_sha256, *, arms=ARMS):
     cases, whisper, ctc = [], [], []
     registered = {}
     expected = {item["id"] for item in panel["cases"]}
-    for arm in ARMS:
+    for arm in arms:
         directory = root / arm
         seen = read_lines(directory / f"{arm}.jsonl")
         receipts = {row["case"]: row for row in seen}
@@ -66,7 +66,7 @@ def stage(root, panel, panel_sha256):
     for item in panel["cases"]:
         key = item["id"]
         reference = item["reference"]
-        variants = {arm: capture(root, registered[arm], item) for arm in ARMS}
+        variants = {arm: capture(root, registered[arm], item) for arm in arms}
         for arm, result in variants.items():
             if item["role"] == "cancel":
                 continue

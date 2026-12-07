@@ -178,6 +178,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     core = engine.Core()
     trace, encoded, text_state = [], [], []
     leading_breath = False
+    literal_breath = False
     if track_cursors:
         original_step = core.eng.step
 
@@ -189,7 +190,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
 
         def measured_prep(model, tokenizer, texts, langs, conds=None):
             nonlocal leading_breath
-            if compare_breath:
+            if literal_breath:
                 conds, leading_breath = leading_breath_condition(engine, conds, leading_breath_percent)
             result = original_prep(model, tokenizer, texts, langs, conds)
             for index, text in enumerate(texts):
@@ -232,6 +233,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             encoded.clear()
             text_state.clear()
             leading_breath = False
+            literal_breath = compare_breath and text.lstrip().startswith("[breath]")
             if track_cursors:
                 torch.manual_seed(seed + index)
             session = engine.Session(core, language, None, pcm.extend)

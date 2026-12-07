@@ -65,27 +65,30 @@ def effect(case, capture, caller):
     return result
 
 
+def score_case(case, caller, directory, runtime_id, panel_sha):
+    path = directory / "receipt.json"
+    capture = None
+    if path.is_file():
+        capture = json.loads(path.read_text())
+        if (capture["runtime_id"] != runtime_id or capture["panel_sha256"] != panel_sha
+                or not verify_artifacts(directory, capture)):
+            raise ValueError(f"the deployed capture changed for {case['id']}")
+    outcome = effect(case, capture, caller)
+    if outcome["exact_effect"]:
+        expected = {name: sha256(content.encode()).hexdigest() for name, content in case["expected_files"].items()}
+        if capture.get("independent_end_files_sha256") != expected:
+            outcome.update(exact_effect=False, stage="workspace_end_state")
+    row = {"id": case["id"], "group_id": case["group_id"], "split": case["split"],
+           "family": case["template_cluster"], "variant": case["variant"], **outcome}
+    return row, capture
+
+
 def score(cases, inputs, root, runtime_id, panel_sha):
     rows, groups, paired = [], defaultdict(Counter), defaultdict(dict)
     stages = defaultdict(Counter)
     for case in cases:
         name = case["id"]
-        directory = root / name
-        path = directory / "receipt.json"
-        capture = None
-        if path.is_file():
-            capture = json.loads(path.read_text())
-            if (capture["runtime_id"] != runtime_id or capture["panel_sha256"] != panel_sha
-                    or not verify_artifacts(directory, capture)):
-                raise ValueError(f"the deployed development capture changed for {name}")
-        outcome = effect(case, capture, inputs[name]["utterances"][0])
-        if outcome["exact_effect"]:
-            expected = {name: sha256(content.encode()).hexdigest() for name, content in case["expected_files"].items()}
-            if capture.get("independent_end_files_sha256") != expected:
-                outcome["exact_effect"] = False
-                outcome["stage"] = "workspace_end_state"
-        row = {"id": name, "group_id": case["group_id"], "split": case["split"], "family": case["template_cluster"],
-               "variant": case["variant"], **outcome}
+        row, _ = score_case(case, inputs[name]["utterances"][0], root / name, runtime_id, panel_sha)
         rows.append(row)
         paired[(row["split"], row["family"], row["group_id"])][row["variant"]] = row
         cell = f"{row['split']}.{row['family']}.{row['variant']}"
@@ -93,7 +96,7 @@ def score(cases, inputs, root, runtime_id, panel_sha):
         total = groups[cell]
         total["attempted"] += 1
         for key in COUNTS:
-            total[key] += int(outcome[key])
+            total[key] += int(row[key])
     contrasts = defaultdict(Counter)
     for (split, family, _), group in paired.items():
         direct, corrected = group["direct"], group["corrected"]

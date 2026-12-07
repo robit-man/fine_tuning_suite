@@ -15,7 +15,7 @@ from fit_e2_speaker_probe import predict  # noqa: E402
 from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
 from score_shared_talker import load_runs, sha256  # noqa: E402
-from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows  # noqa: E402
+from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows, leading_breath_condition  # noqa: E402
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():
@@ -112,7 +112,26 @@ def test_native_cursor_capture_skips_the_unemitted_stop_frame():
         captured_cursor_rows(trace, [[10, 11, 99]], 3)
 
 
-def test_native_breath_comparison_binds_the_unmodified_model(tmp_path):
+def test_leading_breath_strength_leaves_the_native_mask_and_other_events_intact():
+    engine = SimpleNamespace(S=SimpleNamespace(P_ID=99), MK=SimpleNamespace(PT={"[breath]": 1}))
+    conditions = [{"ids": [99, 10, 99], "evv": torch.tensor([[1., 0., 1.], [0., 0., 1.], [1., 0., 1.]])}]
+    adjusted, applied = leading_breath_condition(engine, conditions, 50)
+    assert applied and adjusted[0]["ids"] == conditions[0]["ids"]
+    torch.testing.assert_close(adjusted[0]["evv"], torch.tensor([[.5, 0., 1.], [0., 0., 1.], [1., 0., 1.]]))
+    assert conditions[0]["evv"][0, 0] == 1
+    for unmodified in (
+        [{"ids": [10, 99], "evv": torch.tensor([[0., 0., 1.], [1., 0., 1.]])}],
+        [{"ids": [99, 10], "evv": torch.tensor([[0., 1., 1.], [0., 0., 1.]])}],
+    ):
+        result, applied = leading_breath_condition(engine, unmodified, 50)
+        assert result is unmodified and not applied
+
+
+@pytest.mark.parametrize(("name", "parameter", "invalid"), [
+    ("leading-breath-6", {"leading_breath_frames": 6}, {"leading_breath_percent": 50}),
+    ("leading-breath-strength-50", {"leading_breath_percent": 50}, {"leading_breath_percent": 100}),
+])
+def test_native_breath_comparison_binds_the_unmodified_model(tmp_path, name, parameter, invalid):
     panel = tmp_path / "panel.json"
     panel.write_text(json.dumps([["leading", "en", "[breath] It worked."]]))
     frozen = {"model": "native", "upstream_commit": "revision", "seed": 1, "decoder_steps": 2,
@@ -121,17 +140,17 @@ def test_native_breath_comparison_binds_the_unmodified_model(tmp_path):
               "training_arm": "stock", "overlay_sha256": None}
     summary = {"completed": 1, "replay_exact": 1,
                "rows": [{"id": "leading", "language": "en", "tagged_text": "[breath] It worked."}]}
-    arms = ("stock", "leading-breath-6")
-    for name in arms:
-        directory = tmp_path / name
+    arms = ("stock", name)
+    for arm in arms:
+        directory = tmp_path / arm
         directory.mkdir()
         (directory / "summary.json").write_text(json.dumps(summary))
     (tmp_path / "stock/source.json").write_text(json.dumps({**frozen, "arm": "stock"}))
-    candidate = tmp_path / "leading-breath-6/source.json"
-    source = {**frozen, "arm": "leading-breath-6", "leading_breath_frames": 6}
+    candidate = tmp_path / name / "source.json"
+    source = {**frozen, "arm": name, **parameter}
     candidate.write_text(json.dumps(source))
     assert tuple(load_runs(tmp_path, panel, "voice", arms)) == arms
-    for change in ({"audit_sha256": "other"}, {"leading_breath_frames": 5}, {"overlay_sha256": "adapter"}):
+    for change in ({"audit_sha256": "other"}, invalid, {"overlay_sha256": "adapter"}):
         candidate.write_text(json.dumps({**source, **change}))
         with pytest.raises(ValueError, match="unexpected"):
             load_runs(tmp_path, panel, "voice", arms)

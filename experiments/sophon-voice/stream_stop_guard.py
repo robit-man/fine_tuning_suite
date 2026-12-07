@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+from contextvars import ContextVar
 from hashlib import file_digest, sha256
 import importlib
 import json
@@ -126,14 +127,52 @@ def verify(path, expected):
             raise ValueError(f"digest mismatch for {path}")
 
 
+def attach_breath_strength(upstream, percent):
+    from training_suite.training.sophon_voice.latent_targets import leading_breath_condition
+
+    if not upstream.EVTOK:
+        raise RuntimeError("leading breath strength requires the native event-token compiler")
+    native_prep = upstream.FG.prep
+    native_refresh = upstream.Session.refresh
+    initial_segment = ContextVar("initial_native_speech_segment", default=False)
+
+    def refresh(session, core, slot, cursor=0):
+        # The pinned streaming worker routes each continuation through its gap emitter.
+        continuation = getattr(session.emit, "__name__", None) == "_emit_after_gap"
+        scope = initial_segment.set(not continuation)
+        try:
+            return native_refresh(session, core, slot, cursor)
+        finally:
+            initial_segment.reset(scope)
+
+    def prep(model, tokenizer, lines, languages, conds=None):
+        if not initial_segment.get():
+            return native_prep(model, tokenizer, lines, languages, conds)
+        conditions, applied = leading_breath_condition(upstream, conds, percent)
+        if applied:
+            trace = {"percent": percent, "text_sha256": sha256(lines[0].encode()).hexdigest(),
+                     "monotonic": monotonic()}
+            print("LEADING_BREATH " + json.dumps(trace), flush=True)
+        return native_prep(model, tokenizer, lines, languages, conditions)
+
+    upstream.FG.prep = prep
+    upstream.Session.refresh = refresh
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--gpu", required=True)
+    parser.add_argument("--memory-mib", type=int, default=9300)
     parser.add_argument("--arm", choices=("stock", "stop-consensus"), required=True)
+    parser.add_argument("--leading-breath-percent", type=int)
     args = parser.parse_args()
+    if args.leading_breath_percent is not None and (
+        args.arm != "stock" or not 0 < args.leading_breath_percent < 100
+    ):
+        parser.error("leading breath strength must be tested independently at 1 to 99 percent")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -144,10 +183,11 @@ def main():
 
     if torch.cuda.device_count() != 1:
         raise RuntimeError("expected exactly one CUDA device")
+    memory_fraction = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+    if not 0 < memory_fraction <= 1:
+        raise ValueError("the Talker memory cap must fit the leased device")
     torch.manual_seed(620261206)
-    torch.cuda.set_per_process_memory_fraction(
-        9300 * 1024**2 / torch.cuda.get_device_properties(0).total_memory,
-    )
+    torch.cuda.set_per_process_memory_fraction(memory_fraction)
     os.environ.update(SOPHON_MODEL_DIR=str(args.model.resolve()), S220_SLOTS="1",
                       S220_NT="2", S220_AHEAD="1.5", S220_KVC_WARM="0", S220_AD_GRAPH="0",
                       S220_HIFT_GRAPH="0", S220_PREP_WARM="0", S_SPGAIN="3.0", S_EVGAIN="1",
@@ -155,6 +195,8 @@ def main():
     sys.path.insert(0, str(upstream))
     if args.arm == "stop-consensus":
         attach_stop_guard(importlib.import_module("engine220"), torch)
+    elif args.leading_breath_percent is not None:
+        attach_breath_strength(importlib.import_module("engine220"), args.leading_breath_percent)
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
     runpy.run_path(str(worker), run_name="__main__")

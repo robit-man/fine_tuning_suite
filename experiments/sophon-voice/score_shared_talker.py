@@ -29,15 +29,19 @@ def load_runs(comparison, panel, voice_digest, names):
         observed = json.loads((directory / "summary.json").read_bytes())
         rows = observed["rows"]
         breath_limit = source.get("leading_breath_frames")
-        if breath_limit is not None and (
-            type(breath_limit) is not int or breath_limit < 1 or name != f"leading-breath-{breath_limit}"
-            or source.get("training_arm") != "stock"
-            or source["audit_sha256"] != result["stock"][0]["audit_sha256"]
-            or source["capture_code_sha256"] != result["stock"][0]["capture_code_sha256"]
-        ):
-            raise ValueError(f"unexpected source for native leading breath comparison: {name}")
+        breath_percent = source.get("leading_breath_percent")
+        breath_comparison = breath_limit is not None or breath_percent is not None
+        if breath_comparison:
+            valid_limit = (breath_percent is None and type(breath_limit) is int and breath_limit > 0
+                           and name == f"leading-breath-{breath_limit}")
+            valid_strength = (breath_limit is None and type(breath_percent) is int and 0 < breath_percent < 100
+                              and name == f"leading-breath-strength-{breath_percent}")
+            if (not (valid_limit or valid_strength) or source.get("training_arm") != "stock"
+                    or source["audit_sha256"] != result["stock"][0]["audit_sha256"]
+                    or source["capture_code_sha256"] != result["stock"][0]["capture_code_sha256"]):
+                raise ValueError(f"unexpected source for native leading breath comparison: {name}")
         if (source["arm"] != name or source["voice_sha256"] != voice_digest
-                or bool(source["overlay_sha256"]) != (name != "stock" and breath_limit is None)
+                or bool(source["overlay_sha256"]) != (name != "stock" and not breath_comparison)
                 or source["panel_sha256"] != panel_digest or observed["completed"] != len(expected)
                 or observed["replay_exact"] != len(expected)
                 or [[row["id"], row["language"], row["tagged_text"]] for row in rows] != expected):
@@ -98,7 +102,8 @@ def run(args):
                                            "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
             waveform = np.frombuffer(pcm, dtype="<f4").copy()
             segments, _ = model.transcribe(waveform, language=language, beam_size=2, condition_on_previous_text=False,
-                                           vad_filter=False)
+                                           vad_filter=False, word_timestamps=args.word_timestamps)
+            segments = list(segments)
             transcript = "".join(segment.text for segment in segments).strip()
             features = fbank(torch.from_numpy(waveform[None]), num_mel_bins=80, dither=0, sample_frequency=16_000)
             features -= features.mean(0, keepdim=True)
@@ -109,6 +114,9 @@ def run(args):
             row["arms"][name] = {"transcript": transcript, "word_edits": round(word_error_rate(ground, transcript) * word_count),
                                  "baked_voice_cosine": float(enrollment @ encoded / np.linalg.norm(encoded)),
                                  "audio_seconds": entry["audio_seconds"], "waveform_sha256": entry["waveform_sha256"]}
+            if args.word_timestamps:
+                row["arms"][name]["words"] = [{"word": word.word, "start_s": word.start, "end_s": word.end}
+                                              for segment in segments for word in (segment.words or [])]
         rows.append(row)
         print(f"{len(rows)}/{len(panel)} {identifier}", flush=True)
         if len(rows) == 1:
@@ -127,7 +135,7 @@ def run(args):
             for name in names
         }
     report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
-              "asr_device": args.asr_device, "asr_compute_type": compute_type,
+              "asr_device": args.asr_device, "asr_compute_type": compute_type, "word_timestamps": args.word_timestamps,
               "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,
               "scope": "component waveforms from free native Talker generation", "rows": rows}
     (args.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
@@ -140,6 +148,7 @@ def main():
     for name in ("voice-sha256", "asr-sha256", "speaker-model-sha256"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--asr-device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--word-timestamps", action="store_true", help="Record independent ASR word boundaries")
     run(parser.parse_args())
 
 

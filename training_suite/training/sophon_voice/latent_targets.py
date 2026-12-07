@@ -83,10 +83,29 @@ def captured_cursor_rows(trace, encoded, emitted):
             "pre_step_cursors": [row[1] for row in rows]}
 
 
+def leading_breath_condition(engine, conditions, percent):
+    """Scale the first compiled breath feature for a single native speech slot."""
+    if not conditions or len(conditions) != 1 or not conditions[0]:
+        return conditions, False
+    options = conditions[0]
+    ids = options.get("ids")
+    if ids is None or not ids or ids[0] != engine.S.P_ID:
+        return conditions, False
+    channel = engine.MK.PT["[breath]"] - 1
+    if not bool(options["evv"][0, channel]):
+        return conditions, False
+    if percent is None:
+        return conditions, True
+    # Preserve the compiler's original event mask for the native cursor.
+    features = options["evv"].clone()
+    features[0, channel] *= percent / 100
+    return [{**options, "evv": features}], True
+
+
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
                     resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
-                    leading_breath_frames: int | None = None) -> dict:
+                    leading_breath_frames: int | None = None, leading_breath_percent: int | None = None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -101,10 +120,16 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
+    track_cursors = track_cursors or track_text_memory
+    compare_breath = leading_breath_frames is not None or leading_breath_percent is not None
+    if compare_breath and not (track_cursors and engine.EVTOK):
+        raise ValueError("the leading breath comparison requires native event tokens and cursors")
     if leading_breath_frames is not None and (
-        not track_cursors or not engine.EVTOK or not 0 < leading_breath_frames < engine.EVCAP_AT
+        leading_breath_percent is not None or not 0 < leading_breath_frames < engine.EVCAP_AT
     ):
-        raise ValueError("the leading breath comparison needs native event tokens, cursors, and a lower dwell limit")
+        raise ValueError("the dwell limit must be lower than stock and tested independently of conditioning strength")
+    if leading_breath_percent is not None and not 0 < leading_breath_percent < 100:
+        raise ValueError("leading breath strength must be between 1 and 99 percent")
     original_render = engine.Render
     original_e2b = engine.e2b_all
     original_prep = engine.FG.prep
@@ -133,7 +158,6 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     contract = {**identity, "seed": seed, "decoder_steps": 2, "sample_rate_hz": SAMPLE_RATE,
                 "capture_code_sha256": sha256(Path(__file__)),
                 "dtype": "native_stream_frames", "scope": "Native-generated latent and waveform pairs"}
-    track_cursors = track_cursors or track_text_memory
     if track_cursors:
         contract["cursors"] = "pre_step_native_cursor_for_each_emitted_frame"
         contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
@@ -141,6 +165,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
     if leading_breath_frames is not None:
         contract["leading_breath_frames"] = leading_breath_frames
+    if leading_breath_percent is not None:
+        contract["leading_breath_percent"] = leading_breath_percent
     pinned = output / "source.json"
     if resume:
         if json.loads(pinned.read_text()) != contract:
@@ -163,14 +189,13 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
 
         def measured_prep(model, tokenizer, texts, langs, conds=None):
             nonlocal leading_breath
+            if compare_breath:
+                conds, leading_breath = leading_breath_condition(engine, conds, leading_breath_percent)
             result = original_prep(model, tokenizer, texts, langs, conds)
             for index, text in enumerate(texts):
                 options = (conds or [None] * len(texts))[index] or {}
                 ids = options.get("ids")
                 encoded.append(list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM])
-                if leading_breath_frames is not None:
-                    leading_breath = (ids is not None and ids[0] == engine.S.P_ID
-                                      and bool(options["evv"][0, engine.MK.PT["[breath]"] - 1]))
             if track_text_memory:
                 text_state.extend(result)
             return result
@@ -250,6 +275,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 row["text_alignment"] = captured_cursor_rows(step_trace, encoded, len(frames))
             if leading_breath_frames is not None:
                 row["leading_breath_limit_applied"] = leading_breath
+            if leading_breath_percent is not None:
+                row["leading_breath_strength_applied"] = leading_breath
             temporary = manifest.with_suffix(".json.partial")
             temporary.write_text(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
             temporary.replace(manifest)

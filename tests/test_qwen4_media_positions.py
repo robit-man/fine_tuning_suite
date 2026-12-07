@@ -285,6 +285,76 @@ def test_image_media_type_and_embeddings_survive_acoustic_tool_continuation():
     assert seen == [image["image"]]
 
 
+def test_retained_video_and_current_image_pack_in_native_order_without_reencoding():
+    tokens = {"<|audio_pad|>": [6], "<think>": [24], "<|vision_start|><|image_pad|><|vision_end|>": [7, 8, 9],
+              "<|vision_start|><|video_pad|><|vision_end|>": [7, 10, 9], "image rows": [8, 8],
+              "timestamped video": [11, 7, 10, 9, 12, 7, 10, 9]}
+    marker = {"audio": [6], "image": [7, 8, 9], "video": [7, 10, 9]}
+    table = torch.nn.Embedding(32, 2)
+    tokenizer = SimpleNamespace(tokenize_segment=lambda text, **_: tokens[text])
+    model = SimpleNamespace(config=SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,
+                                                     max_position_embeddings=64), get_input_embeddings=lambda: table)
+    formatter = SimpleNamespace(image_processor=SimpleNamespace(merge_size=2),
+                                video_processor=SimpleNamespace(merge_size=2, temporal_patch_size=2),
+                                replace_image_token=lambda *_: "image rows", replace_video_token=lambda *_: "timestamped video")
+
+    def render(messages, *_args, **_options):
+        ids = [1]
+        for message in messages:
+            if isinstance(message["content"], list):
+                for part in message["content"]:
+                    ids.extend(marker.get(part["type"], []))
+            ids.append(3)
+        return ids
+
+    vision_calls = []
+    picture_rows = torch.tensor([[4., 5.], [6., 7.]])
+    clip_rows = torch.tensor([[21., 22.], [23., 24.]])
+    clip_taps = tuple(clip_rows + delta for delta in (10, 20, 30))
+
+    def rope(ids, modality, *, image_grid_thw, video_grid_thw):
+        assert image_grid_thw.tolist() == [[1, 2, 4]] and video_grid_thw.tolist() == [[2, 2, 2]]
+        assert modality[0, [5, 9, 14, 15]].tolist() == [2, 2, 1, 1]
+        return ids.expand(3, -1, -1), torch.tensor([[-2]])
+
+    def encode_image(image):
+        vision_calls.append(image)
+        return picture_rows, torch.tensor([[1, 2, 4]])
+
+    def unexpected_video(_frames):
+        pytest.fail("a projected historical clip must not run through the vision tower again")
+
+    backplane = qwen4_video_backplane.Qwen4VideoBackplane(
+        model, tokenizer, SimpleNamespace(render_tokens=render), None,
+        geometry=SimpleNamespace(get_rope_index=rope), formatter=formatter,
+        encode_video=unexpected_video, encode_image=encode_image,
+    )
+    old = qwen4_video_backplane.ProjectedVisual("video", qwen4_video_backplane.LayerwiseVideoRows(clip_rows, clip_taps),
+                                               torch.tensor([[2, 2, 2]]), 2., 3)
+    earlier_audio = torch.tensor([[31., 32.], [33., 34.]])
+    current_audio = torch.tensor([[[41., 42.]]])
+    first = {"role": "user", "content": [{"type": "video", "_projected_visual": old}], "_projected_audio": earlier_audio}
+    still = object()
+    latest = {"role": "user", "content": [{"type": "image", "image": still}]}
+    media = SimpleNamespace(embeddings=current_audio, attention_mask=torch.tensor([[True]]))
+    for _ in range(2):
+        packed = backplane.pack([first, latest], media, audio_index=1)
+        assert packed.input_ids.tolist() == [[1, 6, 6, 11, 7, 10, 9, 12, 7, 10, 9, 3, 6, 7, 8, 8, 9, 3]]
+        torch.testing.assert_close(packed.inputs_embeds[0, [1, 2, 5, 9, 12, 14, 15]],
+                                   torch.cat((earlier_audio, clip_rows, current_audio[0], picture_rows)))
+        assert packed.visual_positions.tolist() == [5, 9]
+        for actual, expected in zip(packed.layer_residuals, clip_taps, strict=True):
+            torch.testing.assert_close(actual, expected)
+    assert vision_calls == [still]
+    cached = backplane.conversation_visual(latest).for_history()
+    assert cached.kind == "image" and cached.rows.device.type == "cpu"
+    cached_latest = {"role": "user", "content": [{"type": "image", "_projected_visual": cached}],
+                     "_projected_audio": current_audio[0]}
+    next_packed = backplane.pack([first, cached_latest, {"role": "user", "content": "Compare the two scenes."}])
+    assert next_packed.input_ids[0, :-1].tolist() == packed.input_ids[0].tolist()
+    assert vision_calls == [still]
+
+
 def test_omni_deepstack_projection_preserves_the_pooler_and_order_of_native_taps():
     rows = torch.arange(6).reshape(3, 2)
     output = SimpleNamespace(pooler_output=rows, deepstack_features=[rows + delta for delta in (10, 20, 30)])

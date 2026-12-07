@@ -63,10 +63,12 @@ def past_audio_parts(messages):
         if "_projected_audio" not in message:
             history.append(message)
             continue
-        if message["role"] != "user" or not isinstance(message["content"], str):
+        content = message["content"]
+        if message["role"] != "user" or not isinstance(content, (str, list)):
             raise ValueError("an earlier acoustic span must belong to a user message")
         rendered = {key: value for key, value in message.items() if key != "_projected_audio"}
-        rendered["content"] = [{"type": "audio"}, {"type": "text", "text": rendered["content"]}]
+        parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        rendered["content"] = [{"type": "audio"}, *parts]
         history.append(rendered)
         spans.append(message["_projected_audio"])
     return history, spans

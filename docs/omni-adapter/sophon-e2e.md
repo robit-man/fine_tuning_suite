@@ -121,6 +121,8 @@ For a profile using the original Inkling conditional checkpoint, the native serv
 
 For a Prism profile with `prism_video`, the native server advertises `input.current_video`. Attach `video` with an `fps` value and an ordered `frames` list to `input.speech_stopped`. Each frame has the same `mime_type` and `base64` fields as an image. The clip carries 2–12 equal-sized frames, at 0.1–30 FPS, within the byte and pixel limits in the ready event. Bind it to the current audio draft and commit or interrupt that generation through the same protocol. The server runs the pinned Qwen3-Omni visual tower, applies the fitted video projection, and binds timestamped video and acoustic tokens to the Qwen4 turn. `prism_video` supplies local `projector` and Qwen4 metadata `processor` paths, the `projector_sha256`, `processor_sha256`, and `preprocessor_sha256` pins, and the SHA-256 map of the original donor vision `shards`.
 
+The Phosphor-backed Prism profile retains already-encoded caller images and clips alongside the audio from recent committed turns. A follow-up can refer to retained media or attach a new scene. The session stores projected features in host memory and reuses the original image grids and video timestamps. Its existing turn and audio budgets apply alongside a 2,048-row visual history limit. The oldest turns leave the history as the budgets fill.
+
 ### Use an Ollama intelligence backplane
 
 Start the selected Ollama model and the original Sophon speech engine under their configured GPU scopes. To run a local chat turn and capture the PCM as a WAV, pass both worker URLs and the exact installed tag.

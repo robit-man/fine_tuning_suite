@@ -48,13 +48,16 @@ _INTERRUPTED_NOTE = "[Runtime: the reply to this earlier audio was interrupted.]
 
 
 class PhosphorConversation:
-    """Retain committed audio projections and their actual native receipts in memory."""
+    """Retain committed multimedia projections and their actual native receipts in memory."""
 
-    def __init__(self, run_turn, *, turns=6, receipt_chars=32_000, audio_rows=1_536):
+    def __init__(self, run_turn, *, turns=6, receipt_chars=32_000, audio_rows=1_536, visual_rows=2_048,
+                 conversation_visual=None):
         self._run_turn = run_turn
         self._turns = deque(maxlen=turns)
         self._receipt_chars = receipt_chars
         self._audio_rows = audio_rows
+        self._visual_rows = visual_rows
+        self._conversation_visual = conversation_visual
 
     def __call__(self, messages, *, media, cancelled, **options):
         *system, user = messages
@@ -81,25 +84,37 @@ class PhosphorConversation:
             gate = options.get("await_commit")
             committed = gate.committed() if isinstance(gate, AcousticCommitGate) else released
             if committed and (cancelled.is_set() or (completed and settled and not speech_failed)):
-                self._remember(media, receipts, cancelled)
+                self._remember(user, media, receipts, cancelled)
 
     def _history(self):
-        for (user, *receipts), cancelled, _, _ in self._turns:
+        for (user, *receipts), cancelled, _, _, _ in self._turns:
             if cancelled.is_set():
-                yield {**user, "content": _INTERRUPTED_NOTE}
+                content = user["content"]
+                note = {"type": "text", "text": _INTERRUPTED_NOTE}
+                yield {**user, "content": [*content, note] if isinstance(content, list) else _INTERRUPTED_NOTE}
                 yield from _interrupted_tool_history(receipts)
             else:
                 yield user
                 yield from receipts
 
-    def _remember(self, media, receipts, cancelled):
+    def _remember(self, original_user, media, receipts, cancelled):
         # Retain the actual voice across turns without a second decode or an invented transcript.
-        span = media.embeddings[media.attention_mask].detach().to("cpu")
+        span = media.embeddings[media.attention_mask].detach().to("cpu") if media is not None else None
+        audio_rows = len(span) if span is not None else 0
         chars = len(_INTERRUPTED_NOTE) + sum(len(message["content"]) for message in receipts)
-        if len(span) > self._audio_rows or chars > self._receipt_chars:
+        if audio_rows > self._audio_rows or chars > self._receipt_chars:
             return
-        turn = [{"role": "user", "content": "", "_projected_audio": span}, *receipts]
-        self._turns.append((turn, cancelled, len(span), chars))
-        while (sum(rows for _, _, rows, _ in self._turns) > self._audio_rows
-               or sum(size for _, _, _, size in self._turns) > self._receipt_chars):
+        user = {"role": "user", "content": ""}
+        if span is not None:
+            user["_projected_audio"] = span
+        visual_rows = 0
+        if self._conversation_visual is not None:
+            feature = self._conversation_visual(original_user)
+            if feature is not None and feature.row_count <= self._visual_rows:
+                user["content"] = [{"type": feature.kind, "_projected_visual": feature.for_history()}]
+                visual_rows = feature.row_count
+        self._turns.append(([user, *receipts], cancelled, audio_rows, chars, visual_rows))
+        while (sum(rows for _, _, rows, _, _ in self._turns) > self._audio_rows
+               or sum(size for _, _, _, size, _ in self._turns) > self._receipt_chars
+               or sum(rows for _, _, _, _, rows in self._turns) > self._visual_rows):
             self._turns.popleft()

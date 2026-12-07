@@ -1,4 +1,19 @@
 {
+  "prism_native_multimodal_history": {
+    "status": "native_visual_history_packing_verified_full_spoken_recall_pending",
+    "scope": "Pinned original Qwen4 vision tower, tokenizer and rotary geometry with production conversation wrapper. Scripted audio rows and language replies.",
+    "native_visual_tensors": 333,
+    "turns": 4,
+    "vision_tower_calls": 3,
+    "retained_rows_on_audio_only_followup": {
+      "video": 256,
+      "image": 64,
+      "audio": 8
+    },
+    "focused_tests": 74,
+    "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-multimodal-history.Bxv6aq/evidence.sha256",
+    "evidence_sha256": "0cb7c030ea51ca856c42bc7b7bd51d22860db6cbe8fe54cfbd8fad38e423bc7b"
+  },
   "status": "paired_ornith_tool_retention_completed_turn_heads_rejected",
   "release_contract": "../sophon-omni-native/PLAN.md",
   "prism_first_speech_decode_attribution": {

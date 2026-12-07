@@ -16,6 +16,7 @@ from inspect_talker_lexical_edits import min_edits
 
 ARMS = ("stock", "stop-consensus", "lexical-handoff", "handoff-stop-consensus")
 STOP_PAIRS = ((ARMS[0], ARMS[1]), (ARMS[2], ARMS[3]))
+FACTORIAL_PAIRS = (*STOP_PAIRS, (ARMS[0], ARMS[2]), (ARMS[0], ARMS[3]))
 SAMPLE_RATE = 24000
 ENERGY_FRAME = SAMPLE_RATE // 50
 KEEP_ENERGY_ABOVE = 10 ** (-50 / 20)
@@ -146,7 +147,7 @@ def compare(before, after):
             "tail_s_delta": right["tail_s"] - left["tail_s"] if left and right else None}
 
 
-def score(root, catalog, whisper, ctc):
+def score(root, catalog, whisper, ctc, *, pairs=FACTORIAL_PAIRS):
     if (catalog["whisper_sha256"] != whisper["catalog_sha256"]
             or catalog["ctc_sha256"] != ctc["input_sha256"]):
         raise ValueError("recognizers scored different waveform catalogs")
@@ -166,7 +167,7 @@ def score(root, catalog, whisper, ctc):
         for arm in by_arm.values():
             arm.update(lexical_metrics(root, arm, reference, w[arm["score_id"]], c[arm["score_id"]]))
         row["comparisons"] = {}
-        for base, variant in (*STOP_PAIRS, (ARMS[0], ARMS[2]), (ARMS[0], ARMS[3])):
+        for base, variant in pairs:
             pair = f"{base}--{variant}"
             delta = compare(by_arm[base], by_arm[variant])
             row["comparisons"][pair] = delta
@@ -201,6 +202,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("phase", choices=("stage", "score"))
     cli.add_argument("--root", required=True, type=Path)
+    cli.add_argument("--stop-only", action="store_true", help="compare stock and stop-consensus only")
     for name in ("panel", "catalog", "whisper", "ctc"):
         cli.add_argument(f"--{name}", nargs=2, metavar=("FILE", "SHA256"))
     args = cli.parse_args()
@@ -212,6 +214,7 @@ if __name__ == "__main__":
         return read_pinned(Path(pair[0]), pair[1])
 
     if args.phase == "stage":
-        stage(args.root, read("panel"), args.panel[1])
+        stage(args.root, read("panel"), args.panel[1], arms=STOP_PAIRS[0] if args.stop_only else ARMS)
     else:
-        score(args.root, read("catalog"), read("whisper"), read("ctc"))
+        score(args.root, read("catalog"), read("whisper"), read("ctc"),
+              pairs=STOP_PAIRS[:1] if args.stop_only else FACTORIAL_PAIRS)

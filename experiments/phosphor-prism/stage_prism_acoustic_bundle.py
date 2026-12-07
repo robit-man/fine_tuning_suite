@@ -2,6 +2,8 @@
 
 import argparse
 import ast
+from base64 import urlsafe_b64encode
+import csv
 import fcntl
 import json
 from pathlib import Path, PurePosixPath
@@ -15,6 +17,7 @@ PLAN_SCHEMA = "robit.phosphor-prism-acoustic-plan.v1"
 BUNDLE_SCHEMA = "robit.phosphor-prism-acoustic-bundle.v1"
 MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
+SPEECH_NUMERIC = {"num2words": "0.5.14", "docopt": "0.6.2"}
 
 
 def write_json(path, value):
@@ -108,6 +111,38 @@ def verify(root, *, expected_manifest=None):
         check(root / name, value)
     return {"manifest_sha256": actual_manifest, "verified_files": len(files),
             "verified_bytes": sum(entry["size"] for entry in files.values())}
+
+
+def speech_numeric_plan(overlay, expected_manifest, packages, output):
+    overlay = overlay.absolute()
+    verify(overlay, expected_manifest=expected_manifest)
+    packages = packages.resolve(strict=True)
+    previous = json.loads((overlay / MANIFEST).read_text())
+    files = {name: dict(entry, source=str(overlay / name)) for name, entry in previous["files"].items()}
+    for name, version in SPEECH_NUMERIC.items():
+        metadata = f"{name}-{version}.dist-info"
+        record = packages / metadata / "RECORD"
+        with record.open(newline="", encoding="utf-8") as stream:
+            for location, signature, size in csv.reader(stream):
+                parts = PurePosixPath(location).parts
+                if (not parts or parts[0] not in (metadata, name, f"{name}.py")
+                        or location.endswith(".pyc")):
+                    continue
+                relative = path_name(location)
+                source = packages / relative
+                if source.resolve(strict=True) != source or not source.is_file():
+                    raise ValueError(f"expected a regular installed dependency: {source}")
+                digest, count = _digest(source), source.stat().st_size
+                expected = "sha256=" + urlsafe_b64encode(bytes.fromhex(digest)).decode().rstrip("=")
+                if relative.as_posix() != f"{metadata}/RECORD" and (signature != expected or size != str(count)):
+                    raise ValueError(f"installed dependency differs from its RECORD: {source}")
+                files[f"speech-numeric/{relative}"] = {"source": str(source), "size": count, "sha256": digest}
+    for module in ("num2words/__init__.py", "docopt.py"):
+        if f"speech-numeric/{module}" not in files:
+            raise ValueError(f"installed dependency RECORD omits {module}")
+    sources = dict(previous["sources"], prior_overlay_manifest_sha256=expected_manifest, speech_numeric=SPEECH_NUMERIC)
+    write_json(output, {"schema": PLAN_SCHEMA, "sources": sources, "files": files})
+    return {"plan_sha256": _digest(output), "planned_files": len(files)}
 
 
 def stage(plan_file, output):
@@ -207,6 +242,11 @@ def main():
     validate = commands.add_parser("verify")
     validate.add_argument("output", type=Path)
     validate.add_argument("--manifest-sha256")
+    numeric = commands.add_parser("speech-numeric-plan")
+    numeric.add_argument("overlay", type=Path)
+    numeric.add_argument("packages", type=Path, help="installed num2words and docopt package directory")
+    numeric.add_argument("output", type=Path)
+    numeric.add_argument("--manifest-sha256", required=True)
     materialize_profile = commands.add_parser("profile")
     materialize_profile.add_argument("bundle", type=Path)
     materialize_profile.add_argument("portal_token", type=Path)
@@ -216,6 +256,8 @@ def main():
         result = stage(args.plan, args.output)
     elif args.command == "verify":
         result = verify(args.output, expected_manifest=args.manifest_sha256)
+    elif args.command == "speech-numeric-plan":
+        result = speech_numeric_plan(args.overlay, args.manifest_sha256, args.packages, args.output)
     else:
         result = local_profile(args.bundle, args.portal_token, args.output)
     print(json.dumps(result, indent=2), flush=True)

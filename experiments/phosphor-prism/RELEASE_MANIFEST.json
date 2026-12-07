@@ -95,6 +95,73 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v2.json",
       "sha256": "802cebf7bfa540b8a8c1a21376e311003ef0ab7b78739e9c59f6bc7997a09c4c"
     },
+    "dependency_overlay_with_speech_numeric": {
+      "manifest": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-stop-panel.525mdE/runtime-overlay-v5/manifest.json",
+        "sha256": "2eb31450a3509dfc2e747b2a0fba829cb519e425badad889dcf9c3c7c8804511"
+      },
+      "source_plan": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-stop-panel.525mdE/reproduced-dependency-plan-v5.json",
+        "sha256": "af0abf422b5cbfd2f0171b5c1704fca3716c3b86fd8e1d105876eec6ec35141f"
+      },
+      "verified_files": 1476,
+      "offline_text_cases": 5,
+      "numeric_pcm_inference": false,
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-stop-panel.525mdE/numeric-overlay-evidence.sha256",
+        "sha256": "221bb852d62337719479f3dbf31c812a9fbef4d781fece03b07df956956a93fc"
+      }
+    },
+    "packaged_speech_panel_validation": {
+      "status": "local_paired_speech_panel_complete_stop_guard_failed_opening_retention_gate",
+      "cases_per_arm": 24,
+      "arm_totals": {
+        "stock": {
+          "complete_replies": 23,
+          "median_to_first_pcm_ms": 97.97470198827796,
+          "joint_first_word": 20,
+          "joint_last_words": 15,
+          "joint_full_transcript": 11,
+          "guard_activated_replies": 0,
+          "peak_reserved_mib": 5322.0
+        },
+        "stop-consensus": {
+          "complete_replies": 23,
+          "median_to_first_pcm_ms": 89.81059101643041,
+          "joint_first_word": 19,
+          "joint_last_words": 16,
+          "joint_full_transcript": 11,
+          "guard_activated_replies": 5,
+          "peak_reserved_mib": 5322.0
+        }
+      },
+      "comparisons": {
+        "cases": 23,
+        "guarded": 5,
+        "frames_exact": 16,
+        "schedule_exact": 12,
+        "pcm_exact": 11,
+        "both_first_lost": 1,
+        "both_first_gained": 0,
+        "both_ending_lost": 1,
+        "both_ending_gained": 2,
+        "whisper_edit_delta": -5,
+        "ctc_edit_delta": -8,
+        "same_frames_changed_schedule": 5,
+        "same_frames_and_schedule_changed_pcm": 0
+      },
+      "release_eligible": false,
+      "speaker_clips_played": 5,
+      "physical_mic_return_recorded": false,
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-stop-panel.525mdE/final-evidence.sha256",
+        "sha256": "f19579d00b9b650548e6c6d26fc89d7f06f248ea9873d2c0091e6c7ce81d807f"
+      }
+    },
+    "latest_local_validation": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v4.json",
+      "sha256": "7cbaeab5bb7bc6502055ed4cededbac1764f5e8dd906af69304388c5ebc6de52"
+    },
     "compact_speech_worker": {
       "status": "compact_packaged_talker_and_streaming_controls_verified",
       "runtime": {

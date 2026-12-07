@@ -272,13 +272,14 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
 
 
 def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,
-                  trace_turn_timing: bool = False, progressive_speech: bool = False,
+                  trace_turn_timing: bool = False, trace_input_pcm_dir: Path | None = None, progressive_speech: bool = False,
                   cache_system_prefix: bool = False, speak_tool_prefaces: bool = True):
-    from training_suite.sophon_acoustic_session import AcousticTurnSession
+    from training_suite.sophon_acoustic_session import AcousticTurnSession, prepare_input_pcm_directory
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
     from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, _tool_validators
     from training_suite.sophon_speech import SophonSpeech
 
+    trace_input_pcm_dir = prepare_input_pcm_directory(trace_input_pcm_dir)
     if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
         raise ValueError("progressive speech requires a native Qwen4 profile with English output")
     if cache_system_prefix and "qwen4" not in profile:
@@ -403,6 +404,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                 run_turn, embed_pcm, max_input_frames=profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES),
                 trace_input_digests=trace_input_digests,
                 trace_turn_timing=trace_turn_timing,
+                trace_input_pcm_dir=trace_input_pcm_dir,
             ))
             yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
                                            accepts_current_video=accepts_current_video)
@@ -507,6 +509,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Override the profile's spoken delivery level, from 0 flat to 4 exuberant")
     parser.add_argument("--trace-input-digests", action="store_true",
                         help="Write committed audio frame counts and SHA-256 digests to the server diagnostic log")
+    parser.add_argument("--trace-input-pcm-dir", type=Path,
+                        help="Save the exact committed PCM in a private directory during controlled replay")
     parser.add_argument("--trace-turn-timing", action="store_true",
                         help="Write turn timestamps and native Qwen4 decode counts without recording content")
     parser.add_argument("--progressive-speech", action="store_true",
@@ -528,13 +532,15 @@ def run_cli(args: argparse.Namespace) -> None:
             profile["speech_expression"] = args.speech_expression
         factory, runtime = load_sessions(profile, args.cuda_memory_limit_mib, trace_input_digests=args.trace_input_digests,
                                          trace_turn_timing=args.trace_turn_timing,
+                                         trace_input_pcm_dir=args.trace_input_pcm_dir,
                                          progressive_speech=args.progressive_speech,
                                          cache_system_prefix=args.cache_system_prefix,
                                          speak_tool_prefaces=not args.no_tool_prefaces)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Sophon native server startup failed: {exc}") from exc
 
-    for suffix, enabled in (("input_digest", args.trace_input_digests), ("turn_timing", args.trace_turn_timing)):
+    for suffix, enabled in (("input_digest", args.trace_input_digests or args.trace_input_pcm_dir is not None),
+                            ("turn_timing", args.trace_turn_timing)):
         if not enabled:
             continue
         import logging

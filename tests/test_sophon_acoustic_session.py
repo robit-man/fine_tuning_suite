@@ -115,6 +115,14 @@ def test_trace_digests_only_the_committed_audio_snapshot(caplog):
                      "pcm_sha256": sha256(frame).hexdigest()}
 
 
+def test_committed_pcm_trace_rejects_a_shared_directory(tmp_path):
+    output = tmp_path / "shared"
+    output.mkdir()
+    output.chmod(0o755)
+    with pytest.raises(ValueError, match="private output directory"):
+        AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: None, trace_input_pcm_dir=output)
+
+
 def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(caplog):
     from training_suite.models.native_turn import NativeAssistantTurn
     from training_suite.sophon_runtime import NativeSpeechFrame

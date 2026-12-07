@@ -447,8 +447,9 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
             "output": {"encoding": "pcm_s16le", "sample_rate_hz": SAMPLE_RATE, "channels": 1,
                        "max_frame_samples": _OUTPUT_PCM_BYTES // 2, "header": "uint64-be generation, uint32-be sequence"},
         }
-        if application.session.turn_timing_trace_id is not None:
-            ready["turn_timing_trace_id"] = application.session.turn_timing_trace_id
+        trace_id = application.session.turn_timing_trace_id or application.session.input_trace_id
+        if trace_id is not None:
+            ready["turn_timing_trace_id"] = trace_id
         if speech_variant is not None:
             ready["speech_variant"] = speech_variant
         if application.accepts_current_image:

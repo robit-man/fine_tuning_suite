@@ -4,8 +4,10 @@ import asyncio
 import base64
 import io
 import json
+import logging
 from contextlib import contextmanager
 from functools import partial
+from hashlib import sha256
 from threading import Event, get_ident
 
 import pytest
@@ -55,6 +57,47 @@ async def _stage(socket, sequence):
     event = await _read(socket)
     assert event["type"] == "input.staged" and event["through_seq"] == sequence
     return event["generation"]
+
+
+def test_native_socket_records_only_the_committed_pcm_with_its_trace_identity(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
+    trace_dir = tmp_path / "pcm"
+    frames = []
+
+    def embed(pcm, _cancelled):
+        frames.append(pcm)
+        return object()
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(lambda *_args, **_options: iter(()), embed, trace_input_pcm_dir=trace_dir) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            async with connect(_url(server), proxy=None) as socket:
+                ready = await _read(socket)
+                trace_id = ready["turn_timing_trace_id"]
+                draft = await _stage(socket, 0)
+                await _control(socket, "input.speech_started")
+                await socket.send(INPUT_HEADER.pack(1) + bytes([8]) * INPUT_FRAME_BYTES)
+                await _control(socket, "input.speech_stopped", through_seq=0)
+                accepted = await _read(socket)
+                assert accepted["type"] == "input.staged" and accepted["generation"] > draft
+                assert not list(trace_dir.iterdir())
+                await _control(socket, "input.commit", generation=accepted["generation"])
+                assert (await _read(socket))["type"] == "input.committed"
+                pcm, = trace_dir.iterdir()
+                assert pcm.name == f"{trace_id}-{accepted['generation']}.pcm"
+                assert pcm.stat().st_mode & 0o777 == 0o600
+                assert pcm.read_bytes() == bytes(INPUT_FRAME_BYTES)
+                record, = [json.loads(row.message) for row in caplog.records if row.name.endswith(".input_digest")]
+                assert record == {"type": "trace.input.committed", "session": trace_id,
+                                  "generation": accepted["generation"], "frames": 1,
+                                  "pcm_sha256": sha256(pcm.read_bytes()).hexdigest(), "pcm_file": pcm.name}
+
+    asyncio.run(check())
+    assert frames and all(frame == bytes(INPUT_FRAME_BYTES) for frame in frames)
 
 
 def test_tool_enabled_loopback_requires_the_operator_token():

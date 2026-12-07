@@ -22,6 +22,30 @@
       "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
     }
   },
+  "prism_duplex_spoken_repair_and_pcm_capture": {
+    "status": "spoken_word_diagnostic_complete_input_recorder_verified",
+    "scope": "Two CPU recognizers on exact, trace-bounded crops of completed follow-ups in virtual Prism replay",
+    "registered": 160,
+    "sealed_at_cut": 12,
+    "followups_reviewed": 5,
+    "completed_floor_transfers": 4,
+    "both_recovered_requested_words": 0,
+    "either_recovered_requested_words": 2,
+    "independent_human_listening_pending": true,
+    "verified_pcm_in_virtual_transport_control": 4,
+    "same_submitted_opening": {
+      "recorded_frames": [
+        311,
+        308
+      ],
+      "bit_identical": false
+    },
+    "focused_tests_passed": 62,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-duplex-repair-word-audit.S18Gkq/evidence.sha256",
+      "sha256": "e4a408b99ce6c7bab0f48134a15f058fccd5ee9682817ec48a14a7f005e23b12"
+    }
+  },
   "prism_local_cut_transport_priority": {
     "status": "candidate_transport_verified_live_qualification_pending",
     "scope": "Client interruption tests with blocked WebSocket sends and existing isolated PipeWire transport controls",

@@ -67,9 +67,25 @@ def replay_latents(core, engine, language, frames, adapter_plans, decoder_batche
         return b"".join(pending)
 
 
+def captured_cursor_rows(trace, encoded, emitted):
+    """Validate clock and encoding for a fixed complete-text native capture."""
+    if len(encoded) != 1 or not trace:
+        raise ValueError("cursor capture requires a fixed native text sequence")
+    ids = encoded[0]
+    rows = [item[:5] for item in trace if item[5]]
+    if not rows or len(rows) != emitted or [row[0] for row in rows] != list(range(emitted)):
+        raise ValueError("cursor trace does not cover the exact emitted frame sequence")
+    if any(row[2] != len(ids) or not 0 <= row[1] < len(ids) or row[3:] != rows[0][3:] for row in rows):
+        raise ValueError("cursor, context offset, or register changed outside the fixed capture contract")
+    if any(later[1] < earlier[1] for earlier, later in zip(rows, rows[1:])):
+        raise ValueError("native emitted text cursor moved backward")
+    return {"token_ids": ids, "text_context_length": rows[0][3], "register": rows[0][4],
+            "pre_step_cursors": [row[1] for row in rows]}
+
+
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
-                    resume: bool = False) -> dict:
+                    resume: bool = False, track_cursors: bool = False) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -86,6 +102,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     engine = importlib.import_module("engine220")
     original_render = engine.Render
     original_e2b = engine.e2b_all
+    original_prep = engine.FG.prep
 
     class MeasuredRender(original_render):
         def __init__(self, *args):
@@ -110,6 +127,9 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     contract = {**identity, "seed": seed, "decoder_steps": 2, "sample_rate_hz": SAMPLE_RATE,
                 "capture_code_sha256": sha256(Path(__file__)),
                 "dtype": "native_stream_frames", "scope": "Native-generated latent and waveform pairs"}
+    if track_cursors:
+        contract["cursors"] = "pre_step_native_cursor_for_each_emitted_frame"
+        contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
     pinned = output / "source.json"
     if resume:
         if json.loads(pinned.read_text()) != contract:
@@ -119,9 +139,29 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     rows = []
     total_seconds = 0.
     core = engine.Core()
+    trace, encoded = [], []
+    if track_cursors:
+        original_step = core.eng.step
+
+        def measured_step():
+            state = core.eng
+            before = torch.stack((state.pos, state.cur, state.n, state.off, state.reg), dim=1)
+            original_step()
+            trace.append(torch.cat((before, (~state.done).long()[:, None]), dim=1)[0])
+
+        def measured_prep(model, tokenizer, texts, langs, conds=None):
+            result = original_prep(model, tokenizer, texts, langs, conds)
+            for index, text in enumerate(texts):
+                options = (conds or [None] * len(texts))[index] or {}
+                ids = options.get("ids")
+                encoded.append(list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM])
+            return result
+
+        core.eng.step = measured_step
+        engine.FG.prep = measured_prep
     (output / "ready.json").write_text(json.dumps({"gpu": lease_gpu, "memory_mib": memory_mib}) + "\n")
     try:
-        for identifier, language, text in panel:
+        for index, (identifier, language, text) in enumerate(panel):
             manifest = output / f"{identifier}.json"
             latent = output / f"{identifier}.safetensors"
             wav = output / f"{identifier}.wav"
@@ -137,6 +177,10 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             if total_seconds >= max_audio_hours * 3600:
                 break
             pcm = bytearray()
+            trace.clear()
+            encoded.clear()
+            if track_cursors:
+                torch.manual_seed(seed + index)
             session = engine.Session(core, language, None, pcm.extend)
             session.add_text(text)
             session.finish()
@@ -163,6 +207,9 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                    "native_stats": session.stats, "audio_seconds": len(pcm) / (2 * SAMPLE_RATE),
                    "native_adapter_plans": adapter_plans, "native_decoder_batches": decoder_batches,
                    "native_replay_exact": bytes(pcm) == replay_pcm, "replay_samples": len(replay_pcm) // 2}
+            if track_cursors:
+                step_trace = torch.stack(trace).cpu().tolist() if trace else []
+                row["text_alignment"] = captured_cursor_rows(step_trace, encoded, len(frames))
             temporary = manifest.with_suffix(".json.partial")
             temporary.write_text(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
             temporary.replace(manifest)
@@ -175,6 +222,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         core.th.join(timeout=3)
         engine.Render = original_render
         engine.e2b_all = original_e2b
+        engine.FG.prep = original_prep
     summary = {"planned": len(panel), "completed": len(rows), "audio_seconds": total_seconds,
                "replay_exact": sum(row["native_replay_exact"] for row in rows), "rows": rows}
     temporary = output / "summary.json.partial"

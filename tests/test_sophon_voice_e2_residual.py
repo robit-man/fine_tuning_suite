@@ -14,6 +14,7 @@ from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # no
 from fit_e2_speaker_probe import predict  # noqa: E402
 from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
+from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows  # noqa: E402
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():
@@ -99,3 +100,12 @@ def test_batched_emission_preserves_order_and_masks_dropped_and_extra_rows():
     assert windows[0] == (0, 3, 0, 2)
     assert windows[3] == (0, 10, 6, 8)
     assert windows[-1] == (5, 35, 34, 35)
+
+
+def test_native_cursor_capture_skips_the_unemitted_stop_frame():
+    trace = [[0, 0, 3, 4, 1, 1], [1, 1, 3, 4, 1, 1], [2, 2, 3, 4, 1, 0]]
+    assert captured_cursor_rows(trace, [[10, 11, 99]], 2) == {
+        "token_ids": [10, 11, 99], "text_context_length": 4, "register": 1, "pre_step_cursors": [0, 1],
+    }
+    with pytest.raises(ValueError, match="emitted frame sequence"):
+        captured_cursor_rows(trace, [[10, 11, 99]], 3)

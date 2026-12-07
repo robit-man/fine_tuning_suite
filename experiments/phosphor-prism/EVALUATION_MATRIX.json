@@ -33,6 +33,21 @@
       "playback_prebuffer_ms": 900,
       "transport_control": {"passed": 4, "cases": 4, "scripted_reply": true},
       "transport_recognition_control": {"raw_exact": 1, "active_window_exact": 4, "cases": 4},
+      "speaker_activity_diagnostic": {
+        "scope": "Archived virtual-speaker controls with the same pinned recognizer and separate raw and activity-window scores.",
+        "cases": 14,
+        "raw_exact": 3,
+        "activity_window_exact": 10,
+        "activity_window_only_exact": 7,
+        "raw_only_exact": 0,
+        "known_missing_word_controls_accepted": 0,
+        "known_missing_word_controls": 2,
+        "edge_floor_pcm16": 4,
+        "edge_padding_ms": 250,
+        "review_unit": "phosphor-prism-scene-activity-review.service",
+        "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-scene-speaker-activity.70kbZx/evidence.sha256",
+        "evidence_sha256": "db8aa067527340ab6205104c5615d47c07a59267e8b04c065cf0a78759a79228"
+      },
       "qualification_receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-scene-native-qualification.3OGe9C/qualification-admission.sha256",
       "evidence_sha256": "5ea24e889327d4a2f4008c877d06591be1d224b3bf4f966dbc3c11d9e29d0604"
     },

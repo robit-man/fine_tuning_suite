@@ -12,10 +12,18 @@ from training_suite.sophon_speech import MARKUP, SAMPLE_RATE
 
 
 def audit(args):
+    import ctranslate2
     from faster_whisper import WhisperModel
     import numpy as np
 
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if args.gpu:
+        if visible != args.gpu or not args.gpu.startswith("GPU-") or "," in args.gpu or ctranslate2.get_cuda_device_count() != 1:
+            raise RuntimeError("accelerated recognition requires exactly the broker-scoped CUDA device")
+        device, precision = "cuda", "float16"
+    elif visible == "":
+        device, precision = "cpu", "int8"
+    else:
         raise RuntimeError("the recorded playback audit requires an explicit CPU scope")
     verify(args.catalog, args.catalog_sha256)
     verify(args.asr / "model.bin", args.asr_sha256)
@@ -23,7 +31,9 @@ def audit(args):
     if not cases or len({row["id"] for row in cases}) != len(cases):
         raise ValueError("the playback catalog requires distinct recorded cases")
     audio_root = args.catalog.parent.resolve()
-    model = WhisperModel(str(args.asr), device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+    model = WhisperModel(str(args.asr), device=device, compute_type=precision, cpu_threads=4, local_files_only=True)
+    if args.ready:
+        args.ready.touch(exist_ok=False)
     rows = []
     for case in cases:
         audio = (audio_root / case["file"]).resolve()
@@ -46,7 +56,7 @@ def audit(args):
         print(f"{case['id']} {transcript!r}", flush=True)
     report = {"scope": "Recorded native PCM and recognizer words before acoustic playback or remote transport",
               "catalog_sha256": args.catalog_sha256, "asr_model_sha256": args.asr_sha256,
-              "device": "cpu", "compute_type": "int8", "rows": rows}
+              "device": device, "gpu": args.gpu, "compute_type": precision, "rows": rows}
     with args.out.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")
@@ -58,4 +68,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("catalog-sha256", "asr-sha256"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--gpu")
+    parser.add_argument("--ready", type=Path)
     audit(parser.parse_args())

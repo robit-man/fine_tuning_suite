@@ -16,6 +16,16 @@ MAX_REMOVAL_S = 0.48
 CROSSFADE_S = 0.02
 
 
+def cut_with_crossfade(audio, start, removed, overlap):
+    if start < 0 or removed <= 0 or overlap < 2 or start + removed + overlap > len(audio):
+        raise ValueError("crossfade must lie within the available PCM")
+    left = audio[start:start + overlap].astype(np.float64)
+    right = audio[start + removed:start + removed + overlap].astype(np.float64)
+    mix = .5 - .5 * np.cos(np.linspace(0, np.pi, overlap))
+    joined = np.rint(left * (1 - mix) + right * mix).astype("<i2")
+    return np.concatenate((audio[:start], joined, audio[start + removed + overlap:]))
+
+
 def shorten(audio, emission):
     transition = round(FIRST_WORD_GUARD_S * SAMPLE_RATE)
     overlap = round(CROSSFADE_S * SAMPLE_RATE)
@@ -25,11 +35,7 @@ def shorten(audio, emission):
     if removed <= 0:
         return audio, 0, guard
     # Keep the initial inhale and crossfade to the end of the deleted interval.
-    left = audio[start:start + overlap].astype(np.float64)
-    right = audio[start + removed:start + removed + overlap].astype(np.float64)
-    mix = .5 - .5 * np.cos(np.linspace(0, np.pi, overlap))
-    joined = np.rint(left * (1 - mix) + right * mix).astype("<i2")
-    adjusted = np.concatenate((audio[:start], joined, audio[start + removed + overlap:]))
+    adjusted = cut_with_crossfade(audio, start, removed, overlap)
     if len(audio) - len(adjusted) != removed or not np.array_equal(audio[guard:], adjusted[guard - removed:]):
         raise RuntimeError("the held lexical suffix changed")
     return adjusted, removed, guard

@@ -198,7 +198,7 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
         raise RuntimeError("Qwen4 compute weights did not stay on the one scoped CUDA device")
 
 
-def enable_fused_bf16_experts(model, *, host_expert_layers, decode, prefill):
+def enable_fused_bf16_experts(model, *, host_expert_layers, decode, prefill, int8_expert_layers=()):
     """Warm fused kernels and install them only on native resident expert banks."""
     import torch
 
@@ -227,8 +227,9 @@ def enable_fused_bf16_experts(model, *, host_expert_layers, decode, prefill):
 
     if not kernels or torch.cuda.device_count() != 1 or model.training:
         raise RuntimeError("fused BF16 experts require a kernel and one scoped CUDA device with an eval model")
+    excluded = set(host_expert_layers).union(int8_expert_layers)
     resident = [model.get_submodule(f"model.layers.{index}.mlp.experts")
-                for index in range(model.config.num_hidden_layers) if index not in host_expert_layers]
+                for index in range(model.config.num_hidden_layers) if index not in excluded]
     if not resident:
         raise ValueError("fused BF16 experts require a resident native bank")
     warmed = set()

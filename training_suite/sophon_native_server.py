@@ -118,7 +118,7 @@ def read_profile(path: Path) -> dict:
         from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS
 
         pins = profile["qwen4"]
-        optional = {"host_expert_layers", "resident_int8_experts", "single_token_host_experts",
+        optional = {"host_expert_layers", "resident_int8_experts", "int8_expert_layers", "single_token_host_experts",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
@@ -139,14 +139,18 @@ def read_profile(path: Path) -> dict:
         resident_int8 = pins.get("resident_int8_experts", False)
         if type(resident_int8) is not bool or (resident_int8 and expert_layers):
             raise ValueError("Qwen4 resident_int8_experts requires a boolean and excludes host expert storage")
+        selected_int8 = pins.get("int8_expert_layers", [])
+        if (not isinstance(selected_int8, list) or any(type(index) is not int or index < 0 for index in selected_int8)
+                or len(set(selected_int8)) != len(selected_int8) or (resident_int8 and selected_int8)):
+            raise ValueError("Qwen4 int8_expert_layers requires unique nonnegative indices and excludes all-int8 mode")
         for name in _QWEN4_INT8_KERNEL_FLAGS:
             enabled = pins.get(name, False)
-            if type(enabled) is not bool or (enabled and not resident_int8):
+            if type(enabled) is not bool or (enabled and not (resident_int8 or selected_int8)):
                 raise ValueError(f"Qwen4 {name} requires a boolean and resident int8 expert weights")
         for name in _QWEN4_BF16_KERNEL_FLAGS:
             enabled = pins.get(name, False)
             if type(enabled) is not bool or (enabled and resident_int8):
-                raise ValueError(f"Qwen4 {name} requires a boolean and uncompressed expert weights")
+                raise ValueError(f"Qwen4 {name} requires a boolean and resident BF16 expert weights")
         if "adapter" in pins:
             adapter = pins["adapter"]
             if (not isinstance(adapter, dict) or adapter.keys() != {"path", "sha256"}
@@ -426,6 +430,58 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     return factory, {"architecture": backplane.signature.architecture, **metadata}
 
 
+def _place_qwen4_experts(model, host_tables, settings):
+    from training_suite.models.qwen4_audio_backplane import enable_fused_bf16_experts, place_qwen4_compute
+
+    storage_count = settings.get("host_expert_layers", 0)
+    layer_count = model.config.num_hidden_layers
+    if storage_count > layer_count:
+        raise ValueError("Qwen4 host expert storage exceeds the native depth")
+    host_layers = tuple(range(layer_count - storage_count, layer_count))
+    int8_layers = (tuple(range(layer_count)) if settings.get("resident_int8_experts", False)
+                   else tuple(sorted(settings.get("int8_expert_layers", []))))
+    if any(index >= layer_count for index in int8_layers):
+        raise ValueError("Qwen4 int8 expert storage exceeds the native depth")
+    if set(host_layers).intersection(int8_layers):
+        raise ValueError("Qwen4 int8 and host expert placement overlap")
+    all_int8 = len(int8_layers) == layer_count
+    single_token = settings.get("single_token_host_experts", False)
+    int8_decode, int8_prefill = (settings.get(name, False) for name in _QWEN4_INT8_KERNEL_FLAGS)
+    bf16_decode, bf16_prefill = (settings.get(name, False) for name in _QWEN4_BF16_KERNEL_FLAGS)
+    if (bf16_decode or bf16_prefill) and len(host_layers) + len(int8_layers) == layer_count:
+        raise ValueError("fused BF16 experts require at least one resident BF16 layer")
+    metadata = {"native_host_expert_layers": list(host_layers)}
+    if int8_layers:
+        from training_suite.models.qwen4_int8_experts import prepare_resident_int8_experts
+
+        int8_bytes = prepare_resident_int8_experts(model, layers=int8_layers,
+                                                   fused_decode=int8_decode, fused_prefill=int8_prefill)
+        if all_int8:
+            metadata.update(native_expert_storage="int8_group128", native_routed_expert_weight_bytes=int8_bytes)
+        else:
+            metadata.update(native_expert_storage="mixed_bf16_int8_group128",
+                            native_resident_int8_expert_layers=list(int8_layers),
+                            native_resident_int8_expert_weight_bytes=int8_bytes)
+    place_qwen4_compute(model, host_tables, host_expert_layers=host_layers, single_token_host_experts=single_token)
+    if single_token:
+        metadata["native_single_token_host_experts"] = True
+    if bf16_decode or bf16_prefill:
+        metadata["native_fused_bf16_expert_layers"] = enable_fused_bf16_experts(
+            model, host_expert_layers=host_layers, int8_expert_layers=int8_layers,
+            decode=bf16_decode, prefill=bf16_prefill,
+        )
+    mixed = bool(int8_layers) and not all_int8
+    for precision, do_decode, do_prefill in (
+        ("int8", int8_decode, int8_prefill), ("bf16", bf16_decode, bf16_prefill),
+    ):
+        prefix = f"native_{precision}_expert" if mixed else "native_expert"
+        if do_decode:
+            metadata[f"{prefix}_decode_kernel"] = f"triton_{precision}_single_token"
+        if do_prefill:
+            metadata[f"{prefix}_prefill_kernel"] = f"triton_grouped_{precision}"
+    return metadata
+
+
 def _load_backplane(profile: dict, load_default):
     model_path = profile["model"]
     if "qwen4" not in profile:
@@ -436,7 +492,6 @@ def _load_backplane(profile: dict, load_default):
         Qwen4AudioBackplane,
         load_qwen4_conditional_checkpoint,
         load_qwen4_text_checkpoint,
-        place_qwen4_compute,
         qwen4_text_trunk,
         verified_qwen4_codec,
     )
@@ -450,47 +505,12 @@ def _load_backplane(profile: dict, load_default):
     else:
         composite = load_qwen4_conditional_checkpoint(model_path, attention=attention)
         model, host_tables = qwen4_text_trunk(composite)
-    storage_count = settings.get("host_expert_layers", 0)
-    layer_count = model.config.num_hidden_layers
-    if storage_count > layer_count:
-        raise ValueError("Qwen4 host expert storage exceeds the native depth")
-    layers = tuple(range(layer_count - storage_count, layer_count))
-    single_token = settings.get("single_token_host_experts", False)
-    int8_bytes = None
-    int8_decode, int8_prefill = (settings.get(name, False) for name in _QWEN4_INT8_KERNEL_FLAGS)
-    bf16_decode, bf16_prefill = (settings.get(name, False) for name in _QWEN4_BF16_KERNEL_FLAGS)
-    if settings.get("resident_int8_experts", False):
-        from training_suite.models.qwen4_int8_experts import prepare_resident_int8_experts
-
-        int8_bytes = prepare_resident_int8_experts(model, fused_decode=int8_decode, fused_prefill=int8_prefill)
-    place_qwen4_compute(model, host_tables, host_expert_layers=layers, single_token_host_experts=single_token)
-    bf16_layers = None
-    if bf16_decode or bf16_prefill:
-        from training_suite.models.qwen4_audio_backplane import enable_fused_bf16_experts
-
-        bf16_layers = enable_fused_bf16_experts(model, host_expert_layers=layers,
-                                                decode=bf16_decode, prefill=bf16_prefill)
+    metadata = _place_qwen4_experts(model, host_tables, settings)
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
-    metadata = {"attention": attention, "native_host_ngram_lookup_bytes": host_bytes,
-                "native_host_expert_layers": list(layers)}
-    if single_token:
-        metadata["native_single_token_host_experts"] = True
-    if int8_bytes is not None:
-        metadata["native_expert_storage"] = "int8_group128"
-        metadata["native_routed_expert_weight_bytes"] = int8_bytes
-    if int8_decode:
-        metadata["native_expert_decode_kernel"] = "triton_int8_single_token"
-    if int8_prefill:
-        metadata["native_expert_prefill_kernel"] = "triton_grouped_int8"
-    if bf16_layers is not None:
-        metadata["native_fused_bf16_expert_layers"] = bf16_layers
-    if bf16_decode:
-        metadata["native_expert_decode_kernel"] = "triton_bf16_single_token"
-    if bf16_prefill:
-        metadata["native_expert_prefill_kernel"] = "triton_grouped_bf16"
+    metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes)
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
     if defer_eos:

@@ -71,10 +71,15 @@ class Qwen4Int8Experts(nn.Module):
         return output
 
 
-def prepare_resident_int8_experts(model, *, fused_decode=False, fused_prefill=False):
+def prepare_resident_int8_experts(model, *, layers=None, fused_decode=False, fused_prefill=False):
     """Install compressed banks before moving the remaining native weights."""
     if torch.cuda.device_count() != 1 or model.training:
         raise RuntimeError("resident Qwen4 int8 experts require one scoped CUDA device and a frozen model")
+    depth = model.config.num_hidden_layers
+    selected = tuple(range(depth)) if layers is None else tuple(layers)
+    if (len(set(selected)) != len(selected)
+            or any(type(index) is not int or not 0 <= index < depth for index in selected)):
+        raise ValueError("Qwen4 int8 expert layers must be unique original layer indices")
     decode_kernel = None
     if fused_decode:
         from training_suite.models.qwen4_int8_decode import routed_int8_decode
@@ -88,7 +93,7 @@ def prepare_resident_int8_experts(model, *, fused_decode=False, fused_prefill=Fa
     warm_sizes = ([1] if decode_kernel else []) + ([8] if prefill_kernel else [])
     byte_count = 0
     warmed = set()
-    for index in range(model.config.num_hidden_layers):
+    for index in selected:
         path = f"model.layers.{index}.mlp.experts"
         original = model.get_submodule(path)
         if type(original).__name__ != "Qwen4MoeTextExperts":

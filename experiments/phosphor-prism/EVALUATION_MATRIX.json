@@ -1,4 +1,97 @@
 {
+  "prism_mixed_resident_experts": {
+    "status": "actual_checkpoint_layer_placement_and_dispatch_verified",
+    "profile_option": "qwen4.int8_expert_layers",
+    "candidate_memory_accounting": {
+      "scope": "Text parameters only, using the exact pinned safetensors inventory and validated group128 bank geometry. Runtime cache, scratch, kernel warmup, towers and Talker memory are separate.",
+      "inventory_sha256": "77b5e3d6ce1dc8a75aeca53576d686346268b95f06a8a2b5c97141a32a555381",
+      "parameter_gpu_weight_bytes": {
+        "two_host_layer_bf16": 66853988888,
+        "five_layer_int8_all_resident": 66174511640
+      },
+      "resident_text_parameter_reduction_bytes": 679477248,
+      "full_bf16_text_weight_bytes": 70075214360,
+      "group128_bytes_per_routed_bank": 830472192,
+      "bf16_bytes_per_routed_bank": 1610612736,
+      "int8_layer_indices": [
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "selection_basis": "Use the smallest tail count with a projected text weight budget at most the two-host BF16 reference."
+    },
+    "native_module_smoke": {
+      "checkpoint_layers": [
+        20,
+        30,
+        39
+      ],
+      "placement": {
+        "native_host_expert_layers": [
+          2
+        ],
+        "native_expert_storage": "mixed_bf16_int8_group128",
+        "native_resident_int8_expert_layers": [
+          1
+        ],
+        "native_resident_int8_expert_weight_bytes": 830472192,
+        "native_fused_bf16_expert_layers": 1,
+        "native_int8_expert_decode_kernel": "triton_int8_single_token",
+        "native_int8_expert_prefill_kernel": "triton_grouped_int8",
+        "native_bf16_expert_decode_kernel": "triton_bf16_single_token",
+        "native_bf16_expert_prefill_kernel": "triton_grouped_bf16"
+      },
+      "dispatch_calls": [
+        [
+          "int8_decode",
+          1
+        ],
+        [
+          "int8_prefill",
+          8
+        ],
+        [
+          "bf16_decode",
+          1
+        ],
+        [
+          "bf16_prefill",
+          8
+        ],
+        [
+          "bf16_decode",
+          1
+        ],
+        [
+          "bf16_prefill",
+          128
+        ],
+        [
+          "int8_decode",
+          1
+        ],
+        [
+          "int8_prefill",
+          128
+        ]
+      ],
+      "bf16_and_host_weight_hashes_match": true,
+      "component_relative_l2_to_same_precision_eager": {
+        "bf16_1": 0.00031181779922917485,
+        "bf16_128": 0.004234630614519119,
+        "int8_1": 0.0,
+        "int8_128": 0.003679390996694565
+      }
+    },
+    "focused_tests_passed": 70,
+    "same_budget_deployed_client_replay_plan": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-mixed-experts-spoken.Wv8Zni",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-mixed-experts.4jsnGw/combined-evidence.sha256",
+      "sha256": "a0685626371ee8a41562928e759e7e219845f47c91caa7e5d27556ee7a9942ee"
+    }
+  },
   "prism_native_fused_bf16_experts": {
     "status": "component_and_native_resident_layer_integration_verified",
     "scope": "Paired shared A100 expert projection component benchmark, native router and expert tensors, and synthetic hidden states.",

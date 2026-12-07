@@ -163,6 +163,28 @@ def test_profile_accepts_fused_bf16_on_resident_layers_only(profile_file, flag):
     assert read_profile(profile_file)["qwen4"][flag] is True
 
 
+def test_profile_accepts_selected_int8_with_both_resident_kernels(profile_file):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64,
+                       "int8_expert_layers": [0, 38], "fused_int8_prefill": True, "fused_bf16_prefill": True}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"] == profile["qwen4"]
+
+
+@pytest.mark.parametrize(("settings", "message"), [
+    ({"int8_expert_layers": [40]}, "exceeds the native depth"),
+    ({"host_expert_layers": 2, "int8_expert_layers": [38]}, "placement overlap"),
+    ({"host_expert_layers": 39, "int8_expert_layers": [0], "fused_bf16_decode": True}, "one resident BF16 layer"),
+])
+def test_mixed_expert_placement_validates_before_cuda(settings, message):
+    from types import SimpleNamespace
+    from training_suite.sophon_native_server import _place_qwen4_experts
+
+    model = SimpleNamespace(config=SimpleNamespace(num_hidden_layers=40))
+    with pytest.raises(ValueError, match=message):
+        _place_qwen4_experts(model, set(), settings)
+
+
 def test_video_profile_requires_native_backplane_and_pins(profile_file):
     path = profile_file.parent
     (path / "video.safetensors").touch()
@@ -253,6 +275,11 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "fused_bf16_decode": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
                "resident_int8_experts": True, "fused_bf16_prefill": True}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "int8_expert_layers": [0, 0]}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "int8_expert_layers": [True]}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "int8_expert_layers": [-1]}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "resident_int8_experts": True, "int8_expert_layers": [3]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": True,
                "host_expert_layers": 8}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "single_token_host_experts": True}},

@@ -20,3 +20,5 @@ The training group is the verified NVLink pair `GPU-3538758b-6ba7-fa1b-a80c-e315
 ## Current reproducible entry points
 
 Run `python -m training_suite.training.sophon_voice.train audit --help` in the verified native environment. Use `targets` to capture native synthetic examples under a broker lease. Its configuration requires immutable source, panel and voice pins. `--resume` checks the capture contract and hashes of prior outputs. Use `baseline` against a scoped worker for direct client PCM measurements, then `evaluate` to verify the human listening packet and retain missing trials. The executed configs, model receipts and recordings are pinned in [status](STATUS.md).
+
+The streaming experiment uses `stream_stop_guard.py` under a single-GPU broker lease to launch the pinned native server in `stock` or `stop-consensus` mode. `replay_stream_stop.py` exercises the server's WebSocket and the same speech client used by Prism. The evidence includes client PCM timing, independent word timing, cancellation and tail length. Both arms use the bundled three-recording voice. [Worker launcher](stream_stop_guard.py) · [Replay client](replay_stream_stop.py)

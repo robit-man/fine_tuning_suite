@@ -1,0 +1,164 @@
+"""Run the pinned original Talker server with an optional experimental stop guard."""
+
+import argparse
+from collections import deque
+from hashlib import file_digest, sha256
+import importlib
+import json
+from math import log
+import os
+from pathlib import Path
+import runpy
+import sys
+from time import monotonic
+from unicodedata import category
+
+
+SOURCE_SHA256 = {
+    "engine220.py": "234ec1418c5d4309d33500e90dfec3ecf7526d20e96a41d66cf975b6e8941adf",
+    "talker220_engine.py": "e9a6306f5ecc7f7ecf816608cc5624cbf9c0f325a43c6efbce9b8ecb22069363",
+    "talker220_server.py": "5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93",
+}
+VOICE_SHA256 = "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1"
+STRONG_STOP = log(0.98 / 0.02)
+
+
+def terminal_suffix(tokens):
+    """Identify a separate punctuation suffix following a lexical token."""
+    if len(tokens) < 3 or tokens[-1] != "<|im_end|>":
+        return None
+    first_punctuation = len(tokens) - 1
+    while first_punctuation:
+        token = tokens[first_punctuation - 1].strip()
+        if not token or not all(category(char).startswith("P") for char in token):
+            break
+        first_punctuation -= 1
+    if not 0 < first_punctuation < len(tokens) - 1:
+        return None
+    last_lexical = tokens[first_punctuation - 1]
+    if last_lexical.startswith("<|") or not any(char.isalnum() for char in last_lexical):
+        return None
+    return first_punctuation - 1, len(tokens) - 1
+
+
+def attach_stop_guard(upstream, torch):
+    native_init = upstream.Core.__init__
+    native_refresh = upstream.Session.refresh
+    native_prep = upstream.FG.prep
+    refresh_tokens = []
+
+    def prep(model, tokenizer, lines, languages, conds=None):
+        result = native_prep(model, tokenizer, lines, languages, conds)
+        condition = (conds[0] or {}) if conds is not None else {}
+        ids = condition.get("ids")
+        if ids is None:
+            ids = tokenizer(lines[0], add_special_tokens=False).input_ids
+            ids = [*ids, tokenizer.convert_tokens_to_ids("<|im_end|>")]
+        refresh_tokens[:] = [tokenizer.decode([token]) for token in ids]
+        return result
+
+    def refresh(session, core, slot, cursor=0):
+        previous_version = session.loaded
+        refresh_tokens.clear()
+        native_refresh(session, core, slot, cursor)
+        if session.loaded != previous_version:
+            session.stop_guard_suffix = terminal_suffix(refresh_tokens) if session.loaded_final else None
+            session.stop_guard_votes = deque(maxlen=3)
+
+    def init(core):
+        native_init(core)
+        if len(core.slots) != 1:
+            raise RuntimeError("the stop guard is qualified for exactly one Talker slot")
+        engine = core.eng
+        native_step = engine.step
+        stop_logit = torch.empty_like(engine.cur[:1], dtype=torch.float32)
+
+        def record_stop(_module, _inputs, output):
+            stop_logit.copy_(output[0].float())
+
+        core.m.stop.register_forward_hook(record_stop)
+
+        def step():
+            session = core.slots[0]
+            suffix = getattr(session, "stop_guard_suffix", None)
+            if suffix is None or session.cancelled or getattr(session, "stop_guard_applied", False):
+                native_step()
+                return
+            position, cursor, limit, dwell, done = (
+                engine.pos, engine.cur, engine.n, engine.stall, engine.done,
+            )
+            before = torch.stack((position, cursor, limit, dwell, done.int()))[:, 0]
+            native_step()
+            snapshot = torch.cat((before.float(), stop_logit, cursor[:1].float())).tolist()
+            pre_pos, pre_cursor, pre_limit, pre_dwell, pre_done, logit, post_cursor = snapshot
+            last_lexical, eos = suffix
+            if pre_done or pre_limit != eos + 1 or session.cancelled:
+                return
+            votes = session.stop_guard_votes
+            if not last_lexical <= pre_cursor < eos:
+                votes.clear()
+                return
+            votes.append(logit >= STRONG_STOP)
+            min_dwell = 4 if pre_cursor == last_lexical else 1
+            if pre_dwell < min_dwell or sum(votes) < 2 or post_cursor == eos:
+                return
+            engine.cur[0] = eos
+            engine.cf[0] = eos
+            engine.lastc[0] = eos
+            engine.stall[0] = 0
+            engine.tend[0] = int(pre_pos)
+            session.stop_guard_applied = True
+            trace = {"frame": int(pre_pos), "cursor": int(pre_cursor), "eos": eos,
+                     "dwell": int(pre_dwell), "monotonic": monotonic(),
+                     "segment_sha256": sha256(session.text.encode()).hexdigest()}
+            print("STOP_GUARD " + json.dumps(trace), flush=True)
+
+        engine.step = step
+
+    upstream.FG.prep = prep
+    upstream.Session.refresh = refresh
+    upstream.Core.__init__ = init
+
+
+def verify(path, expected):
+    with path.open("rb") as stream:
+        if file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError(f"digest mismatch for {path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--upstream", type=Path, required=True)
+    parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--gpu", required=True)
+    parser.add_argument("--arm", choices=("stock", "stop-consensus"), required=True)
+    args = parser.parse_args()
+    upstream = args.upstream.resolve()
+    for name, digest in SOURCE_SHA256.items():
+        verify(upstream / name, digest)
+    verify(args.model / "voices" / "chelsie.safetensors", VOICE_SHA256)
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu:
+        raise RuntimeError("expected the exact broker-leased device")
+    import torch
+
+    if torch.cuda.device_count() != 1:
+        raise RuntimeError("expected exactly one CUDA device")
+    torch.manual_seed(620261206)
+    torch.cuda.set_per_process_memory_fraction(
+        9300 * 1024**2 / torch.cuda.get_device_properties(0).total_memory,
+    )
+    os.environ.update(SOPHON_MODEL_DIR=str(args.model.resolve()), S220_SLOTS="1",
+                      S220_NT="2", S220_AHEAD="1.5", S220_KVC_WARM="0", S220_AD_GRAPH="0",
+                      S220_HIFT_GRAPH="0", S220_PREP_WARM="0", S_SPGAIN="3.0", S_EVGAIN="1",
+                      T32_SPLIT="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+    sys.path.insert(0, str(upstream))
+    if args.arm == "stop-consensus":
+        attach_stop_guard(importlib.import_module("engine220"), torch)
+    worker = upstream / "talker220_server.py"
+    sys.argv = [str(worker), "--port", str(args.port)]
+    runpy.run_path(str(worker), run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()

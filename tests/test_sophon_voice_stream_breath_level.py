@@ -11,6 +11,7 @@ import soundfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from stream_breath_level import EDIT_END, EDIT_START, attach_breath_level, gain_curve
 from score_breath_level import same_render_control
+from score_talker_word_retention import paired_intervals, score_cohort
 
 
 @pytest.mark.parametrize(("text", "compiled", "first_segment", "cursor", "split", "changed"), [
@@ -78,3 +79,18 @@ def test_same_render_control_verifies_original_packet(tmp_path):
     assert exact and delta == pytest.approx(-6.02, abs=.01)
     sent[EDIT_END] = 0
     assert not same_render_control(tmp_path, "opening", sent, event)[1]
+
+
+def test_word_retention_distinguishes_audible_first_word_and_exact_tail_evidence():
+    original = {"transcript": "Ugh. Go!", "word_edits": 1, "audio_seconds": 2., "waveform_sha256": "original"}
+    candidate = {"transcript": "Go!", "word_edits": 0, "audio_seconds": 2., "waveform_sha256": "candidate",
+                 "words": [{"word": "Go!", "start_s": .6, "end_s": .8}]}
+    rows = [{"id": "short", "reference": "Go.", "reference_words": 1,
+             "arms": {"stock": original, "candidate": candidate}}]
+    clusters = {"short": "one-speaker"}
+    arms, details = score_cohort(rows, ("stock", "candidate"), clusters)
+    assert arms["stock"]["first_word_matches"] == 0 and details[0]["arms"]["stock"]["first_word"] == "ugh"
+    assert arms["candidate"]["first_word_matches"] == 1
+    assert arms["candidate"]["median_seconds_after_last_word"] == pytest.approx(1.2)
+    assert arms["stock"]["median_seconds_after_last_word"] is None
+    assert paired_intervals(rows, ("stock", "candidate"), clusters, 100) == {"candidate": None}

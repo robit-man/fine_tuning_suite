@@ -1,0 +1,86 @@
+[
+  {
+    "id": "urgent-correction",
+    "listener_cue": "Firm urgency with the contrast on the blue door",
+    "plain": "Leave it by the blue door, please. The red one won't open.",
+    "marked": "Leave it by the <strong>blue</strong> door, please. The red one won't open.",
+    "more-marked": "Leave it by the <strong>blue door, please</strong>. The red one won't open."
+  },
+  {
+    "id": "gentle-correction",
+    "listener_cue": "A gentle correction with emphasis on after",
+    "plain": "Oh, I meant after the second bell, when the hall goes quiet.",
+    "marked": "Oh, I meant <strong>after</strong> the second bell, when the hall goes quiet.",
+    "more-marked": "Oh, I meant <strong>after the second bell</strong>, when the hall goes quiet."
+  },
+  {
+    "id": "restrained-surprise",
+    "listener_cue": "Surprise that grows around the lost parcel",
+    "plain": "You found it? I thought that parcel had already crossed the river.",
+    "marked": "You <strong>found</strong> it? I thought that parcel had already crossed the river.",
+    "more-marked": "[gasp] You <strong>found it</strong>? I thought that parcel had already crossed the river."
+  },
+  {
+    "id": "spontaneous-amusement",
+    "listener_cue": "Amusement carried within the opening words",
+    "plain": "I only meant to test the latch. Now we're both in the garden.",
+    "marked": "<laughter>I only meant to test the latch</laughter>. Now we're both in the garden.",
+    "more-marked": "[laughter] <laughter>I only meant to test the latch</laughter>. Now we're both in the garden."
+  },
+  {
+    "id": "quiet-disappointment",
+    "listener_cue": "Disappointment with an intended sigh around the opening",
+    "plain": "I know. I kept a seat open until they turned off the lights.",
+    "marked": "I know. [sigh] I kept a seat open until they turned off the lights.",
+    "more-marked": "[sigh] I <strong>know</strong>. I kept a seat open until they turned off the lights."
+  },
+  {
+    "id": "restrained-fear",
+    "listener_cue": "Rising alarm about the loose glass",
+    "plain": "There is a crack along the glass. Could you take one step back?",
+    "marked": "There is a <strong>crack</strong> along the glass. Could you take one step back?",
+    "more-marked": "[gasp] There is a <strong>crack along the glass</strong>. Could you take one step back?"
+  },
+  {
+    "id": "anger-with-restraint",
+    "listener_cue": "Anger that remains intelligible and stays on the requested phrase",
+    "plain": "Please put the notebook back. I asked you to leave the last page alone.",
+    "marked": "Please put the notebook <strong>back</strong>. I asked you to leave the last page alone.",
+    "more-marked": "Please <strong>put the notebook back</strong>. I asked you to leave the last page alone."
+  },
+  {
+    "id": "joy-and-release",
+    "listener_cue": "Relief and joy with the energy on again",
+    "plain": "It's moving again! I never thought that tiny wheel would hold.",
+    "marked": "It's moving <strong>again</strong>! I never thought that tiny wheel would hold.",
+    "more-marked": "It's <strong>moving again</strong>! [laughter] I never thought that tiny wheel would hold."
+  },
+  {
+    "id": "explicit-breath-shift",
+    "listener_cue": "A discreet starting or internal breath with an intact first word",
+    "plain": "Right, I hung the wet coat behind the pantry door.",
+    "marked": "[breath] Right, I hung the wet coat behind the pantry door.",
+    "more-marked": "[breath] Right, I hung the wet coat [breath] behind the pantry door."
+  },
+  {
+    "id": "short-answer-closed",
+    "listener_cue": "One audible word and a clean end after any intended breath",
+    "plain": "Closed.",
+    "marked": "[breath] Closed.",
+    "more-marked": "[breath] <strong>Closed</strong>."
+  },
+  {
+    "id": "short-answer-further",
+    "listener_cue": "An audible first fricative and one clear ending",
+    "plain": "Further.",
+    "marked": "[breath] Further.",
+    "more-marked": "[breath] <strong>Further</strong>."
+  },
+  {
+    "id": "natural-repair",
+    "listener_cue": "Keep the disfluency and make the correction clear",
+    "plain": "Turn at the oak, um, sorry, the other tree next to the bench.",
+    "marked": "Turn at the oak, um, sorry, the <strong>other</strong> tree next to the bench.",
+    "more-marked": "Turn at the oak, um, [breath] sorry, the <strong>other tree</strong> next to the bench."
+  }
+]

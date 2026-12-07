@@ -198,6 +198,65 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
         raise RuntimeError("Qwen4 compute weights did not stay on the one scoped CUDA device")
 
 
+def enable_fused_bf16_experts(model, *, host_expert_layers, decode, prefill):
+    """Warm fused kernels and install them only on native resident expert banks."""
+    import torch
+
+    kernels = {}
+    if decode:
+        from training_suite.models.qwen4_int8_decode import routed_bf16_decode
+
+        kernels[1] = routed_bf16_decode
+    if prefill:
+        from training_suite.models.qwen4_int8_prefill import routed_bf16_prefill
+
+        kernels[8] = routed_bf16_prefill
+
+    def bind(experts):
+        original = experts.forward
+
+        def forward(hidden, top_k_index, top_k_weights):
+            tokens = hidden.shape[0]
+            kernel = kernels.get(1 if tokens == 1 else 8)
+            if (kernel is not None and tokens and hidden.is_cuda and hidden.dtype == torch.bfloat16
+                    and torch.is_inference_mode_enabled()):
+                return kernel(experts, hidden, top_k_index, top_k_weights)
+            return original(hidden, top_k_index, top_k_weights)
+
+        return forward
+
+    if not kernels or torch.cuda.device_count() != 1 or model.training:
+        raise RuntimeError("fused BF16 experts require a kernel and one scoped CUDA device with an eval model")
+    resident = [model.get_submodule(f"model.layers.{index}.mlp.experts")
+                for index in range(model.config.num_hidden_layers) if index not in host_expert_layers]
+    if not resident:
+        raise ValueError("fused BF16 experts require a resident native bank")
+    warmed = set()
+    for experts in resident:
+        if type(experts).__name__ != "Qwen4MoeTextExperts" or experts.training:
+            raise ValueError("fused BF16 experts require frozen native Qwen4 expert modules")
+        gate, down = experts.gate_up_proj, experts.down_proj
+        if any(weight.requires_grad or not weight.is_cuda or weight.dtype != torch.bfloat16
+               or not weight.is_contiguous() for weight in (gate, down)):
+            raise ValueError("fused BF16 experts require contiguous original CUDA weights")
+        geometry = gate.shape, down.shape
+        if geometry in warmed:
+            continue
+        with torch.inference_mode():
+            slots = model.config.num_experts_per_tok
+            indices = torch.arange(slots, device="cuda:0").unsqueeze(0)
+            for tokens, kernel in kernels.items():
+                hidden = torch.zeros((tokens, gate.shape[-1]), device="cuda:0", dtype=torch.bfloat16)
+                weights = torch.full((tokens, slots), 1 / slots, device="cuda:0", dtype=torch.bfloat16)
+                kernel(experts, hidden, indices.expand(tokens, slots), weights)
+            torch.cuda.synchronize()
+        warmed.add(geometry)
+
+    for experts in resident:
+        experts.forward = bind(experts)
+    return len(resident)
+
+
 def verified_qwen4_codec(snapshot: Path, *, tokenizer_sha256: str, encoder_sha256: str):
     """Check the exact checkpoint Python files before loading the native local chat codec."""
     from transformers.dynamic_module_utils import get_class_from_dynamic_module

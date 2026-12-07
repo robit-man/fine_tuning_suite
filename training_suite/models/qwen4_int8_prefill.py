@@ -1,4 +1,4 @@
-"""Grouped matrix products for resident Qwen4 int8 expert banks."""
+"""Grouped matrix products for resident Qwen4 expert banks."""
 
 import torch
 import triton
@@ -11,9 +11,10 @@ _BLOCK_OUTPUTS = 64
 
 @triton.jit
 def _group_projection(
-    codes, scales, inputs, sorted_routes, route_bounds, block_bounds, tile_experts, output,
+    bank, scales, inputs, sorted_routes, route_bounds, block_bounds, tile_experts, output,
     experts: tl.constexpr, outputs: tl.constexpr, width: tl.constexpr, top_k: tl.constexpr,
-    grouped_input: tl.constexpr, group_size: tl.constexpr, block_tokens: tl.constexpr, block_outputs: tl.constexpr,
+    grouped_input: tl.constexpr, quantized: tl.constexpr, block_k: tl.constexpr,
+    block_tokens: tl.constexpr, block_outputs: tl.constexpr,
 ):
     tile = tl.program_id(0)
     expert = tl.load(tile_experts + tile).to(tl.int32)
@@ -28,18 +29,18 @@ def _group_projection(
         else:
             route = tl.load(sorted_routes + row, row < route_end, other=0).to(tl.int32)
             token = route // top_k
-        channel = tl.arange(0, group_size)
+        channel = tl.arange(0, block_k)
         accumulator = tl.full((block_tokens, block_outputs), 0, dtype=tl.float32)
-        for group in range(width // group_size):
-            k = group * group_size + channel
+        for group in range(tl.cdiv(width, block_k)):
+            k = group * block_k + channel
             activations = tl.load(inputs + token[:, None] * width + k[None, :],
-                                  row[:, None] < route_end, other=0)
+                                  (row[:, None] < route_end) & (k[None, :] < width), other=0)
             output_row = expert * outputs + column
-            quantized = tl.load(codes + output_row[None, :] * width + k[:, None],
-                                column[None, :] < outputs, other=0)
-            scale = tl.load(scales + output_row * (width // group_size) + group,
-                            column < outputs, other=0)
-            weight = (quantized.to(tl.float32) * scale[None, :].to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
+            weight = tl.load(bank + output_row[None, :] * width + k[:, None],
+                             (column[None, :] < outputs) & (k[:, None] < width), other=0)
+            if quantized:
+                scale = tl.load(scales + output_row * (width // block_k) + group, column < outputs, other=0)
+                weight = (weight.to(tl.float32) * scale[None, :].to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
             accumulator = tl.dot(activations, weight, accumulator)
         tl.store(output + row[:, None] * outputs + column[None, :], accumulator,
                  (row[:, None] < route_end) & (column[None, :] < outputs))
@@ -80,32 +81,31 @@ def group_routes(top_ids, experts):
     return permutation, splits, ends - tiles_per_expert, tile_experts
 
 
-def _project(codes, scales, inputs, routes, top_k, *, grouped_input):
-    experts, outputs, width = codes.shape
+def _project(bank, scales, inputs, routes, top_k, *, grouped_input):
+    experts, outputs, width = bank.shape
     permutation, splits, starts, tile_experts = routes
     shape = (permutation.numel(), outputs)
     # Unknown/sentinel routes have no projected rows. Keep their gate and up
     # entries defined before the activation runs on the whole routed buffer.
     allocate = torch.empty if grouped_input else torch.zeros
     result = allocate(shape, dtype=torch.bfloat16, device=inputs.device)
+    block_k = 64 if scales is None else width // scales.shape[-2]
     _group_projection[(tile_experts.numel(), triton.cdiv(outputs, _BLOCK_OUTPUTS))](
-        codes, scales, inputs, permutation, splits, starts, tile_experts, result,
-        experts, outputs, width, top_k, grouped_input, width // scales.shape[-2], _BLOCK_TOKENS, _BLOCK_OUTPUTS,
+        bank, scales, inputs, permutation, splits, starts, tile_experts, result,
+        experts, outputs, width, top_k, grouped_input, scales is not None, block_k, _BLOCK_TOKENS, _BLOCK_OUTPUTS,
         num_warps=4,
     )
     return result
 
 
-def routed_int8_prefill(experts, hidden, top_ids, top_weights):
-    """Run grouped BF16 matmuls with weights reconstructed inside each tile."""
+def _routed_prefill(experts, hidden, top_ids, top_weights, gate_bank, down_bank):
     hidden = hidden.contiguous()
     top_ids, top_weights = top_ids.contiguous(), top_weights.contiguous()
     tokens, top_k = top_ids.shape
     routes = group_routes(top_ids, experts.num_experts)
-    gate, up = _project(experts.gate_up_codes, experts.gate_up_scales, hidden, routes, top_k,
-                        grouped_input=False).chunk(2, dim=-1)
+    gate, up = _project(*gate_bank, hidden, routes, top_k, grouped_input=False).chunk(2, dim=-1)
     intermediate = (experts.act_fn(gate) * up).contiguous()
-    contributions = _project(experts.down_codes, experts.down_scales, intermediate, routes, top_k, grouped_input=True)
+    contributions = _project(*down_bank, intermediate, routes, top_k, grouped_input=True)
     permutation = routes[0]
     sorted_position = torch.empty_like(permutation)
     sorted_position.scatter_(0, permutation, torch.arange(permutation.numel(), device=permutation.device))
@@ -116,3 +116,15 @@ def routed_int8_prefill(experts, hidden, top_ids, top_weights):
         contributions, sorted_position, order, top_ids, top_weights, output, width, experts.num_experts, top_k, 256,
     )
     return output
+
+
+def routed_int8_prefill(experts, hidden, top_ids, top_weights):
+    """Run grouped BF16 matmuls with weights reconstructed inside each tile."""
+    return _routed_prefill(experts, hidden, top_ids, top_weights,
+                           (experts.gate_up_codes, experts.gate_up_scales), (experts.down_codes, experts.down_scales))
+
+
+def routed_bf16_prefill(experts, hidden, top_ids, top_weights):
+    """Run grouped matmuls on the original resident BF16 expert weights."""
+    return _routed_prefill(experts, hidden, top_ids, top_weights,
+                           (experts.gate_up_proj, None), (experts.down_proj, None))

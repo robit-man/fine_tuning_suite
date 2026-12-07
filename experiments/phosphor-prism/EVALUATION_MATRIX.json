@@ -1,4 +1,113 @@
 {
+  "prism_native_fused_bf16_experts": {
+    "status": "component_and_native_resident_layer_integration_verified",
+    "scope": "Paired shared A100 expert projection component benchmark, native router and expert tensors, and synthetic hidden states.",
+    "profile_flags": [
+      "qwen4.fused_bf16_decode",
+      "qwen4.fused_bf16_prefill"
+    ],
+    "layer_token_pairs": 18,
+    "token_sizes": [
+      1,
+      8,
+      64,
+      256,
+      1024,
+      4096
+    ],
+    "key_component_shapes": {
+      "20": {
+        "1": {
+          "median_ms_per_call": {
+            "eager_bf16": 6.0240272708445755,
+            "fused_bf16": 0.12108192701513568,
+            "fused_int8": 0.11625866651835774
+          },
+          "relative_l2_to_eager_bf16": 0.00016229835455305874
+        },
+        "4096": {
+          "median_ms_per_call": {
+            "eager_bf16": 194.8215370066464,
+            "fused_bf16": 4.743556506582536,
+            "fused_int8": 5.23026600421872
+          },
+          "relative_l2_to_eager_bf16": 0.004145368933677673
+        }
+      },
+      "30": {
+        "1": {
+          "median_ms_per_call": {
+            "eager_bf16": 6.3691795309447725,
+            "fused_bf16": 0.11122799999914909,
+            "fused_int8": 0.11560198981896974
+          },
+          "relative_l2_to_eager_bf16": 0.0001304670877289027
+        },
+        "4096": {
+          "median_ms_per_call": {
+            "eager_bf16": 214.00706098938826,
+            "fused_bf16": 4.730281492811628,
+            "fused_int8": 5.569340995862149
+          },
+          "relative_l2_to_eager_bf16": 0.0035257749259471893
+        }
+      },
+      "39": {
+        "1": {
+          "median_ms_per_call": {
+            "eager_bf16": 6.124717385622111,
+            "fused_bf16": 0.12139443758011717,
+            "fused_int8": 0.1212444476550445
+          },
+          "relative_l2_to_eager_bf16": 8.277466258732602e-05
+        },
+        "4096": {
+          "median_ms_per_call": {
+            "eager_bf16": 137.11648700700607,
+            "fused_bf16": 4.811484497622587,
+            "fused_int8": 4.9535080179339275
+          },
+          "relative_l2_to_eager_bf16": 0.0029880350921303034
+        }
+      }
+    },
+    "maximum_relative_l2_to_eager_bf16": 0.004201426170766354,
+    "int8_prefill_shapes_with_identical_error_diagnostics": 15,
+    "native_module_smoke": {
+      "scope": "Serving installation with exact checkpoint layer 20 resident, layer 39 host-stored, and both original kernels.",
+      "dispatch_calls": [
+        [
+          "decode",
+          1
+        ],
+        [
+          "prefill",
+          8
+        ],
+        [
+          "decode",
+          1
+        ],
+        [
+          "prefill",
+          128
+        ]
+      ],
+      "host_forward_unchanged": true,
+      "parameter_objects_and_storage_unchanged": true,
+      "relative_l2_to_eager_bf16": {
+        "1": 0.00031181779922917485,
+        "128": 0.004234630614519119
+      }
+    },
+    "focused_tests_passed": 62,
+    "deployed_default_changed": false,
+    "spoken_replay_plan": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-fused-bf16-spoken.zxr5Fp",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-fused-bf16-routed.N6Df0J/combined-evidence.sha256",
+      "sha256": "1b4e770e693ccbb05372065dfb4c4ddd68ebd87000f6bd1e939401398f719e43"
+    }
+  },
   "prism_live_playout_latency_attribution": {
     "status": "production_software_milestones_observed",
     "committed": 17,

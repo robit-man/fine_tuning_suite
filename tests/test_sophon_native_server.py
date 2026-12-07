@@ -154,6 +154,15 @@ def test_profile_accepts_grouped_prefill_independently_of_decode(profile_file):
     assert read_profile(profile_file)["qwen4"]["fused_int8_prefill"] is True
 
 
+@pytest.mark.parametrize("flag", ["fused_bf16_decode", "fused_bf16_prefill"])
+def test_profile_accepts_fused_bf16_on_resident_layers_only(profile_file, flag):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64,
+                       "host_expert_layers": 2, flag: True}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"][flag] is True
+
+
 def test_video_profile_requires_native_backplane_and_pins(profile_file):
     path = profile_file.parent
     (path / "video.safetensors").touch()
@@ -241,6 +250,9 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
                "resident_int8_experts": True, "fused_int8_prefill": 1}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
                "resident_int8_experts": True, "fused_int8_decode": 1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "fused_bf16_decode": 1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "resident_int8_experts": True, "fused_bf16_prefill": True}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": True,
                "host_expert_layers": 8}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "single_token_host_experts": True}},

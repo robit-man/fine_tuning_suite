@@ -14,6 +14,7 @@ from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # no
 from fit_e2_speaker_probe import predict  # noqa: E402
 from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
+from score_shared_talker import load_runs, sha256  # noqa: E402
 from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows  # noqa: E402
 
 
@@ -109,3 +110,28 @@ def test_native_cursor_capture_skips_the_unemitted_stop_frame():
     }
     with pytest.raises(ValueError, match="emitted frame sequence"):
         captured_cursor_rows(trace, [[10, 11, 99]], 3)
+
+
+def test_native_breath_comparison_binds_the_unmodified_model(tmp_path):
+    panel = tmp_path / "panel.json"
+    panel.write_text(json.dumps([["leading", "en", "[breath] It worked."]]))
+    frozen = {"model": "native", "upstream_commit": "revision", "seed": 1, "decoder_steps": 2,
+              "waveform_seed": "per case", "sample_rate_hz": 24000, "voice_sha256": "voice",
+              "panel_sha256": sha256(panel), "audit_sha256": "weights", "capture_code_sha256": "capture",
+              "training_arm": "stock", "overlay_sha256": None}
+    summary = {"completed": 1, "replay_exact": 1,
+               "rows": [{"id": "leading", "language": "en", "tagged_text": "[breath] It worked."}]}
+    arms = ("stock", "leading-breath-6")
+    for name in arms:
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "summary.json").write_text(json.dumps(summary))
+    (tmp_path / "stock/source.json").write_text(json.dumps({**frozen, "arm": "stock"}))
+    candidate = tmp_path / "leading-breath-6/source.json"
+    source = {**frozen, "arm": "leading-breath-6", "leading_breath_frames": 6}
+    candidate.write_text(json.dumps(source))
+    assert tuple(load_runs(tmp_path, panel, "voice", arms)) == arms
+    for change in ({"audit_sha256": "other"}, {"leading_breath_frames": 5}, {"overlay_sha256": "adapter"}):
+        candidate.write_text(json.dumps({**source, **change}))
+        with pytest.raises(ValueError, match="unexpected"):
+            load_runs(tmp_path, panel, "voice", arms)

@@ -85,7 +85,8 @@ def captured_cursor_rows(trace, encoded, emitted):
 
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
-                    resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False) -> dict:
+                    resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
+                    leading_breath_frames: int | None = None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -100,9 +101,14 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
+    if leading_breath_frames is not None and (
+        not track_cursors or not engine.EVTOK or not 0 < leading_breath_frames < engine.EVCAP_AT
+    ):
+        raise ValueError("the leading breath comparison needs native event tokens, cursors, and a lower dwell limit")
     original_render = engine.Render
     original_e2b = engine.e2b_all
     original_prep = engine.FG.prep
+    original_refresh = engine.Session.refresh
 
     class MeasuredRender(original_render):
         def __init__(self, *args):
@@ -133,6 +139,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
     if track_text_memory:
         contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
+    if leading_breath_frames is not None:
+        contract["leading_breath_frames"] = leading_breath_frames
     pinned = output / "source.json"
     if resume:
         if json.loads(pinned.read_text()) != contract:
@@ -143,6 +151,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     total_seconds = 0.
     core = engine.Core()
     trace, encoded, text_state = [], [], []
+    leading_breath = False
     if track_cursors:
         original_step = core.eng.step
 
@@ -153,17 +162,29 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             trace.append(torch.cat((before, (~state.done).long()[:, None]), dim=1)[0])
 
         def measured_prep(model, tokenizer, texts, langs, conds=None):
+            nonlocal leading_breath
             result = original_prep(model, tokenizer, texts, langs, conds)
             for index, text in enumerate(texts):
                 options = (conds or [None] * len(texts))[index] or {}
                 ids = options.get("ids")
                 encoded.append(list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM])
+                if leading_breath_frames is not None:
+                    leading_breath = (ids is not None and ids[0] == engine.S.P_ID
+                                      and bool(options["evv"][0, engine.MK.PT["[breath]"] - 1]))
             if track_text_memory:
                 text_state.extend(result)
             return result
 
         core.eng.step = measured_step
         engine.FG.prep = measured_prep
+    if leading_breath_frames is not None:
+        def refresh_with_breath_limit(session, active_core, slot, cursor=0):
+            loaded = session.loaded
+            original_refresh(session, active_core, slot, cursor)
+            if session.loaded != loaded and leading_breath:
+                active_core.eng.slim[slot, 0] = leading_breath_frames
+
+        engine.Session.refresh = refresh_with_breath_limit
     (output / "ready.json").write_text(json.dumps({"gpu": lease_gpu, "memory_mib": memory_mib}) + "\n")
     try:
         for index, (identifier, language, text) in enumerate(panel):
@@ -185,6 +206,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             trace.clear()
             encoded.clear()
             text_state.clear()
+            leading_breath = False
             if track_cursors:
                 torch.manual_seed(seed + index)
             session = engine.Session(core, language, None, pcm.extend)
@@ -226,6 +248,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             if track_cursors:
                 step_trace = torch.stack(trace).cpu().tolist() if trace else []
                 row["text_alignment"] = captured_cursor_rows(step_trace, encoded, len(frames))
+            if leading_breath_frames is not None:
+                row["leading_breath_limit_applied"] = leading_breath
             temporary = manifest.with_suffix(".json.partial")
             temporary.write_text(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
             temporary.replace(manifest)
@@ -239,6 +263,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         engine.Render = original_render
         engine.e2b_all = original_e2b
         engine.FG.prep = original_prep
+        if leading_breath_frames is not None:
+            engine.Session.refresh = original_refresh
     summary = {"planned": len(panel), "completed": len(rows), "audio_seconds": total_seconds,
                "replay_exact": sum(row["native_replay_exact"] for row in rows), "rows": rows}
     temporary = output / "summary.json.partial"

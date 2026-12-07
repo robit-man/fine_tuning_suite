@@ -28,8 +28,16 @@ def load_runs(comparison, panel, voice_digest, names):
         source = json.loads((directory / "source.json").read_bytes())
         observed = json.loads((directory / "summary.json").read_bytes())
         rows = observed["rows"]
+        breath_limit = source.get("leading_breath_frames")
+        if breath_limit is not None and (
+            type(breath_limit) is not int or breath_limit < 1 or name != f"leading-breath-{breath_limit}"
+            or source.get("training_arm") != "stock"
+            or source["audit_sha256"] != result["stock"][0]["audit_sha256"]
+            or source["capture_code_sha256"] != result["stock"][0]["capture_code_sha256"]
+        ):
+            raise ValueError(f"unexpected source for native leading breath comparison: {name}")
         if (source["arm"] != name or source["voice_sha256"] != voice_digest
-                or bool(source["overlay_sha256"]) != (name != "stock")
+                or bool(source["overlay_sha256"]) != (name != "stock" and breath_limit is None)
                 or source["panel_sha256"] != panel_digest or observed["completed"] != len(expected)
                 or observed["replay_exact"] != len(expected)
                 or [[row["id"], row["language"], row["tagged_text"]] for row in rows] != expected):
@@ -51,9 +59,15 @@ def run(args):
     from torchaudio.compliance.kaldi import fbank
     from training_suite.sophon_speech import MARKUP
 
-    gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
-    if not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
-        raise RuntimeError("the native waveform recognizer requires exactly one broker-scoped GPU")
+    gpu = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if args.asr_device == "cuda":
+        if not gpu or not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
+            raise RuntimeError("the native waveform recognizer requires exactly one broker-scoped GPU")
+        compute_type = "float16"
+    else:
+        if gpu != "":
+            raise RuntimeError("CPU recognition requires explicit CPU scope")
+        compute_type = "int8"
     verify(args.asr / "model.bin", args.asr_sha256)
     verify(args.speaker_model, args.speaker_model_sha256)
     verify(args.voice, args.voice_sha256)
@@ -62,7 +76,8 @@ def run(args):
     names = cohorts.get("arms", DEFAULT_ARMS)
     arms = load_runs(args.comparison, args.panel, args.voice_sha256, names)
     torch.set_num_threads(2)
-    model = WhisperModel(str(args.asr), device="cuda", compute_type="float16", local_files_only=True)
+    model = WhisperModel(str(args.asr), device=args.asr_device, compute_type=compute_type, cpu_threads=4,
+                         local_files_only=True)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
     encoder = ort.InferenceSession(str(args.speaker_model), sess_options=options, providers=["CPUExecutionProvider"])
@@ -112,6 +127,7 @@ def run(args):
             for name in names
         }
     report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
+              "asr_device": args.asr_device, "asr_compute_type": compute_type,
               "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,
               "scope": "component waveforms from free native Talker generation", "rows": rows}
     (args.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
@@ -123,6 +139,7 @@ def main():
         parser.add_argument(f"--{name}", required=True, type=Path)
     for name in ("voice-sha256", "asr-sha256", "speaker-model-sha256"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--asr-device", choices=("cuda", "cpu"), default="cuda")
     run(parser.parse_args())
 
 

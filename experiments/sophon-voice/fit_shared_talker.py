@@ -464,12 +464,17 @@ def capture(args):
     panel = read_panel(args.panel, args.panel_sha256)
     training_arm = overlay["arm"] if overlay else "stock"
     comparison_label = args.comparison_label or training_arm
+    if args.leading_breath_frames is not None:
+        if overlay or args.comparison_label:
+            raise ValueError("the leading breath comparison isolates the dwell limit on the unmodified Talker")
+        comparison_label = f"leading-breath-{args.leading_breath_frames}"
     if args.comparison_label and (overlay is None or comparison_label == "stock"
                                   or not re.fullmatch(r"[a-z0-9-]{1,80}", comparison_label)):
         raise ValueError("comparison labels require a pinned projection and a native run identifier")
     capture_targets(
         upstream=args.upstream, model_dir=args.model_dir, output=args.out, panel=panel, seed=args.seed,
         lease_gpu=args.gpu, memory_mib=args.memory_mib, max_audio_hours=.25, resume=args.resume, track_cursors=True,
+        leading_breath_frames=args.leading_breath_frames,
         identity={"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
                   "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
                   "projection_sha256": overlay["delta_sha256"] if overlay else None,
@@ -511,6 +516,8 @@ def main():
     capture_parser.add_argument("--panel-sha256", required=True)
     capture_parser.add_argument("--overlay-sha256")
     capture_parser.add_argument("--comparison-label")
+    capture_parser.add_argument("--leading-breath-frames", type=int,
+                                help="Compare an experimental dwell limit for the first native breath token")
     args = parser.parse_args()
     if args.command == "stage":
         stage(args)

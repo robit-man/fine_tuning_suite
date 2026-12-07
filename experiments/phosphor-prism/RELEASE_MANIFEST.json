@@ -158,9 +158,30 @@
         "sha256": "f19579d00b9b650548e6c6d26fc89d7f06f248ea9873d2c0091e6c7ce81d807f"
       }
     },
+    "packaged_native_spoken_tool_receipts": {
+      "status": "actual_tool_receipt_to_packaged_original_speech_verified",
+      "cases": 2,
+      "both_recognizers_recovered_numeric_facts": 2,
+      "tool_choices_scripted": true,
+      "arithmetic_correction_result": 221,
+      "after_successful_receipt_first_digital_pcm_ms": {
+        "clock": 174.92357900482602,
+        "arithmetic": 91.2798119825311
+      },
+      "peak_reserved_pytorch_mib": 5322.0,
+      "speaker_clips_played": 2,
+      "physical_microphone_return_recorded": false,
+      "focused_tests_passed": 61,
+      "focused_tests_skipped": 12,
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-spoken-receipts.ydWVxy/final-evidence.sha256",
+        "sha256": "0bfe880cd609a8d15199ac40a36e30b39fdb781f3b54ba986a037bd5f8cb222b"
+      },
+      "release_eligible": false
+    },
     "latest_local_validation": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v4.json",
-      "sha256": "7cbaeab5bb7bc6502055ed4cededbac1764f5e8dd906af69304388c5ebc6de52"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v5.json",
+      "sha256": "6a0c6c07f0cd4a6d5cbddda4d65750b8cef055e3fc7cd2c58ceb208aba216ed1"
     },
     "compact_speech_worker": {
       "status": "compact_packaged_talker_and_streaming_controls_verified",

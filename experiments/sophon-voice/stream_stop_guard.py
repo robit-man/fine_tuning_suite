@@ -1,4 +1,4 @@
-"""Run the pinned original Talker server with an optional experimental stop guard."""
+"""Run controlled stop and opening-breath experiments on the pinned Talker server."""
 
 import argparse
 from collections import deque
@@ -22,6 +22,8 @@ SOURCE_SHA256 = {
 }
 VOICE_SHA256 = "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1"
 STRONG_STOP = log(0.98 / 0.02)
+OPENING_MEL_BLOCKS = 2
+NATIVE_MEL_BLOCK_FRAMES = 16
 
 
 def terminal_suffix(tokens):
@@ -127,6 +129,11 @@ def verify(path, expected):
             raise ValueError(f"digest mismatch for {path}")
 
 
+def initial_segment(session):
+    # The pinned server exclusively uses the gap emitter for subsequent segments.
+    return getattr(session.emit, "__name__", None) != "_emit_after_gap"
+
+
 def attach_breath_strength(upstream, percent):
     from training_suite.training.sophon_voice.latent_targets import leading_breath_condition
 
@@ -134,19 +141,17 @@ def attach_breath_strength(upstream, percent):
         raise RuntimeError("leading breath strength requires the native event-token compiler")
     native_prep = upstream.FG.prep
     native_refresh = upstream.Session.refresh
-    initial_segment = ContextVar("initial_native_speech_segment", default=False)
+    reply_opening = ContextVar("initial_native_speech_segment", default=False)
 
     def refresh(session, core, slot, cursor=0):
-        # The pinned streaming worker routes each continuation through its gap emitter.
-        continuation = getattr(session.emit, "__name__", None) == "_emit_after_gap"
-        scope = initial_segment.set(not continuation)
+        scope = reply_opening.set(initial_segment(session))
         try:
             return native_refresh(session, core, slot, cursor)
         finally:
-            initial_segment.reset(scope)
+            reply_opening.reset(scope)
 
     def prep(model, tokenizer, lines, languages, conds=None):
-        if not initial_segment.get():
+        if not reply_opening.get():
             return native_prep(model, tokenizer, lines, languages, conds)
         conditions, applied = leading_breath_condition(upstream, conds, percent)
         if applied:
@@ -159,6 +164,67 @@ def attach_breath_strength(upstream, percent):
     upstream.Session.refresh = refresh
 
 
+def attach_breath_timing(upstream, scale):
+    from fit_e2_breath_duration import compress_prefix
+    from training_suite.training.sophon_voice.latent_targets import leading_breath_condition
+
+    if not upstream.EVTOK or not .60 <= scale <= 1:
+        raise ValueError("breath timing requires native event tokens and a bounded scale")
+    native_prep = upstream.FG.prep
+    native_refresh = upstream.Session.refresh
+    native_render = upstream.Render
+    first_compile = ContextVar("opening_breath_render", default=None)
+
+    class BreathRender(native_render):
+        def __init__(self, core, language):
+            super().__init__(core, language)
+            self.blocks_seen = 0
+            self.leading_breath = False
+            self.left_first_token = False
+            self.pre_step_cursor = None
+
+        def after_mel(self, mel, final):
+            index = self.blocks_seen
+            self.blocks_seen += 1
+            frames = mel.shape[-1]
+            if self.leading_breath and index < OPENING_MEL_BLOCKS:
+                # The original scheduler calls refresh before every frame. A transition
+                # inhibits all remaining edits, including when a later refresh changes memory.
+                if not self.left_first_token and not final and frames == NATIVE_MEL_BLOCK_FRAMES:
+                    mel = compress_prefix(mel, frames, scale)
+                print("BREATH_TIMING " + json.dumps({
+                    "block": index, "cursor": self.pre_step_cursor, "final": final,
+                    "frames": frames, "removed": frames - mel.shape[-1],
+                    "monotonic": monotonic(),
+                }), flush=True)
+            return super().after_mel(mel, final)
+
+    def refresh(session, core, slot, cursor=0):
+        render = session.R
+        render.pre_step_cursor = cursor
+        if cursor != 0:
+            render.left_first_token = True
+        # The checkpoint shares breath's feature channel with gasp. Retain the
+        # exact committed event spelling as well as verifying the compiled cue.
+        if session.loaded >= 0 or not initial_segment(session) or not session.text.lstrip().startswith("[breath]"):
+            return native_refresh(session, core, slot, cursor)
+        scope = first_compile.set(render)
+        try:
+            return native_refresh(session, core, slot, cursor)
+        finally:
+            first_compile.reset(scope)
+
+    def prep(model, tokenizer, lines, languages, conds=None):
+        render = first_compile.get()
+        if render is not None:
+            _, render.leading_breath = leading_breath_condition(upstream, conds, None)
+        return native_prep(model, tokenizer, lines, languages, conds)
+
+    upstream.Render = BreathRender
+    upstream.Session.refresh = refresh
+    upstream.FG.prep = prep
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", type=Path, required=True)
@@ -168,11 +234,19 @@ def main():
     parser.add_argument("--memory-mib", type=int, default=9300)
     parser.add_argument("--arm", choices=("stock", "stop-consensus"), required=True)
     parser.add_argument("--leading-breath-percent", type=int)
+    parser.add_argument("--breath-timing-fit", type=Path)
+    parser.add_argument("--breath-timing-fit-sha256")
+    parser.add_argument("--breath-timing-control", action="store_true")
     args = parser.parse_args()
     if args.leading_breath_percent is not None and (
         args.arm != "stock" or not 0 < args.leading_breath_percent < 100
     ):
         parser.error("leading breath strength must be tested independently at 1 to 99 percent")
+    if args.breath_timing_fit and (args.arm != "stock" or args.leading_breath_percent is not None
+                                  or not args.breath_timing_fit_sha256):
+        parser.error("breath timing requires its pinned fit and the original Talker settings")
+    if not args.breath_timing_fit and (args.breath_timing_fit_sha256 or args.breath_timing_control):
+        parser.error("breath timing comparisons require a fit")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -197,6 +271,11 @@ def main():
         attach_stop_guard(importlib.import_module("engine220"), torch)
     elif args.leading_breath_percent is not None:
         attach_breath_strength(importlib.import_module("engine220"), args.leading_breath_percent)
+    elif args.breath_timing_fit is not None:
+        verify(args.breath_timing_fit, args.breath_timing_fit_sha256)
+        info = json.loads(args.breath_timing_fit.read_bytes())
+        attach_breath_timing(importlib.import_module("engine220"),
+                             1. if args.breath_timing_control else info["selected_scale"])
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
     runpy.run_path(str(worker), run_name="__main__")

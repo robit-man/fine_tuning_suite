@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -49,3 +50,54 @@ def test_native_streaming_breath_strength_only_applies_before_the_reply_continue
     assert initial.refresh(None, 0)[0]["evv"][0, 0] == .5
     assert continuation.refresh(None, 0) is conditions
     assert upstream.FG.prep(None, None, ["Hello"], ["en"], conditions) is conditions
+
+
+def test_native_breath_timing_only_edits_committed_opening_mels(monkeypatch):
+    monkeypatch.syspath_prepend(str(SOURCE.parent))
+    tensors = torch.arange(16, dtype=torch.float32).reshape(1, 1, 16)
+
+    class Render:
+        def __init__(self, core, language):
+            pass
+
+        def after_mel(self, mel, final):
+            return mel
+
+    class Session:
+        def __init__(self, leading_cue=0, continuation=False, tag="[breath]"):
+            self.loaded = -1
+            self.text = f"{tag} Hi."
+            self.R = upstream.Render(None, "en")
+            self.emit = self._emit_after_gap if continuation else list().append
+            self.conditions = [{"ids": [99, 8], "evv": torch.eye(2).roll(leading_cue, 1)}]
+
+        def _emit_after_gap(self, pcm):
+            pass
+
+        def refresh(self, core, slot, cursor=0):
+            if self.loaded < 0:
+                upstream.FG.prep(None, None, ["Hi"], ["en"], self.conditions)
+                self.loaded = 0
+
+    upstream = SimpleNamespace(EVTOK=True, Session=Session, Render=Render,
+                               FG=SimpleNamespace(prep=lambda *_: None),
+                               MK=SimpleNamespace(PT={"[breath]": 1}), S=SimpleNamespace(P_ID=99))
+    GUARD.attach_breath_timing(upstream, .8)
+    first = Session()
+    first.refresh(None, 0, 0)
+    shortened = first.R.after_mel(tensors, False)
+    assert shortened.shape[-1] == 14
+    assert torch.equal(shortened[..., -3:], tensors[..., -3:])
+    first.refresh(None, 0, 1)
+    first.refresh(None, 0, 0)
+    assert first.R.after_mel(tensors, False) is tensors
+
+    full = Session()
+    full.refresh(None, 0, 0)
+    assert full.R.after_mel(tensors, False).shape[-1] == 14
+    assert full.R.after_mel(tensors, False).shape[-1] == 14
+    assert full.R.after_mel(tensors, False) is tensors
+    for session, final in ((Session(continuation=True), False), (Session(leading_cue=1), False),
+                           (Session(tag="[gasp]"), False), (Session(), True)):
+        session.refresh(None, 0, 0)
+        assert session.R.after_mel(tensors, final) is tensors

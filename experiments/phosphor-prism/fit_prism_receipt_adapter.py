@@ -21,6 +21,7 @@ from safetensors.torch import load_file, save_file
 import torch
 from torch.nn import functional as F
 
+from prism_argument_fit_data import CYCLE as LITERAL_ARGUMENT_CYCLE, admit_literals
 from prism_receipt_tasks import authored_history, make_cases, normalize, same_arguments, tool_receipt
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput
@@ -143,7 +144,7 @@ def pack(backplane, case):
     return pack_text_history(backplane, authored_history(case), case["tools"], case["id"])
 
 
-def pack_text_history(backplane, history, tools, name, *, only_final=False):
+def pack_text_history(backplane, history, tools, name, *, only_final=False, device="cuda"):
     options = backplane.thinking_controls()
     ids, labels = backplane.encoder.render_tokens_and_labels(history, tools, **options)
     start = len(history) - 1 if only_final else 2
@@ -158,7 +159,7 @@ def pack_text_history(backplane, history, tools, name, *, only_final=False):
     if not ids or len(ids) != len(labels) or labels[0] != -100 or len(ids) > backplane.signature.context_limit:
         raise ValueError(f"invalid native supervised sequence in {name}")
     positions, target = zip(*[(i, label) for i, label in enumerate(labels[1:]) if label != -100], strict=True)
-    return torch.tensor([ids], device="cuda"), torch.tensor(positions, device="cuda"), torch.tensor(target, device="cuda")
+    return torch.tensor([ids], device=device), torch.tensor(positions, device=device), torch.tensor(target, device=device)
 
 
 def answer_logits(backplane, sample):
@@ -386,6 +387,27 @@ def pack_read_receipts(backplane, profile, catalog, embed_pcm, rows, admitted):
     return training, validation
 
 
+def pack_literal_arguments(backplane, profile, targets, catalog, *, device="cuda"):
+    from training_suite.sophon_harness_session import phosphor_live_prompt
+
+    live = phosphor_live_prompt(profile["system_prompt"])
+    system = {"role": "system", "content": _speech_prompt(live, profile.get("speech_expression"))}
+    training = []
+    validation = {kind: [] for kind in LITERAL_ARGUMENT_CYCLE if kind != "typed"}
+    for target in targets:
+        prompt, tools = read_receipt_serving_prompt([system, *target.history[:-1]], catalog)
+        sample = pack_text_history(backplane, [*prompt, target.history[-1]], tools, target.name,
+                                   only_final=True, device=device)
+        _, positions, labels = sample
+        if int(positions[0]) + 1 != target.prefix_tokens or labels.numel() != target.supervised_tokens:
+            raise ValueError(f"literal-argument native token span changed for {target.name}/{target.stage}")
+        if target.split == "train":
+            training.append(ScheduledTarget(target.kind, sample))
+        else:
+            validation[target.kind].append(sample)
+    return training, validation
+
+
 def independent_eval(backplane, cases, path, token_budget):
     runtime = NativeTurnRuntime(backplane)
     results = []
@@ -443,8 +465,8 @@ def mixed_validation(backplane, groups):
     typed = losses["typed"]
     if len(losses) == 1:
         return typed, losses
-    acoustic = sum(value for kind, value in losses.items() if kind != "typed") / (len(losses) - 1)
-    return (typed + acoustic) / 2, losses
+    auxiliary = sum(value for kind, value in losses.items() if kind != "typed") / (len(losses) - 1)
+    return (typed + auxiliary) / 2, losses
 
 
 def save_state(path, identity, step, parameters, optimizer, *, best_loss):
@@ -530,14 +552,14 @@ def cue_locations(text):
     return locations
 
 
-def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expression_tools=None):
+def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expression_tools=None, literal_arguments=None):
     from training_suite.training.acoustic_projection import scheduled_examples
 
     cases = {split: list(make_cases(split)) for split in ("train", "validation", "holdout")}
     recipe = {"schema": SCHEMA, "cases": cases, "seed": args.seed, "depth": args.depth, "rank": args.rank,
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
               "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
-    if args.defer_generation_eval:
+    if args.defer_generation_eval or literal_arguments:
         recipe["generation_evaluation"] = receipt["generation_evaluation"] = "pending_deployed_harness"
     if args.checkpoint_adapted_layers:
         recipe["activation_checkpointing"] = "non_reentrant_adapted_layers"
@@ -617,6 +639,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         recipe["acoustic_recipe_sha256"] = sha(args.acoustic_recipe)
         recipe["acoustic_feature_sha256"] = features
         recipe["acoustic_cycle"] = cycle
+    if literal_arguments:
+        recipe["literal_arguments"] = literal_arguments[2]
     recipe_bytes = json.dumps(recipe, sort_keys=True).encode()
     identity = hashlib.sha256(recipe_bytes).hexdigest()
     if args.resume and sha(args.out / "recipe.json") != identity:
@@ -635,6 +659,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         )
         train.extend(read_train)
         validation.update(read_validation)
+    if literal_arguments:
+        literal_train, literal_validation = pack_literal_arguments(backplane, profile, *literal_arguments[:2])
+        train.extend(literal_train)
+        validation.update(literal_validation)
     if expression:
         audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
 
@@ -741,6 +769,21 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                     if train[index].expression_recording is not None
                 ],
             })
+    elif literal_arguments:
+        indices = scheduled_examples(train, LITERAL_ARGUMENT_CYCLE, args.updates, args.seed)
+        names = [case["id"] for case in cases["train"]] + [
+            target.name for target in literal_arguments[0] if target.split == "train"
+        ]
+        schedule = [{"step": step, "lane": train[index].target_kind, "case": names[index]}
+                    for step, index in enumerate(indices, 1)]
+        path = args.out / "literal-argument-schedule.json"
+        if args.resume:
+            if json.loads(path.read_text()) != schedule:
+                raise ValueError("literal-argument exposure changed on resume")
+        else:
+            write_json(path, schedule)
+        receipt["literal_argument_exposure"] = {"schedule_sha256": sha(path),
+                                                "updates_by_lane": dict(Counter(row["lane"] for row in schedule))}
     else:
         rng = random.Random(args.seed)
         indices = []
@@ -901,6 +944,8 @@ def main():
     parser.add_argument("--read-receipt-renders", type=Path)
     parser.add_argument("--read-receipt-screen", type=Path)
     parser.add_argument("--read-receipt-context", type=Path)
+    parser.add_argument("--literal-arguments", type=Path, nargs=3, metavar=("DATA", "CONTEXT", "SERVING_PROFILE"),
+                        help="Fit typed native literal arguments with pinned serving schemas and typed rehearsal")
     parser.add_argument("--expression-renders", type=Path)
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
@@ -977,6 +1022,13 @@ def main():
                                     and args.acoustic_recipe and not args.expression_replay_schedule):
         parser.error("read-receipt training requires verified serving context, recordings, and acoustic replay")
     profile = read_profile(args.profile)
+    literal_arguments = None
+    if args.literal_arguments:
+        if (args.mode != "fit" or args.acoustic_recipe or any(receipt_inputs) or args.initial_validation
+                or args.expression_renders or args.expression_tool_context or "phosphor_harness" not in profile
+                or args.updates < len(LITERAL_ARGUMENT_CYCLE)):
+            parser.error("literal-argument training requires a standalone Phosphor profile and a full sampling cycle")
+        literal_arguments = admit_literals(*args.literal_arguments, profile)
     if args.expression_transcript_distill_weight and "adapter" not in profile.get("qwen4", {}):
         parser.error("expression transcript distillation requires a pinned initial adapter")
     expression = None
@@ -1032,7 +1084,7 @@ def main():
     if args.acoustic_recipe and (args.mode != "fit" or "donor_safetensors" not in profile
                                  or not (expression or "adapter" in profile["qwen4"])):
         raise ValueError("mixed acoustic fit requires an initialized receipt adapter and the native donor")
-    if not args.acoustic_recipe and args.mode == "fit" and "adapter" in profile["qwen4"]:
+    if not (args.acoustic_recipe or literal_arguments) and args.mode == "fit" and "adapter" in profile["qwen4"]:
         raise ValueError("the typed control fit starts from the frozen base model")
     if "prism_video" in profile:
         raise ValueError("this diagnostic isolates typed native tools")
@@ -1047,7 +1099,7 @@ def main():
     receipt = {"mode": args.mode, "profile_sha256": sha(args.profile), "runtime": runtime, "gpu": os.environ["CUDA_VISIBLE_DEVICES"]}
     write_json(args.out / "ready.json", receipt)
     if args.mode == "fit":
-        fit(args, backplane, profile, receipt, expression, embed_pcm, expression_tools)
+        fit(args, backplane, profile, receipt, expression, embed_pcm, expression_tools, literal_arguments)
     else:
         cases = list(make_cases("holdout"))
         result = independent_eval(backplane, cases, args.out / "holdout.jsonl", profile["max_new_tokens"])

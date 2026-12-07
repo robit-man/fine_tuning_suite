@@ -11,7 +11,7 @@ import re
 import numpy as np
 from num2words import num2words
 
-from prepare_argument_development import speak_date, speak_path, speak_tag
+from prepare_argument_development import speak_date, speak_tag
 from score_tool_horizon import load_audio_inventory
 from tool_horizon_recording import file_sha, write_json
 
@@ -23,7 +23,8 @@ def words(text):
 
 def file_words(path):
     stem = Path(path).stem
-    return [path, speak_path(stem), stem + " dot txt", stem + " dot t x t", stem + " t x t"]
+    stems = (stem, stem.replace("-", " hyphen "))
+    return [f"{name} {extension}" for name in stems for extension in ("txt", "dot txt", "t x t", "dot t x t")]
 
 
 def phrases(action):

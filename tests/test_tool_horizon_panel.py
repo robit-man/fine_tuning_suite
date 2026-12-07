@@ -191,3 +191,15 @@ def test_prism_local_regex_receipt_uses_its_own_generation(horizon):
     result["generation"] = 3
     linked, unlinked, _ = capture.native_executions([call, result], [], 2, 15, None)
     assert not linked and unlinked[0]["dispatch_id"] == "regex-call"
+
+
+def test_horizon_default_provider_never_reads_episodic_state(horizon, tmp_path):
+    portal = importlib.import_module("tool_horizon_portal")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    traces = []
+    replay = portal.WorkspaceScope(workspace, lambda *_: {"results": []}, traces.append, 1)
+    assert replay.call("episodic_search", {"query": "test note"})[0] == 403
+    scoped_recall = portal.WorkspaceScope(workspace, lambda *_: {"results": []}, traces.append, 1, episodic=True)
+    assert scoped_recall.call("episodic_search", {"query": "test note"}) == (200, {"results": []})
+    assert scoped_recall.call("conversation_search", {"query": "test note"})[0] == 403

@@ -8,7 +8,9 @@ import os
 from pathlib import Path
 import re
 from secrets import token_hex
+import socket
 import subprocess
+import sys
 from threading import Thread
 import time
 import wave
@@ -56,6 +58,46 @@ def production_client(args, session_dir, capture_source, speaker_sink):
             tracker.reader.join(timeout=5)
             client.stdout.close()
             write_json(session_dir / "events.json", tracker.rows)
+
+
+@contextmanager
+def production_episodic_portal(directory, workspace, adapters, token):
+    if adapters is None:
+        yield None
+        return
+    from sophon_harness.tools import PortalTools
+
+    state = directory / "episodic-portal"
+    state.mkdir(mode=0o700)
+    token_file = state / "portal.token"
+    with open(token_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+        stream.write(token + "\n")
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    command = [sys.executable, "-u", "-m", "sophon_harness.portal_server", "--adapters", str(adapters),
+               "--state", str(state), "--workspace", str(workspace), "--port", str(port),
+               "--episodic-memory", "--episodic-memory-root", str(state / "episodes")]
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMNI_CALL_MEMORY": str(state / "unused-legacy.sqlite3")}
+    try:
+        with (state / "portal.log").open("x") as log:
+            server = subprocess.Popen(command, cwd=state, env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                deadline = time.monotonic() + 20
+                while True:
+                    try:
+                        with socket.create_connection(("127.0.0.1", port), timeout=.5):
+                            break
+                    except OSError:
+                        if server.poll() is not None or time.monotonic() >= deadline:
+                            raise RuntimeError("the production episodic Portal failed to start")
+                        time.sleep(.1)
+                with PortalTools(f"http://127.0.0.1:{port}", token_file) as stored:
+                    yield stored
+            finally:
+                stop(server)
+    finally:
+        token_file.unlink(missing_ok=True)
 
 
 def native_executions(events, provider, generation, commit, fence):
@@ -160,7 +202,9 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
     with open(args.token_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
         stream.write(token)
     try:
-        with (horizon_portal(workspace, args.catalog, token, provider_rows.append, hold_timeout=30) as (url, scope),
+        with (production_episodic_portal(directory, workspace, args.episode_adapters, token) as episode_provider,
+              horizon_portal(workspace, args.catalog, token, provider_rows.append, hold_timeout=30,
+                             episodic_provider=episode_provider) as (url, scope),
               SpeakerMonitor(output_sink, raw, sample_rate=24000) as monitor, ExitStack() as clients):
             args.tools_url = url
             tracker = None
@@ -290,6 +334,7 @@ def main():
         cli.add_argument(f"--{name}", required=True, type=Path)
     cli.add_argument("--ornith-url", required=True)
     cli.add_argument("--runtime-id", required=True)
+    cli.add_argument("--episode-adapters", type=Path, help="Pinned production Portal checkout for an episodic-memory profile")
     cli.add_argument("--case", action="append")
     cli.add_argument("--timeout", type=float, default=125)
     args = cli.parse_args()
@@ -297,6 +342,10 @@ def main():
     args.out = args.out.resolve()
     args.profile = args.profile.resolve(strict=True)
     args.suite = args.suite.resolve(strict=True)
+    if bool(json.loads(args.profile.read_text()).get("episodic_memory", False)) != bool(args.episode_adapters):
+        raise ValueError("an episodic-memory profile requires its pinned Portal checkout")
+    if args.episode_adapters:
+        args.episode_adapters = args.episode_adapters.resolve(strict=True)
     panel = args.cases.read_bytes()
     cases = json.loads(panel)
     keys = {case["id"] for case in cases}

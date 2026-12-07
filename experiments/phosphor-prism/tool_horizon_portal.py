@@ -78,13 +78,14 @@ class HeldCall:
 
 
 class WorkspaceScope:
-    def __init__(self, workspace, execute, record, hold_timeout):
+    def __init__(self, workspace, execute, record, hold_timeout, *, episodic=False):
         self.workspace = workspace.resolve(strict=True)
         if not self.workspace.is_dir() or self.workspace.stat().st_mode & 0o077:
             raise ValueError("the provider needs a private case workspace")
         self.execute = execute
         self.record = record
         self.hold_timeout = hold_timeout
+        self.tools = _PROVIDERS | {"episodic_search"} if episodic else _PROVIDERS
         self.session = uuid4().hex
         self.lock = Lock()
         self.state_lock = Lock()
@@ -116,7 +117,7 @@ class WorkspaceScope:
         row = {"id": uuid4().hex, "tool": name, "arguments": arguments,
                "arguments_sha256": argument_digest(arguments), "start_monotonic_ns": time.monotonic_ns()}
         try:
-            if name not in _PROVIDERS:
+            if name not in self.tools:
                 raise ValueError("tool is outside the horizon provider scope")
             scoped, path = provider_scope(self.workspace, name, arguments)
         except ValueError as error:
@@ -169,8 +170,9 @@ class WorkspaceScope:
 
 
 @contextmanager
-def horizon_portal_listener(catalog, token, *, port=0):
+def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
     """Serve a fixed catalog and admit one isolated case workspace at a time."""
+    import httpx
     from portal.documents import SessionDocumentStore
     from portal.tools import PortalToolHarness
     from sophon_harness.regex_tools import build_regex
@@ -190,9 +192,14 @@ def horizon_portal_listener(catalog, token, *, port=0):
         def execute(session, name, arguments):
             if name == "regex_build":
                 return build_regex(arguments)
+            if name == "episodic_search" and episodic_provider is not None:
+                try:
+                    return episodic_provider._adapter_result(name, arguments)
+                except httpx.HTTPError:
+                    return {"error": "episodic_provider_unavailable"}
             return provider.execute(session, name, arguments)
 
-        scope = WorkspaceScope(workspace, execute, record, hold_timeout)
+        scope = WorkspaceScope(workspace, execute, record, hold_timeout, episodic=episodic_provider is not None)
         with selection_lock:
             if active is not None:
                 raise RuntimeError("the tool horizon listener already has a workspace")
@@ -227,6 +234,21 @@ def horizon_portal_listener(catalog, token, *, port=0):
             self.reply(401, {"error": "authentication_required"})
             return False
 
+        def relay_memory(self, method, status, *arguments):
+            with selection_lock:
+                available = active is not None
+            if not available:
+                self.reply(409, {"error": "no_active_horizon_case"})
+                return
+            try:
+                payload = method(*arguments)
+            except httpx.HTTPStatusError as error:
+                self.reply(error.response.status_code, {"error": "episodic_provider_rejected"})
+            except (httpx.HTTPError, ValueError):
+                self.reply(502, {"error": "episodic_provider_unavailable"})
+            else:
+                self.reply(status, payload)
+
         def do_GET(self):
             if not self.authenticated():
                 return
@@ -234,6 +256,8 @@ def horizon_portal_listener(catalog, token, *, port=0):
                 self.reply(200, catalog)
             elif self.path == "/api/harness/speak-thinking":
                 self.reply(200, {"enabled": False})
+            elif self.path == "/api/harness/memory" and episodic_provider is not None:
+                self.relay_memory(episodic_provider.memory_status, 200)
             else:
                 self.reply(404, {"error": "outside_tool_horizon_scope"})
 
@@ -241,14 +265,19 @@ def horizon_portal_listener(catalog, token, *, port=0):
             if not self.authenticated():
                 return
             route = _ROUTE.fullmatch(self.path)
-            if not route:
+            records_episode = self.path == "/api/harness/memory" and episodic_provider is not None
+            if not route and not records_episode:
                 self.reply(404, {"error": "outside_tool_horizon_scope"})
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 65536:
+                limit = 262144 if records_episode else 65536
+                if not 0 < size <= limit:
                     raise ValueError("invalid request length")
                 body = json.loads(self.rfile.read(size), parse_constant=reject_constant)
+                if records_episode:
+                    self.relay_memory(episodic_provider.remember_episode, 201, body)
+                    return
                 if not isinstance(body, dict) or body.keys() != {"arguments"} or not isinstance(body["arguments"], dict):
                     raise ValueError("invalid request envelope")
                 argument_digest(body["arguments"])
@@ -274,7 +303,7 @@ def horizon_portal_listener(catalog, token, *, port=0):
 
 
 @contextmanager
-def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30):
-    with horizon_portal_listener(catalog, token) as (url, use_workspace), \
+def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30, episodic_provider=None):
+    with horizon_portal_listener(catalog, token, episodic_provider=episodic_provider) as (url, use_workspace), \
             use_workspace(workspace, record, hold_timeout=hold_timeout) as scope:
         yield url, scope

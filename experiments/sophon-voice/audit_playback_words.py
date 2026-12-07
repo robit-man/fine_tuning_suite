@@ -8,7 +8,7 @@ import subprocess
 
 from hift_reference_oracle import sha256, verify
 from training_suite.evals.transcription import word_error_rate
-from training_suite.sophon_speech import MARKUP, SAMPLE_RATE
+from training_suite.sophon_speech import LANGUAGES, MARKUP, SAMPLE_RATE
 
 
 def audit(args):
@@ -41,17 +41,20 @@ def audit(args):
             raise ValueError(f"recorded waveform is outside its playback receipt: {case['id']}")
         verify(audio, case["waveform_sha256"])
         reference = " ".join(MARKUP.sub("", case["text"]).split())
+        language = case.get("language", "en")
+        if language not in LANGUAGES:
+            raise ValueError(f"unsupported spoken language for {case['id']}")
         pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(audio),
                                        "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
         decoding = {"temperature": 0.0} if args.temperature_zero else {}
-        segments, _ = model.transcribe(np.frombuffer(pcm, dtype="<f4").copy(), language="en", beam_size=2,
+        segments, _ = model.transcribe(np.frombuffer(pcm, dtype="<f4").copy(), language=language, beam_size=2,
                                        word_timestamps=True, condition_on_previous_text=False, vad_filter=False,
                                        **decoding)
         segments = list(segments)
         transcript = "".join(segment.text for segment in segments).strip()
         words = [{"word": word.word.strip(), "start_s": word.start, "end_s": word.end}
                  for segment in segments for word in segment.words or ()]
-        rows.append({"id": case["id"], "input_sha256": sha256(audio), "reference": reference,
+        rows.append({"id": case["id"], "input_sha256": sha256(audio), "reference": reference, "language": language,
                      "transcript": transcript, "word_error_rate": word_error_rate(reference, transcript),
                      "words": words, "duration_s": case["samples"] / case.get("sample_rate_hz", SAMPLE_RATE),
                      "pcm_arrival_gap_max_ms": case["max_arrival_gap_ms"]})

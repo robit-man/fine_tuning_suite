@@ -282,6 +282,8 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, default=9300)
+    parser.add_argument("--compact-weights", action="store_true",
+                        help="Use host token lookup and the verified native BF16 graph storage")
     parser.add_argument("--arm", choices=("stock", "stop-consensus", "breath-lead", "breath-local"), required=True)
     parser.add_argument("--leading-breath-percent", type=int)
     parser.add_argument("--breath-timing-fit", type=Path)
@@ -331,6 +333,12 @@ def main():
                       S220_HIFT_GRAPH="0", S220_PREP_WARM="0", S_SPGAIN="3.0", S_EVGAIN="1",
                       T32_SPLIT="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream))
+    if args.compact_weights:
+        from host_talker_embeddings import keep_graph_weights_in_native_precision, use_host_embeddings
+
+        spec = importlib.import_module("engine220").S
+        use_host_embeddings(spec)
+        keep_graph_weights_in_native_precision(spec, decoder=True)
     if args.arm == "stop-consensus":
         attach_stop_guard(importlib.import_module("engine220"), torch)
     elif args.arm in {"breath-lead", "breath-local"}:

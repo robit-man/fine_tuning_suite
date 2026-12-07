@@ -141,6 +141,11 @@ def record_terminal(row, events, end):
     row["client_first_pcm_ns"] = first_pcm["monotonic_us"] * 1000 if first_pcm else None
 
 
+def latest_terminal(events):
+    committed = next((row for row in reversed(events) if row["event"] == "turn_committed"), None)
+    return terminal(events, committed["generation"]) if committed else None
+
+
 def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
     directory = args.out / case["id"]
     directory.mkdir(mode=0o700)
@@ -222,14 +227,17 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                 row.update(generation=generation, commit_us=commit["monotonic_us"],
                            commit_count=sum(event["event"] == "turn_committed" for event in tracker.rows[marker:]))
                 if hold:
-                    tracker.wait(lambda: hold.started.is_set() or terminal(tracker.rows, generation),
+                    tracker.wait(lambda: hold.started.is_set() or latest_terminal(tracker.rows[marker:]),
                                  "client did not dispatch the required pending operation", timeout=args.timeout)
                     if not hold.started.is_set():
-                        record_terminal(row, tracker.rows[marker:], terminal(tracker.rows, generation))
+                        events = tracker.rows[marker:]
+                        record_terminal(row, events, latest_terminal(events))
+                        row["commit_count"] = sum(event["event"] == "turn_committed" for event in events)
                         raise RuntimeError("the reply finished without triggering the pending operation")
                     row["hold_receipt_id"] = hold.receipt_id
                 else:
-                    end = tracker.wait(lambda: terminal(tracker.rows, generation), "client did not finish", timeout=args.timeout)
+                    end = tracker.wait(lambda: latest_terminal(tracker.rows[marker:]),
+                                       "client did not finish", timeout=args.timeout)
                     record_terminal(row, tracker.rows[marker:], end)
                 row["commit_count"] = sum(event["event"] == "turn_committed" for event in tracker.rows[marker:])
         end_files = scope.snapshot()
@@ -263,7 +271,7 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
         clip_name = f"turn-{index:02}.wav"
         clip_playback(raw, monitor.blocks, directory / clip_name, start_ns, row["end_ns"])
         row.update(speaker_artifact=clip_name, speaker_sha256=sha256((directory / clip_name).read_bytes()).hexdigest(),
-                   completed_playback=bool(row.get("terminal") == "turn_complete" and first_pcm
+                   completed_playback=bool(row["commit_count"] == 1 and row.get("terminal") == "turn_complete" and first_pcm
                                            and monitor.audible(first_pcm, row["end_ns"])))
     if len(turns) < len(case["turns"]):
         turns.extend({"events_artifact": "speaker-blocks.json", "executions": [], "not_attempted": True}

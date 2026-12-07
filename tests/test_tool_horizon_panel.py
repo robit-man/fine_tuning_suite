@@ -151,3 +151,12 @@ def test_rejected_mutation_requires_unchanged_independent_workspace(horizon):
     assert scorer.result_matches(action, call)
     call["independent_files_after"] = {"note.txt": "original", "unexpected.txt": "other"}
     assert not scorer.result_matches(action, call)
+
+
+def test_ornith_recorder_waits_for_latest_generation_after_a_split_turn(horizon):
+    capture = importlib.import_module("replay_ornith_tool_horizon")
+    events = [{"event": "turn_committed", "generation": 3}, {"event": "barge_in", "generation": 3},
+              {"event": "turn_committed", "generation": 4}]
+    assert capture.latest_terminal(events) is None
+    events.append({"event": "turn_complete", "generation": 4})
+    assert capture.latest_terminal(events) == events[-1]

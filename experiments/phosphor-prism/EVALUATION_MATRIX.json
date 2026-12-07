@@ -1,6 +1,6 @@
 {
   "prism_local_offline_acoustic_bundle": {
-    "status": "local_assets_verified_with_same_device_prefill_and_portal_controls",
+    "status": "local_bundle_and_native_components_verified",
     "release_eligible": false,
     "asset_files": 3568,
     "asset_bytes": 122488362732,
@@ -94,6 +94,82 @@
     "deployment_validation": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v2.json",
       "sha256": "802cebf7bfa540b8a8c1a21376e311003ef0ab7b78739e9c59f6bc7997a09c4c"
+    },
+    "compact_speech_worker": {
+      "status": "compact_packaged_talker_and_streaming_controls_verified",
+      "runtime": {
+        "worker_companion": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-speech-streaming.1g4Khf/compact-worker/manifest.json",
+          "sha256": "2e1282cbd9f69e345aae7dd6054223cf796c9cdc026c976d012b5b939113c236"
+        },
+        "model": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/bundle-v2/manifest.json",
+          "sha256": "4effac9eaca597f8c5d808a20af19e10ced30b21f388b2c6b33afecda5032615"
+        },
+        "request_voice_override": null,
+        "voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+        "lease_mib": 5900,
+        "allocator_limit_mib": 5400,
+        "native_neural_compute": "cuda",
+        "token_embedding_storage": "original BF16 table in host memory"
+      },
+      "first_direct_smoke": {
+        "plain_first_digital_pcm_ms": 79.0162560006138,
+        "expressive_first_digital_pcm_ms": 148.9085830107797,
+        "evidence": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-compact-talker.u1TqFs/evidence.sha256",
+          "sha256": "a1e3843c67de613727e9cb3b80df1c674b24944cde9ef2354f935892dcd389c4"
+        }
+      },
+      "packaged_stock_streaming": {
+        "cases": 5,
+        "first_digital_pcm_ms": {
+          "plain": 75.139335996937,
+          "emphasis": 98.72926300158724,
+          "long": 82.38657098263502,
+          "cancelled": 151.2315580039285,
+          "recovery": 89.8767129983753
+        },
+        "peak_reserved_pytorch_mib": 5322.0,
+        "cancel_to_worker_terminal_ms": 16.06803497998044,
+        "received_pcm_bytes_after_cancel": 0,
+        "recovery_reply_returned": true,
+        "exact_word_counts_of_four": {
+          "whisper": 3,
+          "ctc": 3
+        },
+        "playback": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-speech-streaming.1g4Khf/playback.log",
+          "sha256": "69d007e50cfb35fc8be5e1de447843f930eb1207f3cb825742c2aaaafbb255b4"
+        },
+        "evidence": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-speech-streaming.1g4Khf/final-evidence.sha256",
+          "sha256": "ae92820adf6cc2e940989473681dfb894e84504eb0f728c77045bc882fdcf5ec"
+        }
+      },
+      "experimental_stop_guard": {
+        "long_control_duration_s": 13.08,
+        "long_candidate_duration_s": 10.12,
+        "unchanged_pcm_prefix_s": 9.560416666666667,
+        "same_plain_and_emphasized_pcm": true,
+        "exact_word_counts_of_four": {
+          "whisper": 4,
+          "ctc": 3
+        },
+        "long_ctc_residual": "handwritten was transcribed as handred a in both variants",
+        "tail_disappearance_both_recognizers": true,
+        "changed_release_defaults": false,
+        "evidence": {
+          "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-packaged-stop-guard.563F1p/paired-evidence.sha256",
+          "sha256": "71a0870611caf09b1f077555744698240a14fd4bf5f7bb2e3dc27e6db75cb715"
+        }
+      },
+      "focused_tests_passed": 115,
+      "release_eligible": false,
+      "deployment_validation": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v3.json",
+        "sha256": "66b15c807e66092825107ec239dc4f364515e6603c4c5e6150402f4b3349411d"
+      }
     }
   },
   "prism_mixed_resident_experts": {

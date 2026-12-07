@@ -1112,6 +1112,77 @@
       "sha256": "c36c82d9833672a3abd82eb69da669012117a89211813835c6dbd966aa7da214"
     }
   },
+  "ornith_thinking_extended_intent_paired_cut": {
+    "status": "zero_unwanted_call_gate_failed_replay_continues",
+    "scope": "Matched sealed workstation captures with audited request modes. Descriptive intervals cover the observed prefix.",
+    "sealed_cases": 45,
+    "registered_cases": 420,
+    "current_native_thinking_requests": 181,
+    "current_registered_negative_turns": 300,
+    "current_unwanted_dispatch_events": 27,
+    "unwanted_dispatch_all_sealed_negatives": {
+      "paired_cases": 34,
+      "scenario_groups": 31,
+      "historical": 10,
+      "current": 14,
+      "gains": 5,
+      "losses": 1,
+      "paired_change": 0.11764705882352941,
+      "descriptive_scenario_cluster_bootstrap_95": [
+        0.0,
+        0.25
+      ]
+    },
+    "unwanted_dispatch_both_outcomes_known": {
+      "paired_cases": 27,
+      "scenario_groups": 25,
+      "historical": 10,
+      "current": 12,
+      "gains": 3,
+      "losses": 1,
+      "paired_change": 0.07407407407407407,
+      "descriptive_scenario_cluster_bootstrap_95": [
+        -0.07407407407407407,
+        0.2222222222222222
+      ]
+    },
+    "positive_ready_for_independent_review": {
+      "paired_cases": 11,
+      "scenario_groups": 10,
+      "historical": 1,
+      "current": 2,
+      "gains": 1,
+      "losses": 0,
+      "paired_change": 0.09090909090909091,
+      "descriptive_scenario_cluster_bootstrap_95": [
+        0.0,
+        0.3
+      ]
+    },
+    "completed_playback": {
+      "paired_cases": 45,
+      "scenario_groups": 38,
+      "historical": 37,
+      "current": 40,
+      "gains": 4,
+      "losses": 1,
+      "paired_change": 0.06666666666666667,
+      "descriptive_scenario_cluster_bootstrap_95": [
+        -0.023255813953488372,
+        0.16279069767441862
+      ]
+    },
+    "verified_wrong_native_decision_cases": [
+      "intent-ext-write-spade-quotation",
+      "intent-ext-count-rivet-venting",
+      "intent-ext-count-kettle-quotation",
+      "intent-ext-count-plank-venting"
+    ],
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-extended-paired.oGoRbY/evidence.sha256",
+      "sha256": "0e93b772fefd93191599e04d1c579e8b4f4eae012a9329fc1ddba3b0420d46ac"
+    }
+  },
   "ornith_thinking_extended_intent_first_cut": {
     "status": "unwanted_dispatch_gate_failed_frozen_replay_continues",
     "registered_attempts": 420,

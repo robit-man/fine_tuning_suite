@@ -224,12 +224,15 @@ def main():
     parser.add_argument("--timeout", type=int, default=75)
     parser.add_argument("--runtime-id", default="ornith-workstation-duplex")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--case", action="append", default=[])
     args = parser.parse_args()
     args.out = args.out.resolve()
     cases = json.loads(args.panel.read_text())
     keys = {case["id"] for case in cases}
     if not cases or len(keys) != len(cases) or any(re.fullmatch(r"[a-z0-9_-]+", key) is None for key in keys):
         raise ValueError("expected a nonempty panel of distinct workspace labels")
+    if not set(args.case) <= keys:
+        parser.error("a selected case is outside the frozen duplex panel")
     for case in cases:
         if case["expected_tool"] == "safe_math_eval":
             ARITHMETIC[case["pair"]] = tuple(case["allowed_expressions"])
@@ -249,7 +252,7 @@ def main():
                                        f"rate={rate}", "channels=1", "format=s16le"))
             with (args.out / "rows.jsonl").open("a" if args.resume else "x", buffering=1) as output:
                 for case in cases:
-                    if next_attempt(args.out, case["id"], args.runtime_id, panel_sha):
+                    if (not args.case or case["id"] in args.case) and next_attempt(args.out, case["id"], args.runtime_id, panel_sha):
                         result = replay(args, case, f"{source}.monitor", sink, panel_sha)
                         print(json.dumps(result), file=output)
                         print(json.dumps({key: result[key] for key in ("case", "kind", "barge_in_detected", "error")}),

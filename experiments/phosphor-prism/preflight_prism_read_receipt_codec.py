@@ -50,6 +50,10 @@ def verify_target(row, kind, system, catalog, initial, encoder, tokenizer, codec
     target = row[kind][-1]
     spoken = [system, *row[kind][:-1]]
     real_prompt, tools = read_receipt_serving_prompt(spoken, catalog)
+    intended = [entry["function"] for entry in target.get("tool_calls", ())]
+    visible = {entry["function"]["name"] for entry in tools}
+    if any(call["name"] not in visible for call in intended):
+        raise ValueError(f"the target calls a tool outside the native serving catalog: {row['id']}")
     prefix, suffix, labels = target_tokens(encoder, real_prompt, tools, target, options)
     audio = [real_prompt[0], {"role": "user", "content": [{"type": "audio"}, {"type": "text", "text": ""}]},
              *real_prompt[2:]]
@@ -69,7 +73,6 @@ def verify_target(row, kind, system, catalog, initial, encoder, tokenizer, codec
         raise ValueError(f"direct target emits a reasoning delimiter: {row['id']}")
     generation = [think, *suffix] if thinking else suffix
     parsed = codec.parse_assistant_response_ids(generation, tokenizer)
-    intended = [entry["function"] for entry in target.get("tool_calls", ())]
     got = [{field: item[field] for field in ("name", "arguments")} for item in parsed["tool_calls"]]
     if (parsed["content"] or "").strip() != target["content"].strip() or intended != got:
         raise ValueError(f"read-receipt target does not round-trip through the native parser: {row['id']}")
@@ -101,7 +104,7 @@ def run(args):
     options = {"enable_thinking": effort != "off", "reasoning_effort": effort}
     system = {"role": "system", "content": _speech_prompt(profile_prompt, profile.get("speech_expression"))}
     rows = [verify_target(row, kind, system, catalog, initial, encoder, tokenizer, codec, options)
-            for row in fixture["rows"] for kind in ("first", "close", "conversation") if kind in row]
+            for row in fixture["rows"] for kind in ("first", "action", "close", "conversation") if kind in row]
     summary = {"conditioned_targets": len(rows), "by_target": dict(Counter(row["target"] for row in rows)),
                "workflow_prompt_cases": sum(row["workflow_prompt_applied"] for row in rows),
                "rounds_with_expanded_schema": sum(row["visible_schemas_changed"] for row in rows)}

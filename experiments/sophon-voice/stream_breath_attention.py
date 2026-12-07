@@ -5,11 +5,25 @@ from contextvars import ContextVar
 from training_suite.training.sophon_voice.latent_targets import leading_breath_condition
 
 
-def attach_breath_attention(upstream, *, initial_segment, reencode, trace=None):
+def attach_breath_attention(upstream, *, initial_segment, reencode, mask_cross=True, mask_history=False, trace=None):
     if not upstream.EVTOK:
         raise RuntimeError("opening breath attention requires native event tokens")
+    if reencode and not mask_cross:
+        raise ValueError("replacement lexical memory requires masking the opening event row")
     native_refresh, native_prep = upstream.Session.refresh, upstream.FG.prep
     active = ContextVar("native_breath_attention_session", default=None)
+
+    if mask_history:
+        native_reset_slot = upstream.FG.Engine.reset_slot
+
+        def reset_slot(engine, slot):
+            saved = getattr(engine, "_breath_history_clock", None)
+            if saved is not None:
+                engine.arT[:len(saved)].copy_(saved)
+                engine._breath_history_clock = None
+            native_reset_slot(engine, slot)
+
+        upstream.FG.Engine.reset_slot = reset_slot
 
     def prep(model, tokenizer, lines, languages, conditions=None):
         encoded = native_prep(model, tokenizer, lines, languages, conditions)
@@ -57,10 +71,23 @@ def attach_breath_attention(upstream, *, initial_segment, reencode, trace=None):
         if compiled is None or fitted_version == session.loaded:
             return result
         offset, tokens, global_condition, alternate = compiled
+        if mask_history and getattr(core.eng, "_breath_history_clock", None) is None:
+            engine = core.eng
+            if engine.B != 1 or slot != 0:
+                raise RuntimeError("opening breath history masking requires one Talker slot")
+            breath_end = int(engine.pos[slot])
+            if not 0 < breath_end < engine.Tmax:
+                raise RuntimeError("the opening breath ended outside the native frame window")
+            prefix = engine.arT[:breath_end]
+            engine._breath_history_clock = prefix.clone()
+            # The live graph uses arT > pos as its self-attention mask. Keep
+            # the original recurrent feedback frame, cursor and codec history.
+            prefix.fill_(engine.Tmax)
         if alternate is not None:
             limit = tokens if session.loaded_final else tokens + 10**6
             core.eng.load(slot, alternate, limit, offset, global_condition)
-        core.eng.mpad[slot, offset] = True
+        if mask_cross:
+            core.eng.mpad[slot, offset] = True
         session.breath_attention_version = session.loaded
         if trace is not None:
             trace(session, cursor, session.loaded != previous)

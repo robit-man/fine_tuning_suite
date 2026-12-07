@@ -6,15 +6,9 @@ import json
 from pathlib import Path
 from statistics import median
 
-from compare_prism_candor import digest, intervals_for_capture, load_server_timing
+from compare_prism_candor import digest, elapsed, intervals_for_capture, load_server_timing
 from replay_prism_deployed_tools import events
 from tool_intent_panel import load_panel
-
-
-def elapsed(start, end):
-    if isinstance(start, int) and isinstance(end, int) and start <= end:
-        return (end - start) / 1e6
-    return None
 
 
 def load_decode_timing(path):

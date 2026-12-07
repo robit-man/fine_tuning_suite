@@ -1,4 +1,112 @@
 {
+  "prism_live_playout_latency_attribution": {
+    "status": "production_software_milestones_observed",
+    "committed": 17,
+    "outcomes": {
+      "cancelled_before_pcm": 4,
+      "playback_acknowledged": 12,
+      "cancelled_after_pcm": 1
+    },
+    "player_opened_under_3_seconds": 4,
+    "model_started_before_commit": 16,
+    "observed_tool_calls": 0,
+    "observed_stage_summary": {
+      "post_commit_model_to_validated_reply_ms": {
+        "count": 13,
+        "median": 2943.977087,
+        "min": 2207.508727,
+        "max": 20870.556822
+      },
+      "post_commit_model_fraction_to_first_server_pcm": {
+        "count": 13,
+        "median": 0.9763575660662294,
+        "min": 0.946503918493152,
+        "max": 0.9963157462987836
+      },
+      "draft_queue_ms": {
+        "count": 17,
+        "median": 0.148565,
+        "min": 0.118783,
+        "max": 1069.693484
+      },
+      "audio_encoder_ms": {
+        "count": 17,
+        "median": 16.065527,
+        "min": 14.023388,
+        "max": 25.689913
+      },
+      "model_to_validated_reply_ms": {
+        "count": 13,
+        "median": 3760.857692,
+        "min": 3045.002044,
+        "max": 21681.869972
+      },
+      "commit_to_visible_reply_ms": {
+        "count": 13,
+        "median": 2944.088,
+        "min": 2207.61343,
+        "max": 20870.667506
+      },
+      "visible_reply_to_pcm_ms": {
+        "count": 13,
+        "median": 66.659526,
+        "min": 61.147912,
+        "max": 197.221405
+      },
+      "commit_to_server_pcm_ms": {
+        "count": 13,
+        "median": 3007.808345,
+        "min": 2332.276374,
+        "max": 20947.733587
+      },
+      "commit_ack_to_reply_text_ms": {
+        "count": 13,
+        "median": 2936.7064,
+        "min": 2183.587844,
+        "max": 20859.347609
+      },
+      "commit_ack_to_pcm_received_ms": {
+        "count": 13,
+        "median": 3000.531558,
+        "min": 2308.173255,
+        "max": 20936.186724
+      },
+      "commit_ack_to_player_open_ms": {
+        "count": 13,
+        "median": 3276.900352,
+        "min": 2635.237848,
+        "max": 21108.321244
+      },
+      "reply_text_to_pcm_received_ms": {
+        "count": 13,
+        "median": 66.610824,
+        "min": 61.052969,
+        "max": 197.278056
+      },
+      "pcm_received_to_player_open_ms": {
+        "count": 13,
+        "median": 181.459557,
+        "min": 170.149368,
+        "max": 343.190213
+      }
+    },
+    "profile": {
+      "architecture": "qwen4_moe_text",
+      "attention": "sdpa",
+      "native_reasoning_effort": "low",
+      "native_host_expert_layers": [
+        38,
+        39
+      ],
+      "speech_expression": 2
+    },
+    "fixed_acoustic_trial_registration": false,
+    "focused_tests_passed": 37,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-live-playout-attribution.72hzyu/evidence.sha256",
+      "sha256": "5820f49e5f21ce56d1804c0155e3dd1c35712739f75318e062bc6259bfdda294"
+    }
+  },
   "prism_native_grouped_int8_prefill": {
     "status": "component_and_native_single_layer_integration_verified",
     "scope": "Paired same-A100 expert projection component benchmark from the pinned checkpoint with synthetic hidden states, plus the native expert replacement on one pinned layer.",

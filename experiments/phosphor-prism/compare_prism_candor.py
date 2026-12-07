@@ -26,6 +26,12 @@ def digest(path):
         return file_digest(handle, "sha256").hexdigest()
 
 
+def elapsed(start, end):
+    if isinstance(start, int) and isinstance(end, int) and start <= end:
+        return (end - start) / 1e6
+    return None
+
+
 def load(path):
     return json.loads(path.read_text())
 

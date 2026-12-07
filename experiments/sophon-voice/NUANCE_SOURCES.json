@@ -72,14 +72,25 @@
       "revision": "b7d5beded69285eb5eb6a1c6894a5b0ad17cab92",
       "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/crema-d",
       "terms": "Publisher ODbL for database and DbCL for contents",
-      "role": "Matched actor, sentence and ordered level controls"
+      "role": "Matched actor, sentence and ordered level controls",
+      "listener_receipt": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/crema-perceived-strength.a24vWO/receipt.json",
+        "sha256": "d931b395d28e89432d044f977220ed9a41961c4944ff4edcb6ec36e379181b1b"
+      },
+      "research_pairs_sha256": "a501615ce9e3ea3b68a2fd017cbc82598bf0fc5f4eb19d9b7edb56b7fbdfd011"
     },
     "vivae": {
       "source": "https://zenodo.org/records/4066235",
       "revision": "v1, record 4066235",
       "archive_sha256": "1effb9cdd1e7d5819bfd9e9e6b02bf3fef64b9e52cbfb2b59b8d3cb0142eb2fc",
       "terms": "CC BY-NC 4.0",
-      "role": "Nonverbal intensity controls. Core is contained in Full."
+      "role": "Nonverbal intensity controls. Core is contained in Full.",
+      "listener_source": "https://osf.io/jmh5t/",
+      "listener_receipt": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/crema-perceived-strength.a24vWO/vivae-osf/receipt.json",
+        "sha256": "21e4aefbf1adde640c7ee0f62ce8528bb6308e443af292de57e90c9ce647b16b"
+      },
+      "research_core_manifest_sha256": "9a812dd68c44b34ce6b69409d3b5a890ff194dcbe51844b166812fcd8ba4a830"
     },
     "datahive": {
       "source": "https://huggingface.co/datasets/datahiveai/en-us-conversations-sample",

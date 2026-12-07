@@ -9,10 +9,31 @@ import torch
 from safetensors.torch import load_file, save
 from torch.nn import functional as F
 
-from fit_talker_code_targets import emit, fit
+from fit_talker_code_targets import emit, fit, warp_frames
 from hift_reference_oracle import sha256, verify
 from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json, native_scale
 from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
+
+
+def with_target_clock(pair, timing):
+    if timing is None:
+        return pair
+    clock = pair["text_alignment"]
+    mode = timing["status"]
+    if mode == "screened":
+        cursors = timing["word_aligned_cursors"]
+        if (len(cursors) != pair["target_frames"] or any(type(cursor) is not int or
+                                                       not 0 <= cursor < len(clock["token_ids"]) for cursor in cursors)
+                or any(a > b for a, b in zip(cursors, cursors[1:]))):
+            raise ValueError(f"word clock has invalid native text cursors: {pair['id']}")
+        chosen = "word-anchored"
+    elif mode in {"insufficient_matched_words", "non_monotone_clock"}:
+        cursors = clock["duration_aligned_cursors"]
+        chosen = "duration-linear"
+    else:
+        raise ValueError(f"unrecognized word clock outcome: {mode}")
+    return {**pair, "text_alignment": {**clock, "training_target_cursors": cursors,
+                                       "training_target_clock": chosen, "word_clock_status": mode}}
 
 
 def run(args):
@@ -23,6 +44,15 @@ def run(args):
     if (not pairs or len({pair["id"] for pair in pairs}) != len(pairs)
             or any(not pair["id"].replace("-", "").isalnum() for pair in pairs)):
         raise ValueError("expected unique training pair IDs")
+    timing = {}
+    if args.word_clock is not None:
+        verify(args.word_clock, args.word_clock_sha256)
+        plan = json.loads(args.word_clock.read_text())
+        timing = {row["id"]: row for row in plan["rows"]}
+        if (plan["pairs_sha256"] != args.pairs_sha256 or len(plan["rows"]) != len(pairs)
+                or set(timing) != {pair["id"] for pair in pairs}
+                or any(timing[pair["id"]]["speaker"] != pair["speaker"] for pair in pairs)):
+            raise ValueError("word clock must cover the original paired speaker cohort exactly")
     if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
             or torch.cuda.device_count() != 1):
         raise RuntimeError("training target fit requires its exact broker-scoped GPU")
@@ -41,6 +71,8 @@ def run(args):
                 "pairs_sha256": args.pairs_sha256, "audit_sha256": args.audit_sha256,
                 "fit_sha256": sha256(Path(__file__).with_name("fit_talker_code_targets.py")),
                 "script_sha256": sha256(Path(__file__)), "steps": args.steps, "rate": args.rate, "seed": args.seed}
+    if timing:
+        contract["word_clock_sha256"] = args.word_clock_sha256
     source = args.out / "contract.json"
     if args.resume:
         if json.loads(source.read_text()) != contract:
@@ -51,6 +83,8 @@ def run(args):
     records = []
     for pair in pairs:
         identifier = pair["id"]
+        word_timing = timing.get(identifier)
+        pair = with_target_clock(pair, word_timing)
         frames_out = args.out / f"{identifier}.safetensors"
         state = args.out / f"{identifier}.json"
         if state.is_file():
@@ -71,8 +105,11 @@ def run(args):
                 or labels.shape != (pair["target_codes"],) or not labels.numel()
                 or int(labels.min()) < 0 or int(labels.max()) >= adapter.emb.num_embeddings):
             raise ValueError(f"invalid native frames or measured speech codes: {identifier}")
-        resized = F.interpolate(seed.T[None], size=pair["target_frames"], mode="linear", align_corners=True)
-        anchor = resized[0].T.contiguous()
+        if word_timing is not None and word_timing["status"] == "screened":
+            anchor = warp_frames(seed, word_timing["native_frame_map"], pair["target_frames"])
+        else:
+            resized = F.interpolate(seed.T[None], size=pair["target_frames"], mode="linear", align_corners=True)
+            anchor = resized[0].T.contiguous()
         fitted = fit(adapter, anchor, scale, labels, None, args.steps, args.rate, 0.)
         with torch.no_grad():
             logits = [emit(adapter, frames, len(labels))[0] for frames in (anchor, fitted)]
@@ -101,9 +138,13 @@ def main():
     parser.add_argument("--rate", type=float, default=.055)
     parser.add_argument("--seed", type=int, default=20261206)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--word-clock", type=Path)
+    parser.add_argument("--word-clock-sha256")
     args = parser.parse_args()
     if not 1 <= args.steps <= 96 or not 0 < args.rate <= .2:
         parser.error("invalid fit budget")
+    if bool(args.word_clock) != bool(args.word_clock_sha256):
+        parser.error("word timing needs a sealed input and digest")
     run(args)
 
 

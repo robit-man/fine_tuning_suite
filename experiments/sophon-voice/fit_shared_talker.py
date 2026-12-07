@@ -130,7 +130,8 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
     clock = pair["text_alignment"]
     if (len(fitted) != pair["target_frames"] or labels.shape != (pair["target_codes"],) or not labels.numel()):
         raise ValueError("fitted human frames and speech codes differ from their verified source")
-    hidden, stock = native_hidden(fitted, clock, clock["duration_aligned_cursors"], spec, compiler, model, tokenizer)
+    cursors = clock.get("training_target_cursors", clock["duration_aligned_cursors"])
+    hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer)
     return Utterance(hidden, stock, fitted, labels)
 
 

@@ -152,10 +152,20 @@ def align(args):
                                "emission_posterior_mean": confidence[begin:end].mean().item()}
                     if details["emission_posterior_mean"] >= .70:
                         details["acoustics"] = prefix_windows(audio, rate, begin * clock, end * clock)
-            results.append({"file": row["playback"]["file"], "hash": row["playback"]["sha256"],
-                            "label": row["review_stratum"], "speaker": row["speaker"], "parent": row["parent"],
-                            "expected_prefix": expected[:prefix_n], "decoded": hypothesis.text,
-                            "prefix_matches": matching, "timing": details})
+            result = {"file": row["playback"]["file"], "hash": row["playback"]["sha256"],
+                      "label": row["review_stratum"], "speaker": row["speaker"], "parent": row["parent"],
+                      "expected_prefix": expected[:prefix_n], "decoded": hypothesis.text,
+                      "prefix_matches": matching, "timing": details}
+            if args.include_word_offsets:
+                spans = []
+                for word in hypothesis.word_offsets:
+                    begin, end = (word[key] for key in ("start_offset", "end_offset"))
+                    terms = words(word["word"])
+                    if len(terms) == 1 and end > begin:
+                        spans.append({"word": terms[0], "start_s": begin * clock, "end_s": end * clock,
+                                      "posterior_mean": confidence[begin:end].mean().item()})
+                result.update(seconds=len(audio) / rate, word_spans=spans)
+            results.append(result)
     write_json(args.out / "summary.json", {
         "scope": "Greedy CTC emission timing with a protected pre-word margin. No human acoustic endpoints.",
         "input_sha256": args.inputs_sha256, "aligner_sha256": args.aligner_sha256,
@@ -179,6 +189,7 @@ if __name__ == "__main__":
     for name in ("aligner-sha256", "inputs-sha256", "gpu"):
         ctc.add_argument(f"--{name}", required=True)
     ctc.add_argument("--memory-mib", required=True, type=int)
+    ctc.add_argument("--include-word-offsets", action="store_true")
     ctc.set_defaults(run=align)
     args = parser.parse_args()
     args.run(args)

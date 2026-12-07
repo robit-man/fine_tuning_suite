@@ -32,6 +32,16 @@ def native_windows(length, lookahead):
         yield max(0, end - 30), end, first, last
 
 
+def warp_frames(frames, positions, expected):
+    clock = torch.as_tensor(positions, dtype=frames.dtype, device=frames.device)
+    if (clock.shape != (expected,) or not torch.isfinite(clock).all() or torch.any(clock.diff() < 0)
+            or clock[0] < 0 or clock[-1] > len(frames) - 1):
+        raise ValueError("expected a monotone native frame clock within the admitted signal")
+    start = clock.long()
+    stop = (start + 1).clamp(max=len(frames) - 1)
+    return torch.lerp(frames[start], frames[stop], (clock - start)[:, None])
+
+
 def emit(adapter, frames, count):
     windows = tuple(native_windows(len(frames), adapter.ad.la))
     sizes = defaultdict(list)

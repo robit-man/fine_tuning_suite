@@ -14,8 +14,10 @@ from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # no
 from fit_e2_speaker_probe import predict  # noqa: E402
 from fit_e2_breath_duration import compress_prefix, editable_frames  # noqa: E402
 from fit_e2_breath_envelope import apply_envelope, cutoff  # noqa: E402
-from fit_talker_code_targets import emit, native_windows  # noqa: E402
+from fit_talker_code_targets import emit, native_windows, warp_frames  # noqa: E402
+from fit_talker_training_targets import with_target_clock  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
+from prepare_talker_word_alignment import compare_clock  # noqa: E402
 from score_shared_talker import load_runs, sha256  # noqa: E402
 from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows, leading_breath_condition  # noqa: E402
 
@@ -138,6 +140,48 @@ def test_native_cursor_capture_skips_the_unemitted_stop_frame():
     }
     with pytest.raises(ValueError, match="emitted frame sequence"):
         captured_cursor_rows(trace, [[10, 11, 99]], 3)
+
+
+def test_word_clock_retimes_frames_monotonically_and_withholds_alternating_anchors():
+    reference = "one two three four five six".split()
+    human_starts = [.2, .4, .6, .8, 1., 1.2]
+    native_starts = [.4, .8, 1.2, 1.6, 2., 2.4]
+
+    def spans(starts, duration):
+        return {"seconds": duration, "word_spans": [
+            {"word": word, "start_s": at, "end_s": at + .05, "posterior_mean": .95}
+            for word, at in zip(reference, starts, strict=True)
+        ]}
+
+    pair = {"target_codes": 40, "target_frames": 11, "native_frames": 26,
+            "text_alignment": {"pre_step_cursors": list(range(26)), "duration_aligned_cursors": list(range(0, 21, 2))}}
+    result = compare_clock(reference, spans(human_starts, 1.6), spans(native_starts, 4.), pair)
+    assert result["status"] == "screened"
+    assert len(result["word_anchored_errors_s"]) == len(reference)
+    assert sum(result["word_anchored_errors_s"]) < sum(result["duration_linear_errors_s"])
+    cursors = result["word_aligned_cursors"]
+    assert len(cursors) == pair["target_frames"] and cursors == sorted(cursors)
+    result = compare_clock(reference, spans(human_starts, 1.6), spans(native_starts[::-1], 4.), pair)
+    assert result["status"] == "non_monotone_clock"
+
+
+def test_word_warp_interpolates_without_reordering_native_frames():
+    frames = torch.tensor([[0., 2.], [1., 3.], [8., 4.]])
+    torch.testing.assert_close(warp_frames(frames, [0., .5, 2.], 3), torch.tensor([[0., 2.], [.5, 2.5], [8., 4.]]))
+    with pytest.raises(ValueError, match="monotone"):
+        warp_frames(frames, [0., 2., .5], 3)
+
+
+def test_training_target_cursor_preserves_original_and_retains_unresolved_pairs():
+    pair = {"id": "known", "target_frames": 3,
+            "text_alignment": {"token_ids": [8, 9, 10], "duration_aligned_cursors": [0, 1, 2]}}
+    assert with_target_clock(pair, None) is pair
+    training = with_target_clock(pair, {"status": "screened", "word_aligned_cursors": [0, 0, 2]})["text_alignment"]
+    assert training["training_target_cursors"] == [0, 0, 2] and training["duration_aligned_cursors"] == [0, 1, 2]
+    fallback = with_target_clock(pair, {"status": "insufficient_matched_words"})["text_alignment"]
+    assert fallback["training_target_cursors"] == [0, 1, 2] and fallback["training_target_clock"] == "duration-linear"
+    with pytest.raises(ValueError, match="invalid native text cursors"):
+        with_target_clock(pair, {"status": "screened", "word_aligned_cursors": [0, 2, 1]})
 
 
 def test_leading_breath_strength_leaves_the_native_mask_and_other_events_intact():

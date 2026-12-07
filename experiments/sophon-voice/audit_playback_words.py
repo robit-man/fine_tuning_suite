@@ -43,8 +43,10 @@ def audit(args):
         reference = " ".join(MARKUP.sub("", case["text"]).split())
         pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(audio),
                                        "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
+        decoding = {"temperature": 0.0} if args.temperature_zero else {}
         segments, _ = model.transcribe(np.frombuffer(pcm, dtype="<f4").copy(), language="en", beam_size=2,
-                                       word_timestamps=True, condition_on_previous_text=False, vad_filter=False)
+                                       word_timestamps=True, condition_on_previous_text=False, vad_filter=False,
+                                       **decoding)
         segments = list(segments)
         transcript = "".join(segment.text for segment in segments).strip()
         words = [{"word": word.word.strip(), "start_s": word.start, "end_s": word.end}
@@ -56,7 +58,8 @@ def audit(args):
         print(f"{case['id']} {transcript!r}", flush=True)
     report = {"scope": "Recorded native PCM and recognizer words before acoustic playback or remote transport",
               "catalog_sha256": args.catalog_sha256, "asr_model_sha256": args.asr_sha256,
-              "device": device, "gpu": args.gpu, "compute_type": precision, "rows": rows}
+              "device": device, "gpu": args.gpu, "compute_type": precision,
+              "temperature_fallback": not args.temperature_zero, "rows": rows}
     with args.out.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")
@@ -70,4 +73,5 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--gpu")
     parser.add_argument("--ready", type=Path)
+    parser.add_argument("--temperature-zero", action="store_true", help="Use beam search without sampled temperature fallback")
     audit(parser.parse_args())

@@ -202,7 +202,7 @@ Use `--turn-media path/to/turns.json` to attach local scenes when the acoustic s
 ]
 ```
 
-Pass `--trace-final-text` with `--events` to record final assistant text with each generation for a local evaluation. The [scene recall replay](../../experiments/phosphor-prism/replay_prism_visual_history.py) uses this option to score answers on identical spoken questions with the forward clip, the reversed clip and the clip omitted. It captures a virtual speaker for listening review.
+Pass `--trace-final-text` with `--events` to record final assistant text with each generation for a local evaluation. The [scene recall replay](../../experiments/phosphor-prism/replay_prism_visual_history.py) uses this option to score answers on identical spoken questions with the forward clip, the reversed clip and the clip omitted. It also requires above-threshold samples at the virtual speaker for each automated pass and saves a checksum-bound WAV per question for independent word review. The [prefill probe](../../experiments/phosphor-prism/probe_prism_scene_prefill.py) checks which audio, image, and video features reach the decoder for those questions.
 
 The Prism experiment `probe_prism_virtual_duplex.py` runs this same client against the native server with two private PipeWire null sinks. It injects the frozen Boston and Baltimore requests through the capture sink's monitor and checks cancellation and subsequent playback on the separate output sink. Its output includes the client trace, monitor levels and fixture replies for semantic review. The monitor timestamps mark completion of captured Pulse blocks. Use a physical microphone and speaker to qualify acoustic latency and echo behavior.
 

@@ -234,20 +234,18 @@ def configure_scoped_cuda(memory_limit_mib: int) -> None:
     torch.cuda.set_per_process_memory_fraction(fraction, device=0)
 
 
-def load_acoustic_stack(profile: dict, memory_limit_mib: int):
-    """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
+def load_native_acoustic_embedder(profile: dict, target_width: int):
+    """Load the pinned microphone encoder and trained connector on the scoped CUDA device."""
     import torch
     from transformers import AutoFeatureExtractor
 
     from training_suite.models.acoustic_input import qwen_pcm_embedder
-    from training_suite.models.backplane import load_cuda_backplane
     from training_suite.training.acoustic_projection import load_acoustic_connector
 
-    configure_scoped_cuda(memory_limit_mib)
-    backplane, metadata = _load_backplane(profile, load_cuda_backplane)
     connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
-    if connector.config.target_width != backplane.signature.hidden_width:
+    if connector.config.target_width != target_width:
         raise ValueError("acoustic connector width does not match the selected backplane")
+    metadata = {}
     if "donor_safetensors" in profile:
         from training_suite.models.native_omni_towers import load_pinned_omni_audio_tower
 
@@ -260,7 +258,17 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
             profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
         )
     extractor = AutoFeatureExtractor.from_pretrained(profile["donor_config"], local_files_only=True)
-    return backplane, qwen_pcm_embedder(extractor, encoder, connector), metadata
+    return qwen_pcm_embedder(extractor, encoder, connector), metadata
+
+
+def load_acoustic_stack(profile: dict, memory_limit_mib: int):
+    """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
+    from training_suite.models.backplane import load_cuda_backplane
+
+    configure_scoped_cuda(memory_limit_mib)
+    backplane, metadata = _load_backplane(profile, load_cuda_backplane)
+    embed_pcm, donor_metadata = load_native_acoustic_embedder(profile, backplane.signature.hidden_width)
+    return backplane, embed_pcm, {**metadata, **donor_metadata}
 
 
 def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: bool = False,

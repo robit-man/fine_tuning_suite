@@ -26,6 +26,7 @@ QUESTIONS = (
     "Give me the video's first square color or missing, then the still image's circle color.",
 )
 RATE = 16_000
+MONITOR_PEAK_FLOOR = 200
 
 
 def digest(path):
@@ -88,6 +89,19 @@ def verified_audio(directory, record):
     return pcm
 
 
+def seal_speaker_wav(raw, path):
+    pcm = raw.read_bytes()
+    samples = array("h", pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
+        output.writeframes(pcm)
+    raw.unlink()
+    return {"path": path.name, "sha256": digest(path), "samples": len(samples),
+            "peak_pcm16": max(map(abs, samples), default=0)}
+
+
 async def invoke(args, output, manifest, prompts):
     event_file = output / "events.jsonl"
     command = [sys.executable, "-m", "training_suite", "sophon-live-mic", "--url", args.url,
@@ -119,34 +133,40 @@ async def invoke(args, output, manifest, prompts):
             await asyncio.sleep(.05)
         raise TimeoutError(f"native microphone did not report {kind} for generation {generation}")
 
-    committed = []
-    with (output / "speaker.pcm").open("xb") as speaker, (output / "client.stdout").open("xb") as text, (
-        output / "client.stderr").open("xb") as errors:
-        monitor = await asyncio.create_subprocess_exec("parec", "--raw", f"--rate={SAMPLE_RATE}", "--format=s16le",
-                                                       "--channels=1", "--latency-msec=20", f"--device={args.sink}.monitor",
-                                                       stdout=speaker)
+    committed, recordings = [], []
+    with (output / "client.stdout").open("xb") as text, (output / "client.stderr").open("xb") as errors:
+        client = await asyncio.create_subprocess_exec(*command, stdout=text, stderr=errors)
         try:
-            client = await asyncio.create_subprocess_exec(*command, stdout=text, stderr=errors)
-            try:
-                await wait_event(client, "client.session_ready")
-                await asyncio.sleep(.45)
-                generation = 0
-                for pcm in prompts:
-                    await inject(pcm)
-                    event = await wait_event(client, "input.committed", after=generation)
-                    generation = event["generation"]
-                    committed.append(generation)
-                    await wait_event(client, "playback.acknowledged", generation)
-            except (TimeoutError, RuntimeError) as error:
-                write_json(output / "failure.json", {"error": str(error), "committed": committed})
-            finally:
-                await stop(client)
+            await wait_event(client, "client.session_ready")
+            await asyncio.sleep(.45)
+            generation = 0
+            for index, pcm in enumerate(prompts, 1):
+                raw = output / f"speaker-{index}.pcm"
+                with raw.open("xb") as speaker:
+                    monitor = await asyncio.create_subprocess_exec(
+                        "parec", "--raw", f"--rate={SAMPLE_RATE}", "--format=s16le", "--channels=1", "--latency-msec=20",
+                        f"--device={args.sink}.monitor", stdout=speaker, stderr=errors)
+                    try:
+                        await asyncio.sleep(.15)
+                        await inject(pcm)
+                        event = await wait_event(client, "input.committed", after=generation)
+                        generation = event["generation"]
+                        committed.append(generation)
+                        await wait_event(client, "playback.acknowledged", generation)
+                        await asyncio.sleep(.15)
+                        if monitor.returncode is not None:
+                            raise RuntimeError(f"speaker monitor exited with {monitor.returncode}")
+                    finally:
+                        await stop(monitor)
+                        recordings.append(seal_speaker_wav(raw, output / f"speaker-{index}.wav"))
+        except (TimeoutError, RuntimeError) as error:
+            write_json(output / "failure.json", {"error": str(error), "committed": committed})
         finally:
-            await stop(monitor)
-    return read_events(event_file), committed
+            await stop(client)
+    return read_events(event_file), committed, recordings
 
 
-def verified_result(events, committed, expected, attached):
+def verified_result(events, committed, recordings, expected, attached):
     def normalize(text):
         return text.lower().translate(str.maketrans(",.!?;", "     ")).split()
 
@@ -161,10 +181,12 @@ def verified_result(events, committed, expected, attached):
         text = replies.get(generation, "")
         tool_calls = sum(event["type"] == "response.tool.call" and event["generation"] == generation for event in events)
         media_ok = generation is not None and media_events.get(generation) == attached[index]
+        capture = recordings[index] if index < len(recordings) else None
+        audio_present = capture is not None and capture["peak_pcm16"] >= MONITOR_PEAK_FLOOR
         cases.append({"turn": index + 1, "generation": generation, "expected": words, "reply": text, "speaker_drained": delivered,
-                      "media_as_registered": media_ok, "tool_calls": tool_calls, "passed": bool(
-                          status and status["status"] == "ok" and delivered and media_ok and not tool_calls
-                          and observed_commits == committed and normalize(text) == words)})
+                      "speaker_capture": capture, "media_as_registered": media_ok, "tool_calls": tool_calls,
+                      "automated_passed": bool(status and status["status"] == "ok" and delivered and media_ok and audio_present
+                                               and not tool_calls and observed_commits == committed and normalize(text) == words)})
     return cases
 
 
@@ -188,16 +210,14 @@ async def run(args):
         if digest(manifest) != episode["media_sha256"]:
             raise ValueError("the visual-history turn schedule changed")
         expected_media = [next(iter(item)) if item else None for item in json.loads(manifest.read_text())]
-        events, committed = await invoke(args, output, manifest, prompts)
-        cases = verified_result(events, committed, episode["expected"], expected_media)
+        events, committed, recordings = await invoke(args, output, manifest, prompts)
+        cases = verified_result(events, committed, recordings, episode["expected"], expected_media)
         write_json(output / "cases.json", cases)
-        samples = array("h", (output / "speaker.pcm").read_bytes())
-        if sys.byteorder != "little":
-            samples.byteswap()
-        summary.append({"episode": episode["id"], "passed": sum(item["passed"] for item in cases), "cases": len(cases),
-                        "speaker_samples": len(samples), "speaker_peak_pcm16": max(map(abs, samples), default=0)})
+        summary.append({"episode": episode["id"], "automated_passed": sum(item["automated_passed"] for item in cases),
+                        "cases": len(cases)})
     write_json(args.out / "summary.json", {"scope": "Native microphone client with recorded caller input and virtual speaker. "
-               "Exact answer text and playback events; speaker audio retained for independent listening.", "episodes": summary})
+               "Exact answer text, playback events and above-floor virtual output. Per-turn WAVs require independent word review.",
+               "monitor_peak_floor_pcm16": MONITOR_PEAK_FLOOR, "episodes": summary})
 
 
 if __name__ == "__main__":

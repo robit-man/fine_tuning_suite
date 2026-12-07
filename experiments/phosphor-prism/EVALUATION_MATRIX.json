@@ -1,4 +1,18 @@
 {
+  "prism_native_scene_prefill": {
+    "status": "native_audio_and_ordered_omni_visual_features_verified_at_prefill",
+    "scope": "Pinned Qwen4 token embeddings, original vision, Qwen3-Omni audio and trained acoustic connector, with and without the learned Qwen3-Omni video residuals. Scripted prior replies, before language decoding.",
+    "matched_frame_size": 384,
+    "exact_base_prefill_cases": 12,
+    "retained_three_donor_tap_cases": 8,
+    "omitted_video_controls_without_donor_taps": 4,
+    "final_audio_only_turn_rows": {"audio": 318, "image": 64, "video": 288},
+    "peak_reserved_mib": {"original": 2382, "omni_residuals": 3444},
+    "focused_tests": 77,
+    "native_prism_answer_results": null,
+    "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-omni-scene-prefill.Udwd2D/evidence.sha256",
+    "evidence_sha256": "84402e6a85f02430392cee8ae26769028654cdba8f8ca7bd49aa351cd336c0f3"
+  },
   "prism_spoken_scene_recall": {
     "status": "microphone_route_and_caller_fixtures_verified_full_decoder_replay_pending",
     "scope": "Production microphone client attachment tests and original Sophon caller recordings. The full native Prism answer replay still requires a decoder scope.",

@@ -9,20 +9,19 @@ import random
 
 
 NAMES = (
-    "alder", "amber", "anchor", "apricot", "ash", "atlas", "basil", "beacon", "birch", "bluebird",
-    "briar", "brook", "brush", "cabin", "cedar", "cherry", "clay", "clover", "coast", "comet",
-    "compass", "copper", "cotton", "crane", "creek", "dahlia", "delta", "dove", "elm", "fern",
-    "fig", "finch", "flint", "fox", "garden", "harbor", "hazel", "heather", "heron", "holly",
-    "honey", "iris", "ivory", "jade", "jasmine", "juniper", "laurel", "lilac", "linen", "maple",
-    "marble", "mint", "moss", "nectar", "oak", "ochre", "olive", "opal", "orchid", "otter",
-    "pearl", "pebble", "poppy", "quartz", "raven", "reed", "river", "robin", "rose", "sage",
-    "shell", "silver", "slate", "sparrow", "spruce", "stone", "sumac", "teal", "thistle", "thyme",
-    "tulip", "umber", "violet", "willow", "wren", "yarrow",
+    "bag", "ball", "barn", "beach", "bell", "belt", "bench", "bike", "block", "board", "book", "box",
+    "bread", "bridge", "broom", "cake", "camp", "cap", "cart", "chip", "clock", "corn", "desk", "dish",
+    "dog", "door", "drum", "duck", "farm", "flag", "fork", "frame", "frog", "gate", "glove", "gold",
+    "grass", "hill", "hook", "horn", "house", "jam", "juice", "lamp", "lake", "lunch", "milk", "nest",
+    "path", "peach", "pen", "pine", "pink", "plate", "pond", "pool", "road", "roof", "rope", "rug",
+    "sand", "seed", "ship", "shoe", "sky", "snow", "spoon", "spring", "stick", "tape", "tent", "train",
+    "truck", "wall", "wheat", "wind",
 )
 PHRASES = (
-    "folded canvas", "painted tile", "velvet ribbon", "winter lantern", "paper boat", "brass handle",
-    "silk tassel", "glass bird", "maple spoon", "stone bowl", "linen flag", "wooden comb",
-    "copper leaf", "silver button", "dried petals", "green banner", "glazed plate", "blue marble",
+    "cold water", "soft wool", "round table", "brown box", "small chair", "clean floor", "blue paint",
+    "warm coat", "red boots", "white bread", "sweet jam", "fresh milk", "pink dress", "black hat",
+    "bright lamp", "short rope", "long stick", "large plate", "wood door", "glass jar", "flat rock",
+    "green grass", "rain cloud", "gold ring",
 )
 
 

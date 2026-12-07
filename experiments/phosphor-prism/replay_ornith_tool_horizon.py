@@ -1,0 +1,309 @@
+"""Capture sealed multi-turn horizon tasks through the deployed Ornith client."""
+
+import argparse
+from contextlib import ExitStack, contextmanager
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from secrets import token_hex
+import subprocess
+from threading import Thread
+import time
+import wave
+
+from replay_egg_duplex_barge import MAX_MONITOR_TAIL_MS, SpeakerMonitor, one_event
+from replay_egg_production_voice import inject
+from replay_ornith_workspace_development import client_invocation
+from replay_ornith_workstation_duplex import ClientEvents, terminal
+from run_prism_intent_replay import isolated_replay_sinks, stop
+from score_tool_horizon import load_audio_inventory
+from tool_horizon_portal import HeldCall, horizon_portal
+from verify_tool_horizon_provider import materialize
+
+
+def write_json(path, value):
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+
+
+@contextmanager
+def production_client(args, session_dir, capture_source, speaker_sink):
+    session_dir.mkdir(mode=0o700)
+    command = [
+        str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
+        "--token-file", str(args.token_file), "voice", "--suite", str(args.suite), "--profile", str(args.profile),
+        "--ornith-url", args.ornith_url, "--source", capture_source, "--sink", speaker_sink,
+        "--vad", str(args.vad), "--echo-cancelled-input",
+    ]
+    with client_invocation(command, args, session_dir) as invocation, (session_dir / "client.log").open("x") as log:
+        client = subprocess.Popen(invocation, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                  env={**os.environ, "CUDA_VISIBLE_DEVICES": ""})
+        tracker = ClientEvents(client, log)
+        try:
+            ready = tracker.wait(lambda: one_event(tracker.rows, "listening"), "client did not listen", timeout=15)
+            socket = one_event(tracker.rows, "voice_validation_ready")
+            endpoint = Path(socket["socket"]) if socket else None
+            if (not endpoint or not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077
+                    or socket["frame_bytes"] != 640):
+                raise RuntimeError("client did not expose its private PCM clock")
+            session = f"{client.pid}:{ready['monotonic_us']}"
+            yield tracker, endpoint, session
+        finally:
+            stop(client)
+            tracker.reader.join(timeout=5)
+            client.stdout.close()
+            write_json(session_dir / "events.json", tracker.rows)
+
+
+def native_executions(events, provider, generation, commit, fence):
+    """Pair each unique client dispatch with an executor result inside its generation."""
+    tool_start = commit * 1000
+    proposals = {}
+    dispatches = {}
+    results = {}
+    repeated = set()
+    for event in events:
+        if event.get("generation") != generation:
+            continue
+        kind, stamp = event["event"], event["monotonic_us"]
+        if kind == "voice_native_decision" and event.get("committed") and event.get("tool_choice") == "auto":
+            for call in event.get("calls", []):
+                proposals[call["id_sha256"]] = (stamp, call["name"])
+        if kind == "tool_call":
+            for call in event.get("calls", []):
+                key = call["id_sha256"]
+                if key in dispatches:
+                    repeated.add(key)
+                dispatches[key] = (stamp, call)
+        if kind == "tool_result" and event.get("id_sha256"):
+            key = event["id_sha256"]
+            if key in results:
+                repeated.add(key)
+            results[key] = event
+
+    linked, unlinked, used = [], [], set()
+    for key, (dispatch_us, call) in dispatches.items():
+        proposed_us, proposed_name = proposals.get(key, (0, None))
+        native = proposed_name == call["name"] and commit < proposed_us <= dispatch_us
+        result = results.get(key)
+        result_us = result["monotonic_us"] if result else 0
+        possible = []
+        for row in provider:
+            if row["id"] in used or row["tool"] != call["name"] or row["start_monotonic_ns"] <= tool_start:
+                continue
+            if call.get("arguments_sha256", row["arguments_sha256"]) != row["arguments_sha256"]:
+                continue
+            if row["status"] == "cancelled":
+                pending = row.get("pending_monotonic_ns")
+                valid = bool(fence and pending and not result and
+                             row["start_monotonic_ns"] <= pending < fence * 1000 <= row["result_monotonic_ns"])
+            else:
+                valid = bool(result and result["name"] == call["name"] and result_us > dispatch_us
+                             and row["result_monotonic_ns"] < (result_us + 1) * 1000
+                             and (not fence or result_us < fence))
+            if valid:
+                possible.append(row)
+        if key in repeated or len(possible) != 1:
+            unlinked.append({"dispatch_id": key, "tool": call["name"], "model_native": native,
+                             "matching_provider_receipts": len(possible), "after_commit": dispatch_us > commit})
+            continue
+        row, = possible
+        used.add(row["id"])
+        linked.append({**row, "dispatch_id": key, "generation": generation, "model_native": native,
+                       "dispatch_after_commit": dispatch_us > commit})
+    orphaned = [row["id"] for row in provider if row["id"] not in used]
+    return linked, unlinked, orphaned
+
+
+def clip_playback(source, blocks, target, start_ns, end_ns):
+    # Each block timestamp marks when the monitor read its final sample.
+    offset = 0
+    start = end = None
+    for row in blocks:
+        if start_ns <= row["read_ns"] <= end_ns:
+            if start is None:
+                start = offset
+            end = offset + row["pcm_bytes"] // 2
+        offset += row["pcm_bytes"] // 2
+    with wave.open(str(source), "rb") as recording, wave.open(str(target), "wb") as clip:
+        clip.setparams(recording.getparams())
+        if start is not None:
+            recording.setpos(start)
+            clip.writeframes(recording.readframes(end - start))
+
+
+def record_terminal(row, events, end):
+    row.update(end_ns=end["monotonic_us"] * 1000, terminal=end["event"])
+    first_pcm = one_event(events, "first_non_silent_pcm", row["generation"])
+    row["client_first_pcm_ns"] = first_pcm["monotonic_us"] * 1000 if first_pcm else None
+
+
+def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
+    directory = args.out / case["id"]
+    directory.mkdir(mode=0o700)
+    workspace = directory / "workspace"
+    workspace.mkdir(mode=0o700)
+    materialize(workspace, case["initial_files"])
+    provider_rows, turns = [], []
+    raw = directory / "speaker.wav"
+    fault = None
+    token = token_hex(24)
+    args.token_file = directory / "portal.token"
+    with open(args.token_file, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+        stream.write(token)
+    try:
+        with (horizon_portal(workspace, args.catalog, token, provider_rows.append, hold_timeout=30) as (url, scope),
+              SpeakerMonitor(output_sink, raw, sample_rate=24000) as monitor, ExitStack() as clients):
+            args.tools_url = url
+            tracker = None
+            hold = None
+            generation = None
+            session_number = 0
+            for index, (step, fixture) in enumerate(zip(case["turns"], input_row["utterances"], strict=True), 1):
+                if tracker is None or step.get("restart_before"):
+                    clients.close()
+                    session_number += 1
+                    session_dir = directory / f"session-{session_number:02}"
+                    tracker, endpoint, session = clients.enter_context(production_client(
+                        args, session_dir, f"{input_sink}.monitor", output_sink))
+                if not fixture["pcm_sha256"]:
+                    raise RuntimeError("the frozen caller recording did not render")
+                pcm = (args.inputs.parent / f"{fixture['prompt_sha256']}.pcm").read_bytes()
+                if not pcm or len(pcm) % 2 or sha256(pcm).hexdigest() != fixture["pcm_sha256"]:
+                    raise ValueError("the frozen caller waveform changed")
+                materialize(workspace, step.get("fixture_write_before", {}))
+                marker = len(tracker.rows)
+                entered_ns = time.monotonic_ns()
+                row = {"pcm_sha256": fixture["pcm_sha256"], "client_session": session,
+                       "events_artifact": f"{session_dir.name}/events.json", "provider_artifact": "provider.json",
+                       "injection_ns": entered_ns, "executions": [], "commit_count": 0}
+                turns.append(row)
+                if step.get("interrupt_pending"):
+                    if hold is None or not hold.started.is_set() or hold.settled.is_set():
+                        raise RuntimeError("the requested earlier provider call is not pending")
+                    prior = turns[-2]
+                    need_fence = prior["generation"]
+                    errors = []
+
+                    def play_correction():
+                        try:
+                            inject(endpoint, pcm)
+                        except (OSError, RuntimeError) as error:
+                            errors.append(error)
+
+                    sender = Thread(target=play_correction)
+                    sender.start()
+                    try:
+                        fence = tracker.wait(lambda: one_event(tracker.rows[marker:], "barge_in", need_fence),
+                                             "client did not cancel the pending generation", timeout=8)
+                        scope.settle(hold, cancelled=True)
+                        if not hold.finished.wait(4):
+                            raise TimeoutError("the pending provider did not settle")
+                        prior.update(cancelled_while_pending=True, workspace_sha256_after=scope.snapshot(),
+                                     fence_ns=fence["monotonic_us"] * 1000, end_ns=fence["monotonic_us"] * 1000)
+                        row["input_injected_during_pending_tool"] = True
+                    finally:
+                        sender.join()
+                    if errors:
+                        raise errors[0]
+                    hold = None
+                else:
+                    if step.get("hold_before_effect") or step.get("delay_required_receipt"):
+                        action = step["required"][0]["arguments"]
+                        hold = HeldCall(action["action"], action["path"], bool(step.get("hold_before_effect")))
+                        scope.arm(hold)
+                    inject(endpoint, pcm)
+                commit = tracker.wait(lambda: one_event(tracker.rows[marker:], "turn_committed"),
+                                      "caller did not commit", timeout=10)
+                generation = commit["generation"]
+                row.update(generation=generation, commit_us=commit["monotonic_us"],
+                           commit_count=sum(event["event"] == "turn_committed" for event in tracker.rows[marker:]))
+                if hold:
+                    tracker.wait(lambda: hold.started.is_set() or terminal(tracker.rows, generation),
+                                 "client did not dispatch the required pending operation", timeout=args.timeout)
+                    if not hold.started.is_set():
+                        record_terminal(row, tracker.rows[marker:], terminal(tracker.rows, generation))
+                        raise RuntimeError("the reply finished without triggering the pending operation")
+                    row["hold_receipt_id"] = hold.receipt_id
+                else:
+                    end = tracker.wait(lambda: terminal(tracker.rows, generation), "client did not finish", timeout=args.timeout)
+                    record_terminal(row, tracker.rows[marker:], end)
+                row["commit_count"] = sum(event["event"] == "turn_committed" for event in tracker.rows[marker:])
+        end_files = scope.snapshot()
+    except (OSError, RuntimeError, ValueError) as error:
+        fault = str(error)
+        end_files = scope.snapshot() if "scope" in locals() else {}
+    finally:
+        args.token_file.unlink(missing_ok=True)
+
+    write_json(directory / "provider.json", provider_rows)
+    write_json(directory / "speaker-blocks.json", monitor.blocks if "monitor" in locals() else [])
+    observed = list(turns)
+    for index, row in enumerate(turns, 1):
+        if row.get("generation") is None or not row.get("end_ns"):
+            continue
+        start_ns = row["commit_us"] * 1000
+        ceiling = observed[index]["injection_ns"] if index < len(observed) and row.get("cancelled_while_pending") else row["end_ns"]
+        phase = [event for event in provider_rows if start_ns < event["start_monotonic_ns"]
+                 and (event["start_monotonic_ns"] < ceiling or event["id"] == row.get("hold_receipt_id"))]
+        events = json.loads((directory / row["events_artifact"]).read_text())
+        linked, unlinked, orphaned = native_executions(events, phase, row["generation"], row["commit_us"],
+                                                       row.get("fence_ns", 0) // 1000)
+        row.update(executions=linked, unlinked_dispatches=unlinked, unlinked_provider_ids=orphaned)
+        if row.get("cancelled_while_pending"):
+            after = row["fence_ns"] + MAX_MONITOR_TAIL_MS * 1_000_000
+            correction = observed[index]
+            until = correction.get("client_first_pcm_ns") or correction.get("end_ns")
+            row["previous_audio_drained"] = bool(until and after <= until and not monitor.audible(after, until))
+            continue
+        first_pcm = row.get("client_first_pcm_ns")
+        clip_name = f"turn-{index:02}.wav"
+        clip_playback(raw, monitor.blocks, directory / clip_name, start_ns, row["end_ns"])
+        row.update(speaker_artifact=clip_name, speaker_sha256=sha256((directory / clip_name).read_bytes()).hexdigest(),
+                   completed_playback=bool(row.get("terminal") == "turn_complete" and first_pcm
+                                           and monitor.audible(first_pcm, row["end_ns"])))
+    if len(turns) < len(case["turns"]):
+        turns.extend({"events_artifact": "speaker-blocks.json", "executions": [], "not_attempted": True}
+                     for _ in range(len(case["turns"]) - len(turns)))
+    artifacts = {path.relative_to(directory).as_posix(): sha256(path.read_bytes()).hexdigest()
+                 for path in directory.rglob("*") if path.is_file() and not path.is_relative_to(workspace)}
+    result = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "turns": turns,
+              "independent_end_files_sha256": end_files, "raw_artifacts": artifacts, "error": fault}
+    write_json(directory / "receipt.json", result)
+    print(json.dumps({"case": case["id"], "turns": len(observed), "error": fault}), flush=True)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    for name in ("cases", "inputs", "out", "catalog", "profile", "suite", "client-python", "vad"):
+        cli.add_argument(f"--{name}", required=True, type=Path)
+    cli.add_argument("--ornith-url", required=True)
+    cli.add_argument("--runtime-id", required=True)
+    cli.add_argument("--case", action="append")
+    cli.add_argument("--timeout", type=float, default=125)
+    args = cli.parse_args()
+    args.loopback_isolate = True
+    args.out = args.out.resolve()
+    args.profile = args.profile.resolve(strict=True)
+    args.suite = args.suite.resolve(strict=True)
+    panel = args.cases.read_bytes()
+    cases = json.loads(panel)
+    keys = {case["id"] for case in cases}
+    if len(keys) != len(cases) or any(re.fullmatch(r"[a-z0-9_-]+", key) is None for key in keys):
+        raise ValueError("case IDs must be unique workspace labels")
+    if args.case and not set(args.case) <= keys:
+        raise ValueError("the selected case is not in the caller manifest")
+    inventory = load_audio_inventory(cases, args.inputs)
+    args.catalog = json.loads(args.catalog.read_text())
+    args.out.mkdir(mode=0o700)
+    with isolated_replay_sinks() as (input_sink, output_sink):
+        for case in cases:
+            if not args.case or case["id"] in args.case:
+                capture_case(args, case, inventory[case["id"]], sha256(panel).hexdigest(), input_sink, output_sink)
+
+
+if __name__ == "__main__":
+    main()

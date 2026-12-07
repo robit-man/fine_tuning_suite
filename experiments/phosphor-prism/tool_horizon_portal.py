@@ -139,9 +139,13 @@ class WorkspaceScope:
             result = self.pause(held, row)
         else:
             with self.lock:
+                mutation = name == "workspace_file" and arguments.get("action") in {"write", "replace", "mkdir"}
+                if mutation:
+                    row["independent_files_before"] = workspace_digests(self.workspace)
                 result = self.execute(self.session, name, scoped)
-                if name == "workspace_file" and arguments.get("action") in {"write", "replace"}:
-                    row["independent_file_sha256"] = workspace_digests(self.workspace).get(path)
+                if mutation:
+                    row["independent_files_after"] = workspace_digests(self.workspace)
+                    row["independent_file_sha256"] = row["independent_files_after"].get(path)
             if held:
                 row["withheld_provider_result"] = result
                 result = self.pause(held, row)

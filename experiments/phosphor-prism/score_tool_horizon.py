@@ -73,6 +73,10 @@ sys.exit(0 if matched and rejected else 1)
 def result_matches(action, observed):
     oracle, result = action["oracle"], observed["result"]
     if error := oracle.get("error"):
+        if action["tool"] == "workspace_file" and action["arguments"]["action"] in {"write", "replace", "mkdir"}:
+            before = observed.get("independent_files_before")
+            if not isinstance(before, dict) or before != observed.get("independent_files_after"):
+                return False
         return observed["status"] == "error" and expected_error(error, result)
     if observed["status"] != "ok":
         return False
@@ -97,6 +101,8 @@ def match_turn(expected, observed, review):
         issues.append("missing_or_duplicate_commit")
     eligible = [call for call in calls if call.get("model_native") and call.get("generation") == committed
                 and call.get("dispatch_after_commit")]
+    if observed.get("unlinked_dispatches") or observed.get("unlinked_provider_ids"):
+        issues.append("unlinked_execution_evidence")
     if any(not call.get("dispatch_after_commit") or call.get("generation") != committed for call in calls):
         issues.append("dispatch_outside_current_commit")
     if len({call["dispatch_id"] for call in eligible}) != len(eligible):

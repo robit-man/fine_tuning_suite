@@ -15,8 +15,6 @@ import time
 
 from jsonschema import Draft202012Validator
 
-from replay_prism_duplex_v3 import PROFILE_DELAY_S, ToolMockBindings, load_upstream
-
 
 def argument_digest(arguments):
     return sha256(json.dumps(arguments, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
@@ -24,6 +22,8 @@ def argument_digest(arguments):
 
 @contextmanager
 def benchmark_portal(source, discovery_tool, latency_profile, token, record):
+    from replay_prism_duplex_v3 import PROFILE_DELAY_S, ToolMockBindings, load_upstream
+
     _, definitions, mocks = load_upstream(source)
     if discovery_tool.get("function", {}).get("name") != "tool_search":
         raise ValueError("expected the deployed Portal tool discovery schema")

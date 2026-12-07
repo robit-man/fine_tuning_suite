@@ -122,3 +122,32 @@ def test_portal_scopes_shell_input_and_denies_escape(horizon, tmp_path):
     assert path == "private.txt"
     assert safe["command"] == f"wc -l -- {workspace}/private.txt"
     assert [row["status"] for row in rows] == ["denied"] * 3
+
+
+def test_ornith_cancellation_requires_a_native_dispatch_and_pending_provider(horizon):
+    capture = importlib.import_module("replay_ornith_tool_horizon")
+    reference = {"id_sha256": "call", "name": "workspace_file"}
+    proposal = {"event": "voice_native_decision", "committed": True, "tool_choice": "auto", "calls": [reference]}
+    dispatch = {"event": "tool_call", "calls": [reference]}
+    events = [{**proposal, "generation": 3, "monotonic_us": 20}, {**dispatch, "generation": 3, "monotonic_us": 22}]
+    pending = {"id": "pending", "tool": "workspace_file", "status": "cancelled", "arguments_sha256": "payload",
+               "start_monotonic_ns": 25_000, "pending_monotonic_ns": 26_000, "result_monotonic_ns": 51_000}
+    linked, unlinked, orphaned = capture.native_executions(events, [pending], 3, 10, 50)
+    assert linked[0]["model_native"] and linked[0]["dispatch_after_commit"]
+    assert linked[0]["status"] == "cancelled"
+    assert not unlinked and not orphaned
+    linked, unlinked, orphaned = capture.native_executions(events, [pending], 3, 10, 24)
+    assert not linked and unlinked[0]["matching_provider_receipts"] == 0 and orphaned == ["pending"]
+    events[0]["tool_choice"] = "required"
+    linked, _, _ = capture.native_executions(events, [pending], 3, 10, 50)
+    assert not linked[0]["model_native"]
+
+
+def test_rejected_mutation_requires_unchanged_independent_workspace(horizon):
+    panel, scorer = horizon
+    action = panel.replace("note.txt", "older", "newer", error="ambiguous_count")
+    call = {"status": "error", "result": {"error": "ToolInputError", "message": "old_text occurrence mismatch"},
+            "independent_files_before": {"note.txt": "original"}, "independent_files_after": {"note.txt": "original"}}
+    assert scorer.result_matches(action, call)
+    call["independent_files_after"] = {"note.txt": "original", "unexpected.txt": "other"}
+    assert not scorer.result_matches(action, call)

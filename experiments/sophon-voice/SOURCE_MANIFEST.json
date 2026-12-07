@@ -88,5 +88,39 @@
     "other_source": "adventists-ai/Sophon-Realtime-4B-E2E",
     "other_revision": "a22679ad0017328835854d262e73679ef85b3429",
     "speech_bytes_equal": false
+  },
+  "respiro_breath_reference": {
+    "revision": "70e01c60c2f582c41092730680f2894ab24d6467",
+    "repository": "https://github.com/ydqmkkx/Respiro-en",
+    "paper": "https://www.isca-archive.org/interspeech_2024/yang24c_interspeech.html",
+    "upstream_license": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/LICENSE",
+      "sha256": "a34ad1af58dc7c02f867f620f7ddc952029b383c9b0dce349d54f6b875e079cd"
+    },
+    "source": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/modules.py",
+      "sha256": "f789e0986e3090d7df5f9f0f596d9e3601c6da514c3ac01a65920a493b840e46"
+    },
+    "weights": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/respiro-en.pt",
+      "sha256": "1f4a9b96f96645c480bf0e07b1e18cd68878ac0b4bb5dc920ad93f9b17df858a"
+    },
+    "audio_source": "https://www.openslr.org/141/",
+    "audio_license": "CC-BY-4.0",
+    "audio_publisher_checksums": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/openslr-md5sum.txt",
+      "sha256": "fe8aa95fd218723561f67b3078c8567606fbae55a1125cf1d1dec64906fd6015"
+    },
+    "labels": {
+      "dev": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/datasets/dev-clean.csv",
+        "sha256": "9f785ff4bc78839ea18df2a66d20c6de2ed49019e3d85b2533553335a4df8f00"
+      },
+      "test": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/datasets/test-clean.csv",
+        "sha256": "b7804ab2067d2bc4a8e18faa18a9e43f31dae58881284119cca2b0246097e04d"
+      }
+    },
+    "scope": "Off-path annotation and offline diagnostics. Test-clean metadata is reserved from fitting."
   }
 }

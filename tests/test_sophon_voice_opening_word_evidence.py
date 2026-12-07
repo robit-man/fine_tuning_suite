@@ -34,3 +34,25 @@ def test_rejected_rival_controls_still_contribute_to_false_acceptance_denominato
     assert counts["timed_word_eligible"] == counts["pre_word_eligible"] == counts["wrong_word_eligible"] == 1
     assert counts["timed_word_verified"] == counts["pre_word_false"] == counts["wrong_word_false"] == 0
     assert list(window_ends(319, 160)) == [160, 240]
+
+
+def test_breath_features_do_not_include_the_next_pcm_frame():
+    import numpy as np
+    from evaluate_respiro_breath import HOP, causal_features
+
+    signal = np.random.default_rng(11).normal(0, .1, 13 * HOP).astype(np.float32)
+    modified = signal.copy()
+    modified[5 * HOP:] += .5
+    prefix = causal_features(signal[:5 * HOP])
+    assert prefix.shape[0] == 5
+    np.testing.assert_array_equal(prefix, causal_features(signal)[:5])
+    np.testing.assert_array_equal(prefix, causal_features(modified)[:5])
+
+
+def test_breath_event_matches_are_exclusive_and_keep_minimum_duration():
+    from evaluate_respiro_breath import intervals, matches
+    import numpy as np
+
+    scores = np.r_[np.zeros(4), np.ones(8), np.zeros(3), np.ones(7)]
+    assert intervals(scores, .5) == [(4, 12)]
+    assert matches([(6, 16), (8, 18)], [(5, 15)]) == [10]

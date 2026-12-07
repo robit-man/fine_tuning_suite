@@ -64,3 +64,7 @@ python3 -m training_suite.training.sophon_voice.data \
 ```
 
 Run target extraction or bounded inversion on an independent 200-recording oracle only after the native graph gates permit it. Use the LibriTTS-R development partition for the first license-cleared oracle. Keep the EARS and RAVDESS runs outside deployable training ancestry and checkpoint selection. Begin the first 16–32-clip same-voice overfit test once obtained authorized recordings have transcript alignment and a verified latent target path. Scale to 5–20 hours only after that short test preserves words, identity, and output stability. The two evidence indices are `p0-evidence.sha256` and `affect-evidence.sha256`.
+
+## Independently timed audible breaths
+
+The Respiro-en release supplies 400 manual breath intervals in 520 LibriTTS-R development recordings from 38 speakers, and 480 in 455 test recordings from 37 different speakers. The test transcript IDs and speaker set are excluded from this acoustic fit. Most labels describe breaths inside a recording. Audible placement and protection of adjacent words on conversational replies require separate controls. The source audio archives use OpenSLR's recorded checksums and CC BY 4.0 license. [Release and paper](https://www.isca-archive.org/interspeech_2024/yang24c_interspeech.html) · [LibriTTS-R release](https://www.openslr.org/141/) · [Source and label identities](SOURCE_MANIFEST.json)

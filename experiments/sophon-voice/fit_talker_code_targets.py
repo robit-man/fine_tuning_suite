@@ -64,7 +64,11 @@ def emit(adapter, frames, count):
     return torch.cat(codes)[:count], torch.cat(mu, dim=-1)[:, :2 * count], torch.cat(detail)[:2 * count]
 
 
-def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight):
+def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *, code_weights=None):
+    if code_weights is not None and (code_weights.shape != labels.shape or code_weights.device != labels.device
+                                     or not torch.isfinite(code_weights).all() or (code_weights <= 0).any()):
+        raise ValueError("codec target weights must be finite positive values on the target frame grid")
+    normalizer = code_weights.sum() if code_weights is not None else None
     adjustment = torch.zeros_like(anchor, requires_grad=True)
     optimizer = torch.optim.Adam([adjustment], lr=rate)
     best = float("inf")
@@ -74,7 +78,10 @@ def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight):
         local = 1.5 * adjustment.tanh()
         frames = anchor + scale * local
         logits, _, detail = emit(adapter, frames, len(labels))
-        loss = F.cross_entropy(logits, labels)
+        if code_weights is None:
+            loss = F.cross_entropy(logits, labels)
+        else:
+            loss = (F.cross_entropy(logits, labels, reduction="none") * code_weights).sum() / normalizer
         if residual_weight:
             loss = loss + residual_weight * F.mse_loss(detail, target)
         loss = loss + .02 * local.square().mean()

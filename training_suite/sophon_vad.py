@@ -38,6 +38,12 @@ class SileroSpeechProbability:
         self._remaining = np.empty(0, dtype=np.float32)
         self._sample_rate = np.array(16_000, dtype=np.int64)
 
+    def reset(self) -> None:
+        """Clear the stream state while retaining the loaded inference session."""
+        self._state.fill(0)
+        self._context.fill(0)
+        self._remaining = self._remaining[:0].copy()
+
     def __call__(self, pcm: bytes) -> list[float]:
         import numpy as np
 

@@ -1,4 +1,47 @@
 {
+  "icsi_pretrained_causal_floor": {
+    "status": "offline_rejected_excess_false_backchannel_cuts",
+    "scope": "Offline aligned ICSI headset clips on the reused speaker-disjoint development split. Original decision clocks, audio and archived dense logits verified.",
+    "frontend": "Frozen Wav2Vec2 convolutions with 25 ms independent PCM windows, four completed frames, and a seeded 32-channel projection",
+    "evaluation_events": 2793,
+    "evaluated_windows": 75411,
+    "training": {
+      "windows": 29763,
+      "floor_grabs": 183,
+      "backchannels": 1957,
+      "events_without_train_window": 0
+    },
+    "timely_floor_grab_150ms": {
+      "denominator": 53,
+      "archived_every_frame": 11,
+      "pretrained_every_frame": 17,
+      "control_64ms": 21,
+      "paired_change_vs_archived_95": [
+        0.04225352112676056,
+        0.2222222222222222
+      ]
+    },
+    "backchannel_false_cuts": {
+      "denominator": 463,
+      "archived_every_frame": 44,
+      "pretrained_every_frame": 56,
+      "control_64ms": 39,
+      "paired_change_vs_archived_95": [
+        0.01020408163265306,
+        0.04392764857881137
+      ],
+      "maximum_rate": 0.05
+    },
+    "calibration_max_backchannel_rate": 0.05,
+    "calibration_pretrained_false_cuts": [
+      6,
+      124
+    ],
+    "comparison_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-pretrained-floor-fit.0p3x76/evidence.sha256",
+      "sha256": "9789e702465714ed72643d8cb736eb5f77e0edff289936ea5b86d3b8db8c359c"
+    }
+  },
   "ornith_native_thinking_naturalness_coverage": {
     "status": "failed_minimum_review_coverage",
     "scope": "Sealed Ornith parent turns through the deployed client, frozen caller PCM, and original Talker",

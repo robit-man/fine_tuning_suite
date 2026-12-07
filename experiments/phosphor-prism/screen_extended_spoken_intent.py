@@ -97,6 +97,8 @@ def scan(args):
     identity = {"cases_sha256": file_sha(args.cases), "model_sha256": args.model_sha256,
                 "model_files_sha256": {path.name: file_sha(path) for path in args.model.iterdir() if path.suffix in {".json", ".txt"}},
                 "model_source": str(args.model), "audio": str(args.audio.resolve())}
+    if args.lexical_only:
+        identity["lexical_only"] = True
     stamp, log = args.out / "identity.json", args.out / "observations.jsonl"
     with (args.out / "scan.lock").open("a") as lock:
         flock(lock, LOCK_EX | LOCK_NB)
@@ -134,8 +136,9 @@ def scan(args):
                         segments, _ = model.transcribe(samples, language="en", beam_size=5, condition_on_previous_text=False)
                         transcript = " ".join(segment.text.strip() for segment in segments)
                     row = {"id": case["id"], "prompt_sha256": key, "pcm_sha256": digest, "transcript": transcript,
-                           "markers": utterance_context(case, transcript),
                            "strict_tokens_match": words(transcript) == words(case["turns"][0]["prompt"])}
+                    if not args.lexical_only:
+                        row["markers"] = utterance_context(case, transcript)
                     stream.write(json.dumps(row, ensure_ascii=False) + "\n")
                     seen[key] = digest
                 if sealed:
@@ -161,8 +164,8 @@ def summarize(args):
     captures, models = [], []
     for root in args.scan:
         identity = json.loads((root / "identity.json").read_text())
-        if identity["cases_sha256"] != panel_sha:
-            raise ValueError("the recognizer did not use the frozen panel")
+        if identity["cases_sha256"] != panel_sha or bool(identity.get("lexical_only")) != args.lexical_only:
+            raise ValueError("the recognizer did not use the frozen panel and requested review mode")
         observations = read_lines(root / "observations.jsonl")
         indexed = {row["id"]: row for row in observations}
         if len(indexed) != len(observations) or not set(indexed) <= cases.keys():
@@ -178,11 +181,20 @@ def summarize(args):
         reviewed = left is not None and right is not None
         if reviewed and (left["pcm_sha256"], left["prompt_sha256"]) != (right["pcm_sha256"], right["prompt_sha256"]):
             raise ValueError(f"the recognizers read different caller audio for {name}")
+        if args.lexical_only:
+            both = bool(reviewed and left["strict_tokens_match"] and right["strict_tokens_match"])
+            either = bool(reviewed and (left["strict_tokens_match"] or right["strict_tokens_match"]))
+            for cell in ("overall", f"affect.{case['affect']}"):
+                counts[cell].update({"registered": 1, "paired": int(reviewed),
+                                     "exact_both": int(both), "exact_either": int(either)})
+            rows.append({"id": name, "paired": reviewed, "exact_both": both, "exact_either": either})
+            continue
         both = bool(reviewed and all(left["markers"].values()) and all(right["markers"].values()))
         for cell in ("overall", f"affect.{case['affect']}", f"intent.{case['variant']}", f"source.{case['recording_source']}"):
             counts[cell].update({"registered": 1, "paired": int(reviewed), "all_markers_in_both": int(both)})
         rows.append({"id": name, "paired": reviewed, "both_recovered_context_markers": both})
-    write_json(args.out, {"scope": "automatic caller-audio marker screen for two independent recognizers",
+    scope = "automatic caller-audio exact-word screen" if args.lexical_only else "automatic caller-audio marker screen"
+    write_json(args.out, {"scope": f"{scope} for two independent recognizers",
                          "cases_sha256": panel_sha, "model_sha256": models, "counts": counts, "rows": rows})
 
 
@@ -194,10 +206,12 @@ if __name__ == "__main__":
     for name in ("cases", "audio", "model", "out", "render-pid"):
         scanner.add_argument(f"--{name}", type=Path, required=True)
     scanner.add_argument("--model-sha256", required=True)
+    scanner.add_argument("--lexical-only", action="store_true")
     join = actions.add_parser("summarize")
     join.set_defaults(run=summarize)
     for name in ("cases", "out"):
         join.add_argument(f"--{name}", type=Path, required=True)
     join.add_argument("--scan", type=Path, action="append", required=True)
+    join.add_argument("--lexical-only", action="store_true")
     args = parser.parse_args()
     args.run(args)

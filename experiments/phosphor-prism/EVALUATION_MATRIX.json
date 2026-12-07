@@ -14,7 +14,7 @@
     "evidence_sha256": "84402e6a85f02430392cee8ae26769028654cdba8f8ca7bd49aa351cd336c0f3"
   },
   "prism_spoken_scene_recall": {
-    "status": "microphone_route_and_caller_fixtures_verified_full_decoder_replay_pending",
+    "status": "paired_full_decoder_replay_and_speaker_verification_waiting_for_broker_capacity",
     "scope": "Production microphone client attachment tests and original Sophon caller recordings. The full native Prism answer replay still requires a decoder scope.",
     "paired_episodes": ["forward", "reverse", "missing"],
     "registered_spoken_cases": 12,
@@ -24,6 +24,18 @@
     "caller_word_error_rates": [0.0, 0.15384615384615385, 0.0, 0.17647058823529413],
     "focused_tests": 63,
     "native_prism_answer_results": null,
+    "qualification_queue": {
+      "arms": ["qwen4_original", "qwen4_with_omni_residuals"],
+      "matched_raster": 384,
+      "native_reasoning_effort": "low",
+      "native_tool_schema_count": 54,
+      "commit_silence_ms": 1024,
+      "playback_prebuffer_ms": 900,
+      "transport_control": {"passed": 4, "cases": 4, "scripted_reply": true},
+      "transport_recognition_control": {"raw_exact": 1, "active_window_exact": 4, "cases": 4},
+      "qualification_receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-scene-native-qualification.3OGe9C/qualification-admission.sha256",
+      "evidence_sha256": "5ea24e889327d4a2f4008c877d06591be1d224b3bf4f966dbc3c11d9e29d0604"
+    },
     "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-spoken-visual-history.rIcGB6/evidence.sha256",
     "evidence_sha256": "6b2b5e41dea23e2224bf8568319d4f661d16800f4bfa909c9686cc7e2802182a"
   },

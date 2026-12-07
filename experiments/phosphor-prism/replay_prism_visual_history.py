@@ -107,7 +107,7 @@ async def invoke(args, output, manifest, prompts):
     command = [sys.executable, "-m", "training_suite", "sophon-live-mic", "--url", args.url,
                "--source", f"{args.source}.monitor", "--sink", args.sink, "--vad-model", str(args.vad),
                "--events", str(event_file), "--trace-final-text", "--turn-media", str(manifest),
-               "--playback-prebuffer-ms", "900"]
+               "--playback-prebuffer-ms", "900", "--commit-silence-ms", str(args.commit_silence_ms)]
     if args.token_file:
         command.extend(["--token-file", str(args.token_file)])
 
@@ -233,6 +233,7 @@ if __name__ == "__main__":
     for name in ("vad", "token-file", "out"):
         replay.add_argument(f"--{name}", type=Path, required=name != "token-file")
     replay.add_argument("--timeout", type=float, default=180)
+    replay.add_argument("--commit-silence-ms", type=int, default=512)
     args = parser.parse_args()
     if args.mode == "prepare":
         prepare(args.fixtures, SophonSpeech(args.worker))

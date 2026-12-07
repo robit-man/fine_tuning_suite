@@ -37,6 +37,27 @@ from prism_expression_fit_data import ExpressionExample, load_examples  # noqa: 
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput  # noqa: E402
 
 
+def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path, monkeypatch):
+    words = {"Read this with unease.": b"\x01\x00", "Someone is behind the gate.": b"\x02\x00"}
+    heard = []
+
+    def render(_worker, text, language, *, sample_rate):
+        assert (language, sample_rate) == ("en", 16_000)
+        heard.append(text)
+        return words[text]
+
+    monkeypatch.setattr(curriculum, "render_sophon_pcm16", render)
+    path = tmp_path / "request.wav"
+    quote = "Someone is behind the gate."
+    digest = curriculum.write_request(None, f"Read this with unease. {quote}", path, quote=quote)
+    assert heard == list(words)
+    assert digest == sha256(path.read_bytes()).hexdigest()
+    with wave.open(str(path), "rb") as audio:
+        assert audio.readframes(audio.getnframes()) == b"\x01\x00" + bytes(2 * 1280) + b"\x02\x00"
+    with pytest.raises(ValueError, match="end with the exact scene quote"):
+        curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
+
+
 def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
     examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
     scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}

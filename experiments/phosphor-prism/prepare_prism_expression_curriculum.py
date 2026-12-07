@@ -226,8 +226,15 @@ def authored_target(example, level, *, full_dial=False):
     return text
 
 
-def write_request(worker, request, path):
-    signal = render_sophon_pcm16(worker, request, "en", sample_rate=16_000)
+def write_request(worker, request, path, *, quote=None):
+    segments = [request]
+    if quote is not None:
+        prefix = request.removesuffix(quote).rstrip()
+        if not quote or not prefix or f"{prefix} {quote}" != request:
+            raise ValueError("the caller request must end with the exact scene quote")
+        segments = [prefix, quote]
+    boundary_silence = bytes(2 * 1_280)  # 80 ms of mono PCM16 at 16 kHz.
+    signal = boundary_silence.join(render_sophon_pcm16(worker, text, "en", sample_rate=16_000) for text in segments)
     with wave.open(str(path), "wb") as wav:
         wav.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
         wav.writeframes(signal)
@@ -331,7 +338,8 @@ def prepare(worker, output, voice_sha256, examples, levels, requests, *, request
         print(f"{item.split} {item.emotion} {item.name}", flush=True)
 
 
-def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_worker=None, request_voice_sha256=None):
+def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_worker=None, request_voice_sha256=None,
+                    split_role_scenes=None):
     """Rerender failed instructions and preserve the verified delivery targets byte for byte."""
     raw = manifest.read_bytes()
     evidence = screen.read_bytes()
@@ -340,6 +348,15 @@ def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_w
     if (report["voice_sha256"] != voice_sha256 or report.get("request_voice_sha256") != request_voice_sha256
             or len(original) != len(report["groups"])):
         raise ValueError("repair requires the same bundled voice and a complete lexical screen")
+    quotes = {}
+    if split_role_scenes is not None:
+        examples = {example.name: example for example in load_role_contrasts(split_role_scenes)}
+        for group in report["groups"]:
+            case = examples.get(group["id"])
+            if (case is None or case.spoken_prompt != group["spoken_request"] or case.split != group["split"]
+                    or case.role_contrast != group.get("role_contrast")):
+                raise ValueError(f"split rerender requires the matching authored scene for {group['id']}")
+            quotes[case.name] = examples[f"{case.role_contrast}-perform"].line
     output.mkdir(mode=0o700)
     repaired = []
 
@@ -367,13 +384,16 @@ def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_w
         request = (original_request if group.get("task") == "conversational_reply"
                    else f"{REPAIR_REQUEST[group['style']]}: {group['verbatim']}")
         old_digest = group["request_sha256"]
-        group["request_sha256"] = write_request(request_worker or worker, request, destination)
+        group["request_sha256"] = write_request(request_worker or worker, request, destination, quote=quotes.get(name))
         group["spoken_request"] = request
         repaired.append({"id": name, "request": original_request, "request_sha256": old_digest})
         print(f"Rerendered {group['split']} {group['style']} {name}", flush=True)
     report["request_repair"] = {"source_manifest_sha256": hashlib.sha256(raw).hexdigest(),
                                 "source_screen_sha256": hashlib.sha256(evidence).hexdigest(),
                                 "replaced_requests": repaired}
+    if split_role_scenes is not None:
+        report["request_repair"].update(split_scene_manifest_sha256=hashlib.sha256(split_role_scenes.read_bytes()).hexdigest(),
+                                        join_silence_ms=80)
     (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -396,12 +416,16 @@ def main():
                         help="Render a dialogue manifest at all five expression settings")
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
+    parser.add_argument("--split-role-scenes", type=Path,
+                        help="With --repair-screen, render the instruction and exact quotation as two phrases")
     parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
     parser.add_argument("--request-worker", help="Optional second original Talker endpoint for the caller voice")
     parser.add_argument("--request-voice-sha256")
     args = parser.parse_args()
     if bool(args.repair_screen) != bool(args.reuse_targets):
         parser.error("--repair-screen and --reuse-targets must be provided together")
+    if args.split_role_scenes is not None and args.repair_screen is None:
+        parser.error("--split-role-scenes requires --repair-screen")
     if bool(args.request_worker) != bool(args.request_voice_sha256):
         parser.error("the caller Talker needs its matching --request-voice-sha256")
     if args.five_level_dialogue and args.dialogue_manifest is None and args.role_contrast_manifest is None:
@@ -412,7 +436,8 @@ def main():
     if args.repair_screen:
         if args.case:
             parser.error("--case applies only to initial rendering")
-        repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen, **caller)
+        repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen,
+                        split_role_scenes=args.split_role_scenes, **caller)
         return
     examples = CONVERSATION if args.conversation else (
         CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES

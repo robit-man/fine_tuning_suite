@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "experiments/sophon-voice"))
 
 from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # noqa: E402
 from fit_e2_speaker_probe import predict  # noqa: E402
+from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
 
 
@@ -76,3 +77,25 @@ def test_human_codec_frame_budget_tracks_the_native_cadence_drop():
     for codes, frames in ((24, 6), (25, 7), (26, 7), (50, 13), (51, 14), (250, 65)):
         assert minimum_talker_frames(codes) == frames
         assert emitted_codes(frames - 1) < codes <= emitted_codes(frames) < codes + 4
+
+
+def test_batched_emission_preserves_order_and_masks_dropped_and_extra_rows():
+    class Adapter:
+        ad = SimpleNamespace(la=2)
+
+        def __call__(self, frames):
+            starts = (4 * frames[..., 0]).unsqueeze(-1)
+            codes = (starts + torch.arange(4)).flatten(start_dim=1)
+            mel = codes.repeat_interleave(2, dim=-1).unsqueeze(1)
+            return codes.unsqueeze(1), mel, mel.transpose(1, 2)
+
+    frames = torch.arange(35.).reshape(-1, 1)
+    codes, mel, residual = emit(Adapter(), frames, 130)
+    expected = torch.tensor([i for i in range(140) if i % 26 != 25], dtype=torch.float32)[:130]
+    torch.testing.assert_close(codes[:, 0], expected)
+    torch.testing.assert_close(mel[0], expected.repeat_interleave(2))
+    torch.testing.assert_close(residual[:, 0], mel[0])
+    windows = list(native_windows(len(frames), 2))
+    assert windows[0] == (0, 3, 0, 2)
+    assert windows[3] == (0, 10, 6, 8)
+    assert windows[-1] == (5, 35, 34, 35)

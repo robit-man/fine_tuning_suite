@@ -3,6 +3,7 @@ from hashlib import sha256
 import importlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -100,3 +101,71 @@ def test_packet_binds_ordered_context_and_rejects_swapped_speaker_audio(naturaln
     (packet / "listening" / context["replies"]["b"]).write_bytes(b"different reply")
     with pytest.raises(ValueError, match="changed listening packet"):
         naturalness.score(packet, local, [], tmp_path / "invalid.json")
+
+
+def test_render_verification_counts_utterances_inside_conversations(naturalness, tmp_path):
+    verify = importlib.import_module("verify_naturalness_render").verify
+    gate = naturalness.read_json(GATES)["gates"]["conversational_naturalness"]
+    gate.update(required_slices=["correction"], min_blind_pairs_per_model=3, min_independent_conversations_per_model=2)
+    gates, cases, registration, manifest, ledger, voice = (tmp_path / name for name in (
+        "gates.json", "cases.json", "registration.json", "manifest.json", "prompts.jsonl", "voice.safetensors"))
+    naturalness.write_json(gates, {"gates": {"conversational_naturalness": gate}})
+    panel = [
+        {"id": "first", "slice": "correction", "turns": [{"prompt": "My ticket was for the evening."},
+         {"prompt": "The morning instead.", "continuity_check": "Recall the time correction."}]},
+        {"id": "second", "slice": "correction", "turns": [{"prompt": "Use the smaller notebook."}]},
+    ]
+    naturalness.write_json(cases, panel)
+    source_sha = sha256(b"registered prompts").hexdigest()
+    naturalness.write_json(registration, {"panel_sha256": naturalness.file_sha(cases),
+        "caller_prompts_sha256": source_sha, "gates_sha256": naturalness.file_sha(gates),
+        **naturalness.counts_for_gate(panel, gate)})
+    voice.write_bytes(b"pinned speaker")
+    pcm = b"\x01\x00" * 320
+    groups, entries = [], []
+    for case in panel:
+        utterances = []
+        for turn in case["turns"]:
+            key = sha256(turn["prompt"].encode()).hexdigest()
+            (tmp_path / f"{key}.pcm").write_bytes(pcm)
+            utterances.append({"prompt_sha256": key, "pcm_sha256": sha256(pcm).hexdigest(),
+                               "samples": len(pcm) // 2, "error": None})
+        entries.extend(utterances)
+        groups.append({"id": case["id"], "utterances": utterances})
+    naturalness.write_json(manifest, {"source_sha256": source_sha, "voice_sha256": naturalness.file_sha(voice),
+        "sample_rate_hz": 16_000, "turns": groups})
+
+    def write_ledger(rows):
+        ledger.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    write_ledger(entries)
+    result = verify(cases, registration, gates, manifest, ledger, voice)
+    assert (result["conversations"], result["caller_turns"]) == (2, 3)
+    write_ledger(entries[:-1] + entries[:1])
+    with pytest.raises(ValueError, match="repeats a caller prompt"):
+        verify(cases, registration, gates, manifest, ledger, voice)
+
+
+def test_lexical_screen_preserves_each_naturalness_turn(naturalness, tmp_path):
+    screen = importlib.import_module("screen_extended_spoken_intent")
+    panel = [{"id": "episode", "slice": "correction", "turns": [
+        {"prompt": "We agreed on Monday."}, {"prompt": "I meant Tuesday."}]}]
+    cases = tmp_path / "cases.json"
+    naturalness.write_json(cases, panel)
+    utterances = screen.screen_units(panel, lexical_only=True)
+    assert [row["id"] for row in utterances] == ["episode/turn-01", "episode/turn-02"]
+    with pytest.raises(ValueError, match="one utterance"):
+        screen.screen_units(panel, lexical_only=False)
+
+    roots = [tmp_path / model for model in ("first", "second")]
+    for root in roots:
+        root.mkdir()
+        naturalness.write_json(root / "identity.json", {"cases_sha256": naturalness.file_sha(cases),
+            "model_sha256": root.name, "lexical_only": True})
+        observations = [{"id": row["id"], "prompt_sha256": row["id"], "pcm_sha256": row["id"],
+                         "strict_tokens_match": row is utterances[0] or root == roots[0]} for row in utterances]
+        (root / "observations.jsonl").write_text("".join(json.dumps(row) + "\n" for row in observations))
+    output = tmp_path / "report.json"
+    screen.summarize(SimpleNamespace(cases=cases, scan=roots, lexical_only=True, out=output))
+    group = naturalness.read_json(output)["counts"]["slice.correction"]
+    assert group == {"registered": 2, "paired": 2, "exact_both": 1, "exact_either": 2}

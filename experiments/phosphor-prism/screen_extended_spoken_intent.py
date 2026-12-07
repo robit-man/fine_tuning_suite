@@ -83,6 +83,19 @@ def archive_interrupted_append(log):
             stream.truncate(boundary)
 
 
+def screen_units(cases, lexical_only):
+    if not lexical_only:
+        if any(len(case["turns"]) != 1 for case in cases):
+            raise ValueError("the intent marker screen requires one utterance per case")
+        return cases
+    units = []
+    for case in cases:
+        for index, turn in enumerate(case["turns"], 1):
+            identity = case["id"] if len(case["turns"]) == 1 else f"{case['id']}/turn-{index:02d}"
+            units.append({**case, "id": identity, "turns": [turn]})
+    return units
+
+
 def scan(args):
     from faster_whisper import WhisperModel
     import numpy as np
@@ -90,9 +103,10 @@ def scan(args):
     if file_sha(args.model / "model.bin") != args.model_sha256:
         raise ValueError("the independent recognizer weights changed")
     cases = json.loads(args.cases.read_text())
-    by_prompt = {sha256(row["turns"][0]["prompt"].encode()).hexdigest(): row for row in cases}
-    if len(by_prompt) != len(cases):
-        raise ValueError("the utterances must be unique across the extended panel")
+    units = screen_units(cases, args.lexical_only)
+    by_prompt = {sha256(row["turns"][0]["prompt"].encode()).hexdigest(): row for row in units}
+    if len(by_prompt) != len(units):
+        raise ValueError("the screened utterances must be unique across the panel")
     args.out.mkdir(mode=0o700, exist_ok=True)
     identity = {"cases_sha256": file_sha(args.cases), "model_sha256": args.model_sha256,
                 "model_files_sha256": {path.name: file_sha(path) for path in args.model.iterdir() if path.suffix in {".json", ".txt"}},
@@ -143,7 +157,7 @@ def scan(args):
                     seen[key] = digest
                 if sealed:
                     inventory = load_audio_inventory(cases, manifest)
-                    if len(seen) != len(cases) or any(item["pcm_sha256"] != seen.get(item["prompt_sha256"])
+                    if len(seen) != len(units) or any(item["pcm_sha256"] != seen.get(item["prompt_sha256"])
                                                      for case in inventory.values() for item in case["utterances"]):
                         raise ValueError("the final audio manifest differs from screened PCM")
                     write_json(args.out / "sealed.json", {**identity, "audio_manifest_sha256": file_sha(manifest),
@@ -159,7 +173,7 @@ def scan(args):
 
 
 def summarize(args):
-    cases = {row["id"]: row for row in json.loads(args.cases.read_text())}
+    cases = {row["id"]: row for row in screen_units(json.loads(args.cases.read_text()), args.lexical_only)}
     panel_sha = file_sha(args.cases)
     captures, models = [], []
     for root in args.scan:
@@ -184,7 +198,8 @@ def summarize(args):
         if args.lexical_only:
             both = bool(reviewed and left["strict_tokens_match"] and right["strict_tokens_match"])
             either = bool(reviewed and (left["strict_tokens_match"] or right["strict_tokens_match"]))
-            for cell in ("overall", f"affect.{case['affect']}"):
+            cohort = f"affect.{case['affect']}" if "affect" in case else f"slice.{case['slice']}"
+            for cell in ("overall", cohort):
                 counts[cell].update({"registered": 1, "paired": int(reviewed),
                                      "exact_both": int(both), "exact_either": int(either)})
             rows.append({"id": name, "paired": reviewed, "exact_both": both, "exact_either": either})

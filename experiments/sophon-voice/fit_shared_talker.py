@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 from random import Random
+import re
 import sys
 
 import torch
@@ -365,6 +366,7 @@ def stage(args):
     _json(args.out / "overlay.json", {"arm": args.arm, "fit_summary_sha256": args.fit_summary_sha256,
                                      "delta_sha256": candidate["sha256"], "base_sha256": summary["base_talker_sha256"],
                                      "merged_sha256": sha256(merged), "voice_sha256": summary["voice_sha256"],
+                                     "rehearsal_sha256": summary.get("rehearsal_sha256"),
                                      "changed_tensor": "out.weight", "base_loader_metadata": base_metadata})
 
 
@@ -382,11 +384,18 @@ def capture(args):
             raise ValueError("native capture overlay differs from the verified voice and Talker ABI")
     verify_assets(args.model_dir, audit, talker_digest=overlay["merged_sha256"] if overlay else None)
     panel = read_panel(args.panel, args.panel_sha256)
+    training_arm = overlay["arm"] if overlay else "stock"
+    comparison_label = args.comparison_label or training_arm
+    if args.comparison_label and (overlay is None or comparison_label == "stock"
+                                  or not re.fullmatch(r"[a-z0-9-]{1,80}", comparison_label)):
+        raise ValueError("comparison labels require a pinned projection and a native run identifier")
     capture_targets(
         upstream=args.upstream, model_dir=args.model_dir, output=args.out, panel=panel, seed=args.seed,
         lease_gpu=args.gpu, memory_mib=args.memory_mib, max_audio_hours=.25, resume=args.resume, track_cursors=True,
         identity={"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
-                  "overlay_sha256": args.overlay_sha256, "arm": overlay["arm"] if overlay else "stock",
+                  "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
+                  "projection_sha256": overlay["delta_sha256"] if overlay else None,
+                  "rehearsal_sha256": overlay.get("rehearsal_sha256") if overlay else None,
                   "model": audit["model"], "upstream_commit": audit["source_revision"],
                   "voice_sha256": audit["conditioning"]["sha256"]},
     )
@@ -423,6 +432,7 @@ def main():
     capture_parser.add_argument("--panel", required=True, type=Path)
     capture_parser.add_argument("--panel-sha256", required=True)
     capture_parser.add_argument("--overlay-sha256")
+    capture_parser.add_argument("--comparison-label")
     args = parser.parse_args()
     if args.command == "stage":
         stage(args)

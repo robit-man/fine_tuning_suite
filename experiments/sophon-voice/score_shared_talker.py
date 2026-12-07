@@ -10,13 +10,16 @@ import subprocess
 
 from hift_reference_oracle import sha256, verify
 from training_suite.evals.transcription import word_error_rate
-from training_suite.sophon_speech import MARKUP
 
 
 DEFAULT_ARMS = ("stock", "latent", "latent-and-codec")
 
 
 def load_runs(comparison, panel, voice_digest, names):
+    if (not names or names[0] != "stock" or any(not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", name)
+                                                 for name in names)
+            or len(set(names)) != len(names)):
+        raise ValueError("the native speech comparison requires distinct registered arms including stock")
     panel_digest = sha256(panel)
     expected = json.loads(panel.read_bytes())
     result = {}
@@ -26,6 +29,7 @@ def load_runs(comparison, panel, voice_digest, names):
         observed = json.loads((directory / "summary.json").read_bytes())
         rows = observed["rows"]
         if (source["arm"] != name or source["voice_sha256"] != voice_digest
+                or bool(source["overlay_sha256"]) != (name != "stock")
                 or source["panel_sha256"] != panel_digest or observed["completed"] != len(expected)
                 or observed["replay_exact"] != len(expected)
                 or [[row["id"], row["language"], row["tagged_text"]] for row in rows] != expected):
@@ -45,6 +49,7 @@ def run(args):
     import torch
     from safetensors.torch import load_file
     from torchaudio.compliance.kaldi import fbank
+    from training_suite.sophon_speech import MARKUP
 
     gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
@@ -55,9 +60,6 @@ def run(args):
     panel = json.loads(args.panel.read_bytes())
     cohorts = json.loads(args.cohorts.read_bytes())
     names = cohorts.get("arms", DEFAULT_ARMS)
-    if (not names or names[0] != "stock" or len(set(names)) != len(names)
-            or set(names) - {*DEFAULT_ARMS, "latent-and-codec-rehearsal"}):
-        raise ValueError("the native speech comparison requires distinct registered arms including stock")
     arms = load_runs(args.comparison, args.panel, args.voice_sha256, names)
     torch.set_num_threads(2)
     model = WhisperModel(str(args.asr), device="cuda", compute_type="float16", local_files_only=True)

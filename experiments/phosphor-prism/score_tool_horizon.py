@@ -39,11 +39,11 @@ def arguments_match(action, observed):
         args = observed["arguments"]
         try:
             command = shlex.split(args.get("command", ""))
-        except ValueError:
+        except (TypeError, ValueError):
             return False
         expected = shlex.split(wanted["command"])
-        return (args.get("intent") == "inspect" and len(command) in (3, 4) and Path(command[0]).name == "wc"
-                and command[1] == expected[1] and command[-1] == expected[3]
+        return (args.get("intent", "inspect") == "inspect" and len(command) in (3, 4) and Path(command[0]).name == "wc"
+                and command[1] == expected[1] and observed.get("resolved_workspace_path", command[-1]) == expected[3]
                 and command[2:-1] in ([], ["--"], ["<"]))
     return action["tool"] == "regex_build"
 

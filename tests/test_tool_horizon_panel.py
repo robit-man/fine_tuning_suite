@@ -1,4 +1,5 @@
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import importlib
 import json
 from pathlib import Path
@@ -74,3 +75,50 @@ def test_caller_corpus_requires_matching_prompt_and_pcm_bytes(horizon, tmp_path)
     capture.write_bytes(b"changed")
     with pytest.raises(ValueError, match="caller PCM differs"):
         scorer.load_audio_inventory(tasks, path)
+
+
+def test_portal_keeps_cancelled_writes_pending_and_allows_the_correction(horizon, tmp_path):
+    portal = importlib.import_module("tool_horizon_portal")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    rows = []
+
+    def provider(_session, name, args):
+        assert name == "workspace_file"
+        path = Path(args["path"])
+        path.write_text(args["content"])
+        return {"path": str(path)}
+
+    scope = portal.WorkspaceScope(workspace, provider, rows.append, hold_timeout=3)
+    hold = portal.HeldCall("write", "note.txt", before_effect=True)
+    scope.arm(hold)
+    original = {"action": "write", "path": "note.txt", "content": "original"}
+    with ThreadPoolExecutor() as pool:
+        receipt = pool.submit(scope.call, "workspace_file", original)
+        assert hold.started.wait(2)
+        assert not receipt.done()
+        assert scope.call("workspace_file", original)[1]["error"] == "horizon_call_already_held"
+        assert scope.snapshot() == {}
+        scope.settle(hold, cancelled=True)
+        assert hold.finished.wait(2)
+        assert scope.snapshot() == {}
+        assert receipt.result()[1]["error"] == "horizon_call_cancelled"
+    assert scope.call("workspace_file", {**original, "content": "corrected"})[0] == 200
+    assert (workspace / "note.txt").read_text() == "corrected"
+    assert rows[1]["id"] == hold.receipt_id and rows[1]["status"] == "cancelled"
+
+
+def test_portal_scopes_shell_input_and_denies_escape(horizon, tmp_path):
+    portal = importlib.import_module("tool_horizon_portal")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    (workspace / "escape").symlink_to(tmp_path / "outside.txt")
+    rows = []
+    scope = portal.WorkspaceScope(workspace, lambda *_: pytest.fail("denied request reached provider"), rows.append, 1)
+    assert scope.call("workspace_file", {"action": "write", "path": "escape"})[0] == 403
+    assert scope.call("shell", {"command": "wc -l private.txt; cat escape"})[0] == 403
+    assert scope.call("web_search", {"query": "outside"})[0] == 403
+    safe, path = portal.provider_scope(workspace, "shell", {"command": "wc -l < private.txt"})
+    assert path == "private.txt"
+    assert safe["command"] == f"wc -l -- {workspace}/private.txt"
+    assert [row["status"] for row in rows] == ["denied"] * 3

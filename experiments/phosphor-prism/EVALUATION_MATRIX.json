@@ -33,6 +33,18 @@
       "playback_prebuffer_ms": 900,
       "transport_control": {"passed": 4, "cases": 4, "scripted_reply": true},
       "transport_recognition_control": {"raw_exact": 1, "active_window_exact": 4, "cases": 4},
+      "blind_listening": {
+        "status": "packet_supervisor_waiting_for_paired_native_results",
+        "registered_replies": 24,
+        "control_replies": 8,
+        "control_blank_judgments": 0,
+        "native_review_results": null,
+        "focused_tests": 59,
+        "review_unit": "phosphor-prism-scene-blind-listening.service",
+        "workstation_usb_microphone_available": false,
+        "receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-scene-listening.XgQ7ce/listening-and-route-evidence.sha256",
+        "evidence_sha256": "5e2ed3e14eb308e99871607b6cc4ba112a9db2d34b71c557758ecabe41326a83"
+      },
       "speaker_activity_diagnostic": {
         "scope": "Archived virtual-speaker controls with the same pinned recognizer and separate raw and activity-window scores.",
         "cases": 14,

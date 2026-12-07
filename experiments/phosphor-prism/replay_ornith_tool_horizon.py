@@ -211,7 +211,15 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
             hold = None
             generation = None
             session_number = 0
+            episode_count_before_input = 0
             for index, (step, fixture) in enumerate(zip(case["turns"], input_row["utterances"], strict=True), 1):
+                if step.get("restart_before") and tracker is not None and episode_provider is not None:
+                    try:
+                        confirmed = tracker.wait(lambda: scope.recorded_episodes()[episode_count_before_input:],
+                                                 "episode write was not acknowledged before restart", timeout=6)
+                    except TimeoutError:
+                        confirmed = []
+                    turns[-1]["episode_write_ids_before_restart"] = [episode["id"] for episode in confirmed]
                 if tracker is None or step.get("restart_before"):
                     clients.close()
                     session_number += 1
@@ -224,6 +232,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                 if not pcm or len(pcm) % 2 or sha256(pcm).hexdigest() != fixture["pcm_sha256"]:
                     raise ValueError("the frozen caller waveform changed")
                 materialize(workspace, step.get("fixture_write_before", {}))
+                if episode_provider is not None:
+                    episode_count_before_input = len(scope.recorded_episodes())
                 marker = len(tracker.rows)
                 entered_ns = time.monotonic_ns()
                 row = {"pcm_sha256": fixture["pcm_sha256"], "client_session": session,
@@ -292,6 +302,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
         args.token_file.unlink(missing_ok=True)
 
     write_json(directory / "provider.json", provider_rows)
+    if args.episode_adapters is not None and "scope" in locals():
+        write_json(directory / "episode-writes.json", scope.recorded_episodes())
     write_json(directory / "speaker-blocks.json", monitor.blocks if "monitor" in locals() else [])
     observed = list(turns)
     for index, row in enumerate(turns, 1):
@@ -321,7 +333,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
         turns.extend({"events_artifact": "speaker-blocks.json", "executions": [], "not_attempted": True}
                      for _ in range(len(case["turns"]) - len(turns)))
     artifacts = {path.relative_to(directory).as_posix(): sha256(path.read_bytes()).hexdigest()
-                 for path in directory.rglob("*") if path.is_file() and not path.is_relative_to(workspace)}
+                 for path in directory.rglob("*") if path.is_file() and not path.is_relative_to(workspace)
+                 and not path.name.endswith(".sqlite3-shm")}
     result = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "turns": turns,
               "independent_end_files_sha256": end_files, "raw_artifacts": artifacts, "error": fault}
     write_json(directory / "receipt.json", result)

@@ -90,6 +90,7 @@ class WorkspaceScope:
         self.lock = Lock()
         self.state_lock = Lock()
         self.held = None
+        self.episode_writes = []
 
     def arm(self, held):
         with self.state_lock:
@@ -112,6 +113,14 @@ class WorkspaceScope:
     def snapshot(self):
         with self.lock:
             return workspace_digests(self.workspace)
+
+    def recorded_episodes(self):
+        with self.state_lock:
+            return list(self.episode_writes)
+
+    def acknowledge_episode(self, episode):
+        with self.state_lock:
+            self.episode_writes.append({**episode, "confirmed_monotonic_ns": time.monotonic_ns()})
 
     def call(self, name, arguments):
         row = {"id": uuid4().hex, "tool": name, "arguments": arguments,
@@ -236,8 +245,8 @@ def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
 
         def relay_memory(self, method, status, *arguments):
             with selection_lock:
-                available = active is not None
-            if not available:
+                scope = active
+            if scope is None:
                 self.reply(409, {"error": "no_active_horizon_case"})
                 return
             try:
@@ -247,6 +256,8 @@ def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
             except (httpx.HTTPError, ValueError):
                 self.reply(502, {"error": "episodic_provider_unavailable"})
             else:
+                if arguments and payload.get("recorded") is True:
+                    scope.acknowledge_episode(arguments[0])
                 self.reply(status, payload)
 
         def do_GET(self):

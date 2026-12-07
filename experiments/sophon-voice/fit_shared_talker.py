@@ -449,19 +449,24 @@ def stage(args):
                                      "changed_tensor": "out.weight", "base_loader_metadata": base_metadata})
 
 
+def verify_capture_model(model_dir, audit, overlay_sha256):
+    overlay = None
+    if overlay_sha256:
+        overlay = load_manifest(model_dir / "overlay.json", overlay_sha256)
+        if (overlay["base_sha256"] != audit["assets"]["talker220/model.safetensors"]["sha256"]
+                or overlay["voice_sha256"] != audit["conditioning"]["sha256"]
+                or overlay["changed_tensor"] != "out.weight"
+                or overlay["base_loader_metadata"] != base_loader_metadata(model_dir)):
+            raise ValueError("native capture overlay differs from the verified voice and Talker ABI")
+    verify_assets(model_dir, audit, talker_digest=overlay["merged_sha256"] if overlay else None)
+    return overlay
+
+
 def capture(args):
     audit = load_manifest(args.audit, args.audit_sha256)
     if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
         raise ValueError("native Talker source differs from its immutable audit")
-    overlay = None
-    if args.overlay_sha256:
-        overlay = load_manifest(args.model_dir / "overlay.json", args.overlay_sha256)
-        if (overlay["base_sha256"] != audit["assets"]["talker220/model.safetensors"]["sha256"]
-                or overlay["voice_sha256"] != audit["conditioning"]["sha256"]
-                or overlay["changed_tensor"] != "out.weight"
-                or overlay["base_loader_metadata"] != base_loader_metadata(args.model_dir)):
-            raise ValueError("native capture overlay differs from the verified voice and Talker ABI")
-    verify_assets(args.model_dir, audit, talker_digest=overlay["merged_sha256"] if overlay else None)
+    overlay = verify_capture_model(args.model_dir, audit, args.overlay_sha256)
     panel = read_panel(args.panel, args.panel_sha256)
     training_arm = overlay["arm"] if overlay else "stock"
     comparison_label = args.comparison_label or training_arm

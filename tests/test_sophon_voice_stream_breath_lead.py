@@ -53,3 +53,36 @@ def test_opening_condition_keeps_native_later_events_and_refresh_coordinates(ini
         session.text, session.compiled = "[breath] Later.", "Later."
         session.refresh(core, 0, 1)
         assert calls[-1] is options and session.ntok == 3
+
+
+def test_local_condition_preserves_punctuation_stress_and_later_events():
+    compiled_events = torch.tensor([[1., 0., 0.], [0., 0., 0.], [0., 0., 1.], [0., 1., 0.], [0., 0., 0.]])
+    options = {"ids": [10, 14, 11, 10, 12], "evv": compiled_events.clone(), "lead": None}
+    calls = []
+
+    class Session:
+        loaded = -1
+        text = "[breath] … <strong>Sure</strong> [sigh]."
+
+        def refresh(self, core, slot, _cursor):
+            self.loaded += 1
+            self.ntok = 4
+            tokenizer = SimpleNamespace(decode=lambda ids: {14: "…", 11: "Sure"}[ids[0]])
+            upstream.FG.prep(None, tokenizer, ["… Sure."], ["en"], [options])
+            core.eng.slim[slot].copy_(torch.tensor([20, 19, 16, 8, 4, 20]))
+
+    upstream = SimpleNamespace(EVTOK=True, EVCAP_LEAD=19., Session=Session,
+                               S=SimpleNamespace(P_ID=10), MK=SimpleNamespace(PT={"[breath]": 1}),
+                               FG=SimpleNamespace(prep=lambda *args: calls.append(args[-1][0])))
+    core = SimpleNamespace(eng=SimpleNamespace(slim=torch.zeros(1, 6, dtype=torch.int32), stall_n=20))
+    attach_breath_lead(upstream, initial_segment=lambda _: True, local_conditioning=True)
+    session = Session()
+    session.refresh(core, 0, 0)
+
+    expected = compiled_events[1:].clone()
+    expected[1, 0] = 1.
+    assert calls[-1]["ids"] == [14, 11, 10, 12] and session.ntok == 3
+    assert calls[-1]["lead"] is None
+    assert torch.equal(calls[-1]["evv"], expected)
+    assert torch.equal(options["evv"], compiled_events)
+    assert core.eng.slim[0].tolist() == [19, 16, 8, 4, 20, 20]

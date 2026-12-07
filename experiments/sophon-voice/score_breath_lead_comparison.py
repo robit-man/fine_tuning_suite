@@ -11,12 +11,12 @@ from audit_opening_breath import digest, read_pinned, words, write_json
 ARMS = ("stock", "breath-lead")
 
 
-def captures(root, cases):
+def captures(root, cases, arms=ARMS):
     ids = {case["id"] for case in cases}
     if not ids or len(ids) != len(cases):
         raise ValueError("native comparison cases require unique identifiers")
     result = {}
-    for arm in ARMS:
+    for arm in arms:
         raw = [json.loads(line) for line in (root / f"{arm}.jsonl").read_text().splitlines()]
         if len(raw) != len(ids) or {row["case"] for row in raw} != ids or any(row["arm"] != arm for row in raw):
             raise ValueError(f"{arm} did not render every registered case")
@@ -29,7 +29,7 @@ def catalog(root, cases, raw):
     for case in cases:
         if case.get("cancel"):
             continue
-        for arm in ARMS:
+        for arm in raw:
             case_id = case["id"]
             stem = f"{case_id}-{arm}"
             waveform = root / f"{stem}.wav"
@@ -52,7 +52,7 @@ def comparison(cases, raw, frozen, recognition):
         case_id, role = case["id"], case["role"]
         target = words(case["reference"])
         row = {"id": case_id, "role": role, "reference": case["reference"], "arms": {}}
-        for arm in ARMS:
+        for arm in raw:
             trace = raw[arm][case_id]
             score = {"pcm_samples": trace["samples"], "first_pcm_s": trace["first_pcm"]}
             if case.get("cancel"):
@@ -72,7 +72,7 @@ def comparison(cases, raw, frozen, recognition):
                                "exact_words": sum(row["arms"][arm]["exact_words"] for row in cohort),
                                "first_words_exact": sum(row["arms"][arm]["first_word_exact"] for row in cohort),
                                "median_first_pcm_s": median(row["arms"][arm]["first_pcm_s"] for row in cohort)}
-                         for arm in ARMS}
+                         for arm in raw}
     return {"scope": "Matched original Talker WebSocket runs with independent word recognition. Timings end at client PCM.",
             "cohorts": by_role, "cancel_pass": all(arm["cancel_sent"] is not None and arm["samples_after_cancel"] == 0
                                                 for row in rows if row["role"] == "cancel" for arm in row["arms"].values()),
@@ -83,11 +83,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path, required=True)
     parser.add_argument("--panel-sha256", required=True)
+    parser.add_argument("--candidate-arm", choices=("breath-lead", "breath-local"), default="breath-lead")
     parser.add_argument("--recognition", type=Path)
     parser.add_argument("--recognition-sha256")
     args = parser.parse_args()
     cases = read_pinned(args.capture / "panel.json", args.panel_sha256)["cases"]
-    raw = captures(args.capture, cases)
+    raw = captures(args.capture, cases, ("stock", args.candidate_arm))
     frozen = catalog(args.capture, cases, raw)
     path = args.capture / "recognition-catalog.json"
     if args.recognition:

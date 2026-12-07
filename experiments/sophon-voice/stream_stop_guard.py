@@ -282,7 +282,7 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, default=9300)
-    parser.add_argument("--arm", choices=("stock", "stop-consensus", "breath-lead"), required=True)
+    parser.add_argument("--arm", choices=("stock", "stop-consensus", "breath-lead", "breath-local"), required=True)
     parser.add_argument("--leading-breath-percent", type=int)
     parser.add_argument("--breath-timing-fit", type=Path)
     parser.add_argument("--breath-timing-fit-sha256")
@@ -333,10 +333,11 @@ def main():
     sys.path.insert(0, str(upstream))
     if args.arm == "stop-consensus":
         attach_stop_guard(importlib.import_module("engine220"), torch)
-    elif args.arm == "breath-lead":
+    elif args.arm in {"breath-lead", "breath-local"}:
         from stream_breath_lead import attach_breath_lead
 
-        attach_breath_lead(importlib.import_module("engine220"), initial_segment=initial_segment)
+        attach_breath_lead(importlib.import_module("engine220"), initial_segment=initial_segment,
+                           local_conditioning=args.arm == "breath-local")
     elif args.leading_breath_percent is not None:
         attach_breath_strength(importlib.import_module("engine220"), args.leading_breath_percent)
     elif args.breath_timing_fit is not None:

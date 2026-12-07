@@ -1,4 +1,24 @@
 {
+  "prism_native_typed_preference_validation": {
+    "status": "all_training_arms_exported_typed_paired_comparison_complete_spoken_replay_pending",
+    "scope": "Held-out typed continuation rankings on 12 disjoint scenarios. Each scenario contributes one action and one non-action preference. Native reasoning was low.",
+    "heldout_pairs": 24,
+    "scenario_clusters": 12,
+    "parent_chosen_scored_higher": 14,
+    "chosen_scored_higher": {"sft": 14, "dpo": 14, "dpo-ln": 14},
+    "pair_gains": {"sft": 0, "dpo": 0, "dpo-ln": 0},
+    "pair_losses": {"sft": 0, "dpo": 0, "dpo-ln": 0},
+    "parent_action_pairs_won": 12,
+    "parent_non_action_pairs_won": 2,
+    "paired_delta_95_interval": [-0.22092219194555585, 0.22092219194555585],
+    "interval_method": "zero_discordant_cluster_bound",
+    "length_normalized_export_sha256": "7fe5774d0c4abd1c5d5a6f4f4e7a8a017a7d2162e7e3be988fe451a19c28efd9",
+    "export_receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-length-normalized-checkpoint.kfgbuv/export-evidence.sha256",
+    "export_evidence_sha256": "d242a8c521b766d1a024c69f153ac9b69d2f924721a93ddaa8b0771ce51cbab4",
+    "paired_receipt": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-typed-preference-comparison.evTUXL/evidence.sha256",
+    "paired_evidence_sha256": "590545a7d79c832ba89822737f2eaf5c1ab1b03a7da3bdee8d819601cb234100",
+    "spoken_results": null
+  },
   "prism_native_scene_prefill": {
     "status": "native_audio_and_ordered_omni_visual_features_verified_at_prefill",
     "scope": "Pinned Qwen4 token embeddings, original vision, Qwen3-Omni audio and trained acoustic connector, with and without the learned Qwen3-Omni video residuals. Scripted prior replies, before language decoding.",

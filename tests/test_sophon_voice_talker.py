@@ -5,6 +5,7 @@ from torch import nn
 
 from training_suite.training.sophon_voice.talker import (
     masked_flow_matching_loss,
+    projection_frame_delta,
     refine_from_zero,
     teacher_forced_frames,
 )
@@ -111,6 +112,20 @@ def test_refinement_keeps_unmodelled_native_coordinates():
     result.sum().backward()
     assert flow.scale.grad != 0
     torch.testing.assert_close(base.grad, torch.tensor([[0.0, 0.0, 1.0]]))
+
+
+def test_merged_projection_delta_preserves_the_flow_coordinates():
+    flow = TinyFlow().eval()
+    normalized_update = torch.tensor([[0.8, -0.6, 0.2]], requires_grad=True)
+    base = torch.tensor([[1.0, 3.0, -2.0]])
+    hidden = torch.tensor([[1.0, -0.2, 2.0]])
+    scale = torch.tensor([2.0, 0.4, 0.25])
+    changed = refine_from_zero(flow, hidden, base + normalized_update * scale)
+    frozen = refine_from_zero(flow, hidden, base)
+    delta = projection_frame_delta(normalized_update, scale, flow.U[:, flow.K:])
+    torch.testing.assert_close(frozen + delta, changed)
+    delta.sum().backward()
+    torch.testing.assert_close(normalized_update.grad, torch.tensor([[0.0, 0.0, 0.25]]))
 
 
 def test_velocity_supervision_ignores_padded_frames_in_native_basis():

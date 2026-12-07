@@ -1,0 +1,124 @@
+"""Score free native Talker audio on a frozen panel and baked voice."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+from statistics import median
+import subprocess
+
+from hift_reference_oracle import sha256, verify
+from training_suite.evals.transcription import word_error_rate
+from training_suite.sophon_speech import MARKUP
+
+
+ARMS = ("stock", "latent", "latent-and-codec")
+
+
+def load_runs(comparison, panel, voice_digest):
+    panel_digest = sha256(panel)
+    expected = json.loads(panel.read_bytes())
+    result = {}
+    for name in ARMS:
+        directory = comparison / name
+        source = json.loads((directory / "source.json").read_bytes())
+        observed = json.loads((directory / "summary.json").read_bytes())
+        rows = observed["rows"]
+        if (source["arm"] != name or source["voice_sha256"] != voice_digest
+                or source["panel_sha256"] != panel_digest or observed["completed"] != len(expected)
+                or observed["replay_exact"] != len(expected)
+                or [[row["id"], row["language"], row["tagged_text"]] for row in rows] != expected):
+            raise ValueError(f"unexpected voice, input panel or incomplete native audio for {name}")
+        result[name] = (source, {row["id"]: row for row in rows})
+    compared = ("model", "upstream_commit", "seed", "decoder_steps", "waveform_seed", "sample_rate_hz")
+    if any(source[key] != result["stock"][0][key] for source, _ in result.values() for key in compared):
+        raise ValueError("native comparison arms differ in frozen speech settings")
+    return result
+
+
+def run(args):
+    import ctranslate2
+    from faster_whisper import WhisperModel
+    import numpy as np
+    import onnxruntime as ort
+    import torch
+    from safetensors.torch import load_file
+    from torchaudio.compliance.kaldi import fbank
+
+    gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
+        raise RuntimeError("the native waveform recognizer requires exactly one broker-scoped GPU")
+    verify(args.asr / "model.bin", args.asr_sha256)
+    verify(args.speaker_model, args.speaker_model_sha256)
+    verify(args.voice, args.voice_sha256)
+    arms = load_runs(args.comparison, args.panel, args.voice_sha256)
+    panel = json.loads(args.panel.read_bytes())
+    cohorts = json.loads(args.cohorts.read_bytes())
+    torch.set_num_threads(2)
+    model = WhisperModel(str(args.asr), device="cuda", compute_type="float16", local_files_only=True)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    encoder = ort.InferenceSession(str(args.speaker_model), sess_options=options, providers=["CPUExecutionProvider"])
+    input_name = encoder.get_inputs()[0].name
+    enrollment = load_file(args.voice)["spk.en"].float().reshape(-1).numpy()
+    enrollment /= np.linalg.norm(enrollment)
+    args.out.mkdir(mode=0o700)
+    rows = []
+    for identifier, language, text in panel:
+        ground = MARKUP.sub("", text)
+        word_count = len(re.findall(r"\w+", ground.casefold()))
+        row = {"id": identifier, "reference": ground, "reference_words": word_count, "arms": {}}
+        for name, (_, cases) in arms.items():
+            entry = cases[identifier]
+            path = args.comparison / name / f"{identifier}.wav"
+            verify(path, entry["waveform_sha256"])
+            pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
+                                           "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
+            waveform = np.frombuffer(pcm, dtype="<f4").copy()
+            segments, _ = model.transcribe(waveform, language=language, beam_size=2, condition_on_previous_text=False,
+                                           vad_filter=False)
+            transcript = "".join(segment.text for segment in segments).strip()
+            features = fbank(torch.from_numpy(waveform[None]), num_mel_bins=80, dither=0, sample_frequency=16_000)
+            features -= features.mean(0, keepdim=True)
+            encoded, = encoder.run(None, {input_name: features[None].numpy()})
+            encoded = encoded.reshape(-1)
+            if encoded.shape != enrollment.shape or not np.isfinite(encoded).all() or not np.linalg.norm(encoded):
+                raise ValueError("speaker score differs from the expected baked embedding representation")
+            row["arms"][name] = {"transcript": transcript, "word_edits": round(word_error_rate(ground, transcript) * word_count),
+                                 "baked_voice_cosine": float(enrollment @ encoded / np.linalg.norm(encoded)),
+                                 "audio_seconds": entry["audio_seconds"], "waveform_sha256": entry["waveform_sha256"]}
+        rows.append(row)
+        print(f"{len(rows)}/{len(panel)} {identifier}", flush=True)
+        if len(rows) == 1:
+            (args.out / "ready").touch()
+    groups = {}
+    for key in ("development_lexical_ids", "fixed_word_playback_ids"):
+        selected = [row for row in rows if row["id"] in cohorts[key]]
+        if len(selected) != len(cohorts[key]) or not selected:
+            raise ValueError("comparison cohort does not match the frozen panel")
+        words = sum(row["reference_words"] for row in selected)
+        groups[key] = {
+            name: {"word_edits": sum(row["arms"][name]["word_edits"] for row in selected),
+                   "reference_words": words, "utterances": len(selected),
+                   "median_baked_voice_cosine": median(row["arms"][name]["baked_voice_cosine"] for row in selected),
+                   "median_audio_seconds": median(row["arms"][name]["audio_seconds"] for row in selected)}
+            for name in ARMS
+        }
+    report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
+              "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,
+              "scope": "component waveforms from free native Talker generation", "rows": rows}
+    (args.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("comparison", "panel", "cohorts", "voice", "asr", "speaker-model", "out"):
+        parser.add_argument(f"--{name}", required=True, type=Path)
+    for name in ("voice-sha256", "asr-sha256", "speaker-model-sha256"):
+        parser.add_argument(f"--{name}", required=True)
+    run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()

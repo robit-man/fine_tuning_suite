@@ -106,6 +106,12 @@ def refine_from_zero(flow, hidden: Tensor, base_frames: Tensor, *, steps: int = 
     return flow.from_z(torch.cat((front, z[:, flow.K:]), dim=-1))
 
 
+def projection_frame_delta(normalized_delta: Tensor, scale: Tensor, flow_tail: Tensor) -> Tensor:
+    """Carry an output head update through the coordinates that native flow preserves."""
+    frame_delta = normalized_delta.float() * scale
+    return (frame_delta @ flow_tail) @ flow_tail.T
+
+
 def masked_flow_matching_loss(
     flow,
     hidden: Tensor,

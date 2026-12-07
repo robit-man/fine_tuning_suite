@@ -1,4 +1,21 @@
 {
+  "prism_matched_duplex_first_capture": {
+    "status": "virtual_replay_running",
+    "registered": 160,
+    "sealed_at_cut": 2,
+    "confirmed_false_interruptions_at_cut": 1,
+    "registered_controls": 80,
+    "native_tool_dispatches_at_cut": 7,
+    "scope": "Virtual PipeWire input and digital speaker monitor with the deployed client and original Talker",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-matched-duplex-first-check.x9V8wb/two-cut-evidence.sha256",
+      "sha256": "c0f766ca97d318ffaa74c55e6370703c709b22f85b1651f4905f24d0e215ec1c"
+    },
+    "legitimate_interruptions_detected_at_cut": 1,
+    "completed_floor_transfers_at_cut": 0,
+    "pre_commit_dispatches_at_cut": 0,
+    "focused_tests_passed": 9
+  },
   "prism_native_typed_preference_validation": {
     "status": "all_training_arms_exported_typed_paired_comparison_complete_spoken_replay_pending",
     "scope": "Held-out typed continuation rankings on 12 disjoint scenarios. Each scenario contributes one action and one non-action preference. Native reasoning was low.",

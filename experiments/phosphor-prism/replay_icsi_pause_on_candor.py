@@ -26,8 +26,9 @@ def frozen_head(spec):
     return score, cutoff
 
 
-def replay(pcm, vad, fitted):
-    speech = SileroSpeechProbability(vad)
+def replay(pcm, vad, fitted, *, start_ms=256, fixed_windows=(FIXED_FAST, FIXED_HOLD), speech=None):
+    if speech is None:
+        speech = SileroSpeechProbability(vad)
     history = deque(maxlen=HISTORY)
     scores = []
     sequence = 0
@@ -43,9 +44,10 @@ def replay(pcm, vad, fitted):
 
         return decide
 
-    detectors = {ms: SophonVoiceBoundaries(lambda _: scores, commit_silence_ms=ms) for ms in (FIXED_FAST, FIXED_HOLD)}
+    detectors = {ms: SophonVoiceBoundaries(lambda _: scores, start_ms=start_ms, commit_silence_ms=ms)
+                 for ms in fixed_windows}
     for name in fitted:
-        detectors[name] = SophonVoiceBoundaries(lambda _: scores, commit_silence_ms=FIXED_FAST,
+        detectors[name] = SophonVoiceBoundaries(lambda _: scores, start_ms=start_ms, commit_silence_ms=FIXED_FAST,
                                                hold_silence_ms=FIXED_HOLD, hold_decision=hold(name))
     observed = {key: {kind: [] for kind in ("commit", "draft", "speech_resumed")} for key in detectors}
     padded = pcm + bytes((-len(pcm)) % FRAME_BYTES + TRAILING_FRAMES * FRAME_BYTES)

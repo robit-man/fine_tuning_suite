@@ -178,8 +178,28 @@ class WorkspaceScope:
         return {"ok": False, "error": "horizon_call_cancelled" if held.cancelled else "horizon_hold_expired"}
 
 
+def restrict_discovery(result, tools, families):
+    scoped = dict(result)
+    for field in ("available_tools", "suggested_tools"):
+        if field in scoped:
+            scoped[field] = [name for name in scoped[field] if name in tools]
+    if "results" in scoped:
+        scoped["results"] = [item for item in scoped["results"] if item["name"] in tools]
+    if "available_families" in scoped:
+        scoped["available_families"] = [
+            family for family in scoped["available_families"]
+            if tools.intersection(families.get(family["name"], {}).get("tools", ()))
+        ]
+    elif "available_tools" in scoped and not scoped["available_tools"]:
+        scoped["next_action"] = (
+            "This family has no tools in the current session. Use the information already available "
+            "and explain any missing capability required by the request."
+        )
+    return scoped
+
+
 @contextmanager
-def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
+def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None, provider_catalog_only=False):
     """Serve a fixed catalog and admit one isolated case workspace at a time."""
     import httpx
     from portal.documents import SessionDocumentStore
@@ -189,6 +209,14 @@ def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
     names = {tool["function"]["name"] for tool in catalog["tools"]}
     if not (_PROVIDERS - {"regex_build"}).issubset(names):
         raise ValueError("the deployed catalog is missing a horizon provider")
+    if provider_catalog_only:
+        from portal.tools import TOOL_FAMILIES
+
+        providers = _PROVIDERS | {"episodic_search"} if episodic_provider is not None else _PROVIDERS
+        advertised_tools = names & providers
+        catalog = {**catalog, "tools": [
+            tool for tool in catalog["tools"] if tool["function"]["name"] in advertised_tools
+        ]}
     auth = f"Bearer {token}".encode()
     active = None
     selection_lock = Lock()
@@ -206,7 +234,10 @@ def horizon_portal_listener(catalog, token, *, port=0, episodic_provider=None):
                     return episodic_provider._adapter_result(name, arguments)
                 except httpx.HTTPError:
                     return {"error": "episodic_provider_unavailable"}
-            return provider.execute(session, name, arguments)
+            result = provider.execute(session, name, arguments)
+            if provider_catalog_only and name == "tool_search" and not result.get("error"):
+                return restrict_discovery(result, advertised_tools, TOOL_FAMILIES)
+            return result
 
         scope = WorkspaceScope(workspace, execute, record, hold_timeout, episodic=episodic_provider is not None)
         with selection_lock:

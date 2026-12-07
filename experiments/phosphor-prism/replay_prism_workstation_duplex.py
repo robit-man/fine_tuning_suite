@@ -132,6 +132,8 @@ def main():
     for name in ("catalog", "gateway-ready", "decoder-ready", "speech-ready"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--portal-port", type=int)
+    parser.add_argument("--provider-catalog-only", action="store_true",
+                        help="Expose only authorized fixture tools in this development replay")
     parser.add_argument("--startup-timeout", type=float, default=300)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--case", action="append", default=[])
@@ -142,6 +144,8 @@ def main():
     provider_args = (args.catalog, args.gateway_ready, args.decoder_ready, args.speech_ready, args.portal_port)
     if any(provider_args) and not all(provider_args):
         parser.error("supply the catalog, Portal port and three readiness paths together")
+    if args.provider_catalog_only and not args.catalog:
+        parser.error("matching discovery to provider scope requires a catalog")
     args.decoder_port = endpoint.port
     args.out = args.out.resolve()
     args.deployed_suite = args.deployed_suite.resolve(strict=True)
@@ -155,11 +159,14 @@ def main():
                 "deployed_suite": str(args.deployed_suite), "client_python": str(args.client_python),
                 "vad_sha256": file_sha(args.vad), "timeout": args.timeout,
                 "catalog_sha256": file_sha(args.catalog) if args.catalog else None, "portal_port": args.portal_port}
+    if args.provider_catalog_only:
+        identity["provider_catalog_only"] = True
     with recording_directory(args.out, identity, resume=args.resume), ExitStack() as stack:
         use_workspace = None
         if args.catalog:
             portal_url, use_workspace = stack.enter_context(horizon_portal_listener(
-                json.loads(args.catalog.read_text()), args.token_file.read_text().strip(), port=args.portal_port
+                json.loads(args.catalog.read_text()), args.token_file.read_text().strip(), port=args.portal_port,
+                provider_catalog_only=args.provider_catalog_only,
             ))
             write_json(args.gateway_ready, {"scoped_portal": portal_url, "catalog_sha256": identity["catalog_sha256"]})
             wait_for_workers(args)

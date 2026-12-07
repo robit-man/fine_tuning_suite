@@ -345,6 +345,37 @@
     "pre_commit_dispatches_at_cut": 0,
     "focused_tests_passed": 9
   },
+  "prism_matched_duplex_floor_transfer_failure": {
+    "status": "floor_transfer_failed_frozen_replay_continues",
+    "scope": "Deployed Prism microphone client and original Talker on the virtual PipeWire route",
+    "registered_cases": 160,
+    "sealed_at_decision": 25,
+    "registered_interruptions": 80,
+    "observed_interruptions": 14,
+    "confirmed_interruptions_cut_in_window": 12,
+    "completed_floor_transfers": 5,
+    "maximum_possible_floor_transfers": 71,
+    "required_floor_transfers": 72,
+    "verified_control_windows": 9,
+    "confirmed_false_cuts": 4,
+    "replacement_commits_without_completed_playback": 7,
+    "replacement_commits_with_scope_denial_for_advertised_tool": 7,
+    "scope_denials_in_those_replacements": 30,
+    "scope_denials_for_previously_advertised_tools": 29,
+    "decisive_case": "duplex-14-correction-take-floor",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-duplex-floor-failure.RYcmFX/evidence.sha256",
+      "sha256": "71283155419692224bcd180db25fdc775bfd880790899eda44f51790f78c8cab"
+    },
+    "provider_catalog_control": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-provider-catalog-control.sBO0Xf/verification.sha256",
+      "sha256": "446464efd1f5c0b6af25b0653594712d7075336d3099ef6f8521dee27bc5a9d6"
+    },
+    "acoustic_development_queue": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-provider-discovery-replay.4ubOZF/queue-evidence.sha256",
+      "sha256": "bc968dc5c574009ed93e43ce5555c69ca4903e2ecef26d8b48e79679d8aca16a"
+    }
+  },
   "prism_native_typed_preference_validation": {
     "status": "all_training_arms_exported_typed_paired_comparison_complete_spoken_replay_pending",
     "scope": "Held-out typed continuation rankings on 12 disjoint scenarios. Each scenario contributes one action and one non-action preference. Native reasoning was low.",

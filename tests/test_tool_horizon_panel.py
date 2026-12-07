@@ -229,6 +229,29 @@ def test_horizon_default_provider_never_reads_episodic_state(horizon, tmp_path):
     assert scoped_recall.call("conversation_search", {"query": "test note"})[0] == 403
 
 
+def test_horizon_discovery_follows_private_provider_scope(horizon):
+    portal = importlib.import_module("tool_horizon_portal")
+    tools = {"safe_math_eval"}
+    families = {"math": {"tools": ["safe_math_eval"]}, "memory": {"tools": ["memory_search"]}}
+    discovery = {
+        "available_tools": ["memory_search", "safe_math_eval"],
+        "suggested_tools": ["memory_search", "safe_math_eval"],
+        "results": [{"name": "memory_search"}, {"name": "safe_math_eval"}],
+        "next_action": "Invoke the smallest relevant tool.",
+    }
+    scoped = portal.restrict_discovery(discovery, tools, families)
+    assert scoped["available_tools"] == scoped["suggested_tools"] == ["safe_math_eval"]
+    assert scoped["results"] == [{"name": "safe_math_eval"}]
+    assert scoped["next_action"] == discovery["next_action"]
+    assert discovery["available_tools"] == ["memory_search", "safe_math_eval"]
+
+    empty = portal.restrict_discovery(discovery, set(), families)
+    assert empty["available_tools"] == empty["suggested_tools"] == empty["results"] == []
+    assert "no tools" in empty["next_action"]
+    uncertain = portal.restrict_discovery({"available_families": [{"name": "memory"}, {"name": "math"}]}, tools, families)
+    assert uncertain["available_families"] == [{"name": "math"}]
+
+
 def test_horizon_resume_preserves_completed_failures_and_archives_partial_audio(horizon, tmp_path):
     recordings = importlib.import_module("tool_horizon_recording")
     output = tmp_path / "captures"

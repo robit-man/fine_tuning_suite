@@ -1246,8 +1246,8 @@
     "slot_resets_verified_on_cpu": 6,
     "adapter_switches_verified_on_cpu": 5,
     "evidence": {
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-spoken-scope-slot-recovery.LX7gWy/recovery-evidence.sha256",
-      "sha256": "35bd1499af85863a3f739da88d9a1a6ba545d2d7c04a1eb8d7971fb557d7430a"
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-spoken-scope-slot-recovery.LX7gWy/verified-recovery-evidence.sha256",
+      "sha256": "dc8780492f95bcef2c43f1f448dcc579c24653347fe81ff10bbcc115ee579e31"
     }
   },
   "ornith_thinking_candor_full_paired": {

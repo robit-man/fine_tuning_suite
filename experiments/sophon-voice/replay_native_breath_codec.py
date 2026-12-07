@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import importlib
+from math import pi
 import os
 from pathlib import Path
 import sys
@@ -12,7 +13,7 @@ import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_shared_talker import verify_capture_model
-from replay_native_lexical_conditioning import NativeCodecTrace
+from replay_native_lexical_conditioning import MEL_ROWS_PER_TALKER_FRAME, NativeCodecTrace
 from replay_saved_talker_frames import prime_renderer, render
 from training_suite.training.sophon_voice.audit import _verified_sources
 from training_suite.training.sophon_voice.latent_targets import _wav
@@ -21,6 +22,21 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 STOCK = "stock"
 RESET = "reset-after-short-breath"
 CODE_ONLY = "-code-only"
+LOCAL_WINDOWS = ("breath-window", "lexical-window")
+TAPER_ROWS = 4
+
+
+def transition_gain(frames, start, stop, device):
+    stride = MEL_ROWS_PER_TALKER_FRAME
+    if not 0 <= start < stop <= frames:
+        raise ValueError("residual window must fit the native utterance clock")
+    gain = torch.ones(stride * frames, device=device)
+    first, end = stride * start, stride * stop
+    distance = torch.arange(end - first, 0, -1, device=device)
+    if first:
+        distance = torch.minimum(distance, torch.arange(1, end - first + 1, device=device))
+    gain[first:end] = torch.cos(distance.float().clamp(max=TAPER_ROWS) * (pi / (2 * TAPER_ROWS))).square()
+    return gain
 
 
 def load_inputs(args):
@@ -61,6 +77,7 @@ def compare_case(args, engine, core, trace, case, kin, references, duration, tic
     role = reference["role"]
     stock = load_frames(args.frames, kin, identifier)
     sequence = {STOCK: stock}
+    local = {}
     if role == "breath":
         plain = identifier.removesuffix("-breath") + "-plain"
         tagged = reference["text"]
@@ -73,13 +90,22 @@ def compare_case(args, engine, core, trace, case, kin, references, duration, tic
         if prefix != reference["short_breath_frames"] or after_breath != reference["original_breath_frames"]:
             raise ValueError(f"duration or saved reset alignment changed for {identifier}")
         sequence[RESET] = torch.cat((stock[:prefix], load_frames(args.frames, kin, plain)))
+        if args.local_residual:
+            if after_breath >= len(stock):
+                raise ValueError(f"missing emitted lexical region for {identifier}")
+            local = {LOCAL_WINDOWS[0]: (0, after_breath),
+                     LOCAL_WINDOWS[1]: (after_breath, min(after_breath + duration["short_prefix_frames"], len(stock)))}
     arms = {}
     codes = {}
     labels = torch.empty(0, dtype=torch.long, device=stock.device)
     for label, frames in sequence.items():
         expected = reference["arms"][label]
-        for variant, mode in ((label, "fitted-full"), (label + CODE_ONLY, "fitted-code-only")):
-            trace.begin(labels, mode)
+        variants = [(label, "fitted-full", None), (label + CODE_ONLY, "fitted-code-only", None)]
+        if label == STOCK:
+            variants.extend((variant, "fitted-full", window) for variant, window in local.items())
+        for variant, mode, window in variants:
+            gain = transition_gain(len(frames), *window, frames.device) if window else None
+            trace.begin(labels, mode, residual_time_gain=gain)
             pcm, plans, decoder = render(engine, core, case, frames, tick, seed)
             generated, served, rms = trace.finish()
             if variant == label:
@@ -95,6 +121,8 @@ def compare_case(args, engine, core, trace, case, kin, references, duration, tic
                 raise RuntimeError(f"original continuous path failed archive parity on {identifier}/{variant}")
             arms[variant] = {"file": path.name, "sha256": actual, "samples": len(pcm) // 2,
                              "code_count": len(served), "original_residual_rms": rms}
+            if window:
+                arms[variant]["transition_talker_frame_window"] = list(window)
     path = args.out / f"{identifier}-codes.safetensors"
     save_file(codes, path)
     return {"id": identifier, "reference": reference["reference"], "role": role,
@@ -139,7 +167,8 @@ def run(args):
         "scope": "Exact archived Talker frames through the original E2 and HiFT. Hard codes fixed within each source arm.",
         "frames_sha256": args.frames_sha256, "audio_sha256": args.audio_sha256, "reset_sha256": args.reset_sha256,
         "voice_sha256": captured["voice_sha256"], "cases_by_role": Counter(row["role"] for row in rows),
-        "reset_reference_timing": duration, "rows": rows,
+        "reset_reference_timing": duration, "local_residual_windows": list(LOCAL_WINDOWS) if args.local_residual else [],
+        "taper_pre_drop_mel_rows": TAPER_ROWS, "rows": rows,
     })
 
 
@@ -150,4 +179,5 @@ if __name__ == "__main__":
     for name in ("frames-sha256", "audio-sha256", "reset-sha256", "audit-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--local-residual", action="store_true")
     run(parser.parse_args())

@@ -23,6 +23,7 @@ ARMS = {
     "human-codes-full": (True, True),
     "human-code-only": (True, False),
 }
+MEL_ROWS_PER_TALKER_FRAME = 8
 
 
 def replace_window_codes(predicted, first_frame, labels):
@@ -62,7 +63,7 @@ class NativeCodecTrace:
                 raise RuntimeError("a native adapter result was not consumed by the single renderer")
             self.pending = result
 
-    def begin(self, labels, arm, *, residual_gain=None):
+    def begin(self, labels, arm, *, residual_gain=None, residual_time_gain=None):
         if self.labels is not None or self.pending is not None:
             raise RuntimeError("the previous native conditioning trace is still open")
         substitute, include_residual = ARMS[arm]
@@ -72,9 +73,17 @@ class NativeCodecTrace:
                     or not torch.isfinite(residual_gain).all()
                     or ((residual_gain < 0) | (residual_gain > 1)).any()):
                 raise ValueError("residual gain must lie in [0, 1] on the native mel grid")
+        if residual_time_gain is not None:
+            if (not include_residual or residual_gain is not None or residual_time_gain.ndim != 1
+                    or not residual_time_gain.numel() or residual_time_gain.numel() % MEL_ROWS_PER_TALKER_FRAME
+                    or residual_time_gain.device != labels.device
+                    or not torch.isfinite(residual_time_gain).all()
+                    or ((residual_time_gain < 0) | (residual_time_gain > 1)).any()):
+                raise ValueError("temporal gain requires one bounded gain per original mel row")
         self.labels = labels
         self.substitute, self.include_residual = substitute, include_residual
         self.gain = residual_gain
+        self.time_gain = residual_time_gain
         self.original, self.served = [], []
         self.residual_power = []
 
@@ -87,19 +96,30 @@ class NativeCodecTrace:
             raise RuntimeError("renderer input is not the measured native adapter output")
         start, stop, first, last = plan
         original = logits.argmax(dim=1)
-        if original.shape != (1, 4 * (stop - start)) or residual.shape != (1, 8 * (stop - start), 80):
+        stride = MEL_ROWS_PER_TALKER_FRAME
+        if original.shape != (1, 4 * (stop - start)) or residual.shape != (1, stride * (stop - start), 80):
             raise ValueError("original E2 adapter window shape changed")
         chosen = replace_window_codes(original, start, self.labels) if self.substitute else original
-        if self.substitute or not self.include_residual or self.gain is not None:
+        gain = self.gain
+        if self.time_gain is not None:
+            # Adapter calls overlap. Apply the same absolute pre-drop gain to
+            # each repeated row, including rows covered by decoder lookahead.
+            gain = self.time_gain[stride * start:stride * stop]
+            if gain.numel() != residual.shape[1]:
+                raise ValueError("native adapter window exceeds the registered temporal gain")
+            gain = gain.to(residual.dtype)[None, :, None]
+        if self.substitute or not self.include_residual or gain is not None:
             code_condition = self.adapter.pla(self.adapter.emb(chosen)).repeat_interleave(2, dim=1)
             if self.include_residual:
-                code_condition = code_condition + (residual if self.gain is None else residual * self.gain)
+                code_condition = code_condition + (residual if gain is None else residual * gain)
             conditioning = code_condition.transpose(1, 2)
+            if self.time_gain is not None and not self.substitute:
+                conditioning = torch.where(gain.transpose(1, 2) == 1, released, conditioning)
         emitted = slice(4 * (first - start), 4 * (last - start))
         mask = self.engine.keep65(4 * first, 4 * (last - first))
         self.original.append(original[0, emitted][mask[::2]])
         self.served.append(chosen[0, emitted][mask[::2]])
-        mel = slice(8 * (first - start), 8 * (last - start))
+        mel = slice(stride * (first - start), stride * (last - start))
         self.residual_power.append(residual[0, mel][mask].square())
         return conditioning
 

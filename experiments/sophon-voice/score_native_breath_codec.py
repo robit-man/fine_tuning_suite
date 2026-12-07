@@ -15,10 +15,19 @@ PAIRS = (
     ("stock", "reset-after-short-breath"),
     ("stock-code-only", "reset-after-short-breath-code-only"),
 )
+LOCAL_WINDOWS = ("breath-window", "lexical-window")
+
+
+def contrasts(document):
+    windows = tuple(document.get("local_residual_windows", []))
+    if windows and windows != LOCAL_WINDOWS:
+        raise ValueError("unexpected native residual windows in the archived experiment")
+    return (*PAIRS, *(("stock", window) for window in windows))
 
 
 def stage(root, manifest, manifest_sha256):
     whisper, ctc, seen = [], [], {}
+    pairs = contrasts(manifest)
     rows = manifest["rows"]
     if (Counter(row["role"] for row in rows) != manifest["cases_by_role"]
             or len({row["id"] for row in rows}) != len(rows)):
@@ -26,7 +35,7 @@ def stage(root, manifest, manifest_sha256):
     for case in rows:
         if digest(root / "audio" / case["hard_codes_file"]) != case["hard_codes_sha256"]:
             raise ValueError(f"native hard-code trace changed for {case['id']}")
-        expected = {arm for pair in PAIRS for arm in pair} if case["role"] == "breath" else set(PAIRS[0])
+        expected = {arm for pair in pairs for arm in pair} if case["role"] == "breath" else set(pairs[0])
         if case["arms"].keys() != expected:
             raise ValueError(f"incomplete native codec contrast for {case['id']}")
         for arm in case["arms"].values():
@@ -49,6 +58,7 @@ def stage(root, manifest, manifest_sha256):
     write_json(root / "codec-catalog.json", {"manifest_sha256": manifest_sha256,
                                               "whisper_sha256": digest(root / "whisper-catalog.json"),
                                               "ctc_sha256": digest(root / "ctc-catalog.json"),
+                                              "local_residual_windows": manifest.get("local_residual_windows", []),
                                               "rows": rows})
 
 
@@ -61,6 +71,7 @@ def score(root, catalog, whisper, ctc):
         raise ValueError("both recognizers must cover the exact same pinned native audio")
 
     totals = {}
+    pairs = contrasts(catalog)
     for row in catalog["rows"]:
         reference = words(row["reference"])
         arms = row["arms"]
@@ -70,7 +81,7 @@ def score(root, catalog, whisper, ctc):
             arm["both_unrecoverable_first"] = all(opening(reference, text)["status"] == "first_word_unrecovered"
                                                    for text in arm["transcripts"].values())
             arm["both_full_text"] = not any(arm["edits"].values())
-        for base, candidate in PAIRS:
+        for base, candidate in pairs:
             if base not in arms or candidate not in arms:
                 continue
             left, right = arms[base], arms[candidate]

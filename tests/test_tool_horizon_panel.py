@@ -45,6 +45,29 @@ def test_exact_end_state_still_requires_native_effect_and_audible_review(horizon
     assert "dispatch_outside_current_commit" in scorer.match_turn(planned, observed, review)[0]
 
 
+def test_horizon_gate_distinguishes_locked_failure_from_missing_listening(horizon):
+    _, scorer = horizon
+    issues = [[], ["turn_1:missing_independent_audible_review", "turn_2:missing_independent_audible_review"],
+              ["missing_attempt"], ["turn_1:missing_independent_audible_review", "wrong_or_missing_independent_end_state"]]
+    rows = [{"case": str(index), "template_cluster": str(index // 2), "attempt_recorded": index != 2,
+             "passed": not faults, "issues": faults} for index, faults in enumerate(issues)]
+    possible = scorer.horizon_bounds(rows, minimum=4, threshold=0.75)
+    assert possible["gate_result"] == "pending"
+    assert possible["possible_final_rate"] == [0.25, 0.75]
+    assert possible["awaiting_only_independent_listening"] == 1
+    assert possible["uncaptured"] == 1
+    assert possible["definitive_failures"] == 1
+
+    rows[2].update(attempt_recorded=True, issues=["turn_1:missing_completed_speaker_capture"])
+    locked = scorer.horizon_bounds(rows, minimum=4, threshold=0.75)
+    assert locked["gate_result"] == "failed"
+    assert locked["maximum_possible_passes"] == 2
+    assert locked["possible_final_rate"] == [0.25, 0.5]
+    rows[1].update(passed=True, issues=[])
+    rows[2].update(passed=True, issues=[])
+    assert scorer.horizon_bounds(rows, minimum=4, threshold=0.75)["gate_result"] == "passed"
+
+
 def test_cancelled_mutation_requires_independent_post_cancellation_state(horizon):
     panel, scorer = horizon
     planned = panel.turn("Write the note.", panel.write("note.txt", "paper boat"),

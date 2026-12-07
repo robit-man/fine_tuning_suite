@@ -229,6 +229,35 @@ def cluster_interval(rows):
     return [samples[250], samples[9749]]
 
 
+def horizon_bounds(rows, minimum, threshold):
+    """Keep missing recordings and reviews visible in the registered denominator."""
+    cases = len(rows)
+    passed = sum(row["passed"] for row in rows)
+    uncaptured = sum(not row["attempt_recorded"] for row in rows)
+    listening_only = {
+        row["case"] for row in rows
+        if row["attempt_recorded"] and row["issues"]
+        and all(issue.endswith(":missing_independent_audible_review") for issue in row["issues"])
+    }
+    definitive = cases - passed - uncaptured - len(listening_only)
+    upper_passes = cases - definitive
+    lower, upper = (passed / cases, upper_passes / cases) if cases else (None, None)
+    if not cases or cases < minimum or upper < threshold:
+        state = "failed"
+    elif lower >= threshold:
+        state = "passed"
+    else:
+        state = "pending"
+    return {"scored": cases, "passed": passed, "rate": lower,
+            "template_cluster_bootstrap_95": cluster_interval(rows) if cases else None,
+            "gate_pass": state == "passed", "gate_result": state,
+            "minimum_registered_cases": minimum, "required_rate": threshold,
+            "captured": cases - uncaptured, "uncaptured": uncaptured,
+            "awaiting_only_independent_listening": len(listening_only),
+            "definitive_failures": definitive, "maximum_possible_passes": upper_passes,
+            "possible_final_rate": [lower, upper]}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("cases", "inputs", "run", "gates", "catalog", "out"):
@@ -239,6 +268,13 @@ def main():
     source = args.cases.read_bytes()
     tasks = json.loads(source)
     panel_sha = digest(source)
+    input_sha = digest(args.inputs.read_bytes())
+    identity_path = args.run / "capture-identity.json"
+    if identity_path.is_file():
+        identity = json.loads(identity_path.read_text())
+        if (identity.get("runtime_id"), identity.get("panel_sha256"), identity.get("inputs_sha256")) != (
+                args.runtime_id, panel_sha, input_sha):
+            raise ValueError("the capture identity differs from the frozen replay inputs")
     inputs = load_audio_inventory(tasks, args.inputs)
     reviews = {}
     if args.review:
@@ -270,14 +306,14 @@ def main():
         rows = [row for row in results if row["horizon"] == horizon]
         minimum = gates["induced_failures_min" if horizon == "recovery" else "tasks_each_of_short_medium_long_min"]
         threshold = gates["verified_recovery_rate_min" if horizon == "recovery" else "exact_end_state_rate_per_horizon_min"]
-        passed = sum(row["passed"] for row in rows)
-        groups[horizon] = {"scored": len(rows), "passed": passed, "rate": passed / len(rows),
-                           "template_cluster_bootstrap_95": cluster_interval(rows),
-                           "gate_pass": len(rows) >= minimum and passed / len(rows) >= threshold}
+        groups[horizon] = horizon_bounds(rows, minimum, threshold)
     names = [tool["function"]["name"] for tool in json.loads(args.catalog.read_text())["tools"]]
     coverage = {name: {"verified_successes": tools[name, "ok"],
                        "verified_failures_or_cancellations": tools[name, "error"] + tools[name, "cancelled"]} for name in names}
-    report = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "groups": groups,
+    report = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha,
+              "inputs_sha256": input_sha, "gates_sha256": digest(args.gates.read_bytes()),
+              "catalog_sha256": digest(args.catalog.read_bytes()),
+              "review_sha256": digest(args.review.read_bytes()) if args.review else None, "groups": groups,
               "catalog_coverage": coverage, "rows": results}
     with args.out.open("x", encoding="utf-8") as output:
         json.dump(report, output, indent=2, allow_nan=False)

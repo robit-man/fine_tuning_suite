@@ -160,3 +160,34 @@ def test_ornith_recorder_waits_for_latest_generation_after_a_split_turn(horizon)
     assert capture.latest_terminal(events) is None
     events.append({"event": "turn_complete", "generation": 4})
     assert capture.latest_terminal(events) == events[-1]
+
+
+def test_prism_links_only_a_visible_native_receipt_to_its_provider_effect(horizon):
+    capture = importlib.import_module("replay_prism_tool_horizon")
+    arguments = {"command": "wc -w -- note.txt", "intent": "inspect"}
+    call = {"type": "response.tool.call", "id": "call", "name": "shell", "generation": 3,
+            "arguments": arguments, "monotonic_ns": 25}
+    reply = {"type": "tool.result", "id": "call", "name": "shell", "generation": 3, "status": "ok",
+             "data": {"stdout": "2 note.txt", "exit_code": 0, "foreground_timeout_s": 15}, "monotonic_ns": 35}
+    provider = {"id": "request", "tool": "shell", "status": "ok", "arguments": {**arguments, "timeout_seconds": 15},
+                "start_monotonic_ns": 29, "result_monotonic_ns": 34, "result": {"stdout": "2 note.txt", "exit_code": 0}}
+    linked, unlinked, orphaned = capture.native_executions([call, reply], [provider], 3, 20, None)
+    assert len(linked) == 1 and linked[0]["dispatch_after_commit"] and not unlinked and not orphaned
+    linked, unlinked, orphaned = capture.native_executions([call, reply], [provider], 3, 20, 33)
+    assert not linked and unlinked[0]["dispatch_id"] == "call" and orphaned == ["request"]
+    reply["data"]["stdout"] = "3 note.txt"
+    linked, _, _ = capture.native_executions([call, reply], [provider], 3, 20, None)
+    assert not linked
+
+
+def test_prism_local_regex_receipt_uses_its_own_generation(horizon):
+    capture = importlib.import_module("replay_prism_tool_horizon")
+    call = {"type": "response.tool.call", "id": "regex-call", "name": "regex_build", "generation": 2,
+            "arguments": {"parts": [{"kind": "shape", "value": "00"}]}, "monotonic_ns": 20}
+    result = {"type": "tool.result", "id": "regex-call", "name": "regex_build", "generation": 2,
+              "status": "ok", "data": {"pattern": "^[0-9]{2}$"}, "monotonic_ns": 21}
+    linked, _, _ = capture.native_executions([call, result], [], 2, 15, None)
+    assert linked[0]["authority"] == "native_harness_regex_provider"
+    result["generation"] = 3
+    linked, unlinked, _ = capture.native_executions([call, result], [], 2, 15, None)
+    assert not linked and unlinked[0]["dispatch_id"] == "regex-call"

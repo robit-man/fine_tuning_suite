@@ -169,7 +169,8 @@ class WorkspaceScope:
 
 
 @contextmanager
-def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30):
+def horizon_portal_listener(catalog, token, *, port=0):
+    """Serve a fixed catalog and admit one isolated case workspace at a time."""
     from portal.documents import SessionDocumentStore
     from portal.tools import PortalToolHarness
     from sophon_harness.regex_tools import build_regex
@@ -177,15 +178,33 @@ def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30):
     names = {tool["function"]["name"] for tool in catalog["tools"]}
     if not (_PROVIDERS - {"regex_build"}).issubset(names):
         raise ValueError("the deployed catalog is missing a horizon provider")
-    provider = PortalToolHarness(SessionDocumentStore(), workspace_root=workspace)
-
-    def execute(session, name, arguments):
-        if name == "regex_build":
-            return build_regex(arguments)
-        return provider.execute(session, name, arguments)
-
-    scope = WorkspaceScope(workspace, execute, record, hold_timeout)
     auth = f"Bearer {token}".encode()
+    active = None
+    selection_lock = Lock()
+
+    @contextmanager
+    def use_workspace(workspace, record, *, hold_timeout=30):
+        nonlocal active
+        provider = PortalToolHarness(SessionDocumentStore(), workspace_root=workspace)
+
+        def execute(session, name, arguments):
+            if name == "regex_build":
+                return build_regex(arguments)
+            return provider.execute(session, name, arguments)
+
+        scope = WorkspaceScope(workspace, execute, record, hold_timeout)
+        with selection_lock:
+            if active is not None:
+                raise RuntimeError("the tool horizon listener already has a workspace")
+            active = scope
+        try:
+            yield scope
+        finally:
+            with selection_lock:
+                active = None
+            with scope.state_lock:
+                if scope.held is not None:
+                    scope._settle(scope.held, False)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -236,17 +255,26 @@ def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30):
             except (ValueError, OverflowError, RecursionError):
                 self.reply(400, {"error": "invalid_tool_request"})
                 return
+            with selection_lock:
+                scope = active
+            if scope is None:
+                self.reply(409, {"error": "no_active_horizon_case"})
+                return
             status, result = scope.call(route[1], body["arguments"])
             self.reply(status, {"result": result})
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}", scope
+            yield f"http://127.0.0.1:{server.server_port}", use_workspace
         finally:
-            with scope.state_lock:
-                if scope.held is not None:
-                    scope._settle(scope.held, False)
             server.shutdown()
             thread.join()
+
+
+@contextmanager
+def horizon_portal(workspace, catalog, token, record, *, hold_timeout=30):
+    with horizon_portal_listener(catalog, token) as (url, use_workspace), \
+            use_workspace(workspace, record, hold_timeout=hold_timeout) as scope:
+        yield url, scope

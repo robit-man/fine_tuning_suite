@@ -70,6 +70,20 @@
       }
     }
   },
+  "opening_breath_evaluation": {
+    "scope": "Independent lexical screen for local evaluation",
+    "repository": "facebook/wav2vec2-base-960h",
+    "revision": "22aad52d435eb6dbaf354bdad9b0da84ce7d6156",
+    "license": "apache-2.0",
+    "files": {
+      "model.safetensors": {
+        "size": 377607901,
+        "sha256": "8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a"
+      }
+    },
+    "inventory_sha256": "cf2a49507a0effadb85ab3559bb862bc5f26cd7c950c649b0955bbe121cb2b76",
+    "inventory": "/eval/fine-tuning-suite/sophon-voice/receipts/expresso-opening-evidence.D0uMXT/aligner.json"
+  },
   "comparison": {
     "other_source": "adventists-ai/Sophon-Realtime-4B-E2E",
     "other_revision": "a22679ad0017328835854d262e73679ef85b3429",

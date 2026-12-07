@@ -12,10 +12,23 @@ sys.path.insert(0, str(ROOT / "experiments/sophon-voice"))
 
 from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # noqa: E402
 from fit_e2_speaker_probe import predict  # noqa: E402
+from fit_e2_breath_envelope import apply_envelope, cutoff  # noqa: E402
 from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
 from score_shared_talker import load_runs, sha256  # noqa: E402
 from training_suite.training.sophon_voice.latent_targets import captured_cursor_rows, leading_breath_condition  # noqa: E402
+
+
+def test_e2_breath_envelope_keeps_the_preword_safety_margin_and_controls():
+    mel = torch.ones(1, 80, 70)
+    delta = torch.full((80,), .25)
+    corrected = apply_envelope(mel, .7, delta)
+    guarded = cutoff(.7)
+    assert corrected[0, 0, 4] == 1.25
+    assert corrected[0, 0, 0] == 1
+    torch.testing.assert_close(corrected[:, :, guarded:], mel[:, :, guarded:], rtol=0, atol=0)
+    assert torch.all(mel == 1)
+    assert apply_envelope(mel, None, delta) is mel
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():

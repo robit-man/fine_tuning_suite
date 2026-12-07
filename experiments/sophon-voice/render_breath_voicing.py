@@ -10,7 +10,7 @@ import sys
 from types import SimpleNamespace
 
 import numpy as np
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 import torch
 
 from fit_breath_voicing import f0_features, unvoiced_scores
@@ -142,9 +142,15 @@ def run(args):
                 results[arm] = {**metrics, "wav_sha256": sha256(dest), "samples": len(pcm) // 2}
             if prefix == 0 and len({value["wav_sha256"] for value in results.values()}) != 1:
                 raise ValueError("an untouched native control produced different samples across arms")
-            rows.append({"id": identifier, "first_lexical_s": first_word, "eligible_prefix_mel_frames": prefix,
-                         "original_native_samples": len(native) // 2,
-                         "native_waveform_sha256": row["waveform_sha256"], "arms": results})
+            record = {"id": identifier, "first_lexical_s": first_word, "eligible_prefix_mel_frames": prefix,
+                      "original_native_samples": len(native) // 2,
+                      "native_waveform_sha256": row["waveform_sha256"], "arms": results}
+            if args.save_e2_mels:
+                mel_file = args.out / f"{identifier}-e2-mel.safetensors"
+                save_file({"mel": mel.detach().cpu().contiguous()}, mel_file)
+                record["e2_mel"] = {"file": mel_file.name, "sha256": sha256(mel_file),
+                                    "frames_per_decoder_chunk": [chunk.shape[-1] for chunk in mels]}
+            rows.append(record)
             print(identifier, json.dumps(results), flush=True)
     finally:
         with core.cv:
@@ -166,6 +172,7 @@ def main():
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--seed", type=int, default=20261206)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--save-e2-mels", action="store_true", help="Preserve the exact native E2 mel frames for acoustic fitting")
     run(parser.parse_args())
 
 

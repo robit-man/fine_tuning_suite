@@ -1635,6 +1635,64 @@
       "sha256": "ab9c7ea65cd2becb2aa74ade1b503add571956fe550c7d0b08b344cd4149c495"
     }
   },
+  "duplex_registered_panel_vad_duration_frontier": {
+    "status": "no_tested_duration_met_joint_counts_across_all_frame_alignments",
+    "scope": "The same registered caller fixtures across eight deterministic frame phases. Both onset clocks describe offline virtual input.",
+    "registered_attempts_by_kind": {
+      "backchannel": 32,
+      "interrupt": 80,
+      "noise": 24,
+      "pause": 24
+    },
+    "unique_followup_pcm_by_kind": {
+      "backchannel": 8,
+      "interrupt": 80,
+      "noise": 24,
+      "pause": 4
+    },
+    "duration_and_phase_combinations": 376,
+    "frame_alignments": 8,
+    "control_checks_against_exact_detector": 6400,
+    "earlier_onset_cases_reproduced": 288,
+    "durations_meeting_counts_in_any_phase": [
+      608,
+      640,
+      672
+    ],
+    "best_setting_within_false_cut_budget_for_all_phases": {
+      "duration_ms": 704,
+      "intended_cuts_range": [
+        38,
+        67
+      ],
+      "false_cuts_range": [
+        4,
+        4
+      ],
+      "intended_cuts_on_every_phase": 28,
+      "false_cuts_on_any_phase": 4,
+      "phases_meeting_duplex_counts": 0,
+      "median_fixture_to_detection_ms": 1260.0,
+      "intended_cut_within_150ms_of_first_silero_positive_by_phase": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "joint_phases_using_first_positive_clock": 0
+    },
+    "distinct_pcm_among_remaining_false_cases": 1,
+    "joint_passes_with_150ms_from_first_positive": 0,
+    "joint_passes_with_150ms_from_fixture_submission": 0,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/duplex-panel-vad-feasibility.6oiyxL/complete-evidence.sha256",
+      "sha256": "51c593e2ef2b511c568ea74a6ea293544802101424818f1585c0cdb8e67b6d8d"
+    }
+  },
   "icsi_floor_ami_transfer": {
     "status": "failed_offline_false_cut_limit",
     "scope": "Fixed ICSI thresholds on separate AMI headset audio. Assessment is a dialogue-act contrast class.",

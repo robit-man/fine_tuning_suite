@@ -28,7 +28,7 @@ def quantize_expert_bank(weight, group_size, device):
 class Qwen4Int8Experts(nn.Module):
     """Keep native expert weighting and activation with compressed projection storage."""
 
-    def __init__(self, native, *, group_size=128, device="cuda:0"):
+    def __init__(self, native, *, group_size=128, device="cuda:0", decode_kernel=None):
         super().__init__()
         gate, down = native.gate_up_proj, native.down_proj
         if (native.training or gate.requires_grad or down.requires_grad or gate.ndim != 3 or down.ndim != 3
@@ -37,6 +37,7 @@ class Qwen4Int8Experts(nn.Module):
             raise ValueError("int8 storage needs frozen native Qwen4 SwiGLU experts")
         self.num_experts = native.num_experts
         self.act_fn = native.act_fn
+        self.decode_kernel = decode_kernel
         for field, weight in (("gate_up", gate), ("down", down)):
             codes, scales = quantize_expert_bank(weight, group_size or weight.shape[-1], device)
             self.register_buffer(field + "_codes", codes, persistent=False)
@@ -52,6 +53,9 @@ class Qwen4Int8Experts(nn.Module):
     def forward(self, hidden_states, top_k_index, top_k_weights):
         if hidden_states.dtype != torch.bfloat16 or hidden_states.device != self.gate_up_codes.device:
             raise ValueError("Qwen4 int8 expert banks require local BF16 activations")
+        if (self.decode_kernel is not None and hidden_states.is_cuda and hidden_states.shape[0] == 1
+                and torch.is_inference_mode_enabled()):
+            return self.decode_kernel(self, hidden_states, top_k_index, top_k_weights)
         mask = F.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(2, 1, 0)
         active = mask[:-1].any(dim=(1, 2)).nonzero().flatten().tolist()
         output = torch.zeros_like(hidden_states)
@@ -65,17 +69,34 @@ class Qwen4Int8Experts(nn.Module):
         return output
 
 
-def prepare_resident_int8_experts(model):
+def prepare_resident_int8_experts(model, *, fused_decode=False):
     """Install compressed banks before moving the remaining native weights."""
     if torch.cuda.device_count() != 1 or model.training:
         raise RuntimeError("resident Qwen4 int8 experts require one scoped CUDA device and a frozen model")
+    decode_kernel = None
+    if fused_decode:
+        from training_suite.models.qwen4_int8_decode import routed_int8_decode
+
+        decode_kernel = routed_int8_decode
     byte_count = 0
+    warmed = set()
     for index in range(model.config.num_hidden_layers):
         path = f"model.layers.{index}.mlp.experts"
         original = model.get_submodule(path)
         if type(original).__name__ != "Qwen4MoeTextExperts":
             raise ValueError(f"unexpected Qwen4 expert module at layer {index}")
-        compressed = Qwen4Int8Experts(original)
+        compressed = Qwen4Int8Experts(original, decode_kernel=decode_kernel)
+        geometry = (original.gate_up_proj.shape, original.down_proj.shape)
+        if decode_kernel is not None and geometry not in warmed:
+            width = original.gate_up_proj.shape[-1]
+            slots = model.config.num_experts_per_tok
+            with torch.inference_mode():
+                hidden = torch.zeros((1, width), device="cuda:0", dtype=torch.bfloat16)
+                indices = torch.arange(slots, device="cuda:0").unsqueeze(0)
+                weights = torch.full((1, slots), 1 / slots, device="cuda:0", dtype=torch.bfloat16)
+                compressed(hidden, indices, weights)
+            torch.cuda.synchronize()
+            warmed.add(geometry)
         model.get_submodule(path.removesuffix(".experts")).experts = compressed
         byte_count += sum(bank.nbytes for bank in compressed.buffers())
     return byte_count

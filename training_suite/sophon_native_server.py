@@ -116,8 +116,8 @@ def read_profile(path: Path) -> dict:
         from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS
 
         pins = profile["qwen4"]
-        optional = {"host_expert_layers", "resident_int8_experts", "single_token_host_experts", "adapter", "reasoning_effort",
-                    "defer_eos_in_native_blocks", "attention"}
+        optional = {"host_expert_layers", "resident_int8_experts", "single_token_host_experts", "fused_int8_decode",
+                    "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -136,6 +136,9 @@ def read_profile(path: Path) -> dict:
         resident_int8 = pins.get("resident_int8_experts", False)
         if type(resident_int8) is not bool or (resident_int8 and expert_layers):
             raise ValueError("Qwen4 resident_int8_experts requires a boolean and excludes host expert storage")
+        fused_decode = pins.get("fused_int8_decode", False)
+        if type(fused_decode) is not bool or (fused_decode and not resident_int8):
+            raise ValueError("Qwen4 fused_int8_decode requires a boolean and resident int8 expert weights")
         if "adapter" in pins:
             adapter = pins["adapter"]
             if (not isinstance(adapter, dict) or adapter.keys() != {"path", "sha256"}
@@ -446,10 +449,11 @@ def _load_backplane(profile: dict, load_default):
     layers = tuple(range(layer_count - storage_count, layer_count))
     single_token = settings.get("single_token_host_experts", False)
     int8_bytes = None
+    fused_decode = settings.get("fused_int8_decode", False)
     if settings.get("resident_int8_experts", False):
         from training_suite.models.qwen4_int8_experts import prepare_resident_int8_experts
 
-        int8_bytes = prepare_resident_int8_experts(model)
+        int8_bytes = prepare_resident_int8_experts(model, fused_decode=fused_decode)
     place_qwen4_compute(model, host_tables, host_expert_layers=layers, single_token_host_experts=single_token)
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
@@ -462,6 +466,8 @@ def _load_backplane(profile: dict, load_default):
     if int8_bytes is not None:
         metadata["native_expert_storage"] = "int8_group128"
         metadata["native_routed_expert_weight_bytes"] = int8_bytes
+    if fused_decode:
+        metadata["native_expert_decode_kernel"] = "triton_int8_single_token"
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
     if defer_eos:

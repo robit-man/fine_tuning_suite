@@ -121,6 +121,16 @@
         "sha256": "b7804ab2067d2bc4a8e18faa18a9e43f31dae58881284119cca2b0246097e04d"
       }
     },
-    "scope": "Off-path annotation and offline diagnostics. Test-clean metadata is reserved from fitting."
+    "scope": "Off-path annotation and offline diagnostics. Test-clean metadata is reserved from fitting.",
+    "verified_audio_archives": {
+      "dev_audio": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/dev_clean.tar.gz",
+        "sha256": "02ea52de47ca670d7ad86e714a6c58b207660a3f8a371ad102156776d2262a0c"
+      },
+      "test_audio": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/test_clean.tar.gz",
+        "sha256": "d4a2a7cdeeb68a6cfd628559739879bcb29556364cc13f38413930d59369a7f1"
+      }
+    }
   }
 }

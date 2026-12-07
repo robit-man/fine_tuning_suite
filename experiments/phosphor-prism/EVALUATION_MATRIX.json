@@ -1,4 +1,116 @@
 {
+  "respiro_human_causal_breath_transfer": {
+    "status": "offline_fit_complete_native_opening_transfer_failed",
+    "scope": "Audio-only offline training and test on publisher-labeled LibriTTS-R, with separate ICSI and frozen native Talker transfer diagnostics.",
+    "train": {
+      "recordings": 385,
+      "speakers": 28,
+      "feature_rows": 62573,
+      "marked_rows": 11870
+    },
+    "calibration": {
+      "recordings": 135,
+      "speakers": 10,
+      "causal": {
+        "breath_events": 114,
+        "detections": 113,
+        "matches": 81,
+        "no_breath_clips": 69,
+        "false_no_breath_clips": 3,
+        "median_matched_onset_error_ms": 70
+      },
+      "published": {
+        "breath_events": 114,
+        "detections": 117,
+        "matches": 108,
+        "no_breath_clips": 69,
+        "false_no_breath_clips": 3,
+        "median_matched_onset_error_ms": 10.0
+      },
+      "causal_cutoff": 0.84
+    },
+    "test": {
+      "recordings": 455,
+      "speakers": 37,
+      "causal": {
+        "breath_events": 480,
+        "detections": 450,
+        "matches": 324,
+        "no_breath_clips": 222,
+        "false_no_breath_clips": 4,
+        "median_matched_onset_error_ms": 80.0
+      },
+      "published": {
+        "breath_events": 480,
+        "detections": 476,
+        "matches": 438,
+        "no_breath_clips": 222,
+        "false_no_breath_clips": 11,
+        "median_matched_onset_error_ms": 10.0
+      },
+      "published_sample_recipe": {
+        "breath_events": 480,
+        "detections": 428,
+        "matches": 405,
+        "no_breath_clips": 222,
+        "false_no_breath_clips": 8,
+        "median_matched_onset_error_ms": 10
+      }
+    },
+    "test_cropped_openings": {
+      "relocated_positive": {
+        "causal": {
+          "breath_events": 469,
+          "detections": 407,
+          "matches": 281,
+          "no_breath_clips": 0,
+          "false_no_breath_clips": 0,
+          "median_matched_onset_error_ms": 90
+        },
+        "published": {
+          "breath_events": 469,
+          "detections": 438,
+          "matches": 435,
+          "no_breath_clips": 0,
+          "false_no_breath_clips": 0,
+          "median_matched_onset_error_ms": 10
+        }
+      },
+      "annotated_negative": {
+        "causal": {
+          "breath_events": 0,
+          "detections": 0,
+          "matches": 0,
+          "no_breath_clips": 222,
+          "false_no_breath_clips": 0,
+          "median_matched_onset_error_ms": null
+        },
+        "published": {
+          "breath_events": 0,
+          "detections": 4,
+          "matches": 0,
+          "no_breath_clips": 222,
+          "false_no_breath_clips": 4,
+          "median_matched_onset_error_ms": null
+        }
+      }
+    },
+    "icsi_actual_first_word_overlaps": {
+      "registered": 70,
+      "causal": 9,
+      "published": 33
+    },
+    "native_breath_tagged_prefix_detections": {
+      "registered": 22,
+      "causal": 1,
+      "published": 22,
+      "causal_detected_sure_regression": false
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/completed-evidence.sha256",
+      "sha256": "a90397b278ca8399053df6aec2bab5a24f59a3eb6848e5616b65d88655012551"
+    }
+  },
   "icsi_pretrained_causal_floor": {
     "status": "offline_rejected_excess_false_backchannel_cuts",
     "scope": "Offline aligned ICSI headset clips on the reused speaker-disjoint development split. Original decision clocks, audio and archived dense logits verified.",

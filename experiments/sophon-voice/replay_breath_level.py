@@ -47,6 +47,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--url", required=True)
     parser.add_argument("--arm", choices=("stock", "stop-consensus", "causal", "breath-lead", "breath-local",
-                                          "lexical-handoff"), required=True)
+                                          "lexical-handoff", "handoff-stop-consensus"), required=True)
     parser.add_argument("--reverse", action="store_true")
     replay(parser.parse_args())

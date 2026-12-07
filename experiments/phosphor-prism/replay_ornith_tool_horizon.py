@@ -31,7 +31,10 @@ def production_client(args, session_dir, capture_source, speaker_sink):
     session_dir.mkdir(mode=0o700)
     entry = ["-m", "sophon_harness.cli"]
     if args.caller_transport == "pipewire":
-        entry = [str(Path(__file__).with_name("trace_ornith_caller_pcm.py")), str(session_dir / "caller.pcmtrace")]
+        trace = "trace_ornith_caller_pcm.py" if args.stage_lora_id is None else "trace_ornith_stage_adapter.py"
+        entry = [str(Path(__file__).with_name(trace)), str(session_dir / "caller.pcmtrace")]
+        if args.stage_lora_id is not None:
+            entry.append(str(args.stage_lora_id))
     command = [
         str(args.client_python), "-u", *entry, "--tools-url", args.tools_url,
         "--token-file", str(args.token_file), "voice", "--suite", str(args.suite), "--profile", str(args.profile),
@@ -373,8 +376,11 @@ def main():
     cli.add_argument("--caller-transport", choices=("validation_socket", "pipewire"), default="validation_socket",
                      help="Play through the private microphone monitor and record frames at the client input")
     cli.add_argument("--timeout", type=float, default=125)
+    cli.add_argument("--stage-lora-id", type=int, help="Use this adapter only after acoustic perception on the private PipeWire route")
     cli.add_argument("--resume", action="store_true", help="Continue the identical capture, preserving completed case receipts")
     args = cli.parse_args()
+    if args.stage_lora_id is not None and (args.stage_lora_id < 0 or args.caller_transport != "pipewire"):
+        cli.error("stage-specific adapter selection requires a nonnegative adapter ID and the private PipeWire route")
     args.loopback_isolate = True
     args.out = args.out.resolve()
     args.profile = args.profile.resolve(strict=True)
@@ -398,6 +404,8 @@ def main():
                 "episode_adapters": str(args.episode_adapters) if args.episode_adapters else None}
     if args.caller_transport == "pipewire":
         identity["caller_transport"] = args.caller_transport
+    if args.stage_lora_id is not None:
+        identity["stage_adapter"] = {"id": args.stage_lora_id, "perception_scale": 0.0, "decision_scale": 1.0}
     args.catalog = json.loads(args.catalog.read_text())
     with recording_directory(args.out, identity, resume=args.resume), isolated_replay_sinks() as (input_sink, output_sink):
         for case in cases:

@@ -1,6 +1,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import importlib
+from io import StringIO
 import json
 from pathlib import Path
 
@@ -246,3 +247,30 @@ def test_ornith_local_regex_requires_a_bounded_result_and_same_generation(horizo
     assert linked[0]["authority"] == "native_harness_regex_provider" and linked[0]["model_native"] and not unlinked
     linked, unlinked, _ = capture.native_executions([proposal, call, result], [], 4, 10, 29)
     assert not linked and unlinked[0]["tool"] == "regex_build"
+
+
+def test_ornith_stage_adapter_disables_lora_during_all_perception_attempts(horizon):
+    stages = importlib.import_module("trace_ornith_stage_adapter")
+    requests = []
+
+    class Probe:
+        def _recognize(self, pcm):
+            self._chat(pcm, cache_prompt=False)
+            self._chat("retry payload", cache_prompt=False)
+            raise RuntimeError("unreadable caller audio")
+
+        def _chat(self, messages, **options):
+            requests.append((messages, options))
+
+    trace = StringIO()
+    backplane = stages.stage_backplane(Probe, 2, trace)()
+    with pytest.raises(RuntimeError, match="unreadable caller audio"):
+        backplane._recognize(b"caller audio")
+    backplane._chat("decision payload", max_tokens=160)
+
+    assert requests == [
+        (b"caller audio", {"cache_prompt": False, "lora": [{"id": 2, "scale": 0.0}]}),
+        ("retry payload", {"cache_prompt": False, "lora": [{"id": 2, "scale": 0.0}]}),
+        ("decision payload", {"max_tokens": 160, "lora": [{"id": 2, "scale": 1.0}]}),
+    ]
+    assert [json.loads(line)["stage"] for line in trace.getvalue().splitlines()] == ["perception", "perception", "decision"]

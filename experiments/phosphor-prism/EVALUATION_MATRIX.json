@@ -1261,6 +1261,63 @@
       "sha256": "ab9c7ea65cd2becb2aa74ade1b503add571956fe550c7d0b08b344cd4149c495"
     }
   },
+  "icsi_floor_ami_transfer": {
+    "status": "failed_offline_false_cut_limit",
+    "scope": "Fixed ICSI thresholds on separate AMI headset audio. Assessment is a dialogue-act contrast class.",
+    "comparison_order": [
+      "archived_icsi_pretrained",
+      "deadline_supervision",
+      "deadline_and_pre_onset_supervision"
+    ],
+    "backchannel_events": 87,
+    "allowed_backchannel_cuts": 4,
+    "backchannel_cuts": [
+      10,
+      9,
+      8
+    ],
+    "assessment_events": 29,
+    "short_assessment_by_150ms": [
+      6,
+      6,
+      9
+    ],
+    "backchannels_by_meeting": {
+      "ES2004a": {
+        "denominator": 51,
+        "cuts": [
+          0,
+          2,
+          0
+        ]
+      },
+      "IS1009a": {
+        "denominator": 24,
+        "cuts": [
+          10,
+          7,
+          8
+        ]
+      },
+      "TS3003a": {
+        "denominator": 12,
+        "cuts": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "causal_prefix_controls_passed": [
+      "ES2004a",
+      "IS1009a",
+      "TS3003a"
+    ],
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-floor-ami-transfer.6HglD5/evidence.sha256",
+      "sha256": "d0541a1c6eaf85fd6aa7e9fb6cef4e6b8738b14949c630e5302cc45f4a63c70b"
+    }
+  },
   "causal_duplex_threshold_feasibility": {
     "status": "no_constant_threshold_met_joint_offline_targets",
     "scope": "Retrospective sweep on the same ICSI speaker-disjoint development split and annotation clock",

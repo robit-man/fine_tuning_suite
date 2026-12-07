@@ -132,6 +132,39 @@ def test_v3_ornith_requires_unique_fixture_receipt_and_current_native_commit(mon
     assert fenced["calls"] == [] and len(fenced["unlinked_native_calls"]) == 1
 
 
+def test_v3_ornith_links_parallel_fixture_receipts_by_call_id(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"))
+    bridge = importlib.import_module("ornith_duplex_v3_portal")
+    name = "get_exchange_rate"
+    calls = [{"name": name, "id_sha256": digest} for digest in ("a" * 64, "b" * 64)]
+    events = [
+        {"event": "turn_committed", "generation": 4, "monotonic_us": 100},
+        {"event": "voice_native_decision", "generation": 4, "monotonic_us": 110,
+         "committed": True, "tool_choice": "auto", "calls": calls},
+        {"event": "tool_call", "generation": 4, "monotonic_us": 120, "calls": calls},
+        *({"event": "tool_result", "generation": 4, "monotonic_us": 230,
+           "name": name, "status": "ok", "id_sha256": call["id_sha256"]} for call in calls),
+    ]
+    amounts = (50, 100)
+    receipts = [{
+        "function": name, "args": {"amount": amount}, "mock_result": {"converted_amount": amount * 0.9},
+        "arguments_sha256": bridge.argument_digest({"amount": amount}), "schema_valid": True,
+        "start_monotonic_ns": 114_000, "result_monotonic_ns": 215_000,
+        "native_call_id_sha256": call["id_sha256"],
+    } for call, amount in zip(calls, amounts, strict=True)]
+    matched = bridge.link_native_results(events, receipts[::-1], {name}, 99_000, require_call_ids=True)
+    assert [call["args"]["amount"] for call in matched["calls"]] == list(amounts)
+    assert matched["unlinked_native_calls"] == matched["unlinked_fixture_receipts"] == []
+
+    without_ids = [{key: value for key, value in receipt.items() if key != "native_call_id_sha256"}
+                   for receipt in receipts]
+    unlinked = bridge.link_native_results(events, without_ids, {name}, 99_000, require_call_ids=True)
+    assert unlinked["calls"] == []
+    assert unlinked["unlinked_fixture_receipts"] == [0, 1]
+    duplicated = bridge.link_native_results(events, [*receipts, receipts[0]], {name}, 99_000, require_call_ids=True)
+    assert [call["args"]["amount"] for call in duplicated["calls"]] == [100]
+
+
 def test_v3_audio_checks_recorded_waveform_rate_against_its_receipt(replay_tools, tmp_path):
     audio = importlib.import_module("score_duplex_v3_audio")
     capture = tmp_path / "output.wav"

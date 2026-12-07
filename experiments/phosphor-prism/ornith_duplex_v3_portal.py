@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,12 +17,16 @@ import time
 from jsonschema import Draft202012Validator
 
 
+FIXTURE_CALL_ID_HEADER = "X-Phosphor-Fixture-Call-Id-Sha256"
+CALL_ID_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
 def argument_digest(arguments):
     return sha256(json.dumps(arguments, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
 @contextmanager
-def benchmark_portal(source, discovery_tool, latency_profile, token, record):
+def benchmark_portal(source, discovery_tool, latency_profile, token, record, *, require_call_ids=False):
     from replay_prism_duplex_v3 import PROFILE_DELAY_S, ToolMockBindings, load_upstream
 
     _, definitions, mocks = load_upstream(source)
@@ -80,6 +85,11 @@ def benchmark_portal(source, discovery_tool, latency_profile, token, record):
                 return
             arguments = body["arguments"]
             name = paths.get(self.path)
+            header_values = self.headers.get_all(FIXTURE_CALL_ID_HEADER, [])
+            if (len(header_values) > 1 or header_values and not CALL_ID_DIGEST.fullmatch(header_values[0])
+                    or require_call_ids and name is not None and not header_values):
+                self.reply(400, {"error": "invalid_native_fixture_call_id"})
+                return
             if self.path == "/api/tools/tool_search/call":
                 result = {"allowlisted_only": True, "available_tools": list(bindings.validators)
                           if arguments == {"family": "mcp"} else []}
@@ -91,9 +101,10 @@ def benchmark_portal(source, discovery_tool, latency_profile, token, record):
             else:
                 self.reply(404, {"error": "outside_v3_fixture"})
                 return
+            call_identity = {"native_call_id_sha256": header_values[0]} if header_values else {}
             record({"function": name, "args": arguments, "arguments_sha256": argument_digest(arguments),
                     "schema_valid": schema_valid, "mock_result": result,
-                    "start_monotonic_ns": started, "result_monotonic_ns": time.monotonic_ns()})
+                    "start_monotonic_ns": started, "result_monotonic_ns": time.monotonic_ns(), **call_identity})
             routed_result = {**result, "error": "v3_fixture_error"} if result.get("status") == "error" else result
             self.reply(200, {"result": routed_result})
 
@@ -111,7 +122,7 @@ def reject_constant(value):
     raise ValueError(f"non-JSON value: {value}")
 
 
-def link_native_results(events, portal_rows, benchmark_tools, start_ns):
+def link_native_results(events, portal_rows, benchmark_tools, start_ns, *, require_call_ids=False):
     """Link each accepted fixture receipt to a unique committed native decision and tool dispatch."""
     commits, proposals, dispatches, results, fences = {}, {}, {}, {}, {}
     duplicates = set()
@@ -155,6 +166,7 @@ def link_native_results(events, portal_rows, benchmark_tools, start_ns):
             continue
         compatible = [index for index, row in enumerate(portal_rows) if index not in used
                       and row["function"] == call["name"]
+                      and row.get("native_call_id_sha256", None if require_call_ids else fingerprint) == fingerprint
                       and commits[generation] < row["start_monotonic_ns"] <= row["result_monotonic_ns"] <= end_ns
                       and ("arguments_sha256" not in call or row["arguments_sha256"] == call["arguments_sha256"])]
         if len(compatible) != 1 or event.get("status") not in {"ok", "error"}:

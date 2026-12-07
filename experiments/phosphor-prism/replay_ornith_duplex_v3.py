@@ -32,7 +32,7 @@ def local_port(url, *, speech=False):
 
 
 def collect_voice(args, directory, pcm, profile_path, decoder_ports, sinks, portal, token_path, *,
-                  output_name, trailing_seconds, followup_seconds):
+                  output_name, trailing_seconds, followup_seconds, fixture_call_ids=False):
     input_sink, output_sink = sinks
     command = [
         str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", portal,
@@ -45,7 +45,8 @@ def collect_voice(args, directory, pcm, profile_path, decoder_ports, sinks, port
           SpeakerMonitor(output_sink, directory / output_name, sample_rate=24_000) as monitor,
           (directory / "client.log").open("x") as log):
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": os.pathsep.join(
-            str(path) for path in (args.harness, args.suite, *args.client_dep)), "PYTHONDONTWRITEBYTECODE": "1"}
+            str(path) for path in (args.harness, args.suite, *args.client_dep)), "PYTHONDONTWRITEBYTECODE": "1",
+            "PHOSPHOR_V3_FIXTURE_CALL_IDS": "1" if fixture_call_ids else "0"}
         client = subprocess.Popen(isolated, cwd=args.harness, env=env, text=True,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         tracker = ClientEvents(client, log)
@@ -80,10 +81,12 @@ def collect(args, directory, pcm, profile_path, decoder_ports, discovery, latenc
     token_path.write_text(token + "\n")
     start_ns = time.monotonic_ns()
     try:
-        with benchmark_portal(args.source, discovery, latency, token, portal_rows.append) as portal:
+        with benchmark_portal(args.source, discovery, latency, token, portal_rows.append,
+                              require_call_ids=args.fixture_call_ids) as portal:
             events, blocks, _, error = collect_voice(
                 args, directory, pcm, profile_path, decoder_ports, sinks, portal, token_path,
                 output_name="output.wav", trailing_seconds=1.5, followup_seconds=args.timeout,
+                fixture_call_ids=args.fixture_call_ids,
             )
         audible = any(block["peak"] >= 200 for block in blocks)
         return events, portal_rows, start_ns, audible, error
@@ -116,6 +119,7 @@ def replay(args, rows, definitions):
                         "trailing_seconds": args.timeout, "realtime": args.decoder, "bridge": TRANSPORT,
                         "instructions": profile["system_prompt"], "client_revision": args.client_revision,
                         "profile_sha256": digest(profile_path), "vad_sha256": digest(args.vad),
+                        "fixture_call_ids": args.fixture_call_ids,
                         "runner_sha256": digest(Path(__file__)),
                         "portal_sha256": digest(Path(__file__).with_name("ornith_duplex_v3_portal.py"))}
             folder = args.output / row["recording_id"]
@@ -144,7 +148,8 @@ def replay(args, rows, definitions):
                 "events": [{**event, "type": {"turn_failed": "response.done", "barge_in": "response.cancel"}.get(
                     event["event"], event["event"]), **({"status": "error"} if event["event"] == "turn_failed" else {}),
                             "time_s": (1_000 * event["monotonic_us"] - start) / 1e9} for event in events],
-                "captions": [], **link_native_results(events, portal, names, start),
+                "captions": [], **link_native_results(events, portal, names, start,
+                                                       require_call_ids=args.fixture_call_ids),
             }
             temporary = receipt.with_suffix(".tmp")
             temporary.write_text(json.dumps(trace, indent=2, allow_nan=False) + "\n")
@@ -162,6 +167,8 @@ def main():
     parser.add_argument("--client-dep", action="append", type=Path, default=[])
     parser.add_argument("--recording", action="append")
     parser.add_argument("--timeout", type=float, default=60)
+    parser.add_argument("--fixture-call-ids", action="store_true",
+                        help="Require native call ID digests from the patched local validation client.")
     args = parser.parse_args()
     if not 5 <= args.timeout <= 120:
         parser.error("the fixed trailing capture window must be between 5 and 120 seconds")

@@ -53,20 +53,28 @@ def load_recording(folder, row):
     return audio, pcm, annotations
 
 
-def align_monitor(raw, output, blocks, input_ns, duration_s):
-    """Put the contiguous monitor track on the input clock using block receipt timestamps."""
+def read_monitor(raw, blocks, sample_rate):
     with wave.open(str(raw), "rb") as source:
-        if source.getparams()[:3] != (1, 2, OUTPUT_RATE):
-            raise ValueError("the independent speaker monitor audio format changed")
+        if source.getparams()[:3] != (1, 2, sample_rate):
+            raise ValueError("the independent monitor audio format changed")
         pcm = source.readframes(source.getnframes())
     if sum(block["pcm_bytes"] for block in blocks) != len(pcm):
-        raise ValueError("speaker monitor timestamps do not cover the recorded audio")
+        raise ValueError("monitor timestamps do not cover the recorded audio")
+    return pcm
+
+
+def monitor_origin_ns(blocks):
+    return round(median(block["read_ns"] - (index + 1) * FRAME_NS for index, block in enumerate(blocks)))
+
+
+def align_monitor(raw, output, blocks, input_ns, duration_s):
+    """Put the contiguous monitor track on the input clock using block receipt timestamps."""
+    pcm = read_monitor(raw, blocks, OUTPUT_RATE)
     size = round(duration_s * OUTPUT_RATE) * 2
     offset_ns = None
     audible = False
     if input_ns is not None and blocks:
-        offset_ns = round(median(block["read_ns"] - (index + 1) * FRAME_NS
-                                 for index, block in enumerate(blocks))) - input_ns
+        offset_ns = monitor_origin_ns(blocks) - input_ns
         offset_bytes = round(offset_ns * OUTPUT_RATE / 1e9) * 2
         aligned = (bytes(min(offset_bytes, size)) + pcm if offset_bytes >= 0 else pcm[-offset_bytes:])[:size]
         audible = any(block["peak"] >= 200 and input_ns <= block["read_ns"] < input_ns + duration_s * 1e9
@@ -122,6 +130,20 @@ def capture_case(args, row, directory, portal, token, sinks, ports):
                       "audible_playback": audible, "capture_error": error}), flush=True)
 
 
+def run_cohort(args, cohort, identity, capture):
+    args.output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with isolated_replay_sinks() as sinks:
+        for subset in (args.subset,) if args.subset else SUBSETS:
+            root = args.output / subset
+            with recording_directory(root, identity, resume=True):
+                for row in cohort["cases"]:
+                    if row["subset"] != subset or args.case and row["case"] not in args.case:
+                        continue
+                    case = str(row["case"])
+                    if next_attempt(root, case, args.runtime_id, args.manifest_sha256):
+                        capture(row, root / case, sinks)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("dataset", "manifest", "output", "harness", "suite", "client-python", "profile", "catalog", "vad"):
@@ -152,17 +174,9 @@ def main():
                 )}}
     catalog = json.loads(args.catalog.read_text())
     token = secrets.token_hex()
-    args.output.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with horizon_portal_listener(catalog, token) as (portal, _), isolated_replay_sinks() as sinks:
-        for subset in (args.subset,) if args.subset else SUBSETS:
-            root = args.output / subset
-            with recording_directory(root, identity, resume=True):
-                for row in cohort["cases"]:
-                    if row["subset"] != subset or args.case and row["case"] not in args.case:
-                        continue
-                    case = str(row["case"])
-                    if next_attempt(root, case, args.runtime_id, args.manifest_sha256):
-                        capture_case(args, row, root / case, portal, token, sinks, ports)
+    with horizon_portal_listener(catalog, token) as (portal, _):
+        run_cohort(args, cohort, identity, lambda row, directory, sinks:
+                   capture_case(args, row, directory, portal, token, sinks, ports))
 
 
 if __name__ == "__main__":

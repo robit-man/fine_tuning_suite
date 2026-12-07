@@ -188,17 +188,21 @@ def admitted_prism_client(client_command, *, directory, source, cwd, env):
         time.sleep(6)
 
 
-def capture_deployed_input(args, case_dir, pcm, input_sink, output_sink, *, fixed_tail=False):
-    case_dir.mkdir(mode=0o700)
-    event_path = case_dir / "events.jsonl"
-    client_env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
-    error = None
-    client_command = [
+def deployed_client_command(args, event_path, input_sink, output_sink):
+    return [
         str(args.client_python), "-u", "-m", "training_suite", "sophon-live-mic", "--url", args.url,
         "--token-file", str(args.token), "--commit-silence-ms", "1024", "--playback-prebuffer-ms", "900",
         "--trace-tools", "--source", f"{input_sink}.monitor", "--sink", output_sink,
         "--vad-model", str(args.vad), "--events", str(event_path),
     ]
+
+
+def capture_deployed_input(args, case_dir, pcm, input_sink, output_sink, *, fixed_tail=False):
+    case_dir.mkdir(mode=0o700)
+    event_path = case_dir / "events.jsonl"
+    client_env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    error = None
+    client_command = deployed_client_command(args, event_path, input_sink, output_sink)
     with (case_dir / "speaker.pcm").open("wb") as recorded:
         capture = subprocess.Popen(["parec", *PCM_OPTIONS, "--rate=24000", "--client-name=Prism replay recorder",
                                     f"--device={output_sink}.monitor"], stdout=recorded)

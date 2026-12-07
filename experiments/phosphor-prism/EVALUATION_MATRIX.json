@@ -1,4 +1,102 @@
 {
+  "prism_native_int8_expert_residency": {
+    "status": "bounded_component_comparison_passed_queued_spoken_parity",
+    "scope": "Matched routed synthetic inputs and verified Qwen4 router and expert tensors on three A100 layers. Per-call model component clocks.",
+    "experts_per_layer": 256,
+    "active_experts_per_token": 8,
+    "layers": {
+      "20": {
+        "1": {
+          "host_bf16_ms": 14.138240843749372,
+          "resident_bf16_matched_dispatch_ms": 2.103385479131248,
+          "resident_int8_group128_ms": 2.8440346979247506,
+          "int8_relative_l2": 0.01399843767285347
+        },
+        "8": {
+          "host_bf16_ms": 97.76118049194338,
+          "resident_bf16_matched_dispatch_ms": 12.07425399479689,
+          "resident_int8_group128_ms": 15.409875501063652,
+          "int8_relative_l2": 0.013687638565897942
+        },
+        "64": {
+          "host_bf16_ms": 354.77888949390035,
+          "resident_bf16_matched_dispatch_ms": 52.96823548997054,
+          "resident_int8_group128_ms": 57.84147149825003,
+          "int8_relative_l2": 0.014011296443641186
+        },
+        "256": {
+          "host_bf16_ms": 475.3077575005591,
+          "resident_bf16_matched_dispatch_ms": 60.63566249940777,
+          "resident_int8_group128_ms": 79.08232099725865,
+          "int8_relative_l2": 0.014009593054652214
+        }
+      },
+      "30": {
+        "1": {
+          "host_bf16_ms": 9.30036621881906,
+          "resident_bf16_matched_dispatch_ms": 0.9990768021452823,
+          "resident_int8_group128_ms": 1.3358427812211935,
+          "int8_relative_l2": 0.014912120997905731
+        },
+        "8": {
+          "host_bf16_ms": 102.6853429939365,
+          "resident_bf16_matched_dispatch_ms": 11.103516008006409,
+          "resident_int8_group128_ms": 15.763020994199906,
+          "int8_relative_l2": 0.014856072142720222
+        },
+        "64": {
+          "host_bf16_ms": 337.46475399675546,
+          "resident_bf16_matched_dispatch_ms": 35.41336350463098,
+          "resident_int8_group128_ms": 46.039296001254115,
+          "int8_relative_l2": 0.014822280034422874
+        },
+        "256": {
+          "host_bf16_ms": 472.1817324971198,
+          "resident_bf16_matched_dispatch_ms": 51.30723799811676,
+          "resident_int8_group128_ms": 66.71520850068191,
+          "int8_relative_l2": 0.014744197949767113
+        }
+      },
+      "39": {
+        "1": {
+          "host_bf16_ms": 17.632869854120752,
+          "resident_bf16_matched_dispatch_ms": 2.166959718882329,
+          "resident_int8_group128_ms": 2.7920268332006044,
+          "int8_relative_l2": 0.013226693496108055
+        },
+        "8": {
+          "host_bf16_ms": 128.21888100006618,
+          "resident_bf16_matched_dispatch_ms": 11.19528849812923,
+          "resident_int8_group128_ms": 13.777318497886881,
+          "int8_relative_l2": 0.015697846189141273
+        },
+        "64": {
+          "host_bf16_ms": 363.3469874985167,
+          "resident_bf16_matched_dispatch_ms": 36.37392650125548,
+          "resident_int8_group128_ms": 51.9180455012247,
+          "int8_relative_l2": 0.01369266863912344
+        },
+        "256": {
+          "host_bf16_ms": 419.99300949828466,
+          "resident_bf16_matched_dispatch_ms": 53.733108507003635,
+          "resident_int8_group128_ms": 67.83610999991652,
+          "int8_relative_l2": 0.014430227689445019
+        }
+      }
+    },
+    "estimated_text_gpu_weight_bytes": {
+      "bf16": 70075214360,
+      "int8_row": 37988788760,
+      "int8_group128": 38869592600
+    },
+    "resident_int8_routed_expert_weight_bytes": 33218887680,
+    "unchanged_host_ple_bytes": 40960917504,
+    "voice_pair_root": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-int8-spoken-candidate.MGrlwh",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-qwen4-int8-matched-dispatch.jEUOpY/combined-evidence.sha256",
+      "sha256": "e0341e024f364daf3bebfb6cbe6fde6e6b22923f42455c8bdda363e031363946"
+    }
+  },
   "native_isolated_breath_pcm": {
     "status": "offline_candidate_rejected_pending_human_onset_annotations",
     "scope": "Offline original native E2 and HiFT cue decoding with the enrolled voice and matched plain speech at the PCM boundary.",

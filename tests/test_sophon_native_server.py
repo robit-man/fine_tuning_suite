@@ -131,6 +131,13 @@ def test_profile_accepts_pinned_safetensors_without_legacy_projector(profile_fil
         read_profile(profile_file)
 
 
+def test_profile_accepts_resident_int8_with_native_qwen4_pins(profile_file):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64, "resident_int8_experts": True}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"]["resident_int8_experts"] is True
+
+
 def test_video_profile_requires_native_backplane_and_pins(profile_file):
     path = profile_file.parent
     (path / "video.safetensors").touch()
@@ -211,6 +218,9 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"mcp": {"command": "fixture", "args": "argument", "allowlist": ["read_fixture"]}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "latest"}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_layers": -1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": 1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "resident_int8_experts": True,
+               "host_expert_layers": 8}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "single_token_host_experts": True}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
                "host_expert_layers": 20, "single_token_host_experts": 1}},

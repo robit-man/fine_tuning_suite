@@ -481,6 +481,7 @@ def capture(args):
     capture_targets(
         upstream=args.upstream, model_dir=args.model_dir, output=args.out, panel=panel, seed=args.seed,
         lease_gpu=args.gpu, memory_mib=args.memory_mib, max_audio_hours=.25, resume=args.resume, track_cursors=True,
+        track_text_memory=args.track_text_memory,
         leading_breath_frames=args.leading_breath_frames, leading_breath_percent=args.leading_breath_percent,
         identity={"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
                   "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
@@ -523,6 +524,8 @@ def main():
     capture_parser.add_argument("--panel-sha256", required=True)
     capture_parser.add_argument("--overlay-sha256")
     capture_parser.add_argument("--comparison-label")
+    capture_parser.add_argument("--track-text-memory", action="store_true",
+                                help="Retain native cue-conditioned text memory with captured frames")
     breath = capture_parser.add_mutually_exclusive_group()
     breath.add_argument("--leading-breath-frames", type=int,
                         help="Compare an experimental dwell limit for the first native breath token")

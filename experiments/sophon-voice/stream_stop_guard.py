@@ -294,6 +294,8 @@ def main():
     parser.add_argument("--breath-level-fit-sha256")
     parser.add_argument("--breath-level-control", action="store_true")
     parser.add_argument("--breath-level-audit-dir", type=Path)
+    parser.add_argument("--lexical-handoff-fit", type=Path)
+    parser.add_argument("--lexical-handoff-fit-sha256")
     parser.add_argument("--trace-first-vocoder", action="store_true")
     args = parser.parse_args()
     if args.leading_breath_percent is not None and (
@@ -313,6 +315,11 @@ def main():
         parser.error("breath level comparisons require a fit")
     if args.breath_level_audit_dir is not None and (not args.breath_level_fit or args.breath_level_control):
         parser.error("breath level audit packets require active attenuation")
+    if bool(args.lexical_handoff_fit) != bool(args.lexical_handoff_fit_sha256) or (
+        args.lexical_handoff_fit and (args.arm != "stock" or args.leading_breath_percent is not None
+                                      or args.breath_level_fit or args.breath_timing_fit)
+    ):
+        parser.error("the lexical handoff requires a pinned fit and independent stock controls")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -364,6 +371,17 @@ def main():
         attach_breath_level(importlib.import_module("engine220"),
                             0 if args.breath_level_control else info["selected_gain_db"],
                             initial_segment=initial_segment, audit_dir=args.breath_level_audit_dir)
+    elif args.lexical_handoff_fit is not None:
+        from stream_talker_lexical_handoff import LEXICAL_TOKENS, attach_lexical_handoff
+
+        verify(args.lexical_handoff_fit, args.lexical_handoff_fit_sha256)
+        fit = json.loads(args.lexical_handoff_fit.read_bytes())
+        if fit["voice_sha256"] != VOICE_SHA256 or fit["lexical_tokens"] != LEXICAL_TOKENS:
+            raise ValueError("the lexical handoff fit uses a different voice or native lexical scope")
+        verify(args.model / "talker220/model.safetensors", fit["base_talker_sha256"])
+        weights = args.lexical_handoff_fit.with_name("handoff.safetensors")
+        verify(weights, fit["adapter_sha256"])
+        attach_lexical_handoff(importlib.import_module("engine220"), weights, initial_segment=initial_segment)
     if args.trace_first_vocoder:
         attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
     worker = upstream / "talker220_server.py"

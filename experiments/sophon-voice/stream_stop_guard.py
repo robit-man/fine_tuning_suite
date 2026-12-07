@@ -288,6 +288,10 @@ def main():
     parser.add_argument("--breath-timing-fit-sha256")
     parser.add_argument("--breath-timing-control", action="store_true")
     parser.add_argument("--breath-timing-second-block", action="store_true")
+    parser.add_argument("--breath-level-fit", type=Path)
+    parser.add_argument("--breath-level-fit-sha256")
+    parser.add_argument("--breath-level-control", action="store_true")
+    parser.add_argument("--breath-level-audit-dir", type=Path)
     parser.add_argument("--trace-first-vocoder", action="store_true")
     args = parser.parse_args()
     if args.leading_breath_percent is not None and (
@@ -300,6 +304,13 @@ def main():
     if not args.breath_timing_fit and (args.breath_timing_fit_sha256 or args.breath_timing_control
                                       or args.breath_timing_second_block):
         parser.error("breath timing comparisons require a fit")
+    if args.breath_level_fit and (args.arm != "stock" or args.leading_breath_percent is not None
+                                 or args.breath_timing_fit is not None or not args.breath_level_fit_sha256):
+        parser.error("breath level requires its pinned fit and original Talker settings")
+    if not args.breath_level_fit and (args.breath_level_fit_sha256 or args.breath_level_control):
+        parser.error("breath level comparisons require a fit")
+    if args.breath_level_audit_dir is not None and (not args.breath_level_fit or args.breath_level_control):
+        parser.error("breath level audit packets require active attenuation")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -330,6 +341,16 @@ def main():
         attach_breath_timing(importlib.import_module("engine220"),
                              1. if args.breath_timing_control else info["selected_scale"],
                              leave_first_block=args.breath_timing_second_block)
+    elif args.breath_level_fit is not None:
+        from stream_breath_level import attach_breath_level
+
+        verify(args.breath_level_fit, args.breath_level_fit_sha256)
+        info = json.loads(args.breath_level_fit.read_bytes())
+        if args.breath_level_audit_dir is not None:
+            args.breath_level_audit_dir.mkdir(mode=0o700)
+        attach_breath_level(importlib.import_module("engine220"),
+                            0 if args.breath_level_control else info["selected_gain_db"],
+                            initial_segment=initial_segment, audit_dir=args.breath_level_audit_dir)
     if args.trace_first_vocoder:
         attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
     worker = upstream / "talker220_server.py"

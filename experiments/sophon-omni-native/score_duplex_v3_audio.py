@@ -100,10 +100,13 @@ def score(args) -> dict:
     if manifest_hash != args.manifest_sha256:
         raise ValueError("frozen v3 manifest does not match its pinned hash")
     model = args.model.resolve(strict=True)
-    assets = {
-        name: digest(model / name)
-        for name in ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json")
-    }
+    assets = {name: digest(model / name) for name in ("model.bin", "config.json", "tokenizer.json")}
+    vocabulary = [name for name in ("vocabulary.json", "vocabulary.txt") if (model / name).is_file()]
+    if not vocabulary:
+        raise ValueError("the pinned ASR snapshot is missing its vocabulary")
+    assets.update({name: digest(model / name) for name in vocabulary})
+    preprocessor = model / "preprocessor_config.json"
+    assets[preprocessor.name] = digest(preprocessor) if preprocessor.is_file() else None
     vad = Path(faster_whisper.__file__).parent / "assets/silero_vad_v6.onnx"
     if assets["model.bin"] != args.model_sha256 or digest(vad) != args.vad_sha256:
         raise ValueError("pinned ASR or VAD model has changed")

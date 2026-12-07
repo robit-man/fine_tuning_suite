@@ -1024,6 +1024,41 @@
       "sha256": "0a5b4f9549e10ad1500d800dd1797b0cb2de718c7c93b210efd76630f20d1b66"
     }
   },
+  "icsi_floor_deadline_supervision": {
+    "status": "both_variants_failed_offline_timing_and_false_cut_targets",
+    "scope": "Offline ICSI development with the reused speaker-disjoint split and frozen causal features",
+    "floor_grab_test_events": 53,
+    "backchannel_test_events": 463,
+    "calibration_selected_timely": [
+      17,
+      18,
+      23
+    ],
+    "calibration_selected_pre_onset": [
+      8,
+      10,
+      4
+    ],
+    "calibration_selected_backchannel_cuts": [
+      56,
+      54,
+      54
+    ],
+    "comparison_order": [
+      "archived_pretrained",
+      "deadline_supervision",
+      "deadline_and_pre_onset_supervision"
+    ],
+    "paired_timely_change_95_pre_onset_arm": [
+      -0.015384615384615385,
+      0.2413793103448276
+    ],
+    "best_timely_at_hindsight_test_false_cut_budget": 17,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/icsi-floor-deadline-fit.SyuY5v/assessment-evidence.sha256",
+      "sha256": "ab9c7ea65cd2becb2aa74ade1b503add571956fe550c7d0b08b344cd4149c495"
+    }
+  },
   "causal_duplex_threshold_feasibility": {
     "status": "no_constant_threshold_met_joint_offline_targets",
     "scope": "Retrospective sweep on the same ICSI speaker-disjoint development split and annotation clock",

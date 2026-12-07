@@ -22,3 +22,5 @@ Read `training_suite/AGENTS.md` when working in the training suite.
 - Never run eSpeak or eSpeak NG for model output, fixture generation, or tests.
   Keep archived benchmark inputs and their original provenance available for
   historical comparisons.
+- Play Phosphor evaluation audio through the system speaker at unity gain
+  using the original PCM level and the system's current volume.

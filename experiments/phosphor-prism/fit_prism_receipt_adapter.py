@@ -489,7 +489,9 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
         rows.append({"id": example.name, "style": example.style, "level": example.level, "task": example.task,
                      "answer": answer,
                      "expected": example.response, "wer": wer, "valid_cues": valid_cues, "error": error,
-                     **({"unrequested_tools": calls} if tools is not None else {}),
+                     **({"unrequested_tools": calls} if tools is not None or example.role_contrast else {}),
+                     **({"role_contrast": example.role_contrast, "role": example.name.rsplit("-", 1)[1]}
+                        if example.role_contrast else {}),
                      "cue_sequence_exact": valid_cues and expected == observed,
                      "exact_words_and_cue_positions": exact_placement})
     fixed = [row for row in rows if row["task"] == "fixed_reading"]
@@ -501,6 +503,18 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
     if tools is not None:
         result["turns_with_unrequested_tools"] = sum(bool(row["unrequested_tools"]) for row in rows)
         result["speakable_replies"] = sum(row["valid_cues"] for row in rows)
+    role_rows = [row for row in rows if "role_contrast" in row]
+    if role_rows:
+        perform = [row for row in role_rows if row["role"] == "perform"]
+        reviews = [row for row in role_rows if row["role"] == "review"]
+        result["role_contrast"] = {
+            "scenes": len({row["role_contrast"] for row in role_rows}),
+            "perform_cases": len(perform),
+            "verbatim_performances": sum(row["valid_cues"] and row["wer"] == 0 for row in perform),
+            "review_cases": len(reviews),
+            "speakable_replies_to_review_requests": sum(row["valid_cues"] for row in reviews),
+            "turns_with_unrequested_tools": sum(bool(row["unrequested_tools"]) for row in role_rows),
+        }
     write_json(path, result)
     return result
 

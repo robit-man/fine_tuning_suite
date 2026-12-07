@@ -28,6 +28,7 @@ class ExpressionExample:
     verbatim: str
     response: str
     task: str = "fixed_reading"
+    role_contrast: str | None = None
 
     def messages(self, prompt):
         return [{"role": "system", "content": _speech_prompt(prompt, self.level)}, {"role": "user", "content": ""}]
@@ -54,6 +55,7 @@ def load_examples(render_manifest, screening_receipt):
     splits = {"train": [], "validation": [], "holdout": []}
     partitions = {}
     lines = set()
+    role_contrasts = {}
     for group in renders["groups"]:
         name, split, style = (group[key] for key in ("id", "split", "style"))
         task = group.get("task", "fixed_reading")
@@ -92,10 +94,22 @@ def load_examples(render_manifest, screening_receipt):
                 raise ValueError(f"expression cue changed the spoken target for {name}")
             if check["request"]["wer"] == 0 and target["wer"] == 0:
                 targets.append(ExpressionExample(name, split, style, int(level), digest, pcm,
-                                                 group["spoken_request"], verbatim, reply, task))
-        # Same words at multiple levels form the supervision. Preserve singleton results in the source receipt.
-        if any(s.level == 0 for s in targets) and any(s.level > 0 for s in targets):
+                                                 group["spoken_request"], verbatim, reply, task, group.get("role_contrast")))
+        # Same words at multiple levels form the supervision.
+        eligible = any(s.level == 0 for s in targets) and any(s.level > 0 for s in targets)
+        if contrast := group.get("role_contrast"):
+            contrast_split, members = role_contrasts.setdefault(contrast, (split, {}))
+            if contrast_split != split or name not in {f"{contrast}-perform", f"{contrast}-review"}:
+                raise ValueError(f"role contrast crosses splits or has an invalid member: {name}")
+            members[name] = targets if eligible else []
+        elif eligible:
             splits[split].extend(targets)
+    for contrast, (split, members) in role_contrasts.items():
+        if len(members) != 2:
+            raise ValueError(f"missing member in role contrast {contrast}")
+        if all(members.values()):
+            for targets in members.values():
+                splits[split].extend(targets)
     if not all(splits.values()):
         raise ValueError("each expression split requires a lexical pair with a flat control")
     return splits

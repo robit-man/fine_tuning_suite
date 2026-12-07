@@ -22,6 +22,7 @@ class Example:
     focus: tuple[str, str] | None = None
     cue: str = ""
     spoken_prompt: str | None = None
+    role_contrast: str | None = None
 
 
 EXAMPLES = (
@@ -234,7 +235,10 @@ def write_request(worker, request, path):
 
 
 def load_dialogue_examples(manifest):
-    values = json.loads(manifest.read_text())
+    return dialogue_examples(json.loads(manifest.read_text()))
+
+
+def dialogue_examples(values):
     if not isinstance(values, list) or not values:
         raise ValueError("the dialogue curriculum must contain authored groups")
     examples = []
@@ -264,6 +268,35 @@ def load_dialogue_examples(manifest):
     return examples
 
 
+def load_role_contrasts(manifest):
+    scenes = json.loads(manifest.read_text())
+    if not isinstance(scenes, list) or not scenes:
+        raise ValueError("role contrasts require authored scene pairs")
+    cases = []
+    quotes = set()
+    for scene in scenes:
+        name = scene["name"]
+        if not isinstance(name, str) or not name:
+            raise ValueError("each role contrast requires a named scene")
+        quote = scene["line"]
+        identity = " ".join(quote.casefold().split())
+        if identity in quotes or not identity:
+            raise ValueError(f"empty or reused quote in scene {name}")
+        quotes.add(identity)
+        base = {"split": scene["split"], "role_contrast": name}
+        for role, response in (("perform", quote), ("review", scene["feedback"])):
+            prompt = scene[f"{role}_prompt"]
+            if prompt.count("{line}") != 1:
+                raise ValueError(f"{role} request must include the scene quote once")
+            case = {**base, "name": f"{name}-{role}", "line": response,
+                    "emotion": scene["emotion"] if role == "perform" else "neutral",
+                    "spoken_prompt": prompt.replace("{line}", quote)}
+            if role == "perform":
+                case.update(focus=scene.get("focus"), cue=scene.get("cue", ""))
+            cases.append(case)
+    return dialogue_examples(cases)
+
+
 def prepare(worker, output, voice_sha256, examples, levels, requests, *, request_worker=None, request_voice_sha256=None):
     output.mkdir(mode=0o700)
     report = {"scope": "authored synthetic draft supervision, cue realization requires independent review",
@@ -287,6 +320,7 @@ def prepare(worker, output, voice_sha256, examples, levels, requests, *, request
                                  "verbatim": item.line, "spoken_request": request,
                                  "request_file": source.name, "request_sha256": request_digest,
                                  "variants": variants,
+                                 **({"role_contrast": item.role_contrast} if item.role_contrast else {}),
                                  **({"task": "conversational_reply"} if item.spoken_prompt else {})})
         for level in (str(value) for value in levels if value):
             report["pairs"].append({"id": f"{item.name}-{level}", "requested_expression": item.emotion,
@@ -356,6 +390,8 @@ def main():
     modes.add_argument("--conversation", action="store_true",
                        help="Render spontaneous conversational supervision with contrast cases")
     modes.add_argument("--dialogue-manifest", type=Path, help="Render independently authored conversational groups")
+    modes.add_argument("--role-contrast-manifest", type=Path,
+                       help="Render paired perform and review turns with the same quoted line")
     parser.add_argument("--five-level-dialogue", action="store_true",
                         help="Render a dialogue manifest at all five expression settings")
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
@@ -368,8 +404,8 @@ def main():
         parser.error("--repair-screen and --reuse-targets must be provided together")
     if bool(args.request_worker) != bool(args.request_voice_sha256):
         parser.error("the caller Talker needs its matching --request-voice-sha256")
-    if args.five_level_dialogue and args.dialogue_manifest is None:
-        parser.error("--five-level-dialogue requires --dialogue-manifest")
+    if args.five_level_dialogue and args.dialogue_manifest is None and args.role_contrast_manifest is None:
+        parser.error("--five-level-dialogue requires a dialogue or role-contrast manifest")
     worker = SophonSpeech(args.worker)
     caller = {"request_worker": SophonSpeech(args.request_worker) if args.request_worker else None,
               "request_voice_sha256": args.request_voice_sha256}
@@ -383,6 +419,8 @@ def main():
     )
     if args.dialogue_manifest is not None:
         examples = load_dialogue_examples(args.dialogue_manifest)
+    if args.role_contrast_manifest is not None:
+        examples = load_role_contrasts(args.role_contrast_manifest)
     if args.case:
         if unknown := set(args.case) - {example.name for example in examples}:
             parser.error(f"unknown cases: {', '.join(sorted(unknown))}")

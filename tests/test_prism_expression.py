@@ -1,9 +1,11 @@
 from collections import Counter
 from dataclasses import replace
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+import wave
 
 import pytest
 
@@ -30,8 +32,58 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     reply_contrast,
     transcript_teacher_target,
 )
-from prism_expression_fit_data import ExpressionExample  # noqa: E402
+import prepare_prism_expression_curriculum as curriculum  # noqa: E402
+from prism_expression_fit_data import ExpressionExample, load_examples  # noqa: E402
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput  # noqa: E402
+
+
+def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
+    examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
+    scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}
+    examples = [example for example in examples if example.role_contrast in scene_ids]
+    assert len(examples) == 8
+
+    def request(_worker, _text, path):
+        with wave.open(str(path), "wb") as audio:
+            audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            audio.writeframes(sha256(path.name.encode()).digest())
+        return sha256(path.read_bytes()).hexdigest()
+
+    def response(worker, text, path):
+        return {"file": path.name, "text": text, "waveform_sha256": request(worker, text, path)}
+
+    monkeypatch.setattr(curriculum, "write_request", request)
+    monkeypatch.setattr(curriculum, "render", response)
+    renders = tmp_path / "renders"
+    curriculum.prepare(None, renders, "voice", examples, (0, 2, 4), {})
+    manifest = renders / "summary.json"
+    report = json.loads(manifest.read_text())
+    screen = {"curriculum": {"groups": [
+        {"id": group["id"], "split": group["split"], "style": group["style"], "input_sha256": group["request_sha256"],
+         "request": {"expected": group["spoken_request"], "wer": int(group["id"] == "quote-low-tide-review")},
+         "targets": {level: {"expected": group["verbatim"], "wer": 0, "audio_sha256": asset["waveform_sha256"]}
+                     for level, asset in group["variants"].items()}}
+        for group in report["groups"]
+    ]}}
+    receipt = tmp_path / "screen.json"
+    receipt.write_text(json.dumps(screen))
+    admitted = load_examples(manifest, receipt)
+    assert {example.name for example in admitted["train"]} == {"quote-bakery-kettle-perform", "quote-bakery-kettle-review"}
+    examples = [example for example in admitted["train"] if example.level == 0]
+    replies = iter((SimpleNamespace(calls=(), text=examples[0].response),
+                    SimpleNamespace(calls=(SimpleNamespace(name="web_search"),), text="")))
+    backplane = SimpleNamespace(complete_turn=lambda *args, **kwargs: next(replies))
+    evaluation = expression_eval(backplane, {"system_prompt": "Reply.", "max_new_tokens": 32}, examples,
+                                 {example.input_sha256: None for example in examples}, tmp_path / "evaluation.json")
+    assert evaluation["role_contrast"] == {
+        "scenes": 1, "perform_cases": 1, "verbatim_performances": 1, "review_cases": 1,
+        "speakable_replies_to_review_requests": 0, "turns_with_unrequested_tools": 1,
+    }
+    report["groups"][1]["split"] = screen["curriculum"]["groups"][1]["split"] = "holdout"
+    manifest.write_text(json.dumps(report))
+    receipt.write_text(json.dumps(screen))
+    with pytest.raises(ValueError, match="role contrast crosses splits"):
+        load_examples(manifest, receipt)
 
 
 def test_transcript_teacher_masks_disagreement_and_rejects_token_drift():

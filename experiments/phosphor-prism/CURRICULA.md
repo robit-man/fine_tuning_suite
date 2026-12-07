@@ -154,6 +154,12 @@ Qualify a first milestone of p95 under 3 seconds from the final caller syllable 
 
 First measure fully resident decoding, reuse of an identical safe prefix, and codec-validated public-speech streaming on the matched route. Prefix reuse must preserve n-gram context, attention and recurrent state, media positions and tool scope across a continuation or interruption. Try a compatible speculative verifier after cache parity and residency. The pinned local checkpoint advertises MTP fields, and the tensor index contains no draft-head weights. Require exact greedy token parity, including after draft rejection and a revised acoustic turn, before any MTP replacement or candidate draft is evaluated for speed. Keep speculative drafts behind the commit fence. [DFlash block speculation](https://arxiv.org/abs/2602.06036) · [EAGLE-3 verifier](https://docs.vllm.ai/projects/speculators/en/stable/user_guide/algorithms/eagle3/)
 
+## Quoted dialogue and spoken intent
+
+Render `quotation_role_scenes.json` with `prepare_prism_expression_curriculum.py --role-contrast-manifest`. Each authored scene pairs a performance request and a feedback request containing the same words. The split belongs to the scene. Admit both roles together after the independent lexical screen confirms each request and multiple delivery levels. Keep all original recordings and screening failures in the evidence set.
+
+Reuse the expression fit's typed transcript, native audio and live tool-context replay alongside the pinned acoustic and tool-retention targets. The exact-word check applies to performance. Review the feedback for relevance and naturalness against the supplied line, and count unsolicited tool proposals for both roles. Requalify the original expressive, interruption, spoken tool and perceptual cohorts before promoting an adapter.
+
 ## Scheduled acoustic retention
 
 Use `python -m training_suite.training.acoustic_interpolation --native-recipe ... --native-recipe-sha256 ...` to export affine controls when the archived Prism continuation records the exact parent, frozen Qwen4 codec and native Omni feature extractor. Compare the parent, continuation and blends on fixed validation groups for auditory evidence, entity initiation, transcription, continuation and abstention. Select any validation candidate before replaying the sealed spoken and audiovisual retention suites or expanded auditory holdout.

@@ -64,7 +64,10 @@ def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight):
         local = 1.5 * adjustment.tanh()
         frames = anchor + scale * local
         logits, _, detail = emit(adapter, frames, len(labels))
-        loss = F.cross_entropy(logits, labels) + residual_weight * F.mse_loss(detail, target) + .02 * local.square().mean()
+        loss = F.cross_entropy(logits, labels)
+        if residual_weight:
+            loss = loss + residual_weight * F.mse_loss(detail, target)
+        loss = loss + .02 * local.square().mean()
         value = float(loss.detach())
         if value < best:
             best, fitted = value, frames.detach().clone()

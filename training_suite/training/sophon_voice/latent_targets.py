@@ -85,7 +85,7 @@ def captured_cursor_rows(trace, encoded, emitted):
 
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
-                    resume: bool = False, track_cursors: bool = False) -> dict:
+                    resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -127,9 +127,12 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     contract = {**identity, "seed": seed, "decoder_steps": 2, "sample_rate_hz": SAMPLE_RATE,
                 "capture_code_sha256": sha256(Path(__file__)),
                 "dtype": "native_stream_frames", "scope": "Native-generated latent and waveform pairs"}
+    track_cursors = track_cursors or track_text_memory
     if track_cursors:
         contract["cursors"] = "pre_step_native_cursor_for_each_emitted_frame"
         contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
+    if track_text_memory:
+        contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
     pinned = output / "source.json"
     if resume:
         if json.loads(pinned.read_text()) != contract:
@@ -139,7 +142,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     rows = []
     total_seconds = 0.
     core = engine.Core()
-    trace, encoded = [], []
+    trace, encoded, text_state = [], [], []
     if track_cursors:
         original_step = core.eng.step
 
@@ -155,6 +158,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 options = (conds or [None] * len(texts))[index] or {}
                 ids = options.get("ids")
                 encoded.append(list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM])
+            if track_text_memory:
+                text_state.extend(result)
             return result
 
         core.eng.step = measured_step
@@ -179,6 +184,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             pcm = bytearray()
             trace.clear()
             encoded.clear()
+            text_state.clear()
             if track_cursors:
                 torch.manual_seed(seed + index)
             session = engine.Session(core, language, None, pcm.extend)
@@ -198,7 +204,17 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             replay_pcm = replay_latents(core, engine, language, frames, adapter_plans, decoder_batches)
             if not replay_pcm or len(replay_pcm) % 2:
                 raise RuntimeError(f"native latent replay produced invalid PCM for {identifier}")
-            save_file({"frames": frames.cpu().contiguous()}, str(latent))
+            tensors = {"frames": frames.cpu().contiguous()}
+            if track_text_memory:
+                if len(text_state) != 1:
+                    raise ValueError("text memory capture requires one complete-text preparation")
+                memory, count, context, condition = text_state[0]
+                if count != len(encoded[0]) or memory.shape != (context + count, core.m.bos.numel()):
+                    raise ValueError("prepared text memory differs from the captured token geometry")
+                tensors["text_memory"] = memory.cpu().contiguous()
+                if condition is not None:
+                    tensors["text_condition"] = condition.cpu().contiguous()
+            save_file(tensors, str(latent))
             _wav(wav, pcm)
             _wav(replay, replay_pcm)
             row = {"id": identifier, "language": language, "tagged_text": text,

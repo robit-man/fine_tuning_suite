@@ -64,7 +64,7 @@ def _targets_from_args(args) -> None:
         upstream=_resolved(path, options["upstream"]), model_dir=model_dir,
         output=args.output, panel=panel, seed=args.seed, lease_gpu=settings["gpu_uuid"],
         memory_mib=settings["memory_mib"], max_audio_hours=args.max_audio_hours, resume=args.resume,
-        track_cursors=args.track_cursors,
+        track_cursors=args.track_cursors, track_text_memory=args.track_text_memory,
         identity={"config_sha256": sha256(path), "manifest_sha256": settings["panel_sha256"],
                   "model": report["model"], "upstream_commit": report["source_revision"],
                   "voice_sha256": model_files["voices/chelsie.safetensors"]},
@@ -115,6 +115,7 @@ def main(argv=None) -> None:
     targets.add_argument("--dry-run", action="store_true")
     targets.add_argument("--resume", action="store_true")
     targets.add_argument("--track-cursors", action="store_true", help="Record native token IDs, register and pre-step text cursors")
+    targets.add_argument("--track-text-memory", action="store_true", help="Also retain native text and cue conditioning for rehearsal")
     targets.set_defaults(run=_targets_from_args)
     baseline = stages.add_parser("baseline", help="Capture a pinned panel from a scoped original Talker worker")
     baseline.add_argument("--worker", required=True)

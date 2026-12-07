@@ -54,8 +54,20 @@
     },
     "focused_tests_passed": 53,
     "packaged_talker_smoke": {
-      "status": "initial_broker_denial_retry_supervised",
-      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/talker-smoke"
+      "status": "original_talker_startup_and_two_direct_syntheses_verified",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-original-packaged-talker-cap.jTjo8i",
+      "previous_failed_startup": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/talker-smoke",
+      "broker_lease_mib": 8000,
+      "allocator_cap_mib": 7200,
+      "plain_first_digital_pcm_ms": 85.7414579950273,
+      "tagged_first_digital_pcm_ms": 92.99340899451636,
+      "greedy_ctc_exact_word_matches": 2,
+      "whisper_exact_word_matches": 1,
+      "recordings": 2,
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-original-packaged-talker-cap.jTjo8i/dual-recognition-evidence.sha256",
+        "sha256": "38180a01f9cae7d4366e255ba7639e1c9b0c9d4e6c7651890b8d1ffebb609487"
+      }
     },
     "original_profile": "Combined original Qwen4 video and trained Omni layer residuals, preserved acoustic bridge, native low thinking",
     "first_candidate_failure": "Missing relative tokenizer modules in the pinned visual processor directory. Fixed and repeated with an empty Hugging Face cache.",

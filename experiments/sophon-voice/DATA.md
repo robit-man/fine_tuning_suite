@@ -46,6 +46,8 @@ Across the out-of-actor development trials, using recorded level alone reproduce
 
 ## Verification and handoff
 
+The ICSI voice timing intake now contains 257 pairs of a marked inhale and an unmarked gap on the same headset track, with 378 train, 66 development and 70 test clips. It uses the core NXT links from each dialogue act to word intervals and excludes the four speakers from the earlier timing check. All 514 inputs passed the native E2 codec contract. The native 25 Hz grid contains 49,396 code frames and assigns a complete first-word frame in 496 clips. The 3,704 possible-inhale frames represent annotated brackets. None carries a confirmed event timestamp. The original 16 kHz intervals, source markers, 24 kHz PCM and feature hashes are retained for the research lane. [Publisher terms](https://groups.inf.ed.ac.uk/ami/icsi/license.shtml) · [Corpus verification](</eval/fine-tuning-suite/sophon-voice/receipts/icsi-human-voice-targets.9ZMo41/verification.json>) · [Paired codec targets](</eval/fine-tuning-suite/sophon-voice/receipts/icsi-human-voice-targets.9ZMo41/targets/targets.json>)
+
 The admission check binds each 24 kHz excerpt to an immutable source artifact, its license text and transformation version. It measures WAV frames and waveform identity from bytes, rejects duplicate recordings and cross-split exact transcripts, and keeps a target speaker's sessions separate across fixed-voice splits. Multispeaker admission also checks provider speaker IDs for split overlap. Any supplied conditioning reference must use the same speaker in a distinct session with different words and remain in its target split. Dataset-wide recording and speaker identity resolution across unrelated publishers is a separate enrollment and provenance task.
 
 ```bash

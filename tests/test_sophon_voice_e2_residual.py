@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "experiments/sophon-voice"))
 
 from fit_e2_reference_residual import differentiate_chunk, load_enrollment  # noqa: E402
 from fit_e2_speaker_probe import predict  # noqa: E402
+from fit_e2_breath_duration import compress_prefix, editable_frames  # noqa: E402
 from fit_e2_breath_envelope import apply_envelope, cutoff  # noqa: E402
 from fit_talker_code_targets import emit, native_windows  # noqa: E402
 from prepare_talker_codec_alignment import emitted_codes, minimum_talker_frames  # noqa: E402
@@ -29,6 +30,20 @@ def test_e2_breath_envelope_keeps_the_preword_safety_margin_and_controls():
     torch.testing.assert_close(corrected[:, :, guarded:], mel[:, :, guarded:], rtol=0, atol=0)
     assert torch.all(mel == 1)
     assert apply_envelope(mel, None, delta) is mel
+
+
+def test_e2_breath_duration_moves_the_transition_without_resampling_it():
+    mel = torch.arange(78, dtype=torch.float32).reshape(1, 1, 78)
+    at = editable_frames(.76)
+    assert at == 30
+    shortened = compress_prefix(mel, at, .8)
+    removed = mel.shape[-1] - shortened.shape[-1]
+    assert removed == 5
+    assert torch.equal(shortened[..., :3], mel[..., :3])
+    assert torch.equal(shortened[..., at - removed - 3:], mel[..., at - 3:])
+    assert compress_prefix(mel, editable_frames(None), .8) is mel
+    assert compress_prefix(mel, at, 1.) is mel
+    assert compress_prefix(mel, 7, .8) is mel
 
 
 def test_recomputed_native_steps_preserve_conditioning_gradients_with_left_context():

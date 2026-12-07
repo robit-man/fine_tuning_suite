@@ -65,7 +65,7 @@ def assistant_target_loss(model, ids, target_start, *, target_logits_only=False)
     return model(input_ids=ids, labels=labels, use_cache=False).loss
 
 
-def train(args, updates, validation, *, target_logits_only=False, loss_weights=None):
+def train(args, updates, validation, *, target_logits_only=False, loss_weights=None, backward_target=None):
     import torch
     from peft import get_peft_model_state_dict, set_peft_model_state_dict
     from probe_ornith_lora import load_trainable
@@ -104,16 +104,26 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
     for step, batch in enumerate(updates[completed:], start=completed + 1):
         optimizer.zero_grad()
         losses = {}
+        preference_losses = {}
         weights = loss_weights[step - 1] if loss_weights is not None else None
         normalizer = sum(weights) if weights is not None else len(batch)
         for index, row in enumerate(batch):
-            value = loss(row)
-            weighted = value if weights is None else value * weights[index]
-            (weighted / normalizer).backward()
-            losses[row["id"]] = value.item()
+            if backward_target is None:
+                value = loss(row)
+                weighted = value if weights is None else value * weights[index]
+                (weighted / normalizer).backward()
+                losses[row["id"]] = value.item()
+            else:
+                scale = (1 if weights is None else weights[index]) / normalizer
+                chosen_loss, preference_loss = backward_target(row, loss, scale)
+                losses[row["id"]] = chosen_loss
+                if preference_loss is not None:
+                    preference_losses[row["id"]] = preference_loss
         norm = torch.nn.utils.clip_grad_norm_(list(trainable.values()), 1.0, error_if_nonfinite=True).item()
         optimizer.step()
         record = {"update": step, "loss_by_target": losses, "gradient_norm": norm}
+        if preference_losses:
+            record["preference_loss_by_target"] = preference_losses
         records.append(record)
         save_state(step, initial, records)
         print(json.dumps(record), flush=True)

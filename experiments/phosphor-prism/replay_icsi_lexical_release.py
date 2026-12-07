@@ -19,7 +19,22 @@ from screen_extended_spoken_intent import archive_interrupted_append, read_lines
 from tool_horizon_recording import file_sha, recording_directory
 
 
-class PrefixWhisper(WhisperModel):
+class MeasuredWhisper(WhisperModel):
+    """Record generation lengths before the transcription wrapper filters them."""
+
+    def generate_with_fallback(self, encoder_output, prompt, tokenizer, options):
+        result = super().generate_with_fallback(encoder_output, prompt, tokenizer, options)
+        self.decoded_tokens.append(len(result[0].sequences_ids[0]))
+        limit = options.max_new_tokens
+        if limit is not None:
+            # CTranslate2 Whisper 4.7.1 caps text decoding at half the total
+            # length or the positions remaining after the control prompt.
+            total = len(prompt) + limit
+            self.decode_caps.append(min(total // 2, limit + 1))
+        return result
+
+
+class PrefixWhisper(MeasuredWhisper):
     """Retain the draft and its feature padding at the encoder boundary."""
 
     draft_samples = None
@@ -47,18 +62,23 @@ def draft_audio(row, assets):
     return original[:2 * cutoff_samples], FIXED_FAST - delay_at_draft * 1000
 
 
-def recognize(asr, pcm):
+def recognize(asr, pcm, token_limit=None):
     wave = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+    asr.decoded_tokens = []
+    asr.decode_caps = []
     if isinstance(asr, PrefixWhisper):
         asr.draft_samples = len(wave)
     started = monotonic_ns()
     segments, _ = asr.transcribe(wave, language="en", beam_size=1, temperature=0,
-                                 condition_on_previous_text=False, without_timestamps=True)
+                                 condition_on_previous_text=False, without_timestamps=True, max_new_tokens=token_limit)
     words = WORD.findall(" ".join(segment.text for segment in segments).casefold())[-MAX_WORDS:]
-    return words, (monotonic_ns() - started) / 1e6
+    limit_reached = token_limit is not None and any(
+        count >= cap for count, cap in zip(asr.decoded_tokens, asr.decode_caps, strict=True)
+    )
+    return words, (monotonic_ns() - started) / 1e6, asr.decoded_tokens, asr.decode_caps, limit_reached
 
 
-def add_observations(rows, output, asr, model, assets):
+def add_observations(rows, output, asr, model, assets, token_limit):
     archive_interrupted_append(output)
     previous = read_lines(output)
     cached = {row["index"]: row for row in previous}
@@ -73,10 +93,12 @@ def add_observations(rows, output, asr, model, assets):
                 if cached[index]["pcm_sha256"] != digest or cached[index]["budget_ms"] != budget_ms:
                     raise ValueError("draft audio or deadline changed since recognition")
                 continue
-            words, elapsed = recognize(asr, pcm)
-            logit = float(model.decision_function([word_features(words, True)])[0]) if words else None
+            words, elapsed, generated, caps, limit_reached = recognize(asr, pcm, token_limit)
+            logit = float(model.decision_function([word_features(words, True)])[0]) if words and not limit_reached else None
             cached[index] = {"index": index, "pcm_sha256": digest, "samples": len(pcm) // 2,
-                             "asr_ms": elapsed, "budget_ms": budget_ms, "recognized_words": len(words), "logit": logit}
+                             "asr_ms": elapsed, "budget_ms": budget_ms, "recognized_words": len(words),
+                             "generated_tokens": generated, "decode_caps": caps, "limit_reached": limit_reached,
+                             "logit": logit}
             stream.write(json.dumps(cached[index], allow_nan=False) + "\n")
     return cached
 
@@ -107,7 +129,15 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--model-sha256", required=True)
     parser.add_argument("--compact-prefix", action="store_true")
+    parser.add_argument("--decode-token-limit", type=int)
     args = parser.parse_args()
+    if args.decode_token_limit is not None and args.decode_token_limit < 2:
+        parser.error("the decode token limit must allow room for text and a terminal token")
+    if args.decode_token_limit is not None:
+        import ctranslate2
+
+        if ctranslate2.__version__ != "4.7.1":
+            raise ValueError("the conservative capped-draft check is pinned to CTranslate2 Whisper 4.7.1")
     original = json.loads((args.fit / "result.json").read_text())
     checkpoint = args.fit / "lexical.joblib"
     model_path = args.recognizer / "model.bin"
@@ -117,7 +147,8 @@ def main():
     paths = (model_path, args.inventory, args.index, args.fit / "result.json", checkpoint,
              *sorted(path for path in args.recognizer.iterdir() if path.suffix in {".json", ".txt"}))
     encoder_input = "available_draft_frames" if args.compact_prefix else "padded_30_seconds"
-    identity = {"encoder_input": encoder_input, "source_digests": {str(path.resolve()): file_sha(path) for path in paths}}
+    identity = {"encoder_input": encoder_input, "decode_token_limit": args.decode_token_limit,
+                "source_digests": {str(path.resolve()): file_sha(path) for path in paths}}
     with recording_directory(args.out, identity, resume=True):
         result = args.out / "result.json"
         if result.is_file():
@@ -125,18 +156,20 @@ def main():
         lexical = joblib.load(checkpoint)
         if lexical["cutoff"] != original["cutoffs"]["lexical"] or lexical["max_words"] != MAX_WORDS:
             raise ValueError("lexical checkpoint differs from the frozen fit")
-        recognizer_type = PrefixWhisper if args.compact_prefix else WhisperModel
+        recognizer_type = PrefixWhisper if args.compact_prefix else MeasuredWhisper
         recognizer = recognizer_type(str(args.recognizer), device="cpu", compute_type="int8", cpu_threads=2,
                                      local_files_only=True)
-        recognize(recognizer, bytes(RATE * 2))
+        recognize(recognizer, bytes(RATE * 2), args.decode_token_limit)
         rows = [row for row in original["rows"] if row["split"] in {"calibration", "test"}]
-        seen = add_observations(rows, args.out / "observations.jsonl", recognizer, lexical["model"], assets)
+        seen = add_observations(rows, args.out / "observations.jsonl", recognizer, lexical["model"], assets,
+                                args.decode_token_limit)
         outcomes, cutoffs = evaluate(rows, seen, lexical["cutoff"])
         percentiles = np.percentile([row["asr_ms"] for row in seen.values()], [50, 95]).tolist()
         report = {
             "scope": "CPU recognition on isolated frozen headset prefixes, with an observed decoder time limit",
-            "encoder_input": encoder_input,
+            "encoder_input": encoder_input, "decode_token_limit": args.decode_token_limit,
             "recognized": len(seen), "within_budget": sum(row["asr_ms"] <= row["budget_ms"] for row in seen.values()),
+            "decode_limit_reached": sum(row["limit_reached"] for row in seen.values()),
             "recognition_ms": dict(zip(("p50", "p95"), percentiles, strict=True)),
             "cutoffs": cutoffs, "results": outcomes, "rows": rows,
         }

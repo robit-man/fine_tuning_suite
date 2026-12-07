@@ -56,3 +56,15 @@ def test_compact_encoder_keeps_only_draft_frames_and_alignment_padding(monkeypat
     compact = encoder.encode(full)
     assert compact.shape == (80, 202)
     np.testing.assert_array_equal(compact, full[:, :202])
+
+
+def test_capped_decoder_records_the_engine_limit_instead_of_the_request(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"))
+    runner = importlib.import_module("replay_icsi_lexical_release")
+    decoder = runner.MeasuredWhisper.__new__(runner.MeasuredWhisper)
+    decoder.decoded_tokens = []
+    decoder.decode_caps = []
+    generation = SimpleNamespace(sequences_ids=[[7] * 18])
+    monkeypatch.setattr(runner.WhisperModel, "generate_with_fallback", lambda *_: (generation,))
+    decoder.generate_with_fallback(None, [1, 2, 3, 4], None, SimpleNamespace(max_new_tokens=32))
+    assert decoder.decoded_tokens == decoder.decode_caps == [18]

@@ -1,4 +1,157 @@
 {
+  "native_isolated_breath_pcm": {
+    "status": "offline_candidate_rejected_pending_human_onset_annotations",
+    "scope": "Offline original native E2 and HiFT cue decoding with the enrolled voice and matched plain speech at the PCM boundary.",
+    "human_calibration": {
+      "events": 283,
+      "speakers": 26,
+      "median_relative_rms_db": -28.607771225353886
+    },
+    "pcm_parity": {
+      "registered": 22,
+      "exact_lexical_payloads": 22,
+      "prefix_ms": 352,
+      "median_cue_gain_db": -30.838798990803927
+    },
+    "all": {
+      "native-cue": {
+        "registered": 22,
+        "both_first": 10,
+        "both_full": 6,
+        "whisper_edits": 13,
+        "ctc_edits": 26,
+        "relative_to_delay_first_gains": 4,
+        "relative_to_delay_first_losses": 2
+      },
+      "plain": {
+        "registered": 22,
+        "both_first": 13,
+        "both_full": 9,
+        "whisper_edits": 13,
+        "ctc_edits": 17,
+        "relative_to_delay_first_gains": 7,
+        "relative_to_delay_first_losses": 2
+      },
+      "latent-reset": {
+        "registered": 22,
+        "both_first": 5,
+        "both_full": 3,
+        "whisper_edits": 22,
+        "ctc_edits": 42,
+        "relative_to_delay_first_gains": 3,
+        "relative_to_delay_first_losses": 6
+      },
+      "matched-delay": {
+        "registered": 22,
+        "both_first": 8,
+        "both_full": 7,
+        "whisper_edits": 17,
+        "ctc_edits": 20,
+        "relative_to_delay_first_gains": 0,
+        "relative_to_delay_first_losses": 0
+      },
+      "isolated-cue": {
+        "registered": 22,
+        "both_first": 8,
+        "both_full": 6,
+        "whisper_edits": 21,
+        "ctc_edits": 19,
+        "relative_to_delay_first_gains": 2,
+        "relative_to_delay_first_losses": 2
+      },
+      "unscaled-cue": {
+        "registered": 22,
+        "either_emitted_words": 21,
+        "both_emitted_words": 1,
+        "same_decoded_words": 0
+      },
+      "cue-only": {
+        "registered": 22,
+        "either_emitted_words": 16,
+        "both_emitted_words": 0,
+        "same_decoded_words": 0
+      }
+    },
+    "transfer": {
+      "native-cue": {
+        "registered": 10,
+        "both_first": 7,
+        "both_full": 4,
+        "whisper_edits": 2,
+        "ctc_edits": 6,
+        "relative_to_delay_first_gains": 3,
+        "relative_to_delay_first_losses": 1
+      },
+      "plain": {
+        "registered": 10,
+        "both_first": 8,
+        "both_full": 6,
+        "whisper_edits": 2,
+        "ctc_edits": 4,
+        "relative_to_delay_first_gains": 3,
+        "relative_to_delay_first_losses": 0
+      },
+      "latent-reset": {
+        "registered": 10,
+        "both_first": 4,
+        "both_full": 2,
+        "whisper_edits": 7,
+        "ctc_edits": 15,
+        "relative_to_delay_first_gains": 2,
+        "relative_to_delay_first_losses": 3
+      },
+      "matched-delay": {
+        "registered": 10,
+        "both_first": 5,
+        "both_full": 5,
+        "whisper_edits": 5,
+        "ctc_edits": 6,
+        "relative_to_delay_first_gains": 0,
+        "relative_to_delay_first_losses": 0
+      },
+      "isolated-cue": {
+        "registered": 10,
+        "both_first": 5,
+        "both_full": 5,
+        "whisper_edits": 9,
+        "ctc_edits": 3,
+        "relative_to_delay_first_gains": 1,
+        "relative_to_delay_first_losses": 1
+      },
+      "unscaled-cue": {
+        "registered": 10,
+        "either_emitted_words": 9,
+        "both_emitted_words": 1,
+        "same_decoded_words": 0
+      },
+      "cue-only": {
+        "registered": 10,
+        "either_emitted_words": 7,
+        "both_emitted_words": 0,
+        "same_decoded_words": 0
+      }
+    },
+    "ctc_cpu_padding_probe": {
+      "registered": 22,
+      "first_word_counts": {
+        "plain": 17,
+        "full_window_normalization": 14,
+        "speech_only_normalization_on_delayed_waveform": 14
+      },
+      "cpu_gpu_transcript_parity": {
+        "plain": 22,
+        "delayed": 21
+      }
+    },
+    "blind_listening": {
+      "prepared": 110,
+      "human_judgments": 0
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/native-isolated-breath.122QZw/evidence.sha256",
+      "sha256": "c05d0796dfb2b48f2e2812f7382123ac151b7f028fc8edb458cbf519225dd8eb"
+    }
+  },
   "respiro_human_causal_breath_transfer": {
     "status": "offline_fit_complete_native_opening_transfer_failed",
     "scope": "Audio-only offline training and test on publisher-labeled LibriTTS-R, with separate ICSI and frozen native Talker transfer diagnostics.",

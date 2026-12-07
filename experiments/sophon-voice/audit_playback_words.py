@@ -55,7 +55,9 @@ def audit(args):
         words = [{"word": word.word.strip(), "start_s": word.start, "end_s": word.end}
                  for segment in segments for word in segment.words or ()]
         rows.append({"id": case["id"], "input_sha256": sha256(audio), "reference": reference, "language": language,
-                     "transcript": transcript, "word_error_rate": word_error_rate(reference, transcript),
+                     "transcript": transcript, "word_error_rate": (
+                         None if case.get("nonlexical") is True and not reference
+                         else word_error_rate(reference, transcript)),
                      "words": words, "duration_s": case["samples"] / case.get("sample_rate_hz", SAMPLE_RATE),
                      "pcm_arrival_gap_max_ms": case["max_arrival_gap_ms"]})
         print(f"{case['id']} {transcript!r}", flush=True)

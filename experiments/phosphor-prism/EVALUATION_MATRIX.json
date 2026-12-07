@@ -667,6 +667,52 @@
     "pre_commit_dispatches_at_cut": 0,
     "focused_tests_passed": 9
   },
+  "ornith_fdb_v1_pause_cohort_complete": {
+    "status": "pause_cohort_scored_turn_taking_replay_continues",
+    "scope": "Workstation virtual speaker monitor on paired historical and native-thinking Ornith captures",
+    "paired_pause_recordings": 216,
+    "registered_turn_taking_recordings": 119,
+    "historical_audible_playbacks": 190,
+    "native_thinking_audible_playbacks": 122,
+    "newly_silent_recordings": 74,
+    "newly_silent_without_final_native_decision_by_cutoff": 56,
+    "paired_audible_playback_change": -0.3148148148148148,
+    "descriptive_clip_bootstrap_95": [
+      -0.38425925925925924,
+      -0.24537037037037038
+    ],
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-candor-complete-pause.0v3Y17/extended-phase-evidence.sha256",
+      "sha256": "c909d0c7a6914e3417fbfbd9582e82bd5e76effc2202297a7820dda1168c5f8b"
+    }
+  },
+  "ornith_fdb_v3_native_thinking_complete": {
+    "status": "official_tool_score_complete_independent_listening_pending",
+    "scope": "Workstation paired official tool score against the historical thinking-off capture",
+    "paired_recordings": 100,
+    "scenario_clusters": 79,
+    "native_thinking_requests_verified": 402,
+    "historical_exact_tool_passes": 25,
+    "native_thinking_exact_tool_passes": 25,
+    "paired_pass_gains": 5,
+    "paired_pass_losses": 5,
+    "paired_pass_change_scenario_cluster_bootstrap_95": [
+      -0.061855670103092786,
+      0.061224489795918366
+    ],
+    "exact_tool_selection_with_incomplete_arguments": 42,
+    "recordings_with_unlinked_native_calls_and_fixture_receipts": 8,
+    "upstream_fixture_gap_recordings": 19,
+    "audible_virtual_playback_recordings": 98,
+    "official_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-v3-full-review.rIDdzf/review.NJwlap/evidence.sha256",
+      "sha256": "f26c7fc45442698d6a70de001bf7c0d3d05ded66511bde6965d276671479ad27"
+    },
+    "failure_attribution": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-v3-native-result-attribution.ZA3nFF/evidence.sha256",
+      "sha256": "3e229a5762b08b36e76f61547b69d862170ccb47b057b67cdbb8f00449e22c9b"
+    }
+  },
   "ornith_horizon_short_cohort_failure": {
     "status": "short_horizon_failed_full_replay_continues",
     "scope": "Native-thinking Ornith on the deployed microphone client and original Talker",

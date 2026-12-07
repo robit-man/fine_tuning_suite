@@ -1,4 +1,42 @@
 {
+  "prism_post_effect_preferences": {
+    "status": "native_post_effect_targets_verified_fit_waiting_for_broker_audio_gate_open",
+    "scope": "Synthetic paired public decisions after a successful or failed native tool receipt. Original packaged Talker for the held-out caller recordings.",
+    "training_and_validation_pairs": {
+      "train": 50,
+      "validation": 20
+    },
+    "reserved_pairs": 20,
+    "external_holdout_prompts_checked": 1409,
+    "heldout_overlap_controls_rejected": 3,
+    "matched_updates_per_arm": 25,
+    "public_target_tokens_per_arm": 1555,
+    "teacher_forced_validation_continuations": 40,
+    "optimizer_started": false,
+    "caller_screen": {
+      "cases": 20,
+      "whisper_exact": 9,
+      "ctc_exact": 6,
+      "both_exact": 4,
+      "pairs": 10,
+      "pairs_exact": 2
+    },
+    "operator_playback_feedback": "Examples played at current workstation gain. Inventory and other pronunciations still need work.",
+    "focused_tests_passed": 39,
+    "eligible_for_release": false,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-post-receipt-preference.tQBZLH/evidence.sha256",
+      "sha256": "cd3af8844399c47d2805d2c8a9d417eed131a75f8322df5960425111d746afae"
+    },
+    "preflight": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-post-receipt-preference.tQBZLH/verified-fit/preference-preflight-evidence.sha256",
+      "sha256": "9028e2c9b53764976109d560ccb8f8c23c0db393194c3ddc9263696af506916a"
+    },
+    "caller_audio": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-post-receipt-preference.tQBZLH/heldout-audio-retry/final-caller-evidence.sha256",
+      "sha256": "aedf3ec14b024d8d2a17a0037f52bd2e6a88b21be98af399a346104d66fdc24a"
+    }
+  },
   "prism_local_offline_acoustic_bundle": {
     "status": "local_bundle_and_native_components_verified",
     "release_eligible": false,

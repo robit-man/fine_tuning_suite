@@ -18,22 +18,24 @@ def normalized(text):
     return tuple(re.findall(r"\w+", text.casefold()))
 
 
-def prior_prompts(value):
+def prior_prompts(value, *, prompt_keys=PROMPT_KEYS, user_messages=False):
     if isinstance(value, list):
         for entry in value:
-            yield from prior_prompts(entry)
+            yield from prior_prompts(entry, prompt_keys=prompt_keys, user_messages=user_messages)
     elif isinstance(value, dict):
+        if user_messages and value.get("role") == "user" and isinstance(value.get("content"), str):
+            yield value["content"]
         for key, entry in value.items():
-            if key in PROMPT_KEYS and isinstance(entry, str):
+            if key in prompt_keys and isinstance(entry, str):
                 yield entry
             elif key == "turns" and isinstance(entry, list):
                 for turn in entry:
                     if isinstance(turn, str):
                         yield turn
                     else:
-                        yield from prior_prompts(turn)
+                        yield from prior_prompts(turn, prompt_keys=prompt_keys, user_messages=user_messages)
             elif isinstance(entry, (dict, list)):
-                yield from prior_prompts(entry)
+                yield from prior_prompts(entry, prompt_keys=prompt_keys, user_messages=user_messages)
 
 
 def freeze(scenarios, gates, earlier):

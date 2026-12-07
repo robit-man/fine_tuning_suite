@@ -1,19 +1,23 @@
 """Measure production Ornith floor transfer with private workstation audio routes."""
 
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from threading import Condition, Thread
 import time
+from urllib.parse import urlsplit
 
 from egg_intent_effects import ARITHMETIC, assess_effect, host_observation
 from replay_egg_duplex_barge import AUDIBLE_PEAK, SpeakerMonitor, classify, one_event
 from replay_egg_production_voice import TERMINAL, inject
 from run_prism_intent_replay import command, stop
+from tool_horizon_recording import file_sha, next_attempt, publish_receipt, recording_directory
 
 
 class ClientEvents:
@@ -112,22 +116,48 @@ def score(case, events, blocks, old, fresh, injection_ns, before, after):
     return result
 
 
-def replay(args, case, capture_source, speaker_sink):
+@contextmanager
+def duplex_client(args, target, capture_source, speaker_sink):
+    argv = [
+        str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
+        "--token-file", str(args.token_file), "voice", "--suite", str(args.suite),
+        "--profile", str(args.profile), "--ornith-url", args.ornith_url, "--source",
+        capture_source, "--sink", speaker_sink, "--vad", str(args.vad), "--echo-cancelled-input",
+    ]
+    if args.catalog is None:
+        yield argv
+        return
+
+    from ornith_duplex_v3_portal import isolated_client_command
+    from tool_horizon_portal import horizon_portal
+
+    workspace = target / "workspace"
+    workspace.mkdir(mode=0o700)
+    profile = json.loads(args.profile.read_text())
+    token = args.token_file.read_text().strip()
+    with (target / "provider.jsonl").open("x", buffering=1) as log, horizon_portal(
+        workspace, args.catalog, token, lambda row: print(json.dumps(row), file=log)
+    ) as (portal, _):
+        argv[argv.index("--tools-url") + 1] = portal
+        endpoints = [urlsplit(url) for url in (portal, args.ornith_url, profile["speech_worker_url"])]
+        if any(endpoint.hostname != "127.0.0.1" or not endpoint.port for endpoint in endpoints):
+            raise ValueError("the bounded duplex client requires explicit IPv4 loopback endpoints")
+        with isolated_client_command(argv, target, [endpoint.port for endpoint in endpoints]) as invocation:
+            yield invocation
+
+
+def replay(args, case, capture_source, speaker_sink, panel_sha):
     target = args.out / case["id"]
     target.mkdir(mode=0o700)
     source = args.panel.parent
     initial = load_fixture(source, case["initial"])
     followup = load_fixture(source, case["followup"])
-    old = fresh = injected = None
+    old = fresh = scheduled = injected = None
     fault = None
     before = host_observation(case)
-    with (target / "client.log").open("x") as log, SpeakerMonitor(speaker_sink, target / "speaker.wav") as monitor:
-        client = subprocess.Popen([
-            sys.executable, "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
-            "--token-file", str(args.token_file), "voice", "--suite", str(args.suite),
-            "--profile", str(args.profile), "--ornith-url", args.ornith_url, "--source",
-            capture_source, "--sink", speaker_sink, "--vad", str(args.vad), "--echo-cancelled-input",
-        ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with (duplex_client(args, target, capture_source, speaker_sink) as invocation,
+          (target / "client.log").open("x") as log, SpeakerMonitor(speaker_sink, target / "speaker.wav") as monitor):
+        client = subprocess.Popen(invocation, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         tracker = ClientEvents(client, log)
         try:
             tracker.wait(lambda: one_event(tracker.rows, "listening"), "production client did not listen", timeout=15)
@@ -144,8 +174,8 @@ def replay(args, case, capture_source, speaker_sink):
             old = first["generation"]
             audible = tracker.wait(lambda: monitor.audible(first["monotonic_us"] * 1000, time.monotonic_ns()),
                                    "initial reply did not reach the speaker monitor", timeout=5)
-            schedule = audible[0]["read_ns"] + case.get("delay_ms", args.delay_ms) * 1_000_000
-            time.sleep(max(0, (schedule - time.monotonic_ns()) / 1e9))
+            scheduled = audible[0]["read_ns"] + case.get("delay_ms", args.delay_ms) * 1_000_000
+            time.sleep(max(0, (scheduled - time.monotonic_ns()) / 1e9))
             if terminal(tracker.rows, old):
                 raise RuntimeError("initial reply ended before planned interruption")
             injected = time.monotonic_ns()
@@ -170,11 +200,14 @@ def replay(args, case, capture_source, speaker_sink):
 
     after = host_observation(case)
     result = score(case, tracker.rows, monitor.blocks, old, fresh, injected, before, after)
-    result.update(error=fault, requested_delay_ms=case.get("delay_ms", args.delay_ms),
+    result.update(error=fault, requested_delay_ms=case.get("delay_ms", args.delay_ms), scheduled_injection_ns=scheduled,
                   input_sha256={key: case[key]["sha256"] for key in ("initial", "followup")},
                   scope="paced validation PCM and uncalibrated virtual speaker monitor")
     for name, value in (("events", tracker.rows), ("speaker-blocks", monitor.blocks), ("summary", result)):
         (target / f"{name}.json").write_text(json.dumps(value, indent=2) + "\n")
+    publish_receipt(target, {"schema": "ornith-matched-duplex.v1", "case": case["id"], "runtime_id": args.runtime_id,
+                             "panel_sha256": panel_sha, "error": fault,
+                             "raw_artifacts": {path.name: file_sha(path) for path in target.iterdir() if path.is_file()}})
     return result
 
 
@@ -182,32 +215,48 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("panel", "out", "suite", "profile", "token-file", "vad"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    parser.add_argument("--tools-url", required=True)
+    tool_source = parser.add_mutually_exclusive_group(required=True)
+    tool_source.add_argument("--tools-url")
+    tool_source.add_argument("--catalog", type=Path)
     parser.add_argument("--ornith-url", required=True)
+    parser.add_argument("--client-python", type=Path, default=Path(sys.executable))
     parser.add_argument("--delay-ms", type=int, default=250)
     parser.add_argument("--timeout", type=int, default=75)
+    parser.add_argument("--runtime-id", default="ornith-workstation-duplex")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
+    args.out = args.out.resolve()
     cases = json.loads(args.panel.read_text())
-    if not cases or len({case["id"] for case in cases}) != len(cases):
-        raise ValueError("expected a nonempty panel of distinct cases")
+    keys = {case["id"] for case in cases}
+    if not cases or len(keys) != len(cases) or any(re.fullmatch(r"[a-z0-9_-]+", key) is None for key in keys):
+        raise ValueError("expected a nonempty panel of distinct workspace labels")
     for case in cases:
         if case["expected_tool"] == "safe_math_eval":
             ARITHMETIC[case["pair"]] = tuple(case["allowed_expressions"])
-    args.out.mkdir(mode=0o700)
+    panel_sha = file_sha(args.panel)
+    identity = {"runtime_id": args.runtime_id, "panel_sha256": panel_sha, "profile_sha256": file_sha(args.profile),
+                "vad_sha256": file_sha(args.vad), "ornith_url": args.ornith_url, "tools_url": args.tools_url,
+                "catalog_sha256": file_sha(args.catalog) if args.catalog else None,
+                "suite": str(args.suite.resolve(strict=True)), "client_python": str(args.client_python),
+                "delay_ms": args.delay_ms, "timeout": args.timeout}
+    args.catalog = json.loads(args.catalog.read_text()) if args.catalog else None
     source, sink = (f"ornith_duplex_{os.getpid()}_{kind}" for kind in ("input", "output"))
     modules = []
-    try:
-        for name, rate in ((source, 16_000), (sink, 24_000)):
-            modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
-                                   f"rate={rate}", "channels=1", "format=s16le"))
-        with (args.out / "rows.jsonl").open("x", buffering=1) as output:
-            for case in cases:
-                result = replay(args, case, f"{source}.monitor", sink)
-                print(json.dumps(result), file=output)
-                print(json.dumps({key: result[key] for key in ("case", "kind", "barge_in_detected", "error")}), flush=True)
-    finally:
-        for module in reversed(modules):
-            command("pactl", "unload-module", module)
+    with recording_directory(args.out, identity, resume=args.resume):
+        try:
+            for name, rate in ((source, 16_000), (sink, 24_000)):
+                modules.append(command("pactl", "load-module", "module-null-sink", f"sink_name={name}",
+                                       f"rate={rate}", "channels=1", "format=s16le"))
+            with (args.out / "rows.jsonl").open("a" if args.resume else "x", buffering=1) as output:
+                for case in cases:
+                    if next_attempt(args.out, case["id"], args.runtime_id, panel_sha):
+                        result = replay(args, case, f"{source}.monitor", sink, panel_sha)
+                        print(json.dumps(result), file=output)
+                        print(json.dumps({key: result[key] for key in ("case", "kind", "barge_in_detected", "error")}),
+                              flush=True)
+        finally:
+            for module in reversed(modules):
+                command("pactl", "unload-module", module)
 
 
 if __name__ == "__main__":

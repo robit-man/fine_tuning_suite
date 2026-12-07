@@ -1226,6 +1226,39 @@
       "sha256": "0a5b4f9549e10ad1500d800dd1797b0cb2de718c7c93b210efd76630f20d1b66"
     }
   },
+  "prism_matched_duplex_replacement_and_repair_failure": {
+    "status": "false_interruption_floor_transfer_and_grounded_repair_failed_frozen_replay_continues",
+    "scope": "Deployed Prism microphone client and original Talker on virtual PipeWire audio",
+    "sealed_at_cut": 49,
+    "registered_cases": 160,
+    "prior_rows_reproduced": 36,
+    "registered_interruptions": 80,
+    "sealed_interruptions": 29,
+    "confirmed_interruptions_cut_in_window": 25,
+    "verified_control_windows": 16,
+    "registered_controls": 80,
+    "confirmed_false_cuts": 6,
+    "false_cuts_on_spoken_backchannels": 6,
+    "completed_floor_transfers": 13,
+    "maximum_possible_floor_transfers": 64,
+    "maximum_possible_grounded_repairs": 65,
+    "reviewable_speaker_clips": 42,
+    "replacement_failure_stages": {
+      "tool_dispatch_without_reply_or_pcm": 12,
+      "completed_floor_transfer": 13,
+      "anchor_not_cut_in_window": 1,
+      "anchor_inaudible_at_injection": 3
+    },
+    "tool_dispatches_without_reply_or_pcm": 62,
+    "replacement_provider_scope_denials": 49,
+    "denials_after_earlier_discovery_advertised_the_tool": 42,
+    "tool_only_median_commit_to_first_tool_ms": 50685.728444,
+    "tool_only_median_dispatch_to_result_ms": 26.747556,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-duplex-replacement-stage.i0fFJV/complete-cut-evidence.sha256",
+      "sha256": "63e14c80efa0874f548de738ef743a908be2507c3afbb7a7f063d7d6c99ad896"
+    }
+  },
   "icsi_floor_deadline_supervision": {
     "status": "both_variants_failed_offline_timing_and_false_cut_targets",
     "scope": "Offline ICSI development with the reused speaker-disjoint split and frozen causal features",

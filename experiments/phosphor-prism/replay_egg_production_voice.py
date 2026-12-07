@@ -98,14 +98,16 @@ def pin_cases(panel, pcm, pairs):
     return manifest, chosen
 
 
-def inject(endpoint, audio):
-    data = audio + bytes(48000)
-    start = time.monotonic()
+def inject(endpoint, audio, *, trailing_seconds=1.5):
+    data = audio + bytes(round(trailing_seconds * 32_000))
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
         sender.settimeout(2)
+        start_ns = time.monotonic_ns()
         for index, offset in enumerate(range(0, len(data), 640)):
             sender.sendto(data[offset:offset + 640].ljust(640, b"\0"), str(endpoint))
-            time.sleep(max(0.0, start + (index + 1) * 0.020 - time.monotonic()))
+            deadline_ns = start_ns + (index + 1) * 20_000_000
+            time.sleep(max(0, deadline_ns - time.monotonic_ns()) / 1e9)
+    return start_ns
 
 
 def turn_boundary(events):

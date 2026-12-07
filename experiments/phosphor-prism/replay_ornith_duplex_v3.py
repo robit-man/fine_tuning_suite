@@ -31,53 +31,62 @@ def local_port(url, *, speech=False):
     return endpoint.port
 
 
-def collect(args, directory, pcm, profile_path, decoder_ports, discovery, latency, sinks):
+def collect_voice(args, directory, pcm, profile_path, decoder_ports, sinks, portal, token_path, *,
+                  output_name, trailing_seconds, followup_seconds):
     input_sink, output_sink = sinks
+    command = [
+        str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", portal,
+        "--token-file", str(token_path), "voice", "--suite", str(args.suite), "--profile", str(profile_path),
+        "--ornith-url", args.decoder, "--source", f"{input_sink}.monitor", "--sink", output_sink,
+        "--vad", str(args.vad), "--echo-cancelled-input",
+    ]
+    error = input_start_ns = None
+    with (isolated_client_command(command, directory, (*decoder_ports, local_port(portal))) as isolated,
+          SpeakerMonitor(output_sink, directory / output_name, sample_rate=24_000) as monitor,
+          (directory / "client.log").open("x") as log):
+        env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": os.pathsep.join(
+            str(path) for path in (args.harness, args.suite, *args.client_dep)), "PYTHONDONTWRITEBYTECODE": "1"}
+        client = subprocess.Popen(isolated, cwd=args.harness, env=env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        tracker = ClientEvents(client, log)
+        try:
+            tracker.wait(lambda: one_event(tracker.rows, "listening"),
+                         "the deployed voice client did not listen", timeout=15)
+            ready = tracker.wait(lambda: one_event(tracker.rows, "voice_validation_ready"),
+                                 "the production PCM validation socket did not open", timeout=4)
+            endpoint = Path(ready["socket"])
+            if not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077 or ready["frame_bytes"] != 640:
+                raise ValueError("unexpected production PCM input socket")
+            input_start_ns = inject(endpoint, pcm, trailing_seconds=trailing_seconds)
+            expires = time.monotonic() + followup_seconds
+            while time.monotonic() < expires and client.poll() is None:
+                time.sleep(min(.15, max(0.0, expires - time.monotonic())))
+            if client.poll() is not None:
+                error = f"Ornith client exited before completing the capture window ({client.returncode})"
+        except (OSError, RuntimeError, ValueError) as exc:
+            error = str(exc)
+        finally:
+            stop(client)
+            tracker.reader.join(timeout=5)
+            client.stdout.close()
+    return tracker.rows, monitor.blocks, input_start_ns, error
+
+
+def collect(args, directory, pcm, profile_path, decoder_ports, discovery, latency, sinks):
     portal_rows = []
     token = secrets.token_hex()
     token_path = directory / "portal-auth"
     token_path.touch(mode=0o600, exist_ok=False)
     token_path.write_text(token + "\n")
-    error = None
     start_ns = time.monotonic_ns()
     try:
         with benchmark_portal(args.source, discovery, latency, token, portal_rows.append) as portal:
-            command = [
-                str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", portal,
-                "--token-file", str(token_path), "voice", "--suite", str(args.suite), "--profile", str(profile_path),
-                "--ornith-url", args.decoder, "--source", f"{input_sink}.monitor", "--sink", output_sink,
-                "--vad", str(args.vad), "--echo-cancelled-input",
-            ]
-            with (isolated_client_command(command, directory, (*decoder_ports, local_port(portal))) as isolated,
-                  SpeakerMonitor(output_sink, directory / "output.wav", sample_rate=24_000) as monitor,
-                  (directory / "client.log").open("x") as log):
-                env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": os.pathsep.join(
-                    str(path) for path in (args.harness, args.suite, *args.client_dep)),
-                    "PYTHONDONTWRITEBYTECODE": "1"}
-                client = subprocess.Popen(isolated, cwd=args.harness, env=env, text=True,
-                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                tracker = ClientEvents(client, log)
-                try:
-                    tracker.wait(lambda: one_event(tracker.rows, "listening"), "the deployed voice client did not listen", timeout=15)
-                    ready = tracker.wait(lambda: one_event(tracker.rows, "voice_validation_ready"),
-                                         "the production PCM validation socket did not open", timeout=4)
-                    endpoint = Path(ready["socket"])
-                    if not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077 or ready["frame_bytes"] != 640:
-                        raise ValueError("unexpected production PCM input socket")
-                    inject(endpoint, pcm)
-                    expires = time.monotonic() + args.timeout
-                    while time.monotonic() < expires and client.poll() is None:
-                        time.sleep(.15)
-                    if client.poll() is not None:
-                        error = f"Ornith client exited before completing the capture window ({client.returncode})"
-                except (OSError, RuntimeError, ValueError) as exc:
-                    error = str(exc)
-                finally:
-                    stop(client)
-                    tracker.reader.join(timeout=5)
-                    client.stdout.close()
-        audible = any(block["peak"] >= 200 for block in monitor.blocks)
-        return tracker.rows, portal_rows, start_ns, audible, error
+            events, blocks, _, error = collect_voice(
+                args, directory, pcm, profile_path, decoder_ports, sinks, portal, token_path,
+                output_name="output.wav", trailing_seconds=1.5, followup_seconds=args.timeout,
+            )
+        audible = any(block["peak"] >= 200 for block in blocks)
+        return events, portal_rows, start_ns, audible, error
     finally:
         token_path.unlink(missing_ok=True)
 

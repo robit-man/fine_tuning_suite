@@ -1711,6 +1711,159 @@
       "sha256": "ab9c7ea65cd2becb2aa74ade1b503add571956fe550c7d0b08b344cd4149c495"
     }
   },
+  "ornith_thinking_extended_intent_positive_gate_failed": {
+    "status": "positive_and_negative_extended_intent_gates_failed_while_replay_continues",
+    "scope": "Deployed Ornith microphone client and original Talker, exact frozen workstation caller PCM",
+    "sealed_cases": 79,
+    "native_thinking_requests": 319,
+    "unwanted_dispatch_cases": 25,
+    "unwanted_dispatch_events": 56,
+    "negative_cases_registered": 300,
+    "comparative_negative_dispatch_known_in_both_arms": {
+      "paired_cases": 49,
+      "scenario_groups": 35,
+      "historical": 21,
+      "current": 23,
+      "gains": 4,
+      "losses": 2,
+      "paired_change": 0.04081632653061224,
+      "descriptive_scenario_cluster_bootstrap_95": [
+        -0.05660377358490566,
+        0.14285714285714285
+      ]
+    },
+    "verified_native_decisions_with_intent_cues": 7,
+    "registered_positives": 120,
+    "required_exact_positive_completion": 108,
+    "fully_failed_positives": 15,
+    "maximum_possible_positive_completion": 105,
+    "captured_positives": 19,
+    "review_eligible": 4,
+    "positive_failure_stage_counts": {
+      "arguments": 6,
+      "tool_selection": 1,
+      "missing_action": 3,
+      "receipt_linkage": 1,
+      "filesystem_discovery": 4
+    },
+    "positive_capture_details_by_stage": {
+      "verified": {
+        "clean_capture_with_independent_cues": 3,
+        "clean_capture_with_native_and_independent_cues": 3
+      },
+      "arguments": {
+        "clean_capture_with_independent_cues": 2
+      },
+      "filesystem_discovery": {
+        "clean_capture_with_independent_cues": 1
+      }
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-extended-intent-bounds.psLvkF/argument-trace-evidence.sha256",
+      "sha256": "e56a76a51c34053e5ed30e6a4603d86ad20d0b0f49d8a4d9ab60cd422461ef4b"
+    }
+  },
+  "duplex_fixture_transfer_frozen_icsi": {
+    "status": "all_frozen_icsi_variants_failed_fixture_false_cut_limit",
+    "scope": "Caller-only virtual fixture transfer of frozen ICSI thresholds with a silent 800 ms prelude. All thresholds were kept fixed.",
+    "registered_panel_sha256": "7e1da5b3dc345c17931e5f3736e2820cafeadc24c936ff41d935dbff59e925d1",
+    "registered_cases": {
+      "backchannel": 32,
+      "interrupt": 80,
+      "noise": 24,
+      "pause": 24
+    },
+    "exact_stock_control_reproductions": 1280,
+    "causal_controls_by_kind": [
+      "backchannel",
+      "interrupt",
+      "noise",
+      "pause"
+    ],
+    "fixed_thresholds": {
+      "archived_icsi_pretrained": 2.0116017980468723,
+      "deadline_supervision": 1.757187639805183,
+      "deadline_and_pre_onset_supervision": 2.1505821101402756
+    },
+    "results": {
+      "archived_icsi_pretrained": {
+        "continuous": {
+          "intended_detected_every_phase": 80,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 24
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 0,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 80
+        },
+        "silero_candidate_320ms": {
+          "intended_detected_every_phase": 80,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 0
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 80,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 0
+        }
+      },
+      "deadline_supervision": {
+        "continuous": {
+          "intended_detected_every_phase": 80,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 24
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 0,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 80
+        },
+        "silero_candidate_320ms": {
+          "intended_detected_every_phase": 80,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 0
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 68,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 0
+        }
+      },
+      "deadline_and_pre_onset_supervision": {
+        "continuous": {
+          "intended_detected_every_phase": 80,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 24
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 0,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 80
+        },
+        "silero_candidate_320ms": {
+          "intended_detected_every_phase": 59,
+          "intended_detected_any_phase": 80,
+          "any_phase_false_by_kind": {
+            "backchannel": 32,
+            "pause": 0,
+            "noise": 0
+          },
+          "intended_within_150ms_from_first_silero_positive_every_phase": 53,
+          "intended_with_crossing_before_first_silero_positive_in_any_phase": 0
+        }
+      }
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/duplex-fixture-icsi-transfer.GevV4N/complete-evidence.sha256",
+      "sha256": "b40d4f1ccc9d5d84212487da561d82b27a00abaf323f046f59ccecd097068d40"
+    }
+  },
   "duplex_registered_panel_vad_duration_frontier": {
     "status": "no_tested_duration_met_joint_counts_across_all_frame_alignments",
     "scope": "The same registered caller fixtures across eight deterministic frame phases. Both onset clocks describe offline virtual input.",

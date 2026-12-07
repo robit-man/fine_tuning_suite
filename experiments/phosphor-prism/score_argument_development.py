@@ -92,7 +92,7 @@ def score(cases, inputs, root, runtime_id, panel_sha):
         rows.append(row)
         paired[(row["split"], row["family"], row["group_id"])][row["variant"]] = row
         cell = f"{row['split']}.{row['family']}.{row['variant']}"
-        stages[cell][outcome["stage"]] += 1
+        stages[cell][row["stage"]] += 1
         total = groups[cell]
         total["attempted"] += 1
         for key in COUNTS:

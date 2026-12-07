@@ -1,9 +1,45 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
+
+
+def test_argument_development_totals_use_each_case_outcome(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT))
+    import score_argument_development as scorer
+
+    cases = [
+        {"id": variant, "variant": variant, "group_id": "one-task", "split": "development",
+         "template_cluster": "arithmetic", "expected_files": {},
+         "turns": [{"required": [] if variant == "quoted" else [{"tool": "safe_math_eval"}]}]}
+        for variant in ("direct", "corrected", "quoted")
+    ]
+    receipt = {
+        "runtime_id": "runtime", "panel_sha256": "panel",
+        "raw_artifacts": {"events.json": sha256(b"[]").hexdigest()},
+        "independent_end_files_sha256": {},
+        "turns": [{"pcm_sha256": "caller", "events_artifact": "events.json",
+                   "commit_count": 1, "generation": 1, "executions": []}],
+    }
+    for case_id in ("corrected", "quoted"):
+        directory = tmp_path / case_id
+        directory.mkdir()
+        (directory / "events.json").write_bytes(b"[]")
+        (directory / "receipt.json").write_text(json.dumps(receipt))
+    inputs = {case["id"]: {"utterances": [{"pcm_sha256": "caller"}]} for case in cases}
+
+    report = scorer.score(cases, inputs, tmp_path, "runtime", "panel")
+
+    assert report["stages"] == {
+        "development.arithmetic.direct": {"missing_capture": 1},
+        "development.arithmetic.corrected": {"missing_action": 1},
+        "development.arithmetic.quoted": {"verified": 1},
+    }
+    assert report["groups"]["development.arithmetic.corrected"]["recorded"] == 1
+    assert report["paired_variants"]["development.arithmetic"]["matched_groups"] == 1
 
 
 def test_shared_client_admission_retries_and_archives_a_capacity_rejection(monkeypatch, tmp_path):

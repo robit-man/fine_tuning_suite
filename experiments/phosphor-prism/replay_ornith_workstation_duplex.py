@@ -118,8 +118,11 @@ def score(case, events, blocks, old, fresh, injection_ns, before, after):
 
 @contextmanager
 def duplex_client(args, target, capture_source, speaker_sink):
+    entry = ["-m", "sophon_harness.cli"]
+    if args.trace_caller:
+        entry = [str(Path(__file__).with_name("trace_ornith_caller_pcm.py")), str(target / "caller.pcmtrace")]
     argv = [
-        str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
+        str(args.client_python), "-u", *entry, "--tools-url", args.tools_url,
         "--token-file", str(args.token_file), "voice", "--suite", str(args.suite),
         "--profile", str(args.profile), "--ornith-url", args.ornith_url, "--source",
         capture_source, "--sink", speaker_sink, "--vad", str(args.vad), "--echo-cancelled-input",
@@ -153,6 +156,7 @@ def replay(args, case, capture_source, speaker_sink, panel_sha):
     initial = load_fixture(source, case["initial"])
     followup = load_fixture(source, case["followup"])
     old = fresh = scheduled = injected = None
+    initial_started = initial_finished = followup_finished = None
     fault = None
     before = host_observation(case)
     with (duplex_client(args, target, capture_source, speaker_sink) as invocation,
@@ -168,7 +172,8 @@ def replay(args, case, capture_source, speaker_sink, panel_sha):
             if not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077 or ready["frame_bytes"] != 640:
                 raise RuntimeError("unexpected private validation socket")
             tracker.wait(lambda: monitor.blocks, "virtual sink did not deliver data", timeout=5)
-            inject(endpoint, initial)
+            initial_started = inject(endpoint, initial)
+            initial_finished = time.monotonic_ns()
             first = tracker.wait(lambda: one_event(tracker.rows, "first_non_silent_pcm"),
                                  "initial reply did not reach first speaker PCM", timeout=args.timeout)
             old = first["generation"]
@@ -180,6 +185,7 @@ def replay(args, case, capture_source, speaker_sink, panel_sha):
                 raise RuntimeError("initial reply ended before planned interruption")
             injected = time.monotonic_ns()
             injected = inject(endpoint, followup)
+            followup_finished = time.monotonic_ns()
             if case["kind"] == "interrupt":
                 commit = tracker.wait(lambda: next((
                     row for row in tracker.rows if row["event"] == "turn_committed" and row["generation"] > old
@@ -203,6 +209,9 @@ def replay(args, case, capture_source, speaker_sink, panel_sha):
     result.update(error=fault, requested_delay_ms=case.get("delay_ms", args.delay_ms), scheduled_injection_ns=scheduled,
                   input_sha256={key: case[key]["sha256"] for key in ("initial", "followup")},
                   scope="paced validation PCM and uncalibrated virtual speaker monitor")
+    if args.trace_caller:
+        result["caller_trace"] = {"artifact": "caller.pcmtrace", "initial_sender_ns": [initial_started, initial_finished],
+                                  "followup_sender_ns": [injected, followup_finished]}
     for name, value in (("events", tracker.rows), ("speaker-blocks", monitor.blocks), ("summary", result)):
         (target / f"{name}.json").write_text(json.dumps(value, indent=2) + "\n")
     publish_receipt(target, {"schema": "ornith-matched-duplex.v1", "case": case["id"], "runtime_id": args.runtime_id,
@@ -225,6 +234,7 @@ def main():
     parser.add_argument("--runtime-id", default="ornith-workstation-duplex")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--trace-caller", action="store_true", help="record the detector PCM and measured sender windows")
     args = parser.parse_args()
     args.out = args.out.resolve()
     cases = json.loads(args.panel.read_text())
@@ -242,6 +252,8 @@ def main():
                 "catalog_sha256": file_sha(args.catalog) if args.catalog else None,
                 "suite": str(args.suite.resolve(strict=True)), "client_python": str(args.client_python),
                 "delay_ms": args.delay_ms, "timeout": args.timeout}
+    if args.trace_caller:
+        identity["trace_caller"] = True
     args.catalog = json.loads(args.catalog.read_text()) if args.catalog else None
     source, sink = (f"ornith_duplex_{os.getpid()}_{kind}" for kind in ("input", "output"))
     modules = []

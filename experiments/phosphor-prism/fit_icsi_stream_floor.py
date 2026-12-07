@@ -93,7 +93,7 @@ def describe(frames, stop):
     return np.concatenate((recent.mean(axis=0), recent.std(axis=0), recent.max(axis=0), change))
 
 
-def collect(rows, assignments, assets, vad):
+def collect(rows, assignments, assets, vad, *, caller_prefix=None):
     examples, excluded = [], Counter()
     actor_features, floor_features, owners, times = [], [], [], []
     for row in rows:
@@ -120,7 +120,7 @@ def collect(rows, assignments, assets, vad):
         # The delay schedule, acoustic features, and model do not receive the annotation clock.
         first = {ms: next((step for step in seq if LEAD - TOLERANCE <= step * FRAME <= end + TOLERANCE), None)
                  for ms, seq in starts.items()}
-        actor_window = series(actor)
+        actor_window = np.column_stack((series(actor), activity))
         floor_window = series(floor)
         for wait in WAIT_MS:
             if first[64] is None:
@@ -128,7 +128,9 @@ def collect(rows, assignments, assets, vad):
             stop = first[64] + wait // CAUSAL_FRAME_MS
             if stop > len(actor_window):
                 continue
-            actor_features.append(describe(np.column_stack((actor_window, activity)), stop))
+            features = (describe(actor_window, stop) if caller_prefix is None
+                        else caller_prefix(actor_window, stop, first[64]))
+            actor_features.append(features.ravel())
             floor_features.append(describe(floor_window, stop))
             owners.append(len(examples))
             times.append((stop * FRAME - LEAD) * 1_000 / RATE)

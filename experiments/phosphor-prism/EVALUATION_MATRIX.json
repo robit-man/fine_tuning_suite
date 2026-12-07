@@ -1,4 +1,56 @@
 {
+  "prism_local_offline_acoustic_bundle": {
+    "status": "sealed_local_assets_and_offline_cpu_inspection_passed",
+    "release_eligible": false,
+    "asset_files": 3568,
+    "asset_bytes": 122488362732,
+    "source_plan": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/plan-v2.json",
+    "bundle": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/bundle-v2",
+      "manifest_sha256": "4effac9eaca597f8c5d808a20af19e10ced30b21f388b2c6b33afecda5032615"
+    },
+    "dependency_overlay": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/runtime-overlay-v4",
+      "manifest_sha256": "c37ba2510c0cb976e317f706c41972f549c4d9de685ce7cce5e8cceb448fcba3"
+    },
+    "offline_result": {
+      "scope": "Offline package CPU inspection only. No neural model inference or external Portal was used.",
+      "native_transformers_used": true,
+      "speech_tokenizers_opened": [
+        "base",
+        "talker220"
+      ],
+      "native_assistant_codec_round_trip": true,
+      "qwen4_indexed_tensors": 1435,
+      "copied_native_shards": {
+        "model-00001-of-00003.safetensors": 251,
+        "model-00002-of-00003.safetensors": 697,
+        "model-00003-of-00003.safetensors": 487
+      },
+      "copied_donor_towers": {
+        "thinker.audio_tower.": {
+          "model-00001-of-00015.safetensors": 525
+        },
+        "thinker.visual.": {
+          "model-00001-of-00015.safetensors": 351
+        }
+      },
+      "voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+      "original_visual_processor_opened": true
+    },
+    "focused_tests_passed": 53,
+    "packaged_talker_smoke": {
+      "status": "initial_broker_denial_retry_supervised",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/talker-smoke"
+    },
+    "original_profile": "Combined original Qwen4 video and trained Omni layer residuals, preserved acoustic bridge, native low thinking",
+    "first_candidate_failure": "Missing relative tokenizer modules in the pinned visual processor directory. Fixed and repeated with an empty Hugging Face cache.",
+    "dependency_preflight_failure": "Clean import exposed missing HTTP, WebSocket, Hugging Face Hub and grammar packages. Copied the known native distributions into a separate manifest.",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/combined-evidence.sha256",
+      "sha256": "8c59b20104ab7e1642e2b1096e1568f0b449142220d80163aa60a8f37dcc2d6f"
+    }
+  },
   "prism_mixed_resident_experts": {
     "status": "actual_checkpoint_layer_placement_and_dispatch_verified",
     "profile_option": "qwen4.int8_expert_layers",

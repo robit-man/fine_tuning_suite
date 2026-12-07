@@ -1,11 +1,14 @@
 """Replay a workspace development task through the production Ornith client."""
 
 import argparse
+from contextlib import contextmanager
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from replay_egg_duplex_barge import SpeakerMonitor, one_event
 from replay_egg_production_voice import inject, turn_boundary
@@ -35,6 +38,27 @@ def has_operations(effects, expected):
                    for effect in remaining) for requested in expected)
 
 
+@contextmanager
+def client_invocation(command, args, output):
+    if not getattr(args, "loopback_isolate", False):
+        yield command
+        return
+    from ornith_duplex_v3_portal import isolated_client_command
+
+    profile = json.loads(args.profile.read_text())
+    endpoints = (args.tools_url, args.ornith_url, profile["speech_worker_url"])
+    parsed = [urlsplit(value) for value in endpoints]
+    if any(endpoint.hostname != "127.0.0.1" or not endpoint.port for endpoint in parsed):
+        raise ValueError("the isolated workspace probe requires explicit IPv4 loopback endpoints")
+    with TemporaryDirectory(prefix="portal-state-", dir=output) as state:
+        token = Path(state) / "portal.token"
+        token.touch(mode=0o600, exist_ok=False)
+        token.write_bytes(args.token_file.read_bytes())
+        command[command.index("--token-file") + 1] = str(token)
+        with isolated_client_command(command, output, [endpoint.port for endpoint in parsed]) as isolated:
+            yield isolated
+
+
 def collect(args, case, fixture, output):
     command = [
         sys.executable, "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
@@ -44,8 +68,9 @@ def collect(args, case, fixture, output):
     ]
     speaker_capture = output / "speaker.wav"
     fault = None
-    with (output / "client.log").open("x") as log, SpeakerMonitor(args.speaker_sink, speaker_capture) as monitor:
-        client = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with (client_invocation(command, args, output) as invocation, (output / "client.log").open("x") as log,
+          SpeakerMonitor(args.speaker_sink, speaker_capture) as monitor):
+        client = subprocess.Popen(invocation, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         tracker = ClientEvents(client, log)
         try:
             tracker.wait(lambda: one_event(tracker.rows, "listening"), "production client did not listen", timeout=15)
@@ -100,6 +125,7 @@ def main():
     for name in ("case", "pcm-sha256", "capture-source", "speaker-sink", "tools-url", "ornith-url"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--timeout", type=int, default=125)
+    parser.add_argument("--loopback-isolate", action="store_true")
     args = parser.parse_args()
     cases = {case["id"]: case for case in json.loads(args.panel.read_text())}
     case = cases[args.case]

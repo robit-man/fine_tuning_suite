@@ -1,0 +1,76 @@
+from collections import Counter
+import importlib
+import json
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture
+def horizon(monkeypatch):
+    root = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(root))
+    return importlib.import_module("prepare_tool_horizon"), importlib.import_module("score_tool_horizon")
+
+
+def test_frozen_horizon_reaches_each_registered_cohort(horizon):
+    panel, _ = horizon
+    rows = panel.freeze(72)
+    assert rows == panel.freeze(72)
+    assert len({row["id"] for row in rows}) == 160
+    assert Counter(row["horizon"] for row in rows) == {"short": 40, "medium": 40, "long": 40, "recovery": 40}
+    assert {len(row["turns"]) for row in rows if row["horizon"] == "long"} == {6}
+    assert sum(any(turn.get("restart_before") for turn in row["turns"]) for row in rows) == 20
+    assert sum(any(turn.get("interrupt_pending") for turn in row["turns"]) for row in rows) == 10
+
+
+def test_exact_end_state_still_requires_native_effect_and_audible_review(horizon):
+    panel, scorer = horizon
+    planned = panel.turn("Write a note and report it.", panel.write("note.txt", "linen flag"), spoken=["linen flag"])
+    expected = scorer.digest(b"linen flag")
+    observed = {
+        "generation": 1, "commit_count": 1, "completed_playback": True, "speaker_sha256": "speaker",
+        "executions": [{"dispatch_id": "first", "tool": "workspace_file", "model_native": True, "generation": 1,
+                        "dispatch_after_commit": True, "resolved_workspace_path": "note.txt", "status": "ok",
+                        "arguments": {"action": "write", "path": "note.txt", "content": "linen flag"},
+                        "result": {"sha256": expected}, "independent_file_sha256": expected}],
+    }
+    review = {"reviewer": "reviewer", "speaker_sha256": "speaker", "facts_verified": ["linen flag"],
+              "no_conflicting_facts": True}
+    assert scorer.match_turn(planned, observed, review) == ([], Counter({("workspace_file", "ok"): 1}))
+    assert "missing_independent_audible_review" in scorer.match_turn(planned, observed, None)[0]
+    observed["executions"][0]["dispatch_after_commit"] = False
+    assert "dispatch_outside_current_commit" in scorer.match_turn(planned, observed, review)[0]
+
+
+def test_cancelled_mutation_requires_independent_post_cancellation_state(horizon):
+    panel, scorer = horizon
+    planned = panel.turn("Write the note.", panel.write("note.txt", "paper boat"),
+                         hold_before_effect=True, cancellation_forbids=["note.txt"])
+    observed = {"generation": 1, "commit_count": 1, "cancelled_while_pending": True, "previous_audio_drained": True,
+                "executions": [{"dispatch_id": "first", "tool": "workspace_file", "model_native": True,
+                                "generation": 1, "dispatch_after_commit": True, "resolved_workspace_path": "note.txt",
+                                "status": "cancelled", "arguments": {"action": "write", "content": "paper boat"}}]}
+    assert "missing_post_cancellation_workspace" in scorer.match_turn(planned, observed, None)[0]
+    observed["workspace_sha256_after"] = {"note.txt": "changed"}
+    assert "cancelled_write_reached_workspace" in scorer.match_turn(planned, observed, None)[0]
+    observed["workspace_sha256_after"] = {}
+    assert scorer.match_turn(planned, observed, None) == ([], Counter({("workspace_file", "cancelled"): 1}))
+
+
+def test_caller_corpus_requires_matching_prompt_and_pcm_bytes(horizon, tmp_path):
+    _, scorer = horizon
+    prompt = "Read the note."
+    key = scorer.digest(prompt.encode())
+    pcm = b"\x00\x00\x01\x00"
+    capture = tmp_path / f"{key}.pcm"
+    capture.write_bytes(pcm)
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps({"turns": [{"id": "task", "utterances": [
+        {"prompt_sha256": key, "pcm_sha256": scorer.digest(pcm)},
+    ]}]}))
+    tasks = [{"id": "task", "turns": [{"prompt": prompt}]}]
+    assert "task" in scorer.load_audio_inventory(tasks, path)
+    capture.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="caller PCM differs"):
+        scorer.load_audio_inventory(tasks, path)

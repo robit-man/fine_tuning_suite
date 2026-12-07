@@ -1373,6 +1373,84 @@
       "sha256": "c36c82d9833672a3abd82eb69da669012117a89211813835c6dbd966aa7da214"
     }
   },
+  "ornith_thinking_duplex_false_interruption_failed": {
+    "status": "false_interruption_gate_failed_replay_continues",
+    "scope": "Native-thinking and historical Ornith captures on the matched virtual duplex panel.",
+    "sealed_at_decision": 41,
+    "registered_cases": 160,
+    "current_native_thinking_requests": 178,
+    "false_interruption_metric": {
+      "numerator_confirmed": 5,
+      "denominator_registered": 80,
+      "unobserved": 61,
+      "possible_final_rate": [
+        0.0625,
+        0.825
+      ],
+      "cluster_bootstrap_95_at_lower_bound": [
+        0.0125,
+        0.125
+      ],
+      "cluster_bootstrap_95_at_upper_bound": [
+        0.75,
+        0.9
+      ],
+      "threshold": 0.05,
+      "result": "failed"
+    },
+    "false_cuts_by_kind": {
+      "backchannel": 5
+    },
+    "observed_controls_by_kind": {
+      "backchannel": 6,
+      "noise": 6,
+      "pause": 7
+    },
+    "paired_historical_floor_transfer": {
+      "paired": 22,
+      "groups": 12,
+      "historical": 15,
+      "current": 17,
+      "gains": 5,
+      "losses": 3,
+      "paired_change": 0.09090909090909091,
+      "cluster_bootstrap_95": [
+        -0.14285714285714285,
+        0.3684210526315789
+      ]
+    },
+    "median_virtual_submission_to_false_cut_ms": 411.61815,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-duplex-false-gate.4yiCjS/evidence.sha256",
+      "sha256": "78de32afad9980274f88492d7546a466b1e6356b523e5b32270c47185457a05f"
+    }
+  },
+  "prism_144_update_native_tool_retention_failed": {
+    "status": "regression_beyond_margin",
+    "scope": "Deployed native tool-selection and argument slice on the frozen 48 positive requests.",
+    "registered_positive_requests": 48,
+    "pass_counts_parent_and_adapter": [
+      21,
+      9
+    ],
+    "paired_delta": -0.25,
+    "confidence_interval": [
+      -0.4166666666666667,
+      -0.08333333333333333
+    ],
+    "required_delta_lower_bound": -0.03,
+    "losses": 15,
+    "gains": 3,
+    "losses_by_first_failed_check": {
+      "different_or_additional_tool_dispatch": 12,
+      "single_committed_turn_without_dispatch": 3
+    },
+    "losses_with_correct_first_effect_before_extra_call": 8,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-frozen-native-tool-retention.BMGO9G/final-evidence.sha256",
+      "sha256": "def6143413dafea5f90fca3956cfb6aeeeedc37f8f4d5cb54839022e7f4585cb"
+    }
+  },
   "native_thinking_cross_model_duplex_overlap": {
     "status": "matched_duplex_replays_running",
     "scope": "Overlapping sealed workstation virtual captures with the same caller recordings and requested injection delays.",

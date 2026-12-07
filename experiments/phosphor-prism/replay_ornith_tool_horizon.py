@@ -19,7 +19,7 @@ from replay_egg_duplex_barge import MAX_MONITOR_TAIL_MS, SpeakerMonitor, one_eve
 from replay_egg_production_voice import inject
 from replay_ornith_workspace_development import client_invocation
 from replay_ornith_workstation_duplex import ClientEvents, terminal
-from run_prism_intent_replay import isolated_replay_sinks, stop
+from run_prism_intent_replay import PCM_OPTIONS, isolated_replay_sinks, stop
 from score_tool_horizon import load_audio_inventory
 from tool_horizon_portal import HeldCall, horizon_portal
 from tool_horizon_recording import file_sha, next_attempt, publish_receipt, recording_directory, write_json
@@ -29,8 +29,11 @@ from verify_tool_horizon_provider import materialize
 @contextmanager
 def production_client(args, session_dir, capture_source, speaker_sink):
     session_dir.mkdir(mode=0o700)
+    entry = ["-m", "sophon_harness.cli"]
+    if args.caller_transport == "pipewire":
+        entry = [str(Path(__file__).with_name("trace_ornith_caller_pcm.py")), str(session_dir / "caller.pcmtrace")]
     command = [
-        str(args.client_python), "-u", "-m", "sophon_harness.cli", "--tools-url", args.tools_url,
+        str(args.client_python), "-u", *entry, "--tools-url", args.tools_url,
         "--token-file", str(args.token_file), "voice", "--suite", str(args.suite), "--profile", str(args.profile),
         "--ornith-url", args.ornith_url, "--source", capture_source, "--sink", speaker_sink,
         "--vad", str(args.vad), "--echo-cancelled-input",
@@ -43,8 +46,10 @@ def production_client(args, session_dir, capture_source, speaker_sink):
             ready = tracker.wait(lambda: one_event(tracker.rows, "listening"), "client did not listen", timeout=15)
             socket = one_event(tracker.rows, "voice_validation_ready")
             endpoint = Path(socket["socket"]) if socket else None
-            if (not endpoint or not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077
-                    or socket["frame_bytes"] != 640):
+            if args.caller_transport == "validation_socket" and (
+                not endpoint or not endpoint.is_socket() or endpoint.parent.stat().st_mode & 0o077
+                or socket["frame_bytes"] != 640
+            ):
                 raise RuntimeError("client did not expose its private PCM clock")
             session = f"{client.pid}:{ready['monotonic_us']}"
             yield tracker, endpoint, session
@@ -53,6 +58,13 @@ def production_client(args, session_dir, capture_source, speaker_sink):
             tracker.reader.join(timeout=5)
             client.stdout.close()
             write_json(session_dir / "events.json", tracker.rows)
+
+
+def play_caller(pcm, transport, endpoint, input_sink):
+    if transport == "validation_socket":
+        return inject(endpoint, pcm)
+    subprocess.run(["pacat", "--playback", *PCM_OPTIONS, "--rate=16000", f"--device={input_sink}"],
+                   input=pcm + bytes(48_000), check=True, timeout=max(35, len(pcm) / 32_000 + 10))
 
 
 @contextmanager
@@ -244,6 +256,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                 row = {"pcm_sha256": fixture["pcm_sha256"], "client_session": session,
                        "events_artifact": f"{session_dir.name}/events.json", "provider_artifact": "provider.json",
                        "injection_ns": entered_ns, "executions": [], "commit_count": 0}
+                if args.caller_transport == "pipewire":
+                    row["caller_pcm_trace_artifact"] = f"{session_dir.name}/caller.pcmtrace"
                 turns.append(row)
                 if step.get("interrupt_pending"):
                     if hold is None or not hold.started.is_set() or hold.settled.is_set():
@@ -254,8 +268,8 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
 
                     def play_correction():
                         try:
-                            inject(endpoint, pcm)
-                        except (OSError, RuntimeError) as error:
+                            play_caller(pcm, args.caller_transport, endpoint, input_sink)
+                        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                             errors.append(error)
 
                     sender = Thread(target=play_correction)
@@ -279,7 +293,7 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                         action = step["required"][0]["arguments"]
                         hold = HeldCall(action["action"], action["path"], bool(step.get("hold_before_effect")))
                         scope.arm(hold)
-                    inject(endpoint, pcm)
+                    play_caller(pcm, args.caller_transport, endpoint, input_sink)
                 commit = tracker.wait(lambda: one_event(tracker.rows[marker:], "turn_committed"),
                                       "caller did not commit", timeout=10)
                 generation = commit["generation"]
@@ -300,7 +314,7 @@ def capture_case(args, case, input_row, panel_sha, input_sink, output_sink):
                     record_terminal(row, tracker.rows[marker:], end)
                 row["commit_count"] = sum(event["event"] == "turn_committed" for event in tracker.rows[marker:])
         end_files = scope.snapshot()
-    except (OSError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         fault = str(error)
         end_files = scope.snapshot() if "scope" in locals() else {}
     finally:
@@ -356,6 +370,8 @@ def main():
     cli.add_argument("--runtime-id", required=True)
     cli.add_argument("--episode-adapters", type=Path, help="Pinned production Portal checkout for an episodic-memory profile")
     cli.add_argument("--case", action="append")
+    cli.add_argument("--caller-transport", choices=("validation_socket", "pipewire"), default="validation_socket",
+                     help="Play through the private microphone monitor and record frames at the client input")
     cli.add_argument("--timeout", type=float, default=125)
     cli.add_argument("--resume", action="store_true", help="Continue the identical capture, preserving completed case receipts")
     args = cli.parse_args()
@@ -380,6 +396,8 @@ def main():
                 "catalog_sha256": file_sha(args.catalog), "profile_sha256": file_sha(args.profile), "vad_sha256": file_sha(args.vad),
                 "ornith_url": args.ornith_url, "suite": str(args.suite), "timeout": args.timeout,
                 "episode_adapters": str(args.episode_adapters) if args.episode_adapters else None}
+    if args.caller_transport == "pipewire":
+        identity["caller_transport"] = args.caller_transport
     args.catalog = json.loads(args.catalog.read_text())
     with recording_directory(args.out, identity, resume=args.resume), isolated_replay_sinks() as (input_sink, output_sink):
         for case in cases:

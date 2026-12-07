@@ -22,6 +22,26 @@
       "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
     }
   },
+  "prism_interrupted_scope_development": {
+    "status": "paired_audio_replay_queued",
+    "development_groups": 20,
+    "caller_recordings": 40,
+    "verified_expected_calculator_receipts": 20,
+    "anchors_to_render": 4,
+    "pack_integrity_control_passed": true,
+    "focused_tests_passed": 26,
+    "qualification_cut": {
+      "registered": 160,
+      "sealed": 7,
+      "detected_interruptions": 4,
+      "attempted_interruptions": 5,
+      "complete_floor_transfers": 1
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-interrupted-scope-development.IeiuOO/launch-evidence.sha256",
+      "sha256": "c459eb6958e25b934432379a8de537c7a7c3802ada8e9498f655c2e1b2e3023d"
+    }
+  },
   "matched_duplex_verified_generation_stages": {
     "status": "virtual_duplex_replay_running",
     "qualification": "partial_live_replay_with_digital_speaker",

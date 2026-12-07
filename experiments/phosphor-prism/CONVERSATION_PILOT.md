@@ -32,6 +32,8 @@ Two reviewers see the same ordered context and blinded responses, can pick eithe
 
 `prepare_conversation_pilot.py` builds the local review queue from the pinned archives and explicit tool receipt SHA-256s. It retains full available history within each selected conversation and keeps the publisher's partitions where available. The other sources use a deterministic recording/group split. Source records stay local. Candidate extraction preserves raw phrasing for review. The human review determines whether a cue fits the preceding conversation and whether the example is eligible for its intended training branch.
 
+Use `import_wording_reviews.py` with the frozen draft and one `--review REVIEWER WORKSHEET` argument for each returned copy. Reviewers fill the five judgment fields with their decision, whether the reply grounds the latest turn, the applicable behavior, the reason, and their assigned reviewer ID. The importer verifies the original dialogue and response against the frozen source queues, records agreement and disagreements, and reports exact context-and-reply overlap across the staged splits. Fit admission uses the reviewed decisions together with source and split evidence.
+
 Compare frozen parent, reviewed style SFT, and a style SFT plus offline preference arm with identical tool replay. For RL, run a separate turn-policy pilot on stereo timelines with confirmed turn events. Keep the Talker and voice fixed. Require willingness to yield, recovery after interruptions, and fewer unwanted tool attempts while preserving completed valid actions. Report source-specific results, uncertainty intervals, and failed cases. The unreviewed queues do not justify a model cutover.
 
 ## Additional sources and how to use them

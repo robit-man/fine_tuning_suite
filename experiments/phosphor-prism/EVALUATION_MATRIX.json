@@ -1164,6 +1164,138 @@
       "sha256": "c36c82d9833672a3abd82eb69da669012117a89211813835c6dbd966aa7da214"
     }
   },
+  "ornith_thinking_candor_full_paired": {
+    "status": "full_paired_workstation_benchmark_completed",
+    "scope": "Descriptive complete matched CANDOR comparison on workstation PipeWire audio. Clip-level intervals do not establish an independent conversation sample.",
+    "recordings_verified": 335,
+    "native_thinking_requests_verified": 822,
+    "subsets": {
+      "candor_pause_handling": {
+        "paired_recordings": 216,
+        "audible_playback": {
+          "historical_thinking_off": 190,
+          "thinking_on": 122,
+          "paired_change": -0.3148148148148148,
+          "descriptive_clip_bootstrap_95": [
+            -0.38425925925925924,
+            -0.24537037037037038
+          ]
+        },
+        "early_commit": {
+          "historical_thinking_off": 203,
+          "thinking_on": 200,
+          "paired_change": -0.013888888888888888,
+          "descriptive_clip_bootstrap_95": [
+            -0.037037037037037035,
+            0.009259259259259259
+          ]
+        },
+        "official_overlap": {
+          "historical_thinking_off": 2,
+          "thinking_on": 0,
+          "paired_change": -0.009259259259259259,
+          "descriptive_clip_bootstrap_95": [
+            -0.023148148148148147,
+            0.0
+          ]
+        },
+        "official_response_gap": {
+          "historical_thinking_off": 188,
+          "thinking_on": 109,
+          "paired_change": -0.36574074074074076,
+          "descriptive_clip_bootstrap_95": [
+            -0.4351851851851852,
+            -0.2962962962962963
+          ]
+        },
+        "paired_virtual_commit_to_first_monitor_block": {
+          "both_linked": 116,
+          "median_change_ms": 764.0858629999998
+        },
+        "current_virtual_linked_commit_to_monitor": {
+          "count": 122,
+          "p50_ms": 3423.896,
+          "p95_ms": 4448.564
+        },
+        "newly_silent_capture_stages": {
+          "lost_playback_cases": 74,
+          "stages": {
+            "committed_without_native_decision": 56,
+            "generated_pcm_without_client_pcm": 3,
+            "native_decision_without_generated_pcm": 15
+          },
+          "ordered_zero_link_planner_cases": 72,
+          "median_ordered_zero_link_planner_ms": 1464.9825
+        }
+      },
+      "candor_turn_taking": {
+        "paired_recordings": 119,
+        "audible_playback": {
+          "historical_thinking_off": 115,
+          "thinking_on": 111,
+          "paired_change": -0.03361344537815126,
+          "descriptive_clip_bootstrap_95": [
+            -0.06722689075630252,
+            -0.008403361344537815
+          ]
+        },
+        "early_commit": {
+          "historical_thinking_off": 51,
+          "thinking_on": 51,
+          "paired_change": 0.0,
+          "descriptive_clip_bootstrap_95": null
+        },
+        "official_overlap": {
+          "historical_thinking_off": 1,
+          "thinking_on": 0,
+          "paired_change": -0.008403361344537815,
+          "descriptive_clip_bootstrap_95": [
+            -0.025210084033613446,
+            0.0
+          ]
+        },
+        "official_response_gap": {
+          "historical_thinking_off": 115,
+          "thinking_on": 110,
+          "paired_change": -0.04201680672268908,
+          "descriptive_clip_bootstrap_95": [
+            -0.08403361344537816,
+            -0.008403361344537815
+          ]
+        },
+        "paired_virtual_commit_to_first_monitor_block": {
+          "both_linked": 111,
+          "median_change_ms": 1171.933279
+        },
+        "current_virtual_linked_commit_to_monitor": {
+          "count": 111,
+          "p50_ms": 3899.026,
+          "p95_ms": 8219.443
+        },
+        "newly_silent_capture_stages": {
+          "lost_playback_cases": 4,
+          "stages": {
+            "committed_without_native_decision": 3,
+            "generated_pcm_without_client_pcm": 1
+          },
+          "ordered_zero_link_planner_cases": 4,
+          "median_ordered_zero_link_planner_ms": 1502.0425
+        }
+      }
+    },
+    "paired_timing_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-candor-full-paired.cNMDlx/comparison.m1KUSs/evidence.sha256",
+      "sha256": "f586861b4817c58d98958f785e1410e63905930979b83d09a12dc3b2cd39dc62"
+    },
+    "playback_stage_evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-candor-loss-stages.8qTy5F/evidence.sha256",
+      "sha256": "4c600c7fed2433ea882979fd60e1d3c17cbdfa2d56eab16c4f7fd9613ab3ce8d"
+    },
+    "planner_control_recovery_queue": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-browser-planner-slot-recovery.Pqj6Jf/queue-evidence.sha256",
+      "sha256": "113aaacc11d36993727429f8dfd4ca30cac15219226b207dda734a68d82be064"
+    }
+  },
   "ornith_thinking_extended_intent_paired_cut": {
     "status": "zero_unwanted_call_gate_failed_replay_continues",
     "scope": "Matched sealed workstation captures with audited request modes. Descriptive intervals cover the observed prefix.",

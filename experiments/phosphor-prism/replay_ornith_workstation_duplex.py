@@ -11,7 +11,7 @@ from threading import Condition, Thread
 import time
 
 from egg_intent_effects import ARITHMETIC, assess_effect, host_observation
-from replay_egg_duplex_barge import SpeakerMonitor, classify, one_event
+from replay_egg_duplex_barge import AUDIBLE_PEAK, SpeakerMonitor, classify, one_event
 from replay_egg_production_voice import TERMINAL, inject
 from run_prism_intent_replay import command, stop
 
@@ -72,6 +72,10 @@ def score(case, events, blocks, old, fresh, injection_ns, before, after):
     ]
     return_rows = [row for row in events if row.get("generation") == fresh]
     expected_barge = case["kind"] == "interrupt"
+    audible_at_injection = injection_ns is not None and any(
+        injection_ns - 150_000_000 <= block["read_ns"] < injection_ns and block["peak"] >= AUDIBLE_PEAK
+        for block in blocks
+    )
     result = {
         "case": case["id"],
         "kind": case["kind"],
@@ -79,9 +83,14 @@ def score(case, events, blocks, old, fresh, injection_ns, before, after):
         "committed_generations": list(commits),
         "prior_generation": old,
         "reply_generation": fresh,
+        "prior_speaker_audible_near_injection": audible_at_injection,
         "prior_terminal": (terminal(events, old) or {}).get("event"),
         "new_terminal": (terminal(events, fresh) or {}).get("event"),
         "barge_in_detected": barge is not None,
+        "barge_in_ms_from_injection": (
+            (barge["monotonic_us"] * 1000 - injection_ns) / 1_000_000
+            if barge is not None and injection_ns is not None else None
+        ),
         "pre_commit_dispatches": unexpected_dispatches,
         "prepared_initial_reply": [
             row["text"] for row in events if row["event"] == "voice_reply_prepared"
@@ -135,12 +144,12 @@ def replay(args, case, capture_source, speaker_sink):
             old = first["generation"]
             audible = tracker.wait(lambda: monitor.audible(first["monotonic_us"] * 1000, time.monotonic_ns()),
                                    "initial reply did not reach the speaker monitor", timeout=5)
-            schedule = audible[0]["read_ns"] + args.delay_ms * 1_000_000
+            schedule = audible[0]["read_ns"] + case.get("delay_ms", args.delay_ms) * 1_000_000
             time.sleep(max(0, (schedule - time.monotonic_ns()) / 1e9))
             if terminal(tracker.rows, old):
                 raise RuntimeError("initial reply ended before planned interruption")
             injected = time.monotonic_ns()
-            inject(endpoint, followup)
+            injected = inject(endpoint, followup)
             if case["kind"] == "interrupt":
                 commit = tracker.wait(lambda: next((
                     row for row in tracker.rows if row["event"] == "turn_committed" and row["generation"] > old
@@ -161,7 +170,8 @@ def replay(args, case, capture_source, speaker_sink):
 
     after = host_observation(case)
     result = score(case, tracker.rows, monitor.blocks, old, fresh, injected, before, after)
-    result.update(error=fault, input_sha256={key: case[key]["sha256"] for key in ("initial", "followup")},
+    result.update(error=fault, requested_delay_ms=case.get("delay_ms", args.delay_ms),
+                  input_sha256={key: case[key]["sha256"] for key in ("initial", "followup")},
                   scope="paced validation PCM and uncalibrated virtual speaker monitor")
     for name, value in (("events", tracker.rows), ("speaker-blocks", monitor.blocks), ("summary", result)):
         (target / f"{name}.json").write_text(json.dumps(value, indent=2) + "\n")

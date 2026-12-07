@@ -37,6 +37,12 @@ A monitor reopens the run directory and uses the recorded job ID and live suite 
 
 Call `finish(runner, index, job_id, worker_receipt=...)` once the job registry reports terminal. Intermediate checkpoint manifests establish cadence. Terminal and resume manifests additionally verify weight and private state content. Call `review(index, evaluation=...)` with held-out evidence bound to that checkpoint. On an interrupted job, a verified trainer receipt can preserve a complete checkpoint. Use `review(index, retry_failed_job=True)` for an intentional retry after the failed job has been recorded and diagnosed. If the crashed trainer left no valid receipt, the registry interval up to the segment cap supplies a conservative cost charge, and restart uses the preceding pinned checkpoint when available.
 
+## Unattended boundary execution
+
+Run `python -m training_suite.training.sophon_voice.cycles /private/cycle-inbox/launch.json` from a persistent service. The launch file names a pinned `plan`, a `run_directory`, the `working_directory`, `gpu_uuids`, `vram_mib`, `segment_seconds` and `max_segments`. `trainer` and `evaluator` each have a pinned `entry` and the exact `argv` containing that entry. The evaluator receives `--completion` and `--output` and writes the registered evaluation receipt. An independent convergence decision can set `converged` in that receipt. The usual quality gates still apply.
+
+The controller reserves CUDA through the suite's broker wrapper and advances after a passed checkpoint review. It exits at convergence, a failed gate, or the registered segment limit. A restart can reuse a terminal registry job and its receipts. A prior job with an unresolved registry state requires reconciliation before starting another process. The workstation path unit waits for the admitted `launch.json`. The pronunciation diagnostic and the Prism receipt preference fit have independent job records. Voice training admission still requires the human-audio reconstruction gate and three passing pilot seeds before any long run.
+
 For agent supervision, assign one coordinator to the scoped job and review ledger, one reviewer to audio and retention evidence, and one engineer to diagnosis or repair. Independent evidence can run in parallel within broker capacity. Only reviewed checkpoint lineage enters the next interval. A runtime lease, transcript, or fixture test does not establish voice qualification or permission to publish.
 
 ## Current scope

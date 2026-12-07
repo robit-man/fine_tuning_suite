@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from training_suite.core.state import StateStore
+from training_suite.training.sophon_voice import cycles
 from training_suite.training.sophon_voice import supervisor
 
 GPU_A = "GPU-00000000-0000-0000-0000-000000000001"
@@ -144,6 +145,44 @@ def run_pilot(tmp_path, plan, monkeypatch):
     completed = run.finish(registry, 1, job_id, worker_receipt=worker_receipt(ticket))
     review = run.review(1, evaluation=evaluate(run.root / "evaluation.json", plan, completed, passed=True))
     return run, review
+
+
+@pytest.mark.parametrize("converges", [True, False])
+def test_unattended_cycle_resumes_only_after_passing_review(tmp_path, plan, monkeypatch, converges):
+    runner = RegistryRunner(tmp_path)
+    monkeypatch.setattr(supervisor, "discover", snapshot)
+    entry = put(tmp_path / "worker.py", {})
+    settings = put(tmp_path / "launch.json", {
+        "plan": ref(put(tmp_path / "sealed-plan.json", plan)), "run_directory": str(tmp_path / "cycle"),
+        "working_directory": str(tmp_path), "gpu_uuids": [GPU_A], "vram_mib": 10_000,
+        "segment_seconds": 100, "max_segments": 3, "trainer": {"entry": ref(entry), "argv": [str(entry)]},
+        "evaluator": {"entry": ref(entry), "argv": [str(entry)]},
+    })
+    steps = []
+    real_start = runner.start
+
+    def start(**kwargs):
+        job = real_start(**kwargs)
+        ticket = Path(kwargs["environment"]["SOPHON_VOICE_ADMISSION"])
+        admission = load(ticket)
+        steps.append(admission["resume"])
+        worker_receipt(ticket, step=16 * admission["index"])
+        runner.finish(job)
+        return job
+
+    def scoring(argv, **kwargs):
+        completion, output = map(Path, (argv[-3], argv[-1]))
+        evaluate(output, plan, completion, passed=converges)
+        put(output, {**load(output), "converged": len(steps) == 2})
+
+    monkeypatch.setattr(runner, "start", start)
+    monkeypatch.setattr(cycles.subprocess, "run", scoring)
+    result = cycles._run_cycle(settings, runner)
+    assert result["status"] == ("converged" if converges else "quality_gate_failed")
+    assert len(steps) == (2 if converges else 1)
+    if converges:
+        assert steps[1] == load(tmp_path / "cycle/000001.review.json")["resume"]
+    assert cycles._run_cycle(settings, runner) == result
 
 
 def test_broker_submission_and_verified_resume_roundtrip(tmp_path, plan, monkeypatch):

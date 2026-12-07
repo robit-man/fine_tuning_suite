@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {"id":"inventory-stockroom","focus":"inventory","parts":["Keep the inventory by the door.","We can count the spare adapters after lunch."]},
+    {"id":"inventory-drawer","focus":"inventory","parts":["I added the cable to the inventory this morning.","The smaller one is still in the top drawer."]},
+    {"id":"inventory-shipment","focus":"inventory","parts":["Did the inventory match what came in?","There should be a spare charger in the box."]},
+    {"id":"workstation-desk","focus":"workstation","parts":["Leave that workstation running overnight.","I will check the exports in the morning."]},
+    {"id":"workstation-screen","focus":"workstation","parts":["The workstation needs a second monitor.","There is a spare one on the shelf."]},
+    {"id":"workstation-report","focus":"workstation","parts":["Did the workstation finish the report?","I want to compare its numbers with yesterday's."]},
+    {"id":"timestamp-camera","focus":"timestamp","parts":["Check the timestamp against the camera clock.","The export may be an hour ahead."]},
+    {"id":"timestamp-footer","focus":"timestamp","parts":["The timestamp is printed in the footer.","Use the local time for your notes."]},
+    {"id":"usb-interface","focus":"USB","parts":["The USB interface is still connected.","Keep it plugged in while we check the levels."]},
+    {"id":"usb-dock","focus":"USB","parts":["Count the USB sockets on the dock.","A loose cable can make one look empty."]},
+    {"id":"cpu-snapshot","focus":"CPU","parts":["Read the CPU count from the host snapshot.","Save the number next to the machine name."]},
+    {"id":"cpu-temperature","focus":"CPU","parts":["The CPU temperature came down after the reboot.","Check it again once the fans settle."]},
+    {"id":"control-pantry","focus":"pantry","parts":["I left the bowl in the pantry yesterday.","It's on the shelf beside the coffee."]},
+    {"id":"control-envelope","focus":"envelope","parts":["There's an envelope under the lamp.","Open it whenever you have a minute."]},
+    {"id":"control-window","focus":"window","parts":["Leave the window open a little.","It gets stuffy in this room after lunch."]}
+  ]
+}

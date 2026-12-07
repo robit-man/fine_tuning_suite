@@ -1,6 +1,7 @@
 """Loopback WebSocket transport for an application-owned acoustic session.
 
-Connect to /acoustic and wait for session.ready. Each client binary message
+Connect to /acoustic and wait for session.ready. An operator may also register
+named speech variants at /acoustic/<name>. Each client binary message
 starts with a network-order uint32 sequence (starting at zero) followed by one
 20 ms frame of mono PCM16LE at 16 kHz. Each server binary message starts with
 a network-order uint64 generation and uint32 per-generation sequence, followed
@@ -34,7 +35,8 @@ import ipaddress
 import json
 import math
 import os
-from collections.abc import AsyncIterator, Callable, Sequence
+import re
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -61,6 +63,7 @@ from training_suite.sophon_speech import SAMPLE_RATE
 
 PROTOCOL = "robit.acoustic-session.v2"
 PATH = "/acoustic"
+_SPEECH_VARIANT_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
 INPUT_HEADER = Struct("!I")
 OUTPUT_HEADER = Struct("!QI")
 _OUTPUT_PCM_BYTES = SAMPLE_RATE * 20 // 1_000 * 2
@@ -100,6 +103,23 @@ SessionFactory = Callable[[], AbstractContextManager[AcousticWebSocketSession]]
 
 class _ProtocolError(ValueError):
     pass
+
+
+def speech_variant_path(name: str) -> str:
+    if not isinstance(name, str) or not _SPEECH_VARIANT_NAME.fullmatch(name):
+        raise ValueError("speech variant names require a lowercase ASCII label")
+    return f"{PATH}/{name}"
+
+
+def acoustic_path_variant(path: str) -> str | None:
+    if path == PATH:
+        return None
+    prefix = f"{PATH}/"
+    if not path.startswith(prefix):
+        raise ValueError("expected an acoustic WebSocket path")
+    name = path.removeprefix(prefix)
+    speech_variant_path(name)
+    return name
 
 
 def _unique_keys(pairs: list[tuple]) -> dict:
@@ -238,8 +258,9 @@ def read_acoustic_token(path: Path) -> str:
     return token
 
 
-def _handshake(socket: ServerConnection, request: Request, token: str | None = None) -> Response | None:
-    if request.path != PATH:
+def _handshake(socket: ServerConnection, request: Request, paths: Mapping[str, SessionFactory],
+               token: str | None = None) -> Response | None:
+    if request.path not in paths:
         return socket.respond(HTTPStatus.NOT_FOUND, "Unknown acoustic route\n")
     hosts = request.headers.get_all("Host")
     if len(hosts) != 1 or not _validate_local_url(f"//{hosts[0]}", {""}):
@@ -395,7 +416,7 @@ class _Connection:
             await self._event(item)
 
 
-async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
+async def _handle(socket: ServerConnection, factory: SessionFactory, speech_variant: str | None = None) -> None:
     loop = asyncio.get_running_loop()
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="native-acoustic-websocket")
     stack = ExitStack()
@@ -428,6 +449,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory) -> None:
         }
         if application.session.turn_timing_trace_id is not None:
             ready["turn_timing_trace_id"] = application.session.turn_timing_trace_id
+        if speech_variant is not None:
+            ready["speech_variant"] = speech_variant
         if application.accepts_current_image:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,
@@ -472,6 +495,7 @@ async def serve_acoustic_websocket(
     factory: SessionFactory, *, host: str = "127.0.0.1", port: int = 8765,
     allowed_origins: Sequence[str] = (), max_sessions: int = 4, accepts_current_image: bool = False,
     accepts_current_video: bool = False, token: str | None = None,
+    speech_variants: Mapping[str, SessionFactory] | None = None,
 ) -> AsyncIterator[Server]:
     """Bind the transport to a loopback address and yield the running server."""
     if not ipaddress.ip_address(host).is_loopback:
@@ -483,6 +507,8 @@ async def serve_acoustic_websocket(
     if any(not _validate_local_url(origin, {"http", "https"}) for origin in allowed_origins):
         raise ValueError("browser origins must be explicit loopback HTTP(S) origins")
 
+    paths = {PATH: factory, **{speech_variant_path(name): session_factory
+                               for name, session_factory in (speech_variants or {}).items()}}
     active_sessions = 0
 
     async def handler(socket):
@@ -492,13 +518,14 @@ async def serve_acoustic_websocket(
             return
         active_sessions += 1
         try:
-            await _handle(socket, factory)
+            path = socket.request.path
+            await _handle(socket, paths[path], acoustic_path_variant(path))
         finally:
             active_sessions -= 1
 
     async with serve(
         handler, host, port, origins=(None, *allowed_origins),
-        process_request=lambda socket, request: _handshake(socket, request, token),
+        process_request=lambda socket, request: _handshake(socket, request, paths, token),
         compression=None, max_size=_MAX_VIDEO_CONTROL_BYTES if accepts_current_video else (
             _MAX_IMAGE_CONTROL_BYTES if accepts_current_image else _MAX_CONTROL_BYTES),
         max_queue=8, write_limit=16_384, close_timeout=1,

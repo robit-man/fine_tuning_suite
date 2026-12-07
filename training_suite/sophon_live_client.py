@@ -14,7 +14,9 @@ from urllib.parse import urlsplit
 from websockets.asyncio.client import connect
 
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
-from training_suite.sophon_acoustic_websocket import INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL, read_acoustic_token
+from training_suite.sophon_acoustic_websocket import (
+    INPUT_HEADER, OUTPUT_HEADER, PROTOCOL, acoustic_path_variant, read_acoustic_token,
+)
 from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
@@ -233,15 +235,17 @@ async def run_live(
 ) -> None:
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
-            or endpoint.username is not None or endpoint.password is not None or endpoint.path != PATH
+            or endpoint.username is not None or endpoint.password is not None
             or endpoint.query or endpoint.fragment):
-        raise ValueError("native audio requires a loopback ws:// URL ending in /acoustic")
+        raise ValueError("native audio requires a loopback ws:// URL")
+    speech_variant = acoustic_path_variant(endpoint.path)
     if type(prebuffer_ms) is not int or not 0 <= prebuffer_ms <= 2_000:
         raise ValueError("playback prebuffer must be between 0 and 2000 milliseconds")
     headers = {"Authorization": f"Bearer {token}"} if token is not None else None
     async with connect(url, proxy=None, max_size=65_536, close_timeout=2, additional_headers=headers) as socket:
         reply = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
         if (reply.get("type") != "session.ready" or reply.get("protocol") != PROTOCOL
+                or reply.get("speech_variant") != speech_variant
                 or reply["input"].get("frame_samples") != INPUT_FRAME_BYTES // 2
                 or reply["input"].get("sample_rate_hz") != 16_000
                 or reply["output"].get("sample_rate_hz") != SAMPLE_RATE
@@ -250,6 +254,8 @@ async def run_live(
             raise RuntimeError("unexpected native acoustic wire format")
         if trace_id := reply.get("turn_timing_trace_id"):
             log({"type": "client.trace_session", "session": trace_id})
+        if speech_variant is not None:
+            log({"type": "client.speech_variant", "name": speech_variant})
         limit = reply["input"].get("max_buffered_frames")
         if limit is not None and (type(limit) is not int or limit < 1 or reply["input"].get("discard_before") is not True):
             raise RuntimeError("invalid acoustic buffer contract")

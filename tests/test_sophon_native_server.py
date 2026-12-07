@@ -27,6 +27,20 @@ def test_profile_resolves_weights_relative_to_profile(profile_file):
     assert profile["language"] == "en" and profile["max_new_tokens"] == 160
 
 
+def test_speech_worker_variants_are_operator_named_and_loopback_only(profile_file):
+    profile = json.loads(profile_file.read_text())
+    guard = "ws://127.0.0.1:8121/tts"
+    profile["speech_worker_variants"] = {"guard": guard}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["speech_worker_variants"] == {"guard": guard}
+
+    for name, url in (("../guard", guard), ("guard", "ws://example.com:8121/tts")):
+        profile["speech_worker_variants"] = {name: url}
+        profile_file.write_text(json.dumps(profile))
+        with pytest.raises(ValueError, match="speech variant names|loopback"):
+            read_profile(profile_file)
+
+
 def test_profile_accepts_pinned_qwen4_codec(profile_file):
     pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64}
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), "qwen4": pins}))

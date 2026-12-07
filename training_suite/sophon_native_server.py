@@ -16,7 +16,7 @@ PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
              "donor_projector", "donor_safetensors", "prism_video", "speech_expression", "phosphor_harness",
-             "speech_end_fade_ms"}
+             "speech_end_fade_ms", "speech_worker_variants"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
@@ -99,6 +99,16 @@ def read_profile(path: Path) -> dict:
         raise ValueError("max_new_tokens requires a positive integer")
     if not isinstance(profile["speech_worker_url"], str):
         raise ValueError("speech_worker_url requires a loopback Sophon URL")
+    if "speech_worker_variants" in profile:
+        from training_suite.sophon_acoustic_websocket import speech_variant_path
+        from training_suite.sophon_speech import SophonSpeech
+
+        variants = profile["speech_worker_variants"]
+        if not isinstance(variants, dict) or not all(isinstance(url, str) for url in variants.values()):
+            raise ValueError("speech_worker_variants requires named loopback Sophon URLs")
+        for name, url in variants.items():
+            speech_variant_path(name)
+            SophonSpeech(url)
     frames = profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES)
     if type(frames) is not int or not 0 < frames <= 6_000:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
@@ -322,9 +332,14 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             harness_metadata = {"tool_count": len(names), "tool_names": names,
                                 "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
     expression = profile.get("speech_expression")
-    speech = SophonSpeech(profile["speech_worker_url"], voice=profile.get("voice"),
-                          allow_expression=expression != 0, end_fade_ms=profile.get("speech_end_fade_ms", 0))
+    worker_options = {"voice": profile.get("voice"), "allow_expression": expression != 0,
+                      "end_fade_ms": profile.get("speech_end_fade_ms", 0)}
+    variants = profile.get("speech_worker_variants", {})
+    speech_workers = {None: SophonSpeech(profile["speech_worker_url"], **worker_options),
+                      **{name: SophonSpeech(url, **worker_options) for name, url in variants.items()}}
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
+    if variants:
+        metadata["speech_worker_variants"] = sorted(variants)
     if harness_settings is not None:
         metadata["phosphor_harness"] = harness_metadata
     if progressive_speech:
@@ -356,13 +371,13 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             metadata["tool_result_bindings"] = len(result_bindings)
 
     @contextmanager
-    def factory():
+    def factory(*, speech_variant=None):
         prefix_cache = None
         if cache_system_prefix:
             from training_suite.models.qwen4_audio_backplane import Qwen4SystemPrefixCache
 
             prefix_cache = Qwen4SystemPrefixCache()
-        runtime = NativeTurnRuntime(backplane, speech, progressive_speech=progressive_speech,
+        runtime = NativeTurnRuntime(backplane, speech_workers[speech_variant], progressive_speech=progressive_speech,
                                     system_prefix_cache=prefix_cache, speak_tool_prefaces=speak_tool_prefaces)
         with ExitStack() as stack:
             if harness_settings is not None:
@@ -527,6 +542,8 @@ def run_cli(args: argparse.Namespace) -> None:
             factory, port=args.port, allowed_origins=args.origin, max_sessions=1, token=token,
             accepts_current_image=runtime.get("current_image", False),
             accepts_current_video=runtime.get("current_video", False),
+            speech_variants={name: partial(factory, speech_variant=name)
+                             for name in runtime.get("speech_worker_variants", ())},
         ) as server:
             port = server.sockets[0].getsockname()[1]
             print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)

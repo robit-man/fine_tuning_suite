@@ -78,6 +78,61 @@ def test_tool_enabled_loopback_requires_the_operator_token():
     asyncio.run(check())
 
 
+def test_speech_variants_share_token_and_single_native_model_slot():
+    token = "test-token-for-registered-speech-variants"
+    headers = {"Authorization": f"Bearer {token}"}
+    model = ScriptedBackplane("A spoken test.<|im_end|>")
+
+    class Speech:
+        def __init__(self, sample):
+            self.sample = sample
+
+        def frames(self, text, language, *, cancelled):
+            assert text == "A spoken test." and language == "en" and not cancelled.is_set()
+            yield self.sample * 24
+
+    @contextmanager
+    def factory(sample):
+        runtime = NativeTurnRuntime(model, Speech(sample))
+        with AcousticTurnSession(runtime.run_committed_turn, lambda *_: object()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def speak(socket, sample):
+        generation = await _stage(socket, 0)
+        await _control(socket, "input.commit", generation=generation)
+        for _ in range(5):
+            event = await _read(socket)
+            if isinstance(event, bytes):
+                assert event[OUTPUT_HEADER.size:] == sample * 24
+                return
+        pytest.fail("the selected speech worker did not stream PCM")
+
+    async def check():
+        async with serve_acoustic_websocket(
+            partial(factory, b"\x01\x00"), port=0, max_sessions=1, token=token,
+            speech_variants={"guard": partial(factory, b"\x02\x00")},
+        ) as server:
+            named = _url(server, "/acoustic/guard")
+            with pytest.raises(InvalidStatus) as unauthorized:
+                async with connect(named, proxy=None):
+                    pytest.fail("unauthenticated speech variant opened")
+            assert unauthorized.value.response.status_code == 401
+            with pytest.raises(InvalidStatus) as unknown:
+                async with connect(_url(server, "/acoustic/unknown"), proxy=None, additional_headers=headers):
+                    pytest.fail("unregistered speech variant opened")
+            assert unknown.value.response.status_code == 404
+
+            async with connect(named, proxy=None, additional_headers=headers) as trial:
+                assert (await _read(trial))["speech_variant"] == "guard"
+                async with connect(_url(server), proxy=None, additional_headers=headers) as busy:
+                    with pytest.raises(ConnectionClosedError) as capacity:
+                        await _read(busy)
+                    assert capacity.value.rcvd.code == 1013
+                await speak(trial, b"\x02\x00")
+
+    asyncio.run(check())
+
+
 def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
     model = ScriptedBackplane(
         'Checking. <tool_call>{"name":"read_fixture","arguments":{"filter":{"motor":"test-motor"}}}</tool_call>'

@@ -1209,6 +1209,47 @@
       "sha256": "c36c82d9833672a3abd82eb69da669012117a89211813835c6dbd966aa7da214"
     }
   },
+  "ornith_thinking_duplex_first_matched": {
+    "status": "matched_replay_running_and_full_scorer_verified",
+    "scope": "Matched registered virtual PipeWire recordings and deployed-client events from the first sealed cases.",
+    "paired_cases": 8,
+    "registered_cases": 160,
+    "current_native_thinking_requests": 35,
+    "historical_automatic_thinking_off_requests": 28,
+    "matched_intended_interruptions": 5,
+    "historical_and_current_intended_cuts": [
+      5,
+      5
+    ],
+    "historical_and_current_completed_floor_transfers": [
+      2,
+      4
+    ],
+    "same_spoken_backchannel_cut": "duplex-12-stop-and-confirm-keep-floor",
+    "virtual_backchannel_trace": {
+      "virtual_injection_to_cut_ms": 234.990825,
+      "cut_to_next_commit_ms": 1086.621
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-thinking-duplex-first-stage.eSk0cx/evidence.sha256",
+      "sha256": "b73e2af7867300f5b4ed1f48b77d8f78ef13f53b8dc314eb76cebacd054c9180"
+    }
+  },
+  "ornith_spoken_scope_startup_recovery": {
+    "status": "corrected_scoped_queue_running_pending_gpu",
+    "scope": "Actual Ornith decoder and original exports on CPU for the control, as preparation for the 160 acoustic captures",
+    "registered_inputs": 40,
+    "registered_arms": 4,
+    "captured_before_startup_failure": 0,
+    "startup_reported_adapter_scale": 1,
+    "startup_verified_parent_scale": 0,
+    "slot_resets_verified_on_cpu": 6,
+    "adapter_switches_verified_on_cpu": 5,
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-spoken-scope-slot-recovery.LX7gWy/recovery-evidence.sha256",
+      "sha256": "35bd1499af85863a3f739da88d9a1a6ba545d2d7c04a1eb8d7971fb557d7430a"
+    }
+  },
   "ornith_thinking_candor_full_paired": {
     "status": "full_paired_workstation_benchmark_completed",
     "scope": "Descriptive complete matched CANDOR comparison on workstation PipeWire audio. Clip-level intervals do not establish an independent conversation sample.",

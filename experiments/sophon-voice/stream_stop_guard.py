@@ -44,7 +44,7 @@ def terminal_suffix(tokens):
     return first_punctuation - 1, len(tokens) - 1
 
 
-def attach_stop_guard(upstream, torch):
+def attach_stop_guard(upstream, torch, *, trace_step=None):
     native_init = upstream.Core.__init__
     native_refresh = upstream.Session.refresh
     native_prep = upstream.FG.prep
@@ -67,6 +67,8 @@ def attach_stop_guard(upstream, torch):
         if session.loaded != previous_version:
             session.stop_guard_suffix = terminal_suffix(refresh_tokens) if session.loaded_final else None
             session.stop_guard_votes = deque(maxlen=3)
+            if trace_step is not None:
+                session.stop_guard_tokens = tuple(refresh_tokens)
 
     def init(core):
         native_init(core)
@@ -83,8 +85,14 @@ def attach_stop_guard(upstream, torch):
 
         def step():
             session = core.slots[0]
+            if session is None:
+                native_step()
+                return
             suffix = getattr(session, "stop_guard_suffix", None)
-            if suffix is None or session.cancelled or getattr(session, "stop_guard_applied", False):
+            armed = (suffix is not None and not session.cancelled
+                     and getattr(session, "stop_guard_enabled", True)
+                     and not getattr(session, "stop_guard_applied", False))
+            if not armed and trace_step is None:
                 native_step()
                 return
             position, cursor, limit, dwell, done = (
@@ -92,8 +100,14 @@ def attach_stop_guard(upstream, torch):
             )
             before = torch.stack((position, cursor, limit, dwell, done.int()))[:, 0]
             native_step()
-            snapshot = torch.cat((before.float(), stop_logit, cursor[:1].float())).tolist()
-            pre_pos, pre_cursor, pre_limit, pre_dwell, pre_done, logit, post_cursor = snapshot
+            snapshot = torch.cat((before.float(), stop_logit, cursor[:1].float(), done[:1].float())).tolist()
+            pre_pos, pre_cursor, pre_limit, pre_dwell, pre_done, logit, post_cursor, post_done = snapshot
+            if trace_step is not None:
+                trace_step(session, {"frame": int(pre_pos), "cursor": int(pre_cursor), "limit": int(pre_limit),
+                                     "dwell": int(pre_dwell), "stop_logit": logit, "next_cursor": int(post_cursor),
+                                     "emitted": not post_done})
+            if not armed:
+                return
             last_lexical, eos = suffix
             if pre_done or pre_limit != eos + 1 or session.cancelled:
                 return

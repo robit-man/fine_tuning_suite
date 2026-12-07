@@ -9,10 +9,82 @@ pytest.importorskip("websockets")
 
 from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 from training_suite.sophon_acoustic_session import AcousticTurnSession, INPUT_FRAME_BYTES
-from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
-from training_suite.sophon_live_client import read_turn_media, run_live
+from training_suite.sophon_acoustic_websocket import (
+    AcousticWebSocketSession, INPUT_HEADER, OUTPUT_HEADER, serve_acoustic_websocket,
+)
+from training_suite.sophon_live_client import _Duplex, read_turn_media, run_live
 from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_vad import SpeechBoundary
+
+
+@pytest.mark.parametrize("blocked_message", ["pcm", "speech_started"])
+def test_speech_detection_stops_the_local_player_while_websocket_send_is_blocked(blocked_message):
+    async def exercise():
+        writing = asyncio.Event()
+        stopped = asyncio.Event()
+        transport_blocked = asyncio.Event()
+        release_transport = asyncio.Event()
+        sent = []
+        events = []
+
+        class Boundaries:
+            has_pending_speech = True
+
+            def feed(self, seq, _pcm):
+                return [SpeechBoundary("speech_started", seq)]
+
+        class Socket:
+            async def send(self, data):
+                kind = "pcm" if isinstance(data, bytes) else json.loads(data)["type"].removeprefix("input.")
+                if kind == blocked_message:
+                    transport_blocked.set()
+                    await release_transport.wait()
+                sent.append(data)
+
+        class Player:
+            def __init__(self):
+                self.stdin = self
+                self.returncode = None
+
+            def write(self, _data):
+                writing.set()
+
+            async def drain(self):
+                pass
+
+            def kill(self):
+                self.returncode = -9
+                stopped.set()
+
+            async def wait(self):
+                await stopped.wait()
+                return self.returncode
+
+        async def open_player():
+            return Player()
+
+        async def microphone():
+            yield bytes(INPUT_FRAME_BYTES)
+
+        duplex = _Duplex(Socket(), Boundaries(), open_player, lambda _: None, events.append)
+        duplex.committed = duplex.requested = 1
+        duplex.pcm(OUTPUT_HEADER.pack(1, 0) + bytes((1, 0)))
+        await asyncio.wait_for(writing.wait(), timeout=1)
+        sender = asyncio.create_task(duplex.feed(microphone()))
+        try:
+            await asyncio.wait_for(transport_blocked.wait(), timeout=1)
+            await asyncio.wait_for(stopped.wait(), timeout=1)
+            assert duplex.fence == 1 and duplex.playback is None
+            assert not sender.done()
+        finally:
+            release_transport.set()
+            await asyncio.wait_for(sender, timeout=1)
+        frame, control = sent
+        assert frame == INPUT_HEADER.pack(0) + bytes(INPUT_FRAME_BYTES)
+        assert json.loads(control) == {"type": "input.speech_started"}
+        assert events[-1] == {"type": "client.playback_aborted", "generation": 1}
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("staged_at_limit", [False, True])

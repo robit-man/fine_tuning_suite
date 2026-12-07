@@ -22,6 +22,27 @@
       "sha256": "943c802c9fba8034b2b209d38ece81497b017b12e0e57cfdf7969fd3da9db71c"
     }
   },
+  "prism_local_cut_transport_priority": {
+    "status": "candidate_transport_verified_live_qualification_pending",
+    "scope": "Client interruption tests with blocked WebSocket sends and existing isolated PipeWire transport controls",
+    "blocked_send_cases": 2,
+    "previous_client_stopped_before_send_unblocked": 0,
+    "candidate_stopped_before_send_unblocked": 2,
+    "pipewire_controls_passed": 3,
+    "focused_tests_passed": 32,
+    "pinned_baseline_cut": {
+      "sealed": 11,
+      "registered": 160,
+      "attempted_interruptions": 8,
+      "interruption_detected": 7,
+      "floor_transfers": 3,
+      "floor_transfers_with_unsolicited_tools": 1
+    },
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-local-cut-priority-verified.T6vqv0/evidence.sha256",
+      "sha256": "b48459990b92701bcb814187a6c598a19dd9a495558f7ce08b1e90c530449807"
+    }
+  },
   "prism_duplex_native_pcm_attribution": {
     "status": "recovered_audio_and_verified_native_turn_digests",
     "scope": "Frozen matched Prism duplex panel. Same-host native digest and playback clocks on the virtual PipeWire route.",
@@ -97,6 +118,32 @@
     "evidence": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/matched-duplex-stage-audit.XLho3K/evidence.sha256",
       "sha256": "b95e40d0f4f2301dca23eab7ba4dfc04d562844f81b2b162a2367820f494d68d"
+    }
+  },
+  "ornith_native_thinking_expression": {
+    "status": "failed_expression_and_unsolicited_tool_call_gates",
+    "scope": "All registered expression recordings through the deployed client, original Talker, and virtual speaker monitor",
+    "registered": 176,
+    "recorded": 176,
+    "completed_single_commit": 134,
+    "multiple_commits": 24,
+    "pcm_without_completed_playback": 18,
+    "verified_native_thinking_requests": 449,
+    "historical_matched_completed_single_commit": 130,
+    "historical_paired_delta": 0.022727272727272728,
+    "historical_paired_delta_95_interval": [-0.03289473684210526, 0.08108108108108109],
+    "observed_unsolicited_calls": 29,
+    "affected_cases": 14,
+    "maximum_fear_passes": 25,
+    "minimum_fear_passes": 32,
+    "maximum_neutral_specificity_passes": 12,
+    "minimum_neutral_specificity_passes": 23,
+    "prepared_replies_with_explicit_cue_tags": 0,
+    "prepared_replies": 152,
+    "independent_listening": "pending",
+    "evidence": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/ornith-expression-paired-playback.VZYisR/final-attribution-evidence.sha256",
+      "sha256": "e99bc9fd8c121627a7c9e6fa38183f01ec69009152bd038de3de521952bbf1b4"
     }
   },
   "prism_matched_duplex_first_capture": {

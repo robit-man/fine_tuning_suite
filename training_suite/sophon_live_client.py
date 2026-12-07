@@ -153,13 +153,32 @@ class _Duplex:
                 await stop_process(process)
                 self.log({"type": "client.playback_aborted", "generation": generation})
 
-    async def abort_playback(self, through_generation):
+    def cancel_playback(self, through_generation):
         if self.playback is None or self.playback[0] > through_generation:
-            return
+            return None
         _, _, task = self.playback
         self.playback = None
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        return task
+
+    async def abort_playback(self, through_generation):
+        if (task := self.cancel_playback(through_generation)) is not None:
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def send_pcm(self, seq, pcm, *, speech_started):
+        stopping = None
+        if speech_started:
+            self.fence = max(self.fence, self.committed, self.requested)
+            self.log({"type": "client.speech_detected", "seq": seq})
+            # Stop the local player even if the transport is blocked sending this frame.
+            stopping = self.cancel_playback(self.fence)
+        try:
+            await self.socket.send(INPUT_HEADER.pack(seq) + pcm)
+            if speech_started:
+                await self.control("input.speech_started")
+        finally:
+            if stopping is not None:
+                await asyncio.gather(stopping, return_exceptions=True)
 
     def pcm(self, data):
         if len(data) <= OUTPUT_HEADER.size or (len(data) - OUTPUT_HEADER.size) % 2:
@@ -242,8 +261,12 @@ class _Duplex:
                     self.log({"type": "client.input_expired", "seq": seq, "max_buffered_frames": limit})
                 expired = True
                 retained_from = seq
-            await self.socket.send(INPUT_HEADER.pack(seq) + pcm)
             boundaries = self.boundaries.feed(seq, pcm)
+            started = not expired and any(boundary.kind in {"speech_started", "speech_resumed"}
+                                          for boundary in boundaries)
+            if started:
+                generation = through_seq = None
+            await self.send_pcm(seq, pcm, speech_started=started)
             if expired:
                 # Discard the entire interrupted input until the detector closes it.
                 # A trailing fragment cannot commit as a separate request.
@@ -256,13 +279,7 @@ class _Duplex:
                 seq += 1
                 continue
             for boundary in boundaries:
-                if boundary.kind in {"speech_started", "speech_resumed"}:
-                    generation = through_seq = None
-                    self.fence = max(self.fence, self.committed, self.requested)
-                    self.log({"type": "client.speech_detected", "seq": seq})
-                    await self.control("input.speech_started")
-                    await self.abort_playback(self.fence)
-                elif boundary.kind == "draft":
+                if boundary.kind == "draft":
                     await self.control("input.speech_stopped", through_seq=boundary.through_seq, **self.attachment)
                     staged = await asyncio.wait_for(self.staged.get(), timeout=3)
                     if staged["through_seq"] != boundary.through_seq:

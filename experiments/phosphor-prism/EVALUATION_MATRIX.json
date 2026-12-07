@@ -1,6 +1,6 @@
 {
   "prism_local_offline_acoustic_bundle": {
-    "status": "sealed_local_assets_and_offline_cpu_inspection_passed",
+    "status": "local_assets_verified_with_same_device_prefill_and_portal_controls",
     "release_eligible": false,
     "asset_files": 3568,
     "asset_bytes": 122488362732,
@@ -49,6 +49,51 @@
     "evidence": {
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/combined-evidence.sha256",
       "sha256": "8c59b20104ab7e1642e2b1096e1568f0b449142220d80163aa60a8f37dcc2d6f"
+    },
+    "bundled_a100_prefill_check": {
+      "same_gpu_and_runtime_exact_turns": 12,
+      "registered_turns": 12,
+      "independent_bundled_repeat_exact_turns": 12,
+      "historical_gpu0_exact_turns": 0,
+      "peak_reserved_mib": {
+        "reference": 3432.0,
+        "candidate": 3432.0
+      },
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-bundled-prefill-matched.rOBpN7/paired-prefill-evidence.sha256",
+        "sha256": "0d5733a0b2dbbbf20b00a502238c60738632a4f0f7f37bcbb9a6f481efdf73bc"
+      }
+    },
+    "bundled_portal_check": {
+      "scope": "Actual sealed Portal and native tool client over loopback, with explicit clock and arithmetic calls.",
+      "portal_catalog_sha256": "de882296ea697d80a9c0c0a72b9f8a56dc6622c8d50e05fd381fa27f6a144016",
+      "portal_tools": 47,
+      "native_tools": 54,
+      "refused_unauthenticated_discovery": true,
+      "arithmetic": 221,
+      "clock_receipt_fields": [
+        "date",
+        "formatted_date",
+        "time",
+        "timezone",
+        "utc_offset",
+        "weekday"
+      ],
+      "arithmetic_error_retry_mode": "correct_arguments",
+      "cancelled_call_dispatched": false,
+      "upstream_requests": 0,
+      "source_bundle": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-bundled-portal.sPFl6z/provider-v2/manifest.json",
+        "sha256": "3fd001b6fc7976dfbabf804b27e660f71d9142d4b00b4fff70d0f1e6c3db082d"
+      },
+      "evidence": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-bundled-portal.sPFl6z/retry-evidence.sha256",
+        "sha256": "68b742252139db4b7117acb915ad4e64b6af33e529a4697fce7e753de28740d3"
+      }
+    },
+    "deployment_validation": {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-acoustic-bundle.zLgp6p/deployment-validation-v2.json",
+      "sha256": "802cebf7bfa540b8a8c1a21376e311003ef0ab7b78739e9c59f6bc7997a09c4c"
     }
   },
   "prism_mixed_resident_experts": {

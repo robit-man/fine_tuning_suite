@@ -430,3 +430,35 @@ def test_reviewed_acoustic_tool_data_keeps_the_result_in_context():
 
     with pytest.raises(ValueError, match="reviewed single-audio training trajectory"):
         acoustic_tool_examples({**row, "split": "test"}, acoustic_span)
+
+
+def test_unlimited_tool_budget_runs_past_the_bounded_round_limit():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    dispatched = []
+
+    def dispatch(call, _cancelled):
+        dispatched.append(call.id)
+        return NativeToolResult(call, "ok", {"temperature": 17})
+
+    rounds = 12
+    model = ScriptedBackplane(*([_CALL] * rounds), "It is seventeen degrees.<|im_end|>")
+    events = list(NativeTurnRuntime(model, object()).run_committed_turn(
+        _USER, tools=_DEFINITIONS, dispatch=dispatch, speak=False, max_tool_rounds=None,
+    ))
+    assert len(dispatched) == len(set(dispatched)) == rounds
+    assert events[-1].text == "It is seventeen degrees." and not events[-1].calls
+
+
+def test_bounded_tool_budget_still_stops_at_its_limit():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    model = ScriptedBackplane(*([_CALL] * 9))
+    runtime = NativeTurnRuntime(model, object())
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        list(runtime.run_committed_turn(
+            _USER, tools=_DEFINITIONS, speak=False, max_tool_rounds=8,
+            dispatch=lambda call, _cancelled: NativeToolResult(call, "ok", {}),
+        ))
+    with pytest.raises(ValueError, match="invalid native tool execution budget"):
+        list(runtime.run_committed_turn(_USER, speak=False, max_tool_rounds=9))

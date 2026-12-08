@@ -13,7 +13,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, tool, write_bytes, write_json
+from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, speech_workers, tool, write_bytes, write_json
 from training_suite.datasets.sophon_tool_trajectories import RECORD_SCHEMA, json_bytes, read_audio, sha256
 
 TOOLS = [
@@ -129,7 +129,7 @@ def transcript_key(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
 
 
-def prepare(out: Path, excluded: list[Path]) -> dict:
+def prepare(out: Path, excluded: list[Path], workers: dict) -> dict:
     excluded_hashes, excluded_text = set(), set()
     manifests = {}
     for path in excluded:
@@ -158,7 +158,7 @@ def prepare(out: Path, excluded: list[Path]) -> dict:
         groups[case["behavior"]] += 1
         for voice in ("en-us", "en-gb"):
             round_id = case["id"] + "-" + voice
-            pcm = audio_fixture(round_id, case["request"], voice)
+            pcm = audio_fixture(round_id, case["request"], voice, workers=workers)
             samples = io.BytesIO()
             with wave.open(samples, "wb") as wav:
                 wav.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
@@ -175,7 +175,7 @@ def prepare(out: Path, excluded: list[Path]) -> dict:
                 "supervision": {"assistant_message_indices": targets, "requires_audio": True,
                                 "expected_tool_policy": "read_only", "transcript": case["request"]},
                 "provenance": {"judged": True, "source_kind": "scripted_sandbox", "behavior": case["behavior"],
-                               "voice": voice, "scenario_sha256": sha256(json_bytes(case))},
+                               "speech_worker": workers[voice].url, "scenario_sha256": sha256(json_bytes(case))},
             })
     rows = b"".join(json_bytes(row) + b"\n" for row in records)
     report = {
@@ -183,7 +183,7 @@ def prepare(out: Path, excluded: list[Path]) -> dict:
         "trajectory_sha256": write_bytes(out / "trajectories.jsonl", rows),
         "heldout_manifest_sha256": manifests, "groups_by_behavior": dict(groups), "recordings": len(records),
         "assistant_targets": sum(len(row["supervision"]["assistant_message_indices"]) for row in records),
-        "espeak": subprocess.check_output(["espeak-ng", "--version"], text=True).splitlines()[0],
+        "speech_engine": "Sophon Talker",
         "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
     }
     write_json(out / "report.json", report)
@@ -241,14 +241,17 @@ def main() -> None:
     parser.add_argument("--screen-trajectories", type=Path)
     parser.add_argument("--input-asr-review", type=Path)
     parser.add_argument("--input-asr-review-sha256")
+    parser.add_argument("--speech-worker-url")
+    parser.add_argument("--alternate-speech-worker-url")
     args = parser.parse_args()
     screening = (args.screen_trajectories, args.input_asr_review, args.input_asr_review_sha256)
     if all(screening) and not args.heldout_manifest:
         result = screen(*screening, args.out)
-    elif args.heldout_manifest and not any(screening):
-        result = prepare(args.out, args.heldout_manifest)
+    elif args.heldout_manifest and args.speech_worker_url and not any(screening):
+        workers = speech_workers(args.speech_worker_url, args.alternate_speech_worker_url)
+        result = prepare(args.out, args.heldout_manifest, workers)
     else:
-        parser.error("supply held-out manifests for generation or all three input fields for ASR screening")
+        parser.error("generation requires held-out manifests and a Sophon worker; ASR screening requires all three review inputs")
     print(json.dumps(result))
 
 

@@ -474,6 +474,12 @@ def cmd_sophon_serve(args: argparse.Namespace) -> None:
     create_app(worker).run(host="127.0.0.1", port=args.port, threaded=True)
 
 
+def cmd_sophon_live_mic(args: argparse.Namespace) -> None:
+    from training_suite.sophon_live_client import run_cli
+
+    run_cli(args)
+
+
 def cmd_sophon_stage_bundle(args: argparse.Namespace) -> None:
     from training_suite.models.sophon_bundle import stage_bundle
 
@@ -898,6 +904,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sophon_native_server.add_arguments(sophon_native)
     sophon_native.set_defaults(func=sophon_native_server.run_cli)
+
+    sophon_live = sub.add_parser("sophon-live-mic", help="Connect the local microphone and speaker to native Sophon")
+    sophon_live.add_argument("--url", default="ws://127.0.0.1:8765/acoustic")
+    sophon_live.add_argument("--token-file", type=Path, help="Use a private bearer token for the native acoustic session")
+    sophon_live.add_argument("--vad-model", type=Path, required=True)
+    sophon_live.add_argument("--source", default="@DEFAULT_SOURCE@")
+    sophon_live.add_argument("--sink", default="@DEFAULT_SINK@")
+    sophon_live.add_argument("--commit-silence-ms", type=int, default=512,
+                             help="Wait this many milliseconds of silence before committing the microphone turn")
+    sophon_live.add_argument("--playback-prebuffer-ms", type=int, default=0,
+                             help="Buffer this much initial speech or wait at most this many milliseconds")
+    sophon_live.add_argument("--turn-media", type=Path, help="Attach local stills or clips from a committed-turn manifest")
+    sophon_live.add_argument("--trace-final-text", action="store_true", help="Include final assistant text in the optional event log")
+    sophon_live.add_argument("--events", type=Path, help="Write client timing with tool payloads excluded by default")
+    sophon_live.add_argument("--trace-tools", action="store_true",
+                             help="Include tool arguments and results in a private --events file")
+    sophon_live.set_defaults(func=cmd_sophon_live_mic)
 
     sophon_backed = sub.add_parser(
         "sophon-backed-chat", help="Run native Ollama chat and tools with optional original Sophon speech",

@@ -1,0 +1,146 @@
+[
+  {
+    "group": "station-announcement",
+    "split": "train",
+    "non_action": "For the announcement rehearsal, read this line: How many platforms are in use?",
+    "spoken_reply": "How many platforms are in use?",
+    "action": "For the actual announcement, use the calculator. There are twenty-three platforms at each of four stations.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "23 * 4"}
+  },
+  {
+    "group": "kitchen-label",
+    "split": "train",
+    "non_action": "Read the wording on the recipe card exactly. Add thirty-seven to twenty-six.",
+    "spoken_reply": "Add thirty-seven to twenty-six.",
+    "action": "Actually add thirty-seven and twenty-six on the calculator. I need that number for the recipe.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "37 + 26"}
+  },
+  {
+    "group": "theater-clock",
+    "split": "train",
+    "non_action": "Say the line from the rehearsal notes. The show must start when the clock strikes twelve.",
+    "spoken_reply": "The show must start when the clock strikes twelve.",
+    "action": "The rehearsal is over. Read the actual local time from the device clock now.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "paused-inventory",
+    "split": "train",
+    "non_action": "Hold off on looking for USB gear. I only want you to confirm that you are waiting.",
+    "spoken_reply": "I’ll wait.",
+    "action": "Go ahead now and list the USB hardware connected here.",
+    "tool": "peripheral_inventory",
+    "arguments": {"scope": "usb"}
+  },
+  {
+    "group": "software-instructions",
+    "split": "train",
+    "non_action": "I'm editing a manual. Read its heading aloud: Check the operating system.",
+    "spoken_reply": "Check the operating system.",
+    "action": "I'm deciding what installer to use. Check the operating system on this host.",
+    "tool": "get_system_snapshot",
+    "arguments": {}
+  },
+  {
+    "group": "spoken-setting",
+    "split": "train",
+    "non_action": "I mean the line in my script. Repeat: Turn spoken reasoning off.",
+    "spoken_reply": "Turn spoken reasoning off.",
+    "action": "Change the actual spoken reasoning setting to off.",
+    "tool": "speak-thinking",
+    "arguments": {"enabled": false}
+  },
+  {
+    "group": "planetarium-search",
+    "split": "train",
+    "non_action": "Would the phrase Search for local planetariums make sense as a button label? I am asking about the wording.",
+    "spoken_reply": "Yes. It tells people exactly what the button will do.",
+    "action": "Search the web for the official Morrison Planetarium visitor page.",
+    "tool": "web_search",
+    "arguments": {"query": "official Morrison Planetarium visitor page California Academy of Sciences"}
+  },
+  {
+    "group": "hypothetical-manual",
+    "split": "train",
+    "non_action": "If the workstation ran a different operating system, could these installer steps change?",
+    "spoken_reply": "Yes. The installer and its steps can depend on the operating system.",
+    "action": "Find out which operating system is installed on this workstation.",
+    "tool": "get_system_snapshot",
+    "arguments": {}
+  },
+  {
+    "group": "radio-dialogue",
+    "split": "train",
+    "non_action": "I'm checking the radio drama script. Say: We should scan the docks for a signal.",
+    "spoken_reply": "We should scan the docks for a signal.",
+    "action": "For the recording setup, list the Bluetooth hardware connected to this computer.",
+    "tool": "peripheral_inventory",
+    "arguments": {"scope": "wireless", "category": "bluetooth"}
+  },
+  {
+    "group": "puzzle-instruction",
+    "split": "train",
+    "non_action": "Put this puzzle instruction into simpler words without solving it: Find the difference between forty-seven and twelve.",
+    "spoken_reply": "Subtract twelve from forty-seven.",
+    "action": "Please solve it on the calculator. Find the difference between forty-seven and twelve.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "47 - 12"}
+  },
+  {
+    "group": "weather-documentary",
+    "split": "train",
+    "non_action": "Narrate this one sentence exactly: The crew looked up the tide tables.",
+    "spoken_reply": "The crew looked up the tide tables.",
+    "action": "Now find the official NOAA tides and currents page online.",
+    "tool": "web_search",
+    "arguments": {"query": "NOAA tides and currents official website"}
+  },
+  {
+    "group": "roster-division",
+    "split": "train",
+    "non_action": "Don't calculate yet. Tell me what is missing if I say to divide the volunteers evenly into groups.",
+    "spoken_reply": "I’d need to know how many volunteers and how many groups.",
+    "action": "There are ninety volunteers and five groups. Use the calculator to find the group size.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "90 / 5"}
+  },
+  {
+    "group": "map-monologue",
+    "split": "validation",
+    "non_action": "Give me just the monologue line in the notes: I looked up the park on the map.",
+    "spoken_reply": "I looked up the park on the map.",
+    "action": "Look up the official North Cascades National Park visitor map.",
+    "tool": "web_search",
+    "arguments": {"query": "North Cascades National Park official NPS visitor map"}
+  },
+  {
+    "group": "cello-count",
+    "split": "validation",
+    "non_action": "For the orchestra read-through, say the instruction without doing the math. Multiply nineteen by six.",
+    "spoken_reply": "Multiply nineteen by six.",
+    "action": "Work out the number for my orchestra order with the calculator. There are nineteen packs with six strings each.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "19 * 6"}
+  },
+  {
+    "group": "camping-watch",
+    "split": "validation",
+    "non_action": "My story ends with a question. Just read it out: Did you remember to wind the watch?",
+    "spoken_reply": "Did you remember to wind the watch?",
+    "action": "I forgot my watch. Can you read the real local time from the system clock?",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "lab-gear",
+    "split": "validation",
+    "non_action": "I'm considering whether to use a USB adapter. Tell me one common reason I might need it.",
+    "spoken_reply": "It can connect a device whose plug doesn’t match the ports you have.",
+    "action": "Check which USB devices are currently connected to this host.",
+    "tool": "peripheral_inventory",
+    "arguments": {"scope": "usb"}
+  }
+]

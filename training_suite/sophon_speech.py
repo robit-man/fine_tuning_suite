@@ -6,9 +6,12 @@ import io
 import json
 import math
 import re
+import struct
+import subprocess
 import time
 import wave
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import closing, contextmanager
 from threading import Event
 from typing import Any
@@ -18,6 +21,7 @@ from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
+from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
 
 SAMPLE_RATE = 24_000
 MAX_TEXT_CHARS = 512
@@ -39,7 +43,7 @@ TEMPERATURE = re.compile(
     re.IGNORECASE,
 )
 CLOCK_TIME = re.compile(
-    r"(?<![\w:])(?P<hour>0?[1-9]|1[0-2]):(?P<minute>[0-5][0-9])[ \t]*"
+    r"(?<![\w:])(?P<hour>0?[1-9]|1[0-2]):(?P<minute>[0-5][0-9])(?::(?P<second>[0-5][0-9]))?[ \t]*"
     r"(?P<meridiem>[ap])(?P<abbr_dot>\.)?[ \t]*m(?!\w)"
     r"(?(abbr_dot)(?:\.(?=[ \t]*(?:[,;!?]|(?-i:[a-z]))))?)",
     re.IGNORECASE,
@@ -56,6 +60,10 @@ LEGACY_DEFAULTS = {
 
 class SophonSpeechError(RuntimeError):
     """The configured speech worker failed or returned an invalid stream."""
+
+
+class SophonSpeechDeadlineExceeded(SophonSpeechError):
+    """The worker did not complete synthesis before the request deadline."""
 
 
 def _spell_english_temperatures(text: str) -> str:
@@ -87,13 +95,19 @@ def _spell_english_clock_times(text: str) -> str:
 
     def expand(match: re.Match) -> str:
         hour, minute = int(match["hour"]), int(match["minute"])
+        seconds = int(match["second"]) if match["second"] is not None else None
         morning = match["meridiem"].lower() == "a"
-        if hour == 12 and minute == 0:
+        if hour == 12 and minute == 0 and seconds is None:
             return "midnight" if morning else "noon"
         spoken = num2words(hour, lang="en")
         if minute:
             minute_word = num2words(minute, lang="en")
             spoken += f" oh {minute_word}" if minute < 10 else f" {minute_word}"
+        if seconds is not None:
+            if minute == 0:
+                spoken += " o'clock"
+            unit = "second" if seconds == 1 else "seconds"
+            spoken += f" and {num2words(seconds, lang='en')} {unit}"
         if morning:
             return f"{spoken} in the morning"
         if hour == 12 or hour < 6:
@@ -178,10 +192,22 @@ def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple
     return text, language
 
 
+def fade_pcm16_endpoint(pcm: bytes) -> bytes:
+    """Taper a held final PCM segment without changing its sample count."""
+    count = len(pcm) // 2
+    if count < 2:
+        return bytes(len(pcm))
+    fmt = f"<{count}h"
+    samples = struct.unpack(fmt, pcm)
+    return struct.pack(fmt, *(round(sample * 0.5 * (1 + math.cos(math.pi * i / (count - 1))))
+                              for i, sample in enumerate(samples)))
+
+
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
-    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None):
+    def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
+                 allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -194,9 +220,14 @@ class SophonSpeech:
             raise ValueError("timeout must be positive")
         if voice is not None and (not isinstance(voice, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", voice)):
             raise ValueError("invalid configured Sophon voice name")
+        if type(end_fade_ms) is not int or not 0 <= end_fade_ms <= 20:
+            raise ValueError("Sophon PCM end fade must be an integer from 0 to 20 ms")
         self.url = url
         self.timeout_s = timeout_s
         self.voice = voice
+        self.allow_expression = allow_expression
+        self.refresh_on_pcm = refresh_on_pcm
+        self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
 
     @contextmanager
     def connect(self):
@@ -217,19 +248,77 @@ class SophonSpeech:
         """Submit a validated finalized utterance and yield original PCM frames."""
         if cancelled is not None and cancelled.is_set():
             return
-        # The original worker partitions finalized speech into sentences within its own streaming session.
+        text, language = self._prepare_text(text, language)
+        with closing(self._stream_frames(text, language, cancelled)) as frames:
+            for frame in frames:
+                assert frame is not None
+                yield frame
+
+    def continuing_frames(
+        self, sentence: str, final_text: Future[str], language: str, *, cancelled: Event,
+    ) -> Iterator[bytes | None]:
+        """Send a committed sentence and continue the same connection with the final reply.
+
+        A polling tick lets the caller dispatch validated tools even while the
+        Talker is waiting, or while playback of the first sentence is underway.
+        """
+        if cancelled.is_set():
+            return
+        sentence, language = self._prepare_text(sentence, language)
+        yield from self._stream_frames(sentence, language, cancelled, final_text=final_text)
+
+    def format_verified_integers(self, text: str, language: str, values: set[int]) -> str:
+        """Pronounce successful integer results in the final utterance."""
+        if language != "en" or not values:
+            return text
+        from num2words import num2words
+
+        spellings = {str(value): num2words(value, lang="en").replace(" and ", " ") for value in values}
+        words = _spell_english_multiplication(text).split(" ")
+        for index, word in enumerate(words):
+            token = word.lstrip("([\t\r\n\"“‘").rstrip(")]\t\r\n\"”’.,!?:;")
+            if expanded := spellings.get(token.replace("−", "-")):
+                start = word.index(token)
+                words[index] = f"{word[:start]}{expanded}{word[start + len(token):]}"
+        return " ".join(words)
+
+    def _prepare_text(self, text: str, language: str) -> tuple[str, str]:
         text, language = _speech_request({"text": text, "language": language}, max_text_chars=MAX_ASSISTANT_TEXT_CHARS)
+        if not self.allow_expression:
+            # Validation above limits the removed markup to the original renderer's cue grammar.
+            text = MARKUP.sub("", text).strip()
+            if not text:
+                raise ValueError("plain speech requires speakable text")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
+            text = spell_english_money_and_dates(text)
+        return text, language
+
+    def _stream_frames(
+        self, text: str, language: str, cancelled: Event | None, *, final_text: Future[str] | None = None,
+    ) -> Iterator[bytes | None]:
         deadline = time.monotonic() + self.timeout_s
+        utterance_deadline = deadline + MAX_AUDIO_BYTES / (2 * SAMPLE_RATE)
         total = 0
         finished = False
+        ended = False
+        tail = b""
         with self.connect() as socket:
             socket.send(json.dumps({"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}))
 
-            def submit_text():
-                socket.send(json.dumps({"type": "text", "t": text}, ensure_ascii=False))
+            def send_text(value: str) -> None:
+                socket.send(json.dumps({"type": "text", "t": value}, ensure_ascii=False))
+
+            def finish_input() -> None:
+                nonlocal ended
                 socket.send('{"type":"end"}')
+                ended = True
+
+            def submit_text() -> None:
+                # Stock MultiSession treats a period followed by space as a sentence boundary.
+                send_text(text + " " if final_text is not None else text)
+                if final_text is None:
+                    finish_input()
 
             try:
                 ready = self.voice is None
@@ -238,14 +327,23 @@ class SophonSpeech:
                 while True:
                     if cancelled is not None and cancelled.is_set():
                         return
+                    if ready and not ended and final_text is not None and final_text.done():
+                        complete, _ = self._prepare_text(final_text.result(), language)
+                        if complete != text:
+                            if not complete.startswith(text) or not complete[len(text)].isspace():
+                                raise SophonSpeechError("final speech differs from the committed sentence")
+                            send_text(complete[len(text):].lstrip())
+                        finish_input()
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise SophonSpeechError("Sophon synthesis deadline exceeded")
+                        raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded")
                     try:
                         frame = socket.recv(timeout=min(remaining, 0.05) if cancelled is not None else remaining)
-                    except TimeoutError:
+                    except TimeoutError as exc:
                         if cancelled is None:
-                            raise
+                            raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded") from exc
+                        if final_text is not None:
+                            yield None
                         continue
                     if cancelled is not None and cancelled.is_set():
                         return
@@ -264,17 +362,29 @@ class SophonSpeech:
                             event = json.loads(frame)
                         except ValueError as exc:
                             raise SophonSpeechError("invalid Sophon completion event") from exc
-                        if not isinstance(event, dict) or event.get("type") != "done" or not total:
+                        if not isinstance(event, dict) or event.get("type") != "done" or not total or not ended:
                             raise SophonSpeechError("Sophon synthesis ended without valid PCM")
                         stats = event.get("segs") or []
                         if any(isinstance(segment, dict) and segment.get("truncated") for segment in stats):
                             raise SophonSpeechError("Sophon truncated the utterance")
                         finished = True
+                        if tail:
+                            yield fade_pcm16_endpoint(tail)
                         return
                     total += len(frame)
                     if not frame or len(frame) % 2 or total > MAX_AUDIO_BYTES:
                         raise SophonSpeechError("invalid or oversized Sophon PCM stream")
-                    yield frame
+                    if self.refresh_on_pcm:
+                        deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)
+                    if not self.end_fade_bytes:
+                        yield frame
+                    else:
+                        stream = tail + frame
+                        if len(stream) > self.end_fade_bytes:
+                            tail = stream[-self.end_fade_bytes:]
+                            yield stream[:-self.end_fade_bytes]
+                        else:
+                            tail = stream
             finally:
                 if not finished:
                     try:
@@ -282,6 +392,19 @@ class SophonSpeech:
                     except Exception:
                         # Cleanup must preserve the original stream error.
                         pass
+
+
+def render_sophon_pcm16(worker: SophonSpeech, text: str, language: str, *, sample_rate: int) -> bytes:
+    """Render a corpus clip with the configured Talker and resample its mono PCM."""
+    pcm = b"".join(worker.frames(text, language))
+    if not pcm or len(pcm) % 2:
+        raise SophonSpeechError("Sophon returned an invalid corpus clip")
+    if sample_rate == SAMPLE_RATE:
+        return pcm
+    return subprocess.check_output([
+        "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "s16le", "-ar", str(SAMPLE_RATE),
+        "-ac", "1", "-i", "pipe:0", "-ar", str(sample_rate), "-ac", "1", "-f", "s16le", "pipe:1",
+    ], input=pcm)
 
 
 def _wav(pcm: bytes) -> bytes:

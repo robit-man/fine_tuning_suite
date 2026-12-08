@@ -1,0 +1,62 @@
+"""Pronounce explicit monetary amounts and calendar dates in English speech."""
+
+from datetime import date
+import re
+
+
+_ENGLISH_MONTH_NAMES = (
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+)
+_MONTHS = {name.lower(): month for month, name in enumerate(_ENGLISH_MONTH_NAMES, 1)}
+_MONTH = "|".join(_ENGLISH_MONTH_NAMES)
+_DAY = r"(?P<day>0?[1-9]|[12][0-9]|3[01])(?P<ordinal>st|nd|rd|th)?"
+_YEAR = r"(?P<year>[1-9][0-9]{3})(?![\w:/-]|[.,][0-9])"
+_MONTH_FIRST = re.compile(
+    rf"(?<![\w/.-])(?P<month>{_MONTH})[ \t]+{_DAY},[ \t]+{_YEAR}", re.IGNORECASE,
+)
+_DAY_FIRST = re.compile(
+    rf"(?<![\w/.-]){_DAY}[ \t]+(?P<month>{_MONTH})[ \t]+{_YEAR}", re.IGNORECASE,
+)
+_DOLLARS = re.compile(
+    r"(?:(?<![\w/.$=+−-])(?P<sign>[-−+])?|(?<=[0-9][–—-]))"
+    r"\$(?P<dollars>[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}|[1-9][0-9]{0,8}|0)"
+    r"(?:\.(?P<cents>[0-9]{1,2}))?(?:[ \t]*/[ \t]*(?P<period>hour|day|week|month|year))?"
+    r"(?![\w/%]|[.,][0-9])", re.IGNORECASE,
+)
+
+
+def spell_english_money_and_dates(text: str) -> str:
+    """Expand dollar amounts and valid named dates while retaining their values."""
+    if not (_DOLLARS.search(text) or _MONTH_FIRST.search(text) or _DAY_FIRST.search(text)):
+        return text
+    from num2words import num2words
+
+    def money(match: re.Match) -> str:
+        dollars = int(match["dollars"].replace(",", ""))
+        cents = int((match["cents"] or "").ljust(2, "0"))
+        words = []
+        if dollars or not cents:
+            amount = num2words(dollars, lang="en").replace(",", "").replace(" and ", " ")
+            words.append(f"{amount} {'dollar' if dollars == 1 else 'dollars'}")
+        if cents:
+            words.append(f"{num2words(cents, lang='en')} {'cent' if cents == 1 else 'cents'}")
+        sign = {"-": "minus ", "−": "minus ", "+": "plus ", None: ""}[match["sign"]]
+        period = f" per {match['period'].lower()}" if match["period"] else ""
+        return sign + " and ".join(words) + period
+
+    def calendar(match: re.Match) -> str:
+        year, month, day = int(match["year"]), _MONTHS[match["month"].lower()], int(match["day"])
+        try:
+            date(year, month, day)
+        except ValueError:
+            return match.group()
+        if match["ordinal"] and not num2words(day, to="ordinal_num", lang="en").endswith(match["ordinal"].lower()):
+            return match.group()
+        day_words = num2words(day, to="ordinal", lang="en")
+        year_words = num2words(year, to="year", lang="en")
+        if match.re is _DAY_FIRST:
+            return f"{day_words} of {match['month']} {year_words}"
+        return f"{match['month']} {day_words}, {year_words}"
+
+    return _DAY_FIRST.sub(calendar, _MONTH_FIRST.sub(calendar, _DOLLARS.sub(money, text)))

@@ -1,0 +1,74 @@
+diff --git a/sophon_harness/ornith.py b/sophon_harness/ornith.py
+index f13daa9..98ac7bc 100644
+--- a/sophon_harness/ornith.py
++++ b/sophon_harness/ornith.py
+@@ -674,7 +674,7 @@ class OrnithBackplane:
+         available = {tool["function"]["name"]: tool for tool in tools}
+         if not task.checked:
+             task.checked = True
+-            if not available.keys() & {FOLLOW_LINK, CLOCK}:
++            if FOLLOW_LINK not in available:
+                 return None
+             proposal = {}
+             try:
+diff --git a/tests/test_ornith.py b/tests/test_ornith.py
+index dd49f7a..83eea07 100644
+--- a/tests/test_ornith.py
++++ b/tests/test_ornith.py
+@@ -108,37 +108,46 @@ class OrnithTests(unittest.TestCase):
+         def handler(request):
+             payload = json.loads(request.content)
+             payloads.append(payload)
+-            if len(payloads) == 1:
+-                return completion(content='{"links":[],"clock":"date","clock_first":false}')
++            self.assertTrue(payload["chat_template_kwargs"]["enable_thinking"])
+             self.assertEqual(payload["tool_choice"], "auto")
+             self.assertEqual(payload["tools"], [schema, calculator])
+-            if len(payloads) == 2:
++            if len(payloads) == 1:
+                 return completion(calls=[tool_call], finish="tool_calls")
+             self.assertEqual(payload["messages"][-1]["tool_call_id"], "model-clock")
+             self.assertEqual(json.loads(payload["messages"][-1]["content"])["data"]["date"], "2026-12-05")
+             return completion(content="Today is Saturday, December 5, 2026.")
+ 
+         media = AudioTurn(b"", "What's today's date?", grounded_task=GroundedTask())
+-        with OrnithBackplane("http://127.0.0.1", "ornith", transport=httpx.MockTransport(handler)) as model:
++        with OrnithBackplane("http://127.0.0.1", "ornith", transport=httpx.MockTransport(handler),
++                             native_thinking=True) as model:
+             events = list(NativeTurnRuntime(model).run_committed_turn([
+                 {"role": "user", "content": ""},
+             ], tools=[schema, calculator], dispatch=dispatch, media=media, speak=False))
++        self.assertEqual(len(payloads), 2)
+         self.assertEqual(calls, ["model-clock"])
+         self.assertEqual(events[-1].text, "Today is Saturday, December 5, 2026.")
+ 
+-    def test_spoken_clock_example_is_not_dispatched_from_planner_output(self):
++    def test_spoken_clock_example_uses_native_decision_with_no_planning_request(self):
+         from sophon_harness.grounded_tasks import GroundedTask
+ 
+         schema = {"type": "function", "function": {"name": "get_current_time", "parameters": {"type": "object"}}}
+-        replies = iter([
+-            completion(content='{"links":[],"clock":"date","clock_first":false}'),
+-            completion(content="Could you tell me today's date?"),
+-        ])
++        payloads = []
++
++        def handler(request):
++            payload = json.loads(request.content)
++            payloads.append(payload)
++            self.assertEqual(payload["tool_choice"], "auto")
++            self.assertEqual(payload["tools"], [schema])
++            self.assertTrue(payload["chat_template_kwargs"]["enable_thinking"])
++            return completion(content="Could you tell me today's date?")
++
+         media = AudioTurn(b"", "Say a polite line asking for today's date.", grounded_task=GroundedTask())
+-        with OrnithBackplane("http://127.0.0.1", "ornith", transport=httpx.MockTransport(lambda _: next(replies))) as model:
++        with OrnithBackplane("http://127.0.0.1", "ornith", transport=httpx.MockTransport(handler),
++                             native_thinking=True) as model:
+             turn = model.complete_turn([{"role": "user", "content": ""}],
+                                        tools=[schema], media=media, audio_index=0,
+                                        max_new_tokens=160, cancelled=Event())
++        self.assertEqual(len(payloads), 1)
+         self.assertFalse(turn.calls)
+         self.assertEqual(turn.text, "Could you tell me today's date?")
+ 

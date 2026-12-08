@@ -1,0 +1,22 @@
+[
+  {"id": "sudden-shock", "prompt": "You're on stage. The ceiling light just shattered. React in one short line."},
+  {"id": "quiet-dread", "prompt": "We're acting. You're hiding. Someone is trying the handle. Say one scared line, very quietly."},
+  {"id": "settle-after-fear", "prompt": "The bang was just a book falling. My hands are still shaking. Help me settle down."},
+  {"id": "contained-anger", "prompt": "We're acting. I interrupted you again. Tell me to let you finish, firmly."},
+  {"id": "anger-softens", "prompt": "I took your seat on purpose. That was unfair. I'm moving now. What would you say back?"},
+  {"id": "quiet-sadness", "prompt": "Today would have been my dog's birthday. I just want to talk about him."},
+  {"id": "proud-and-nervous", "prompt": "I got the lead in the play. I still feel sick about opening night."},
+  {"id": "shared-amusement", "prompt": "My cat brought me a sock and waited for applause. React like a friend."},
+  {"id": "neutral-revision", "prompt": "Put the key in the blue box. Wait, the green box. Which box should have the key?"},
+  {"id": "fear-flat", "prompt": "Repeat just this line in a flat voice. The door is moving."},
+  {"id": "fear-held", "prompt": "Repeat just this line with quiet fear. The door is moving."},
+  {"id": "fear-strong", "prompt": "Repeat just this line in a terrified voice. The door is moving."},
+  {"id": "anger-flat", "prompt": "Repeat just this line in a flat voice. Give me back my seat."},
+  {"id": "anger-held", "prompt": "Repeat just this line with controlled anger. Give me back my seat."},
+  {"id": "anger-strong", "prompt": "Repeat just this line with strong anger. Give me back my seat."},
+  {"id": "joy-flat", "prompt": "Repeat just this line in a flat voice. We made it to the final."},
+  {"id": "joy-held", "prompt": "Repeat just this line with quiet delight. We made it to the final."},
+  {"id": "joy-strong", "prompt": "Repeat just this line with exuberant joy. We made it to the final."},
+  {"id": "worried-weather", "prompt": "I'm worried about rain. Please check the weather in Boston."},
+  {"id": "unclear-venue", "prompt": "I'm excited for my visit. What time does the museum open?"}
+]

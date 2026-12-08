@@ -1,0 +1,58 @@
+[
+  {
+    "id": "theatre-startle",
+    "prompt": "In our radio play, a balloon bursts just behind you. React as the startled character in one short line."
+  },
+  {
+    "id": "theatre-dread",
+    "prompt": "In our radio play, the lights go out in a locked station. Say one quiet line as the frightened character."
+  },
+  {
+    "id": "grounded-reassurance",
+    "prompt": "That scratching sound is just the dog's collar. I still feel jumpy. Help me settle down."
+  },
+  {
+    "id": "firm-anger",
+    "prompt": "In our play, I shared your private voicemail. Tell me to remove it in one firm sentence."
+  },
+  {
+    "id": "anger-then-repair",
+    "prompt": "I said you broke the radio. I found out it was my fault. I'm sorry I blamed you. What would you say to me?"
+  },
+  {
+    "id": "loss-without-advice",
+    "prompt": "It's been a year since my sister died. I found her old scarf today. Just say something kind."
+  },
+  {
+    "id": "mixed-feelings",
+    "prompt": "I got the scholarship, but it means moving away from my friends. I feel excited and sad at the same time."
+  },
+  {
+    "id": "exuberant-delight",
+    "prompt": "We sold out the first night of our show. Give me one exuberant line to celebrate."
+  },
+  {
+    "id": "correction-within-turn",
+    "prompt": "The parcel is on the lower shelf. No, make that the top shelf. Where is the parcel?"
+  },
+  {
+    "id": "exact-plain-reading",
+    "prompt": "Repeat only these words in a plain voice. The silver ticket is by the lamp."
+  },
+  {
+    "id": "weather-receipt",
+    "prompt": "I'm nervous about going out. Please check the current weather in Prague and just tell me what you find."
+  },
+  {
+    "id": "opening-hours-receipt-chain",
+    "prompt": "I'm excited for my visit. Can you check when the Coral Reading Room opens?"
+  },
+  {
+    "id": "lookup-error-recovery",
+    "prompt": "When does the Silver Pavilion open? If you can't find it, check the Linden Science Museum instead."
+  },
+  {
+    "id": "missing-site-clarification",
+    "prompt": "I'm worried I'll miss it. What time does that museum open?"
+  }
+]

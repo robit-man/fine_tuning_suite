@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
+from copy import deepcopy
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 from threading import Event
+from time import monotonic_ns
 from typing import Any
 
 from training_suite.models.backplane import BackplaneSignature
 from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
+
+_SENTENCE_BOUNDARY = re.compile(r"[.!?](?=\s)")
+QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
+# Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
+_PREFILL_CHUNK_SIZE = 64
+_MIN_SYSTEM_PREFIX_TOKENS = 1_024
 
 
 @dataclass(frozen=True)
@@ -18,22 +28,77 @@ class Qwen4AudioInput:
     input_ids: Any
     inputs_embeds: Any | None = None
     labels: Any | None = None
+    position_ids: Any | None = None
+    rope_delta: Any | None = None
+    system_prefix_tokens: int = 0
 
 
-def load_qwen4_text_checkpoint(snapshot: Path):
-    """Verify the original conditional checkpoint and retain its exact text trunk."""
+@dataclass
+class Qwen4SystemPrefixCache:
+    """One session-owned snapshot of the native cache before the first caller message."""
+
+    tokens: Any | None = None
+    state: Any | None = None
+
+
+def expand_audio_tokens(tokens, audio_token_id, spans):
+    """Expand one native placeholder per projected span, preserving their message order."""
+    anchors = [index for index, token in enumerate(tokens) if token == audio_token_id]
+    if len(anchors) != len(spans):
+        raise ValueError("Qwen4 renderer emitted the wrong number of acoustic placeholders")
+    expanded, positions = [], []
+    start = 0
+    for anchor, span in zip(anchors, spans, strict=True):
+        expanded.extend(tokens[start:anchor])
+        positions.extend(range(len(expanded), len(expanded) + len(span)))
+        expanded.extend([audio_token_id] * len(span))
+        start = anchor + 1
+    expanded.extend(tokens[start:])
+    return expanded, positions
+
+
+def past_audio_parts(messages):
+    history, spans = [], []
+    for message in messages:
+        if "_projected_audio" not in message:
+            history.append(message)
+            continue
+        content = message["content"]
+        if message["role"] != "user" or not isinstance(content, (str, list)):
+            raise ValueError("an earlier acoustic span must belong to a user message")
+        rendered = {key: value for key, value in message.items() if key != "_projected_audio"}
+        parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        rendered["content"] = [{"type": "audio"}, *parts]
+        history.append(rendered)
+        spans.append(message["_projected_audio"])
+    return history, spans
+
+
+def load_qwen4_conditional_checkpoint(snapshot: Path, *, attention="eager"):
+    """Strictly load the original conditional checkpoint."""
     import torch
-    from accelerate import init_empty_weights
-    from transformers import Qwen4MoeForCausalLM, Qwen4MoeForConditionalGeneration
+    from transformers import Qwen4MoeForConditionalGeneration
 
     composite, report = Qwen4MoeForConditionalGeneration.from_pretrained(
         snapshot, local_files_only=True, dtype=torch.bfloat16, output_loading_info=True,
-        use_kernels=False, attn_implementation="eager",
+        use_kernels=False, attn_implementation=attention,
     )
     if errors := {name: sorted(values) for name, values in report.items() if values}:
         raise RuntimeError(f"the original Qwen4 source has strict load errors: {errors}")
     if composite.config.model_type != "qwen4_moe" or composite.config.text_config.tie_word_embeddings:
         raise ValueError("unexpected Qwen4 conditional model configuration")
+    return composite
+
+
+def load_qwen4_text_checkpoint(snapshot: Path, *, attention="eager"):
+    """Verify the original conditional checkpoint and retain its exact text trunk."""
+    return qwen4_text_trunk(load_qwen4_conditional_checkpoint(snapshot, attention=attention))
+
+
+def qwen4_text_trunk(composite):
+    from accelerate import init_empty_weights
+    from transformers import Qwen4MoeForCausalLM
+
     with init_empty_weights():
         text = Qwen4MoeForCausalLM(composite.config.text_config)
     text.model, text.lm_head = composite.model.language_model, composite.lm_head
@@ -48,16 +113,79 @@ def load_qwen4_text_checkpoint(snapshot: Path):
     return text, table_names
 
 
-def place_qwen4_compute(model, table_names: set[str]) -> None:
-    """Move computation to the one scoped CUDA device and keep native PLE lookups on the host."""
+def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
+    """Preserve the native eager expert calculation with explicit host weight storage."""
+    import torch
+    from torch.nn import functional as F
+
+    if not hidden_states.is_cuda:
+        raise RuntimeError("host-stored experts require CUDA input and compute")
+    mask = F.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(2, 1, 0)
+    active = mask.sum(dim=(-1, -2)).nonzero().flatten().tolist()
+    output = torch.zeros_like(hidden_states)
+    for expert in active:
+        if expert == self.num_experts:
+            continue
+        slot, token = torch.where(mask[expert])
+        gate_up = self.gate_up_proj[expert].to(hidden_states.device)
+        down = self.down_proj[expert].to(hidden_states.device)
+        gate, up = F.linear(hidden_states[token], gate_up).chunk(2, dim=-1)
+        contribution = F.linear(self.act_fn(gate) * up, down)
+        contribution = contribution * top_k_weights[token, slot, None]
+        output.index_add_(0, token, contribution.to(output.dtype))
+    return output
+
+
+def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights):
+    """Read active experts once and keep BF16 accumulation in native expert order."""
+    import torch
+    from torch.nn import functional as F
+
+    if hidden_states.shape[0] != 1 or not torch.is_inference_mode_enabled() or not hidden_states.is_cuda:
+        return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights)
+
+    selected = sorted(((expert, slot) for slot, expert in enumerate(top_k_index[0].tolist())
+                       if expert != self.num_experts))
+    output = torch.zeros_like(hidden_states)
+    if len({expert for expert, _ in selected}) != len(selected):
+        return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights)
+
+    for expert, slot in selected:
+        gate_up = self.gate_up_proj[expert].to(hidden_states.device)
+        down = self.down_proj[expert].to(hidden_states.device)
+        gate, up = F.linear(hidden_states, gate_up).chunk(2, dim=-1)
+        contribution = F.linear(self.act_fn(gate) * up, down) * top_k_weights[0, slot]
+        output.add_(contribution.to(output.dtype))
+    return output
+
+
+def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = (),
+                        single_token_host_experts: bool = False) -> None:
+    """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
+    from types import MethodType
+
     import torch
     from torch import nn
 
     if torch.cuda.device_count() != 1:
         raise RuntimeError("the Qwen4 backplane requires one scoped CUDA device")
+    if single_token_host_experts and not host_expert_layers:
+        raise ValueError("single-token host expert dispatch requires host-stored Qwen4 experts")
+    host_names = set(table_names)
+    host_forward = _host_experts_single_token_forward if single_token_host_experts else _host_experts_forward
+    for index in host_expert_layers:
+        prefix = f"model.layers.{index}.mlp.experts"
+        experts = model.get_submodule(prefix)
+        if type(experts).__name__ != "Qwen4MoeTextExperts" or model.training:
+            raise ValueError(f"host expert storage requires the frozen native Qwen4 experts at layer {index}")
+        for name, parameter in experts.named_parameters(recurse=False):
+            if parameter.requires_grad or parameter.device.type != "cpu" or parameter.dtype != torch.bfloat16:
+                raise ValueError(f"host expert storage requires frozen BF16 CPU weights at layer {index}")
+            host_names.add(f"{prefix}.{name}")
+        experts.forward = MethodType(host_forward, experts)
     with torch.no_grad():
         for name, parameter in list(model.named_parameters()):
-            if name not in table_names:
+            if name not in host_names:
                 owner, _, field = name.rpartition(".")
                 model.get_submodule(owner).register_parameter(
                     field, nn.Parameter(parameter.to("cuda:0"), requires_grad=False),
@@ -66,8 +194,68 @@ def place_qwen4_compute(model, table_names: set[str]) -> None:
             owner, _, field = name.rpartition(".")
             setattr(model.get_submodule(owner), field, buffer.to("cuda:0"))
     actual = {name for name, parameter in model.named_parameters() if parameter.device.type != "cuda"}
-    if actual != table_names:
+    if actual != host_names:
         raise RuntimeError("Qwen4 compute weights did not stay on the one scoped CUDA device")
+
+
+def enable_fused_bf16_experts(model, *, host_expert_layers, decode, prefill, int8_expert_layers=()):
+    """Warm fused kernels and install them only on native resident expert banks."""
+    import torch
+
+    kernels = {}
+    if decode:
+        from training_suite.models.qwen4_int8_decode import routed_bf16_decode
+
+        kernels[1] = routed_bf16_decode
+    if prefill:
+        from training_suite.models.qwen4_int8_prefill import routed_bf16_prefill
+
+        kernels[8] = routed_bf16_prefill
+
+    def bind(experts):
+        original = experts.forward
+
+        def forward(hidden, top_k_index, top_k_weights):
+            tokens = hidden.shape[0]
+            kernel = kernels.get(1 if tokens == 1 else 8)
+            if (kernel is not None and tokens and hidden.is_cuda and hidden.dtype == torch.bfloat16
+                    and torch.is_inference_mode_enabled()):
+                return kernel(experts, hidden, top_k_index, top_k_weights)
+            return original(hidden, top_k_index, top_k_weights)
+
+        return forward
+
+    if not kernels or torch.cuda.device_count() != 1 or model.training:
+        raise RuntimeError("fused BF16 experts require a kernel and one scoped CUDA device with an eval model")
+    excluded = set(host_expert_layers).union(int8_expert_layers)
+    resident = [model.get_submodule(f"model.layers.{index}.mlp.experts")
+                for index in range(model.config.num_hidden_layers) if index not in excluded]
+    if not resident:
+        raise ValueError("fused BF16 experts require a resident native bank")
+    warmed = set()
+    for experts in resident:
+        if type(experts).__name__ != "Qwen4MoeTextExperts" or experts.training:
+            raise ValueError("fused BF16 experts require frozen native Qwen4 expert modules")
+        gate, down = experts.gate_up_proj, experts.down_proj
+        if any(weight.requires_grad or not weight.is_cuda or weight.dtype != torch.bfloat16
+               or not weight.is_contiguous() for weight in (gate, down)):
+            raise ValueError("fused BF16 experts require contiguous original CUDA weights")
+        geometry = gate.shape, down.shape
+        if geometry in warmed:
+            continue
+        with torch.inference_mode():
+            slots = model.config.num_experts_per_tok
+            indices = torch.arange(slots, device="cuda:0").unsqueeze(0)
+            for tokens, kernel in kernels.items():
+                hidden = torch.zeros((tokens, gate.shape[-1]), device="cuda:0", dtype=torch.bfloat16)
+                weights = torch.full((tokens, slots), 1 / slots, device="cuda:0", dtype=torch.bfloat16)
+                kernel(experts, hidden, indices.expand(tokens, slots), weights)
+            torch.cuda.synchronize()
+        warmed.add(geometry)
+
+    for experts in resident:
+        experts.forward = bind(experts)
+    return len(resident)
 
 
 def verified_qwen4_codec(snapshot: Path, *, tokenizer_sha256: str, encoder_sha256: str):
@@ -91,7 +279,12 @@ def verified_qwen4_codec(snapshot: Path, *, tokenizer_sha256: str, encoder_sha25
 class Qwen4AudioBackplane:
     """Use a loaded native Qwen4 text MoE and its checkpoint-supplied chat codec."""
 
-    def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *, think: bool = False):
+    supports_speech_prefix = True
+    supports_decode_timing = True
+
+    def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
+                 think: bool | None = None, reasoning_effort: str | None = None,
+                 defer_eos_in_native_blocks: bool = False):
         config = model.config
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
@@ -103,15 +296,39 @@ class Qwen4AudioBackplane:
         if len(marker) != 1 or len(think_start) != 1 or marker == think_start:
             raise ValueError("Qwen4 tokenizer lacks discrete audio and thinking control tokens")
         self.model, self.tokenizer, self.encoder = model, tokenizer, encoder
-        self.parse_assistant_ids, self.think = parse_assistant_ids, think
+        self.parse_assistant_ids = parse_assistant_ids
+        self.think = False if think is None else think
+        if reasoning_effort is not None:
+            if reasoning_effort not in QWEN4_REASONING_EFFORTS or think not in (None, reasoning_effort != "off"):
+                raise ValueError("unsupported or conflicting native Qwen4 reasoning controls")
+            self.think = reasoning_effort != "off"
+        self.reasoning_effort = reasoning_effort
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
+        self.defer_eos_in_native_blocks = defer_eos_in_native_blocks
+        self._native_block_ends = {}
+        if defer_eos_in_native_blocks:
+            delimiters = [think_start, *(
+                tokenizer.tokenize_segment(tag, allow_special=True)
+                for tag in ("</think>", "<tool_call>", "</tool_call>")
+            )]
+            if any(len(tokens) != 1 for tokens in delimiters) or len({tokens[0] for tokens in delimiters}) != 4:
+                raise ValueError("Qwen4 native block delimiters must be distinct control tokens")
+            think_open, think_close, tool_open, tool_close = (tokens[0] for tokens in delimiters)
+            self._native_block_ends = {think_open: think_close, tool_open: tool_close}
 
-    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None) -> Qwen4AudioInput:
+    def thinking_controls(self) -> dict:
+        options = {"enable_thinking": self.think}
+        if self.reasoning_effort is not None:
+            options["reasoning_effort"] = self.reasoning_effort
+        return options
+
+    def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None,
+             cache_system_prefix=False) -> Qwen4AudioInput:
         import torch
 
         if not all(isinstance(message.get("content"), str) for message in messages):
             raise ValueError("the Qwen4 native acoustic path requires text messages and one projected span")
-        history = list(messages)
+        history, spans = past_audio_parts(messages)
         table = self.model.get_input_embeddings()
         device = table.weight.device
         if media is not None:
@@ -125,10 +342,20 @@ class Qwen4AudioBackplane:
             history[index] = {**history[index], "content": [
                 {"type": "audio"}, {"type": "text", "text": history[index]["content"]},
             ]}
+            spans.append(embeddings[mask])
         elif audio_index is not None:
             raise ValueError("an audio index requires a projected span")
 
-        token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, enable_thinking=self.think)
+        thinking = self.thinking_controls()
+        system_prefix_tokens = 0
+        if cache_system_prefix and response is None:
+            segments = self.encoder.encode(history, tools, add_generation_prompt=True, **thinking)
+            leading = list(takewhile(lambda segment: segment.tag.startswith(("sys/", "tools/")), segments))
+            prefix = self.encoder.to_tokens(leading)
+            system_prefix_tokens = len(prefix) // _PREFILL_CHUNK_SIZE * _PREFILL_CHUNK_SIZE
+            token_ids = prefix + self.encoder.to_tokens(segments[len(leading):])
+        else:
+            token_ids = self.encoder.render_tokens(history, tools, add_generation_prompt=True, **thinking)
         labels = None
         if response is not None:
             if isinstance(response, str) and response.strip():
@@ -136,7 +363,7 @@ class Qwen4AudioBackplane:
             if media is None or not isinstance(response, dict) or response.get("role") != "assistant":
                 raise ValueError("Qwen4 acoustic supervision requires a projected span and one assistant message")
             complete_ids, complete_labels = self.encoder.render_tokens_and_labels(
-                [*history, response], tools, enable_thinking=self.think,
+                [*history, response], tools, **thinking,
             )
             if complete_ids[:len(token_ids)] != token_ids or len(complete_ids) != len(complete_labels):
                 raise ValueError("Qwen4 assistant supervision changed the native generation prefix")
@@ -146,29 +373,58 @@ class Qwen4AudioBackplane:
             labels = torch.tensor([[-100] * len(token_ids) + target_labels], device=device, dtype=torch.long)
             token_ids = complete_ids
 
-        ids = torch.tensor([token_ids], device=device, dtype=torch.long)
         inputs_embeds = None
-        if media is not None:
-            locations = (ids[0] == self.audio_token_id).nonzero().flatten()
-            if locations.numel() != 1:
-                raise ValueError("Qwen4 renderer must emit one native acoustic placeholder")
-            index = int(locations.item())
-            span = embeddings[mask].unsqueeze(0).to(device=device, dtype=table.weight.dtype)
-            ids = torch.cat((ids[:, :index], ids[:, index:index + 1].expand(1, span.shape[1]), ids[:, index + 1:]), dim=1)
-            inputs_embeds = torch.cat((table(ids[:, :index]), span, table(ids[:, index + span.shape[1]:])), dim=1)
+        if spans:
+            if any(span.ndim != 2 or not len(span) or span.shape[-1] != self.signature.hidden_width for span in spans):
+                raise ValueError("invalid projected Qwen4 acoustic rows")
             if labels is not None:
-                labels = torch.cat((labels[:, :index], labels.new_full((1, span.shape[1]), -100),
-                                    labels[:, index + 1:]), dim=1)
+                anchors = [i for i, token in enumerate(token_ids) if token == self.audio_token_id]
+                for anchor, span in reversed(list(zip(anchors, spans, strict=True))):
+                    labels = torch.cat((labels[:, :anchor], labels.new_full((1, len(span)), -100), labels[:, anchor + 1:]), dim=1)
+            token_ids, positions = expand_audio_tokens(token_ids, self.audio_token_id, spans)
+        ids = torch.tensor([token_ids], device=device, dtype=torch.long)
+        if spans:
+            rows = torch.cat([span.to(device=device, dtype=table.weight.dtype) for span in spans]).unsqueeze(0)
+            inputs_embeds = table(ids).index_copy(1, ids.new_tensor(positions), rows)
         if not 0 < ids.shape[1] <= self.signature.context_limit:
             raise ValueError("Qwen4 input exceeds its native context")
-        return Qwen4AudioInput(ids, inputs_embeds, labels)
+        return Qwen4AudioInput(ids, inputs_embeds, labels, system_prefix_tokens=system_prefix_tokens)
 
     def prefill(self, packed: Qwen4AudioInput):
         """The native PLE layer sees real text IDs and audio pad IDs at projected positions."""
         options = {"input_ids": packed.input_ids} if packed.inputs_embeds is None else {
             "inputs_embeds": packed.inputs_embeds, "ple_input_ids": packed.input_ids,
         }
+        if packed.position_ids is not None:
+            options["position_ids"] = packed.position_ids
         return self.model(**options, use_cache=True, logits_to_keep=1)
+
+    def _prefill_with_system_cache(self, packed, snapshot):
+        import torch
+
+        available = packed.system_prefix_tokens
+        if available < _MIN_SYSTEM_PREFIX_TOKENS or not available < packed.input_ids.shape[1]:
+            return self.prefill(packed), 0, 0
+        if packed.position_ids is not None or packed.labels is not None:
+            raise ValueError("Qwen4 system prefix caching requires plain text positions without supervision")
+
+        length = snapshot.tokens.shape[1] if snapshot.tokens is not None else 0
+        hit = 0 < length <= available and torch.equal(snapshot.tokens, packed.input_ids[:, :length])
+        if not hit:
+            length = available
+            prefix = packed.input_ids[:, :length].clone()
+            state = self.prefill(Qwen4AudioInput(prefix)).cache
+            if state.get_seq_length() != length:
+                raise RuntimeError("Qwen4 native cache length disagrees with the system prefix")
+            snapshot.tokens, snapshot.state = prefix, state
+
+        tokens = packed.input_ids[:, length:]
+        options = {"input_ids": tokens} if packed.inputs_embeds is None else {
+            "inputs_embeds": packed.inputs_embeds[:, length:], "ple_input_ids": tokens,
+        }
+        # Indexed compression and the linear/PLE recurrent state have in-place updates.
+        logits = self.model(**options, cache=deepcopy(snapshot.state), use_cache=True, logits_to_keep=1)
+        return logits, length if hit else 0, 0 if hit else length
 
     def supervised_loss(self, packed: Qwen4AudioInput):
         if packed.inputs_embeds is None or packed.labels is None:
@@ -176,7 +432,8 @@ class Qwen4AudioBackplane:
         return self.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
                           labels=packed.labels, use_cache=False).loss
 
-    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event):
+    def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None,
+                           trace_decode=None, system_prefix_cache=None):
         """Return native greedy IDs and whether the model emitted a pinned stop token."""
         import torch
 
@@ -189,30 +446,114 @@ class Qwen4AudioBackplane:
             stop_ids = {stop} if isinstance(stop, int) else set(stop or ())
             if not stop_ids:
                 raise ValueError("Qwen4 generation requires pinned stop tokens")
-            logits = self.prefill(packed)
+            block_ends = self._native_block_ends if self.defer_eos_in_native_blocks else {}
+            if block_ends and stop_ids & (block_ends.keys() | block_ends.values()):
+                raise ValueError("Qwen4 stop tokens overlap its native block delimiters")
+            close_id = block_ends.get(self.think_start_id) if self.think else None
             tokens = [self.think_start_id] if self.think else []
+            seeded = len(tokens)
+            reason_start = 0 if self.think else None
+            reason_close = None
+            reasoning_end = None
+            first_token_ns = None
+            reasoning_closed_ns = None
+            if trace_decode is not None:
+                ends = self.tokenizer.tokenize_segment("</think>", allow_special=True)
+                reason_close = ends[0] if len(ends) == 1 and ends[0] != self.think_start_id else None
+                prefill_started_ns = monotonic_ns()
+
+            def finish(stop_reason):
+                if trace_decode is None:
+                    return
+                trace_decode({
+                    "prefill_started_ns": prefill_started_ns,
+                    "first_token_ns": first_token_ns,
+                    "reasoning_closed_ns": reasoning_closed_ns,
+                    "decode_finished_ns": monotonic_ns(),
+                    "prompt_tokens": packed.input_ids.shape[1],
+                    "reused_prefix_tokens": reused_prefix_tokens,
+                    "built_prefix_tokens": built_prefix_tokens,
+                    "generated_tokens": len(tokens) - seeded,
+                    "reasoning_tokens": (
+                        (reasoning_end if reasoning_end is not None else len(tokens)) - reason_start - 1
+                        if reason_start is not None and reason_close is not None else None
+                    ),
+                    "stop_reason": stop_reason,
+                })
+
+            logits, reused_prefix_tokens, built_prefix_tokens = (
+                self._prefill_with_system_cache(packed, system_prefix_cache)
+                if system_prefix_cache is not None else (self.prefill(packed), 0, 0)
+            )
             for step in range(max_new_tokens):
                 if cancelled.is_set():
+                    finish("cancelled")
                     return None
-                token = logits.logits[:, -1].argmax(-1, keepdim=True)
+                scores = logits.logits[:, -1]
+                token = scores.argmax(-1, keepdim=True)
                 token_id = token.item()
+                if trace_decode is not None and first_token_ns is None:
+                    first_token_ns = monotonic_ns()
                 if token_id in stop_ids:
-                    return tokens, True
+                    if close_id is None:
+                        finish("eos")
+                        return tokens, True
+                    scores = scores.clone()
+                    scores[:, list(stop_ids)] = -torch.inf
+                    token = scores.argmax(-1, keepdim=True)
+                    token_id = token.item()
+                    if not bool(torch.isfinite(scores[0, token_id])):
+                        raise RuntimeError("Qwen4 has no finite continuation inside its native assistant block")
+                if close_id is None:
+                    close_id = block_ends.get(token_id)
+                elif token_id == close_id:
+                    close_id = None
+                if trace_decode is not None and reasoning_end is None:
+                    if step == 0 and reason_start is None and token_id == self.think_start_id:
+                        reason_start = len(tokens)
+                    elif reason_start is not None and token_id == reason_close:
+                        reasoning_end = len(tokens)
+                        reasoning_closed_ns = monotonic_ns()
                 tokens.append(token_id)
+                if observe is not None and observe(tokens):
+                    observe = None
                 if step + 1 < max_new_tokens:
-                    logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1)
+                    options = {}
+                    if packed.rope_delta is not None:
+                        options["position_ids"] = packed.rope_delta + packed.input_ids.shape[1] + step
+                    logits = self.model(input_ids=token, cache=logits.cache, use_cache=True, logits_to_keep=1, **options)
+            finish("budget")
             return tokens, False
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
+        on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,
     ) -> NativeAssistantTurn | None:
         import torch
 
         if cancelled.is_set():
             return None
+        if trace_decode is not None:
+            pack_started_ns = monotonic_ns()
+        pack_options = {"cache_system_prefix": True} if system_prefix_cache is not None else {}
         with torch.inference_mode():
-            packed = self.pack(messages, media, tools=tools, audio_index=audio_index)
-        generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled)
+            packed = self.pack(messages, media, tools=tools, audio_index=audio_index, **pack_options)
+
+        def trace(timing):
+            trace_decode({"pack_started_ns": pack_started_ns, **timing})
+
+        def observe(tokens):
+            if sentence := self._speakable_sentence(tokens):
+                on_speech_prefix(sentence)
+                return True
+            return False
+
+        options = {"observe": observe} if on_speech_prefix is not None else {}
+        if trace_decode is not None:
+            options["trace_decode"] = trace
+        if system_prefix_cache is not None:
+            options["system_prefix_cache"] = system_prefix_cache
+        generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled, **options)
         if generation is None or cancelled.is_set():
             return None
         tokens, finished = generation
@@ -221,3 +562,26 @@ class Qwen4AudioBackplane:
         decoded = self.parse_assistant_ids(tokens, self.tokenizer)
         calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)
+
+    def _speakable_sentence(self, tokens):
+        """Use the original assistant codec before considering any public prefix."""
+        from training_suite.sophon_speech import MARKUP, validate_speech_text
+
+        try:
+            decoded = self.parse_assistant_ids(tokens, self.tokenizer)
+        except ValueError:
+            # An incomplete native thinking or tool block has no validated text.
+            return None
+        if decoded["tool_calls"]:
+            return None
+        text = (decoded["content"] or "").lstrip()
+        for boundary in _SENTENCE_BOUNDARY.finditer(text):
+            sentence = text[:boundary.end()]
+            if len(MARKUP.sub("", sentence).strip()) < 25:
+                continue
+            try:
+                validate_speech_text(sentence)
+            except ValueError:
+                continue
+            return sentence
+        return None

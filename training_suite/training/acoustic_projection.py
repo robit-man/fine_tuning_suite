@@ -9,18 +9,49 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class AcousticEntityFocus:
+    value: str
+    argument: str | None = None
+
+
+@dataclass(frozen=True)
 class AcousticExample:
     messages: list[dict]
     response: str | dict
     features: Any
     tools: list[dict] | None = None
     audio_index: int | None = None
+    target_kind: str | None = None
+    source_id: str | None = None
+    entity_focus: AcousticEntityFocus | None = None
+
+
+def scheduled_examples(train, cycle: list[str], steps: int, seed: int) -> list[int]:
+    """Give each requested target group fixed exposure and shuffle within each group."""
+    available: dict[str, list[int]] = {}
+    for index, example in enumerate(train):
+        available.setdefault(example.target_kind or "clean_speech", []).append(index)
+    if not cycle or set(cycle) != available.keys():
+        raise ValueError("the acoustic sampling cycle must cover every available target and only those targets")
+    rng = random.Random(seed)
+    remaining: dict[str, list[int]] = {group: [] for group in available}
+    order = []
+    for step in range(steps):
+        group = cycle[step % len(cycle)]
+        if not remaining[group]:
+            remaining[group].extend(available[group])
+            rng.shuffle(remaining[group])
+        order.append(remaining[group].pop())
+    return order
 
 
 def fit_connector(
     backplane, connector, train, validation, *, steps: int, seed: int, rate: float,
     state_path: Path | None = None, resume: bool = False, input_sha256: str | None = None,
     save_every: int = 1, train_evaluation_examples: int | None = None, loss_for_packed=None,
+    evaluation_groups: dict[str, list[AcousticExample]] | None = None,
+    sample_cycle: list[str] | None = None,
+    loss_for_example=None,
 ):
     """Fit the projection while preserving gradients through frozen model inputs."""
     import torch
@@ -30,6 +61,9 @@ def fit_connector(
     if save_every <= 0 or (train_evaluation_examples is not None and train_evaluation_examples <= 0):
         raise ValueError("checkpoint interval and training evaluation sample size must be positive")
     train_evaluation = train[:train_evaluation_examples]
+    evaluation_groups = evaluation_groups or {}
+    if any(not items for items in evaluation_groups.values()):
+        raise ValueError("named acoustic evaluation groups cannot be empty")
     backplane.model.requires_grad_(False).eval()
     parameter = next(connector.parameters())
     optimizer = torch.optim.AdamW(connector.parameters(), lr=rate)
@@ -56,7 +90,7 @@ def fit_connector(
         if item.tools:
             options["tools"] = item.tools
         packed = backplane.pack(item.messages, span, response=item.response, **options)
-        value = packed_loss(packed)
+        value = packed_loss(packed) if loss_for_example is None else loss_for_example(packed, item)
         if not bool(torch.isfinite(value)):
             raise RuntimeError("non-finite connector loss")
         return value
@@ -73,6 +107,12 @@ def fit_connector(
     }
     if len(train_evaluation) != len(train):
         identity["train_evaluation_examples"] = len(train_evaluation)
+    if evaluation_groups:
+        identity["additional_evaluation_sizes"] = {name: len(items) for name, items in evaluation_groups.items()}
+    sampled = None
+    if sample_cycle is not None:
+        identity["sample_cycle"] = list(sample_cycle)
+        sampled = scheduled_examples(train, sample_cycle, steps, seed)
     order = list(range(len(train)))
     start_step = 0
     if resume:
@@ -95,21 +135,31 @@ def fit_connector(
             **identity, "initial_train_loss": evaluate(train_evaluation),
             "initial_validation_loss": evaluate(validation), "steps": [],
         }
+        if evaluation_groups:
+            report["initial_group_loss"] = {name: evaluate(items) for name, items in evaluation_groups.items()}
     connector.train()
     for step in range(start_step, steps):
-        index = step % len(order)
-        if index == 0:
-            rng.shuffle(order)
+        if sampled is None:
+            index = step % len(order)
+            if index == 0:
+                rng.shuffle(order)
+            sample = order[index]
+        else:
+            sample = sampled[step]
         optimizer.zero_grad(set_to_none=True)
-        current_loss = loss(train[order[index]])
+        item = train[sample]
+        current_loss = loss(item)
         current_loss.backward()
         grad = float(torch.nn.utils.clip_grad_norm_(connector.parameters(), 1.0, error_if_nonfinite=True))
         if grad <= 0:
             raise RuntimeError("connector gradient did not reach the acoustic projection")
         optimizer.step()
-        report["steps"].append({
-            "step": step + 1, "loss": float(current_loss.detach()), "grad_norm": grad,
-        })
+        step_receipt = {"step": step + 1, "loss": float(current_loss.detach()), "grad_norm": grad}
+        if item.target_kind is not None:
+            step_receipt.update(target_kind=item.target_kind, source_id=item.source_id)
+        if item.entity_focus is not None:
+            step_receipt["entity_focus"] = item.entity_focus.argument or "transcript"
+        report["steps"].append(step_receipt)
         if state_path is not None and ((step + 1) % save_every == 0 or step + 1 == steps):
             temporary = state_path.with_suffix(state_path.suffix + ".partial")
             torch.save({
@@ -121,6 +171,8 @@ def fit_connector(
             temporary.replace(state_path)
     report["final_train_loss"] = evaluate(train_evaluation)
     report["final_validation_loss"] = evaluate(validation)
+    if evaluation_groups:
+        report["final_group_loss"] = {name: evaluate(items) for name, items in evaluation_groups.items()}
     return report
 
 

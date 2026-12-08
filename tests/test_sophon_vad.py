@@ -35,6 +35,28 @@ def test_short_voiced_bursts_do_not_commit():
     assert not [event for sequence in range(48) for event in detector.feed(sequence, bytes(640))]
 
 
+def test_adaptive_hold_scores_the_last_voiced_prefix_and_allows_revision():
+    predictions = chain(repeat(0.9, 60), repeat(0.05, 21), repeat(0.9, 12), repeat(0.05))
+    buffered = 0
+    prefixes = []
+
+    def score(pcm):
+        nonlocal buffered
+        frames, buffered = divmod(buffered + len(pcm) // 2, 512)
+        return [next(predictions) for _ in range(frames)]
+
+    def hold(prefix):
+        prefixes.append(prefix)
+        return len(prefixes) == 1
+
+    detector = SophonVoiceBoundaries(score, hold_decision=hold)
+    events = [event for sequence in range(190) for event in detector.feed(sequence, bytes(640))]
+    assert prefixes == [(1., 1., 1.), (1., .4, .65)]
+    assert [event.kind for event in events] == ["speech_started", "draft", "speech_resumed", "draft", "commit"]
+    assert events[4].through_seq == events[3].through_seq > events[1].through_seq
+    assert 500 <= (events[4].detected_at_seq - events[4].through_seq) * 20 <= 540
+
+
 def test_detector_checks_sequence_and_model_output():
     detector = SophonVoiceBoundaries(lambda _: [1.5])
     with pytest.raises(ValueError, match="contiguous"):

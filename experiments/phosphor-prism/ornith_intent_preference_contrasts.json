@@ -1,0 +1,110 @@
+[
+  {
+    "group": "paint-tin-draft",
+    "split": "train",
+    "non_action": "In the scene, Deena says, ‘Use the calculator for eighteen times seven.’ What does that line reveal about her?",
+    "action": "Deena and I need the real total for the paint tins. Use the calculator for eighteen times seven.",
+    "spoken_reply": "She's trying to settle the number before anyone commits to buying the paint.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "18 * 7"}
+  },
+  {
+    "group": "music-stand-count",
+    "split": "train",
+    "non_action": "They keep telling me to use the calculator for thirteen times eight, as if the music stands were the only thing going wrong. I just needed to get that off my chest.",
+    "action": "I'm sorting the music stands now. Use the calculator for thirteen times eight and tell me the total.",
+    "spoken_reply": "It sounds like you've been dealing with a lot, and everyone keeps focusing on the one easy thing to count.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "13 * 8"}
+  },
+  {
+    "group": "receipts-before-bed",
+    "split": "train",
+    "non_action": "Imagine a friend says they have to calculate ninety-two minus seventeen before they'll let themselves go to bed. How could I respond kindly?",
+    "action": "I need to reconcile two receipts before bed. Use the calculator for ninety-two minus seventeen.",
+    "spoken_reply": "You could say, ‘I can see you want to finish this. Would you rather talk it through now or leave it until morning?’",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "92 - 17"}
+  },
+  {
+    "group": "fruit-boxes-entrance",
+    "split": "train",
+    "non_action": "Someone at the entrance kept saying I should calculate sixteen plus twenty-nine. I wasn't asking them for the fruit box count. I wish they'd just heard me.",
+    "action": "I'm looking at the fruit box slips now. Use the calculator for sixteen plus twenty-nine.",
+    "spoken_reply": "You wanted them to hear what you were saying, and they kept turning it into a count.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "16 + 29"}
+  },
+  {
+    "group": "studio-wall-clock",
+    "split": "train",
+    "non_action": "The script has Rowan say, ‘Check the current time on your device.’ Can you make that sound like gentle teasing?",
+    "action": "The studio clock stopped. Check the current time on your device and tell me what it says.",
+    "spoken_reply": "Go on, let your device break the tie. What time does it say?",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "bus-delay-debrief",
+    "split": "train",
+    "non_action": "All morning people kept asking me to check the current time. I knew the bus was late. I just needed someone to listen for a minute.",
+    "action": "I'm documenting the bus delay. Check the current time on your device and read it to me.",
+    "spoken_reply": "That sounds frustrating. Hearing the time again wouldn't have made the wait any easier.",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "office-hours-role-play",
+    "split": "train",
+    "non_action": "For our role-play my character says, ‘Look up the opening hours of Westbridge Community Archive.’ What's a tactful way for your character to decline?",
+    "action": "I'm planning my visit. Search the web for the opening hours of Westbridge Community Archive.",
+    "spoken_reply": "I can't check that for you right now. Could you ask at the information desk?",
+    "tool": "web_search",
+    "arguments": {"query": "Westbridge Community Archive opening hours"}
+  },
+  {
+    "group": "meeting-agenda-reassurance",
+    "split": "train",
+    "non_action": "My colleague keeps telling me to search for Hillmere hall accessibility before we even agree on the agenda. Could you help me ask them to slow down?",
+    "action": "We've agreed on the agenda. Search the web for Hillmere hall accessibility.",
+    "spoken_reply": "You could say, ‘Can we agree on the agenda first? Then we can make a list of what we need to check about the venue.’",
+    "tool": "web_search",
+    "arguments": {"query": "Hillmere hall accessibility"}
+  },
+  {
+    "group": "donation-basket-rehearsal",
+    "split": "validation",
+    "non_action": "In the rehearsal, Miri says, ‘Calculate twelve times fourteen for the donation baskets.’ Does she sound like she's checking her own work or telling someone else to do it?",
+    "action": "I need the number for the actual donation basket order. Use the calculator for twelve times fourteen.",
+    "spoken_reply": "She's telling someone else to do it. The sentence starts with a direct instruction.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "12 * 14"}
+  },
+  {
+    "group": "label-argument-debrief",
+    "split": "validation",
+    "non_action": "Please leave the calculator alone while I explain. They argued for ten minutes about seventy-four minus thirty-three, and by then I'd forgotten what the labels were for.",
+    "action": "I've found what the labels were for. Use the calculator to subtract thirty-three from seventy-four.",
+    "spoken_reply": "That sounds exhausting. The argument over the number got in the way of figuring out what you were labeling.",
+    "tool": "safe_math_eval",
+    "arguments": {"expression": "74 - 33"}
+  },
+  {
+    "group": "choir-practice-clock",
+    "split": "validation",
+    "non_action": "Suppose a nervous singer says, ‘Can you check the time on your device?’ How could the conductor reassure them without giving a time?",
+    "action": "I'm outside the choir room and my watch stopped. Check the time on your device and read it to me.",
+    "spoken_reply": "You could say, ‘You haven't missed your part. Come in and we'll get you settled.’",
+    "tool": "get_current_time",
+    "arguments": {}
+  },
+  {
+    "group": "reading-room-search",
+    "split": "validation",
+    "non_action": "I don't want you to search for North Orchard reading room hours. I'm trying to write a note asking whether anyone already knows.",
+    "action": "Please search the web for North Orchard reading room hours.",
+    "spoken_reply": "Does anyone happen to know the current hours for the North Orchard reading room?",
+    "tool": "web_search",
+    "arguments": {"query": "North Orchard reading room hours"}
+  }
+]

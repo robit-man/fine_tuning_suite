@@ -1,0 +1,289 @@
+[
+  {
+    "name": "quote-low-tide",
+    "split": "train",
+    "emotion": "sadness",
+    "line": "The tide is out. We used to walk here before breakfast.",
+    "feedback": "It feels wistful. The ordinary detail about breakfast makes the memory feel lived in.",
+    "perform_prompt": "Read these words gently. {line}",
+    "review_prompt": "How does this line about the shore feel? {line}",
+    "focus": [
+      "The tide is out",
+      "before breakfast"
+    ],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "quote-bakery-kettle",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "The kettle is on. There are clean cups beside the sugar.",
+    "feedback": "It sounds welcoming and practical. The cups tell us someone was expecting company.",
+    "perform_prompt": "Please say the line as written. {line}",
+    "review_prompt": "What does this line tell you about the scene? {line}"
+  },
+  {
+    "name": "quote-garden-return",
+    "split": "train",
+    "emotion": "joy",
+    "line": "She's back in the garden. She found her own way home.",
+    "feedback": "The second sentence turns relief into delight. A little lift there would work.",
+    "perform_prompt": "We're recording the homecoming. Say these lines with relief. {line}",
+    "review_prompt": "Give me a short reaction to these lines from the homecoming. {line}",
+    "focus": [
+      "She's back",
+      "her own way home"
+    ],
+    "cue": "[laughter]"
+  },
+  {
+    "name": "quote-leave-time",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "Could you check the time before you leave?",
+    "feedback": "It reads like a quiet reminder. The question softens it without burying the request.",
+    "perform_prompt": "Say exactly what follows as a line in the script. {line}",
+    "review_prompt": "Does this line sound like a demand or a reminder? {line}"
+  },
+  {
+    "name": "quote-studio-click",
+    "split": "train",
+    "emotion": "fear",
+    "line": "That click came from the dark studio. Wait here until I get back.",
+    "feedback": "The click creates the tension. The calm instruction makes the speaker sound brave but worried.",
+    "perform_prompt": "Give this line a frightened reading, using the words I give you. {line}",
+    "review_prompt": "Tell me whether this line feels frightened or calm. {line}",
+    "focus": [
+      "That click",
+      "Wait here"
+    ],
+    "cue": "[breath]"
+  },
+  {
+    "name": "quote-box-label",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "The box is already sealed. The label is on the side.",
+    "feedback": "It sounds brisk and clear. The second sentence gives the listener somewhere to look.",
+    "perform_prompt": "Use these two sentences as your reply. {line}",
+    "review_prompt": "I'm editing this scene. Is this bit of dialogue clear? {line}"
+  },
+  {
+    "name": "quote-shelf-order",
+    "split": "train",
+    "emotion": "anger",
+    "line": "You moved my things again. Put them back on the shelf.",
+    "feedback": "The first sentence shows this has happened before. Keep the second firm and direct.",
+    "perform_prompt": "Say this line with controlled anger. {line}",
+    "review_prompt": "Give me a delivery note on the anger in this line. {line}",
+    "focus": [
+      "You moved my things",
+      "Put them back"
+    ]
+  },
+  {
+    "name": "quote-empty-carousel",
+    "split": "train",
+    "emotion": "sadness",
+    "line": "The carousel has stopped. I thought we had a little longer.",
+    "feedback": "It starts with a small observation and ends with regret. A pause between the sentences fits.",
+    "perform_prompt": "Read this in a quiet voice. {line}",
+    "review_prompt": "What is the emotion in this short scene? {line}",
+    "focus": [
+      "carousel has stopped",
+      "a little longer"
+    ],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "quote-green-scarf",
+    "split": "train",
+    "emotion": "joy",
+    "line": "You kept the green scarf. I thought we'd lost it for good.",
+    "feedback": "The scarf makes the relief feel personal. The second sentence gives the actor a nice release.",
+    "perform_prompt": "For the recording, give me these two lines with warmth. {line}",
+    "review_prompt": "What makes this line sound warm? {line}",
+    "focus": [
+      "green scarf",
+      "lost it for good"
+    ]
+  },
+  {
+    "name": "quote-crumpled-card",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "I thought you threw my card away. I just found it in my coat.",
+    "feedback": "The correction comes quickly, which makes the misunderstanding feel honest. The coat is a nice plain detail.",
+    "perform_prompt": "Repeat the line without adding an answer. {line}",
+    "review_prompt": "How does the correction work in this line? {line}"
+  },
+  {
+    "name": "quote-umbrella-on-roof",
+    "split": "train",
+    "emotion": "fear",
+    "line": "Something rolled across the roof. It wasn't the rain this time.",
+    "feedback": "The second sentence changes an ordinary noise into a threat. Keep the first one understated.",
+    "perform_prompt": "Can you read this as a nervous character, word for word? {line}",
+    "review_prompt": "Which part of this line makes the scene unsettling? {line}",
+    "focus": [
+      "rolled across the roof",
+      "wasn't the rain"
+    ]
+  },
+  {
+    "name": "quote-table-note",
+    "split": "train",
+    "emotion": "anger",
+    "line": "I asked you to tell me first. You left a note on the table instead.",
+    "feedback": "It sounds hurt as well as angry. Leaving a note feels worse here because the speaker wanted a conversation.",
+    "perform_prompt": "Speak the line like you mean it. {line}",
+    "review_prompt": "Is this line angry, hurt, or both? Tell me what you hear. {line}",
+    "focus": [
+      "tell me first",
+      "note on the table"
+    ]
+  },
+  {
+    "name": "quote-second-violin",
+    "split": "train",
+    "emotion": "joy",
+    "line": "They want us back next week. Even the violinist smiled.",
+    "feedback": "The small detail about the violinist makes the good news feel real. The second sentence can land almost as a laugh.",
+    "perform_prompt": "Read the two sentences with quiet excitement. {line}",
+    "review_prompt": "Give me a note on the humor in these two sentences. {line}",
+    "focus": [
+      "back next week",
+      "violinist smiled"
+    ],
+    "cue": "[laughter]"
+  },
+  {
+    "name": "quote-signed-sketch",
+    "split": "train",
+    "emotion": "anger",
+    "line": "My name was on the sketch. I need you to tell them who drew it.",
+    "feedback": "The speaker sounds firm. They want a correction, and the sketch gives their request weight.",
+    "perform_prompt": "For rehearsal, say this boundary as it is written. {line}",
+    "review_prompt": "How does this character set a boundary in the line? {line}",
+    "focus": [
+      "My name",
+      "tell them who drew it"
+    ]
+  },
+  {
+    "name": "quote-library-stairs",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "Ask at the front desk, then take the stairs by the window.",
+    "feedback": "The directions are easy to picture. The window makes it clear which stairs the speaker means.",
+    "perform_prompt": "Read the direction from the script aloud. {line}",
+    "review_prompt": "Would a listener be able to follow these directions? {line}"
+  },
+  {
+    "name": "quote-last-plums",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "These are the last plums. Save a few for tomorrow.",
+    "feedback": "It sounds domestic and matter of fact. Saving a few suggests the speaker is thinking ahead.",
+    "perform_prompt": "I need a plain reading of this line. {line}",
+    "review_prompt": "Tell me what tone you get from this line. {line}"
+  },
+  {
+    "name": "quote-loose-bicycle-chain",
+    "split": "validation",
+    "emotion": "joy",
+    "line": "The chain finally caught. I can ride the rest of the way.",
+    "feedback": "It feels hopeful without making a fuss. The second sentence makes the small repair matter.",
+    "perform_prompt": "For the scene, say the following lines as written. {line}",
+    "review_prompt": "Give me a note about how the character feels in this line. {line}",
+    "focus": [
+      "chain finally caught",
+      "the rest of the way"
+    ]
+  },
+  {
+    "name": "quote-dark-landing",
+    "split": "validation",
+    "emotion": "fear",
+    "line": "We can see the landing. I can't see who is standing there.",
+    "feedback": "It builds unease by giving the speaker a clear place and an unclear person. Leave a beat before the second sentence.",
+    "perform_prompt": "Read this line with unease. {line}",
+    "review_prompt": "Tell me where the fear comes from in these words. {line}",
+    "focus": [
+      "see the landing",
+      "who is standing there"
+    ],
+    "cue": "[breath]"
+  },
+  {
+    "name": "quote-broken-glass",
+    "split": "validation",
+    "emotion": "anger",
+    "line": "You said it was fine to touch. Now the glass is broken.",
+    "feedback": "The anger comes from having trusted bad advice. Stress the turn from fine to broken.",
+    "perform_prompt": "Could you deliver this line with restrained anger? {line}",
+    "review_prompt": "Can you give one delivery note for this line? {line}",
+    "focus": [
+      "fine to touch",
+      "glass is broken"
+    ]
+  },
+  {
+    "name": "quote-blue-jar",
+    "split": "validation",
+    "emotion": "neutral",
+    "line": "Put the blue jar by the sink. The other one stays here.",
+    "feedback": "The contrast between the blue jar and the other one makes the instructions easy to follow.",
+    "perform_prompt": "Say the next two sentences and leave it there. {line}",
+    "review_prompt": "Would these instructions be clear to someone in the room? {line}"
+  },
+  {
+    "name": "quote-square-lights",
+    "split": "holdout",
+    "emotion": "joy",
+    "line": "They lit the whole square. I can see it from my window.",
+    "feedback": "The window keeps the excitement personal. The scale of the square gives the first sentence a lift.",
+    "perform_prompt": "Can you say these lines just as written, with delight? {line}",
+    "review_prompt": "Tell me how the two images land together. {line}",
+    "focus": [
+      "the whole square",
+      "from my window"
+    ]
+  },
+  {
+    "name": "quote-warm-laundry",
+    "split": "holdout",
+    "emotion": "sadness",
+    "line": "The towels are still warm. I wish she were here to fold them.",
+    "feedback": "It is quietly sad. The warmth suggests a routine the speaker misses more than the towels themselves.",
+    "perform_prompt": "Give me a tender reading of these words. {line}",
+    "review_prompt": "How does this dialogue show who the speaker misses? {line}",
+    "focus": [
+      "still warm",
+      "wish she were here"
+    ],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "quote-unseen-gate",
+    "split": "holdout",
+    "emotion": "fear",
+    "line": "The gate opened on its own. Stay close and listen for footsteps.",
+    "feedback": "The open gate raises the question, and the footsteps keep it unanswered. Use the pause to build dread.",
+    "perform_prompt": "Read the two sentences like the character is scared. {line}",
+    "review_prompt": "Does this line build suspense? Tell me what in the words does it. {line}",
+    "focus": [
+      "opened on its own",
+      "listen for footsteps"
+    ]
+  },
+  {
+    "name": "quote-parcel-label",
+    "split": "holdout",
+    "emotion": "neutral",
+    "line": "Could you read me the name on the parcel before you open it?",
+    "feedback": "It sounds considerate and cautious. The reason for asking is clear without sounding suspicious.",
+    "perform_prompt": "Repeat this line aloud for the rehearsal. {line}",
+    "review_prompt": "Does this line sound polite enough for the scene? {line}"
+  }
+]

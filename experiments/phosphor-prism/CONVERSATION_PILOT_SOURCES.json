@@ -1,0 +1,148 @@
+{
+  "candor_variants": {
+    "canary_annotations": {
+      "files": {
+        "README.md": {
+          "bytes": 4158,
+          "sha256": "9b9bda5adc0bd13d355db6e4721ada558fcb9a0f1453655df2eab7b272723a53"
+        },
+        "data/train-00000-of-00001.parquet": {
+          "bytes": 36078846,
+          "sha256": "6a8a55ee667cdd75817b9dc18dfef3b0f0b99613c82fb954431abf2dcc9a1513"
+        }
+      },
+      "repository": "hirotakahiraki/candor-turntaking-annotations",
+      "revision": "e7df6800b01971db5dcf5a581f0bfc836cfb8cad"
+    },
+    "cornell_backbiter": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/"
+  },
+  "empathetic_dialogues_revision": "9649114c71e1af32189a3973b3598dc311297560",
+  "files": {
+    "cornell-candor-backbiter/conversations.json": {
+      "bytes": 663695,
+      "file": "cornell-candor-backbiter/conversations.json",
+      "sha256": "8694920771362009db175aa86f19de398cb898c2371174dee1602498290ab625",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/conversations.json"
+    },
+    "cornell-candor-backbiter/corpus.json": {
+      "bytes": 2,
+      "file": "cornell-candor-backbiter/corpus.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/corpus.json"
+    },
+    "cornell-candor-backbiter/index.json": {
+      "bytes": 11294,
+      "file": "cornell-candor-backbiter/index.json",
+      "sha256": "14deaf3391bec7811a8ce895e17b58e5f810a3917401ca2380e685a6431d3f04",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/index.json"
+    },
+    "cornell-candor-backbiter/speakers.json": {
+      "bytes": 10602,
+      "file": "cornell-candor-backbiter/speakers.json",
+      "sha256": "ffc256023927ccaf302904baa50befa129d64cc3b8122d12bfb48a141367c51d",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/speakers.json"
+    },
+    "cornell-candor-backbiter/utterances.jsonl": {
+      "bytes": 18357845,
+      "file": "cornell-candor-backbiter/utterances.jsonl",
+      "sha256": "7e8f34804c95afd8a02f3698fb1e7eebbf77a2a7167bc3cedac5f718e3aed9b9",
+      "url": "https://zissou.infosci.cornell.edu/data/CANDOR-corpus-backbiter/utterances.jsonl"
+    },
+    "empathetic-dialogues-LICENSE": {
+      "bytes": 19332,
+      "file": "empathetic-dialogues-LICENSE",
+      "sha256": "82656a050544ab820c9aa7b61433f5181f8e80cacd042377140962a3e3eb5721",
+      "url": "https://raw.githubusercontent.com/facebookresearch/EmpatheticDialogues/9649114c71e1af32189a3973b3598dc311297560/LICENSE"
+    },
+    "empathetic-dialogues.tar.gz": {
+      "bytes": 28022709,
+      "file": "empathetic-dialogues.tar.gz",
+      "sha256": "56f234d77b7dd1f005fd365bb17769cfe346c3c84295b69bc069c8ccb83be03d",
+      "url": "https://dl.fbaipublicfiles.com/parlai/empatheticdialogues/empatheticdialogues.tar.gz"
+    },
+    "msc.tar.gz": {
+      "bytes": 51116516,
+      "file": "msc.tar.gz",
+      "sha256": "e640e37cf4317cd09fc02a4cd57ef130a185f23635f4003b0cee341ffcb45e60",
+      "url": "https://parl.ai/downloads/msc/msc_v0.1.tar.gz"
+    },
+    "santa-barbara.zip": {
+      "bytes": 1259636,
+      "file": "santa-barbara.zip",
+      "sha256": "1c8eab15fa3bbf8a704086c5868ae22b465fdcb09d0ac5425c98f46a1d4f60ab",
+      "url": "https://www.linguistics.ucsb.edu/sites/default/files/sitefiles/research/SBC/SBCorpus.zip"
+    },
+    "soda-README.md": {
+      "bytes": 4915,
+      "file": "soda-README.md",
+      "sha256": "e5a7c0a627d64ddcb65c6a40a12065349564094f7362591752b781101fcd420a",
+      "url": "https://huggingface.co/datasets/allenai/soda/resolve/fdc848ab0183208ea7808206c91c724414d0a071/README.md"
+    },
+    "switchboard.zip": {
+      "bytes": 14040987,
+      "file": "switchboard.zip",
+      "sha256": "625742aff16f6ffa1ff2f30631d6c637483099d2962efa0c9513367204baa5e2",
+      "url": "https://compprag.christopherpotts.net/code-data/swda.zip"
+    },
+    "test.parquet": {
+      "bytes": 84204550,
+      "file": "test.parquet",
+      "sha256": "edd0a57b460fa7faa3782b332327f3a4bc9681dcaaec88e77727c47fd5870180",
+      "url": "https://huggingface.co/datasets/allenai/soda/resolve/fdc848ab0183208ea7808206c91c724414d0a071/test.parquet"
+    },
+    "tm1-README.md": {
+      "bytes": 8046,
+      "file": "tm1-README.md",
+      "sha256": "05e1bc05724716ca7905f567a2ec30d99c8d2f5f58e926c2ca7d9da116002446",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/Taskmaster/d92cb6af3005f1dc09c39e75e7daf4a04905e00b/TM-1-2019/README.md"
+    },
+    "tm1-woz-dialogs.json": {
+      "bytes": 37204053,
+      "file": "tm1-woz-dialogs.json",
+      "sha256": "cd3bc4e968487315d412c044d30af2bf0a4b33c3ef8b74c589f1e1fa832bf72f",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/Taskmaster/d92cb6af3005f1dc09c39e75e7daf4a04905e00b/TM-1-2019/woz-dialogs.json"
+    },
+    "train.parquet": {
+      "bytes": 688771672,
+      "file": "train.parquet",
+      "sha256": "b21314575fdc4cbf9fc74f7af4854d55fba8cc9ba72f2f3791ae2df8b23032c4",
+      "url": "https://huggingface.co/datasets/allenai/soda/resolve/fdc848ab0183208ea7808206c91c724414d0a071/train.parquet"
+    },
+    "valid.parquet": {
+      "bytes": 82869716,
+      "file": "valid.parquet",
+      "sha256": "3e813e5b14c4edca5849cb7922f9c38568ecb71f27931a7c4c29ec1160bd0d1c",
+      "url": "https://huggingface.co/datasets/allenai/soda/resolve/fdc848ab0183208ea7808206c91c724414d0a071/valid.parquet"
+    },
+    "xlam/xlam_function_calling_60k.json": {
+      "bytes": 96116570,
+      "file": "xlam/xlam_function_calling_60k.json",
+      "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6",
+      "url": "https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k/resolve/26d14ebfe18b1f7b524bd39b404b50af5dc97866/xlam_function_calling_60k.json"
+    }
+  },
+  "gated": {
+    "betterup/candor-tabular": {
+      "path": "transcripts/transcript_natural_turn.parquet",
+      "revision": "e8f875b09d8172124d82f0aed49961783adb9b00",
+      "status": "HTTP 403"
+    }
+  },
+  "soda_revision": "fdc848ab0183208ea7808206c91c724414d0a071",
+  "taskmaster_revision": "d92cb6af3005f1dc09c39e75e7daf4a04905e00b",
+  "voryn_behavior_reference": {
+    "files": {
+      "docs/call-conversation-corpus/CORPUS_CONTRACT.md": "40750399dc1cb20d28b2917c2265ae7d64614da1ced200b69cbc20203703804f",
+      "docs/call-conversation-corpus/engineering/EVENT_ANNOTATION_TAXONOMY.md": "dbd3576286e6989a9c50130d523fcbfdedf72930f9dbe9358e78dabbf2412526",
+      "docs/call-conversation-corpus/engineering/INFERENCE_EVALUATION_CONTRACT.md": "a151bf0bf630893c27574af12d92adae72be8fabff301aa5cd3e128a765ae1ef",
+      "docs/personaplex-1000-conversation-corpus.md": "4db44e1e95420eb42035dad169883bbc888c10143a9e25472f839ae48c019d09",
+      "lib/enterpriseAgentService.js": "57437e6e5df076f632d22cd2614c225b2fef4f802e75284c79bbfdf75228bf21"
+    },
+    "revision": "233831cd02285c72522ce67734df333906d4a12b"
+  },
+  "xlam": {
+    "path": "xlam_function_calling_60k.json",
+    "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+    "status": "pinned snapshot acquired"
+  }
+}

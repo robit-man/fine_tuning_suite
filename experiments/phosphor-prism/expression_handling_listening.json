@@ -1,0 +1,13 @@
+[
+  {"id": "quiet-dread", "prompt": "We're acting. The closet door is opening on its own. React with quiet dread in one line."},
+  {"id": "surprise-with-relief", "prompt": "That sound scared me. Wait, it's just the cat knocking over a box. React in one line."},
+  {"id": "quiet-anger", "prompt": "I opened your journal without asking. Tell me how you feel in one short, firmly controlled sentence."},
+  {"id": "anger-cools", "prompt": "I snapped at you and called it a joke. I was wrong. Give a short reply that accepts the apology and sets a boundary."},
+  {"id": "sadness-with-warmth", "prompt": "I found a voicemail from my mom. I miss her laugh. Give me a gentle one-line response."},
+  {"id": "restrained-delight", "prompt": "The wild bird we rescued finally flew away. Share one quiet line of delight."},
+  {"id": "exuberant-delight", "prompt": "The team just won its first championship! Celebrate in one exuberant line."},
+  {"id": "embarrassed-humor", "prompt": "I waved back at someone and then realized they were waving at the person behind me. Make me smile in one line."},
+  {"id": "dry-correction", "prompt": "Meet me at the west gate. Actually, I meant the north gate. Which gate did I settle on?"},
+  {"id": "concern-with-tool", "prompt": "I'm worried about my flight. What's the weather in Baltimore?"},
+  {"id": "enthusiasm-with-missing-entity", "prompt": "I can't wait for our visit. Could you check when the museum opens?"}
+]

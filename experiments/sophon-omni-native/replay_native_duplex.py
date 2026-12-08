@@ -63,6 +63,8 @@ async def replay_native(url: str, source: Path, tail_seconds: float, vad_model: 
         if ready["input"]["frame_samples"] * 2 != frame_bytes or ready["output"]["sample_rate_hz"] != SAMPLE_RATE:
             raise RuntimeError("native duplex session changed the audio format")
         clock = time.monotonic()
+        if trace_id := ready.get("turn_timing_trace_id"):
+            events.append({"type": "client.trace_session", "session": trace_id, "time_s": 0.0})
 
         async def send(kind, **fields):
             await socket.send(json.dumps({"type": kind, **fields}))

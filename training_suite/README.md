@@ -121,7 +121,8 @@ transcripts, and preserves `current_visual_input=false` for every record:
 
 ```bash
 python -m training_suite.training.audio_bridge_data \
-  --out ./audio-bridge/corpus-v1
+  --out ./audio-bridge/corpus-v1 \
+  --speech-worker-url ws://127.0.0.1:8120/tts
 
 python -m training_suite.training.audio_bridge_data \
   --out ./audio-bridge/corpus-v2 \
@@ -130,8 +131,9 @@ python -m training_suite.training.audio_bridge_data \
   --librispeech-samples 1200 \
   --max-duration-seconds 12
 ```
-The Omni Thinker is not included. `audio_bridge_data.py` generates deterministic
-audio-only supervision with separate transcript and acoustic labels, while
+The Omni Thinker is not included. `audio_bridge_data.py` uses the original
+Sophon Talker for synthetic speech and applies seeded audio-only augmentations
+with separate transcript and acoustic labels, while
 `audio_bridge_training.py` freezes both large models and writes periodic
 sanity-checked checkpoints. The lightweight release sidecar contains only
 Qwen3-TTS; the target model and combined vision/audio projector remain standard

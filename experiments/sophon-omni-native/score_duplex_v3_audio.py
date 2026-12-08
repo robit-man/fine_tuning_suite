@@ -33,6 +33,16 @@ def atomic_json(path: Path, value: dict) -> None:
 
 def timing(trace: dict, words: list[dict]) -> dict:
     events = trace["events"]
+    if trace.get("playback_clock") == "independent_pipewire_monitor":
+        # The monitor WAV and client events have separate origins. ASR stays on the WAV clock.
+        return {
+            "first_server_speech_start_s": None, "first_server_speech_stop_s": None,
+            "first_recognized_word_s": words[0]["start_s"] if words else None,
+            "first_observed_tool_s": trace["calls"][0]["observed_s"] if trace["calls"] else None,
+            "first_word_minus_server_stop_s": None, "first_tool_minus_server_stop_s": None,
+            "observed_cancellations": sum(event["type"] == "response.cancel" for event in events),
+            "tool_result_word_windows": [],
+        }
     start = next((event["time_s"] for event in events if event["type"] == "input_audio_buffer.speech_started"), None)
     stop = next((event["time_s"] for event in events if event["type"] == "input_audio_buffer.speech_stopped"), None)
     first_word = next((word["start_s"] for word in words if start is not None and word["start_s"] >= start), None)
@@ -54,11 +64,11 @@ def timing(trace: dict, words: list[dict]) -> dict:
     }
 
 
-def transcribe(model, audio: Path) -> list[dict]:
+def transcribe(model, audio: Path, sample_rate: int = 24_000) -> list[dict]:
     import numpy as np
 
     with wave.open(str(audio), "rb") as wav:
-        if wav.getparams()[:3] != (1, 2, 24_000):
+        if sample_rate not in {16_000, 24_000} or wav.getparams()[:3] != (1, 2, sample_rate):
             raise ValueError(f"unexpected v3 capture format for {audio.parent.name}")
         if not wav.getnframes():
             return []
@@ -90,10 +100,13 @@ def score(args) -> dict:
     if manifest_hash != args.manifest_sha256:
         raise ValueError("frozen v3 manifest does not match its pinned hash")
     model = args.model.resolve(strict=True)
-    assets = {
-        name: digest(model / name)
-        for name in ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json")
-    }
+    assets = {name: digest(model / name) for name in ("model.bin", "config.json", "tokenizer.json")}
+    vocabulary = [name for name in ("vocabulary.json", "vocabulary.txt") if (model / name).is_file()]
+    if not vocabulary:
+        raise ValueError("the pinned ASR snapshot is missing its vocabulary")
+    assets.update({name: digest(model / name) for name in vocabulary})
+    preprocessor = model / "preprocessor_config.json"
+    assets[preprocessor.name] = digest(preprocessor) if preprocessor.is_file() else None
     vad = Path(faster_whisper.__file__).parent / "assets/silero_vad_v6.onnx"
     if assets["model.bin"] != args.model_sha256 or digest(vad) != args.vad_sha256:
         raise ValueError("pinned ASR or VAD model has changed")
@@ -138,7 +151,7 @@ def score(args) -> dict:
                 decoder = faster_whisper.WhisperModel(
                     str(model), device="cpu", compute_type="int8", cpu_threads=args.cpu_threads, local_files_only=True,
                 )
-            words = transcribe(decoder, audio)
+            words = transcribe(decoder, audio, trace.get("sample_rate", 24_000))
             row = {"recording_id": name, "inputs": pinned, "words": words, "timing": timing(trace, words)}
             atomic_json(path, row)
         rows.append(row)
@@ -146,7 +159,8 @@ def score(args) -> dict:
         raise ValueError("no selected v3 recordings are available")
     summary = {
         "schema": "robit.full-duplex-bench-v3-local-audio-diagnostics.v1",
-        "scope": "First ASR word on aligned client playback against the first server VAD stop. Tool times use bridge polling receipt. Semantic response scoring and physical playout measurement are separate.",
+        "scope": ("ASR word positions in the playback WAV and tool times in the client trace. "
+                  "Cross-clock intervals are reported only for clock-aligned captures."),
         "manifest_sha256": manifest_hash, "runtime": profile, "asr": settings,
         "rows": len(rows), "selected": len(selected), "frozen": len(recordings),
         "recordings_with_recognized_words": sum(bool(row["words"]) for row in rows),

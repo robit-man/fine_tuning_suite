@@ -1,0 +1,61 @@
+diff --git a/sophon_harness/tools.py b/sophon_harness/tools.py
+index dfd3dbc..76cda16 100644
+--- a/sophon_harness/tools.py
++++ b/sophon_harness/tools.py
+@@ -6,6 +6,7 @@ import base64
+ from datetime import date
+ import hashlib
+ import json
++import os
+ from pathlib import Path
+ import re
+ from threading import Event, RLock
+@@ -148,6 +149,7 @@ class PortalTools:
+         if not 0 < tool_timeout_s <= 295:
+             raise ValueError("tool_timeout_s must be between 0 and 295 seconds")
+         self.tool_timeout_s = tool_timeout_s
++        self._trace_fixture_call_ids = os.environ.get("PHOSPHOR_V3_FIXTURE_CALL_IDS") == "1"
+         self.session = hashlib.sha256(b"omni-voice-session\0" + self.token.encode()).hexdigest()
+         self.skills = SkillStore(token_file.parent / "learned-skills.sqlite3", self.session)
+         self.browser_lock = RLock()
+@@ -219,9 +221,10 @@ class PortalTools:
+             }}]
+         return definitions
+ 
+-    def _adapter_result(self, name, arguments):
++    def _adapter_result(self, name, arguments, *, fixture_call_id_sha256=None):
++        headers = {"X-Phosphor-Fixture-Call-Id-Sha256": fixture_call_id_sha256} if fixture_call_id_sha256 else None
+         value = self._request("POST", f"/api/tools/{quote(name, safe='')}/call",
+-                              json={"arguments": arguments})["result"]
++                              json={"arguments": arguments}, headers=headers)["result"]
+         if not isinstance(value, dict):
+             raise ValueError("expected an object tool receipt")
+         return value
+@@ -294,7 +297,7 @@ class PortalTools:
+         failure = self.failure_receipt(call.name, result)
+         return NativeToolResult(call, "error", failure) if failure else NativeToolResult(call, "ok", result)
+ 
+-    def invoke(self, name: str, arguments: dict, *, browser_receipt=None) -> dict:
++    def invoke(self, name: str, arguments: dict, *, browser_receipt=None, fixture_call_id_sha256=None) -> dict:
+         if name not in self._definitions:
+             return {"ok": False, "error": "unknown_tool"}
+         if name == "get_news_headlines":
+@@ -326,7 +329,7 @@ class PortalTools:
+             adapter_name = "bluetooth_io"
+             adapter_arguments = {"action": "scan", "timeout_s": 5}
+         try:
+-            value = self._adapter_result(adapter_name, adapter_arguments)
++            value = self._adapter_result(adapter_name, adapter_arguments, fixture_call_id_sha256=fixture_call_id_sha256)
+             if name == "get_current_time" and isinstance(value.get("date"), str):
+                 local_date = date.fromisoformat(value["date"])
+                 value["weekday"] = local_date.strftime("%A")
+@@ -414,6 +417,9 @@ class PortalTools:
+                         (lambda arguments, receipt: learning.observe(arguments, receipt, cancelled))
+                         if learning is not None else None
+                     ))
++        elif self._trace_fixture_call_ids:
++            digest = hashlib.sha256(call.id.encode()).hexdigest()
++            result = self.invoke(call.name, call.arguments, fixture_call_id_sha256=digest)
+         else:
+             result = self.invoke(call.name, call.arguments)
+         failure = self.failure_receipt(call.name, result)

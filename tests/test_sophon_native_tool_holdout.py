@@ -6,6 +6,7 @@ import wave
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +19,7 @@ from websockets.exceptions import ConnectionClosedError
 from websockets.frames import Close
 
 from test_native_turn_runtime import ScriptedBackplane
+from training_suite.models.native_turn import decode_native_turn
 from training_suite.sophon_acoustic_session import AcousticTurnSession
 from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, serve_acoustic_websocket
 from training_suite.sophon_mcp import open_local_mcp_tools
@@ -27,6 +29,7 @@ PROBES = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"
 sys.path.insert(0, str(PROBES))
 from native_tool_holdout import CASES, PROMPT, sandbox_configuration, score  # noqa: E402
 import native_tool_holdout  # noqa: E402
+import native_tool_holdout_mcp  # noqa: E402
 from probe_native_acoustic_websocket import read_pcm_fixture, replay  # noqa: E402
 from probe_native_tool_transcripts import chain_phase, run_case  # noqa: E402
 
@@ -34,6 +37,23 @@ from probe_native_tool_transcripts import chain_phase, run_case  # noqa: E402
 def case_with_id(identifier):
     _, _, _, _, calls, phrases = next(row for row in CASES if row[0] == identifier)
     return {"calls": calls, "final_phrase_groups": phrases}
+
+
+def test_venue_catalog_adds_local_receipts_and_rejects_duplicate_entries(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    monkeypatch.setattr(native_tool_holdout_mcp, "TOOL_TABLES", deepcopy(native_tool_holdout_mcp.TOOL_TABLES))
+    record = {"name": "Example Clock Gallery", "site_code": "fixture-clock", "district": "South Gate", "opening_time": "8:30 AM"}
+    catalog = tmp_path / "venues.json"
+    catalog.write_text(json.dumps({"venues": [record, record]}))
+    with pytest.raises(ValueError, match="collides"):
+        native_tool_holdout_mcp.load_venue_catalog(catalog)
+    assert "fixture-clock" not in native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]
+    catalog.write_text(json.dumps({"venues": [record]}))
+    native_tool_holdout_mcp.load_venue_catalog(catalog)
+    assert native_tool_holdout_mcp.TOOL_TABLES["lookup_site"][2][record["name"].casefold()]["site_code"] == "fixture-clock"
+    assert native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]["fixture-clock"] == {"opening_time": "8:30 AM"}
+    assert "copper-heron" in native_tool_holdout_mcp.TOOL_TABLES["get_opening_hours"][2]
 
 
 def test_strict_tool_score_rejects_wrong_calls_batched_rounds_and_fake_result():
@@ -82,7 +102,8 @@ def test_only_exact_pre_session_capacity_close_can_retry(monkeypatch):
         asyncio.run(native_tool_holdout.replay_admitted("local", object()))
 
 
-def test_transcript_control_preserves_typed_reinjection_and_dependent_phase():
+@pytest.mark.parametrize("structured", [False, True])
+def test_transcript_control_preserves_typed_reinjection_and_dependent_phase(structured):
     mcp_site = os.environ.get("SOPHON_TEST_MCP_SITE")
     if mcp_site is None or not Path("/usr/bin/bwrap").exists():
         pytest.skip("sandbox fixture needs the installed local MCP dependency directory and bubblewrap")
@@ -93,7 +114,14 @@ def test_transcript_control_preserves_typed_reinjection_and_dependent_phase():
         '<tool_call>{"name":"get_opening_hours","arguments":{"site_code":"copper-heron"}}</tool_call><|im_end|>',
         "It opens at 10:30 in the morning.<|im_end|>",
     )
-    receipt = run_case(case, PROMPT, scripted, mcp, 160)
+    if structured:
+        def complete_turn(_messages, **_kwargs):
+            return decode_native_turn("qwen3", next(scripted.replies))
+
+        backend = SimpleNamespace(signature=scripted.signature, tokenizer=scripted.tokenizer, complete_turn=complete_turn)
+    else:
+        backend = scripted
+    receipt = run_case(case, PROMPT, backend, mcp, 160)
     assert receipt["outcome"]["passed"] and receipt["outcome"]["chain_phase"] == "chain_complete"
     events = receipt["capture"]["events"]
     assert chain_phase(case, events[:2]) == "dependent_call_missing"

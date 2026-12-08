@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import json
 import time
+import wave
 from pathlib import Path
 
 import httpx
@@ -77,6 +78,101 @@ def test_v3_mock_dispatch_applies_wrapper_default_without_changing_raw_args(repl
     assert omitted["mock_signature_bound"]
     assert tools.mock_output(explicit) == {"product_id": "A", "quantity": 2}
     assert "applied_defaults" not in explicit
+
+
+def test_v3_deployed_client_keeps_later_tools_and_does_not_mix_playback_clocks(replay_tools, monkeypatch):
+    probe_path = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(probe_path))
+    replay = importlib.import_module("replay_prism_duplex_v3")
+    audio = importlib.import_module("score_duplex_v3_audio")
+    events = [
+        {"type": "client.trace_session", "elapsed_ms": 0},
+        {"type": "playback.acknowledged", "elapsed_ms": 300},
+        {"type": "response.tool.call", "elapsed_ms": 500, "id": "a", "name": "order", "arguments": {"id": "A"}},
+        {"type": "tool.result", "elapsed_ms": 750, "id": "a", "name": "order", "status": "ok",
+         "data": {"structuredContent": {"found": "A"}}},
+        {"type": "response.text.final", "elapsed_ms": 900},
+        {"type": "response.cancel", "elapsed_ms": 1000},
+        {"type": "playback.acknowledged", "elapsed_ms": 1200},
+    ]
+    receipt = replay.playback_receipt(events, replay_tools)
+    assert receipt["tool_bridge_connected"] and receipt["playback_acknowledgments"] == 2
+    assert receipt["calls"][0]["result"] == {"found": "A"}
+    assert receipt["calls"][0]["result_sent_s"] == 0.75
+    timing = audio.timing(receipt, [{"start_s": 1.5}])
+    assert timing["first_recognized_word_s"] == 1.5 and timing["first_observed_tool_s"] == 0.5
+    assert timing["first_word_minus_server_stop_s"] is None and timing["tool_result_word_windows"] == []
+    assert timing["observed_cancellations"] == 1
+
+
+def test_v3_ornith_requires_unique_fixture_receipt_and_current_native_commit(monkeypatch):
+    probe_path = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(probe_path))
+    bridge = importlib.import_module("ornith_duplex_v3_portal")
+    calls = [{"name": "search_flights", "id_sha256": "decision"}]
+    rows = [
+        {"event": "turn_committed", "generation": 2, "monotonic_us": 100},
+        {"event": "voice_native_decision", "generation": 2, "monotonic_us": 110, "committed": True,
+         "tool_choice": "auto", "calls": calls},
+        {"event": "tool_call", "generation": 2, "monotonic_us": 115, "calls": calls},
+        {"event": "tool_result", "generation": 2, "monotonic_us": 235, "id_sha256": "decision",
+         "name": "search_flights", "status": "ok"},
+    ]
+    arguments = {"destination": "Seattle", "date": "May 8"}
+    receipt = {"function": "search_flights", "args": arguments, "mock_result": {"status": "success"},
+               "schema_valid": True, "start_monotonic_ns": 114_000, "result_monotonic_ns": 233_000}
+    result = bridge.link_native_results(rows, [receipt], {"search_flights"}, 99_000)
+    assert [(call["function"], call["args"]) for call in result["calls"]] == [("search_flights", arguments)]
+    call, = result["calls"]
+    assert call["observed_s"] < call["native_call_log_received_s"] < call["result_sent_s"]
+    duplicate = bridge.link_native_results(rows, [receipt, receipt], {"search_flights"}, 99_000)
+    assert duplicate["calls"] == [] and duplicate["unlinked_fixture_receipts"] == [0, 1]
+    cancelled = [*rows[:-1], {"event": "barge_in", "generation": 2, "monotonic_us": 201}, rows[-1]]
+    fenced = bridge.link_native_results(cancelled, [receipt], {"search_flights"}, 99_000)
+    assert fenced["calls"] == [] and len(fenced["unlinked_native_calls"]) == 1
+
+
+def test_v3_ornith_links_parallel_fixture_receipts_by_call_id(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"))
+    bridge = importlib.import_module("ornith_duplex_v3_portal")
+    name = "get_exchange_rate"
+    calls = [{"name": name, "id_sha256": digest} for digest in ("a" * 64, "b" * 64)]
+    events = [
+        {"event": "turn_committed", "generation": 4, "monotonic_us": 100},
+        {"event": "voice_native_decision", "generation": 4, "monotonic_us": 110,
+         "committed": True, "tool_choice": "auto", "calls": calls},
+        {"event": "tool_call", "generation": 4, "monotonic_us": 120, "calls": calls},
+        *({"event": "tool_result", "generation": 4, "monotonic_us": 230,
+           "name": name, "status": "ok", "id_sha256": call["id_sha256"]} for call in calls),
+    ]
+    amounts = (50, 100)
+    receipts = [{
+        "function": name, "args": {"amount": amount}, "mock_result": {"converted_amount": amount * 0.9},
+        "arguments_sha256": bridge.argument_digest({"amount": amount}), "schema_valid": True,
+        "start_monotonic_ns": 114_000, "result_monotonic_ns": 215_000,
+        "native_call_id_sha256": call["id_sha256"],
+    } for call, amount in zip(calls, amounts, strict=True)]
+    matched = bridge.link_native_results(events, receipts[::-1], {name}, 99_000, require_call_ids=True)
+    assert [call["args"]["amount"] for call in matched["calls"]] == list(amounts)
+    assert matched["unlinked_native_calls"] == matched["unlinked_fixture_receipts"] == []
+
+    without_ids = [{key: value for key, value in receipt.items() if key != "native_call_id_sha256"}
+                   for receipt in receipts]
+    unlinked = bridge.link_native_results(events, without_ids, {name}, 99_000, require_call_ids=True)
+    assert unlinked["calls"] == []
+    assert unlinked["unlinked_fixture_receipts"] == [0, 1]
+    duplicated = bridge.link_native_results(events, [*receipts, receipts[0]], {name}, 99_000, require_call_ids=True)
+    assert [call["args"]["amount"] for call in duplicated["calls"]] == [100]
+
+
+def test_v3_audio_checks_recorded_waveform_rate_against_its_receipt(replay_tools, tmp_path):
+    audio = importlib.import_module("score_duplex_v3_audio")
+    capture = tmp_path / "output.wav"
+    with wave.open(str(capture), "wb") as stream:
+        stream.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
+    assert audio.transcribe(None, capture, 16_000) == []
+    with pytest.raises(ValueError, match="unexpected v3 capture format"):
+        audio.transcribe(None, capture, 24_000)
 
 
 def test_v3_native_trace_retains_arguments_and_requires_a_linked_mcp_result(replay_tools):

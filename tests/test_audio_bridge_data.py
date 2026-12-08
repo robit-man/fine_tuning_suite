@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 import wave
 
 import numpy as np
@@ -23,12 +24,19 @@ def test_training_phrases_cover_provenance_and_background_work() -> None:
     assert any("sanity check" in phrase for phrase in phrases)
 
 
-@pytest.mark.skipif(not __import__("shutil").which("espeak-ng"), reason="needs espeak-ng")
-def test_tiny_dataset_has_audio_only_evidence_and_all_splits(tmp_path) -> None:
-    pytest.importorskip("soundfile")
-    pytest.importorskip("scipy")
+def test_tiny_dataset_has_audio_only_evidence_and_all_splits(tmp_path, monkeypatch) -> None:
+    worker = SimpleNamespace()
+    requests = []
+
+    def render(used_worker, text, language, *, sample_rate):
+        assert used_worker is worker and language == "en" and sample_rate == 16_000
+        requests.append(text)
+        return b"\x10\x00" * 1600
+
+    monkeypatch.setattr("training_suite.sophon_speech.render_sophon_pcm16", render)
     report = build_synthetic_audio_bridge_dataset(
         tmp_path,
+        speech_workers=(worker,),
         phrase_count=20,
         variants_per_phrase=1,
         nonspeech_count=15,
@@ -40,6 +48,7 @@ def test_tiny_dataset_has_audio_only_evidence_and_all_splits(tmp_path) -> None:
     ]
 
     assert report["schema"] == AUDIO_BRIDGE_DATASET_SCHEMA
+    assert requests == training_phrases(20)
     assert report["samples"] == 35
     assert set(report["split_counts"]) == {"train", "validation", "test"}
     assert all(record["current_visual_input"] is False for record in records)

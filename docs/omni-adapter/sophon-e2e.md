@@ -92,13 +92,36 @@ The experimental Qwen4 profile uses the original BF16 conditional checkpoint and
 
 Use `experiments/sophon-omni-native/probe_runtime_tool_turn.py` for the frozen Seattle weather fixture. Launch it in the scoped GPU environment with `--model`, `--ready`, and `--out` pointing to local paths. Give `--speech-worker-url` the loopback Sophon WebSocket for the speech case. Each run writes a JSON receipt with tool events and PCM timing. It also writes a WAV when speech is present.
 
-Use `probe_acoustic_tool_turn.py prepare-fixture --out <fixture.json>` to freeze the Seattle request as 16 kHz PCM. Run `probe_acoustic_tool_turn.py run` with the fixture, model, original donor configuration and projector, and trained connector. The request carries an empty user text field. The probe logs the native call, dispatcher result, reinjection, audio receipt, and timing. Use `--cancel-at draft` to exercise the commit gate or `--cancel-at first-pcm` to exercise the speech cancellation path with the original worker.
+Use `probe_acoustic_tool_turn.py prepare-fixture --speech-worker-url ws://127.0.0.1:8120/tts --out <fixture.json>` with a running original Talker to freeze the Seattle request as 16 kHz PCM. Run `probe_acoustic_tool_turn.py run` with the fixture, model, original donor configuration and projector, and trained connector. The request carries an empty user text field. The probe logs the native call, dispatcher result, reinjection, audio receipt, and timing. Use `--cancel-at draft` to exercise the commit gate or `--cancel-at first-pcm` to exercise the speech cancellation path with the original worker.
+
+For matched timing experiments, launch the original Talker with `T32_SPLIT=1` and pass `--progressive-speech` to `sophon-native-serve` with the pinned English Qwen4 profile. The runtime starts the original Talker after a committed, codec-validated sentence and sends the remaining validated text over that connection. The server's `first_reply` timing phase still marks the first completed model text event. Compare exact words, native tool receipts, and cancellation with and without the flag. Use the original sentence splitter for this experiment because the stock continuous text mode can repeat words when a later sentence takes several seconds to arrive.
+
+A native Qwen4 profile can set `qwen4.reasoning_effort` to `off`, `low`, `high`, or `xhigh`. The pinned chat codec applies the selected reasoning instruction and keeps its reasoning block out of the assistant text sent to the Talker. An omitted setting retains the existing off-mode behavior. `max_new_tokens` caps the whole generation round, including reasoning. Qualify any chosen effort and budget with committed audio, typed retention, and native tools before using it for speech.
+
+For a native decoding experiment, set `qwen4.defer_eos_in_native_blocks` to `true`. If the model ranks a stop token first while a native reasoning or tool block is open, the decoder chooses the highest-scored finite token after masking the configured stop IDs. It uses the pinned tokenizer's actual closing delimiters and the original generation budget. The codec and tool schema still validate the completed response before dispatch. The default is `false`.
 
 For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
+
+An operator can bind a tool argument to a value from a successful earlier tool result in the same committed turn. Add a `result_bindings` array to the native profile's `mcp` settings. For example, add this entry for a dependent opening-hours lookup.
+
+```json
+{
+  "tool": "get_opening_hours",
+  "argument": "site_code",
+  "source_tool": "lookup_site",
+  "result_path": ["structuredContent", "site_code"]
+}
+```
+
+Each entry names two allowlisted tools, a declared top-level argument, and the ordered object keys leading to a scalar in the source result. The runtime checks exact type and value. If a call lacks matching evidence, it returns a structured error with `dispatched: false` and the required source field. The model can retry after seeing the lookup receipt. Model-visible descriptions and client-supplied conversation history supply no binding evidence. Independent calls can still execute in parallel.
 
 `AcousticTurnSession` accepts contiguous 20 ms mono PCM16LE frames at 16 kHz. The caller supplies speech boundaries and commits a buffered sequence. The session may start a private draft at speech-stop. It holds text, speech, and tool dispatch until commit. A new speech-start cancels the active generation and retains unread audio for the next turn. The caller acknowledges playback completion and stops playing audio from a cancelled generation. `qwen_pcm_embedder` binds the original Qwen-Omni audio tower and the selected trained connector. The CPU integration uses a deterministic backplane, the actual local MCP transport, and a Sophon WebSocket fixture.
 
 For a profile using the original Inkling conditional checkpoint, the native server advertises `input.current_image` in the ready event. On a specific `input.speech_stopped`, optionally attach `image` with `mime_type` and `base64` fields. That request passes the decoded JPEG or PNG and the projected audio to Inkling's original vision and recurrent language graph. The image belongs to that draft and must be supplied again for a later turn that uses a new frame. The wire test covers two consecutive audio turns, a frame on the first turn, and rejection of a mismatched image type.
+
+For a Prism profile with `prism_video`, the native server advertises `input.current_video`. Attach `video` with an `fps` value and an ordered `frames` list to `input.speech_stopped`. Each frame has the same `mime_type` and `base64` fields as an image. The clip carries 2–12 equal-sized frames, at 0.1–30 FPS, within the byte and pixel limits in the ready event. Bind it to the current audio draft and commit or interrupt that generation through the same protocol. The server runs the pinned Qwen3-Omni visual tower, applies the fitted video projection, and binds timestamped video and acoustic tokens to the Qwen4 turn. `prism_video` supplies local `projector` and Qwen4 metadata `processor` paths, the `projector_sha256`, `processor_sha256`, and `preprocessor_sha256` pins, and the SHA-256 map of the original donor vision `shards`.
+
+The Phosphor-backed Prism profile retains already-encoded caller images and clips alongside the audio from recent committed turns. A follow-up can refer to retained media or attach a new scene. The session stores projected features in host memory and reuses the original image grids and video timestamps. Its existing turn and audio budgets apply alongside a 2,048-row visual history limit. The oldest turns leave the history as the budgets fill.
 
 ### Use an Ollama intelligence backplane
 
@@ -121,6 +144,8 @@ A separate direct CUDA experiment ran the same quantized Qwen4 checkpoint with c
 
 Launch `python -m training_suite sophon-native-serve --profile "$PROFILE" --cuda-memory-limit-mib "$LIMIT_MIB"` inside a broker scope covering the model and donor encoder. Start the original Sophon worker separately or include both processes under one sufficiently sized lease. Wait for the server's `ready` event before connecting to `ws://127.0.0.1:8765/acoustic`. Configure `--origin` for a specific loopback browser origin when needed.
 
+Use `--trace-input-digests` during paired playback tests. The server writes the committed frame count and PCM SHA-256 to its diagnostic log for each accepted generation. Compare those digests to distinguish changes in the capture route from changes in the model.
+
 A local profile binds four model paths to the application prompt and the existing Sophon worker. Use a width-matched trained connector with each native checkpoint. Relative paths resolve beside the profile.
 
 The default input buffer holds 1,500 frames, or 30 seconds of 16 kHz audio. A profile can set `max_input_frames` up to 6,000 for longer recordings. The local Full-Duplex-Bench v3 replay uses 4,000 frames and the original sandbox tool definitions. It retains typed calls and their linked results in the format expected by the pinned offline scorer.
@@ -141,11 +166,76 @@ The default input buffer holds 1,500 frames, or 30 seconds of 16 kHz audio. A pr
 
 For tools, add `mcp` with the local stdio `command`, its `args` array, and an explicit `allowlist` of tool names. The local profile is the application authorization boundary. Select an approved named speaker with `voice` when the speech worker advertises that profile. The reference server allows one acoustic session per model process.
 
+To compare speech workers with the same loaded backplane, register their loopback URLs in `speech_worker_variants`. For example, `"speech_worker_variants": {"guard": "ws://127.0.0.1:8121/tts"}` exposes `/acoustic/guard` on the native server. The default worker is available at `/acoustic`. Both routes share the model, tool configuration, speech settings, access checks, and single-session limit. Close the first client connection before switching routes.
+
+Select a registered route with `sophon-live-mic --url ws://127.0.0.1:8765/acoustic/guard`. The server declares the selected name in `session.ready.speech_variant` and the client includes it in the diagnostic event log.
+
 After `session.ready`, send binary audio messages as a big-endian 32-bit sequence starting at zero followed by 640 bytes of input PCM. Send `input.speech_stopped` with `through_seq`. Commit the `generation` from `input.staged` using `input.commit`. Output PCM uses a big-endian 64-bit generation and 32-bit sequence header followed by 24 kHz PCM16LE. Text, tool calls, and tool results are separate JSON events. Send `input.speech_started` to interrupt. Drop buffered PCM through the generation named in `response.cancel`. Send `playback.finished` with the generation after playback completes. The client supplies speech boundaries and owns the playback queue. `probe_native_acoustic_websocket.py` runs the fixed Seattle circuit over this protocol and records received PCM and typed events.
 
 When `session.ready` advertises `input.discard_before`, the caller may release audio frames it no longer needs. Send `input.discard_before` with the first sequence to keep in `before_seq`. The server replies with `input.discarded` and continues the same input sequence. Keep any pre-roll your application needs for speech or nonverbal acoustic decisions. An uncommitted draft retains its buffered input until the caller commits or interrupts it.
 
+`session.ready.input.max_buffered_frames` gives the PCM buffer limit in 20 ms frames. The microphone client cancels an expired draft and discards the whole pending utterance before the buffer can overflow. It keeps the connection open and resumes admitting new turns after the speech detector closes the expired utterance. The client records the discarded turn as `client.input_expired`.
+
 Install `training_suite/requirements-sophon-vad.txt` to use voice activity detection in the probe. Pass `--vad-model` the original `e2e/config/silero_vad.onnx` file. The probe starts a private draft during the pause and commits after the longer silence interval. Resumed speech cancels the draft. `--barge-in` interrupts the first turn on its first non-silent PCM and replays the request in a new generation. Clients can keep explicit boundaries for nonverbal acoustic requests.
+
+For a local diagnostic run, pass `--trace-turn-timing` to the native server. It adds an opaque trace session ID to `session.ready` and logs server-monotonic phase timestamps keyed by that ID and generation. The trace covers staging, audio encoding, a validated first reply, commit, first nonzero PCM, interruption and worker completion. It omits text, audio and tool payloads. Both the paced replay and the live microphone client record the session ID when available. Add `--trace-input-digests` to verify identical committed PCM between experiment arms. Measure audible playback on the client route.
+
+### Local microphone and speaker
+
+Run the client against an already running native acoustic server. It uses `parec`, `pacat`, and `pactl` on a PulseAudio-compatible workstation, including the PipeWire Pulse server.
+
+```sh
+python -m training_suite sophon-live-mic \
+  --vad-model "$SOPHON_SNAPSHOT/e2e/config/silero_vad.onnx" \
+  --events "$SESSION_EVENTS_JSONL"
+```
+
+The client fixes the session to the system default microphone and speaker at startup. Pass `--source` and `--sink` to select other devices. Speak, then pause to commit the private draft. Speaking again interrupts playback and stops the active speaker stream. Press Ctrl+C to end capture. The optional event file records device names, speech detection, server cancellation, first PCM arrival and playback drain. It includes elapsed milliseconds and the workstation monotonic timestamp in nanoseconds so a local device monitor can share the clock. The file omits waveform data, assistant text, and tool payloads. Use an acoustic or device monitor to measure first audible playback and the audible stop.
+
+Use `--turn-media path/to/turns.json` to attach local scenes when the acoustic server advertises the corresponding image or video input. Each array entry corresponds to one committed microphone turn. Use `null` for an audio-only turn. An abandoned draft keeps its attachment for the replacement draft. The next commit advances the schedule and logs the kind and generation of any attachment. Relative paths resolve beside the manifest. Each image or video frame accepts an optional `sha256` field to verify the source bytes.
+
+```json
+[
+  {"video": {"fps": 2, "frames": [{"path": "first.png"}, {"path": "last.png"}]}},
+  {"image": {"path": "still.jpg"}},
+  null
+]
+```
+
+Pass `--trace-final-text` with `--events` to record final assistant text with each generation for a local evaluation. The [scene recall replay](../../experiments/phosphor-prism/replay_prism_visual_history.py) uses this option to score answers on identical spoken questions with the forward clip, the reversed clip and the clip omitted. It also requires above-threshold samples at the virtual speaker for each automated pass and saves a checksum-bound WAV per question for independent word review. The [prefill probe](../../experiments/phosphor-prism/probe_prism_scene_prefill.py) checks which audio, image, and video features reach the decoder for those questions.
+
+Set `--commit-silence-ms` on the replay to match the deployed microphone client. Use the [scene speech scorer](../../experiments/phosphor-prism/score_prism_scene_speech.py) to stage the captured WAVs for `audit_playback_words.py` and verify its recognizer results against the registered answers. Missing or silent recordings stay in the denominator. A correct final text answer also needs the correct spoken words to pass this check.
+
+For listening review, stage a second catalog with `--activity-window` and use the same flag when scoring that catalog. The diagnostic keeps every sample between the first and last above-threshold samples, plus up to 250 ms at each edge. It checks the trimmed PCM against the original speaker WAV before scoring. Keep the original full-recording result as the primary score and review disagreements against the original WAV.
+
+Use the [blind scene listening tool](../../experiments/phosphor-prism/prepare_prism_scene_listening.py) to package the paired results. Give the reviewer the `listening/` directory, which contains the original WAVs and an editable worksheet. Keep the private key with the run receipts. The scorer verifies every recording and includes unreviewed or missing replies in the registered denominator. Reviews of virtual recordings and measurements of physical playback have separate evidence requirements.
+
+The Prism experiment `probe_prism_virtual_duplex.py` runs this same client against the native server with two private PipeWire null sinks. It injects the frozen Boston and Baltimore requests through the capture sink's monitor and checks cancellation and subsequent playback on the separate output sink. Its output includes the client trace, monitor levels and fixture replies for semantic review. The monitor timestamps mark completion of captured Pulse blocks. Use a physical microphone and speaker to qualify acoustic latency and echo behavior.
+
+Set `speech_expression` in the native server's profile or pass `--speech-expression` at startup. The five levels are 0 flat, 1 restrained, 2 natural, 3 animated, and 4 exuberant. Level 0 disables the original Talker's validated cue markup in spoken output. Levels 1 through 4 guide the backplane's choice of existing cues and emphasis. The effect depends on the generated reply and the Talker. The setting is optional.
+
+For a pinned Prism video profile, `prism_video.frame_size` sets the square raster given to either native visual tower. Omit it for the 128-pixel default. The 256- and 384-pixel options support controlled visual transfer experiments. The 384-pixel setting matches the spatial grid produced by the stock Omni adaptive processor on the frozen square sign cohort. Wider deployment involves the input geometry and token budget of real clips.
+
+### Phosphor Harness tools on Prism
+
+Use the Phosphor Harness portal from the revisions pinned in the [Prism source manifest](../../experiments/phosphor-prism/SOURCE_MANIFEST.json). Follow the harness setup instructions to start the CPU tool portal from the matching adapter checkout. Make the harness and adapter Python packages available in the native Prism interpreter. [Phosphor Harness setup](https://github.com/robit-man/phosphor-harness)
+
+Add the portal to the native Prism profile.
+
+```json
+{
+  "phosphor_harness": {
+    "url": "http://127.0.0.1:18214",
+    "token_file": "state/portal.token"
+  }
+}
+```
+
+The native server loads the adapter's engaged live-call prompt above the profile instructions. Qwen4 uses low native reasoning by default in this profile. The model discovers exact schemas through the portal and receives a typed receipt for each committed action. Successful voice turns retain bounded projected audio and structured receipts within the same connection. A fresh connection starts a new recent conversation. The portal keeps its own persistent tool state.
+
+Start `sophon-live-mic` with `--token-file` pointing to the same owner-only token file. Pass `--playback-prebuffer-ms 900` to use the Phosphor initial speech buffer. The transport records first PCM separately from playback start. Configure hardware and connector-backed tools in the local tool portal.
+
+The `phosphor_harness.shell_timeout_s` setting limits foreground shell calls and defaults to 15 seconds. The receipt reports the applied limit. If a timeout or transport failure leaves the result unconfirmed, the runtime returns an error for the same call on a later round of that turn. Use a new observation to establish the current state before recovery.
 
 ## Original realtime tool replay
 

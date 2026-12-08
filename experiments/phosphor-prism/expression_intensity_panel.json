@@ -1,0 +1,38 @@
+[
+  {
+    "id": "fear",
+    "line": "The handle is turning.",
+    "variants": [
+      "The handle is turning.",
+      "[breath] The handle is turning.",
+      "[gasp] The handle is <strong>turning</strong>."
+    ]
+  },
+  {
+    "id": "anger",
+    "line": "Leave my things alone.",
+    "variants": [
+      "Leave my things alone.",
+      "Leave my things <strong>alone</strong>.",
+      "<strong>Leave my things alone</strong>."
+    ]
+  },
+  {
+    "id": "sadness",
+    "line": "I kept your old scarf.",
+    "variants": [
+      "I kept your old scarf.",
+      "[sigh] I kept your old scarf.",
+      "[cry] I kept your old scarf."
+    ]
+  },
+  {
+    "id": "joy",
+    "line": "You are finally home.",
+    "variants": [
+      "You are finally home.",
+      "You are <strong>finally home</strong>.",
+      "[laughter] You are <strong>finally home</strong>."
+    ]
+  }
+]

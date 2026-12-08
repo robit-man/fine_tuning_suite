@@ -10,7 +10,7 @@ import subprocess
 import wave
 from pathlib import Path
 
-from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, tool, write_bytes, write_json
+from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, speech_workers, tool, write_bytes, write_json
 
 
 WEATHER = tool("get_weather", "Get tomorrow's weather forecast for the specified city.", {"city": "string"})
@@ -39,7 +39,7 @@ CASES = (
 )
 
 
-def prepare(out: Path, held_out: Path) -> dict:
+def prepare(out: Path, held_out: Path, workers: dict) -> dict:
     holdout = json.loads(held_out.read_text())
     if holdout["schema"] != "robit.sophon-audio-tool-holdout.v1":
         raise ValueError("expected the pinned holdout fixture manifest")
@@ -47,7 +47,7 @@ def prepare(out: Path, held_out: Path) -> dict:
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     rows = []
     for case, request, voice, definition, argument, result in CASES:
-        samples = audio_fixture(case, request, voice)
+        samples = audio_fixture(case, request, voice, workers=workers)
         data = io.BytesIO()
         with wave.open(data, "wb") as stream:
             stream.setparams((1, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
@@ -64,7 +64,7 @@ def prepare(out: Path, held_out: Path) -> dict:
         }
         rows.append({
             "id": case, "split": "train", "language": "en", "transcript": request,
-            "tool_policy": "read_only", "espeak_voice": voice, "audio_path": audio_name,
+            "tool_policy": "read_only", "speech_worker": workers[voice].url, "audio_path": audio_name,
             "audio_sha256": audio_sha, "scenario_path": scenario_name,
             "scenario_sha256": write_json(out / scenario_name, scenario),
             "status": "awaiting_verified_live_teacher_capture",
@@ -72,7 +72,7 @@ def prepare(out: Path, held_out: Path) -> dict:
     manifest = {
         "schema": "robit.sophon-synthetic-teacher-requests.v1", "sample_rate_hz": SAMPLE_RATE,
         "holdout_manifest_sha256": hashlib.sha256(held_out.read_bytes()).hexdigest(),
-        "espeak": subprocess.check_output(["espeak-ng", "--version"], text=True).splitlines()[0],
+        "speech_engine": "Sophon Talker",
         "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
         "rows": rows,
     }
@@ -84,8 +84,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--holdout-manifest", required=True, type=Path)
+    parser.add_argument("--speech-worker-url", required=True)
+    parser.add_argument("--alternate-speech-worker-url")
     args = parser.parse_args()
-    print(json.dumps({"source_groups": len(prepare(args.out, args.holdout_manifest)["rows"])}))
+    workers = speech_workers(args.speech_worker_url, args.alternate_speech_worker_url)
+    print(json.dumps({"source_groups": len(prepare(args.out, args.holdout_manifest, workers)["rows"])}))
 
 
 if __name__ == "__main__":

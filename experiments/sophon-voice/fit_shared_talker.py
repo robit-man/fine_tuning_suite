@@ -1,0 +1,548 @@
+"""Compare shared low-rank Talker output updates with the frozen native worker."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import importlib
+import json
+import math
+import os
+from pathlib import Path
+from random import Random
+import re
+import sys
+
+import torch
+from safetensors.torch import load_file, save
+from torch import Tensor, nn
+from torch.nn import functional as F
+
+from fit_talker_code_targets import emit
+from hift_reference_oracle import sha256, verify
+from training_suite.sophon_speech import MARKUP
+from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json
+from training_suite.training.sophon_voice.audit import _verified_sources
+from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
+from training_suite.training.sophon_voice.latent_targets import capture_targets, read_panel
+from training_suite.training.sophon_voice.talker import projection_frame_delta, teacher_forced_frames
+
+
+CODEC_WEIGHT = {"latent": 0.0, "latent-and-codec": 0.1}
+REHEARSAL_ARM = "latent-and-codec-rehearsal"
+REHEARSAL_WEIGHT = .5
+
+
+@dataclass(frozen=True)
+class NativeFrames:
+    hidden: Tensor
+    stock: Tensor
+    fitted: Tensor
+
+
+@dataclass(frozen=True)
+class Utterance(NativeFrames):
+    labels: Tensor
+
+
+def load_manifest(path: Path, expected: str) -> dict:
+    verify(path, expected)
+    return json.loads(path.read_bytes())
+
+
+def split_rows(targets: dict, split: dict) -> dict[str, list]:
+    rows = {row["pair"]["id"]: row for row in targets["rows"]}
+    groups = {part: split["groups"][part] for part in ("train", "validation")}
+    all_ids = groups["train"] + groups["validation"]
+    if (targets["completed"] != len(all_ids) or len(set(all_ids)) != len(all_ids)
+            or set(all_ids) != rows.keys() or targets["pairs_sha256"] != split["pairs_sha256"]
+            or any(not group for group in groups.values())):
+        raise ValueError("shared fit requires the complete registered training and validation cohorts")
+    result = {part: [rows[identifier] for identifier in group] for part, group in groups.items()}
+    train = {row["pair"]["speaker"] for row in result["train"]}
+    validation = {row["pair"]["speaker"] for row in result["validation"]}
+    if train & validation or any(row["pair"]["human_features_sha256"] != split["train_sources"][row["pair"]["id"]]
+                                 for row in result["train"]):
+        raise ValueError("shared fit speaker split or training source identity changed")
+    return result
+
+
+def verify_assets(model_dir: Path, audit: dict, *, talker_digest: str | None = None) -> None:
+    for name, entry in audit["assets"].items():
+        expected = entry["sha256"]
+        if name == "voices/chelsie.safetensors":
+            expected = audit["conditioning"]["sha256"]
+        elif name == "talker220/model.safetensors" and talker_digest is not None:
+            expected = talker_digest
+        verify(model_dir / name, expected)
+
+
+def base_loader_metadata(model_dir: Path) -> dict[str, str]:
+    directory = model_dir / "base"
+    files = {file.name: sha256(file) for file in sorted(directory.glob("*.json")) if file.is_file()}
+    if not {"config.json", "tokenizer.json", "tokenizer_config.json"} <= files.keys():
+        raise ValueError("native Talker imports require the base loader metadata")
+    return files
+
+
+@torch.no_grad()
+def native_hidden(frames, clock, cursors, spec, compiler, model, tokenizer, *, text_memory=None, condition=None):
+    ids = clock["token_ids"]
+    device = frames.device
+    context = clock["text_context_length"]
+    if (frames.shape != (len(cursors), model.mu.numel()) or not frames.numel()
+            or not torch.isfinite(frames).all() or not 0 <= clock["register"] < model.reg.num_embeddings
+            or any(not 0 <= cursor < len(ids) for cursor in cursors)):
+        raise ValueError("shared fit target does not match the native text and frame geometry")
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        if text_memory is None:
+            text_memory, count, offset, condition = compiler.prep(
+                model, tokenizer, [""], ["en"], [{"ids": ids}],
+            )[0]
+            if count != len(ids) or offset != context:
+                raise ValueError("shared fit text conditioning differs from the captured native context")
+        if text_memory.shape != (len(ids) + context, model.bos.numel()) or not torch.isfinite(text_memory).all():
+            raise ValueError("prepared memory differs from the native text geometry")
+        response = teacher_forced_frames(
+            model, text_memory[None], torch.zeros((1, len(text_memory)), dtype=torch.bool, device=device),
+            torch.tensor([context], device=device), frames[None],
+            torch.ones((1, len(frames)), dtype=torch.bool, device=device),
+            torch.tensor([cursors], device=device), torch.tensor([clock["register"]], device=device),
+            spec.sinus(len(frames), model.bos.numel(), device), lookahead=spec.LA,
+            condition=condition[None] if condition is not None else None,
+        )
+        hidden = response.hidden[0].float()
+        stock = model.fm.sample(hidden, 0., model.fm.to_z(response.base_frames[0]))
+    return hidden, stock
+
+
+def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utterance:
+    pair = row["pair"]
+    filename = row["fitted_file"]
+    if filename != f"{pair['id']}.safetensors" or Path(filename).name != filename:
+        raise ValueError("unexpected cached frame filename")
+    fitted_path = target_dir / filename
+    feature_path = Path(pair["human_features"])
+    verify(fitted_path, row["fitted_sha256"])
+    verify(feature_path, pair["human_features_sha256"])
+    fitted = load_file(fitted_path, device="cuda")["frames"].float()
+    labels = load_file(feature_path, device="cuda")["speech_token"].flatten().long()
+    clock = pair["text_alignment"]
+    if (len(fitted) != pair["target_frames"] or labels.shape != (pair["target_codes"],) or not labels.numel()):
+        raise ValueError("fitted human frames and speech codes differ from their verified source")
+    cursors = clock.get("training_target_cursors", clock["duration_aligned_cursors"])
+    hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer)
+    return Utterance(hidden, stock, fitted, labels)
+
+
+def read_rehearsal_source(registration, audit, human_split):
+    capture = Path(registration["capture"]).resolve(strict=True)
+    manifest = load_manifest(capture / "summary.json", registration["summary_sha256"])
+    source = load_manifest(capture / "source.json", registration["source_sha256"])
+    rows = {row["id"]: row for row in manifest["rows"]}
+    groups = {part: registration["groups"][part] for part in ("train", "validation")}
+    if (not all(groups.values()) or len(rows) != manifest["completed"] or manifest["planned"] != manifest["completed"]
+            or manifest["replay_exact"] != manifest["completed"]
+            or source.get("arm", "stock") != "stock" or source["model"] != audit["model"]
+            or source["voice_sha256"] != audit["conditioning"]["sha256"]
+            or source["upstream_commit"] != audit["source_revision"]):
+        raise ValueError("rehearsal requires complete stock capture with the same baked voice and native source")
+    combined = groups["train"] + groups["validation"]
+    if (len(set(combined)) != len(combined) or set(combined) != rows.keys()
+            or set(groups["train"]) & set(human_split["groups"]["validation"])):
+        raise ValueError("rehearsal and human validation examples overlap, or rehearsal coverage is incomplete")
+    neutral = "text_memory" not in source
+    if neutral and (groups["train"] != human_split["groups"]["train"]
+                    or groups["validation"] != human_split["groups"]["validation"]):
+        raise ValueError("neutral rehearsal must follow the original speaker split")
+    return {"capture": capture, "neutral": neutral,
+            "groups": {name: [rows[key] for key in ids] for name, ids in groups.items()}}
+
+
+def read_rehearsal(path, expected, audit, human_split):
+    registration = load_manifest(path, expected)
+    if "sources" not in registration:
+        return {"native": read_rehearsal_source(registration, audit, human_split)}
+    entries = registration["sources"]
+    names = [entry["name"] for entry in entries]
+    if (len(names) < 2 or len(set(names)) != len(names)
+            or any(not re.fullmatch(r"[a-z0-9-]+", name) for name in names)):
+        raise ValueError("mixed rehearsal needs distinct, named native capture pools")
+    pools = {entry["name"]: read_rehearsal_source(
+        load_manifest(path.parent / entry["registration"], entry["sha256"]), audit, human_split,
+    ) for entry in entries}
+    combined_ids = [row["id"] for pool in pools.values() for rows in pool["groups"].values() for row in rows]
+    texts = {part: {" ".join(MARKUP.sub("", row["tagged_text"]).casefold().split())
+                    for pool in pools.values() for row in pool["groups"][part]}
+             for part in ("train", "validation")}
+    if len(set(combined_ids)) != len(combined_ids) or texts["train"] & texts["validation"]:
+        raise ValueError("mixed rehearsal has duplicate capture IDs or shared training and validation texts")
+    return pools
+
+
+@torch.no_grad()
+def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer):
+    examples = []
+    for row in rows:
+        identifier = row["id"]
+        if Path(identifier).name != identifier or row["language"] != "en" or not row["native_replay_exact"]:
+            raise ValueError("invalid rehearsal capture row")
+        path = capture / f"{identifier}.safetensors"
+        verify(path, row["latent_sha256"])
+        data = load_file(path, device="cuda")
+        frames = data["frames"].float()
+        clock = row["text_alignment"]
+        memory = data.get("text_memory")
+        if memory is None and (not neutral or any(mark in row["tagged_text"] for mark in "[<>]")):
+            raise ValueError("tagged rehearsal requires the captured native text memory")
+        hidden, stock = native_hidden(
+            frames, clock, clock["pre_step_cursors"], spec, compiler, model, tokenizer,
+            text_memory=memory, condition=data.get("text_condition"),
+        )
+        examples.append(NativeFrames(hidden, stock, frames))
+    return examples
+
+
+@torch.no_grad()
+def label_rehearsal(rows, adapter):
+    from prepare_talker_codec_alignment import emitted_codes
+
+    result = []
+    for row in rows:
+        frames = row.fitted
+        codes = emit(adapter, frames, emitted_codes(len(frames)))[0].argmax(dim=-1)
+        result.append(Utterance(row.hidden, row.stock, frames, codes))
+    return result
+
+
+class Projection(nn.Module):
+    def __init__(self, width: int, channels: int, rank: int):
+        super().__init__()
+        self.down = nn.Linear(width, rank, bias=False)
+        self.up = nn.Linear(rank, channels, bias=False)
+        nn.init.zeros_(self.up.weight)
+
+    def forward(self, hidden):
+        return self.up(self.down(hidden))
+
+    def merged_delta(self):
+        return self.up.weight @ self.down.weight
+
+
+def predict(projection, utterance, scale, tail):
+    return utterance.stock + projection_frame_delta(projection(utterance.hidden), scale, tail)
+
+
+@torch.no_grad()
+def evaluate(projection, utterances, adapter, scale, tail):
+    residual = lexical = 0.
+    codes = exact = 0
+    for utterance in utterances:
+        predicted = utterance.stock if projection is None else predict(projection, utterance, scale, tail)
+        residual += F.smooth_l1_loss(predicted / scale, utterance.fitted / scale).item()
+        logits = emit(adapter, predicted, len(utterance.labels))[0]
+        lexical += F.cross_entropy(logits, utterance.labels, reduction="sum").item()
+        exact += int((logits.argmax(-1) == utterance.labels).sum())
+        codes += len(utterance.labels)
+    latent = residual / len(utterances)
+    cross_entropy = lexical / codes
+    return {"latent_huber": latent, "codec_cross_entropy": cross_entropy, "exact_codes": exact, "codes": codes,
+            "selection_loss": latent + .1 * cross_entropy, "utterances": len(utterances)}
+
+
+def evaluate_rehearsal(projection, pools, adapter, scale, tail):
+    by_pool = {name: evaluate(projection, groups["validation"], adapter, scale, tail) for name, groups in pools.items()}
+    utterances = sum(row["utterances"] for row in by_pool.values())
+    codes = sum(row["codes"] for row in by_pool.values())
+    latent = sum(row["latent_huber"] * row["utterances"] for row in by_pool.values()) / utterances
+    codec = sum(row["codec_cross_entropy"] * row["codes"] for row in by_pool.values()) / codes
+    score = {"latent_huber": latent, "codec_cross_entropy": codec, "exact_codes": sum(row["exact_codes"] for row in by_pool.values()),
+             "codes": codes, "utterances": utterances, "selection_loss": latent + .1 * codec}
+    if len(by_pool) > 1:
+        score["pools"] = by_pool
+    return score
+
+
+def replay_schedule(counts, steps, seed):
+    """Cycle sources evenly and shuffle each pool only after consuming it."""
+    order = []
+    pools = list(counts)
+    cycles = {name: [] for name in pools}
+    served = dict.fromkeys(pools, 0)
+    for step in range(steps):
+        number = step % len(pools)
+        name = pools[number]
+        cursor = served[name] % counts[name]
+        if cursor == 0:
+            cycle = list(range(counts[name]))
+            Random(seed + served[name] // counts[name] + number * 1009).shuffle(cycle)
+            cycles[name] = cycle
+        order.append((name, cycles[name][cursor]))
+        served[name] += 1
+    return order
+
+
+def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None):
+    torch.manual_seed(args.seed)
+    projection = Projection(*dimensions, args.rank).cuda()
+    optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
+    path = args.out / f"{name}.pt"
+    epochs = []
+    best = None
+    if args.resume and path.is_file():
+        state = torch.load(path, map_location="cuda", weights_only=True)
+        projection.load_state_dict(state["projection"])
+        optimizer.load_state_dict(state["optimizer"])
+        epochs, best = state["epochs"], state["best"]
+    replay_order = []
+    if name == REHEARSAL_ARM:
+        counts = {name: len(groups["train"]) for name, groups in rehearsal.items()}
+        replay_order = replay_schedule(counts, args.epochs * len(datasets["train"]), args.seed + args.epochs)
+    for epoch in range(len(epochs), args.epochs):
+        indices = list(range(len(datasets["train"])))
+        Random(args.seed + epoch).shuffle(indices)
+        for step, index in enumerate(indices):
+            utterance = datasets["train"][index]
+            optimizer.zero_grad(set_to_none=True)
+            predicted = predict(projection, utterance, scale, tail)
+            loss = F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
+            loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
+            if weight := CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]):
+                logits = emit(adapter, predicted, len(utterance.labels))[0]
+                loss += weight * F.cross_entropy(logits, utterance.labels)
+            loss.backward()
+            if name == REHEARSAL_ARM:
+                pool, slot = replay_order[epoch * len(indices) + step]
+                replay = rehearsal[pool]["train"][slot]
+                prediction = predict(projection, replay, scale, tail)
+                preserve = F.smooth_l1_loss(prediction / scale, replay.fitted / scale)
+                logits = emit(adapter, prediction, len(replay.labels))[0]
+                preserve += CODEC_WEIGHT["latent-and-codec"] * F.cross_entropy(logits, replay.labels)
+                (REHEARSAL_WEIGHT * preserve).backward()
+            torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
+            optimizer.step()
+        score = evaluate(projection, datasets["validation"], adapter, scale, tail)
+        if rehearsal:
+            score["rehearsal_validation"] = evaluate_rehearsal(projection, rehearsal, adapter, scale, tail)
+        epochs.append({"epoch": epoch + 1, **score})
+        if best is None or score["selection_loss"] < best["score"]["selection_loss"]:
+            best = {"score": epochs[-1], "delta": projection.merged_delta().detach().cpu()}
+        state = {"projection": projection.state_dict(), "optimizer": optimizer.state_dict(),
+                 "epochs": epochs, "best": best}
+        _atomic(path, lambda stream: torch.save(state, stream))
+        print(json.dumps({"arm": name, **epochs[-1]}), flush=True)
+    candidate = args.out / f"{name}.safetensors"
+    if not torch.isfinite(best["delta"]).all() or not torch.count_nonzero(best["delta"]):
+        raise RuntimeError(f"{name} projection is empty or nonfinite")
+    _atomic(candidate, lambda stream: stream.write(save({"out.weight.delta": best["delta"].cpu().contiguous()})))
+    return {"candidate": candidate.name, "sha256": sha256(candidate), "selected": best["score"], "epochs": epochs,
+            "rehearsal_updates": {name: sum(pool == name for pool, _ in replay_order) for name in (rehearsal or ())}}
+
+
+def train(args):
+    audit = load_manifest(args.audit, args.audit_sha256)
+    split = load_manifest(args.split, args.split_sha256)
+    targets = load_manifest(args.targets, args.targets_sha256)
+    if targets["audit_sha256"] != args.audit_sha256:
+        raise ValueError("shared target weights do not match their original audit")
+    rehearsal_sources = read_rehearsal(args.rehearsal, args.rehearsal_sha256, audit, split) if args.rehearsal else None
+    if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
+            or torch.cuda.device_count() != 1):
+        raise RuntimeError("the shared fit requires its exact broker-scoped GPU")
+    capacity = torch.cuda.get_device_properties(0).total_memory
+    if not 0 < args.memory_mib * 1024**2 <= capacity:
+        raise ValueError("invalid shared fit CUDA budget")
+    torch.set_num_threads(2)
+    torch.cuda.set_per_process_memory_fraction(args.memory_mib * 1024**2 / capacity)
+    torch.manual_seed(args.seed)
+    if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
+        raise ValueError("native Talker source differs from its immutable audit")
+    verify_assets(args.model_dir, audit)
+    sources = args.upstream / "sophon_expressive"
+    sys.path.insert(0, str(sources))
+    spec = importlib.import_module("talker220_model")
+    compiler = importlib.import_module("talker220_engine")
+    if any(Path(module.__file__).resolve().parent != sources.resolve() for module in (spec, compiler)):
+        raise ValueError("Talker module imported outside of its pinned checkout")
+    model, tokenizer = spec.load(str(args.model_dir), "cuda")
+    model.eval().requires_grad_(False)
+    args.out.mkdir(mode=0o700, exist_ok=args.resume)
+    contract = {"scope": "speaker-disjoint shared Talker output projection under teacher forcing",
+                "audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256, "split_sha256": args.split_sha256,
+                "script_sha256": sha256(Path(__file__)), "base_talker_sha256": audit["assets"]["talker220/model.safetensors"]["sha256"],
+                "voice_sha256": audit["conditioning"]["sha256"], "rank": args.rank,
+                "epochs": args.epochs, "learning_rate": args.rate, "seed": args.seed}
+    if rehearsal_sources:
+        contract.update(rehearsal_sha256=args.rehearsal_sha256, rehearsal_weight=REHEARSAL_WEIGHT,
+                        rehearsal_pools={name: {part: len(rows) for part, rows in pool["groups"].items()}
+                                         for name, pool in rehearsal_sources.items()})
+    path = args.out / "contract.json"
+    if args.resume and json.loads(path.read_bytes()) != contract:
+        raise ValueError("shared fit resume requires the original contract")
+    _json(path, contract)
+    groups = split_rows(targets, split)
+    _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer) for row in rows]
+                for part, rows in groups.items()}
+    scale, tail = model.sd.detach().float(), model.fm.U[:, model.fm.K:].detach().float().contiguous()
+    dimensions = model.out.in_features, model.out.out_features
+    encoded_rehearsal = {
+        name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer)
+               for part, rows in pool["groups"].items()} for name, pool in (rehearsal_sources or {}).items()
+    }
+    encoding_peak_mib = torch.cuda.max_memory_reserved() / 1024**2
+    del model
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats()
+    adapter = _load_adapter(args.upstream, args.model_dir / "e2/config.json",
+                            args.model_dir / "e2/model.safetensors", audit, torch.device("cuda"))
+    baseline = evaluate(None, datasets["validation"], adapter, scale, tail)
+    if rehearsal_sources:
+        rehearsal = {name: {part: label_rehearsal(rows, adapter) for part, rows in pool.items()}
+                     for name, pool in encoded_rehearsal.items()}
+        baseline["rehearsal_validation"] = evaluate_rehearsal(None, rehearsal, adapter, scale, tail)
+        print(json.dumps({"arm": "stock", **baseline}), flush=True)
+        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal)
+                   for name in ("latent-and-codec", REHEARSAL_ARM)}
+    else:
+        print(json.dumps({"arm": "stock", **baseline}), flush=True)
+        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail) for name in CODEC_WEIGHT}
+    memory = {"text_encoding_peak_reserved_mib": encoding_peak_mib,
+              "projection_fit_peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}
+    _json(args.out / "summary.json", {**contract, "groups": {k: len(v) for k, v in groups.items()},
+                                     "frozen_baseline": baseline, "arms": metrics, "memory": memory})
+
+
+def stage(args):
+    torch.set_num_threads(2)
+    audit = load_manifest(args.audit, args.audit_sha256)
+    summary = load_manifest(args.fit_summary, args.fit_summary_sha256)
+    if summary["audit_sha256"] != args.audit_sha256:
+        raise ValueError("speech projection and base audit differ")
+    verify_assets(args.model_dir, audit)
+    base_metadata = base_loader_metadata(args.model_dir)
+    candidate = summary["arms"][args.arm]
+    projection = args.fit_summary.parent / candidate["candidate"]
+    verify(projection, candidate["sha256"])
+    values = load_file(args.model_dir / "talker220/model.safetensors")
+    delta = load_file(projection)["out.weight.delta"]
+    base = values["out.weight"]
+    if delta.shape != base.shape or not torch.isfinite(delta).all():
+        raise ValueError("projection delta differs from the audited Talker output ABI")
+    values["out.weight"] = (base.float() + delta).to(base.dtype)
+    if torch.equal(values["out.weight"], base):
+        raise ValueError("projection does not change the native weight")
+    args.out.mkdir(mode=0o700)
+    # The engine imports the older Talker definition, which reads the base tokenizer at import.
+    (args.out / "base").symlink_to((args.model_dir / "base").resolve(strict=True), target_is_directory=True)
+    for name in audit["assets"]:
+        dest = args.out / name
+        dest.parent.mkdir(exist_ok=True)
+        if name != "talker220/model.safetensors":
+            dest.symlink_to((args.model_dir / name).resolve(strict=True))
+    merged = args.out / "talker220/model.safetensors"
+    _atomic(merged, lambda stream: stream.write(save(values)))
+    _json(args.out / "overlay.json", {"arm": args.arm, "fit_summary_sha256": args.fit_summary_sha256,
+                                     "delta_sha256": candidate["sha256"], "base_sha256": summary["base_talker_sha256"],
+                                     "merged_sha256": sha256(merged), "voice_sha256": summary["voice_sha256"],
+                                     "rehearsal_sha256": summary.get("rehearsal_sha256"),
+                                     "changed_tensor": "out.weight", "base_loader_metadata": base_metadata})
+
+
+def verify_capture_model(model_dir, audit, overlay_sha256):
+    overlay = None
+    if overlay_sha256:
+        overlay = load_manifest(model_dir / "overlay.json", overlay_sha256)
+        if (overlay["base_sha256"] != audit["assets"]["talker220/model.safetensors"]["sha256"]
+                or overlay["voice_sha256"] != audit["conditioning"]["sha256"]
+                or overlay["changed_tensor"] != "out.weight"
+                or overlay["base_loader_metadata"] != base_loader_metadata(model_dir)):
+            raise ValueError("native capture overlay differs from the verified voice and Talker ABI")
+    verify_assets(model_dir, audit, talker_digest=overlay["merged_sha256"] if overlay else None)
+    return overlay
+
+
+def capture(args):
+    audit = load_manifest(args.audit, args.audit_sha256)
+    if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
+        raise ValueError("native Talker source differs from its immutable audit")
+    overlay = verify_capture_model(args.model_dir, audit, args.overlay_sha256)
+    panel = read_panel(args.panel, args.panel_sha256)
+    training_arm = overlay["arm"] if overlay else "stock"
+    comparison_label = args.comparison_label or training_arm
+    if args.leading_breath_frames is not None or args.leading_breath_percent is not None:
+        if overlay or args.comparison_label:
+            raise ValueError("the leading breath comparison requires the unmodified Talker")
+        comparison_label = (f"leading-breath-{args.leading_breath_frames}" if args.leading_breath_frames is not None
+                            else f"leading-breath-strength-{args.leading_breath_percent}")
+    if args.comparison_label and (overlay is None or comparison_label == "stock"
+                                  or not re.fullmatch(r"[a-z0-9-]{1,80}", comparison_label)):
+        raise ValueError("comparison labels require a pinned projection and a native run identifier")
+    capture_targets(
+        upstream=args.upstream, model_dir=args.model_dir, output=args.out, panel=panel, seed=args.seed,
+        lease_gpu=args.gpu, memory_mib=args.memory_mib, max_audio_hours=.25, resume=args.resume, track_cursors=True,
+        track_text_memory=args.track_text_memory,
+        leading_breath_frames=args.leading_breath_frames, leading_breath_percent=args.leading_breath_percent,
+        identity={"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
+                  "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
+                  "projection_sha256": overlay["delta_sha256"] if overlay else None,
+                  "rehearsal_sha256": overlay.get("rehearsal_sha256") if overlay else None,
+                  "model": audit["model"], "upstream_commit": audit["source_revision"],
+                  "voice_sha256": audit["conditioning"]["sha256"]},
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True, dest="command")
+    fit = commands.add_parser("train")
+    stage_parser = commands.add_parser("stage")
+    capture_parser = commands.add_parser("capture")
+    for command in (fit, stage_parser, capture_parser):
+        for name in ("audit", "model-dir", "out"):
+            command.add_argument(f"--{name}", required=True, type=Path)
+        command.add_argument("--audit-sha256", required=True)
+    for command in (fit, capture_parser):
+        command.add_argument("--upstream", required=True, type=Path)
+        command.add_argument("--gpu", required=True)
+        command.add_argument("--memory-mib", required=True, type=int)
+        command.add_argument("--seed", default=20261206, type=int)
+        command.add_argument("--resume", action="store_true")
+    for name in ("targets", "split"):
+        fit.add_argument(f"--{name}", required=True, type=Path)
+    for name in ("targets-sha256", "split-sha256"):
+        fit.add_argument(f"--{name}", required=True)
+    fit.add_argument("--epochs", default=4, type=int)
+    fit.add_argument("--rank", default=16, type=int)
+    fit.add_argument("--rate", default=.0005, type=float)
+    fit.add_argument("--rehearsal", type=Path)
+    fit.add_argument("--rehearsal-sha256")
+    stage_parser.add_argument("--fit-summary", required=True, type=Path)
+    stage_parser.add_argument("--fit-summary-sha256", required=True)
+    stage_parser.add_argument("--arm", required=True, choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
+    capture_parser.add_argument("--panel", required=True, type=Path)
+    capture_parser.add_argument("--panel-sha256", required=True)
+    capture_parser.add_argument("--overlay-sha256")
+    capture_parser.add_argument("--comparison-label")
+    capture_parser.add_argument("--track-text-memory", action="store_true",
+                                help="Retain native cue-conditioned text memory with captured frames")
+    breath = capture_parser.add_mutually_exclusive_group()
+    breath.add_argument("--leading-breath-frames", type=int,
+                        help="Compare an experimental dwell limit for the first native breath token")
+    breath.add_argument("--leading-breath-percent", type=int,
+                        help="Scale the initial native breath feature to the given percent for comparison")
+    args = parser.parse_args()
+    if args.command == "stage":
+        stage(args)
+    elif args.command == "capture":
+        capture(args)
+    else:
+        if not 1 <= args.epochs <= 12 or not 1 <= args.rank <= 64 or not (math.isfinite(args.rate) and 0 < args.rate <= .01):
+            parser.error("invalid shared fit budget")
+        if bool(args.rehearsal) != bool(args.rehearsal_sha256):
+            parser.error("the rehearsal plan and its digest are required together")
+        train(args)
+
+
+if __name__ == "__main__":
+    main()

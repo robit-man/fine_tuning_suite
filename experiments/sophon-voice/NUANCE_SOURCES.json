@@ -1,0 +1,190 @@
+{
+  "schema": "robit.voice-nuance-sources.v1",
+  "staging_root": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0",
+  "sources": {
+    "nonverbaltts": {
+      "source": "https://huggingface.co/datasets/deepvk/NonverbalTTS",
+      "revision": "947139b9003316e1d369ae2012a3bded83fd7128",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/nonverbaltts",
+      "terms": "CC BY-NC-SA 4.0 annotations. Audio inherits source terms.",
+      "role": "Text anchors for listening and timed event supervision after review"
+    },
+    "expresso_original": {
+      "source": "https://speechbot.github.io/expresso/",
+      "archive_url": "https://dl.fbaipublicfiles.com/textless_nlp/expresso/data/expresso.tar",
+      "publisher_object_etag": "1fed64ce6487e19e8701309fe79829e3-4583",
+      "archive_sha256": "9c3592e96f7c688c23f5d593425e48ce963df544872509047200989ea7ebf71b",
+      "archive_bytes": 38441031680,
+      "terms": "CC BY-NC 4.0",
+      "role": "Stereo conversational timing and matched native expressive speech",
+      "audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/expresso-original/STEREO_AUDIT.json",
+        "sha256": "277436180d99280dceaf1e7301155345592c6aa091fbf4d0e037c927ec873925"
+      }
+    },
+    "expresso_segmented": {
+      "source": "https://huggingface.co/datasets/nytopop/expresso-conversational",
+      "revision": "27b0421f91fd0d94296a8a23d0664b763bba73c8",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/expresso-segmented",
+      "terms": "CC BY-NC 4.0",
+      "role": "Channel-specific conversational reference takes"
+    },
+    "expresso_read": {
+      "source": "https://huggingface.co/datasets/ylacombe/expresso",
+      "revision": "9fb79a189698de3255eff48edd2bc0d9e487adc0",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/expresso-read",
+      "terms": "Inherited CC BY-NC 4.0",
+      "role": "Fixed-text speaker, delivery and articulation controls"
+    },
+    "open_yap_public": {
+      "source": "https://huggingface.co/datasets/TheAgenticDataCompany/open-yap-1k",
+      "terms": "Public sample CC BY 4.0. Full corpus uses separate terms.",
+      "role": "Synchronized spontaneous timing, interruption and repair examples",
+      "audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/open-yap-1k-inventory.D7TiB0/sample-audit.json",
+        "sha256": "50655a5518a78d4ed5f3b074ec71b70505faa7f89abd71a02a92238ee1c86c58"
+      }
+    },
+    "emogator": {
+      "source": "https://github.com/fredbuhl/EmoGator",
+      "revision": "51eeca515a95f168ab73391cd9e7c975ab964429",
+      "archive_sha256": "e0f3797c4a142e88984f555a07939b1ba457e6d378e97996116788a4e9b18e83",
+      "terms": "Apache-2.0 in repository. Confirm rights for downstream audio publication.",
+      "role": "Isolated vocal burst recognition and acoustic reference controls"
+    },
+    "dailytalk": {
+      "source": "https://huggingface.co/datasets/eustlb/dailytalk",
+      "revision": "355a6ad31d62d7404c1fce8b2a26a182cb48d4f2",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/dailytalk",
+      "terms": "Publisher describes academic use under CC BY-SA 4.0",
+      "role": "Ordered scripted context with the publisher frame split crosswalk"
+    },
+    "vocalsound": {
+      "source": "https://github.com/YuanGongND/vocalsound",
+      "mirror": "https://huggingface.co/datasets/zuhri025/speech-utterances",
+      "revision": "d4c52f31d58ebb1174a96d67663f9ce8adac63bc",
+      "terms": "CC BY-SA 4.0",
+      "role": "Isolated events and hard negatives. Original filenames preserved in 48 kHz derivative.",
+      "note": "Original Dropbox links did not yield the publisher archives. Source splits await recovery."
+    },
+    "crema_d": {
+      "source": "https://huggingface.co/datasets/cfahlgren1/crema-d",
+      "revision": "b7d5beded69285eb5eb6a1c6894a5b0ad17cab92",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/crema-d",
+      "terms": "Publisher ODbL for database and DbCL for contents",
+      "role": "Matched actor, sentence and ordered level controls",
+      "listener_receipt": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/crema-perceived-strength.a24vWO/receipt.json",
+        "sha256": "d931b395d28e89432d044f977220ed9a41961c4944ff4edcb6ec36e379181b1b"
+      },
+      "research_pairs_sha256": "a501615ce9e3ea3b68a2fd017cbc82598bf0fc5f4eb19d9b7edb56b7fbdfd011"
+    },
+    "vivae": {
+      "source": "https://zenodo.org/records/4066235",
+      "revision": "v1, record 4066235",
+      "archive_sha256": "1effb9cdd1e7d5819bfd9e9e6b02bf3fef64b9e52cbfb2b59b8d3cb0142eb2fc",
+      "terms": "CC BY-NC 4.0",
+      "role": "Nonverbal intensity controls. Core is contained in Full.",
+      "listener_source": "https://osf.io/jmh5t/",
+      "listener_receipt": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/crema-perceived-strength.a24vWO/vivae-osf/receipt.json",
+        "sha256": "21e4aefbf1adde640c7ee0f62ce8528bb6308e443af292de57e90c9ce647b16b"
+      },
+      "research_core_manifest_sha256": "9a812dd68c44b34ce6b69409d3b5a890ff194dcbe51844b166812fcd8ba4a830"
+    },
+    "datahive": {
+      "source": "https://huggingface.co/datasets/datahiveai/en-us-conversations-sample",
+      "role": "Reused stereo natural conversation examples",
+      "audit": {
+        "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/datahive-natural-conversation.s38zKV/INTAKE.json",
+        "sha256": "578ff454c8daccecdba5eca25083d85c9ef3008ea0e3c7369616dba035946807"
+      }
+    },
+    "ami": {
+      "source": "https://groups.inf.ed.ac.uk/ami/download/",
+      "role": "Reused headset timing reference"
+    },
+    "santa_barbara": {
+      "source": "https://www.openslr.org/155/",
+      "terms": "CC BY-ND 3.0 US",
+      "role": "Intonation unit review candidate; no waveform admitted"
+    },
+    "smoothconv": {
+      "source": "https://huggingface.co/datasets/qualialabsAI/SmoothConv",
+      "revision": "cd74b4fca285a66d6ac8c16228d0953ff1e0cda2",
+      "terms": "CC BY-NC 4.0",
+      "role": "Mandarin timing candidate; inventory pinned"
+    }
+  },
+  "evidence": [
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/HUB_SNAPSHOTS.json",
+      "sha256": "af5ea2b24b7787601a7ab7c4357d330cdfc6ed6877c76b9146f33c92770cd0a5"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/VOCALSOUND_SNAPSHOT.json",
+      "sha256": "c9aed91d4e14a16e2790185d9c3f8b5794f4ef56c109efc240af782b1fded449"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/VOCAL_ARCHIVE_INDEX.json",
+      "sha256": "59d7601469dc16a79db776ea6a7e56a7435cad73d08c7ade4aa5b78360234651"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/CONTROL_INDEX.json",
+      "sha256": "de37289d3ea809e07b13160c084f62aaa36226da3d9d28db6fdcdc96db182e72"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/CREMA_ACOUSTIC_LEVELS.json",
+      "sha256": "a8a7feb6c6d0d35615e24e24beaec4ab9f9fe110a93a2252a2552e90e58851da"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/CREMA_HUMAN_LEVELS.json",
+      "sha256": "7c8687dee88f7aa59ac022ea7f61206a6230fd87f6b79cadbe2c0e105727b7a6"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/expresso-original/license.txt",
+      "sha256": "7dc1efab3a75b2b480eb27547671937630bce6c84e9b2dfc1a37000998307984"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/DAILYTALK_UPSTREAM_SHA256",
+      "sha256": "204a40780ce96a723400091d57f32f43cc93162d5debc6d6c84ca2a0408d6903"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/EXPRESSO_READ_VERIFIED.json",
+      "sha256": "e28fefb82d64055f7dd772f8189d0a0b67a70432dffdfd9ccb366a8696f71aaa"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/VOCALSOUND_CONTRIBUTORS.json",
+      "sha256": "d34c29ad92d292e3ea863a17bec2eef238460b1012dad6eea775459dcf93052e"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/EXPRESSO_PARENT_OVERLAP.json",
+      "sha256": "a9a7c693c0a33dbd1f2bf639f04563b9d44ce041d584e1d5f035fe375ad2aca2"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/EXPRESSO_SPEAKER_SPLIT.json",
+      "sha256": "d3dc74d6f2a18fd3968b7d6ef70c22150717dce0123412b89ca6b234b24b7d7f"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/breath-review/manifest.json",
+      "sha256": "e3195be519530f18cb879afa9cb54b69b6f112cfdd0925619b227ea7b2a50a9a"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/breath-review/lexical-hints.json",
+      "sha256": "a71a2926a4d8a4c799e31c35e865026b9e7b5708c62e0bd8542f0a6d0b5be9d4"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/output-route/report.json",
+      "sha256": "baabc3d78d0eaecc19f33353ac4db7a040d6e8c7495bbba1a1dde85c7d827c57"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/oracle/score/summary.json",
+      "sha256": "fa9cb6f6b50085beb4c9ba58587222aebfa62d2dd7c2c250c6668e2cdba959b1"
+    },
+    {
+      "path": "/eval/fine-tuning-suite/phosphor-prism/datasets/sophon-nuance.2nRvb0/INTAKE_EVIDENCE.sha256",
+      "sha256": "47d78a5b708b1a1bbf6b04d5e8f540200073d8ba70f3a4319e242dd77cb77163"
+    }
+  ],
+  "admitted_training_hours": 0.0
+}

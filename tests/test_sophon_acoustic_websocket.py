@@ -4,8 +4,10 @@ import asyncio
 import base64
 import io
 import json
+import logging
 from contextlib import contextmanager
 from functools import partial
+from hashlib import sha256
 from threading import Event, get_ident
 
 import pytest
@@ -55,6 +57,123 @@ async def _stage(socket, sequence):
     event = await _read(socket)
     assert event["type"] == "input.staged" and event["through_seq"] == sequence
     return event["generation"]
+
+
+def test_native_socket_records_only_the_committed_pcm_with_its_trace_identity(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
+    trace_dir = tmp_path / "pcm"
+    frames = []
+
+    def embed(pcm, _cancelled):
+        frames.append(pcm)
+        return object()
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(lambda *_args, **_options: iter(()), embed, trace_input_pcm_dir=trace_dir) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            async with connect(_url(server), proxy=None) as socket:
+                ready = await _read(socket)
+                trace_id = ready["turn_timing_trace_id"]
+                draft = await _stage(socket, 0)
+                await _control(socket, "input.speech_started")
+                await socket.send(INPUT_HEADER.pack(1) + bytes([8]) * INPUT_FRAME_BYTES)
+                await _control(socket, "input.speech_stopped", through_seq=0)
+                accepted = await _read(socket)
+                assert accepted["type"] == "input.staged" and accepted["generation"] > draft
+                assert not list(trace_dir.iterdir())
+                await _control(socket, "input.commit", generation=accepted["generation"])
+                assert (await _read(socket))["type"] == "input.committed"
+                pcm, = trace_dir.iterdir()
+                assert pcm.name == f"{trace_id}-{accepted['generation']}.pcm"
+                assert pcm.stat().st_mode & 0o777 == 0o600
+                assert pcm.read_bytes() == bytes(INPUT_FRAME_BYTES)
+                record, = [json.loads(row.message) for row in caplog.records if row.name.endswith(".input_digest")]
+                assert record == {"type": "trace.input.committed", "session": trace_id,
+                                  "generation": accepted["generation"], "frames": 1,
+                                  "pcm_sha256": sha256(pcm.read_bytes()).hexdigest(), "pcm_file": pcm.name}
+
+    asyncio.run(check())
+    assert frames and all(frame == bytes(INPUT_FRAME_BYTES) for frame in frames)
+
+
+def test_tool_enabled_loopback_requires_the_operator_token():
+    token = "test-token-for-an-operator-session"
+    model = ScriptedBackplane("Test.<|im_end|>")
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(NativeTurnRuntime(model).run_committed_turn, lambda *_: object()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0, token=token) as server:
+            with pytest.raises(InvalidStatus) as failure:
+                async with connect(_url(server), proxy=None):
+                    pytest.fail("unauthenticated websocket opened")
+            assert failure.value.response.status_code == 401
+            async with connect(_url(server), proxy=None, additional_headers={"Authorization": f"Bearer {token}"}) as socket:
+                assert (await _read(socket))["type"] == "session.ready"
+
+    asyncio.run(check())
+
+
+def test_speech_variants_share_token_and_single_native_model_slot():
+    token = "test-token-for-registered-speech-variants"
+    headers = {"Authorization": f"Bearer {token}"}
+    model = ScriptedBackplane("A spoken test.<|im_end|>")
+
+    class Speech:
+        def __init__(self, sample):
+            self.sample = sample
+
+        def frames(self, text, language, *, cancelled):
+            assert text == "A spoken test." and language == "en" and not cancelled.is_set()
+            yield self.sample * 24
+
+    @contextmanager
+    def factory(sample):
+        runtime = NativeTurnRuntime(model, Speech(sample))
+        with AcousticTurnSession(runtime.run_committed_turn, lambda *_: object()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def speak(socket, sample):
+        generation = await _stage(socket, 0)
+        await _control(socket, "input.commit", generation=generation)
+        for _ in range(5):
+            event = await _read(socket)
+            if isinstance(event, bytes):
+                assert event[OUTPUT_HEADER.size:] == sample * 24
+                return
+        pytest.fail("the selected speech worker did not stream PCM")
+
+    async def check():
+        async with serve_acoustic_websocket(
+            partial(factory, b"\x01\x00"), port=0, max_sessions=1, token=token,
+            speech_variants={"guard": partial(factory, b"\x02\x00")},
+        ) as server:
+            named = _url(server, "/acoustic/guard")
+            with pytest.raises(InvalidStatus) as unauthorized:
+                async with connect(named, proxy=None):
+                    pytest.fail("unauthenticated speech variant opened")
+            assert unauthorized.value.response.status_code == 401
+            with pytest.raises(InvalidStatus) as unknown:
+                async with connect(_url(server, "/acoustic/unknown"), proxy=None, additional_headers=headers):
+                    pytest.fail("unregistered speech variant opened")
+            assert unknown.value.response.status_code == 404
+
+            async with connect(named, proxy=None, additional_headers=headers) as trial:
+                assert (await _read(trial))["speech_variant"] == "guard"
+                async with connect(_url(server), proxy=None, additional_headers=headers) as busy:
+                    with pytest.raises(ConnectionClosedError) as capacity:
+                        await _read(busy)
+                    assert capacity.value.rcvd.code == 1013
+                await speak(trial, b"\x02\x00")
+
+    asyncio.run(check())
 
 
 def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
@@ -122,12 +241,24 @@ def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
     asyncio.run(check())
 
 
-def test_current_inkling_image_is_bound_to_one_audio_draft():
+@pytest.mark.parametrize("kind", ["image", "video"])
+def test_current_media_is_bound_to_one_audio_draft(kind):
     Image = pytest.importorskip("PIL.Image")
     observed = []
-    pixels = io.BytesIO()
-    Image.new("RGB", (30, 20), (0, 255, 0)).save(pixels, format="PNG")
-    frame = {"mime_type": "image/png", "base64": base64.b64encode(pixels.getvalue()).decode()}
+
+    def picture(color):
+        pixels = io.BytesIO()
+        Image.new("RGB", (30, 20), color).save(pixels, format="PNG")
+        return {"mime_type": "image/png", "base64": base64.b64encode(pixels.getvalue()).decode()}
+
+    frame = picture((0, 255, 0))
+    if kind == "video":
+        supplied = {"fps": 2, "frames": [frame, picture((255, 0, 0))]}
+        invalid = {**supplied, "fps": 0}
+    else:
+        supplied = frame
+        invalid = {**frame, "mime_type": "image/jpeg"}
+    support = {f"accepts_current_{kind}": True}
 
     def responses(messages, *, media, cancelled, await_commit):
         if await_commit():
@@ -137,16 +268,16 @@ def test_current_inkling_image_is_bound_to_one_audio_draft():
     @contextmanager
     def factory():
         with AcousticTurnSession(responses, lambda pcm, _: len(pcm)) as session:
-            yield AcousticWebSocketSession(session, _MESSAGES, accepts_current_image=True)
+            yield AcousticWebSocketSession(session, _MESSAGES, **support)
 
     async def check():
-        async with serve_acoustic_websocket(factory, port=0, accepts_current_image=True) as server:
+        async with serve_acoustic_websocket(factory, port=0, **support) as server:
             async with connect(_url(server), proxy=None) as socket:
                 ready = await _read(socket)
-                assert ready["input"]["current_image"]["mime_types"] == ["image/jpeg", "image/png"]
-                for seq, image in enumerate([{"image": frame}, {}]):
+                assert ready["input"][f"current_{kind}"]["mime_types"] == ["image/jpeg", "image/png"]
+                for seq, media in enumerate([{kind: supplied}, {}]):
                     await socket.send(_input(seq))
-                    await _control(socket, "input.speech_stopped", through_seq=seq, **image)
+                    await _control(socket, "input.speech_stopped", through_seq=seq, **media)
                     staged = await _read(socket)
                     generation = staged["generation"]
                     await _control(socket, "input.commit", generation=generation)
@@ -155,13 +286,19 @@ def test_current_inkling_image_is_bound_to_one_audio_draft():
                     assert await _read(socket) == {"type": "response.done", "generation": generation, "status": "ok"}
                     await _control(socket, "playback.finished", generation=generation)
                     assert (await _read(socket))["type"] == "playback.acknowledged"
-                await _control(socket, "input.speech_stopped", through_seq=2, image={**frame, "mime_type": "image/jpeg"})
-                assert await _read(socket) == {"type": "error", "code": "invalid_current_image"}
+                await _control(socket, "input.speech_stopped", through_seq=2, **{kind: invalid})
+                assert await _read(socket) == {"type": "error", "code": f"invalid_current_{kind}"}
 
     asyncio.run(check())
     assert len(observed) == 2
-    assert observed[0][1]["image"].size == (30, 20)
-    assert observed[0][1]["image"].getpixel((0, 0)) == (0, 255, 0)
+    media = observed[0][1]
+    assert media["type"] == kind
+    if kind == "video":
+        assert media["fps"] == 2
+        assert [frame.getpixel((0, 0)) for frame in media["frames"]] == [(0, 255, 0), (255, 0, 0)]
+    else:
+        assert media["image"].size == (30, 20)
+        assert media["image"].getpixel((0, 0)) == (0, 255, 0)
     assert observed[1] == ""
 
 

@@ -7,9 +7,10 @@ import json
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor, wait
-from contextlib import closing
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
+from functools import partial
 from threading import Event
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -64,6 +65,61 @@ class NativeSpeechFrame:
 @dataclass(frozen=True)
 class NativeSpeechFailure:
     message: str
+    error_type: str | None = None
+
+
+@dataclass(frozen=True)
+class ToolResultBinding:
+    tool: str
+    argument: str
+    source_tool: str
+    result_path: tuple[str, ...]
+
+
+def parse_tool_result_bindings(rows, tool_names) -> tuple[ToolResultBinding, ...]:
+    """Read application-owned dependencies separately from the model-visible tool schemas."""
+    if not isinstance(rows, (tuple, list)):
+        raise ValueError("tool result bindings must be a list")
+    bindings = {}
+    for row in rows:
+        if (not isinstance(row, dict) or row.keys() != {"tool", "argument", "source_tool", "result_path"}
+                or not all(isinstance(row[name], str) and row[name] for name in ("tool", "argument", "source_tool"))
+                or row["tool"] not in tool_names or row["source_tool"] not in tool_names
+                or not isinstance(row["result_path"], list) or not row["result_path"]
+                or not all(isinstance(key, str) and key for key in row["result_path"])):
+            raise ValueError("tool result binding requires registered tools, an argument and a result path")
+        key = row["tool"], row["argument"]
+        if key in bindings:
+            raise ValueError("duplicate tool result binding for one argument")
+        bindings[key] = ToolResultBinding(*key, row["source_tool"], tuple(row["result_path"]))
+    return tuple(bindings.values())
+
+
+_MISSING = object()
+_RESULT_VALUE_TYPES = (str, int, float, bool, type(None))
+
+
+def _bound_result_value(data, path):
+    for key in path:
+        data = data.get(key, _MISSING) if isinstance(data, dict) else _MISSING
+    return data
+
+
+def _check_tool_result_bindings(call, bindings, result_values):
+    for binding in bindings:
+        if binding.tool != call.name or binding.argument not in call.arguments:
+            continue
+        value = call.arguments[binding.argument]
+        allowed = result_values[binding.source_tool, binding.result_path]
+        if type(value) not in _RESULT_VALUE_TYPES or (type(value), value) not in allowed:
+            return {
+                "code": "tool_argument_requires_result", "dispatched": False,
+                "argument": binding.argument, "source_tool": binding.source_tool,
+                "result_path": list(binding.result_path),
+                "message": "Use the value from a successful earlier result of the specified tool in this turn. "
+                           "If the source was called in parallel, wait for its result and retry with the returned value.",
+            }
+    return None
 
 
 _ROLE_MARKUP = re.compile(r"<\||</?(?:tool_call|tool_response|function|parameter|think)\b", re.IGNORECASE)
@@ -108,9 +164,18 @@ class NativeTurnRuntime:
     The backend keeps ownership of native rendering and generation state.
     """
 
-    def __init__(self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None):
+    def __init__(
+        self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None,
+        *, progressive_speech: bool = False, system_prefix_cache=None, speak_tool_prefaces: bool = True,
+    ):
+        if progressive_speech and (not getattr(backplane, "supports_speech_prefix", False)
+                                   or not callable(getattr(speech, "continuing_frames", None))):
+            raise ValueError("progressive speech requires a native prefix parser and a continuing speech worker")
         self.backplane = backplane
         self.speech = speech
+        self.progressive_speech = progressive_speech
+        self.system_prefix_cache = system_prefix_cache
+        self.speak_tool_prefaces = speak_tool_prefaces
 
     def run_committed_turn(
         self,
@@ -118,7 +183,10 @@ class NativeTurnRuntime:
         *,
         media=None,
         tools: list[dict] | None = None,
+        select_tools: Callable[[list[dict], Sequence[dict], int | None], list[dict]] | None = None,
+        prepare_messages: Callable[[Sequence[dict], list[dict], int | None], Sequence[dict]] | None = None,
         dispatch: Callable[[NativeToolCall, Event], NativeToolResult] | None = None,
+        tool_result_bindings: Sequence[dict] = (),
         cancelled: Event | None = None,
         language: str = "en",
         speak: bool = True,
@@ -136,6 +204,9 @@ class NativeTurnRuntime:
             raise ValueError("a speech worker is required when speech is enabled")
         definitions = tools or []
         validators = _tool_validators(definitions)
+        bindings = parse_tool_result_bindings(tool_result_bindings, validators)
+        if any(binding.argument not in validators[binding.tool].schema.get("properties", {}) for binding in bindings):
+            raise ValueError("tool result bindings require a declared top-level argument")
         if validators and dispatch is None:
             raise ValueError("tool definitions require an application dispatcher")
         if any(_has_role_markup(message) for message in messages):
@@ -144,77 +215,182 @@ class NativeTurnRuntime:
         history = list(messages)
         audio_index = len(history) - 1 if media is not None else None
         seen_calls = set()
+        result_values = {(binding.source_tool, binding.result_path): set() for binding in bindings}
+        verified_integers = set()
+        format_integers = getattr(self.speech, "format_verified_integers", None)
+        trace_decode = (getattr(await_commit, "trace_decode", None)
+                        if getattr(self.backplane, "supports_decode_timing", False) else None)
 
-        def execute(call):
+        def speech_text(text):
+            if callable(format_integers) and verified_integers:
+                return format_integers(text, language, verified_integers)
+            return text
+
+        def execute(call, rejected):
             if cancel.is_set():
-                return NativeToolResult(call, "cancelled", None)
+                return NativeToolResult(call, "cancelled", None), time.monotonic()
+            if rejected is not None:
+                return NativeToolResult(call, "error", rejected), time.monotonic()
             assert dispatch is not None
-            return dispatch(call, cancel)
+            result = dispatch(call, cancel)
+            return result, time.monotonic()
 
+        defer_tool_speech = speak and not self.speak_tool_prefaces
         rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
         for round_index in rounds:
             if cancel.is_set():
                 return
-            turn = self._complete_turn(history, media, definitions, audio_index, max_new_tokens, cancel)
-            if turn is None or cancel.is_set():
-                return
-            if turn.calls:
-                if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
-                    raise RuntimeError("native tool execution budget exhausted")
-                for call in turn.calls:
-                    if call.id in seen_calls:
-                        raise ValueError("native model reused a tool call ID")
-                    if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments, allow_nan=False)):
-                        raise ValueError("unregistered tool or control markup in tool arguments")
-                    validators[call.name].validate(call.arguments)
-                    seen_calls.add(call.id)
-            if round_index == 0 and await_commit is not None and (not await_commit() or cancel.is_set()):
-                return
-            yield turn
-            if cancel.is_set():
-                return
-            if not turn.calls:
-                if speak and turn.text:
-                    yield from self._speech(turn.text, language, cancel)
-                return
-            history.append(turn.as_message())
-            deadline = time.monotonic() + tool_timeout_s
-            executor = ThreadPoolExecutor(max_workers=min(4, len(turn.calls)))
-            finished = False
-            try:
-                pending = [(call, executor.submit(execute, call)) for call in turn.calls]
-                if speak and turn.text:
-                    yield from self._speech(turn.text, language, cancel)
-                # The caller can cancel playback and pending tools while either runs.
-                remaining = {future for _, future in pending}
-                while remaining and not cancel.is_set() and time.monotonic() < deadline:
-                    _, remaining = wait(remaining, timeout=min(0.1, max(0, deadline - time.monotonic())))
+            visible = definitions if select_tools is None else select_tools(definitions, history, audio_index)
+            visible_names = {entry["function"]["name"] for entry in visible}
+            if not visible_names <= validators.keys():
+                raise ValueError("tool selection expanded beyond the configured catalog")
+            prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
+            release = await_commit if round_index == 0 else None
+            trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
+            with ExitStack() as resources:
+                continuing = None
+                if (self.progressive_speech and speak and language == "en"
+                        and (not defer_tool_speech or not definitions)):
+                    turn, continuing = yield from self._complete_with_speech_prefix(
+                        prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
+                        trace_round,
+                    )
+                else:
+                    turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel,
+                                               trace_decode=trace_round)
+                if turn is None or cancel.is_set():
+                    return
+                if turn.calls:
+                    if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
+                        raise RuntimeError("native tool execution budget exhausted")
+                    rejected_calls = {}
+                    for call in turn.calls:
+                        if call.id in seen_calls:
+                            raise ValueError("native model reused a tool call ID")
+                        if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments, allow_nan=False)):
+                            raise ValueError("unregistered tool or control markup in tool arguments")
+                        if select_tools is None:
+                            validators[call.name].validate(call.arguments)
+                        elif call.name not in visible_names:
+                            rejected_calls[call.id] = {"error": "tool_not_discovered", "dispatched": False,
+                                                       "message": "Discover its exact schema with tool_search first."}
+                        elif error := next(validators[call.name].iter_errors(call.arguments), None):
+                            rejected_calls[call.id] = {"error": "invalid_arguments", "dispatched": False,
+                                                       "retry_mode": "correct_arguments",
+                                                       "message": error.message[:500]}
+                        seen_calls.add(call.id)
+                if continuing is None and release is not None and (not release() or cancel.is_set()):
+                    return
+                tool_preface = defer_tool_speech and bool(turn.calls)
+                # Keep the model's tool round in history without treating its text as a user-facing reply.
+                yield NativeAssistantTurn("", turn.calls) if tool_preface else turn
                 if cancel.is_set():
                     return
-                if remaining:
-                    raise TimeoutError("native tool round timed out")
-                results = []
-                for call, future in pending:
-                    result = future.result()
-                    if result.call != call or result.status not in {"ok", "error", "cancelled"}:
-                        raise ValueError("tool result does not match its committed call")
-                    results.append((result, result.as_message()))
-                finished = True
-                for result, message in results:
+                if continuing is not None:
+                    final_text, frames = continuing
+                    final_text.set_result(speech_text(turn.text))
+                    speech_frames = (frame for frame in frames if frame is not None)
+                elif speak and turn.text and not tool_preface:
+                    speech_frames = resources.enter_context(closing(self._speech(speech_text(turn.text), language, cancel)))
+                else:
+                    speech_frames = ()
+                if not turn.calls:
+                    yield from speech_frames
+                    return
+                history.append(turn.as_message())
+                deadline = time.monotonic() + tool_timeout_s
+                executor = ThreadPoolExecutor(max_workers=min(4, len(turn.calls)))
+                finished = False
+                try:
+                    pending = [
+                        (call, executor.submit(execute, call, rejected_calls.get(call.id) or
+                                               _check_tool_result_bindings(call, bindings, result_values)))
+                        for call in turn.calls
+                    ]
+                    yield from speech_frames
+                    # The caller can cancel playback and pending tools while either runs.
+                    remaining = {future for _, future in pending if not future.done()}
+                    while remaining and not cancel.is_set() and time.monotonic() < deadline:
+                        _, remaining = wait(remaining, timeout=min(0.1, max(0, deadline - time.monotonic())))
                     if cancel.is_set():
                         return
-                    history.append(message)
-                    yield result
-            finally:
-                if not finished:
-                    cancel.set()
-                executor.shutdown(wait=False, cancel_futures=True)
+                    if remaining:
+                        raise TimeoutError("native tool round timed out")
+                    results = []
+                    for call, future in pending:
+                        result, completed_at = future.result()
+                        if completed_at > deadline:
+                            raise TimeoutError("native tool round timed out")
+                        if result.call != call or result.status not in {"ok", "error", "cancelled"}:
+                            raise ValueError("tool result does not match its committed call")
+                        results.append((result, result.as_message()))
+                        if result.status == "ok":
+                            if result.call.name == "safe_math_eval" and isinstance(result.data, dict):
+                                value = result.data.get("result")
+                                if (type(value) in (int, float) and abs(value) <= 999_999_999
+                                        and int(value) == value):
+                                    verified_integers.add(int(value))
+                            for (source_tool, path), values in result_values.items():
+                                if result.call.name == source_tool:
+                                    value = _bound_result_value(result.data, path)
+                                    if type(value) in _RESULT_VALUE_TYPES:
+                                        values.add((type(value), value))
+                    finished = True
+                    for result, message in results:
+                        if cancel.is_set():
+                            return
+                        history.append(message)
+                        yield result
+                finally:
+                    if not finished:
+                        cancel.set()
+                    executor.shutdown(wait=False, cancel_futures=True)
 
-    def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel):
+    def _complete_with_speech_prefix(
+        self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
+        trace_decode,
+    ):
+        prefix = Future()
+        executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
+        completion = executor.submit(
+            self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
+            on_speech_prefix=prefix.set_result, trace_decode=trace_decode,
+        )
+
+        def stop_pending_decode():
+            if not completion.done():
+                cancel.set()
+
+        resources.callback(stop_pending_decode)
+        wait((prefix, completion), return_when=FIRST_COMPLETED)
+        if completion.done() or cancel.is_set():
+            return completion.result(), None
+        if release is not None and (not release() or cancel.is_set()):
+            return None, None
+        final_text = Future()
+        frames = resources.enter_context(closing(self._speech_events(
+            self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel), cancel,
+        )))
+        while not completion.done() and not cancel.is_set():
+            try:
+                frame = next(frames)
+            except StopIteration:
+                break
+            if frame is not None:
+                yield frame
+        return completion.result(), (final_text, frames)
+
+    def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel, *,
+                       on_speech_prefix=None, trace_decode=None):
         if isinstance(self.backplane, StructuredIntelligenceBackplane):
+            options = {"on_speech_prefix": on_speech_prefix} if on_speech_prefix is not None else {}
+            if trace_decode is not None:
+                options["trace_decode"] = trace_decode
+            if self.system_prefix_cache is not None:
+                options["system_prefix_cache"] = self.system_prefix_cache
             turn = self.backplane.complete_turn(
                 history, media=media, tools=definitions, audio_index=audio_index,
-                max_new_tokens=max_new_tokens, cancelled=cancel,
+                max_new_tokens=max_new_tokens, cancelled=cancel, **options,
             )
             return validate_visible_turn(turn) if turn is not None and not cancel.is_set() else None
 
@@ -233,12 +409,15 @@ class NativeTurnRuntime:
     def _speech(self, text: str, language: str, cancelled: Event):
         if cancelled.is_set():
             return
+        yield from self._speech_events(self.speech.frames(text, language, cancelled=cancelled), cancelled)
+
+    def _speech_events(self, source, cancelled: Event):
         try:
-            with closing(self.speech.frames(text, language, cancelled=cancelled)) as frames:
+            with closing(source) as frames:
                 for frame in frames:
                     if cancelled.is_set():
                         return
-                    yield NativeSpeechFrame(frame)
+                    yield NativeSpeechFrame(frame) if frame is not None else None
         except (SophonSpeechError, ValueError) as exc:
             if not cancelled.is_set():
-                yield NativeSpeechFailure(str(exc))
+                yield NativeSpeechFailure(str(exc), error_type=type(exc).__name__)

@@ -1,0 +1,310 @@
+from __future__ import annotations
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from training_suite.core.state import StateStore
+from training_suite.training.sophon_voice import cycles
+from training_suite.training.sophon_voice import supervisor
+
+GPU_A = "GPU-00000000-0000-0000-0000-000000000001"
+GPU_B = "GPU-00000000-0000-0000-0000-000000000002"
+NOW = datetime(2026, 12, 6, tzinfo=timezone.utc)
+GATES = ("voice_fidelity", "streaming_nonregression")
+
+
+def put(path, data):
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ref(path):
+    return supervisor.artifact_ref(path)
+
+
+def snapshot(leases=()):
+    return {
+        "schema": supervisor.BROKER_SCHEMA,
+        "available": True,
+        "gpu_health": {"admission_blocked": False},
+        "gpus": [{"uuid": uuid, "selected_for_ollama": True, "total_mib": 80000} for uuid in (GPU_A, GPU_B)],
+        "unregistered_gpu_quarantine": [],
+        "active_leases": list(leases),
+        "warnings": ["broker-coordinated capacity"],
+    }
+
+
+@pytest.fixture
+def plan(tmp_path):
+    inputs = {
+        role: ref(put(tmp_path / f"{role}.json", {"kind": role}))
+        for role in supervisor.INPUTS - {"preflight"}
+    }
+    inputs["preflight"] = ref(put(tmp_path / "preflight.json", {
+        "kind": "preflight",
+        "target_branch": "B",
+        "inputs": {role: pin["sha256"] for role, pin in inputs.items()},
+        "gates": dict.fromkeys(supervisor.PREFLIGHT_GATES, True),
+        "evidence": [inputs["targets"]],
+    }))
+    return {
+        "schema": supervisor.SCHEMA,
+        "run_id": "voice-pilot",
+        "phase": "pilot",
+        "seed": 4,
+        "checkpoint_every_updates": 200,
+        "quality_gates": list(GATES),
+        "inputs": inputs,
+    }
+
+
+class RegistryRunner:
+    """Test adapter uses the real suite database without starting a worker."""
+
+    def __init__(self, tmp_path):
+        self.store = StateStore(tmp_path / "registry.sqlite3")
+        self.arguments = {}
+
+    def start(self, **kwargs):
+        self.arguments = kwargs
+        lease = kwargs["gpu_lease"]
+        metadata = {**kwargs["metadata"], "gpu_lease": {"gpu_uuids": list(lease.gpu_uuids), "vram_mib": lease.vram_mib}}
+        return self.store.create_job(
+            kind=kwargs["kind"], command=kwargs["command"], cwd=kwargs["cwd"],
+            log_path=kwargs["cwd"] / "test-job.log", metadata=metadata,
+        )
+
+    def finish(self, job_id, status="succeeded", seconds=100):
+        self.store.update_job(
+            job_id, status=status, started_at=NOW.isoformat(), finished_at=(NOW + timedelta(seconds=seconds)).isoformat(),
+        )
+
+
+def prepare_run(tmp_path, plan, monkeypatch):
+    monkeypatch.setattr(supervisor, "discover", snapshot)
+    run = supervisor.SegmentSupervisor(tmp_path / plan["run_id"])
+    run.initialize(plan)
+    return run, RegistryRunner(tmp_path)
+
+
+def submit(run, registry, tmp_path, *, seconds=100, gpus=(GPU_A, GPU_B)):
+    return run.submit(registry, command=["trainer", "--fit"], cwd=tmp_path,
+                      gpu_uuids=gpus, vram_mib=30000, elapsed_seconds=seconds)
+
+
+def worker_receipt(ticket, *, step=16, elapsed=70):
+    admission = load(ticket)
+    output = Path(admission["output"])
+    output.mkdir()
+    weights = output / "weights.safetensors"
+    weights.write_bytes(b"example optimizer weight payload")
+    state = output / "training-state.pt"
+    state.write_bytes(b"test checkpoint optimizer and RNG data")
+    checkpoint = ref(put(output / "checkpoint.json", {
+        "schema": supervisor.SCHEMA,
+        "kind": "checkpoint",
+        "admission_sha256": ref(ticket)["sha256"],
+        "step": step,
+        "elapsed_seconds": elapsed,
+        "state_has": list(supervisor.CHECKPOINT_STATE),
+        "files": {"weights": ref(weights), "trainer_state": ref(state)},
+    }))
+    return put(output / "training.json", {
+        "schema": supervisor.SCHEMA,
+        "kind": "training",
+        "admission_sha256": ref(ticket)["sha256"],
+        "resumed_from": admission["resume"],
+        "elapsed_seconds": elapsed,
+        "step": step,
+        "checkpoints": [checkpoint],
+    })
+
+
+def evaluate(path, plan, completed, *, passed):
+    return put(path, {
+        "kind": "evaluation",
+        "checkpoint": load(completed)["checkpoint"],
+        "evaluation_manifest_sha256": plan["inputs"]["evaluation"]["sha256"],
+        "gates": dict.fromkeys(GATES, passed),
+        "evidence": [plan["inputs"]["evaluation"]],
+    })
+
+
+def run_pilot(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, registry, tmp_path)
+    registry.finish(job_id)
+    completed = run.finish(registry, 1, job_id, worker_receipt=worker_receipt(ticket))
+    review = run.review(1, evaluation=evaluate(run.root / "evaluation.json", plan, completed, passed=True))
+    return run, review
+
+
+@pytest.mark.parametrize("converges", [True, False])
+def test_unattended_cycle_resumes_only_after_passing_review(tmp_path, plan, monkeypatch, converges):
+    runner = RegistryRunner(tmp_path)
+    monkeypatch.setattr(supervisor, "discover", snapshot)
+    entry = put(tmp_path / "worker.py", {})
+    settings = put(tmp_path / "launch.json", {
+        "plan": ref(put(tmp_path / "sealed-plan.json", plan)), "run_directory": str(tmp_path / "cycle"),
+        "working_directory": str(tmp_path), "gpu_uuids": [GPU_A], "vram_mib": 10_000,
+        "segment_seconds": 100, "max_segments": 3, "trainer": {"entry": ref(entry), "argv": [str(entry)]},
+        "evaluator": {"entry": ref(entry), "argv": [str(entry)]},
+    })
+    steps = []
+    real_start = runner.start
+
+    def start(**kwargs):
+        job = real_start(**kwargs)
+        ticket = Path(kwargs["environment"]["SOPHON_VOICE_ADMISSION"])
+        admission = load(ticket)
+        steps.append(admission["resume"])
+        worker_receipt(ticket, step=16 * admission["index"])
+        runner.finish(job)
+        return job
+
+    def scoring(argv, **kwargs):
+        completion, output = map(Path, (argv[-3], argv[-1]))
+        evaluate(output, plan, completion, passed=converges)
+        put(output, {**load(output), "converged": len(steps) == 2})
+
+    monkeypatch.setattr(runner, "start", start)
+    monkeypatch.setattr(cycles.subprocess, "run", scoring)
+    result = cycles._run_cycle(settings, runner)
+    assert result["status"] == ("converged" if converges else "quality_gate_failed")
+    assert len(steps) == (2 if converges else 1)
+    if converges:
+        assert steps[1] == load(tmp_path / "cycle/000001.review.json")["resume"]
+    assert cycles._run_cycle(settings, runner) == result
+
+
+def test_broker_submission_and_verified_resume_roundtrip(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, registry, tmp_path)
+    lease = registry.arguments["gpu_lease"]
+    assert lease.gpu_uuids == (GPU_A, GPU_B)
+    assert lease.vram_mib == 30000
+    assert registry.arguments["environment"]["SOPHON_VOICE_ADMISSION"] == str(ticket)
+    assert registry.arguments["command"] == ["timeout", "--signal=TERM", "--kill-after", "5s", "95s", "trainer", "--fit"]
+    assert load(ticket)["gpu_seconds"] == 200
+    assert load(ticket)["broker"]["warnings"]
+    with pytest.raises(supervisor.SegmentRejected, match="awaiting"):
+        submit(run, registry, tmp_path)
+    with pytest.raises(supervisor.SegmentRejected, match="not terminal"):
+        run.finish(registry, 1, job_id)
+    registry.finish(job_id)
+    completed = run.finish(registry, 1, job_id, worker_receipt=worker_receipt(ticket))
+    assert load(completed)["gpu_seconds"] == 140
+    checked = evaluate(run.root / "evaluation.json", plan, completed, passed=True)
+    receipt = run.review(1, evaluation=checked)
+    assert load(receipt)["passed"] is True
+    with pytest.raises(FileExistsError):
+        run.review(1, evaluation=checked)
+
+    reopened = supervisor.SegmentSupervisor(run.root)
+    resumed_ticket, next_job = submit(reopened, registry, tmp_path)
+    assert load(resumed_ticket)["resume"] == load(completed)["checkpoint"]
+    assert load(resumed_ticket)["previous_gpu_seconds"] == 140
+    registry.finish(next_job)
+    finished = reopened.finish(registry, 2, next_job, worker_receipt=worker_receipt(resumed_ticket, step=32))
+    assert load(finished)["step"] == 32
+
+
+def test_checkpoint_tamper_and_review_failure_block_training(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, registry, tmp_path)
+    registry.finish(job_id)
+    worker = worker_receipt(ticket)
+    weights = worker.parent / "weights.safetensors"
+    original = weights.read_bytes()
+    weights.write_bytes(b"changed")
+    with pytest.raises(supervisor.SegmentRejected, match="SHA-256 mismatch"):
+        run.finish(registry, 1, job_id, worker_receipt=worker)
+    weights.write_bytes(original)
+    completed = run.finish(registry, 1, job_id, worker_receipt=worker)
+    gate = evaluate(run.root / "evaluation.json", plan, completed, passed=False)
+    denied = run.review(1, evaluation=gate)
+    assert not load(denied)["passed"]
+    with pytest.raises(supervisor.SegmentRejected, match="failed its checkpoint or quality review"):
+        submit(run, registry, tmp_path)
+
+
+def test_bad_cadence_or_job_binding_cannot_complete(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, registry, tmp_path, seconds=3600)
+    registry.finish(job_id, seconds=3600)
+    worker = worker_receipt(ticket, elapsed=1801)
+    with pytest.raises(supervisor.SegmentRejected, match="cadence"):
+        run.finish(registry, 1, job_id, worker_receipt=worker)
+    registry.store.update_job(job_id, metadata={})
+    with pytest.raises(supervisor.SegmentRejected, match="exact admission"):
+        run.finish(registry, 1, job_id, worker_receipt=worker)
+
+
+def test_explicit_retry_uses_verified_interrupted_checkpoint_and_charges_time(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    ticket, job_id = submit(run, registry, tmp_path)
+    registry.finish(job_id, status="failed")
+    completed = run.finish(registry, 1, job_id, worker_receipt=worker_receipt(ticket))
+    retry = run.review(1, retry_failed_job=True)
+    assert not load(retry)["passed"]
+    assert load(retry)["retry"]
+    resumed, _ = submit(run, registry, tmp_path)
+    assert load(resumed)["resume"] == load(completed)["checkpoint"]
+    assert load(resumed)["previous_gpu_seconds"] == 140
+    assert load(resumed)["unreviewed_seconds"] == 70
+
+
+def test_parallel_admissions_are_serialized(tmp_path, plan, monkeypatch):
+    run, _ = prepare_run(tmp_path, plan, monkeypatch)
+    with ThreadPoolExecutor(2) as pool:
+        attempts = [pool.submit(run.admit, gpu_uuids=(GPU_A,), vram_mib=30000, elapsed_seconds=100,
+                                snapshot=snapshot()) for _ in range(2)]
+    passed = [attempt for attempt in attempts if attempt.exception() is None]
+    assert len(passed) == 1
+    assert sum(isinstance(attempt.exception(), supervisor.SegmentRejected) for attempt in attempts) == 1
+
+
+def test_budget_and_broker_capacity_fail_closed(tmp_path, plan, monkeypatch):
+    run, _ = prepare_run(tmp_path, plan, monkeypatch)
+    with pytest.raises(supervisor.SegmentRejected, match="GPU-hour budget"):
+        run.admit(gpu_uuids=(GPU_A, GPU_B), vram_mib=30000, elapsed_seconds=36 * supervisor.HOUR + 1, snapshot=snapshot())
+    existing = snapshot([{"owner": "live", "gpu_uuids": [GPU_A], "committed_mib": 60000, "requested_mib": 60000,
+                          "exclusive": False, "sharing": "shared", "state": "active"}])
+    with pytest.raises(supervisor.SegmentRejected, match="conflicts"):
+        run.admit(gpu_uuids=(GPU_A, GPU_B), vram_mib=30000, elapsed_seconds=100, snapshot=existing)
+    with pytest.raises(supervisor.SegmentRejected, match="capacity"):
+        run.admit(gpu_uuids=(GPU_A,), vram_mib=30000, elapsed_seconds=100, snapshot=existing)
+    existing["unregistered_gpu_quarantine"] = [GPU_B]
+    with pytest.raises(supervisor.SegmentRejected, match="quarantined"):
+        run.admit(gpu_uuids=(GPU_B,), vram_mib=30000, elapsed_seconds=100, snapshot=existing)
+
+
+def test_three_distinct_pilot_seeds_before_100_hour_long_segment(tmp_path, plan, monkeypatch):
+    reviews = [
+        ref(run_pilot(tmp_path, {**plan, "run_id": f"pilot-{seed}", "seed": seed}, monkeypatch)[1])
+        for seed in (12, 13, 14)
+    ]
+    long_plan = {**plan, "run_id": "voice-long", "phase": "long", "seed": 13, "pilot_reviews": reviews}
+    with pytest.raises(supervisor.SegmentRejected, match="distinct"):
+        supervisor.SegmentSupervisor(tmp_path / "bad").initialize({**long_plan, "pilot_reviews": [reviews[0]] * 3})
+    run, registry = prepare_run(tmp_path, long_plan, monkeypatch)
+    with pytest.raises(supervisor.SegmentRejected, match="100 hours"):
+        submit(run, registry, tmp_path, seconds=100 * supervisor.HOUR + 1)
+    ticket, _ = submit(run, registry, tmp_path, seconds=100 * supervisor.HOUR)
+    assert load(ticket)["gpu_seconds"] == 200 * supervisor.HOUR
+    assert load(ticket)["resume"] == load(Path(reviews[1]["path"]))["resume"]
+
+
+def test_tampered_preflight_or_mutated_inputs_refuse_admission(tmp_path, plan, monkeypatch):
+    run, registry = prepare_run(tmp_path, plan, monkeypatch)
+    Path(plan["inputs"]["targets"]["path"]).write_bytes(b"new inputs")
+    with pytest.raises(supervisor.SegmentRejected, match="SHA-256 mismatch"):
+        submit(run, registry, tmp_path)

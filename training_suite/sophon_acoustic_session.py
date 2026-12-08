@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from copy import deepcopy
 from dataclasses import dataclass, field
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Condition, Event, Thread
+from time import monotonic_ns
 from typing import TYPE_CHECKING, Literal, Protocol
+from uuid import uuid4
 
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
@@ -21,6 +27,30 @@ if TYPE_CHECKING:
 INPUT_FRAME_BYTES = AUDIO_SAMPLE_RATE * 20 // 1_000 * 2
 NativeOutput = NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure
 _LOG = logging.getLogger(__name__)
+_INPUT_DIGEST_LOG = logging.getLogger(f"{__name__}.input_digest")
+_TURN_TIMING_LOG = logging.getLogger(f"{__name__}.turn_timing")
+
+
+def prepare_input_pcm_directory(path: Path | None) -> Path | None:
+    if path is None:
+        return None
+    path = path.resolve()
+    path.mkdir(mode=0o700, exist_ok=True)
+    if not path.is_dir() or path.stat().st_mode & 0o077:
+        raise ValueError("the committed PCM trace requires a private output directory")
+    return path
+
+
+@dataclass(frozen=True)
+class AcousticCommitGate:
+    """Open the output fence and expose whether input committed before cancellation."""
+
+    wait: Callable[[], bool]
+    committed: Callable[[], bool]
+    trace_decode: Callable[[int, dict], None] | None = None
+
+    def __call__(self) -> bool:
+        return self.wait()
 
 
 class NativeTurnRunner(Protocol):
@@ -83,6 +113,9 @@ class AcousticTurnSession:
         *,
         max_input_frames: int = 1_500,
         max_output_events: int = 32,
+        trace_input_digests: bool = False,
+        trace_turn_timing: bool = False,
+        trace_input_pcm_dir: Path | None = None,
     ):
         if not isinstance(max_input_frames, int) or max_input_frames <= 0:
             raise ValueError("input frame capacity must be a positive integer")
@@ -90,6 +123,11 @@ class AcousticTurnSession:
             raise ValueError("output event capacity must be a positive integer")
         self._run_turn = run_turn
         self._embed_pcm = embed_pcm
+        self._trace_input_pcm_dir = prepare_input_pcm_directory(trace_input_pcm_dir)
+        trace_digests = trace_input_digests or trace_input_pcm_dir is not None
+        trace_id = uuid4().hex if trace_digests or trace_turn_timing else None
+        self.input_trace_id = trace_id if trace_digests else None
+        self.turn_timing_trace_id = trace_id if trace_turn_timing else None
         self._max_input_bytes = max_input_frames * INPUT_FRAME_BYTES
         self._max_output_events = max_output_events
         self._changed = Condition()
@@ -109,6 +147,10 @@ class AcousticTurnSession:
 
     def __exit__(self, *_exc_info) -> None:
         self.close()
+
+    @property
+    def max_input_frames(self) -> int:
+        return self._max_input_bytes // INPUT_FRAME_BYTES
 
     def append_audio(self, seq: int, pcm: bytes) -> None:
         if type(seq) is not int or seq < 0 or not isinstance(pcm, bytes) or len(pcm) != INPUT_FRAME_BYTES:
@@ -154,6 +196,7 @@ class AcousticTurnSession:
             self._generation += 1
             turn = _Turn(self._generation, history, bytes(self._pcm[:boundary]))
             self._active = self._pending = turn
+            self._trace(turn, "staged")
             self._changed.notify_all()
             return turn.generation
 
@@ -164,10 +207,32 @@ class AcousticTurnSession:
             turn = self._active
             if type(generation) is not int or turn is None or turn.generation != generation or turn.committed:
                 return False
+            pcm_file = self._save_input_pcm(turn) if self._trace_input_pcm_dir is not None else None
             del self._pcm[:len(turn.pcm)]
             turn.committed = True
+            self._trace(turn, "committed")
             self._changed.notify_all()
-            return True
+        if self.input_trace_id is not None:
+            receipt = {"type": "trace.input.committed", "session": self.input_trace_id, "generation": generation,
+                       "frames": len(turn.pcm) // INPUT_FRAME_BYTES, "pcm_sha256": hashlib.sha256(turn.pcm).hexdigest()}
+            if pcm_file is not None:
+                receipt["pcm_file"] = pcm_file
+            _INPUT_DIGEST_LOG.info(json.dumps(receipt))
+        return True
+
+    def _save_input_pcm(self, turn: _Turn) -> str:
+        directory = self._trace_input_pcm_dir
+        assert directory is not None and self.input_trace_id is not None
+        filename = f"{self.input_trace_id}-{turn.generation}.pcm"
+        with NamedTemporaryFile(dir=directory, delete=False) as output:
+            partial = Path(output.name)
+            try:
+                output.write(turn.pcm)
+                output.flush()
+                partial.replace(directory / filename)
+            finally:
+                partial.unlink(missing_ok=True)
+        return filename
 
     def speech_started(self) -> int | None:
         """Invalidate the draft or interrupt the committed generation in playback."""
@@ -179,6 +244,7 @@ class AcousticTurnSession:
             turn.cancelled.set()
             self._active = self._pending = None
             self._output.clear()
+            self._trace(turn, "interrupted")
             if turn.committed:
                 # A newer cancellation fence also invalidates older queued playback.
                 self._cancel_notice = AcousticTurnEvent(turn.generation, AcousticTurnCancelled())
@@ -229,6 +295,7 @@ class AcousticTurnSession:
             self._closed = True
             if self._active is not None:
                 self._active.cancelled.set()
+                self._trace(self._active, "connection_closed")
             self._active = self._pending = None
             self._pcm.clear()
             self._output.clear()
@@ -239,6 +306,16 @@ class AcousticTurnSession:
     def _require_open(self) -> None:
         if self._closed:
             raise RuntimeError("native acoustic session is closed")
+
+    def _trace(self, turn: _Turn, phase: str) -> None:
+        if self.turn_timing_trace_id is not None:
+            _TURN_TIMING_LOG.info(json.dumps({"type": "trace.turn.timing", "session": self.turn_timing_trace_id,
+                                              "generation": turn.generation, "phase": phase,
+                                              "monotonic_ns": monotonic_ns()}))
+
+    def _trace_decode(self, turn: _Turn, round_index: int, timing: dict) -> None:
+        _TURN_TIMING_LOG.info(json.dumps({"type": "trace.turn.decode", "session": self.turn_timing_trace_id,
+                                          "generation": turn.generation, "round": round_index, **timing}))
 
     def _await_commit(self, turn: _Turn) -> bool:
         with self._changed:
@@ -269,25 +346,51 @@ class AcousticTurnSession:
             self._generate(turn)
 
     def _generate(self, turn: _Turn) -> None:
+        def release_reply() -> bool:
+            self._trace(turn, "reply_ready")
+            return self._await_commit(turn)
+
+        def trace_decode(round_index, timing):
+            self._trace_decode(turn, round_index, timing)
+
         try:
             if turn.cancelled.is_set():
                 return
+            self._trace(turn, "encode_start")
             media = self._embed_pcm(turn.pcm, turn.cancelled)
+            self._trace(turn, "encode_end")
             if turn.cancelled.is_set():
                 return
             if media is None:
                 raise ValueError("acoustic embedder returned no audio for the input span")
+            self._trace(turn, "model_start")
+            observed = set()
+            gate = AcousticCommitGate(release_reply, lambda: turn.committed,
+                                      trace_decode if self.turn_timing_trace_id is not None else None)
             with closing(self._run_turn(
                 turn.messages, media=media, cancelled=turn.cancelled,
-                await_commit=lambda: self._await_commit(turn),
+                await_commit=gate,
             )) as events:
                 for event in events:
+                    if self.turn_timing_trace_id is not None:
+                        if isinstance(event, NativeAssistantTurn) and "first_reply" not in observed:
+                            self._trace(turn, "first_reply")
+                            observed.add("first_reply")
+                        if (isinstance(event, NativeAssistantTurn) and event.text
+                                and "first_public_text" not in observed):
+                            self._trace(turn, "first_public_text")
+                            observed.add("first_public_text")
+                        if isinstance(event, NativeSpeechFrame) and "first_nonzero_pcm" not in observed and any(event.pcm):
+                            self._trace(turn, "first_nonzero_pcm")
+                            observed.add("first_nonzero_pcm")
                     if not self._emit(turn, event):
                         return
         except Exception as exc:
             if self._await_commit(turn):
+                self._trace(turn, "worker_error")
                 _LOG.exception("Native acoustic generation %d failed", turn.generation)
                 self._emit(turn, AcousticTurnDone("error", str(exc)))
             return
         if self._await_commit(turn):
+            self._trace(turn, "worker_done")
             self._emit(turn, AcousticTurnDone("ok"))

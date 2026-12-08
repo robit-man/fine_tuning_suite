@@ -1,0 +1,117 @@
+--- a/sophon_harness/ornith.py
++++ b/sophon_harness/ornith.py
+@@ -385,7 +385,7 @@
+     prior_audio = ()
+     tool_rounds = FILE_TOOL_ROUNDS
+
+-    def __init__(self, url: str, model: str, *, transcription_url=None, transport=None):
++    def __init__(self, url: str, model: str, *, transcription_url=None, transport=None, native_thinking=False):
+         address = urlsplit(url)
+         if (address.scheme != "http" or address.hostname not in {"127.0.0.1", "::1"}
+                 or address.username is not None or address.path not in {"", "/"} or address.query or address.fragment):
+@@ -397,6 +397,9 @@
+                     or endpoint.query or endpoint.fragment):
+                 raise ValueError("transcription_url must point to a loopback audio transcription endpoint")
+         self.transcription_url = transcription_url
++        if type(native_thinking) is not bool:
++            raise ValueError("native_thinking must be a boolean")
++        self.native_thinking = native_thinking
+         self.model = model
+         self.client = httpx.Client(base_url=url, timeout=90, trust_env=False, transport=transport)
+         self.transport = transport
+@@ -479,10 +482,11 @@
+
+         return asyncio.run(decode())
+
+-    def _chat(self, messages, *, max_tokens, narrate_progress=False, workflow=(), **options):
++    def _chat(self, messages, *, max_tokens, narrate_progress=False, reasoned_response=False, workflow=(), **options):
+         progress = self._progress.get() if narrate_progress else None
+-        diagnostics = self._diagnostics.get() if narrate_progress else None
+-        if progress is not None:
++        deliberate = self.native_thinking and reasoned_response
++        diagnostics = self._diagnostics.get() if narrate_progress or deliberate else None
++        if progress is not None or deliberate:
+             options["chat_template_kwargs"] = {**options.get("chat_template_kwargs", {}), "enable_thinking": True}
+             options.setdefault("reasoning_budget_tokens", 64)
+         try:
+@@ -492,9 +496,12 @@
+                     "chat_template_kwargs": {"enable_thinking": False}, "temperature": 0, **options,
+                 }
+                 if diagnostics is not None:
++                    reasoning = ({"native_thinking": payload["chat_template_kwargs"].get("enable_thinking") is True,
++                                  "reasoning_budget_tokens": payload.get("reasoning_budget_tokens")}
++                                 if self.native_thinking else {})
+                     diagnostics(tools=[tool["function"]["name"] for tool in payload.get("tools", ())],
+                                 tool_choice=payload.get("tool_choice"), streaming=progress is not None,
+-                                workflows=list(workflow))
++                                workflows=list(workflow), **reasoning)
+                 response = (self._stream_chat(payload, progress) if progress is not None else
+                             self._post("/v1/chat/completions", json=payload))
+                 if not _context_rejected(response):
+@@ -512,6 +519,10 @@
+             message = choice["message"]
+             if message.get("role") != "assistant":
+                 raise ValueError("invalid Ornith response role")
++            if deliberate and diagnostics is not None:
++                reasoning_content = message.get("reasoning_content")
++                diagnostics(event="voice_native_reasoning_result",
++                            separate_reasoning_present=isinstance(reasoning_content, str) and bool(reasoning_content.strip()))
+             return message
+         except httpx.HTTPError as error:
+             raise RuntimeError("Ornith request failed") from error
+@@ -640,7 +651,8 @@
+                 },
+             }}
+         try:
+-            message = self._chat(_system_instruction(rendered, instruction), max_tokens=max_new_tokens, **options)
++            message = self._chat(_system_instruction(rendered, instruction), max_tokens=max_new_tokens,
++                                 reasoned_response=True, **options)
+             if cancelled.is_set():
+                 return None
+             answer = self._decode(message, [])
+@@ -669,7 +681,7 @@
+                 message = self._chat([
+                     {"role": "system", "content": TASK_INSTRUCTIONS},
+                     {"role": "user", "content": request},
+-                ], max_tokens=128, response_format=TASK_FORMAT)
++                ], max_tokens=128, reasoned_response=True, response_format=TASK_FORMAT)
+                 proposal = _arguments(message.get("content"))
+                 task.adopt(proposal, request, available)
+             except (ValueError, RuntimeError):
+@@ -700,7 +712,7 @@
+                 message = self._chat([
+                     {"role": "system", "content": instruction},
+                     {"role": "user", "content": request},
+-                ], max_tokens=128, response_format=TASK_FORMAT)
++                ], max_tokens=128, reasoned_response=True, response_format=TASK_FORMAT)
+                 task.repair_links(_arguments(message.get("content")), progress, candidates, request)
+             except (ValueError, RuntimeError):
+                 logging.getLogger(__name__).info("Could not repair the grounded link plan")
+@@ -768,7 +780,8 @@
+                 return None
+             try:
+                 message = self._chat(
+-                    rendered, max_tokens=max_new_tokens, narrate_progress=task_progress is None or attempt == 0,
++                    rendered, max_tokens=max_new_tokens, reasoned_response=True,
++                    narrate_progress=task_progress is None or attempt == 0,
+                     workflow=workflow, **options,
+                 )
+                 if cancelled.is_set():
+--- a/sophon_harness/voice.py
++++ b/sophon_harness/voice.py
+@@ -322,11 +322,14 @@
+             return AudioTurn(pcm, image=image_part(args.image) if args.image is not None else None)
+
+         transcription_url = profile.get("transcription_url")
+-        with OrnithBackplane(args.ornith_url, args.ornith_model, transcription_url=transcription_url) as backplane:
++        native_thinking = profile.get("native_thinking", False)
++        with OrnithBackplane(args.ornith_url, args.ornith_model, transcription_url=transcription_url,
++                            native_thinking=native_thinking) as backplane:
+             run_voice(args, profile, backplane, embed, {
+                 "backplane": args.ornith_model,
+                 "audio_path": "configured_transcription_worker" if transcription_url else "trained_transcript_bridge",
+                 "image_attached": args.image is not None,
++                "native_thinking": native_thinking,
+             })
+         return
+     if args.orin:

@@ -1,0 +1,205 @@
+"""Test bounded human-code supervision on the original Talker frame interface."""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+from time import perf_counter
+
+import torch
+from safetensors import safe_open
+from safetensors.torch import load_file, save_file
+from torch.nn import functional as F
+
+from fit_e2_reference_residual import (
+    code_conditioning, human_features, load_enrollment, load_frozen_decoder,
+    qualified_inputs, render_codes, write_waveform,
+)
+from hift_reference_oracle import HOP, SAMPLE_RATE, sha256, verify
+from prepare_talker_codec_alignment import emitted_codes
+
+
+ARMS = ("resized_talker", "code_fit", "code_residual_fit")
+
+
+def native_windows(length, lookahead):
+    """Use the original Render.ad_need window widths and initial lookahead."""
+    for first in range(0, length, 2):
+        last = min(first + 2, length)
+        end = min(length, last + (min(1, lookahead) if first < 6 else lookahead))
+        yield max(0, end - 30), end, first, last
+
+
+def warp_frames(frames, positions, expected):
+    clock = torch.as_tensor(positions, dtype=frames.dtype, device=frames.device)
+    if (clock.shape != (expected,) or not torch.isfinite(clock).all() or torch.any(clock.diff() < 0)
+            or clock[0] < 0 or clock[-1] > len(frames) - 1):
+        raise ValueError("expected a monotone native frame clock within the admitted signal")
+    start = clock.long()
+    stop = (start + 1).clamp(max=len(frames) - 1)
+    return torch.lerp(frames[start], frames[stop], (clock - start)[:, None])
+
+
+def emit(adapter, frames, count):
+    windows = tuple(native_windows(len(frames), adapter.ad.la))
+    sizes = defaultdict(list)
+    kept = torch.arange(len(frames) * 4, device=frames.device) % 26 != 25
+    for i, window in enumerate(windows):
+        sizes[window[1] - window[0]].append((i, window))
+    outputs = [None] * len(windows)
+    for group in sizes.values():
+        for batch in range(0, len(group), 8):
+            part = group[batch:batch + 8]
+            vectors = torch.stack([frames[start:stop] for _, (start, stop, _, _) in part])
+            logits, conditioning, residual = adapter(vectors)
+            for j, (index, (start, _, first, last)) in enumerate(part):
+                local = slice(4 * (first - start), 4 * (last - start))
+                mel = slice(local.start * 2, local.stop * 2)
+                mask = kept[first * 4:last * 4]
+                outputs[index] = (logits[j, :, local].T[mask], conditioning[j, :, mel][:, mask.repeat_interleave(2)],
+                                  residual[j, mel, :][mask.repeat_interleave(2)])
+    codes, mu, detail = zip(*outputs, strict=True)
+    return torch.cat(codes)[:count], torch.cat(mu, dim=-1)[:, :2 * count], torch.cat(detail)[:2 * count]
+
+
+def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *, code_weights=None):
+    if code_weights is not None and (code_weights.shape != labels.shape or code_weights.device != labels.device
+                                     or not torch.isfinite(code_weights).all() or (code_weights <= 0).any()):
+        raise ValueError("codec target weights must be finite positive values on the target frame grid")
+    normalizer = code_weights.sum() if code_weights is not None else None
+    adjustment = torch.zeros_like(anchor, requires_grad=True)
+    optimizer = torch.optim.Adam([adjustment], lr=rate)
+    best = float("inf")
+    fitted = None
+    for step in range(steps + 1):
+        optimizer.zero_grad()
+        local = 1.5 * adjustment.tanh()
+        frames = anchor + scale * local
+        logits, _, detail = emit(adapter, frames, len(labels))
+        if code_weights is None:
+            loss = F.cross_entropy(logits, labels)
+        else:
+            loss = (F.cross_entropy(logits, labels, reduction="none") * code_weights).sum() / normalizer
+        if residual_weight:
+            loss = loss + residual_weight * F.mse_loss(detail, target)
+        loss = loss + .02 * local.square().mean()
+        value = float(loss.detach())
+        if value < best:
+            best, fitted = value, frames.detach().clone()
+        if step < steps:
+            loss.backward()
+            if adjustment.grad is None or not torch.isfinite(adjustment.grad).all():
+                raise RuntimeError("invalid conditioning gradient")
+            optimizer.step()
+    if fitted is None:
+        raise RuntimeError("no finite Talker frame fit")
+    return fitted
+
+
+def run(args):
+    corpus, items = qualified_inputs(args)
+    corpus_path = Path(json.loads((args.hift_reference / "renders/run.json").read_bytes())["corpus"])
+    enrollments = load_enrollment(args.enrollment_selection, corpus_path, items)
+    pairs = json.loads(args.pairs.read_bytes())
+    if [pair["human_recording"] for pair in pairs] != [row["id"] for row, _ in items]:
+        raise ValueError("matched Talker transcript order changed")
+    capture = {row["id"]: row for row in json.loads(args.capture_summary.read_bytes())["rows"]}
+    saved = {row["id"]: row for row in map(json.loads, (args.centroid_fit / "waveforms.jsonl").read_text().splitlines())}
+    adapter, decoder, speaker, hift, _, stream_type, prompt_cache, clone = load_frozen_decoder(args)
+    with safe_open(args.snapshot / "talker220/model.safetensors", framework="pt", device="cpu") as tensors:
+        scale = tensors.get_tensor("sd").float().cuda()
+    if scale.shape != (5120,) or not torch.isfinite(scale).all() or (scale <= 0).any():
+        raise ValueError("invalid pinned Talker normalization")
+    args.out.mkdir(mode=0o700)
+    plan = {"scope": "offline fitting of Talker frames against measured human codes and an optional fitted acoustic residual",
+            "cases": [row["id"] for row, _ in items], "arms": list(ARMS), "sample_rate_hz": SAMPLE_RATE,
+            "mel_hop_samples": HOP, "gpu_uuid": args.gpu, "steps": args.steps, "seed": args.seed, "rate": args.rate,
+            "decoder_steps": 2, "model_revision": args.snapshot.name, "upstream_revision": args.upstream_revision,
+            "residual_weight": 1., "inputs_sha256": sha256(args.inputs)}
+    (args.out / "run.json").write_text(json.dumps(plan, indent=2) + "\n")
+    with (args.out / "waveforms.jsonl").open("x", encoding="utf-8", buffering=1) as ledger:
+        for index, (pair, (row, reference)) in enumerate(zip(pairs, items, strict=True), 1):
+            identifier = row["id"]
+            original = Path(pair["native_latent_file"])
+            human = Path(pair["human_features"])
+            residual_fit = args.centroid_fit / f"{identifier}-fit.safetensors"
+            verify(original, pair["native_latent_sha256"])
+            verify(human, pair["human_features_sha256"])
+            verify(residual_fit, saved[identifier]["features_sha256"])
+            native = load_file(original, device="cuda")["frames"].float()
+            if list(map(list, native_windows(len(native), adapter.ad.la))) != capture[pair["id"]]["native_adapter_plans"]:
+                raise ValueError("native schedule differs from the original captured windows")
+            ground = load_file(human, device="cuda")
+            correction = load_file(residual_fit, device="cuda")
+            labels = ground["speech_token"].flatten().long()
+            target = ground["speech_feat"].squeeze(0).T
+            if not torch.equal(labels, correction["codes"].flatten()) or labels.numel() != pair["target_codes"]:
+                raise ValueError("human codec and acoustic residual targets differ")
+            desired = correction["residual"].squeeze(0).T.contiguous()
+            if not (labels.numel() <= emitted_codes(pair["target_frames"]) < labels.numel() + 4
+                    and desired.shape == (2 * labels.numel(), 80)):
+                raise ValueError("target frames or acoustic rows violate the native cadence")
+            anchor = F.interpolate(native.T[None], size=pair["target_frames"], mode="linear", align_corners=True)[0].T.contiguous()
+            with torch.no_grad():
+                _, prompt_voice = human_features(corpus, reference, args.frontend, clone.from_clip)
+                prompt, prompt_mel, _ = code_conditioning(prompt_voice, adapter)
+                vectors = []
+                for item in enrollments[identifier]:
+                    _, ref = human_features(corpus, item, args.frontend, clone.from_clip)
+                    vectors.append(F.normalize(ref["embedding"].cuda().float(), dim=-1))
+                identity = speaker(F.normalize(torch.stack(vectors).mean(dim=0), dim=-1))
+            source = corpus / row["audio"]["path"]
+            controls = {}
+            for label in ARMS:
+                start = perf_counter()
+                fitted = anchor if label == "resized_talker" else fit(
+                    adapter, anchor, scale, labels, desired, args.steps, args.rate, float(label == "code_residual_fit"))
+                with torch.no_grad():
+                    logits, mu, detail = emit(adapter, fitted, len(labels))
+                    prompt_cache.clear()
+                    stream = stream_type(decoder, prompt, prompt_mel, identity, ch=16, left=12, nt=2, cfg=0)
+                    mel = render_codes(stream, mu.unsqueeze(0))
+                    torch.cuda.manual_seed(args.seed + index)
+                    waveform, _ = hift.inference(mel, finalize=True)
+                    wav = args.out / f"{identifier}-{label}.wav"
+                    controls[label] = {**write_waveform(wav, waveform, target.shape[-1]),
+                                       "source_log_mel_mae": (target - mel).abs().mean().item(),
+                                       "code_exact": int((logits.argmax(-1) == labels).sum()),
+                                       "code_count": labels.numel(), "residual_mae": (desired - detail).abs().mean().item(),
+                                       "normalized_delta_rms": ((fitted - anchor) / scale).square().mean().sqrt().item(),
+                                       "render_s": perf_counter() - start}
+                if label != "resized_talker":
+                    path = args.out / f"{identifier}-{label}.safetensors"
+                    save_file({"frames": fitted.cpu().contiguous()}, path)
+                    controls[label]["fitted_sha256"] = sha256(path)
+                if index == 1 and label == "resized_talker":
+                    (args.out / "ready").touch()
+            witness = {"id": identifier, "speaker": row["speaker_id"], "reference": row["text_verbatim"],
+                       "source": str(source), "source_sha256": row["audio"]["sha256"], "source_samples": row["audio"]["frames"],
+                       "arms": controls}
+            print(json.dumps(witness, ensure_ascii=False), file=ledger)
+            print(f"{index}/{len(items)} {identifier} " + json.dumps({k: v["code_exact"] for k, v in controls.items()}), flush=True)
+    (args.out / "completed").touch()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("inputs", "upstream", "snapshot", "frontend", "hift-reference", "selection", "enrollment-selection",
+                 "pairs", "capture-summary", "centroid-fit", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--upstream-revision", required=True)
+    parser.add_argument("--gpu", required=True)
+    parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--steps", type=int, default=36)
+    parser.add_argument("--rate", type=float, default=.055)
+    parser.add_argument("--seed", type=int, default=20261206)
+    args = parser.parse_args()
+    if not 1 <= args.steps <= 96 or not 0 < args.rate <= .2 or args.memory_mib < 1:
+        parser.error("invalid fit budget")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

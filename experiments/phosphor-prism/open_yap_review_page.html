@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phosphor audio review</title>
+<style>
+  :root{color-scheme:light;font:1rem/1.5 system-ui,sans-serif;color:#182722;background:#f2f4ef}
+  body{margin:0;padding:2rem 1rem}
+  main{max-width:44rem;margin:auto;padding:clamp(1rem,4vw,2rem);background:#fff;border:1px solid #d3dcd5;border-radius:12px}
+  h1{font-size:1.55rem;margin:0 0 1rem;letter-spacing:-.025em}
+  label{display:flex;flex-direction:column;gap:.2rem;font-weight:600}
+  button,input,select{font:inherit;padding:.35rem .6rem;border:1px solid #a4b5aa;border-radius:6px;background:#fafcf9;color:inherit}
+  button{cursor:pointer;font-weight:600}
+  button:disabled{opacity:.5;cursor:default}
+  button.primary{background:#175341;color:#fff;border-color:#175341}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #478e77;outline-offset:2px}
+  section{margin-top:1rem;padding-top:1rem;border-top:1px solid #d9e2db}
+  .row{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}
+  .grow{flex:1 1 10rem}
+  .numeric{max-width:7rem}
+  audio,progress{display:block;width:100%;margin:.65rem 0}
+  progress{accent-color:#175341;height:.65rem}
+  small,output{color:#476156}
+  output:not(:empty){display:block;margin-top:.6rem}
+  ul{margin:.6rem 0;padding-left:1.3rem}
+  li button{margin:.15rem .4rem;font-size:.85rem;padding:.12rem .3rem}
+  @media(max-width:32rem){body{padding:.5rem}.row{align-items:stretch}}
+</style>
+<main>
+  <h1>Phosphor audio review</h1>
+  <div class="row">
+    <label class="grow">Reviewer alias<input id="alias" maxlength="60" autocomplete="off"></label>
+    <button id="export" class="primary">Export reviews</button>
+  </div>
+  <section aria-label="Review clip">
+    <div class="row">
+      <button id="previous" aria-label="Previous clip">Previous</button>
+      <label class="grow">Clip<select id="clip"></select></label>
+      <button id="next" aria-label="Next clip">Next</button>
+    </div>
+    <audio id="audio" controls preload="metadata"></audio>
+    <small>Left is speaker A. Right is speaker B.</small>
+    <progress id="progress" aria-label="Reviewed clips"></progress>
+    <small id="count"></small>
+  </section>
+  <section aria-label="Event labels">
+    <div class="row">
+      <label class="grow">Event<select id="event"></select></label>
+      <label>Channel<select id="channel"><option value="a">A</option><option value="b">B</option><option value="both">Both</option></select></label>
+      <label class="numeric">Start (s)<input id="start" type="number" step="any" min="0" value="0"></label>
+      <label class="numeric">End (s)<input id="end" type="number" step="any" min="0"></label>
+    </div>
+    <div class="row" style="margin-top:.65rem">
+      <button id="set-start">Set start at cursor</button>
+      <button id="set-end">Set end at cursor</button>
+      <button id="add">Add event</button>
+    </div>
+    <ul id="events"></ul>
+    <div class="row">
+      <button id="reviewed" class="primary">Save reviewed clip</button>
+      <button id="none">No event</button>
+      <button id="uncertain">Uncertain</button>
+    </div>
+    <output id="status" aria-live="polite"></output>
+  </section>
+</main>
+<script id="pack" type="application/json">__REVIEW_PACK_JSON__</script>
+<script>
+  const byId = id => document.getElementById(id);
+  const pack = JSON.parse(byId("pack").textContent);
+  const audio = byId("audio"), selector = byId("clip"), alias = byId("alias"), eventSelector = byId("event");
+  const key = `phosphor-audio-review:${pack.queue_sha256}`;
+  const clip = () => pack.clips[Number(selector.value)];
+  const status = message => { byId("status").textContent = message; };
+  let reviews = {}, events = [], reviewer = "";
+
+  function storageKey(name) { return `${key}:${name}`; }
+  function chooseReviewer() {
+    reviewer = alias.value.trim();
+    try {
+      localStorage.setItem(key, reviewer);
+      reviews = reviewer ? JSON.parse(localStorage.getItem(storageKey(reviewer)) || "{}") : {};
+    } catch { reviews = {}; status("Local browser storage is unavailable. Export each session before closing."); }
+    openClip(false);
+  }
+  function saveLocal() {
+    try { localStorage.setItem(storageKey(reviewer), JSON.stringify(reviews)); }
+    catch { status("Local browser storage is unavailable. Export before closing."); }
+  }
+  function openClip(reload = true) {
+    const record = clip();
+    if (reload) audio.src = record.audio;
+    events = (reviews[record.id]?.events || []).map(item => ({...item}));
+    byId("start").value = "0";
+    byId("end").value = "";
+    byId("previous").disabled = Number(selector.value) === 0;
+    byId("next").disabled = Number(selector.value) >= pack.clips.length - 1;
+    renderEvents();
+    renderProgress();
+    status(reviews[record.id] ? `Saved as ${reviews[record.id].status.replaceAll("_", " ")}.` : "");
+  }
+  function renderProgress() {
+    const count = Object.keys(reviews).length;
+    byId("progress").max = pack.clips.length;
+    byId("progress").value = count;
+    byId("count").textContent = `${count} of ${pack.clips.length} reviewed`;
+  }
+  function renderEvents() {
+    const list = byId("events");
+    list.replaceChildren();
+    for (const [index, event] of events.entries()) {
+      const li = document.createElement("li"), remove = document.createElement("button");
+      const time = sample => (sample / clip().sample_rate).toFixed(3);
+      li.textContent = `${event.label.replaceAll("_", " ")} · ${event.channel.toUpperCase()} · ${time(event.start_sample)}–${time(event.end_sample)} s`;
+      remove.textContent = "Remove";
+      remove.addEventListener("click", () => { events.splice(index, 1); renderEvents(); });
+      li.append(remove); list.append(li);
+    }
+  }
+  function addEvent() {
+    const start = byId("start").value, end = byId("end").value;
+    const startSample = Math.round(Number(start) * clip().sample_rate), endSample = Math.round(Number(end) * clip().sample_rate);
+    if (!start || !end || !Number.isFinite(startSample) || !Number.isFinite(endSample) || startSample < 0
+        || endSample <= startSample || endSample > clip().samples) {
+      status("Choose a start and end within the clip, with end after start."); return;
+    }
+    events.push({label: eventSelector.value, channel: byId("channel").value, start_sample: startSample, end_sample: endSample});
+    renderEvents(); status("");
+  }
+  function finish(state) {
+    if (!reviewer) { status("Enter a reviewer alias before saving."); alias.focus(); return; }
+    if (state === "observed" && !events.length) { status("Add an event or mark the clip as no event or uncertain."); return; }
+    if (state === "no_event" && events.length) { status("Remove the listed events before marking no event."); return; }
+    const record = clip();
+    reviews[record.id] = {id: record.id, audio_sha256: record.audio_sha256, status: state,
+                         events: events.map(item => ({...item}))};
+    renderProgress(); status("Review saved."); saveLocal();
+  }
+  function exportReviews() {
+    if (!reviewer || !Object.keys(reviews).length) { status("Save at least one review before exporting."); return; }
+    const data = {schema: "robit.phosphor-acoustic-review.v1", queue_sha256: pack.queue_sha256,
+                  reviewer, reviews: Object.values(reviews).sort((a, b) => a.id.localeCompare(b.id))};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], {type: "application/json"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = `phosphor-review-${reviewer.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}.json`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
+  pack.clips.forEach((_record, i) => selector.add(new Option(`${i + 1}`, i)));
+  pack.labels.forEach(label => eventSelector.add(new Option(label.replaceAll("_", " "), label)));
+  alias.addEventListener("change", chooseReviewer);
+  selector.addEventListener("change", () => openClip());
+  byId("previous").addEventListener("click", () => { selector.selectedIndex--; openClip(); });
+  byId("next").addEventListener("click", () => { selector.selectedIndex++; openClip(); });
+  byId("set-start").addEventListener("click", () => { byId("start").value = audio.currentTime.toFixed(4); });
+  byId("set-end").addEventListener("click", () => { byId("end").value = audio.currentTime.toFixed(4); });
+  byId("add").addEventListener("click", addEvent);
+  byId("reviewed").addEventListener("click", () => finish("observed"));
+  byId("none").addEventListener("click", () => finish("no_event"));
+  byId("uncertain").addEventListener("click", () => finish("uncertain"));
+  byId("export").addEventListener("click", exportReviews);
+  try { alias.value = localStorage.getItem(key) || ""; } catch {}
+  chooseReviewer(); openClip();
+</script>
+</html>

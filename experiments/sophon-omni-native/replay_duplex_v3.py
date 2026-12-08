@@ -19,7 +19,6 @@ import httpx
 
 from duplex_v3_mock_bindings import PROFILE_DELAY_S, ToolMockBindings
 from prepare_duplex_v3 import ARCHIVE_SHA256, SOURCE_HASHES, digest, load_upstream
-from replay_duplex import replay
 
 
 INSTRUCTIONS = (
@@ -162,10 +161,7 @@ def native_trace(events: list[dict], mock_bindings: ToolMockBindings) -> tuple[l
     return list(calls.values()), captions
 
 
-async def run_native_capture(args, source: Path, profile: str, mock_bindings: ToolMockBindings):
-    from replay_native_duplex import replay_native
-
-    settings = args.native_latency_config
+def write_latency_profile(settings: Path, profile: str) -> None:
     with tempfile.NamedTemporaryFile(dir=settings.parent, mode="w", encoding="utf-8", delete=False) as proposed:
         temporary = Path(proposed.name)
         try:
@@ -176,6 +172,12 @@ async def run_native_capture(args, source: Path, profile: str, mock_bindings: To
             temporary.replace(settings)
         finally:
             temporary.unlink(missing_ok=True)
+
+
+async def run_native_capture(args, source: Path, profile: str, mock_bindings: ToolMockBindings):
+    from replay_native_duplex import replay_native
+
+    write_latency_profile(args.native_latency_config, profile)
     pcm, rate, events = await replay_native(
         args.realtime, source, args.trailing_seconds, args.native_vad_model, record_generation_errors=True,
     )
@@ -225,6 +227,8 @@ def run_batch(args, manifest: dict, rows: list[dict], mocks: dict, manifest_sha:
                     bridge_connected = True
                     delay = PROFILE_DELAY_S[row["latency_profile"]]
                 else:
+                    from replay_duplex import replay
+
                     tools = ReplayTools(args.bridge, manifest["tool_definitions"], mocks, row["latency_profile"])
                     pcm, rate, events = asyncio.run(replay(args.realtime, source, args.trailing_seconds, tools=tools))
                     calls, captions, bridge_connected, delay = tools.calls, tools.captions, tools.connected, tools.delay

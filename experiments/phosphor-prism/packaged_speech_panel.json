@@ -1,0 +1,29 @@
+{
+  "scope": "New English wording frozen before the paired packaged-worker run. Role and cohort label the preselected coverage, not a judged emotion.",
+  "cases": [
+    {"id":"short-plain-okay","language":"en","role":"opening","cohort":"brief-reply","text":"Okay.","reference":"Okay."},
+    {"id":"short-breath-okay","language":"en","role":"opening","cohort":"brief-reply","text":"[breath] Okay.","reference":"Okay."},
+    {"id":"short-plain-later","language":"en","role":"opening","cohort":"brief-reply","text":"Later.","reference":"Later."},
+    {"id":"short-breath-later","language":"en","role":"opening","cohort":"brief-reply","text":"[breath] Later.","reference":"Later."},
+    {"id":"short-plain-not-yet","language":"en","role":"opening","cohort":"brief-reply","text":"Not yet.","reference":"Not yet."},
+    {"id":"short-breath-not-yet","language":"en","role":"opening","cohort":"brief-reply","text":"[breath] Not yet.","reference":"Not yet."},
+    {"id":"restraint-plain","language":"en","role":"opening","cohort":"restrained-anger","text":"I left that on the counter for a reason. Please put it back.","reference":"I left that on the counter for a reason. Please put it back."},
+    {"id":"restraint-marked","language":"en","role":"opening","cohort":"restrained-anger","text":"I left that on the counter for a reason. Please <strong>put it back</strong>.","reference":"I left that on the counter for a reason. Please put it back."},
+    {"id":"unease-plain","language":"en","role":"opening","cohort":"fear","text":"Did you hear something under the stairs? Stay by the light.","reference":"Did you hear something under the stairs? Stay by the light."},
+    {"id":"unease-marked","language":"en","role":"opening","cohort":"fear","text":"[gasp] Did you hear something under the stairs? <strong>Stay by the light</strong>.","reference":"Did you hear something under the stairs? Stay by the light."},
+    {"id":"loss-plain","language":"en","role":"opening","cohort":"sadness","text":"I still set a cup out for him sometimes. Force of habit, I guess.","reference":"I still set a cup out for him sometimes. Force of habit, I guess."},
+    {"id":"loss-marked","language":"en","role":"opening","cohort":"sadness","text":"I still set a cup out for him sometimes. [sigh] Force of habit, I guess.","reference":"I still set a cup out for him sometimes. Force of habit, I guess."},
+    {"id":"repair-mid-breath","language":"en","role":"opening","cohort":"self-repair","text":"Take the second left, um, [breath] sorry, the second right after the pharmacy.","reference":"Take the second left, um, sorry, the second right after the pharmacy."},
+    {"id":"terminal-laugh","language":"en","role":"terminal","cohort":"expressive-tail","text":"Wait, that was your umbrella the whole time. [laughter]","reference":"Wait, that was your umbrella the whole time."},
+    {"id":"terminal-sigh","language":"en","role":"terminal","cohort":"expressive-tail","text":"We'll find out when the lights come back on. [sigh]","reference":"We'll find out when the lights come back on."},
+    {"id":"intentional-repetition","language":"en","role":"terminal","cohort":"lexical-tail","text":"Easy, easy. Put the basket down. Easy.","reference":"Easy, easy. Put the basket down. Easy."},
+    {"id":"long-mid-breath","language":"en","role":"terminal","cohort":"lexical-tail","text":"I checked the note by the door before we left. [breath] The directions mention the tall clock and a bench near the entrance.","reference":"I checked the note by the door before we left. The directions mention the tall clock and a bench near the entrance."},
+    {"id":"long-lexical-anchor","language":"en","role":"terminal","cohort":"lexical-tail","text":"There's a handwritten message on the back of the picture. It says to meet outside the station, next to the flower stand.","reference":"There's a handwritten message on the back of the picture. It says to meet outside the station, next to the flower stand."},
+    {"id":"late-clause","language":"en","role":"terminal","cohort":"native-stream","schedule":[[0,"The last train is still at the platform, but the conductor has started to close the doors"],[0.12," so take the stairs nearest the ticket booth."]],"wait_for_pcm_index":1,"reference":"The last train is still at the platform, but the conductor has started to close the doors so take the stairs nearest the ticket booth."},
+    {"id":"late-punctuation","language":"en","role":"terminal","cohort":"native-stream","schedule":[[0,"I thought the keys would be somewhere near the kitchen window"],[0.32,"."]],"reference":"I thought the keys would be somewhere near the kitchen window."},
+    {"id":"fragmented-opening","language":"en","role":"opening","cohort":"native-stream","schedule":[[0,"[bre"],[0.08,"ath] Tell me what changed after the last rehearsal."]],"reference":"Tell me what changed after the last rehearsal."},
+    {"id":"cancel-native","language":"en","role":"cancel","cohort":"native-stream","schedule":[[0,"Don't open the gate yet. There is still a bicycle coming down the lane from the old footbridge."]],"cancel":true,"reference":"Don't open the gate yet. There is still a bicycle coming down the lane from the old footbridge."},
+    {"id":"recovery-native","language":"en","role":"recovery","cohort":"native-stream","text":"Go ahead now.","reference":"Go ahead now."},
+    {"id":"unexpected-news","language":"en","role":"opening","cohort":"restrained-joy","text":"You found it! [laughter] I thought it was gone for good.","reference":"You found it! I thought it was gone for good."}
+  ]
+}

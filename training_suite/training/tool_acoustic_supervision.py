@@ -7,11 +7,11 @@ from training_suite.models.native_turn import NativeToolCall
 from training_suite.training.acoustic_projection import AcousticExample
 
 
-def acoustic_tool_examples(record: dict, features) -> list[AcousticExample]:
+def acoustic_tool_examples(record: dict, features, *, partition: str = "train") -> list[AcousticExample]:
     """Keep tool responses and audio in context while supervising assistant steps."""
     supervision = record["supervision"]
     if (
-        record["schema"] != RECORD_SCHEMA or record["split"] != "train"
+        partition not in {"train", "validation"} or record["schema"] != RECORD_SCHEMA or record["split"] != partition
         or not record["provenance"].get("judged") or not supervision.get("requires_audio")
         or [item["kind"] for item in record["media"]] != ["audio"]
     ):

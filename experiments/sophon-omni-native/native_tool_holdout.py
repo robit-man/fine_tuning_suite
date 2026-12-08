@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosedError
 
 from native_tool_holdout_mcp import TOOL_TABLES
-from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, write_json
+from prepare_sophon_audio_tool_holdout import SAMPLE_RATE, audio_fixture, speech_workers, write_json
 from probe_native_acoustic_websocket import read_pcm_fixture, replay
 from training_suite.sophon_acoustic_websocket import PATH
 from training_suite.sophon_speech import SAMPLE_RATE as OUTPUT_RATE
@@ -76,13 +76,18 @@ def normalized(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+(?::[0-9]+)?(?:'[a-z]+)?", text))
 
 
-def sandbox_configuration(python: Path, mcp_site: Path) -> dict:
+def sandbox_configuration(python: Path, mcp_site: Path, *, venue_catalog: Path | None = None) -> dict:
     server = Path(__file__).with_name("native_tool_holdout_mcp.py").resolve()
     paths = (Path("/usr"), Path("/lib"), Path("/lib64"), python.parent.parent, mcp_site, server)
+    if venue_catalog is not None:
+        venue_catalog = venue_catalog.resolve(strict=True)
+        paths = (*paths, venue_catalog)
     args = ["--unshare-all", "--die-with-parent", "--clearenv", "--dev", "/dev", "--proc", "/proc"]
     for path in paths:
         args.extend(["--ro-bind", str(path), str(path)])
     args.extend(["--setenv", "PYTHONPATH", str(mcp_site), "--", str(python), "-B", str(server)])
+    if venue_catalog is not None:
+        args.extend(["--venue-catalog", str(venue_catalog)])
     return {"command": "/usr/bin/bwrap", "args": args, "allowlist": list(TOOL_TABLES)}
 
 
@@ -106,7 +111,7 @@ def _write_wav(path: Path, pcm: bytes, rate: int) -> None:
         stream.writeframes(pcm)
 
 
-def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
+def prepare(output: Path, exclusions: list[Path], selection_wav: Path, workers: dict) -> dict:
     excluded_hashes = {sha(selection_wav)}
     excluded_text = set()
     source_pins = []
@@ -128,7 +133,7 @@ def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
         elif kind == "nonverbal":
             pcm = _tone()
         else:
-            pcm = audio_fixture(case, utterance, voice)
+            pcm = audio_fixture(case, utterance, voice, workers=workers)
         path = output / f"{case}.wav"
         _write_wav(path, pcm, SAMPLE_RATE)
         digest = sha(path)
@@ -137,11 +142,11 @@ def prepare(output: Path, exclusions: list[Path], selection_wav: Path) -> dict:
         excluded_hashes.add(digest)
         rows.append({"id": case, "kind": kind, "utterance": utterance, "voice": voice, "wav": path.name,
                      "wav_sha256": digest, "calls": list(calls), "final_phrase_groups": phrases})
-    manifest = {"schema": SCHEMA, "sample_rate_hz": SAMPLE_RATE, "source": "deterministic synthetic speech and tones",
+    manifest = {"schema": SCHEMA, "sample_rate_hz": SAMPLE_RATE, "source": "synthetic speech and deterministic tones",
                 "system_prompt": PROMPT, "excluded_manifests": source_pins, "selection_wav_sha256": sha(selection_wav),
                 "recording_and_transcript_overlap": 0, "cases": rows, "synthesis": {
-                    tool: subprocess.check_output([tool, flag], text=True).splitlines()[0]
-                    for tool, flag in (("espeak-ng", "--version"), ("ffmpeg", "-version"))
+                    "engine": "Sophon Talker", "workers": {label: worker.url for label, worker in workers.items()},
+                    "ffmpeg": subprocess.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
                 }}
     write_json(output / "manifest.json", manifest)
     return manifest
@@ -151,7 +156,7 @@ def _literal_data(value) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
-def score(case: dict, capture: dict) -> dict:
+def score(case: dict, capture: dict, *, require_speech: bool = True) -> dict:
     tool_events = [event for event in capture["events"] if event["type"] in {"response.tool.call", "tool.result"}]
     calls = [event for event in tool_events if event["type"] == "response.tool.call"]
     results = [event for event in tool_events if event["type"] == "tool.result"]
@@ -173,10 +178,15 @@ def score(case: dict, capture: dict) -> dict:
                     and _literal_data((result.get("data") or {}).get("structuredContent")) == _literal_data(spec["structured"])
                     for result, call, spec in zip(results, calls, wanted))
         ),
-        "committed_speech": (capture.get("turn_status") == "ok" and capture.get("precommit_output_empty") is True
-                             and "first_nonsilent_client_pcm_ms" in capture
-                             and not any(event["type"] == "response.speech_error" for event in capture["events"])),
     }
+    if require_speech:
+        checks["committed_speech"] = (
+            capture.get("turn_status") == "ok" and capture.get("precommit_output_empty") is True
+            and "first_nonsilent_client_pcm_ms" in capture
+            and not any(event["type"] == "response.speech_error" for event in capture["events"])
+        )
+    else:
+        checks["completed_native_turn"] = capture.get("turn_status") == "ok"
     text = [event["text"] for event in capture["events"] if event["type"] == "response.text.final"]
     final = f" {normalized(text[-1])} " if text else ""
     checks["final_grounding_or_clarification"] = all(
@@ -248,13 +258,16 @@ def main() -> None:
     freeze.add_argument("--exclude-manifest", action="append", type=Path, required=True)
     freeze.add_argument("--selection-wav", type=Path, required=True)
     freeze.add_argument("--out", type=Path, required=True)
+    freeze.add_argument("--speech-worker-url", required=True)
+    freeze.add_argument("--alternate-speech-worker-url")
     run = commands.add_parser("replay")
     run.add_argument("--url", required=True)
     run.add_argument("--manifest", type=Path, required=True)
     run.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
-        print(json.dumps({"cases": len(prepare(args.out, args.exclude_manifest, args.selection_wav)["cases"])}))
+        workers = speech_workers(args.speech_worker_url, args.alternate_speech_worker_url)
+        print(json.dumps({"cases": len(prepare(args.out, args.exclude_manifest, args.selection_wav, workers)["cases"])}))
     else:
         asyncio.run(evaluate(args.url, args.manifest, args.out))
 

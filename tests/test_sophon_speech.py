@@ -4,13 +4,16 @@ import hashlib
 import io
 import json
 import wave
+from concurrent.futures import Future
 from contextlib import contextmanager
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
-from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechError, create_app
+from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechDeadlineExceeded, SophonSpeechError, create_app
 
 
 class Socket:
@@ -67,6 +70,32 @@ def test_wav_and_batch_passthrough():
     ]
 
 
+def test_optional_endpoint_fade_changes_only_final_samples_across_frames():
+    import struct
+
+    worker = LocalWorker(end_fade_ms=8)
+    signal = struct.pack("<500h", *([2000] * 500))
+    worker.frames_to_return = [signal[:300], signal[300:850], signal[850:], '{"type":"done"}']
+    chunks = list(worker.frames("The voice trails off.", "en"))
+    audio = b"".join(chunks)
+    samples = struct.unpack("<500h", audio)
+    assert len(audio) == len(signal) and len(chunks) > 1
+    assert audio[:-384] == signal[:-384]
+    assert samples[-192] == 2000 and samples[-1] == 0
+    assert all(a >= b for a, b in zip(samples[-192:], samples[-191:]))
+
+
+def test_cancel_discards_pcm_held_for_endpoint_fade():
+    cancelled = Event()
+    worker = LocalWorker(end_fade_ms=8)
+    worker.frames_to_return = [b"\x00\x10" * 500, '{"type":"done"}']
+    output = worker.frames("Stop here.", "en", cancelled=cancelled)
+    assert len(next(output)) == (500 - 192) * 2
+    cancelled.set()
+    assert list(output) == []
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -111,6 +140,50 @@ def test_native_long_reply_streams_in_one_worker_session():
     assert len(worker.sockets) == 1
 
 
+def test_progressive_talker_keeps_one_connection_for_the_first_sentence_and_the_rest():
+    worker = LocalWorker()
+    final_text = Future()
+    sentence = "The arriving train stops at the central station."
+    stream = worker.continuing_frames(sentence, final_text, "en", cancelled=Event())
+    assert next(stream) == b"\x00\x10"
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en"},
+        {"type": "text", "t": sentence + " "},
+    ]
+    final_text.set_result(sentence + " The next train arrives at noon.")
+    assert list(stream) == [b"\x00\x20"]
+    assert len(worker.sockets) == 1
+    assert worker.sockets[0].sent[-2:] == [
+        {"type": "text", "t": "The next train arrives at noon."}, {"type": "end"},
+    ]
+
+
+def test_progressive_talker_does_not_send_control_markup_from_the_final_turn():
+    worker = LocalWorker()
+    final_text = Future()
+    sentence = "The arriving train stops at the central station."
+    stream = worker.continuing_frames(sentence, final_text, "en", cancelled=Event())
+    assert next(stream) == b"\x00\x10"
+    final_text.set_result(sentence + " <think>private</think>")
+    with pytest.raises(ValueError, match="unsupported markup"):
+        next(stream)
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en"},
+        {"type": "text", "t": sentence + " "},
+        {"type": "cancel"},
+    ]
+
+
+def test_flat_delivery_removes_supported_cues_after_validation():
+    worker = LocalWorker(allow_expression=False)
+    assert list(worker.frames("[gasp] We should leave <strong>now</strong>.", "en"))
+    assert worker.sockets[0].sent[1]["t"] == "We should leave now."
+    for text in ("[gasp]", "[soft sigh] Tomorrow is another day.", "<think>Private reasoning</think>"):
+        with pytest.raises(ValueError):
+            list(worker.frames(text, "en"))
+    assert len(worker.sockets) == 1
+
+
 def test_english_speech_reads_explicit_integer_multiplication_without_changing_other_notation():
     worker = LocalWorker()
     assert list(worker.frames("19 x 23 = 437. The decimal is 1.9 x 2 = 3.8.", "en"))
@@ -121,6 +194,18 @@ def test_english_speech_reads_explicit_integer_multiplication_without_changing_o
     assert worker.sockets[-1].sent[1]["t"] == "Result: plus two times minus three equals minus six."
     assert list(worker.frames("19 x 23 = 437.", "ja"))
     assert worker.sockets[-1].sent[1]["t"] == "19 x 23 = 437."
+
+
+def test_verified_integer_speech_keeps_decimals_and_identifiers_intact():
+    worker = LocalWorker()
+    line = "The balance is −312. File ID408 and version 408.2 stay literal. (408)"
+    assert worker.format_verified_integers(line, "en", {-312, 408}) == (
+        "The balance is minus three hundred twelve. File ID408 and version 408.2 stay literal. (four hundred eight)"
+    )
+    assert worker.format_verified_integers(line, "ja", {-312, 408}) == line
+    assert worker.format_verified_integers("17 x 24 = 408. Both totals are 408.", "en", {408}) == (
+        "Seventeen times twenty-four equals four hundred eight. Both totals are four hundred eight."
+    )
 
 
 def test_configured_voice_is_bound_to_the_speech_connection():
@@ -157,6 +242,51 @@ def test_speech_cancellation_is_observed_while_waiting_for_first_pcm(monkeypatch
     worker = LocalWorker()
     assert list(worker.frames("Hello.", "en", cancelled=cancelled)) == []
     assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
+def test_synthesis_deadline_after_pcm_is_a_distinct_failure(monkeypatch):
+    clock = iter([0.0, 1.0, 46.0])
+    monkeypatch.setattr("training_suite.sophon_speech.time", SimpleNamespace(monotonic=lambda: next(clock)))
+    worker = LocalWorker(timeout_s=45)
+    frames = worker.frames("A reply that has begun.", "en", cancelled=Event())
+    assert next(frames) == b"\x00\x10"
+    with pytest.raises(SophonSpeechDeadlineExceeded):
+        next(frames)
+    assert worker.sockets[0].sent[-1] == {"type": "cancel"}
+
+
+@pytest.mark.parametrize(("refresh", "delays", "completes"), [
+    (False, [24, 21, 6], False),
+    (True, [24, 21, 6], True),
+    (True, [24, 50], False),
+    (True, [24, 30, 30, 25], False),
+])
+def test_pcm_progress_can_extend_only_an_active_bounded_stream(monkeypatch, refresh, delays, completes):
+    from types import SimpleNamespace
+
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("training_suite.sophon_speech.time", SimpleNamespace(monotonic=lambda: clock.now))
+    delay_for_frame = iter(delays)
+
+    def paced_recv(socket, *, timeout):
+        delay = next(delay_for_frame)
+        clock.now += min(delay, timeout)
+        if delay > timeout:
+            raise TimeoutError
+        return next(socket.received)
+
+    monkeypatch.setattr(Socket, "recv", paced_recv)
+    worker = LocalWorker(timeout_s=45, refresh_on_pcm=refresh)
+    pcm = [b"\x00\x10"] * (len(delays) - 1)
+    worker.frames_to_return = [*pcm, '{"type":"done"}']
+    frames = worker.frames("A longer utterance with continuously arriving speech.", "en")
+    if completes:
+        assert list(frames) == pcm
+        assert worker.sockets[0].sent[-1] == {"type": "end"}
+    else:
+        with pytest.raises(SophonSpeechDeadlineExceeded):
+            list(frames)
+        assert worker.sockets[0].sent[-1] == {"type": "cancel"}
 
 
 def test_empty_backend_success_is_an_http_failure():
@@ -292,6 +422,17 @@ def test_sophon_spells_explicit_english_clock_times_without_touching_other_numbe
     assert worker.sockets[1].sent[1]["t"] == "開始は 10:30 AM です。"
 
 
+def test_sophon_spells_clock_seconds_without_touching_durations_or_identifiers():
+    pytest.importorskip("num2words")
+    worker = LocalWorker()
+    original = "It is 3:07:22 PM. It was 12:00:01 AM. Leave 00:09:13 and ID1:02:03 PM unchanged."
+    assert list(worker.frames(original, "en"))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "It is three oh seven and twenty-two seconds in the afternoon. "
+        "It was twelve o'clock and one second in the morning. Leave 00:09:13 and ID1:02:03 PM unchanged."
+    )
+
+
 def test_native_audio_projection_masks_non_assistant_positions():
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace
@@ -338,7 +479,8 @@ def test_sophon_dashboard_reports_local_evaluation():
     assert b"8/12" in page.data
 
 
-def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
+@pytest.mark.parametrize("cycle", [None, ["words", "silence", "words"]])
+def test_acoustic_fit_resumes_at_the_same_step(tmp_path, cycle):
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace
 
@@ -368,11 +510,11 @@ def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
             )
 
     train = [
-        AcousticExample([], "2", torch.tensor([[1.0, 2.0]])),
-        AcousticExample([], "3", torch.tensor([[3.0, 5.0]])),
+        AcousticExample([], "2", torch.tensor([[1.0, 2.0]]), target_kind="words"),
+        AcousticExample([], "3", torch.tensor([[3.0, 5.0]]), target_kind="silence"),
     ]
     validation = [AcousticExample([], "2", torch.tensor([[3.0, 2.0]]))]
-    opts = {"train": train, "validation": validation, "seed": 42, "rate": 1e-3}
+    opts = {"train": train, "validation": validation, "seed": 42, "rate": 1e-3, "sample_cycle": cycle}
 
     torch.manual_seed(42)
     uninterrupted = Qwen3AFinalProjectorBridge(Qwen3AFinalProjectorConfig(2, 2))
@@ -387,6 +529,8 @@ def test_acoustic_fit_resumes_at_the_same_step(tmp_path):
     )
 
     assert [record["step"] for record in continued["steps"]] == [1, 2, 3, 4]
+    if cycle:
+        assert [record["target_kind"] for record in continued["steps"]] == [*cycle, cycle[0]]
     assert all(torch.equal(a, b) for a, b in zip(resumed.parameters(), uninterrupted.parameters()))
 
 

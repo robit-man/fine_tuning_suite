@@ -1,3 +1,6 @@
+from hashlib import sha256
+import json
+import logging
 from threading import Event
 from types import SimpleNamespace
 
@@ -91,3 +94,72 @@ def test_acoustic_buffer_can_retry_ingress_after_a_bounded_commit():
 
     with pytest.raises(RuntimeError, match="session is closed"):
         session.append_audio(10, frame)
+
+
+def test_trace_digests_only_the_committed_audio_snapshot(caplog):
+    caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
+    messages = [{"role": "user", "content": ""}]
+    frame, trailing = bytes(INPUT_FRAME_BYTES), b"\x12" * INPUT_FRAME_BYTES
+    with AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: None, trace_input_digests=True) as session:
+        session.append_audio(0, frame)
+        discarded = session.speech_stopped(messages, through_seq=0)
+        session.speech_started()
+        assert not session.commit(discarded)
+        session.append_audio(1, trailing)
+        accepted = session.speech_stopped(messages, through_seq=0)
+        assert session.commit(accepted)
+    assert len(caplog.records) == 1
+    trace = json.loads(caplog.records[0].message)
+    assert trace.pop("session")
+    assert trace == {"type": "trace.input.committed", "generation": accepted, "frames": 1,
+                     "pcm_sha256": sha256(frame).hexdigest()}
+
+
+def test_committed_pcm_trace_rejects_a_shared_directory(tmp_path):
+    output = tmp_path / "shared"
+    output.mkdir()
+    output.chmod(0o755)
+    with pytest.raises(ValueError, match="private output directory"):
+        AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: None, trace_input_pcm_dir=output)
+
+
+def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(caplog):
+    from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.sophon_runtime import NativeSpeechFrame
+
+    logger = "training_suite.sophon_acoustic_session.turn_timing"
+    caplog.set_level(logging.INFO, logger=logger)
+
+    def run(_messages, *, media, cancelled, await_commit):
+        assert media is not None
+        await_commit.trace_decode(0, {"prompt_tokens": 80, "generated_tokens": 32})
+        if await_commit():
+            assert not cancelled.is_set()
+            yield NativeAssistantTurn("Private fixture phrase", ())
+            yield NativeSpeechFrame(b"\0\0")
+            yield NativeSpeechFrame(b"\0\1")
+            yield NativeSpeechFrame(b"\0\2")
+
+    with AcousticTurnSession(run, lambda *_: object(), trace_turn_timing=True) as session:
+        session.append_audio(0, bytes(INPUT_FRAME_BYTES))
+        generation = session.speech_stopped([{"role": "user", "content": ""}], through_seq=0)
+        assert session.receive(timeout=0.02) is None
+        assert session.commit(generation)
+        for _ in range(5):
+            assert session.receive(timeout=2).generation == generation
+        assert session.playback_finished(generation)
+        trace_id = session.turn_timing_trace_id
+    traces = [json.loads(record.message) for record in caplog.records if record.name == logger]
+    assert {row["session"] for row in traces} == {trace_id}
+    assert {row["generation"] for row in traces} == {generation}
+    decode = [row for row in traces if row["type"] == "trace.turn.decode"]
+    assert decode == [{"type": "trace.turn.decode", "session": trace_id, "generation": generation,
+                       "round": 0, "prompt_tokens": 80, "generated_tokens": 32}]
+    phases = [row for row in traces if row["type"] == "trace.turn.timing"]
+    assert all(set(row) == {"type", "session", "generation", "phase", "monotonic_ns"} for row in phases)
+    assert "Private fixture phrase" not in str(traces)
+    times = {row["phase"]: row["monotonic_ns"] for row in phases}
+    assert len(times) == len(phases) == 10
+    assert times["staged"] <= times["encode_start"] <= times["encode_end"] <= times["model_start"] <= times["reply_ready"]
+    assert (times["committed"] <= times["first_reply"] <= times["first_public_text"]
+            <= times["first_nonzero_pcm"] <= times["worker_done"])

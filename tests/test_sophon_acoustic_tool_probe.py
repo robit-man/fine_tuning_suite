@@ -1,6 +1,5 @@
 import hashlib
 import json
-import shutil
 import time
 import wave
 from contextlib import contextmanager
@@ -16,8 +15,6 @@ from test_sophon_speech import LocalWorker, Socket
 
 @pytest.fixture(scope="module")
 def prepared(tmp_path_factory):
-    if not shutil.which("ffmpeg") or not shutil.which("espeak-ng"):
-        pytest.skip("the fixed acoustic fixture uses local espeak-ng and ffmpeg")
     location = Path(__file__).resolve().parents[1] / "experiments" / "sophon-omni-native"
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(location))
@@ -25,7 +22,9 @@ def prepared(tmp_path_factory):
         directory = tmp_path_factory.mktemp("sophon-acoustic-probe")
         first = directory / "first.json"
         second = directory / "second.json"
-        assert probe.prepare_fixture(first) == probe.prepare_fixture(second)
+        pcm = b"\x10\x00" * 1280
+        synthesis = {"engine": "deterministic protocol fixture"}
+        assert probe.prepare_fixture(first, pcm, synthesis=synthesis) == probe.prepare_fixture(second, pcm, synthesis=synthesis)
         assert first.with_suffix(".wav").read_bytes() == second.with_suffix(".wav").read_bytes()
         yield probe, probe.load_fixture(first)
 

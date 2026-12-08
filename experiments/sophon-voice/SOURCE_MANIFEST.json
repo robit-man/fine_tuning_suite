@@ -1,0 +1,136 @@
+{
+  "schema": "robit.sophon-omni-sources.v1",
+  "standalone_speech": {
+    "repository": "adventists-ai/Sophon-Realtime-32B-E2E",
+    "revision": "6360c8210770748da8bb0eedde594357005d2733",
+    "files": {
+      "e2/config.json": {
+        "size": 260,
+        "sha256": "131f49c60d20891cd98cac166b45be4e4ec5b4806459faac505b9017c25ff62c"
+      },
+      "e2/hift.safetensors": {
+        "size": 83156276,
+        "sha256": "53d028ecf0f6b46da3c006f6a38f6ca3597eab71f32f1f6fcf730f2c9b0e8dc9"
+      },
+      "e2/model.safetensors": {
+        "size": 3173884452,
+        "sha256": "f7cea4a8843b2c808dd26de962717eda37856dd764631f076aee832d44770872"
+      },
+      "talker220/config.json": {
+        "size": 111,
+        "sha256": "4479cf486cd05e10d7ee8fd72b43d6bf837b5bae92e4a4e98b3ecc2a3dbe3734"
+      },
+      "talker220/embed.safetensors": {
+        "size": 777912408,
+        "sha256": "d902bd8cdcfc739af06809ac557b6bef25102c319ff7676d74f00331b81aa8be"
+      },
+      "talker220/model.safetensors": {
+        "size": 1414679492,
+        "sha256": "2c852d43e7fdf216b8328ab1f62906941d5fbc97f803cdcfa4da2ee8361ce8c2"
+      },
+      "talker220/tokenizer.json": {
+        "size": 11422836,
+        "sha256": "d67088bc18cf6eb2220bc2f163ef76b9f4fecd6076069719cf01b6b854392901"
+      },
+      "talker220/tokenizer_config.json": {
+        "size": 498,
+        "sha256": "2091fcab26e2f0e214ffcbd3cd2dc83ac4c4dd9b27dd75a8ce974b8f03843dee"
+      },
+      "thinker/added_tokens.json": {
+        "size": 730,
+        "sha256": "35257708ad734fa9b228a081a95dce5234479a1872a058513d5e1218880993c2"
+      },
+      "thinker/config.json": {
+        "size": 2392,
+        "sha256": "b48dc9247bf75aa54ba2af1109ae9e2e5414db54ce0331dba8169ccd6f4405ba"
+      },
+      "thinker/merges.txt": {
+        "size": 1671853,
+        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+      },
+      "thinker/special_tokens_map.json": {
+        "size": 355,
+        "sha256": "74c36a1934a13409214cb57d63c8ad26d155966a44b78271ffe7bd97268f47eb"
+      },
+      "thinker/tokenizer.json": {
+        "size": 11422840,
+        "sha256": "0422f49acb9b2b8861f8a8c9fc5883758d7be3e805fdc014ade10478ea8fb1c9"
+      },
+      "thinker/tokenizer_config.json": {
+        "size": 10929,
+        "sha256": "58d3e5f3d9bea14c2f0ce10e4711cfaef9f581a646b462f3526a154bb50fe8f3"
+      },
+      "thinker/vocab.json": {
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "voices/chelsie.safetensors": {
+        "size": 2199736,
+        "sha256": "eab092b6fdcbd991340919ac6ccb0f1396f7d850ab4d48312f954a851cfbb072"
+      }
+    }
+  },
+  "opening_breath_evaluation": {
+    "scope": "Independent lexical screen for local evaluation",
+    "repository": "facebook/wav2vec2-base-960h",
+    "revision": "22aad52d435eb6dbaf354bdad9b0da84ce7d6156",
+    "license": "apache-2.0",
+    "files": {
+      "model.safetensors": {
+        "size": 377607901,
+        "sha256": "8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a"
+      }
+    },
+    "inventory_sha256": "cf2a49507a0effadb85ab3559bb862bc5f26cd7c950c649b0955bbe121cb2b76",
+    "inventory": "/eval/fine-tuning-suite/sophon-voice/receipts/expresso-opening-evidence.D0uMXT/aligner.json"
+  },
+  "comparison": {
+    "other_source": "adventists-ai/Sophon-Realtime-4B-E2E",
+    "other_revision": "a22679ad0017328835854d262e73679ef85b3429",
+    "speech_bytes_equal": false
+  },
+  "respiro_breath_reference": {
+    "revision": "70e01c60c2f582c41092730680f2894ab24d6467",
+    "repository": "https://github.com/ydqmkkx/Respiro-en",
+    "paper": "https://www.isca-archive.org/interspeech_2024/yang24c_interspeech.html",
+    "upstream_license": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/LICENSE",
+      "sha256": "a34ad1af58dc7c02f867f620f7ddc952029b383c9b0dce349d54f6b875e079cd"
+    },
+    "source": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/modules.py",
+      "sha256": "f789e0986e3090d7df5f9f0f596d9e3601c6da514c3ac01a65920a493b840e46"
+    },
+    "weights": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/respiro-en.pt",
+      "sha256": "1f4a9b96f96645c480bf0e07b1e18cd68878ac0b4bb5dc920ad93f9b17df858a"
+    },
+    "audio_source": "https://www.openslr.org/141/",
+    "audio_license": "CC-BY-4.0",
+    "audio_publisher_checksums": {
+      "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/openslr-md5sum.txt",
+      "sha256": "fe8aa95fd218723561f67b3078c8567606fbae55a1125cf1d1dec64906fd6015"
+    },
+    "labels": {
+      "dev": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/datasets/dev-clean.csv",
+        "sha256": "9f785ff4bc78839ea18df2a66d20c6de2ed49019e3d85b2533553335a4df8f00"
+      },
+      "test": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/upstream/datasets/test-clean.csv",
+        "sha256": "b7804ab2067d2bc4a8e18faa18a9e43f31dae58881284119cca2b0246097e04d"
+      }
+    },
+    "scope": "Off-path annotation and offline diagnostics. Test-clean metadata is reserved from fitting.",
+    "verified_audio_archives": {
+      "dev_audio": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/dev_clean.tar.gz",
+        "sha256": "02ea52de47ca670d7ad86e714a6c58b207660a3f8a371ad102156776d2262a0c"
+      },
+      "test_audio": {
+        "path": "/eval/fine-tuning-suite/sophon-voice/receipts/respiro-reference.q2Oxmd/test_clean.tar.gz",
+        "sha256": "d4a2a7cdeeb68a6cfd628559739879bcb29556364cc13f38413930d59369a7f1"
+      }
+    }
+  }
+}

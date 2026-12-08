@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,9 +9,12 @@ from safetensors.numpy import load_file, save_file
 from training_suite.training.acoustic_interpolation import (
     CHECKPOINT_SCHEMA,
     CONFIG,
+    PRISM_CONTINUATION_SCHEMA,
+    QWEN4_CHECKPOINT_SCHEMA,
     TRAINING_SCHEMA,
     WEIGHTS,
     CheckpointPin,
+    NativeRecipePin,
     interpolate,
 )
 from training_suite.training.omni_encoder_bridge import BRIDGE_SCHEMA, Qwen3AFinalProjectorConfig
@@ -100,6 +104,62 @@ def test_refuses_drift_after_hash_binding(tmp_path):
         stream.write("\n")
     with pytest.raises(ValueError, match="pinned SHA-256"):
         interpolate(parent, continuation, ["0.25"], tmp_path / "controls")
+
+
+@pytest.mark.parametrize("failure", [None, "initializer", "features"])
+def test_native_interpolation_verifies_archived_initializer_and_features(tmp_path, failure):
+    def native_endpoint(endpoint, recipe_sha256):
+        config = endpoint.path / CONFIG
+        data = json.loads(config.read_text())
+        data["manifest"].update(schema=QWEN4_CHECKPOINT_SCHEMA, recipe_sha256=recipe_sha256)
+        data["manifest"]["training"]["input_sha256"] = recipe_sha256
+        config.write_text(json.dumps(data))
+        return CheckpointPin(endpoint.path, endpoint.weights_sha256, digest(config))
+
+    parent = native_endpoint(write_endpoint(tmp_path / "parent", value=2, updates=3), "7" * 64)
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "config.json").write_text("{}")
+
+    def write_input(role, data):
+        path = tmp_path / f"{role}.json"
+        path.write_text(json.dumps(data))
+        return {"path": str(path), "sha256": digest(path)}
+
+    donor = {"index_sha256": "a" * 64}
+    pairs = write_input("pairs", {"schema": "robit.prism-auditory-pair-fit.v1", "audio": {"sample": {}}})
+    provenance = {"donor": donor, "features": "native_omni_before_proj2", "resampling": "suite_read_resampled"}
+    extractor = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
+    recipe = write_input("recipe", {
+        "schema": PRISM_CONTINUATION_SCHEMA,
+        "updates": 5,
+        "inputs": {
+            "pairs": pairs,
+            "retention": write_input("retention", {
+                "initial_connector": str(parent.path),
+                "sha256": {str(parent.path / WEIGHTS): "9" * 64 if failure == "initializer" else parent.weights_sha256,
+                           str(parent.path / CONFIG): parent.config_sha256},
+            }),
+            "profile": write_input("profile", {"connector": str(parent.path), "model": str(model),
+                                              "donor_safetensors": {} if failure == "features" else donor,
+                                              "qwen4": {"tokenizer_sha256": "b" * 64, "encoder_sha256": "c" * 64}}),
+            "features": write_input("features", {"manifest_sha256": pairs["sha256"], "audio_items": 1,
+                                                "extractor_sha256": extractor, "provenance": provenance}),
+        },
+    })
+    pin = NativeRecipePin(Path(recipe["path"]), recipe["sha256"])
+    continuation = native_endpoint(write_endpoint(tmp_path / "continuation", value=6, updates=5), pin.sha256)
+    output = tmp_path / "native-controls"
+    if failure:
+        with pytest.raises(ValueError, match="pinned initializer" if failure == "initializer" else "feature provenance"):
+            interpolate(parent, continuation, ["0.5"], output, native_recipe=pin)
+        assert not output.exists()
+        return
+    result = interpolate(parent, continuation, ["0.5"], output, native_recipe=pin)
+    assert result["continuation"]["training_input_sha256"] == pin.sha256
+    assert result["abi"]["feature_extractor_sha256"] == extractor
+    np.testing.assert_array_equal(load_file(output / "alpha-0.5" / WEIGHTS)["projection.weight"],
+                                  np.full((3, 2), 4, np.float32))
 
 
 @pytest.mark.parametrize("alphas", [["NaN"], ["1"], ["0.5", "0.50"], ["1e-400"]])

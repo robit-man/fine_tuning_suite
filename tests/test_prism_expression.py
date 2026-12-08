@@ -1,0 +1,240 @@
+from collections import Counter
+from dataclasses import replace
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import wave
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("safetensors")
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments/phosphor-prism"))
+
+from capture_prism_expression_preferences import (  # noqa: E402
+    REVIEW_SCHEMA,
+    SCHEMA,
+    digest,
+    load_reviewed_preferences,
+    scheduled_acoustic_examples,
+)
+from fit_prism_receipt_adapter import (  # noqa: E402
+    ACOUSTIC_CYCLE,
+    balanced_expression_cycle,
+    expression_eval,
+    expression_sampling_kind,
+    group_first_expression_indices,
+    pin_non_expression_indices,
+    reply_contrast,
+    transcript_teacher_target,
+)
+import prepare_prism_expression_curriculum as curriculum  # noqa: E402
+from prism_expression_fit_data import ExpressionExample, load_examples  # noqa: E402
+from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput  # noqa: E402
+
+
+def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path, monkeypatch):
+    words = {"Read this with unease.": b"\x01\x00", "Someone is behind the gate.": b"\x02\x00"}
+    heard = []
+
+    def render(_worker, text, language, *, sample_rate):
+        assert (language, sample_rate) == ("en", 16_000)
+        heard.append(text)
+        return words[text]
+
+    monkeypatch.setattr(curriculum, "render_sophon_pcm16", render)
+    path = tmp_path / "request.wav"
+    quote = "Someone is behind the gate."
+    digest = curriculum.write_request(None, f"Read this with unease. {quote}", path, quote=quote)
+    assert heard == list(words)
+    assert digest == sha256(path.read_bytes()).hexdigest()
+    with wave.open(str(path), "rb") as audio:
+        assert audio.readframes(audio.getnframes()) == b"\x01\x00" + bytes(2 * 1280) + b"\x02\x00"
+    with pytest.raises(ValueError, match="end with the exact scene quote"):
+        curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
+
+
+def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
+    examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
+    scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}
+    examples = [example for example in examples if example.role_contrast in scene_ids]
+    assert len(examples) == 8
+
+    def request(_worker, _text, path):
+        with wave.open(str(path), "wb") as audio:
+            audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            audio.writeframes(sha256(path.name.encode()).digest())
+        return sha256(path.read_bytes()).hexdigest()
+
+    def response(worker, text, path):
+        return {"file": path.name, "text": text, "waveform_sha256": request(worker, text, path)}
+
+    monkeypatch.setattr(curriculum, "write_request", request)
+    monkeypatch.setattr(curriculum, "render", response)
+    renders = tmp_path / "renders"
+    curriculum.prepare(None, renders, "voice", examples, (0, 2, 4), {})
+    manifest = renders / "summary.json"
+    report = json.loads(manifest.read_text())
+    screen = {"curriculum": {"groups": [
+        {"id": group["id"], "split": group["split"], "style": group["style"], "input_sha256": group["request_sha256"],
+         "request": {"expected": group["spoken_request"], "wer": int(group["id"] == "quote-low-tide-review")},
+         "targets": {level: {"expected": group["verbatim"], "wer": 0, "audio_sha256": asset["waveform_sha256"]}
+                     for level, asset in group["variants"].items()}}
+        for group in report["groups"]
+    ]}}
+    receipt = tmp_path / "screen.json"
+    receipt.write_text(json.dumps(screen))
+    admitted = load_examples(manifest, receipt)
+    assert {example.name for example in admitted["train"]} == {"quote-bakery-kettle-perform", "quote-bakery-kettle-review"}
+    examples = [example for example in admitted["train"] if example.level == 0]
+    replies = iter((SimpleNamespace(calls=(), text=examples[0].response),
+                    SimpleNamespace(calls=(SimpleNamespace(name="web_search"),), text="")))
+    backplane = SimpleNamespace(complete_turn=lambda *args, **kwargs: next(replies))
+    evaluation = expression_eval(backplane, {"system_prompt": "Reply.", "max_new_tokens": 32}, examples,
+                                 {example.input_sha256: None for example in examples}, tmp_path / "evaluation.json")
+    assert evaluation["role_contrast"] == {
+        "scenes": 1, "perform_cases": 1, "verbatim_performances": 1, "review_cases": 1,
+        "speakable_replies_to_review_requests": 0, "turns_with_unrequested_tools": 1,
+    }
+    report["groups"][1]["split"] = screen["curriculum"]["groups"][1]["split"] = "holdout"
+    manifest.write_text(json.dumps(report))
+    receipt.write_text(json.dumps(screen))
+    with pytest.raises(ValueError, match="role contrast crosses splits"):
+        load_examples(manifest, receipt)
+
+
+def test_transcript_teacher_masks_disagreement_and_rejects_token_drift():
+    logits = torch.tensor([[3.0, 0.0, -1.0], [0.0, 2.0, 3.0], [1.0, 0.0, 4.0]])
+    labels = torch.tensor([0, 1, 2])
+    positions, logp = transcript_teacher_target(logits, labels, labels.clone())
+    assert positions.tolist() == [0, 2]
+    torch.testing.assert_close(logp, logits[[0, 2]].log_softmax(-1))
+    with pytest.raises(ValueError, match="answer tokens differ"):
+        transcript_teacher_target(logits, labels, labels.flip(0))
+    with pytest.raises(ValueError, match="nonfinite"):
+        transcript_teacher_target(logits.fill_(float("nan")), labels, labels)
+
+
+def test_conversational_reply_cannot_change_the_fixed_word_gate(tmp_path):
+    fixed = ExpressionExample("reading", "holdout", "neutral", 0, "a", b"",
+                              "Say these words.", "It is blue.", "It is blue.")
+    conversation = replace(fixed, name="conversation", task="conversational_reply")
+    backplane = SimpleNamespace(complete_turn=lambda *a, **kw: SimpleNamespace(calls=(), text="It is blue."))
+    report = expression_eval(backplane, {"system_prompt": "Reply.", "max_new_tokens": 32},
+                             [fixed, conversation], {"a": None}, tmp_path / "evaluation.json")
+    assert report["cases"] == 2
+    assert report["fixed_word_cases"] == report["exact_words_and_cues"] == 1
+    assert report["conversational_cases"] == 1
+    assert report["rows"][1]["wer"] == 0
+
+
+def test_reply_contrast_keeps_only_the_earliest_divergent_tokens():
+    shared = torch.tensor([[2, 3, 4, 5]])
+    positive_ids = torch.cat((shared, torch.tensor([[9, 12, 13]])), dim=1)
+    negative_ids = torch.cat((shared, torch.tensor([[10, 14, 15]])), dim=1)
+    positive = Qwen4AudioInput(positive_ids, labels=torch.tensor([[-100, -100, -100, 5, 9, 12, 13]]))
+    negative = Qwen4AudioInput(negative_ids, labels=torch.tensor([[-100, -100, -100, 5, 10, 14, 15]]))
+    direct, echo = reply_contrast(positive, negative, tokens=2)
+    assert direct.labels.tolist() == [[-100, -100, -100, -100, 9, 12, -100]]
+    assert echo.labels.tolist() == [[-100, -100, -100, -100, 10, 14, -100]]
+    assert direct.input_ids is positive_ids
+    with pytest.raises(ValueError, match="different prefixes"):
+        reply_contrast(positive, replace(negative, input_ids=negative_ids + 1), tokens=2)
+
+
+def test_preference_capture_only_admits_the_pinned_acoustic_train_slots():
+    sample = ExpressionExample("scene", "train", "fear", 0, "recording", b"",
+                               "React quietly.", "Stay close.", "Stay close.", "conversational_reply")
+    schedule = {"updates": 4, "expression_slots": [
+        {"step": 1, "bucket": "expression/fear_dialogue", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 2, "bucket": "expression_tools/fear", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 3, "bucket": "expression_text/fear", "case": ["scene", 0], "recording_sha256": "recording"},
+        {"step": 4, "bucket": "expression/fear_dialogue", "case": ["scene", 0], "recording_sha256": "recording"},
+    ]}
+    assert scheduled_acoustic_examples([sample], schedule) == [(sample, False, [1, 4]), (sample, True, [2])]
+    with pytest.raises(ValueError, match="screened training"):
+        scheduled_acoustic_examples([replace(sample, split="holdout")], schedule)
+
+
+def test_reviewed_native_tool_alternative_preserves_calls_and_training_identity(tmp_path):
+    sample = ExpressionExample("scene", "train", "anger", 2, "recording", b"",
+                               "Respond firmly.", "Please stop.", "Please stop.", "conversational_reply")
+    pins = {"profile_sha256": "a", "expression_render_sha256": "b", "expression_screen_sha256": "c"}
+    definitions = [{"type": "function", "function": {"name": "lookup_site"}}]
+    recipe = {**pins, "expression_tool_definitions": definitions}
+    capture = tmp_path / "observations.json"
+    capture.write_text(json.dumps({
+        "schema": SCHEMA, "split": "train", "pins": pins, "schema_definitions": definitions,
+        "observations": [{"id": sample.name, "delivery_level": sample.level, "recording_sha256": sample.input_sha256,
+                          "task": sample.task, "style": sample.style, "request": sample.request, "target": sample.response,
+                          "status": "ok", "terminated": True, "public_text": "", "with_tools": True,
+                          "proposed_calls": [{"name": "lookup_site", "arguments": {"name": "the journal"}}]}],
+    }))
+    review = tmp_path / "review.json"
+    review.write_text(json.dumps({"schema": REVIEW_SCHEMA, "capture": {"path": capture.name, "sha256": digest(capture)},
+                                  "selected": [{"observation": 0, "reason": "unrequested_tool"}]}))
+    reviewed, source = load_reviewed_preferences(review, digest(review), [sample], recipe)
+    assert source == digest(capture)
+    call = reviewed["scene", 2, "recording", True]["tool_calls"][0]
+    assert call["function"] == {"name": "lookup_site", "arguments": {"name": "the journal"}}
+    assert load_reviewed_preferences(review, digest(review), [sample], recipe)[0] == reviewed
+    with pytest.raises(ValueError, match="context changed"):
+        load_reviewed_preferences(review, digest(review), [sample], {**recipe, "profile_sha256": "changed"})
+    with pytest.raises(ValueError, match="screened training example"):
+        load_reviewed_preferences(review, digest(review), [replace(sample, split="holdout")], recipe)
+
+
+def test_balanced_cue_fit_retains_every_replay_lane_and_allocates_fear_and_anger():
+    prior = ACOUSTIC_CYCLE + ("expression", "expression_tools") * 3 + ("expression_text",) * 2
+    balanced = balanced_expression_cycle(prior)
+    assert tuple(step.split("/")[0] for step in balanced) == prior * 6
+    counts = Counter(balanced)
+    assert [counts[f"expression/{affect}_reading"] for affect in ("fear", "anger")] == [5, 4]
+    assert [counts[f"expression/{affect}_dialogue"] for affect in ("fear", "anger")] == [3, 3]
+    assert all(counts[f"expression_tools/{bucket}"] == 6 for bucket in ("fear", "anger", "controls"))
+    assert all(counts[f"expression_text/{bucket}"] == 4 for bucket in ("fear", "anger", "controls"))
+
+    reading = SimpleNamespace(style="fear", task="fixed_reading")
+    dialogue = SimpleNamespace(style="anger", task="conversational_reply")
+    neutral = SimpleNamespace(style="neutral", task="fixed_reading")
+    assert expression_sampling_kind("expression", reading) == "expression/fear_reading"
+    assert expression_sampling_kind("expression", dialogue) == "expression/anger_dialogue"
+    assert expression_sampling_kind("expression_tools", dialogue) == "expression_tools/anger"
+    assert expression_sampling_kind("expression_text", neutral) == "expression_text/controls"
+
+
+def test_recording_first_keeps_non_expression_samples_and_visits_each_voice_variant():
+    def target(kind, recording=None):
+        return SimpleNamespace(target_kind=kind, expression_recording=recording)
+
+    train = [target("typed"), target("expression/fear_dialogue", "audio-a"),
+             target("expression/fear_dialogue", "audio-a"), target("expression/fear_dialogue", "audio-b"),
+             target("weather_first"), target("expression_tools/fear", "audio-a"),
+             target("expression_tools/fear", "audio-c")]
+    sampled = [0, 1, 5, 4, 2, 1, 0, 3, 6]
+    actual = group_first_expression_indices(train, sampled, 4721)
+    assert actual == group_first_expression_indices(train, sampled, 4721)
+    assert [train[i].target_kind for i in actual] == [train[i].target_kind for i in sampled]
+    assert [actual[i] for i in (0, 3, 6)] == [0, 4, 0]
+    dialogue = [actual[i] for i in (1, 4, 5, 7)]
+    assert [train[i].expression_recording for i in dialogue].count("audio-a") == 2
+    assert len({train[i].expression_recording for i in dialogue[:2]}) == 2
+    assert len({train[i].expression_recording for i in dialogue[2:]}) == 2
+    assert {i for i in dialogue if train[i].expression_recording == "audio-a"} == {1, 2}
+    assert {actual[2], actual[8]} == {5, 6}
+
+
+def test_expression_corpus_growth_can_keep_identical_replay_indices():
+    typed = SimpleNamespace(target_kind="typed", expression_recording=None)
+    acoustic = SimpleNamespace(target_kind="weather_first", expression_recording=None)
+    expression = SimpleNamespace(target_kind="expression/fear_dialogue", expression_recording="new-prompt")
+    train = [typed, typed, acoustic, expression]
+    reference = {"updates": 3, "fixed_non_expression_slots": [[1, 0], [2, 2]]}
+    assert pin_non_expression_indices(train, [1, 2, 3], reference) == [0, 2, 3]
+    with pytest.raises(ValueError, match="different replay lane"):
+        pin_non_expression_indices(train, [1, 2, 3],
+                                   {"updates": 3, "fixed_non_expression_slots": [[1, 2], [2, 2]]})

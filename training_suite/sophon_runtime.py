@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import time
@@ -122,14 +123,14 @@ class NativeTurnRuntime:
         language: str = "en",
         speak: bool = True,
         max_new_tokens: int = 160,
-        max_tool_rounds: int = 3,
+        max_tool_rounds: int | None = 3,
         tool_timeout_s: float = 20.0,
         await_commit: Callable[[], bool] | None = None,
     ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
         """Optionally hold the first validated reply for the application's commit decision."""
         if not messages or messages[-1].get("role") != "user":
             raise ValueError("native turn requires a committed user message")
-        if not 0 < tool_timeout_s <= 300 or not 0 <= max_tool_rounds <= 8:
+        if not 0 < tool_timeout_s <= 300 or (max_tool_rounds is not None and not 0 <= max_tool_rounds <= 8):
             raise ValueError("invalid native tool execution budget")
         if speak and self.speech is None:
             raise ValueError("a speech worker is required when speech is enabled")
@@ -150,14 +151,15 @@ class NativeTurnRuntime:
             assert dispatch is not None
             return dispatch(call, cancel)
 
-        for round_index in range(max_tool_rounds + 1):
+        rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
+        for round_index in rounds:
             if cancel.is_set():
                 return
             turn = self._complete_turn(history, media, definitions, audio_index, max_new_tokens, cancel)
             if turn is None or cancel.is_set():
                 return
             if turn.calls:
-                if round_index == max_tool_rounds or len(turn.calls) > 8:
+                if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
                     raise RuntimeError("native tool execution budget exhausted")
                 for call in turn.calls:
                     if call.id in seen_calls:

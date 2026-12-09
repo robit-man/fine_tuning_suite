@@ -462,3 +462,39 @@ def test_bounded_tool_budget_still_stops_at_its_limit():
         ))
     with pytest.raises(ValueError, match="invalid native tool execution budget"):
         list(runtime.run_committed_turn(_USER, speak=False, max_tool_rounds=9))
+
+
+def test_live_turn_reports_a_malformed_call_and_continues():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    dispatches = []
+
+    def dispatch(call, _cancelled):
+        dispatches.append(call.arguments)
+        return NativeToolResult(call, "ok", {})
+
+    model = ScriptedBackplane(
+        '<tool_call>{"name":"weather","arguments":{"city":"</parameter>"}}</tool_call><|im_end|>',
+        '<tool_call>{"name":"missing","arguments":{}}</tool_call><|im_end|>',
+        _CALL, "Done.<|im_end|>",
+    )
+    events = list(NativeTurnRuntime(model).run_committed_turn(
+        _USER, tools=_DEFINITIONS, select_tools=lambda definitions, _history, _index: definitions,
+        dispatch=dispatch, speak=False, max_tool_rounds=4,
+    ))
+    results = [event for event in events if isinstance(event, NativeToolResult)]
+    assert [result.data["error"] for result in results[:2]] == ["malformed_tool_call"] * 2
+    assert results[0].call.arguments == {}
+    assert dispatches == [{"city": "Seattle"}]
+    assert events[-1].text == "Done."
+
+
+def test_strict_turn_still_rejects_a_malformed_call():
+    pytest.importorskip("torch")
+    pytest.importorskip("referencing")
+    model = ScriptedBackplane('<tool_call>{"name":"missing","arguments":{}}</tool_call><|im_end|>')
+    with pytest.raises(ValueError, match="unregistered tool"):
+        list(NativeTurnRuntime(model).run_committed_turn(
+            _USER, tools=_DEFINITIONS, dispatch=lambda call, _c: NativeToolResult(call, "ok", {}), speak=False,
+            max_tool_rounds=2,
+        ))

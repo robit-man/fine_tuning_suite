@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from threading import Event
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
@@ -264,12 +264,21 @@ class NativeTurnRuntime:
                     if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
                         raise RuntimeError("native tool execution budget exhausted")
                     rejected_calls = {}
+                    malformed = set()
                     for call in turn.calls:
                         if call.id in seen_calls:
                             raise ValueError("native model reused a tool call ID")
                         if call.name not in validators or _ROLE_MARKUP.search(json.dumps(call.arguments, allow_nan=False)):
-                            raise ValueError("unregistered tool or control markup in tool arguments")
-                        if select_tools is None:
+                            if select_tools is None:
+                                raise ValueError("unregistered tool or control markup in tool arguments")
+                            # A live turn reports a malformed call back so the model can correct it and continue.
+                            malformed.add(call.id)
+                            rejected_calls[call.id] = {
+                                "error": "malformed_tool_call", "dispatched": False, "retry_mode": "correct_arguments",
+                                "message": ("Call a listed tool, and write each parameter as <parameter=name>, a newline, "
+                                            "the value, a newline, then </parameter>."),
+                            }
+                        elif select_tools is None:
                             validators[call.name].validate(call.arguments)
                         elif call.name not in visible_names:
                             rejected_calls[call.id] = {"error": "tool_not_discovered", "dispatched": False,
@@ -279,6 +288,9 @@ class NativeTurnRuntime:
                                                        "retry_mode": "correct_arguments",
                                                        "message": error.message[:500]}
                         seen_calls.add(call.id)
+                    if malformed:
+                        turn = replace(turn, calls=tuple(
+                            replace(call, arguments={}) if call.id in malformed else call for call in turn.calls))
                 if continuing is None and release is not None and (not release() or cancel.is_set()):
                     return
                 tool_preface = defer_tool_speech and bool(turn.calls)

@@ -25,7 +25,7 @@ def from_browser(entry: dict) -> bool:
 
 
 def words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9@\-]+(?:\.[a-z0-9@\-]+)*", text.casefold())
+    return re.findall(r"[a-z0-9@]+(?:\.[a-z0-9@]+)*", text.casefold())
 
 
 def says(text: str, phrase: str) -> bool:

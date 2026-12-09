@@ -1,0 +1,19 @@
+# Everything the test suite imports. Installed into .venv-test by scripts/test-env.sh, and topped up by
+# tests/conftest.py before a run when something is missing (FTS_NO_AUTO_INSTALL=1 turns that off).
+-r training_suite/requirements-omni-bridge.txt
+-r training_suite/requirements-sophon-speech.txt
+-r training_suite/requirements-sophon-mcp.txt
+flask>=3.0
+waitress>=3.0
+-r training_suite/requirements-sophon-vad.txt
+torch==2.12.0
+# torchaudio has no wheel for torch 2.12: scripts/test-env.sh builds it from source against the installed torch.
+# The pinned Qwen4 MoE implementation (qwen4_moe), as cited in experiments/sophon-omni-native/RESEARCH.md
+transformers @ https://github.com/huggingface/transformers/archive/c7dbc44b01662fbf53f9e39bd0ab1902f3e4a20c.tar.gz
+# imported by individual tests and the experiment modules they load
+pillow
+joblib
+pyarrow
+scikit-learn
+faster-whisper
+aiohttp

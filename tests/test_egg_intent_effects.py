@@ -12,9 +12,14 @@ def test_effect_expectations_cover_the_frozen_positive_turns(monkeypatch):
     from egg_intent_effects import ARITHMETIC, INVENTORY, SYSTEM_FIELDS
 
     panel = json.loads((EXPERIMENT / "tool_intent_holdout.json").read_text())
+    # The receipt-development run (a3fae4f) added pairs that are outside the frozen holdout.
+    development = {"safe_math_eval": {"entry-count", "packing-comparison"},
+                   "get_system_snapshot": {"kernel-description", "processor-correction"},
+                   "peripheral_inventory": {"usb-story", "serial-story"}}
     for tool, inventory in (("safe_math_eval", ARITHMETIC), ("get_system_snapshot", SYSTEM_FIELDS),
                             ("peripheral_inventory", INVENTORY)):
-        assert inventory.keys() == {row["id"] for row in panel if row["expected_tool"] == tool}
+        frozen = {row["id"] for row in panel if row["expected_tool"] == tool}
+        assert inventory.keys() == frozen | development.get(tool, set())
 
 
 def receipt_rows(tool, digest, payload, *, now=0, **fields):

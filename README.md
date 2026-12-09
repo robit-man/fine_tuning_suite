@@ -779,8 +779,14 @@ Additional documentation:
 ## Tests
 
 ```bash
-training_suite/.venv/bin/python -m pytest -q tests
+scripts/test-env.sh -q tests      # builds or updates .venv-test, then runs pytest in it
 ```
+
+`scripts/test-env.sh` installs everything in `requirements-test.txt` (torch 2.12 for CUDA 13.0, the pinned Qwen4
+Transformers build, the speech, MCP and VAD dependencies) into `.venv-test` on the system Python, and builds
+torchaudio from source against that torch because no torchaudio wheel matches it. Running pytest from any other
+environment works too: `tests/conftest.py` notices missing modules, brings `.venv-test` up to date and continues the
+run there, without changing the experiment environments. `FTS_NO_AUTO_INSTALL=1` turns that off.
 
 For documentation-only or CPU environments, unit tests can run without
 starting CUDA workloads. Live Ollama, vision, audio, and TTS gates require their

@@ -314,6 +314,14 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
     def pack(self, messages, media=None, *, tools=None, audio_index=None, response=None, cache_system_prefix=False):
         import torch
 
+        from training_suite.tool_screenshots import attach_tool_screenshot
+
+        screenshot = None
+        if getattr(self, "accepts_current_image", False):
+            # The model sees its newest desktop screenshot itself; earlier ones stay as text receipts.
+            start = audio_index if audio_index is not None else next(
+                (i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user"), None)
+            messages, screenshot = attach_tool_screenshot(messages, start)
         visuals = [(index, part) for index, message in enumerate(messages) if isinstance(message.get("content"), list)
                    for part in message["content"] if part.get("type") in ("image", "video")]
         if not visuals:
@@ -332,6 +340,14 @@ class Qwen4VideoBackplane(Qwen4AudioBackplane):
             self._current_visual, self._visual_features = None, None
         for index, visual in visuals:
             kind = visual["type"]
+            if index == screenshot:
+                if messages[index]["role"] != "tool" or turn_index is None or index <= turn_index:
+                    raise ValueError("a desktop screenshot must belong to the current turn's tool results")
+                rows, grid = self.encode_image(visual["image"])
+                projected.append(ProjectedVisual(kind, rows, grid))
+                parts = [part if part is not visual else {"type": kind} for part in history[index]["content"]]
+                history[index] = {**history[index], "content": parts}
+                continue
             if messages[index]["role"] != "user":
                 raise ValueError(f"{kind} must belong to a user turn")
             if "_projected_visual" in visual:

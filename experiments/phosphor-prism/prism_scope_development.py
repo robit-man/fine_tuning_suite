@@ -43,7 +43,7 @@ def prepare(args):
     fit_evidence = args.fit / "completed-fit-evidence.sha256"
     render_evidence = args.source / "render-evidence.sha256"
     if (read(recipe)["profile_sha256"] != file_sha(args.profile)
-            or base["qwen4"]["reasoning_effort"] != "low" or len(read(recipe)["updates"]) != 32):
+            or base["qwen4"]["reasoning_effort"] != "low" or not read(recipe)["updates"]):
         raise ValueError("the reference profile differs from the fitted native parent")
     if not args.token_file.is_file():
         raise ValueError("the isolated replay needs its Portal credential")
@@ -57,7 +57,7 @@ def prepare(args):
             target = args.fit / "fit" / arm
             summary = read(target / "summary.json")
             weights = target / "attention.safetensors"
-            if (summary["arm"] != arm or summary["recipe_sha256"] != recipe_sha or summary["updates"] != 32
+            if (summary["arm"] != arm or summary["recipe_sha256"] != recipe_sha or summary["updates"] != len(read(recipe)["updates"])
                     or summary["adapter_sha256"] != file_sha(weights)):
                 raise ValueError(f"incomplete or altered Prism adapter: {arm}")
             config["qwen4"]["adapter"] = {"path": str(weights.resolve()), "sha256": summary["adapter_sha256"]}

@@ -61,3 +61,7 @@ Use the peer-conversation corpora to evaluate social turn choice, detail and rec
 ## Prism decoder latency
 
 Use the fully resident Torch reference for the next latency comparison. Scope direct-response distillation to verified outcomes along with continued reasoning on hard cases. Measure the next trained candidate on the same full-harness audio panel and on independent action, retention and interruption tests. Start kernel work with measured costs of the native hybrid cache and prefill. The pinned Qwen4 configuration advertises one MTP layer, but its 1,435-entry tensor index contains only the language trunk, original visual tower and output head. Use a separately compatible draft head only after verifying model and cache parity. The index SHA-256 is `f7d6fce8d439bbb55a27945f527e941a44c546fbb5f6b6fef6dbd97ecd3da334`.
+
+## Refit spoken comparison
+
+Keep the length-normalized DPO adapter `7fe5774d` live. On 40 spoken clips per arm (20 wanted actions, 20 unwanted), the refit sft, dpo and dpo-ln arms made 4, 5 and 4 unwanted dispatches against the parent's 7. Every paired 95% interval includes zero. Machine-verified exact calculator completion was 9/20 for the parent, 8/20 for sft, 6/20 for dpo and 9/20 for dpo-ln. The reported exact completion of 0/20 also requires a human listening review that has not been given. The scope scorer now reads the expected update count from each recipe instead of assuming 32. Evidence: `/eval/fine-tuning-suite/phosphor-prism/receipts/prism-refit-spoken-comparison.cnbzti/results.ME8KP7/evidence.sha256`.

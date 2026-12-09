@@ -598,6 +598,7 @@ class Qwen4AudioBackplane:
                                max_new_tokens=max_new_tokens, thinking_budget=self.thinking_budget,
                                sampling=self.sampling, history_messages=len(messages),
                                history_tail=live_transcript.history_tail(messages))
+        live_transcript.training_round(messages, tools=tools, audio_index=audio_index, raw=raw, finished=bool(finished))
         if not finished:
             raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
         decoded = self.parse_assistant_ids(tokens, self.tokenizer)

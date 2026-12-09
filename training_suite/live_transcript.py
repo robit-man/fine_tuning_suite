@@ -71,3 +71,31 @@ def history_tail(messages, count: int = 6) -> list[dict]:
             row["tool_calls"] = [call.get("function", call).get("name") for call in message["tool_calls"]]
         tail.append(row)
     return tail
+
+
+def _plain(value):
+    """JSON-safe copy of a chat message: private tensors (keys starting with _) and media bytes are dropped."""
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items() if not str(key).startswith("_")}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return f"[{type(value).__name__}]"
+
+
+def training_round(messages, *, tools, audio_index, raw: str, finished: bool) -> None:
+    """With PHOSPHOR_TRAINING_TRACE_DIR set, keep each model round exactly as packed, for later fitting."""
+    value = os.environ.get("PHOSPHOR_TRAINING_TRACE_DIR")
+    if not value:
+        return
+    try:
+        root = Path(value)
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        row = json.dumps({"t": round(time.time(), 3), "messages": _plain(list(messages)), "tools": _plain(tools),
+                          "audio_index": audio_index, "raw": raw, "finished": finished},
+                         ensure_ascii=False, default=str)
+        with _LOCK, open(root / "rounds.jsonl", "a", encoding="utf-8") as handle:
+            handle.write(row + "\n")
+    except Exception:  # Tracing must never break a turn.
+        _LOG.exception("training trace write failed")

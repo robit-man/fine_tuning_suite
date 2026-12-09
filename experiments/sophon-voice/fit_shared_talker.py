@@ -12,6 +12,7 @@ from pathlib import Path
 from random import Random
 import re
 import sys
+from time import monotonic
 
 import torch
 from safetensors.torch import load_file, save
@@ -25,6 +26,7 @@ from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json
 from training_suite.training.sophon_voice.audit import _verified_sources
 from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
 from training_suite.training.sophon_voice.latent_targets import capture_targets, read_panel
+from training_suite.training.sophon_voice import supervisor
 from training_suite.training.sophon_voice.talker import projection_frame_delta, teacher_forced_frames
 
 
@@ -282,6 +284,25 @@ def replay_schedule(counts, steps, seed):
     return order
 
 
+def update_projection(projection, optimizer, utterance, adapter, scale, tail, *, codec_weight, replay=None):
+    optimizer.zero_grad(set_to_none=True)
+    predicted = predict(projection, utterance, scale, tail)
+    loss = F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
+    loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
+    if codec_weight:
+        logits = emit(adapter, predicted, len(utterance.labels))[0]
+        loss += codec_weight * F.cross_entropy(logits, utterance.labels)
+    loss.backward()
+    if replay is not None:
+        prediction = predict(projection, replay, scale, tail)
+        preserve = F.smooth_l1_loss(prediction / scale, replay.fitted / scale)
+        logits = emit(adapter, prediction, len(replay.labels))[0]
+        preserve += CODEC_WEIGHT["latent-and-codec"] * F.cross_entropy(logits, replay.labels)
+        (REHEARSAL_WEIGHT * preserve).backward()
+    torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
+    optimizer.step()
+
+
 def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None):
     torch.manual_seed(args.seed)
     projection = Projection(*dimensions, args.rank).cuda()
@@ -302,25 +323,12 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
         indices = list(range(len(datasets["train"])))
         Random(args.seed + epoch).shuffle(indices)
         for step, index in enumerate(indices):
-            utterance = datasets["train"][index]
-            optimizer.zero_grad(set_to_none=True)
-            predicted = predict(projection, utterance, scale, tail)
-            loss = F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
-            loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
-            if weight := CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]):
-                logits = emit(adapter, predicted, len(utterance.labels))[0]
-                loss += weight * F.cross_entropy(logits, utterance.labels)
-            loss.backward()
+            replay = None
             if name == REHEARSAL_ARM:
                 pool, slot = replay_order[epoch * len(indices) + step]
                 replay = rehearsal[pool]["train"][slot]
-                prediction = predict(projection, replay, scale, tail)
-                preserve = F.smooth_l1_loss(prediction / scale, replay.fitted / scale)
-                logits = emit(adapter, prediction, len(replay.labels))[0]
-                preserve += CODEC_WEIGHT["latent-and-codec"] * F.cross_entropy(logits, replay.labels)
-                (REHEARSAL_WEIGHT * preserve).backward()
-            torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
-            optimizer.step()
+            update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
+                              codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail)
         if rehearsal:
             score["rehearsal_validation"] = evaluate_rehearsal(projection, rehearsal, adapter, scale, tail)
@@ -339,7 +347,124 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
             "rehearsal_updates": {name: sum(pool == name for pool, _ in replay_order) for name in (rehearsal or ())}}
 
 
+def admitted_shared_fit(args):
+    ticket = Path(os.environ["SOPHON_VOICE_ADMISSION"])
+    admission_pin = supervisor.artifact_ref(ticket)
+    admission = supervisor._read(ticket)
+    plan = supervisor._read(supervisor._verify(admission["plan"]))
+    recipe = supervisor._read(supervisor._verify(plan["inputs"]["recipe"]))
+    phases = recipe["updates_per_segment"]
+    if not (admission["schema"] == supervisor.SCHEMA and admission["kind"] == "admission"
+            and admission["gpu_uuids"] == [args.gpu] and admission["vram_mib"] == args.memory_mib
+            and plan["inputs"]["model"] == supervisor.artifact_ref(args.audit)
+            and plan["inputs"]["dataset"] == supervisor.artifact_ref(args.split)
+            and plan["inputs"]["targets"] == supervisor.artifact_ref(args.targets)
+            and recipe["arm"] == args.supervised_arm and recipe["learning_rate"] == args.rate
+            and recipe["rank"] == args.rank and recipe.get("rehearsal_sha256") == args.rehearsal_sha256):
+        raise ValueError("Talker arguments do not match the supervised native recipe")
+    if args.resume or (args.supervised_arm == REHEARSAL_ARM) != bool(args.rehearsal):
+        raise ValueError("supervised resume and replay use the registered checkpoint and recipe")
+    args.seed = plan["seed"]
+    args.out = Path(admission["output"])
+    if args.out != Path(os.environ["SOPHON_VOICE_SEGMENT_OUT"]):
+        raise ValueError("Talker output differs from the admitted segment")
+    updates = supervisor._count(phases[admission["phase"]], "updates_per_segment", minimum=1)
+    return admission_pin, admission, updates
+
+
+def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, replay):
+    admission_pin, admission, updates = scope
+    recipe_digest = supervisor._read(supervisor._verify(admission["plan"]))["inputs"]["recipe"]["sha256"]
+    torch.manual_seed(args.seed)
+    projection = Projection(*dimensions, args.rank).cuda()
+    optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda _: 1.)
+    step = 0
+    if admission["resume"] is not None:
+        previous = supervisor.SegmentSupervisor._checkpoint(admission["resume"], file_contents=True)
+        saved = torch.load(previous["files"]["trainer_state"]["path"], map_location="cpu", weights_only=True)
+        if saved["step"] != previous["step"] or saved["seed"] != args.seed or saved["contract"] != recipe_digest:
+            raise ValueError("optimizer resume differs from the registered recipe or seed")
+        projection.load_state_dict(saved["projection"])
+        optimizer.load_state_dict(saved["optimizer"])
+        scheduler.load_state_dict(saved["scheduler"])
+        torch.set_rng_state(saved["cpu_rng"])
+        torch.cuda.set_rng_state(saved["cuda_rng"])
+        step = saved["step"]
+    elapsed = 0
+    checkpoints = []
+    last_step = step
+    original_step = step
+    train = datasets["train"]
+    counts = {name: len(groups["train"]) for name, groups in (replay or {}).items()}
+    replay_names = tuple(sorted(counts))
+    replay_orders = {}
+    train_epoch = -1
+    finish_by = admission["elapsed_seconds"] - min(120, max(2, admission["elapsed_seconds"] // 10))
+
+    def record(seconds):
+        delta = projection.merged_delta().detach().cpu().contiguous()
+        if not torch.isfinite(delta).all() or not torch.count_nonzero(delta):
+            raise RuntimeError("supervised Talker update is empty or nonfinite")
+        weights = args.out / f"step-{step:09d}.safetensors"
+        state = args.out / f"step-{step:09d}.pt"
+        _atomic(weights, lambda stream: stream.write(save({"out.weight.delta": delta})))
+        _atomic(state, lambda stream: torch.save({
+            "projection": projection.state_dict(), "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(), "cpu_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state(), "step": step, "seed": args.seed, "contract": recipe_digest,
+        }, stream))
+        manifest = args.out / f"step-{step:09d}.json"
+        supervisor._write_once(manifest, {
+            "schema": supervisor.SCHEMA, "kind": "checkpoint", "admission_sha256": admission_pin["sha256"],
+            "step": step, "elapsed_seconds": seconds, "state_has": sorted(supervisor.CHECKPOINT_STATE),
+            "files": {"weights": supervisor.artifact_ref(weights), "trainer_state": supervisor.artifact_ref(state)},
+        })
+        checkpoints.append(supervisor.artifact_ref(manifest))
+
+    while step < original_step + updates:
+        epoch, cursor = divmod(step, len(train))
+        if train_epoch != epoch:
+            order = list(range(len(train)))
+            Random(args.seed + epoch).shuffle(order)
+            train_epoch = epoch
+        example = None
+        if replay_names:
+            pool_index = step % len(replay_names)
+            name = replay_names[pool_index]
+            turn, slot = divmod(step // len(replay_names), counts[name])
+            last_turn, order_replay = replay_orders.get(name, (-1, []))
+            if last_turn != turn:
+                order_replay = list(range(counts[name]))
+                Random(args.seed + pool_index * 1009 + turn).shuffle(order_replay)
+                replay_orders[name] = turn, order_replay
+            example = replay[name]["train"][order_replay[slot]]
+        weight = CODEC_WEIGHT.get(args.supervised_arm, CODEC_WEIGHT["latent-and-codec"])
+        update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
+                          codec_weight=weight, replay=example)
+        scheduler.step()
+        step += 1
+        seconds = max(1, math.ceil(monotonic() - started))
+        # Leave time for writing the checkpoint before the outer broker deadline.
+        finish = step == original_step + updates or seconds >= finish_by
+        if (finish or step - last_step >= admission["checkpoint_every_updates"]
+                or seconds - elapsed >= supervisor.CHECKPOINT_SECONDS - 60):
+            record(seconds)
+            elapsed, last_step = seconds, step
+            _json(args.out / "progress.json", {
+                "schema": supervisor.SCHEMA, "kind": "training", "admission_sha256": admission_pin["sha256"],
+                "resumed_from": admission["resume"], "elapsed_seconds": elapsed, "step": step,
+                "checkpoints": checkpoints,
+            })
+        if finish:
+            break
+    report = supervisor._read(args.out / "progress.json")
+    supervisor._write_once(args.out / "training.json", report)
+
+
 def train(args):
+    started = monotonic()
+    scope = admitted_shared_fit(args) if args.supervised_arm else None
     audit = load_manifest(args.audit, args.audit_sha256)
     split = load_manifest(args.split, args.split_sha256)
     targets = load_manifest(args.targets, args.targets_sha256)
@@ -382,6 +507,8 @@ def train(args):
     _json(path, contract)
     groups = split_rows(targets, split)
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    if scope:
+        _json(Path(os.environ["DISTILL_READY_FILE"]), {"gpu": args.gpu, "memory_mib": args.memory_mib})
     datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer) for row in rows]
                 for part, rows in groups.items()}
     scale, tail = model.sd.detach().float(), model.fm.U[:, model.fm.K:].detach().float().contiguous()
@@ -396,6 +523,11 @@ def train(args):
     torch.cuda.reset_peak_memory_stats()
     adapter = _load_adapter(args.upstream, args.model_dir / "e2/config.json",
                             args.model_dir / "e2/model.safetensors", audit, torch.device("cuda"))
+    if scope:
+        rehearsal = {name: {part: label_rehearsal(rows, adapter) for part, rows in pool.items()}
+                     for name, pool in encoded_rehearsal.items()}
+        fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, rehearsal)
+        return
     baseline = evaluate(None, datasets["validation"], adapter, scale, tail)
     if rehearsal_sources:
         rehearsal = {name: {part: label_rehearsal(rows, adapter) for part, rows in pool.items()}
@@ -500,7 +632,7 @@ def main():
     capture_parser = commands.add_parser("capture")
     for command in (fit, stage_parser, capture_parser):
         for name in ("audit", "model-dir", "out"):
-            command.add_argument(f"--{name}", required=True, type=Path)
+            command.add_argument(f"--{name}", required=name != "out" or command is not fit, type=Path)
         command.add_argument("--audit-sha256", required=True)
     for command in (fit, capture_parser):
         command.add_argument("--upstream", required=True, type=Path)
@@ -517,6 +649,7 @@ def main():
     fit.add_argument("--rate", default=.0005, type=float)
     fit.add_argument("--rehearsal", type=Path)
     fit.add_argument("--rehearsal-sha256")
+    fit.add_argument("--supervised-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
     stage_parser.add_argument("--fit-summary", required=True, type=Path)
     stage_parser.add_argument("--fit-summary-sha256", required=True)
     stage_parser.add_argument("--arm", required=True, choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
@@ -537,6 +670,8 @@ def main():
     elif args.command == "capture":
         capture(args)
     else:
+        if (args.out is None) == (args.supervised_arm is None):
+            parser.error("provide --out for a diagnostic or select --supervised-arm for a brokered segment")
         if not 1 <= args.epochs <= 12 or not 1 <= args.rank <= 64 or not (math.isfinite(args.rate) and 0 < args.rate <= .01):
             parser.error("invalid shared fit budget")
         if bool(args.rehearsal) != bool(args.rehearsal_sha256):

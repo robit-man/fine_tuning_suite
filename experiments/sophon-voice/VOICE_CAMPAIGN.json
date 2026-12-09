@@ -1,0 +1,11 @@
+{
+  "schema": "robit.sophon-voice-campaign.v1",
+  "variants": [
+    {"id": "latent-control"},
+    {"id": "codec-control"},
+    {"id": "codec-rehearsal"}
+  ],
+  "seeds": [20261206, 20261207, 20261208],
+  "promote": "codec-rehearsal",
+  "selection_metric": "native_blind_preference"
+}

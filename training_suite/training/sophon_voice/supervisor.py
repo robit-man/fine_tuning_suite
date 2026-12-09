@@ -30,6 +30,7 @@ GPU_UUID = re.compile(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}
 RUN_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ADMISSION_KEY = "sophon_voice_admission_sha256"
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
 class SegmentRejected(ValueError):
@@ -325,7 +326,8 @@ class SegmentSupervisor:
             command=[*timeout, *command],
             cwd=cwd,
             environment={"SOPHON_VOICE_ADMISSION": str(ticket), "SOPHON_VOICE_SEGMENT_OUT": admission["output"]},
-            metadata={ADMISSION_KEY: _sha256(ticket), "sophon_voice_admission": str(ticket)},
+            metadata={ADMISSION_KEY: _sha256(ticket), "sophon_voice_admission": str(ticket),
+                      "host_boot_id": BOOT_ID.read_text(encoding="ascii").strip()},
             gpu_lease=GpuLeaseSpec(
                 owner=owner,
                 justification=f"FT-VOICE-001 {admission['phase']} voice training segment",

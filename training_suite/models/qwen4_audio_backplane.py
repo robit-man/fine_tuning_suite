@@ -16,11 +16,15 @@ from typing import Any
 from training_suite.models.backplane import BackplaneSignature
 from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
 
-_SENTENCE_BOUNDARY = re.compile(r"[.!?](?=\s)")
 QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
 # Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
 _PREFILL_CHUNK_SIZE = 64
 _MIN_SYSTEM_PREFIX_TOKENS = 1_024
+# The stock Talker splitter also recognizes line breaks. A progressive
+# fragment must end at its first eligible boundary, without opening another
+# synthesis segment that will wait for the decoder.
+_TALKER_SENTENCE_BOUNDARY = re.compile(r"[。！？!?\n]|[.](?=\s)")
+_TALKER_ENGLISH_MIN_CHARS = 25
 
 
 @dataclass(frozen=True)
@@ -612,14 +616,17 @@ class Qwen4AudioBackplane:
         if decoded["tool_calls"]:
             return None
         text = (decoded["content"] or "").lstrip()
-        for boundary in _SENTENCE_BOUNDARY.finditer(text):
-            sentence = text[:boundary.end()]
-            if len(MARKUP.sub("", sentence).strip()) < 25:
+        for boundary in _TALKER_SENTENCE_BOUNDARY.finditer(text):
+            sentence = text[:boundary.end()].rstrip()
+            if len(sentence) < _TALKER_ENGLISH_MIN_CHARS:
                 continue
+            if (boundary.group() == "\n" or not text[boundary.end():boundary.end() + 1].isspace()
+                    or len(MARKUP.sub("", sentence).strip()) < _TALKER_ENGLISH_MIN_CHARS):
+                return None
             try:
                 validate_speech_text(sentence)
             except ValueError:
-                continue
+                return None
             return sentence
         return None
 

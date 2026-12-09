@@ -100,6 +100,8 @@ A native Qwen4 profile can set `qwen4.reasoning_effort` to `off`, `low`, `high`,
 
 For a native decoding experiment, set `qwen4.defer_eos_in_native_blocks` to `true`. If the model ranks a stop token first while a native reasoning or tool block is open, the decoder chooses the highest-scored finite token after masking the configured stop IDs. It uses the pinned tokenizer's actual closing delimiters and the original generation budget. The codec and tool schema still validate the completed response before dispatch. The default is `false`.
 
+Progressive playback starts only when the first eligible stock Talker boundary is sentence punctuation. The runtime waits for finalized text when that boundary is a line break. This keeps a numbered step or another unfinished segment from entering the Talker while the decoder is still working.
+
 For a local MCP server, install `training_suite/requirements-sophon-mcp.txt` and open a configured `StdioServerParameters` connection with `training_suite.sophon_mcp.open_local_mcp_tools`. The caller supplies the server command, sandbox, and an explicit tool-name allowlist. Run `tools.run_committed_turn(runtime, messages, ...)` over the same native turn runtime. The adapter preserves schemas and result IDs and forwards cancellation to in-flight MCP calls. The network-isolated integration tests exercise a live stdio server, parallel results, another tool round, and cancellation.
 
 An operator can bind a tool argument to a value from a successful earlier tool result in the same committed turn. Add a `result_bindings` array to the native profile's `mcp` settings. For example, add this entry for a dependent opening-hours lookup.

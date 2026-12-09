@@ -120,7 +120,8 @@ def read_profile(path: Path) -> dict:
         pins = profile["qwen4"]
         optional = {"host_expert_layers", "resident_int8_experts", "int8_expert_layers", "single_token_host_experts",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
-                    "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention"}
+                    "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
+                    "sampling", "thinking_budget"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -128,6 +129,12 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Qwen4 reasoning_effort must be off, low, high, or xhigh")
         if pins.get("attention", "eager") not in ("eager", "sdpa"):
             raise ValueError("Qwen4 attention must be eager or sdpa")
+        from training_suite.models.qwen4_audio_backplane import validate_sampling
+
+        validate_sampling(pins.get("sampling"))
+        budget = pins.get("thinking_budget")
+        if budget is not None and (type(budget) is not int or not 0 < budget < profile["max_new_tokens"]):
+            raise ValueError("Qwen4 thinking_budget must be a positive integer below max_new_tokens")
         if type(pins.get("defer_eos_in_native_blocks", False)) is not bool:
             raise ValueError("Qwen4 defer_eos_in_native_blocks requires a boolean")
         expert_layers = pins.get("host_expert_layers", 0)
@@ -509,12 +516,15 @@ def _load_backplane(profile: dict, load_default):
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
+    decoding = {key: settings[key] for key in ("sampling", "thinking_budget") if key in settings}
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes)
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
     if defer_eos:
         metadata["defer_eos_in_native_blocks"] = True
+    if decoding:
+        metadata["native_decoding"] = decoding
     if "adapter" in settings:
         from training_suite.models.qwen4_tool_adapter import load_attention_adapter
 
@@ -525,7 +535,7 @@ def _load_backplane(profile: dict, load_default):
         metadata["native_attention_adapter_sha256"] = adapter["sha256"]
     if video is None:
         return Qwen4AudioBackplane(*options, reasoning_effort=reasoning_effort,
-                                  defer_eos_in_native_blocks=defer_eos), metadata
+                                  defer_eos_in_native_blocks=defer_eos, **decoding), metadata
     from training_suite.models.qwen4_video_backplane import (
         Qwen4VideoBackplane, load_combined_video, load_original_image, load_original_video, load_video_projection,
     )
@@ -557,7 +567,7 @@ def _load_backplane(profile: dict, load_default):
                         image_encoder_source="qwen4_original", image_preprocessor_sha256=video["image_preprocessor_sha256"])
     return Qwen4VideoBackplane(*options, geometry=composite.model, formatter=formatter, encode_video=encode,
                               encode_image=encode_image, reasoning_effort=reasoning_effort,
-                              defer_eos_in_native_blocks=defer_eos), metadata
+                              defer_eos_in_native_blocks=defer_eos, **decoding), metadata
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -573,6 +583,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Save the exact committed PCM in a private directory during controlled replay")
     parser.add_argument("--trace-turn-timing", action="store_true",
                         help="Write turn timestamps and native Qwen4 decode counts without recording content")
+    parser.add_argument("--transcript-dir", type=Path,
+                        help="Record each turn's input audio, raw model output with thinking, and reply text here")
     parser.add_argument("--progressive-speech", action="store_true",
                         help="Test committed Qwen4 sentence streaming with a stock Talker using T32_SPLIT=1")
     parser.add_argument("--cache-system-prefix", action="store_true",
@@ -582,6 +594,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> None:
+    if getattr(args, "transcript_dir", None) is not None:
+        import os
+
+        os.environ["PHOSPHOR_TRANSCRIPT_DIR"] = str(args.transcript_dir.resolve())
     from training_suite.sophon_acoustic_websocket import PATH, read_acoustic_token, serve_acoustic_websocket
 
     try:

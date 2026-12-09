@@ -284,8 +284,13 @@ class Qwen4AudioBackplane:
 
     def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
                  think: bool | None = None, reasoning_effort: str | None = None,
-                 defer_eos_in_native_blocks: bool = False):
+                 defer_eos_in_native_blocks: bool = False, sampling: dict | None = None,
+                 thinking_budget: int | None = None):
         config = model.config
+        self.sampling = validate_sampling(sampling)
+        if thinking_budget is not None and (type(thinking_budget) is not int or thinking_budget < 1):
+            raise ValueError("Qwen4 thinking_budget must be a positive integer")
+        self.thinking_budget = thinking_budget
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
         self.signature = BackplaneSignature(config.model_type, config.hidden_size, config.max_position_embeddings, "model-owned")
@@ -304,6 +309,13 @@ class Qwen4AudioBackplane:
             self.think = reasoning_effort != "off"
         self.reasoning_effort = reasoning_effort
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
+        try:
+            think_end = tokenizer.tokenize_segment("</think>", allow_special=True)
+        except (KeyError, ValueError):
+            think_end = []
+        self.think_end_id = think_end[0] if len(think_end) == 1 and think_end[0] != think_start[0] else None
+        if thinking_budget is not None and self.think_end_id is None:
+            raise ValueError("Qwen4 thinking_budget requires a discrete </think> control token")
         self.defer_eos_in_native_blocks = defer_eos_in_native_blocks
         self._native_block_ends = {}
         if defer_eos_in_native_blocks:
@@ -434,7 +446,12 @@ class Qwen4AudioBackplane:
 
     def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None,
                            trace_decode=None, system_prefix_cache=None):
-        """Return native greedy IDs and whether the model emitted a pinned stop token."""
+        """Return native IDs and whether the model emitted a pinned stop token.
+
+        Decoding is greedy unless the backplane was given sampling settings. A thinking
+        budget closes the native reasoning block once it has used that many tokens, so
+        the spoken answer always keeps the rest of the generation budget.
+        """
         import torch
 
         if cancelled.is_set():
@@ -485,13 +502,21 @@ class Qwen4AudioBackplane:
                 self._prefill_with_system_cache(packed, system_prefix_cache)
                 if system_prefix_cache is not None else (self.prefill(packed), 0, 0)
             )
+            generator = sampling_generator(self.sampling, logits.logits.device)
+            thinking = self.think
             for step in range(max_new_tokens):
                 if cancelled.is_set():
                     finish("cancelled")
                     return None
                 scores = logits.logits[:, -1]
-                token = scores.argmax(-1, keepdim=True)
+                if (thinking and self.thinking_budget is not None
+                        and len(tokens) - seeded >= self.thinking_budget):
+                    token = torch.tensor([[self.think_end_id]], device=scores.device)
+                else:
+                    token = choose_token(scores, tokens[seeded:], self.sampling, generator)
                 token_id = token.item()
+                if token_id == self.think_end_id:
+                    thinking = False
                 if trace_decode is not None and first_token_ns is None:
                     first_token_ns = monotonic_ns()
                 if token_id in stop_ids:
@@ -500,8 +525,10 @@ class Qwen4AudioBackplane:
                         return tokens, True
                     scores = scores.clone()
                     scores[:, list(stop_ids)] = -torch.inf
-                    token = scores.argmax(-1, keepdim=True)
+                    token = choose_token(scores, tokens[seeded:], self.sampling, generator)
                     token_id = token.item()
+                    if token_id == self.think_end_id:
+                        thinking = False
                     if not bool(torch.isfinite(scores[0, token_id])):
                         raise RuntimeError("Qwen4 has no finite continuation inside its native assistant block")
                 if close_id is None:
@@ -557,6 +584,16 @@ class Qwen4AudioBackplane:
         if generation is None or cancelled.is_set():
             return None
         tokens, finished = generation
+        from training_suite import live_transcript
+
+        try:
+            raw = self.tokenizer.decode(list(tokens), skip_special_tokens=False)
+        except Exception as exc:
+            raw = f"[decode failed: {exc}]"
+        live_transcript.record("model_output", raw=raw, tokens=len(tokens), finished=bool(finished),
+                               max_new_tokens=max_new_tokens, thinking_budget=self.thinking_budget,
+                               sampling=self.sampling, history_messages=len(messages),
+                               history_tail=live_transcript.history_tail(messages))
         if not finished:
             raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
         decoded = self.parse_assistant_ids(tokens, self.tokenizer)
@@ -585,3 +622,70 @@ class Qwen4AudioBackplane:
                 continue
             return sentence
         return None
+
+
+_SAMPLING_KEYS = {"temperature", "top_p", "top_k", "repetition_penalty", "seed"}
+
+
+def validate_sampling(sampling: dict | None) -> dict | None:
+    """Check optional live decoding settings; None keeps exact greedy decoding."""
+    if sampling is None:
+        return None
+    if not isinstance(sampling, dict) or not sampling.keys() <= _SAMPLING_KEYS:
+        raise ValueError(f"Qwen4 sampling accepts only {sorted(_SAMPLING_KEYS)}")
+    temperature = sampling.get("temperature", 1.0)
+    top_p = sampling.get("top_p", 1.0)
+    top_k = sampling.get("top_k", 0)
+    penalty = sampling.get("repetition_penalty", 1.0)
+    seed = sampling.get("seed")
+    if (not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2
+            or not isinstance(top_p, (int, float)) or not 0 < top_p <= 1
+            or type(top_k) is not int or top_k < 0
+            or not isinstance(penalty, (int, float)) or not 1 <= penalty <= 2
+            or (seed is not None and type(seed) is not int)):
+        raise ValueError("Qwen4 sampling needs temperature 0-2, top_p in (0, 1], top_k >= 0, "
+                         "repetition_penalty 1-2 and an optional integer seed")
+    return dict(sampling)
+
+
+def sampling_generator(sampling: dict | None, device):
+    import torch
+
+    if not sampling or sampling.get("temperature", 1.0) == 0:
+        return None
+    generator = torch.Generator(device=device)
+    if sampling.get("seed") is None:
+        generator.seed()
+    else:
+        generator.manual_seed(sampling["seed"])
+    return generator
+
+
+def choose_token(scores, generated: list[int], sampling: dict | None, generator):
+    """Pick the next token greedily, or by penalized top-k/top-p sampling."""
+    import torch
+
+    if not sampling:
+        return scores.argmax(-1, keepdim=True)
+    scores = scores.float().clone()
+    penalty = sampling.get("repetition_penalty", 1.0)
+    if penalty != 1.0 and generated:
+        ids = torch.tensor(sorted(set(generated)), device=scores.device)
+        values = scores[:, ids]
+        scores[:, ids] = torch.where(values > 0, values / penalty, values * penalty)
+    temperature = sampling.get("temperature", 1.0)
+    if temperature == 0:
+        return scores.argmax(-1, keepdim=True)
+    scores = scores / temperature
+    top_k = sampling.get("top_k", 0)
+    if 0 < top_k < scores.shape[-1]:
+        kth = torch.topk(scores, top_k, dim=-1).values[..., -1:]
+        scores = scores.masked_fill(scores < kth, -torch.inf)
+    top_p = sampling.get("top_p", 1.0)
+    if top_p < 1.0:
+        ordered, order = torch.sort(scores, descending=True, dim=-1)
+        cumulative = torch.softmax(ordered, dim=-1).cumsum(-1)
+        drop = cumulative - torch.softmax(ordered, dim=-1) > top_p
+        scores = scores.scatter(-1, order, ordered.masked_fill(drop, -torch.inf))
+    probabilities = torch.softmax(scores, dim=-1)
+    return torch.multinomial(probabilities, 1, generator=generator)

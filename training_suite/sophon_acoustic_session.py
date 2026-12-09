@@ -212,6 +212,12 @@ class AcousticTurnSession:
             turn.committed = True
             self._trace(turn, "committed")
             self._changed.notify_all()
+        from training_suite import live_transcript
+
+        session = self.input_trace_id or self.turn_timing_trace_id or "session"
+        audio = live_transcript.save_input(session, generation, turn.pcm, AUDIO_SAMPLE_RATE)
+        live_transcript.record("input", session=session, generation=generation,
+                               seconds=round(len(turn.pcm) / 2 / AUDIO_SAMPLE_RATE, 2), audio=audio)
         if self.input_trace_id is not None:
             receipt = {"type": "trace.input.committed", "session": self.input_trace_id, "generation": generation,
                        "frames": len(turn.pcm) // INPUT_FRAME_BYTES, "pcm_sha256": hashlib.sha256(turn.pcm).hexdigest()}
@@ -332,6 +338,14 @@ class AcousticTurnSession:
             if self._active is not turn:
                 return False
             self._output.append(AcousticTurnEvent(turn.generation, event))
+            if isinstance(event, (NativeAssistantTurn, AcousticTurnDone)):
+                from training_suite import live_transcript
+
+                if isinstance(event, NativeAssistantTurn):
+                    live_transcript.record("reply", generation=turn.generation, text=event.text,
+                                           tool_calls=[call.name for call in event.calls])
+                else:
+                    live_transcript.record("done", generation=turn.generation, status=event.status, error=event.error)
             self._changed.notify_all()
             return True
 

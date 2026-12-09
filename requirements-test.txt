@@ -16,4 +16,6 @@ joblib
 pyarrow
 scikit-learn
 faster-whisper
+# faster-whisper 1.2 opens audio with av.open(metadata_errors=...), which av 17+ removed
+av<17
 aiohttp

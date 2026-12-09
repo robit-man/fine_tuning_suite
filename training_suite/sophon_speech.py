@@ -207,7 +207,8 @@ class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
-                 allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0):
+                 allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0,
+                 exclude_consumer_wait: bool = False):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -228,6 +229,7 @@ class SophonSpeech:
         self.allow_expression = allow_expression
         self.refresh_on_pcm = refresh_on_pcm
         self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
+        self.exclude_consumer_wait = exclude_consumer_wait
 
     @contextmanager
     def connect(self):
@@ -376,6 +378,7 @@ class SophonSpeech:
                         raise SophonSpeechError("invalid or oversized Sophon PCM stream")
                     if self.refresh_on_pcm:
                         deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)
+                    delivered_at = time.monotonic() if self.exclude_consumer_wait else None
                     if not self.end_fade_bytes:
                         yield frame
                     else:
@@ -385,6 +388,12 @@ class SophonSpeech:
                             yield stream[:-self.end_fade_bytes]
                         else:
                             tail = stream
+                    if delivered_at is not None:
+                        # A full playback queue delays the next pull from this iterator; that wait is playback,
+                        # not synthesis, so it does not spend either synthesis budget.
+                        waited = time.monotonic() - delivered_at
+                        deadline += waited
+                        utterance_deadline += waited
             finally:
                 if not finished:
                     try:

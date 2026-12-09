@@ -19,3 +19,8 @@ training_suite/logs/
 training_suite/outputs/
 training_suite/data/
 training_suite/vendor/
+
+# Run outputs, checkpoints and GGUF weights stay on disk; receipts and summaries are recorded in docs.
+/runs/
+# Downloaded source papers and their extracted text are local research inputs, not redistributable.
+.aiwg/research/sources/

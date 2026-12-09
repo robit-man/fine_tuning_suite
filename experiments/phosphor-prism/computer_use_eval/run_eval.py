@@ -32,7 +32,7 @@ from score import score  # noqa: E402
 from tasks import WORKSPACE, cases  # noqa: E402
 
 RATE = 16_000
-CASE_SECONDS = 420
+CASE_SECONDS = int(os.environ.get("CUE_CASE_SECONDS", "420"))
 FIREFOX_PREFS = """user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("startup.homepage_welcome_url", "");
@@ -228,7 +228,9 @@ def collect(args) -> None:
     rounds = args.trace / "rounds.jsonl"
     try:
         for seed in range(args.first_seed, args.first_seed + args.episodes):
-            for attempt in range(args.attempts):
+            # requests that need no tool get one more sample, so a failed one more often has a passing twin
+            tries = args.attempts + (1 if episode(seed)["kind"] == "no_action" else 0)
+            for attempt in range(tries):
                 receipt = args.out / f"train-{seed}-{attempt}.json"
                 if receipt.exists():
                     continue

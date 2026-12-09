@@ -82,8 +82,9 @@ def read_turn_media(path: Path) -> list[dict]:
 
 class _Duplex:
     def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, trace_final_text=False, prebuffer_ms=0,
-                 max_buffered_frames=None, turn_media=()):
+                 max_buffered_frames=None, turn_media=(), reasoning=None):
         self.socket = socket
+        self.reasoning = reasoning
         self.boundaries = boundaries
         self.open_player = open_player
         self.report = report
@@ -280,7 +281,10 @@ class _Duplex:
                 continue
             for boundary in boundaries:
                 if boundary.kind == "draft":
-                    await self.control("input.speech_stopped", through_seq=boundary.through_seq, **self.attachment)
+                    level = self.reasoning() if self.reasoning is not None else None
+                    choice = {"reasoning": level} if level not in (None, "auto") else {}
+                    await self.control("input.speech_stopped", through_seq=boundary.through_seq, **choice,
+                                       **self.attachment)
                     staged = await asyncio.wait_for(self.staged.get(), timeout=3)
                     if staged["through_seq"] != boundary.through_seq:
                         raise RuntimeError("native server staged the wrong input boundary")
@@ -311,7 +315,9 @@ async def run_live(
     token: str | None = None,
     prebuffer_ms: int = 0,
     turn_media: tuple[dict, ...] | list[dict] = (),
+    reasoning: Callable[[], str | None] | None = None,
 ) -> None:
+    """`reasoning` is read at each speech stop; a level other than None or "auto" overrides the server's."""
     endpoint = urlsplit(url)
     if (endpoint.scheme != "ws" or endpoint.hostname not in {"127.0.0.1", "::1", "localhost"}
             or endpoint.username is not None or endpoint.password is not None
@@ -343,7 +349,8 @@ async def run_live(
                 raise ValueError("the acoustic server does not advertise the requested turn media")
         log({"type": "client.session_ready"})
         duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, trace_final_text=trace_final_text,
-                         prebuffer_ms=prebuffer_ms, max_buffered_frames=limit, turn_media=turn_media)
+                         prebuffer_ms=prebuffer_ms, max_buffered_frames=limit, turn_media=turn_media,
+                         reasoning=reasoning)
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

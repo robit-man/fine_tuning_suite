@@ -79,6 +79,9 @@ _IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG"}
 _MAX_JSON_EVENT_BYTES = 65_536
 _SEND_TIMEOUT_S = 3.0
 _OUTPUT_POLL_S = 0.025
+# Optional per-turn thinking level on input.speech_stopped; "auto" keeps the server profile's level.
+_TURN_REASONING = ("auto", "off", "low", "high", "xhigh")
+
 _CONTROLS = {
     "input.speech_started": None,
     "input.speech_stopped": "through_seq",
@@ -147,6 +150,10 @@ def _control(message: str, *, accepts_current_image: bool, accepts_current_video
     expected = {"type"} if field is None else {"type", field}
     with_image = kind == "input.speech_stopped" and accepts_current_image and "image" in body
     with_video = kind == "input.speech_stopped" and accepts_current_video and "video" in body
+    if kind == "input.speech_stopped" and "reasoning" in body:
+        if body["reasoning"] not in _TURN_REASONING:
+            raise _ProtocolError("invalid_control_value")
+        expected.add("reasoning")
     if with_image and with_video:
         raise _ProtocolError("invalid_control_fields")
     if with_video:
@@ -323,7 +330,8 @@ class _Connection:
                 self.session.speech_started()
             elif kind == "input.speech_stopped":
                 try:
-                    generation = self.session.speech_stopped(_with_current_media(self.messages, media), through_seq=value)
+                    generation = self.session.speech_stopped(_with_current_media(self.messages, media), through_seq=value,
+                                                             reasoning=json.loads(message).get("reasoning"))
                 except (RuntimeError, ValueError):
                     self._reply({"type": "input.rejected", "reason": "invalid_speech_boundary"})
                 else:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import itertools
 import json
 import re
@@ -365,7 +366,7 @@ class NativeTurnRuntime:
         prefix = Future()
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
-            self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
+            contextvars.copy_context().run, self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
             on_speech_prefix=prefix.set_result, trace_decode=trace_decode,
         )
 

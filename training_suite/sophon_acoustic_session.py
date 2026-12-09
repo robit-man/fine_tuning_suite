@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS as TURN_REASONING_LEVELS, TURN_REASONING
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
 
 if TYPE_CHECKING:
@@ -86,6 +87,7 @@ class _Turn:
     generation: int
     messages: Sequence[dict]
     pcm: bytes
+    reasoning: str | None = None
     cancelled: Event = field(default_factory=Event)
     committed: bool = False
     terminal_received: bool = False
@@ -178,8 +180,16 @@ class AcousticTurnSession:
             del self._pcm[:(seq - buffered_start) * INPUT_FRAME_BYTES]
             return True
 
-    def speech_stopped(self, messages: Sequence[dict], *, through_seq: int) -> int:
-        """Schedule a private draft for a specific inclusive input boundary."""
+    def speech_stopped(self, messages: Sequence[dict], *, through_seq: int, reasoning: str | None = None) -> int:
+        """Schedule a private draft for a specific inclusive input boundary.
+
+        `reasoning` selects off, low, high or xhigh thinking for this turn only; None or "auto" keeps the
+        profile's level and lets the model decide how long to think within it.
+        """
+        if reasoning == "auto":
+            reasoning = None
+        if reasoning is not None and reasoning not in TURN_REASONING_LEVELS:
+            raise ValueError("unsupported reasoning level")
         history = deepcopy(messages)
         if not history or history[-1].get("role") != "user":
             raise ValueError("native audio requires a user message")
@@ -194,7 +204,7 @@ class AcousticTurnSession:
             if remaining_frames < 0 or boundary <= 0:
                 raise ValueError("speech-stop must identify a buffered audio frame")
             self._generation += 1
-            turn = _Turn(self._generation, history, bytes(self._pcm[:boundary]))
+            turn = _Turn(self._generation, history, bytes(self._pcm[:boundary]), reasoning)
             self._active = self._pending = turn
             self._trace(turn, "staged")
             self._changed.notify_all()
@@ -381,24 +391,12 @@ class AcousticTurnSession:
             observed = set()
             gate = AcousticCommitGate(release_reply, lambda: turn.committed,
                                       trace_decode if self.turn_timing_trace_id is not None else None)
-            with closing(self._run_turn(
-                turn.messages, media=media, cancelled=turn.cancelled,
-                await_commit=gate,
-            )) as events:
-                for event in events:
-                    if self.turn_timing_trace_id is not None:
-                        if isinstance(event, NativeAssistantTurn) and "first_reply" not in observed:
-                            self._trace(turn, "first_reply")
-                            observed.add("first_reply")
-                        if (isinstance(event, NativeAssistantTurn) and event.text
-                                and "first_public_text" not in observed):
-                            self._trace(turn, "first_public_text")
-                            observed.add("first_public_text")
-                        if isinstance(event, NativeSpeechFrame) and "first_nonzero_pcm" not in observed and any(event.pcm):
-                            self._trace(turn, "first_nonzero_pcm")
-                            observed.add("first_nonzero_pcm")
-                    if not self._emit(turn, event):
-                        return
+            selected = TURN_REASONING.set(turn.reasoning)
+            try:
+                if not self._generate_events(turn, media, gate, observed):
+                    return
+            finally:
+                TURN_REASONING.reset(selected)
         except Exception as exc:
             if self._await_commit(turn):
                 self._trace(turn, "worker_error")
@@ -408,3 +406,25 @@ class AcousticTurnSession:
         if self._await_commit(turn):
             self._trace(turn, "worker_done")
             self._emit(turn, AcousticTurnDone("ok"))
+
+    def _generate_events(self, turn: _Turn, media, gate, observed: set) -> bool:
+        """Emit the turn's events; return False when the client stopped accepting them."""
+        with closing(self._run_turn(
+            turn.messages, media=media, cancelled=turn.cancelled,
+            await_commit=gate,
+        )) as events:
+            for event in events:
+                if self.turn_timing_trace_id is not None:
+                    if isinstance(event, NativeAssistantTurn) and "first_reply" not in observed:
+                        self._trace(turn, "first_reply")
+                        observed.add("first_reply")
+                    if (isinstance(event, NativeAssistantTurn) and event.text
+                            and "first_public_text" not in observed):
+                        self._trace(turn, "first_public_text")
+                        observed.add("first_public_text")
+                    if isinstance(event, NativeSpeechFrame) and "first_nonzero_pcm" not in observed and any(event.pcm):
+                        self._trace(turn, "first_nonzero_pcm")
+                        observed.add("first_nonzero_pcm")
+                if not self._emit(turn, event):
+                    return False
+        return True

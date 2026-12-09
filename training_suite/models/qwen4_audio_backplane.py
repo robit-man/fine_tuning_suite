@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import importlib
 import re
@@ -17,6 +18,8 @@ from training_suite.models.backplane import BackplaneSignature
 from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
 
 QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
+# A client-selected reasoning level for the turn being decoded, or None to use the profile's level.
+TURN_REASONING: contextvars.ContextVar[str | None] = contextvars.ContextVar("qwen4_turn_reasoning", default=None)
 # Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
 _PREFILL_CHUNK_SIZE = 64
 _MIN_SYSTEM_PREFIX_TOKENS = 1_024
@@ -306,12 +309,12 @@ class Qwen4AudioBackplane:
             raise ValueError("Qwen4 tokenizer lacks discrete audio and thinking control tokens")
         self.model, self.tokenizer, self.encoder = model, tokenizer, encoder
         self.parse_assistant_ids = parse_assistant_ids
-        self.think = False if think is None else think
+        self._think = False if think is None else think
         if reasoning_effort is not None:
             if reasoning_effort not in QWEN4_REASONING_EFFORTS or think not in (None, reasoning_effort != "off"):
                 raise ValueError("unsupported or conflicting native Qwen4 reasoning controls")
-            self.think = reasoning_effort != "off"
-        self.reasoning_effort = reasoning_effort
+            self._think = reasoning_effort != "off"
+        self._reasoning_effort = reasoning_effort
         self.audio_token_id, self.think_start_id = marker[0], think_start[0]
         try:
             think_end = tokenizer.tokenize_segment("</think>", allow_special=True)
@@ -331,6 +334,15 @@ class Qwen4AudioBackplane:
                 raise ValueError("Qwen4 native block delimiters must be distinct control tokens")
             think_open, think_close, tool_open, tool_close = (tokens[0] for tokens in delimiters)
             self._native_block_ends = {think_open: think_close, tool_open: tool_close}
+
+    @property
+    def reasoning_effort(self) -> str | None:
+        return TURN_REASONING.get() or self._reasoning_effort
+
+    @property
+    def think(self) -> bool:
+        selected = TURN_REASONING.get()
+        return self._think if selected is None else selected != "off"
 
     def thinking_controls(self) -> dict:
         options = {"enable_thinking": self.think}

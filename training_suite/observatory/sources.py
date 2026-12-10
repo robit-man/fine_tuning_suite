@@ -1,0 +1,185 @@
+"""Attachable sources: observe a workflow from outside (log tails, file counts, process liveness), no restart.
+
+A source is a small JSON description:
+
+  {"id": "teacher", "workflow": "teacher-demos", "type": "jsonl", "path": "/x/teacher.log",
+   "require": "id", "pass_field": "passed", "total": 231, "process": "run_eval.py collect"}
+  {"type": "regex", "path": "/x/train.log", "pattern": "step (?P<done>\\d+)/(?P<total>\\d+) loss (?P<loss>[\\d.]+)"}
+  {"type": "glob", "pattern": "/x/out/*.json", "total": 300}
+  {"type": "process", "process": "fit_adapter"}
+
+Every type accepts "process" (a pgrep -f pattern: running while it matches, then "on_exit", default done) and
+report fields such as title, kind, curriculum, stage, unit, resources. Files are read from the start on attach,
+so counts include what happened before the observatory existed.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+PASSTHROUGH = ("title", "kind", "curriculum", "stage", "unit", "resources", "total")
+
+
+class Tail:
+    """Lines appended to a file since the last read; restarts from the top if the file is replaced or cut."""
+
+    def __init__(self, path: str):
+        self.path, self.offset, self.inode, self.partial = path, 0, None, ""
+
+    def lines(self) -> list[str]:
+        try:
+            info = os.stat(self.path)
+        except OSError:
+            return []
+        if info.st_ino != self.inode or info.st_size < self.offset:
+            self.inode, self.offset, self.partial = info.st_ino, 0, ""
+        with open(self.path, "rb") as handle:
+            handle.seek(self.offset)
+            chunk = handle.read(4 << 20)
+        self.offset += len(chunk)
+        text = self.partial + chunk.decode("utf-8", "replace").replace("\r", "\n")
+        *complete, self.partial = text.split("\n")
+        return complete
+
+
+def alive(pattern: str) -> bool:
+    found = subprocess.run(["pgrep", "-f", "--", pattern], capture_output=True, text=True)
+    own = {str(os.getpid())}
+    return any(pid and pid not in own for pid in found.stdout.split())
+
+
+class Source:
+    def __init__(self, spec: dict):
+        if spec.get("type") not in ("jsonl", "regex", "glob", "process"):
+            raise ValueError(f"unknown source type {spec.get('type')!r}")
+        if not spec.get("workflow"):
+            raise ValueError("a source needs a workflow id")
+        self.spec = spec
+        self.tail = Tail(spec["path"]) if spec["type"] in ("jsonl", "regex") else None
+        self.pattern = re.compile(spec["pattern"]) if spec["type"] == "regex" else None
+        self.counts = {"done": 0, "passed": 0, "failed": 0}
+
+    def poll(self) -> dict | None:
+        spec, event = self.spec, {"workflow": self.spec["workflow"], "source": self.spec.get("id")}
+        event.update({key: spec[key] for key in PASSTHROUGH if key in spec})
+        changed = False
+        if self.tail is not None:
+            before = self.tail.inode
+            lines = self.tail.lines()
+            if self.tail.inode != before and before is not None:
+                self.counts = {"done": 0, "passed": 0, "failed": 0}
+            for line in lines:
+                changed |= self._line(line, event)
+        if spec["type"] == "glob":
+            count = len(glob.glob(spec["pattern"]))
+            if count != self.counts["done"]:
+                self.counts["done"], changed = count, True
+        if spec["type"] in ("jsonl", "glob"):
+            event["done"] = self.counts["done"]
+            if spec.get("pass_field"):
+                event["passed"], event["failed"] = self.counts["passed"], self.counts["failed"]
+        if spec.get("process"):
+            running = alive(spec["process"])
+            status = "running" if running else spec.get("on_exit", "done")
+            if status != getattr(self, "status", None):
+                self.status, changed = status, True
+            event["status"] = status
+        first = not getattr(self, "reported", False)
+        self.reported = True
+        return event if changed or first else None
+
+    def _line(self, line: str, event: dict) -> bool:
+        spec = self.spec
+        if spec["type"] == "jsonl":
+            if not line.startswith("{"):
+                return False
+            try:
+                row = json.loads(line)
+            except ValueError:
+                return False
+            if not isinstance(row, dict) or (spec.get("require") and spec["require"] not in row):
+                return False
+            self.counts["done"] += 1
+            field = spec.get("pass_field")
+            if field:
+                self.counts["passed" if row.get(field) else "failed"] += 1
+            event["message"] = " ".join(f"{k}={v}" for k, v in row.items())[:300]
+            numbers = {k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+            if numbers:
+                event.setdefault("metrics", {}).update(numbers)
+            return True
+        found = self.pattern.search(line)
+        if not found:
+            return False
+        for key, value in found.groupdict().items():
+            if value is None:
+                continue
+            if key in ("done", "total", "passed", "failed"):
+                event[key] = float(value)
+            elif key in ("stage", "message"):
+                event[key] = value
+            else:
+                try:
+                    event.setdefault("metrics", {})[key] = float(value)
+                except ValueError:
+                    pass
+        return True
+
+
+class Watcher(threading.Thread):
+    """Polls every attached source and feeds changes to the store; persists the attachment list."""
+
+    def __init__(self, store, saved: Path, interval: float = 2.0):
+        super().__init__(daemon=True, name="observatory-sources")
+        self.store, self.saved, self.interval = store, saved, interval
+        self.sources: dict[str, Source] = {}
+        self.lock = threading.Lock()
+        if saved.exists():
+            for spec in json.loads(saved.read_text() or "[]"):
+                try:
+                    self.attach(spec, persist=False)
+                except (ValueError, KeyError, re.error):
+                    pass
+
+    def attach(self, spec: dict, persist: bool = True) -> str:
+        spec = dict(spec)
+        spec.setdefault("id", spec["workflow"] + ":" + spec["type"])
+        source = Source(spec)
+        with self.lock:
+            self.sources[spec["id"]] = source
+        if persist:
+            self._persist()
+        return spec["id"]
+
+    def detach(self, source_id: str) -> bool:
+        with self.lock:
+            found = self.sources.pop(source_id, None) is not None
+        self._persist()
+        return found
+
+    def specs(self) -> list[dict]:
+        with self.lock:
+            return [source.spec for source in self.sources.values()]
+
+    def _persist(self) -> None:
+        self.saved.write_text(json.dumps(self.specs(), indent=1))
+
+    def run(self) -> None:
+        while True:
+            with self.lock:
+                sources = list(self.sources.values())
+            for source in sources:
+                try:
+                    event = source.poll()
+                    if event is not None:
+                        self.store.report({k: v for k, v in event.items() if k != "source"})
+                except Exception as error:  # a broken source must never stop the others
+                    self.store.report({"workflow": source.spec["workflow"], "message": f"source error: {error}"})
+            time.sleep(self.interval)

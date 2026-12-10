@@ -13,6 +13,19 @@
   visible. Verify the requested end-to-end result before telling the user that
   a latency target was reached.
 
+## Observatory
+
+- At the start of any work in this repo, launch the observatory with the `observe_launch` MCP tool or
+  `python -m training_suite.observatory launch`. It opens a window on this machine and is safe to call again.
+- Make every training, eval, collection, dataset build or other long workflow visible there:
+  - For a job that is already running, use `observe_attach` (a log tail, file count or process pattern), so it
+    keeps running untouched.
+  - Otherwise, report states with `observe_report`, `client.report` or `python -m training_suite.observatory push`.
+  - Link each workflow to its curriculum and stage, and list what it holds (`gpu:N`, `lease:OWNER`, `port:N`).
+- Keep the curriculum in `training_suite/observatory/curricula/` current: mark stages done or failed with
+  `observe_stage`, and add new stages as plans change. Report misses and failures as they happen.
+- The observatory only observes. Never make a workflow depend on it. See `training_suite/observatory/README.md`.
+
 Read `training_suite/AGENTS.md` when working in the training suite.
 
 ## Speech engines

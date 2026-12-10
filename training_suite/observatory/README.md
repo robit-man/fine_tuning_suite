@@ -1,0 +1,52 @@
+# Fine-tuning observatory
+
+An isolated observation layer for this machine: curricula, workflow progress with time estimates, and GPU, lease
+and port use, in a desktop window. Workflows never depend on it. It only reads logs, files and system probes, and
+accepts small JSON states. Starting it, stopping it, or losing it changes nothing about a run.
+
+```
+python -m training_suite.observatory launch          # daemon + window (idempotent)
+python -m training_suite.observatory status          # text summary
+```
+
+The daemon listens on `127.0.0.1:7870` (`FTS_OBSERVATORY_PORT`). It keeps its state in
+`~/.local/state/fine-tuning-observatory/`, and its MCP server is registered in the repo's `.mcp.json`.
+
+## Plugging a workflow in
+
+There are three ways, and none needs a restart:
+
+1. **Attach to a running job from outside.** Use this for anything already running, or anything you don't want to edit:
+   ```
+   python -m training_suite.observatory attach '{"workflow": "fit-r1", "type": "regex",
+     "path": "/x/fit.log", "pattern": "step (?P<done>\\d+)/(?P<total>\\d+).*loss (?P<loss>[\\d.]+)",
+     "process": "[f]it_adapter", "on_exit": "done", "kind": "train", "curriculum": "phosphor-prism-computer-use",
+     "stage": "train", "resources": ["gpu:0", "lease:my-lease-owner"]}'
+   ```
+   Source types:
+   - `jsonl`: counts JSON lines. `require` names a key a line must have; `pass_field` counts pass and fail.
+   - `regex`: named groups `done`, `total`, `passed`, `failed`, `stage` and `message`; any other group becomes a metric.
+   - `glob`: counts the files matching a pattern.
+   - `process`: follows liveness only.
+
+   Files are read from the start, so the counts include history. In a `process` pattern, bracket one character
+   (`[f]it_adapter`) so the pattern doesn't match shells that merely mention it.
+2. **Push states.** From Python, use `from training_suite.observatory.client import report`, then
+   `report("fit-r1", done=step, total=n, metrics={"loss": x})`. From a shell, use
+   `python -m training_suite.observatory push fit-r1 done=12 total=300 metric.loss=0.4`. Either one is a no-op
+   when the daemon is down.
+3. **Use the MCP tools:** `observe_launch`, `observe_state`, `observe_report`, `observe_attach`,
+   `observe_detach`, `observe_stage`, `observe_curriculum` and `observe_forget`.
+
+Resources a workflow lists (`gpu:<index|uuid>`, `lease:<broker owner>`, `port:<n>`, `path:<dir>`) are drawn as
+threads to those GPUs and ports. Hovering a workflow highlights everything it holds.
+
+## Curricula
+
+Curricula live in `curricula/*.json`: `id`, `revision`, `title`, `goal`, `targets`, `stages`
+(`id`, `title`, `status`, `workflows`, `estimate_minutes`, `note`) and `sources`. A stage's status and ETA come
+from its linked workflows. Planned estimates fill in where nothing has been measured yet, and the window labels
+them as estimates. Raise `revision` to make the daemon reload a changed file. Live stage edits go through
+`observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
+
+ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.

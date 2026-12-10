@@ -1,0 +1,153 @@
+"""The observatory daemon: an HTTP + server-sent-events API on 127.0.0.1 and the window's page.
+
+  GET  /                  the page            GET  /api/state    everything, once
+  GET  /api/stream        state on change      GET  /api/health   {"ok": true}
+  POST /api/report        one state or a list  POST /api/curriculum  a curriculum definition
+  POST /api/stage         {curriculum, stage, status?, note?}
+  POST /api/attach        a source spec        POST /api/detach   {"id"}
+  POST /api/forget        {"workflow"}
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from training_suite.observatory import paths
+from training_suite.observatory.resources import Probe
+from training_suite.observatory.sources import Watcher
+from training_suite.observatory.store import Store
+
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".svg": "image/svg+xml"}
+
+
+class Observatory:
+    def __init__(self):
+        state = paths.state_dir()
+        self.store = Store(state / "snapshot.json")
+        self.probe = Probe()
+        self.watcher = Watcher(self.store, state / "sources.json")
+        self.load_curricula()
+
+    def load_curricula(self) -> None:
+        for path in sorted(paths.CURRICULA.glob("*.json")):
+            definition = json.loads(path.read_text())
+            known = self.store.curricula.get(definition["id"])
+            changed = known is None or known.get("revision") != definition.get("revision")
+            if changed:  # a new revision of the file replaces stages and its sources; otherwise live edits stay
+                self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
+            attached = {spec["id"] for spec in self.watcher.specs()}
+            for spec in definition.get("sources", []):
+                if changed or spec.get("id") not in attached:
+                    self.watcher.attach({"curriculum": definition["id"], **spec})
+
+    def state(self) -> dict:
+        return {**self.store.view(), "resources": self.probe.view(), "sources": self.watcher.specs()}
+
+    def start(self) -> None:
+        self.probe.start()
+        self.watcher.start()
+        threading.Thread(target=self._saver, daemon=True, name="observatory-saver").start()
+
+    def _saver(self) -> None:
+        while True:
+            time.sleep(15)
+            self.store.save()
+
+
+def handler(observatory: Observatory):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_):
+            pass
+
+        def _json(self, body, status: int = 200) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            route = self.path.split("?", 1)[0]
+            if route == "/api/health":
+                return self._json({"ok": True, "service": "fine-tuning-observatory"})
+            if route == "/api/state":
+                return self._json(observatory.state())
+            if route == "/api/stream":
+                return self._stream()
+            name = "index.html" if route in ("/", "/index.html") else route.removeprefix("/static/")
+            target = (paths.STATIC / name).resolve()
+            if paths.STATIC not in target.parents or not target.is_file():
+                return self._json({"error": "not found"}, 404)
+            data = target.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", TYPES.get(target.suffix, "application/octet-stream"))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _stream(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            version = -1
+            try:
+                while True:
+                    version = observatory.store.wait(version, timeout=5.0)
+                    self.wfile.write(b"data: " + json.dumps(observatory.state()).encode() + b"\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+        def do_POST(self):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                return self._json(self._post(self.path.split("?", 1)[0], body))
+            except (ValueError, KeyError, TypeError) as error:
+                return self._json({"error": str(error)}, 400)
+
+        def _post(self, route: str, body):
+            store, watcher = observatory.store, observatory.watcher
+            if route == "/api/report":
+                events = body if isinstance(body, list) else [body]
+                return {"workflows": [store.report(event)["id"] for event in events]}
+            if route == "/api/curriculum":
+                store.curriculum({k: v for k, v in body.items() if k != "sources"})
+                ids = [watcher.attach({"curriculum": body["id"], **spec}) for spec in body.get("sources", [])]
+                return {"curriculum": body["id"], "sources": ids}
+            if route == "/api/stage":
+                store.stage(body["curriculum"], body["stage"], status=body.get("status"), note=body.get("note"),
+                            workflows=body.get("workflows"), estimate_minutes=body.get("estimate_minutes"))
+                return {"ok": True}
+            if route == "/api/attach":
+                return {"source": watcher.attach(body)}
+            if route == "/api/detach":
+                return {"detached": watcher.detach(body["id"])}
+            if route == "/api/forget":
+                store.forget(body["workflow"])
+                return {"ok": True}
+            raise KeyError(f"no route {route}")
+
+    return Handler
+
+
+def serve() -> None:
+    observatory = Observatory()
+    server = ThreadingHTTPServer((paths.HOST, paths.PORT), handler(observatory))
+    server.daemon_threads = True
+    observatory.start()
+    print(json.dumps({"status": "ready", "url": paths.base_url()}), flush=True)
+    try:
+        server.serve_forever()
+    finally:
+        observatory.store.save()

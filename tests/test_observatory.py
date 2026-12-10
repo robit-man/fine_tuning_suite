@@ -1,0 +1,69 @@
+import json
+
+from training_suite.observatory import mcp_server
+from training_suite.observatory.estimate import Rate
+from training_suite.observatory.sources import Source
+from training_suite.observatory.store import Store
+
+
+def test_rate_waits_for_live_increments_then_estimates():
+    rate = Rate()
+    rate.add(50, 0)  # backfilled on attach
+    rate.add(51, 60)
+    assert rate.eta_seconds(51, 100) is None
+    rate.add(52, 120)
+    rate.add(53, 180)
+    assert 2500 < rate.eta_seconds(53, 100) < 3500
+
+
+def test_report_merges_progress_metrics_and_dedupes_log():
+    store = Store()
+    store.report({"workflow": "fit", "done": 1, "total": 4, "metrics": {"loss": 0.9}, "message": "go", "time": 10})
+    store.report({"workflow": "fit", "done": 4, "metrics": {"loss": 0.5}, "message": "go", "time": 20})
+    workflow = store.view()["workflows"]["fit"]
+    assert workflow["status"] == "done" and workflow["metrics"]["loss"][-1][1] == 0.5
+    assert len(workflow["log"]) == 1
+
+
+def test_curriculum_stage_follows_linked_workflow_and_sums_estimates():
+    store = Store()
+    store.curriculum({"id": "c", "stages": [
+        {"id": "a", "title": "A", "workflows": ["w"]}, {"id": "b", "title": "B", "estimate_minutes": 10}]})
+    store.report({"workflow": "w", "done": 1, "total": 2})
+    view = store.view()["curricula"][0]
+    assert view["stages"][0]["status"] == "running"
+    assert view["remaining_seconds"] == 600 and not view["remaining_complete"]
+
+
+def test_jsonl_source_counts_passes_from_the_start_and_new_lines(tmp_path):
+    log = tmp_path / "run.log"
+    log.write_text('noise\n{"id": "a", "passed": true}\n{"id": "b", "passed": false}\n')
+    source = Source({"workflow": "w", "type": "jsonl", "path": str(log), "require": "id", "pass_field": "passed"})
+    event = source.poll()
+    assert (event["done"], event["passed"], event["failed"]) == (2, 1, 1)
+    assert source.poll() is None
+    with log.open("a") as handle:
+        handle.write('{"id": "c", "passed": true, "seconds": 4.5}\n')
+    event = source.poll()
+    assert event["done"] == 3 and event["metrics"]["seconds"] == 4.5
+
+
+def test_regex_source_reads_progress_and_metrics(tmp_path):
+    log = tmp_path / "fit.log"
+    log.write_text("step 3/10 loss 0.75\r step 4/10 loss 0.70\n")
+    source = Source({"workflow": "fit", "type": "regex", "path": str(log),
+                     "pattern": r"step (?P<done>\d+)/(?P<total>\d+) loss (?P<loss>[\d.]+)"})
+    event = source.poll()
+    assert (event["done"], event["total"], event["metrics"]["loss"]) == (4, 10, 0.70)
+
+
+def test_mcp_lists_tools_and_answers_without_a_daemon(monkeypatch):
+    listed = mcp_server.respond({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    names = {tool["name"] for tool in listed["result"]["tools"]}
+    assert {"observe_launch", "observe_report", "observe_attach", "observe_stage"} <= names
+    monkeypatch.setattr(mcp_server.client, "ensure_running", lambda: False)
+    monkeypatch.setattr(mcp_server.client, "call", lambda route, body=None, timeout=1.5: {"error": "unreachable"})
+    answer = mcp_server.respond({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                 "params": {"name": "observe_report", "arguments": {"workflow": "w", "done": 1}}})
+    assert answer["result"]["isError"] is True
+    assert mcp_server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None

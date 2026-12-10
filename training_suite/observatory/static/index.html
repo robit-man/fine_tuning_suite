@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Fine-tuning observatory</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Fine-tuning observatory</div>
+  <div class="live" id="live"><span class="dot"></span><span id="live-text">connecting</span></div>
+  <div class="host" id="host"></div>
+  <div class="scale" role="group" aria-label="Interface scale">
+    <button id="zoom-out" title="Smaller (Ctrl -)" aria-label="Smaller">&minus;</button>
+    <span id="zoom-level">100%</span>
+    <button id="zoom-in" title="Larger (Ctrl +)" aria-label="Larger">+</button>
+  </div>
+  <div class="clock" id="clock"></div>
+</header>
+<main class="grid" id="grid">
+  <svg class="threads" id="threads" aria-hidden="true"></svg>
+  <section class="col left">
+    <div id="curricula"></div>
+    <h2 class="section">Workflows <span class="hint">reported or attached; nothing here can stop or change them</span></h2>
+    <div id="workflows" class="workflows"></div>
+  </section>
+  <section class="col right">
+    <h2 class="section">Accelerators <span class="hint">memory by broker lease; threads show which workflow holds what</span></h2>
+    <div id="gpus" class="gpus"></div>
+    <h2 class="section">Listening ports <span class="hint">held by a workflow or by a GPU process</span></h2>
+    <div id="ports" class="ports"></div>
+    <h2 class="section">Attached sources</h2>
+    <div id="sources" class="sources"></div>
+  </section>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="/static/util.js"></script>
+<script src="/static/curriculum.js"></script>
+<script src="/static/resources.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

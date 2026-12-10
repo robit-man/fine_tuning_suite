@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 5,
+  "revision": 6,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -48,7 +48,7 @@
         "model-attempts-r2"
       ],
       "estimate_minutes": 60,
-      "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs against the teacher demos. r2: seeds 1016-1075, one try each, on the world site."
+      "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs. Stopped at 30 seeds: most failures match the teacher's first step, so more attempts add few pairs."
     },
     {
       "id": "noaction",
@@ -143,10 +143,10 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/attempts-r2.log",
       "require": "id",
       "pass_field": "passed",
-      "total": 60,
+      "total": 30,
       "unit": "seeds",
       "process": "[r]un_eval.py collect .*--attempts 1",
-      "title": "Model attempts r2: seeds 1016-1075, 1 try each, world site",
+      "title": "Model attempts r2: seeds 1016-1045 (stopped at 30), 1 try each, world site",
       "kind": "collect",
       "curriculum": "phosphor-prism-computer-use",
       "stage": "attempts",

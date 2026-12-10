@@ -1,13 +1,13 @@
 {
   "id": "phosphor-voice",
-  "revision": 7,
+  "revision": 8,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
     {
       "name": "Human waveform reconstruction",
       "target": "At most 1.5 percentage points added word error on the 200-clip panel",
-      "current": "200 protected clips scored. Source word error was 2.28% and native reconstruction was 4.94%, exceeding the 1.50-point increase limit."
+      "current": "Native reconstruction was 4.94% word error against 2.28% for source. The fixed-token diagnostic without the residual reached 3.09%. Independent qualification is pending."
     },
     {
       "name": "Voice pilot",
@@ -63,6 +63,12 @@
       "title": "Isolate the acoustic residual with fixed codec tokens",
       "status": "planned",
       "note": "Replay the archived protected frames through the frozen decoder. Compare native conditioning with the same predicted tokens and the residual removed."
+    },
+    {
+      "id": "fresh-panel",
+      "title": "Register a fresh speaker-disjoint voice qualification panel",
+      "status": "planned",
+      "note": "Use the pinned test-clean archive, excluding all prior reconstruction speakers and transcripts. Evaluation only."
     },
     {
       "id": "corpus-provenance",

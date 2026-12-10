@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 6,
+  "revision": 7,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -57,6 +57,12 @@
       "status": "planned",
       "estimate_minutes": 20,
       "note": "Compare 48 refinement updates with the archived 24-update arm using the same 12 development clips, model, seed and scores."
+    },
+    {
+      "id": "residual-audit",
+      "title": "Isolate the acoustic residual with fixed codec tokens",
+      "status": "planned",
+      "note": "Replay the archived protected frames through the frozen decoder. Compare native conditioning with the same predicted tokens and the residual removed."
     },
     {
       "id": "corpus-provenance",

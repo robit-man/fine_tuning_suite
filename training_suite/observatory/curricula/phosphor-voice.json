@@ -1,0 +1,62 @@
+{
+  "id": "phosphor-voice",
+  "revision": 3,
+  "title": "Phosphor - voice training",
+  "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
+  "targets": [
+    {
+      "name": "Human waveform reconstruction",
+      "target": "At most 1.5 percentage points added word error on the 200-clip panel",
+      "current": "Previous 12-clip diagnostic: 3.67% source, 7.34% native reconstruction"
+    },
+    {
+      "name": "Voice pilot",
+      "target": "Three passing pilot seeds with pinned data, targets and scoring",
+      "current": "Awaiting campaign admission"
+    },
+    {
+      "name": "Deployment",
+      "target": "Pass blind listening and live microphone-to-speaker evaluation",
+      "current": "Awaiting a qualified voice checkpoint"
+    }
+  ],
+  "stages": [
+    {
+      "id": "reconstruction-diagnostic",
+      "title": "Fit and score native Talker frames from human speech",
+      "status": "planned",
+      "estimate_minutes": 15
+    },
+    {
+      "id": "reconstruction-refinement",
+      "title": "Refine verified native frames and test the continuous residual",
+      "status": "planned",
+      "estimate_minutes": 8
+    },
+    {
+      "id": "protected-panel",
+      "title": "Register the independent human reconstruction panel",
+      "status": "planned"
+    },
+    {
+      "id": "admission",
+      "title": "Qualify reconstruction, voice conditioning and checkpoint scoring",
+      "status": "planned"
+    },
+    {
+      "id": "pilots",
+      "title": "Run the registered three-seed pilots",
+      "status": "planned"
+    },
+    {
+      "id": "train",
+      "title": "Train and review checkpointed voice segments",
+      "status": "planned"
+    },
+    {
+      "id": "deploy",
+      "title": "Run blind listening and live voice tests, then deploy",
+      "status": "planned"
+    }
+  ]
+}

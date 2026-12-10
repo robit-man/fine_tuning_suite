@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 7,
+  "revision": 8,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -70,15 +70,15 @@
     {
       "id": "trial",
       "title": "Adapter fit trial",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 30,
-      "note": "Check 33 rows and run 20 GPU0 updates on the host-28 profile using native screenshot positions."
+      "note": "All 33 rows packed and all 20 GPU0 updates completed with finite loss. The saved host-28 trial adapter passed its digest check."
     },
     {
       "id": "train",
       "title": "Train adapter on GPU0 (host-28 profile)",
       "status": "pending",
-      "estimate_minutes": 60,
+      "estimate_minutes": 120,
       "note": "300 attention LoRA updates with a 50% sampling probability for no-action rows."
     },
     {

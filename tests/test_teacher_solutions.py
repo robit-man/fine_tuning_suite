@@ -30,6 +30,6 @@ def test_search_clicks_left_of_the_button_into_the_box():
     messages = [{"role": "user", "content": "x"}]
     for _ in range(2):  # screenshot round, then find_text round
         messages += [{"role": "assistant", "content": ""}, {"role": "tool", "name": "computer", "content": json.dumps(
-            {"status": "ok", "data": {"matches": [{"text": "[Search]", "x": 490, "y": 288, "box": [463, 279, 517, 298]}]}})}]
+            {"status": "ok", "data": {"matches": [{"text": "Search", "x": 76, "y": 28, "box": [56, 23, 96, 33]}, {"text": "[Search]", "x": 490, "y": 288, "box": [463, 279, 517, 298]}]}})}]
     raw = next_raw(case, messages)
     assert "<parameter=x>\n343\n" in raw and "<parameter=y>\n288\n" in raw

@@ -126,7 +126,7 @@ def browser(case):
     if start == "/find.html":
         name = re.search(r"find the (.+?), then", prompt).group(1)
         return [screenshot("Let me see the search page."),
-                {"click_text": "Search", "offset_x": -120, "then": [{"action": "type", "text": name},
+                {"click_text": "Search", "pick": "last", "offset_x": -120, "then": [{"action": "type", "text": name},
                                                                     {"action": "key", "text": "Return"}],
                  "think": f"Click into the search box left of the button and search for {name}."},
                 {"click_text": name, "then": [], "think": "Open its result."},

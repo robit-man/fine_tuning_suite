@@ -74,7 +74,7 @@ def next_raw(case: dict, messages: list[dict]) -> str | None:
     matches = _data(results[-1]).get("matches") if results else None
     if not matches:
         return None
-    first = matches[0]
+    first = matches[-1] if step.get("pick") == "last" else matches[0]  # last: e.g. a button below a same-named title
     x = first["x"]
     if step.get("offset_x"):  # a point beside the found text, e.g. the box left of its button
         x = (first.get("box") or [first["x"]])[0] + step["offset_x"]

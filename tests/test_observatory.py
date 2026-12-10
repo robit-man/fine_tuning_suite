@@ -113,3 +113,13 @@ def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     store = Store()
     result = store.report({"workflow": "w", "log": "lease refused", "colour": "red"})
     assert result["log"][-1][1] == "lease refused" and result["ignored"] == ["colour"]
+
+
+def test_jsonl_unique_counts_distinct_ids(tmp_path):
+    from training_suite.observatory.sources import Source
+
+    log = tmp_path / "a.log"
+    log.write_text('{"id": "s1", "passed": true}\n{"id": "s1", "passed": false}\n{"id": "s2", "passed": false}\n')
+    event = Source({"id": "x", "workflow": "x", "type": "jsonl", "path": str(log), "unique": "id",
+                    "pass_field": "passed"}).poll()
+    assert event["done"] == 2 and event["passed"] == 1 and event["failed"] == 2

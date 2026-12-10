@@ -136,6 +136,21 @@ class Firefox:
 
 
 async def replay(url: str, token: str, wav: Path) -> tuple[list[dict], str, bytes]:
+    """One spoken turn; waits out a full server (close 1013: an abandoned turn still decoding) for up to 10 minutes."""
+    from websockets.exceptions import ConnectionClosedError
+
+    for wait in [5, 10, 20, 30, 45, 60, 60, 90, 120, 160]:
+        try:
+            return await _replay(url, token, wav)
+        except ConnectionClosedError as error:
+            if getattr(error.rcvd, "code", None) != 1013:
+                raise
+            print(json.dumps({"retry": "acoustic session capacity", "wait_s": wait}), file=sys.stderr, flush=True)
+            await asyncio.sleep(wait)
+    return await _replay(url, token, wav)
+
+
+async def _replay(url: str, token: str, wav: Path) -> tuple[list[dict], str, bytes]:
     from probe_native_acoustic_websocket import read_pcm_fixture, stage_and_commit
     from training_suite.sophon_acoustic_websocket import OUTPUT_HEADER
 

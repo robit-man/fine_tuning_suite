@@ -77,6 +77,7 @@ class Source:
             lines = self.tail.lines()
             if self.tail.inode != before and before is not None:
                 self.counts = {"done": 0, "passed": 0, "failed": 0}
+                self.seen = set()
             for line in lines:
                 changed |= self._line(line, event)
         if spec["type"] == "glob":
@@ -109,7 +110,13 @@ class Source:
                 return False
             if not isinstance(row, dict) or (spec.get("require") and spec["require"] not in row):
                 return False
-            self.counts["done"] += 1
+            if spec.get("unique"):  # progress counts distinct values of this field, e.g. seeds with several tries
+                seen = self.__dict__.setdefault("seen", set())
+                if row.get(spec["unique"]) not in seen:
+                    seen.add(row.get(spec["unique"]))
+                    self.counts["done"] += 1
+            else:
+                self.counts["done"] += 1
             field = spec.get("pass_field")
             if field:
                 self.counts["passed" if row.get(field) else "failed"] += 1

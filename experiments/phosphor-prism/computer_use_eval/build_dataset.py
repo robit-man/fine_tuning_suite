@@ -11,6 +11,10 @@ Sources, all from the model's own runs on randomized training worlds (never the 
   * when one attempt of a seed passed and another failed, their first rounds (same state) form a pair;
   * a failed file episode whose only fault was writing the spoken name literally ("notes_dot_t_x_t.txt")
     gets that one round corrected to the real file name, which the task defines, and supervised;
+  * a passing teacher demonstration (teacher_serve.py) gives every round whose text is exactly the scripted
+    step for that state (a round the model decoded after a failed screen read is left out);
+  * when a seed has a passing demonstration and a failed model attempt, their first rounds (same state) form a
+    pair preferring the demonstration's step;
   * a failed form episode that typed a misheard value ("Filik Whitlock" for Felix Whitlock) gets that
     round's typed text replaced by the value the spoken request named, as a supervised row and as a
     pair preferring the correction over the original at the identical state.
@@ -108,9 +112,29 @@ def main() -> None:
         return {"episode": receipt["case"]["id"], "messages": traced["messages"], "tools": traced["tools"],
                 "audio_index": traced["audio_index"], "wav": receipt["wav"]}
 
-    for seed, attempts in by_seed.items():
+    from teacher import next_raw
+    from train_tasks import episode
+
+    for seed, every in by_seed.items():
+        demos = [a for a in every if a.get("teacher") and a["outcome"]["passed"] and a["traced"]]
+        attempts = [a for a in every if not a.get("teacher")]
+        full = episode(int(seed.rsplit("-", 1)[1])) if demos else None
+        for receipt in demos[:1]:
+            for traced in receipt["traced"]:
+                if traced["finished"] and traced["raw"] == next_raw(full, traced["messages"]):
+                    rows.append({"kind": "sft", **base(receipt, traced), "target": traced["raw"], "teacher": True})
+                    counts[f"teacher_{receipt['case']['kind']}"] += 1
+        model_failed = [a for a in attempts if not a["outcome"]["passed"] and a["traced"]]
+        if demos and model_failed:
+            good, bad = demos[0]["traced"][0], model_failed[0]["traced"][0]
+            if good["messages"] == bad["messages"] and decision(good["raw"]) != decision(bad["raw"]):
+                rows.append({"kind": "pair", **base(demos[0], good), "chosen": good["raw"], "rejected": bad["raw"],
+                             "teacher": True})
+                counts[f"teacher_pair_{demos[0]['case']['kind']}"] += 1
+            elif good["messages"] != bad["messages"]:
+                counts["teacher_pair_state_differs"] += 1
         passed = [a for a in attempts if a["outcome"]["passed"] and a["traced"]]
-        failed = [a for a in attempts if not a["outcome"]["passed"] and a["traced"]]
+        failed = model_failed
         for receipt in passed[:1]:
             for traced in receipt["traced"]:
                 if traced["finished"]:

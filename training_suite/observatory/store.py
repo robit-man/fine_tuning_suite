@@ -129,6 +129,7 @@ class Store:
                 if workflow["status"] == "running" and now - workflow.get("updated", now) > workflow.get("stale_after", 900):
                     workflow["status"] = "stale"
             curricula = [self._resolve(curriculum, workflows, now) for curriculum in self.curricula.values()]
+            curricula.sort(key=lambda curriculum: (not curriculum["running"], -(curriculum["idle_since"] or 0)))
             return {"version": self.version, "time": now, "curricula": curricula, "workflows": workflows}
 
     @staticmethod
@@ -181,7 +182,7 @@ class Store:
                 known = False
             stages.append(stage)
         running = [w for w in active if w["status"] in ("running", "waiting") and w.get("kind") != "server"]
-        last = max((w.get("updated", 0) for w in active), default=None)
+        last = max((w.get("updated", 0) for w in active if w.get("kind") != "server"), default=None)
         return {**curriculum, "stages": stages, "remaining_seconds": round(measured + planned),
                 "measured_seconds": round(measured), "planned_seconds": round(planned), "remaining_complete": known,
                 "running": [w["id"] for w in running], "idle_since": None if running else last}

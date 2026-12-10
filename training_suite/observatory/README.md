@@ -51,6 +51,10 @@ them as estimates. Raise `revision` to make the daemon reload a changed file. Li
 
 ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.
 
+Curricula with running or waiting jobs appear first. Idle curricula are ordered by the last update from a job, excluding serving processes.
+
+On December 10, 2026, the completed Prism computer-use curriculum appeared above active Phosphor voice training. The dashboard used registration order, so registering the voice run left it below the older campaign. The ordering now comes from live job state.
+
 ## GPU memory, the broker and Ollama
 
 The Accelerators panel splits each GPU's memory into broker leases (colored by the workflow that holds them),

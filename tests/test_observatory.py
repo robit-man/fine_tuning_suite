@@ -36,6 +36,25 @@ def test_curriculum_stage_follows_linked_workflow_and_sums_estimates():
     assert view["remaining_seconds"] == 600 and not view["remaining_complete"]
 
 
+def test_curricula_prioritize_live_jobs_and_keep_recent_runs_above_history():
+    store = Store()
+    now = time.time()
+    for name in ("computer-use", "voice", "unstarted"):
+        store.curriculum({"id": name, "stages": [{"id": "train"}]})
+    store.report({"workflow": "old", "curriculum": "computer-use", "stage": "train", "status": "done",
+                  "time": now - 120})
+    store.report({"workflow": "fit", "curriculum": "voice", "stage": "train", "status": "running",
+                  "time": now - 60})
+    store.report({"workflow": "server", "curriculum": "computer-use", "stage": "train", "kind": "server",
+                  "time": now})
+    assert [row["id"] for row in store.view()["curricula"]] == ["voice", "computer-use", "unstarted"]
+
+    store.report({"workflow": "fit", "status": "done", "time": now})
+    view = store.view()["curricula"]
+    assert not any(row["running"] for row in view)
+    assert [row["id"] for row in view] == ["voice", "computer-use", "unstarted"]
+
+
 def test_jsonl_source_counts_passes_from_the_start_and_new_lines(tmp_path):
     log = tmp_path / "run.log"
     log.write_text('noise\n{"id": "a", "passed": true}\n{"id": "b", "passed": false}\n')

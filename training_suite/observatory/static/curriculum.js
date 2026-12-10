@@ -3,11 +3,13 @@
 
 function renderCurricula(state) {
   const el = document.getElementById("curricula");
-  if (!state.curricula.length) {
-    el.innerHTML = `<div class="empty">No curriculum yet. Add one under training_suite/observatory/curricula/ or with observe_curriculum.</div>`;
-    return;
-  }
-  el.innerHTML = state.curricula.map(c => {
+  const current = state.curricula[0];
+  const previous = el.querySelector("details");
+  const open = !previous || previous.dataset.curriculum !== current?.id || previous.open;
+  el.innerHTML = current ? curriculumCard(current, state, open) : `<div class="empty">No curriculum yet.</div>`;
+}
+
+function curriculumCard(c, state, open) {
     const done = c.stages.filter(s => s.status === "done" || s.status === "skipped").length;
     const remaining = duration(c.remaining_seconds) + (c.remaining_complete ? "" : "+");
     const targets = (c.targets || []).map(t => `<div class="target"><div class="k">${esc(t.name)}</div>
@@ -19,15 +21,14 @@ function renderCurricula(state) {
       ? `<div class="idle" data-tip="Planned estimates only shrink while a stage runs. Start or attach the next workflow.">▲ clock stopped · nothing running${
           c.idle_since ? " since " + clock(c.idle_since) : ""}</div>`
       : `<div class="moving">▶ ${c.running.map(esc).join(", ")}</div>`;
-    return `<div class="card curriculum">
-      <div class="cur-head"><div><div class="cur-title">${esc(c.title)}</div><div class="cur-goal">${esc(c.goal || "")}</div></div>
+    return `<details class="card curriculum" data-curriculum="${esc(c.id)}"${open ? " open" : ""}>
+      <summary class="cur-head"><span><span class="cur-title">${esc(c.title)}</span><span class="cur-goal">${esc(c.goal || "")}</span></span>
         <div class="hero" data-tip="Measured: stage ETAs from live workflow rates. Planned: hand estimates for stages not started, or an estimate minus time run.${
           c.remaining_complete ? "" : " Some stages have no estimate, so this is a lower bound."}">
           <div class="n">~${esc(remaining)}</div><div class="l">to goal · ${done}/${c.stages.length} stages</div>
-          <div class="l">${esc(split)}</div>${idle}</div></div>
+          <div class="l">${esc(split)}</div>${idle}</div></summary>
       ${targets ? `<div class="targets">${targets}</div>` : ""}
-      <div class="rail">${stages}</div></div>`;
-  }).join("");
+      <div class="rail">${stages}</div></details>`;
 }
 
 function stageRow(stage, index, state) {
@@ -53,11 +54,7 @@ function renderWorkflows(state) {
   const el = document.getElementById("workflows");
   const list = Object.values(state.workflows).sort((a, b) =>
     (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1) || (b.updated || 0) - (a.updated || 0));
-  if (!list.length) {
-    el.innerHTML = `<div class="empty">Nothing reported yet. <code>python -m training_suite.observatory push my-run done=1 total=10</code></div>`;
-    return;
-  }
-  el.innerHTML = list.map(w => workflowCard(w, state.time)).join("");
+  el.innerHTML = list.map(w => workflowCard(w, state.time)).join("") || `<div class="empty">No workflows for this run.</div>`;
 }
 
 function workflowCard(w, now) {

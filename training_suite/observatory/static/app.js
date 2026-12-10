@@ -1,9 +1,36 @@
 // Live state from the daemon (server-sent events), rendering, and the threads joining workflows to resources.
 "use strict";
 let latest = null, hovered = null;
+let selectedRun = null;
+const olderRun = document.getElementById("older-run"), newerRun = document.getElementById("newer-run");
+
+function selectRun(offset) {
+  if (!latest) return;
+  const {curricula} = latest;
+  const index = Math.max(0, curricula.findIndex(c => c.id === selectedRun)) + offset;
+  if (!curricula[index]) return;
+  selectedRun = index === 0 ? null : curricula[index].id;
+  render(latest);
+  window.scrollTo(0, 0);
+}
+olderRun.addEventListener("click", () => selectRun(1));
+newerRun.addEventListener("click", () => selectRun(-1));
 
 function render(state) {
   latest = state;
+  const {curricula} = state;
+  const index = Math.max(0, curricula.findIndex(c => c.id === selectedRun));
+  const curriculum = curricula[index];
+  document.getElementById("run-navigation").hidden = curricula.length < 2;
+  olderRun.disabled = index >= curricula.length - 1;
+  newerRun.disabled = index === 0;
+  document.getElementById("run-position").textContent = `${index + 1} of ${curricula.length}`;
+  if (curriculum) {
+    const linked = new Set(curriculum.stages.flatMap(stage => stage.workflows || []));
+    const workflows = Object.fromEntries(Object.entries(state.workflows).filter(([id, workflow]) =>
+      workflow.curriculum === curriculum.id || linked.has(id)));
+    state = {...state, curricula: [curriculum], workflows};
+  }
   const claims = claimsOf(state);
   renderCurricula(state);
   renderWorkflows(state);
@@ -26,6 +53,7 @@ function drawThreads() {
   const svg = document.getElementById("threads"), grid = document.getElementById("grid");
   const paths = [], origin = { left: 0, top: 0 };
   document.querySelectorAll(".workflow[data-workflow]").forEach(card => {
+    if (!card.getClientRects().length) return;
     const id = card.dataset.workflow, from = box(card, grid);
     document.querySelectorAll(`[data-holders~="${CSS.escape(id)}"]`).forEach(target => {
       const to = box(target, grid);
@@ -61,6 +89,7 @@ document.addEventListener("mouseover", e => {
 });
 addEventListener("resize", () => requestAnimationFrame(drawThreads));
 addEventListener("scroll", () => requestAnimationFrame(drawThreads), true);
+document.addEventListener("toggle", () => requestAnimationFrame(drawThreads), true);
 
 function connect() {
   const live = document.getElementById("live"), text = document.getElementById("live-text");

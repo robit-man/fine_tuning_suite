@@ -18,22 +18,37 @@
   </div>
   <div class="clock" id="clock"></div>
 </header>
+<nav class="run-navigation" id="run-navigation" aria-label="Run history" hidden>
+  <button id="older-run" type="button" aria-label="Older run" title="Older run" disabled>&larr;</button>
+  <span id="run-position" aria-live="polite"></span>
+  <button id="newer-run" type="button" aria-label="Newer run" title="Newer run" disabled>&rarr;</button>
+</nav>
 <main class="grid" id="grid">
   <svg class="threads" id="threads" aria-hidden="true"></svg>
   <section class="col left">
     <div id="curricula"></div>
-    <h2 class="section">Workflows <span class="hint">reported or attached; nothing here can stop or change them</span></h2>
-    <div id="workflows" class="workflows"></div>
+    <details class="panel" open>
+      <summary>Workflows</summary>
+      <div id="workflows" class="workflows"></div>
+    </details>
   </section>
   <section class="col right">
-    <h2 class="section">Accelerators <span class="hint">memory by broker lease; threads show which workflow holds what</span></h2>
-    <div id="gpus" class="gpus"></div>
-    <h2 class="section">Broker &amp; Ollama <span class="hint">models loaded without leases, handoffs and lease changes</span></h2>
-    <div id="broker" class="card broker"></div>
-    <h2 class="section">Listening ports <span class="hint">held by a workflow or by a GPU process</span></h2>
-    <div id="ports" class="ports"></div>
-    <h2 class="section">Feeds <span class="hint">how each workflow reaches this window, and when it last did</span></h2>
-    <div id="sources" class="sources"></div>
+    <details class="panel" open>
+      <summary>Accelerators</summary>
+      <div id="gpus" class="gpus"></div>
+    </details>
+    <details class="panel">
+      <summary>Listening ports</summary>
+      <div id="ports" class="ports"></div>
+    </details>
+    <details class="panel">
+      <summary>Feeds</summary>
+      <div id="sources" class="sources"></div>
+    </details>
+    <details class="panel">
+      <summary>Host broker &amp; Ollama</summary>
+      <div id="broker" class="card broker"></div>
+    </details>
   </section>
 </main>
 <div class="tip" id="tip" role="tooltip"></div>

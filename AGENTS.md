@@ -1,5 +1,27 @@
 # Agent instructions
 
+## Observatory: highest priority, always
+
+The fine-tuning observatory is the authoritative view of activity on this machine. If work isn't visible there,
+the user can't see it. Keeping it complete and current comes before any other task in this repo.
+
+- Launch it before anything else: the `observe_launch` MCP tool, or `python -m training_suite.observatory launch`.
+  It opens the window on this machine, and calling it again is safe. Check `python -m training_suite.observatory status`
+  before you start, change or stop a job.
+- Every training run, eval, collection, dataset build, server restart, or other long or GPU-holding workflow appears
+  there while it runs. Don't defer this; do it as you launch the job.
+  - A job that is already running: `observe_attach` (log tail, file count or process pattern). The job keeps running untouched.
+  - A job you drive: `observe_report`, `client.report`, or `python -m training_suite.observatory push`.
+  - Link each workflow to its curriculum and stage, and list what it holds (`gpu:N`, `lease:OWNER`, `port:N`, `path:DIR`).
+- Report what happens, good or bad, as it happens: passes, misses, failures, retries, refused leases, broker handoffs,
+  restarts, and changed plans. Put the reason in the workflow `log`.
+- Keep the curriculum in `training_suite/observatory/curricula/` current. Mark stages done or failed with `observe_stage`,
+  update estimates and notes, and add stages when plans change.
+- GPU memory: size every new lease to what Ollama and existing leases leave free:
+  `python -m training_suite.observatory fit --want MIB --floor MIB --gpus 0,1 --shell`.
+  Don't evict Ollama models to make room. If nothing fits, report the wait in the observatory and retry later.
+- It only observes. A workflow must never depend on the daemon or window being up. See `training_suite/observatory/README.md`.
+
 ## Benchmark and deployment claims
 
 - Qualify performance targets on the exact path and clock the user asked for.
@@ -12,19 +34,6 @@
 - Report estimates as estimates and keep misses, timeouts, and excluded trials
   visible. Verify the requested end-to-end result before telling the user that
   a latency target was reached.
-
-## Observatory
-
-- At the start of any work in this repo, launch the observatory with the `observe_launch` MCP tool or
-  `python -m training_suite.observatory launch`. It opens a window on this machine and is safe to call again.
-- Make every training, eval, collection, dataset build or other long workflow visible there:
-  - For a job that is already running, use `observe_attach` (a log tail, file count or process pattern), so it
-    keeps running untouched.
-  - Otherwise, report states with `observe_report`, `client.report` or `python -m training_suite.observatory push`.
-  - Link each workflow to its curriculum and stage, and list what it holds (`gpu:N`, `lease:OWNER`, `port:N`).
-- Keep the curriculum in `training_suite/observatory/curricula/` current: mark stages done or failed with
-  `observe_stage`, and add new stages as plans change. Report misses and failures as they happen.
-- The observatory only observes. Never make a workflow depend on it. See `training_suite/observatory/README.md`.
 
 Read `training_suite/AGENTS.md` when working in the training suite.
 

@@ -29,7 +29,23 @@ def main() -> None:
     stage.add_argument("curriculum")
     stage.add_argument("stage")
     stage.add_argument("fields", nargs="*")
+    fit = commands.add_parser("fit", help="size a GPU lease to what Ollama and leases leave free (no daemon needed)")
+    fit.add_argument("--want", type=int, required=True, help="MiB wanted")
+    fit.add_argument("--floor", type=int, required=True, help="least MiB the job can run in")
+    fit.add_argument("--gpus", default="", help="comma-separated indexes or uuids to choose from")
+    fit.add_argument("--shell", action="store_true", help="print FIT_UUID= FIT_MIB= lines for eval")
     args = parser.parse_args()
+
+    if args.command == "fit":
+        from training_suite.observatory.broker import fit as size
+
+        chosen = size(args.want, args.floor, [g for g in args.gpus.split(",") if g] or None)
+        if chosen is None:
+            print(json.dumps({"error": f"no GPU has {args.floor} MiB free of Ollama and leases"}), file=sys.stderr)
+            sys.exit(3)
+        if args.shell:
+            return print(f"FIT_INDEX={chosen['index']}\nFIT_UUID={chosen['uuid']}\nFIT_MIB={chosen['mib']}")
+        return print(json.dumps(chosen))
 
     if args.command == "serve":
         from training_suite.observatory.server import serve

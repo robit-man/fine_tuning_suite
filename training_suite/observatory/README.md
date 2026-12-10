@@ -50,3 +50,19 @@ them as estimates. Raise `revision` to make the daemon reload a changed file. Li
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
 
 ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.
+
+## GPU memory, the broker and Ollama
+
+The Accelerators panel splits each GPU's memory into broker leases (colored by the workflow that holds them),
+Ollama models loaded without a lease (purple hatching), and other unleased use (gray hatching). It also shows
+**left for new work**: total memory minus leases, Ollama models and other use, less 1 GiB. The Broker & Ollama panel
+lists handoff requests, the resume queue, quarantine, holds, and a log of models loading and leases changing.
+
+Size every new lease to that room instead of evicting Ollama:
+
+```bash
+eval "$(python -m training_suite.observatory fit --want 60000 --floor 32000 --gpus 0,1 --shell)"
+# FIT_INDEX, FIT_UUID, FIT_MIB; exit 3 when no GPU reaches the floor
+```
+
+The `observe_fit` MCP tool does the same. Neither needs the daemon.

@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from training_suite.observatory.broker import Events, annotate, discover, ollama_models, summary
+
 HISTORY = 180
 
 
@@ -43,7 +45,7 @@ def _number(text: str) -> float | None:
         return None
 
 
-def gpus() -> list[dict]:
+def gpus(broker: dict | None = None) -> list[dict]:
     fields = "index,uuid,name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw"
     rows = []
     for line in _run(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"]).splitlines():
@@ -59,10 +61,11 @@ def gpus() -> list[dict]:
         if len(parts) == 3 and parts[1] in by_uuid and parts[0].isdigit():
             by_uuid[parts[1]]["processes"].append({"pid": int(parts[0]), "mib": _number(parts[2]),
                                                    "command": command_line(int(parts[0]))})
-    try:
-        broker = json.loads(_run(["docker", "gpu", "discover"]) or "{}")
-    except ValueError:
-        broker = {}
+    if broker is None:
+        try:
+            broker = json.loads(_run(["docker", "gpu", "discover"]) or "{}")
+        except ValueError:
+            broker = {}
     for lease in broker.get("active_leases", []) + broker.get("idle_leases", []):
         for uuid in lease.get("gpu_uuids") or []:
             if uuid in by_uuid:
@@ -105,11 +108,17 @@ class Probe(threading.Thread):
     def __init__(self, interval: float = 5.0):
         super().__init__(daemon=True, name="observatory-resources")
         self.interval, self.lock = interval, threading.Lock()
-        self.latest: dict = {"gpus": [], "ports": [], "host": {}, "time": 0}
+        self.latest: dict = {"gpus": [], "ports": [], "host": {}, "broker": {}, "events": [], "time": 0}
         self.history: dict[str, list] = {}
+        self.events = Events()
 
     def sample(self) -> dict:
-        snapshot = {"gpus": gpus(), "ports": ports(), "host": host(), "time": time.time()}
+        state = discover()
+        rows = gpus(state)
+        annotate(rows, state, ollama_models())
+        brokered = summary(state)
+        snapshot = {"gpus": rows, "ports": ports(), "host": host(), "broker": brokered,
+                    "events": self.events.update(rows, brokered), "time": time.time()}
         with self.lock:
             for gpu in snapshot["gpus"]:
                 series = self.history.setdefault(gpu["uuid"], [])

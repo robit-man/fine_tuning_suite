@@ -138,6 +138,22 @@ def _has_role_markup(message: dict) -> bool:
     return False
 
 
+def _string_arguments(call, validators):
+    """Restore JSON text the tool-call parser decoded into an object or array where the schema wants a string.
+
+    The parser reads every parameter value that parses as JSON as JSON, so file content like {"text": "hi"} for a
+    string parameter arrives as a dict. Writing it back with json.dumps returns the text the model wrote.
+    """
+    validator = validators.get(call.name)
+    if validator is None or not isinstance(call.arguments, dict):
+        return call
+    properties = validator.schema.get("properties") or {}
+    fixed = {key: json.dumps(value, ensure_ascii=False)
+             if isinstance(value, (dict, list)) and (properties.get(key) or {}).get("type") == "string" else value
+             for key, value in call.arguments.items()}
+    return call if fixed == call.arguments else replace(call, arguments=fixed)
+
+
 def _tool_validators(tools: list[dict]):
     if not tools:
         return {}
@@ -266,6 +282,7 @@ class NativeTurnRuntime:
                         raise RuntimeError("native tool execution budget exhausted")
                     rejected_calls = {}
                     malformed = set()
+                    turn = replace(turn, calls=tuple(_string_arguments(call, validators) for call in turn.calls))
                     for call in turn.calls:
                         if call.id in seen_calls:
                             raise ValueError("native model reused a tool call ID")

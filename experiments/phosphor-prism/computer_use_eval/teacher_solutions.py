@@ -86,12 +86,13 @@ def browser(case):
         values = {field: value for check in case["checks"] if check[0] == "post" for field, value in check[2].items()}
         labels = re.findall(r"<p>(\w+) <input name='(\w+)'", page)
         message = re.search(r"the message (.+?), then send", prompt).group(1)
-        steps = [screenshot("I'll see the form first.")]
+        typing = []
         for label, field in labels:
             text = message if label == "Message" else _spoken_span(prompt, values[field])
-            steps.append({"click_text": label, "then": [{"action": "key", "text": "Tab"},
-                                                         {"action": "type", "text": text}],
-                          "think": f"Click the {label} label, move into its box, and type."})
+            typing += [{"action": "key", "text": "Tab"}, {"action": "type", "text": text}]
+        steps = [screenshot("I'll see the form first."),
+                 {"click_text": labels[0][0], "then": typing,
+                  "think": f"Click the {labels[0][0]} label, then Tab into each box in order and type."}]
         steps += [{"click_text": _button(page), "then": [], "think": "Both fields are filled; send it."},
                   {"say": "Done, the form is sent."}]
         return steps

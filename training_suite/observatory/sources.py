@@ -86,7 +86,8 @@ class Source:
             if spec.get("pass_field"):
                 event["passed"], event["failed"] = self.counts["passed"], self.counts["failed"]
         if spec.get("process"):
-            running = alive(spec["process"])
+            complete = spec.get("total") and self.counts["done"] >= spec["total"]
+            running = alive(spec["process"]) and not complete  # a reached total ends it even if the pattern matches others
             status = "running" if running else spec.get("on_exit", "done")
             if status != getattr(self, "status", None):
                 self.status, changed = status, True

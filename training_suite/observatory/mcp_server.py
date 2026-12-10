@@ -48,12 +48,22 @@ TOOLS = [
      {"curriculum": {"type": "object"}}, ["curriculum"]),
     ("observe_forget", "Remove a finished or mistaken workflow from the view.", {"workflow": {"type": "string"}},
      ["workflow"]),
+    ("observe_fit", "Size a GPU lease to the memory Ollama models and existing leases leave free (never evict Ollama). "
+     "Returns {index, uuid, mib, available_mib} or an error when nothing reaches floor. Works without the daemon.",
+     {"want": {"type": "integer"}, "floor": {"type": "integer"},
+      "gpus": {"type": "array", "items": {"type": "string"}, "description": "indexes or uuids to choose from"}},
+     ["want", "floor"]),
 ]
 
 
 def call_tool(name: str, args: dict):
     if name == "observe_launch":
         return client.launch(window=args.get("window", True))
+    if name == "observe_fit":
+        from training_suite.observatory.broker import fit
+
+        chosen = fit(int(args["want"]), int(args["floor"]), [str(g) for g in args.get("gpus") or []] or None)
+        return chosen or {"error": f"no GPU has {args['floor']} MiB free of Ollama and leases"}
     client.ensure_running()
     if name == "observe_state":
         state = client.call("/api/state", timeout=10)

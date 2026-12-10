@@ -11,6 +11,7 @@ function render(state) {
   renderPorts(state, claims);
   renderSources(state);
   renderHost(state);
+  renderBroker(state);
   requestAnimationFrame(drawThreads);
 }
 

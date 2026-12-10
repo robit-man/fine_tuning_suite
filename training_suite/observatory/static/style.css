@@ -127,3 +127,14 @@ h2.section .hint { text-transform: none; letter-spacing: 0; font-weight: 400; co
 .gpu-foot { grid-template-columns: minmax(0, 1fr) 220px; }
 .wf-body { grid-template-columns: minmax(0, 1fr) 210px; }
 .port.more { cursor: pointer; color: var(--text-faint); border-style: dashed; }
+.vram i.ollama, .legend i.ollama { background: repeating-linear-gradient(135deg, #6b5a9a 0 3px, #3d3458 3px 7px); }
+.legend .ol { color: var(--text-secondary); }
+.room { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+.room b { font: 600 13px var(--mono); color: var(--text-primary); }
+.broker { display: grid; gap: 10px; }
+.flags { display: flex; flex-wrap: wrap; gap: 8px; }
+.flag { font-size: 12.5px; padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; }
+.flag.good { color: var(--good); } .flag.warning { color: var(--warning); } .flag.critical { color: var(--critical); }
+.events { font: 12px/1.6 var(--mono); color: var(--text-secondary); }
+.ev span { color: var(--text-faint); display: inline-block; width: 52px; }
+.ev.warning { color: var(--warning); }

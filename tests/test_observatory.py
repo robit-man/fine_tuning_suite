@@ -67,3 +67,25 @@ def test_mcp_lists_tools_and_answers_without_a_daemon(monkeypatch):
                                  "params": {"name": "observe_report", "arguments": {"workflow": "w", "done": 1}}})
     assert answer["result"]["isError"] is True
     assert mcp_server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+
+
+def test_room_excludes_ollama_and_leases():
+    from training_suite.observatory.broker import available_mib
+
+    gpu = {"total_mib": 81920, "used_mib": 30000, "leases": [{"mib": 40000}], "ollama": [{"mib": 12000}]}
+    assert available_mib(gpu) == 81920 - 52000 - 1024
+    gpu["used_mib"] = 70000
+    assert available_mib(gpu) == 81920 - 70000 - 1024
+
+
+def test_events_log_ollama_and_lease_changes():
+    from training_suite.observatory.broker import Events
+
+    events = Events()
+    base = {"index": 0, "ollama": [], "leases": []}
+    events.update([base], {})
+    loaded = {"index": 0, "ollama": [{"name": "m", "mib": 9000}], "leases": [{"owner": "x", "mib": 100}]}
+    texts = [e["text"] for e in events.update([loaded], {})]
+    assert "GPU 0: Ollama loaded m (9000 MiB)" in texts and "GPU 0: lease x took 100 MiB" in texts
+    texts = [e["text"] for e in events.update([base], {})]
+    assert "GPU 0: Ollama unloaded m" in texts and "GPU 0: lease x released" in texts

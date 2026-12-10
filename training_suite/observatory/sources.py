@@ -69,6 +69,8 @@ class Source:
     def poll(self) -> dict | None:
         spec, event = self.spec, {"workflow": self.spec["workflow"], "source": self.spec.get("id")}
         event.update({key: spec[key] for key in PASSTHROUGH if key in spec})
+        where = spec.get("path") or spec.get("pattern") or ""
+        event["via"] = f"attached {spec['type']} {where}" + (f" · while {spec['process']}" if spec.get("process") else "")
         changed = False
         if self.tail is not None:
             before = self.tail.inode

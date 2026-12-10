@@ -37,7 +37,7 @@ class Rate:
         """Seconds until done reaches total, blending the recent and the whole-run rate; None when unknown."""
         if total is None or done >= total:
             return 0.0 if total is not None else None
-        if self.live < 3:
+        if self.live < 2:
             return None  # too few timed increments to say; callers fall back to a planned estimate
         rates = [r for r in (self.per_second, self.overall()) if r]
         if not rates:

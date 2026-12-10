@@ -1,127 +1,153 @@
 {
- "id": "phosphor-prism-computer-use",
- "revision": 2,
- "title": "Phosphor Prism - computer use",
- "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
- "targets": [
-  {
-   "name": "Unwanted tool calls",
-   "target": "0 / 20",
-   "current": "not yet measured on the fixed harness"
-  },
-  {
-   "name": "Computer use",
-   "target": ">= 16 / 20",
-   "current": "BF16 baseline (old harness): browser 5/10, files 3/6 run"
-  },
-  {
-   "name": "Spoken comprehension",
-   "target": "no regression",
-   "current": "host-28 layout clean in bisect"
-  }
- ],
- "stages": [
-  {
-   "id": "diagnose",
-   "title": "Diagnose failures and choose the serving layout",
-   "status": "done",
-   "note": "int8/fused and host-5 layouts degraded replies; collect and train on the host-28 BF16 layout. Collection site was serving the eval site: browser receipts quarantined."
-  },
-  {
-   "id": "teacher",
-   "title": "Scripted teacher demonstrations (seeds 1016-1299)",
-   "status": "running",
-   "workflows": [
-    "teacher-demos-r1"
-   ],
-   "estimate_minutes": 50,
-   "note": "Real tools, real screenshots, through the same server; scripted steps replace decoding."
-  },
-  {
-   "id": "attempts",
-   "title": "Model attempts on training worlds (rejected side of pairs)",
-   "status": "pending",
-   "workflows": [
-    "model-attempts-r1"
-   ],
-   "estimate_minutes": 60,
-   "note": "Earlier run stopped at seed 1015; browser attempts must be redone on the world site."
-  },
-  {
-   "id": "dataset",
-   "title": "Build dataset (teacher rows, pairs, corrections, balanced no-action)",
-   "status": "pending",
-   "estimate_minutes": 10
-  },
-  {
-   "id": "trial",
-   "title": "Adapter fit trial",
-   "status": "pending",
-   "estimate_minutes": 30
-  },
-  {
-   "id": "train",
-   "title": "Train adapter on GPU0 (host-28 profile)",
-   "status": "pending",
-   "estimate_minutes": 60
-  },
-  {
-   "id": "eval",
-   "title": "Frozen eval: baseline vs candidate (20 computer + 20 no-action, spoken)",
-   "status": "pending",
-   "estimate_minutes": 60
-  },
-  {
-   "id": "promote",
-   "title": "Promote if every goal holds",
-   "status": "pending",
-   "estimate_minutes": 10
-  }
- ],
- "sources": [
-  {
-   "id": "teacher-demos-r1",
-   "workflow": "teacher-demos-r1",
-   "type": "jsonl",
-   "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/teacher-r1.log",
-   "require": "id",
-   "pass_field": "passed",
-   "total": 231,
-   "unit": "demos",
-   "process": "[r]un_eval.py collect .*--teacher-case",
-   "title": "Teacher demonstrations r1",
-   "kind": "collect",
-   "stage": "teacher",
-   "resources": [
-    "gpu:0",
-    "lease:phosphor-prism-computer-eval-decoder",
-    "lease:phosphor-prism-computer-eval-talker",
-    "port:19895",
-    "port:19896",
-    "port:18780",
-    "path:/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6"
-   ]
-  },
-  {
-   "id": "model-attempts-r1",
-   "workflow": "model-attempts-r1",
-   "type": "jsonl",
-   "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/collect-r1b.log",
-   "require": "id",
-   "pass_field": "passed",
-   "unit": "attempts",
-   "process": "[r]un_eval.py collect .*--episodes [0-9]+$",
-   "on_exit": "paused",
-   "title": "Model attempts r1",
-   "kind": "collect",
-   "stage": "attempts",
-   "resources": [
-    "gpu:0",
-    "lease:phosphor-prism-computer-eval-decoder",
-    "port:19895",
-    "port:18780",
-    "path:/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6"
-   ]
-  }
- ]
+  "id": "phosphor-prism-computer-use",
+  "revision": 3,
+  "title": "Phosphor Prism - computer use",
+  "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
+  "targets": [
+    {
+      "name": "Unwanted tool calls",
+      "target": "0 / 20",
+      "current": "not yet measured on the fixed harness"
+    },
+    {
+      "name": "Computer use",
+      "target": ">= 16 / 20",
+      "current": "BF16 baseline (old harness): browser 5/10, files 3/6 run"
+    },
+    {
+      "name": "Spoken comprehension",
+      "target": "no regression",
+      "current": "host-28 layout clean in bisect"
+    }
+  ],
+  "stages": [
+    {
+      "id": "diagnose",
+      "title": "Diagnose failures and choose the serving layout",
+      "status": "done",
+      "note": "int8/fused and host-5 layouts degraded replies; collect and train on the host-28 BF16 layout. Collection site was serving the eval site: browser receipts quarantined."
+    },
+    {
+      "id": "teacher",
+      "title": "Scripted teacher demonstrations (seeds 1016-1299)",
+      "status": "done",
+      "workflows": [
+        "teacher-demos-r1",
+        "teacher-redo-r1",
+        "teacher-redo-r2"
+      ],
+      "estimate_minutes": 50,
+      "note": "242 of 244 training seeds have a passing teacher demonstration (1000-1299). Fixed along the way: search recipe, .json content (runtime argument fix), form tabbing, search match pick. Left out: train-1203, train-1264."
+    },
+    {
+      "id": "attempts",
+      "title": "Model attempts on training worlds (rejected side of pairs)",
+      "status": "pending",
+      "workflows": [
+        "model-attempts-r1",
+        "model-attempts-r2"
+      ],
+      "estimate_minutes": 60,
+      "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs against the teacher demos. r2: seeds 1016-1135, one try each, on the world site."
+    },
+    {
+      "id": "dataset",
+      "title": "Build dataset (teacher rows, pairs, corrections, balanced no-action)",
+      "status": "pending",
+      "estimate_minutes": 10
+    },
+    {
+      "id": "trial",
+      "title": "Adapter fit trial",
+      "status": "pending",
+      "estimate_minutes": 30
+    },
+    {
+      "id": "train",
+      "title": "Train adapter on GPU0 (host-28 profile)",
+      "status": "pending",
+      "estimate_minutes": 60
+    },
+    {
+      "id": "eval",
+      "title": "Frozen eval: baseline vs candidate (20 computer + 20 no-action, spoken)",
+      "status": "pending",
+      "estimate_minutes": 60
+    },
+    {
+      "id": "promote",
+      "title": "Promote if every goal holds",
+      "status": "pending",
+      "estimate_minutes": 10
+    }
+  ],
+  "sources": [
+    {
+      "id": "teacher-demos-r1",
+      "workflow": "teacher-demos-r1",
+      "type": "jsonl",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/teacher-r1.log",
+      "require": "id",
+      "pass_field": "passed",
+      "total": 231,
+      "unit": "demos",
+      "process": "[r]un_eval.py collect .*--first-seed 1016 .*--teacher-case",
+      "title": "Teacher demonstrations r1",
+      "kind": "collect",
+      "stage": "teacher",
+      "resources": [
+        "gpu:0",
+        "lease:phosphor-prism-computer-eval-decoder",
+        "lease:phosphor-prism-computer-eval-talker",
+        "port:19895",
+        "port:19896",
+        "port:18780",
+        "path:/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6"
+      ]
+    },
+    {
+      "id": "model-attempts-r1",
+      "workflow": "model-attempts-r1",
+      "type": "jsonl",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/collect-r1b.log",
+      "require": "id",
+      "pass_field": "passed",
+      "unit": "attempts",
+      "process": "[r]un_eval.py collect .*--episodes [0-9]+$",
+      "on_exit": "paused",
+      "title": "Model attempts r1",
+      "kind": "collect",
+      "stage": "attempts",
+      "resources": [
+        "gpu:0",
+        "lease:phosphor-prism-computer-eval-decoder",
+        "port:19895",
+        "port:18780",
+        "path:/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6"
+      ]
+    },
+    {
+      "id": "model-attempts-r2",
+      "workflow": "model-attempts-r2",
+      "type": "jsonl",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/attempts-r2.log",
+      "require": "id",
+      "pass_field": "passed",
+      "total": 120,
+      "unit": "attempts",
+      "process": "[r]un_eval.py collect .*--attempts 1",
+      "title": "Model attempts r2: seeds 1016-1135, 1 try each, world site",
+      "kind": "collect",
+      "curriculum": "phosphor-prism-computer-use",
+      "stage": "attempts",
+      "resources": [
+        "gpu:0",
+        "lease:phosphor-prism-computer-eval-decoder",
+        "lease:phosphor-prism-computer-eval-talker",
+        "port:19895",
+        "port:19896",
+        "port:18780"
+      ]
+    }
+  ]
 }

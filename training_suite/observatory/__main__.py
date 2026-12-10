@@ -75,6 +75,8 @@ def main() -> None:
     else:
         result = client.call("/api/stage", {"curriculum": args.curriculum, "stage": args.stage,
                                             **parse_fields(args.fields)})
+    if result.get("ignored"):
+        print(f"warning: ignored keys {result['ignored']} (use message= for a log line)", file=sys.stderr)
     print(json.dumps(result))
     sys.exit(1 if "error" in result else 0)
 

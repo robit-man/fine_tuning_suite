@@ -10,7 +10,9 @@ from pathlib import Path
 from training_suite.observatory.estimate import Rate
 
 STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "stale")
-FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command")
+FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command", "via", "agent")
+KNOWN = set(FIELDS) | {"workflow", "time", "done", "total", "passed", "failed", "increment", "metrics", "resources",
+                       "log", "note", "source"}
 HISTORY = 240
 
 
@@ -43,6 +45,11 @@ class Store:
         if not workflow_id:
             raise ValueError("a report needs a workflow id")
         now = float(event.get("time") or time.time())
+        event = dict(event)
+        for alias in ("log", "note"):  # common names for a log line
+            if event.get(alias) and not event.get("message"):
+                event["message"] = event[alias]
+        ignored = sorted(key for key in event if key not in KNOWN and not key.startswith("_"))
         with self.lock:
             workflow = self.workflows.setdefault(workflow_id, {
                 "id": workflow_id, "title": workflow_id, "kind": "other", "status": "running", "started": now,
@@ -76,12 +83,18 @@ class Store:
                     del workflow["history"][:-HISTORY]
                 eta = rate.eta_seconds(workflow["done"], workflow.get("total"))
                 workflow["eta_seconds"] = None if eta is None else round(eta)
+                workflow["eta_samples"] = rate.live
+                workflow["eta_early"] = eta is not None and rate.live < 5 and workflow.get("done", 0) < workflow.get("total", 0)
                 workflow["per_minute"] = None if not rate.per_second else round(rate.per_second * 60, 3)
             if workflow.get("total") and workflow.get("done", 0) >= workflow["total"] and event.get("status") is None:
                 workflow["status"] = "done"
             workflow["updated"] = now
+            workflow.setdefault("via", "push")
             self._bump()
-            return dict(workflow)
+            result = dict(workflow)
+            if ignored:
+                result["ignored"] = ignored
+            return result
 
     def curriculum(self, curriculum: dict) -> None:
         if not curriculum.get("id"):
@@ -96,8 +109,10 @@ class Store:
                 if stage["id"] == stage_id:
                     stage.update({k: v for k, v in fields.items() if v is not None})
                     self._bump()
-                    return
-        raise KeyError(stage_id)
+                    break
+            else:
+                raise KeyError(stage_id)
+        self.save()
 
     def forget(self, workflow_id: str) -> None:
         with self.lock:
@@ -113,30 +128,62 @@ class Store:
             for workflow in workflows.values():
                 if workflow["status"] == "running" and now - workflow.get("updated", now) > workflow.get("stale_after", 900):
                     workflow["status"] = "stale"
-            curricula = []
-            for curriculum in self.curricula.values():
-                stages, remaining, known = [], 0.0, True
-                for stage in curriculum.get("stages", []):
-                    stage = dict(stage)
-                    linked = [workflows[w] for w in stage.get("workflows", []) if w in workflows]
-                    if linked and stage.get("status") not in ("done", "skipped"):
-                        states = {w["status"] for w in linked}
-                        stage["status"] = ("failed" if "failed" in states else "running" if states & {"running", "stale"}
-                                           else "done" if states == {"done"} else stage.get("status", "pending"))
-                        etas = [w.get("eta_seconds") for w in linked if w["status"] != "done"]
-                        stage["eta_seconds"] = max(etas) if etas and None not in etas else None
-                    if stage.get("status") not in ("done", "skipped"):
-                        if stage.get("eta_seconds") is not None:
-                            remaining += stage["eta_seconds"]
-                        elif stage.get("estimate_minutes") is not None:
-                            remaining += stage["estimate_minutes"] * 60
-                            stage["eta_is_estimate"] = True
-                        else:
-                            known = False
-                    stages.append(stage)
-                curricula.append({**curriculum, "stages": stages, "remaining_seconds": round(remaining),
-                                  "remaining_complete": known})
+            curricula = [self._resolve(curriculum, workflows, now) for curriculum in self.curricula.values()]
             return {"version": self.version, "time": now, "curricula": curricula, "workflows": workflows}
+
+    @staticmethod
+    def _resolve(curriculum: dict, workflows: dict, now: float) -> dict:
+        """Stage status and time left from linked workflows; the time to goal split into measured and planned.
+
+        A stage links the workflows it lists and any workflow reporting this curriculum and stage. A running stage
+        with no measured rate counts its estimate minus the time it has run. Planned estimates for stages not yet
+        started do not shrink with the clock, so the view also says when nothing is running.
+        """
+        stages, measured, planned, known = [], 0.0, 0.0, True
+        active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
+        for stage in curriculum.get("stages", []):
+            stage = dict(stage)
+            ids = list(dict.fromkeys(list(stage.get("workflows") or []) +
+                                     [w["id"] for w in active if w.get("stage") == stage["id"]]))
+            linked = [workflows[w] for w in ids if w in workflows]
+            stage["workflows"] = ids
+            if linked:  # the current run, if any, decides when the stage started
+                current = [w for w in linked if w["status"] in ("running", "stale", "waiting")] or linked
+                stage["started"] = min(w.get("started", now) for w in current)
+            if linked and stage.get("status") not in ("done", "skipped", "failed"):
+                states = {w["status"] for w in linked}
+                stage["status"] = ("running" if states & {"running", "stale", "waiting"} else "failed" if "failed" in states
+                                   else "done" if states <= {"done"} else stage.get("status", "pending"))
+                if stage["status"] == "done":
+                    stage["finished"] = max(w.get("updated", now) for w in linked)
+                etas = [w.get("eta_seconds") for w in linked if w["status"] in ("running", "stale", "waiting")]
+                stage["eta_seconds"] = max(etas) if etas and None not in etas else None
+            if stage.get("status") in ("done", "skipped"):
+                if stage.get("started") and stage.get("finished"):
+                    stage["actual_seconds"] = round(stage["finished"] - stage["started"])
+            elif stage.get("eta_seconds") is not None:
+                measured += stage["eta_seconds"]
+                stage["eta_kind"] = "measured"
+            elif stage.get("estimate_minutes") is not None:
+                left = stage["estimate_minutes"] * 60
+                if stage.get("status") == "running" and stage.get("started"):
+                    elapsed = now - stage["started"]
+                    stage["over_estimate"] = elapsed > left
+                    left = max(left - elapsed, 0)
+                    stage["eta_kind"] = "estimate-elapsed"
+                else:
+                    stage["eta_kind"] = "planned"
+                stage["eta_is_estimate"] = True
+                stage["left_seconds"] = round(left)
+                planned += left
+            else:
+                known = False
+            stages.append(stage)
+        running = [w for w in active if w["status"] in ("running", "waiting") and w.get("kind") != "server"]
+        last = max((w.get("updated", 0) for w in active), default=None)
+        return {**curriculum, "stages": stages, "remaining_seconds": round(measured + planned),
+                "measured_seconds": round(measured), "planned_seconds": round(planned), "remaining_complete": known,
+                "running": [w["id"] for w in running], "idle_since": None if running else last}
 
     def save(self) -> None:
         if self.snapshot is None:

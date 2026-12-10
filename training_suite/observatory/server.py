@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,6 +148,12 @@ def serve() -> None:
     server.daemon_threads = True
     observatory.start()
     print(json.dumps({"status": "ready", "url": paths.base_url()}), flush=True)
+
+    def stop(*_):  # SIGTERM saves state before exit, so a restart loses nothing
+        observatory.store.save()
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     finally:

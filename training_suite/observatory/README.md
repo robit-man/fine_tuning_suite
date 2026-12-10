@@ -66,3 +66,20 @@ eval "$(python -m training_suite.observatory fit --want 60000 --floor 32000 --gp
 ```
 
 The `observe_fit` MCP tool does the same. Neither needs the daemon.
+
+## How the time to goal is computed
+
+- **Measured**: a stage with a running workflow that reports `done` and `total` gets an ETA from its timed increments,
+  after two of them. Until five, the window marks it *early*.
+- **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
+  run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
+- The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only
+  running stages move it. A `server` workflow (a decoder, a site) doesn't count as progress.
+- A stage links the workflows it lists, plus every workflow that reports its `curriculum` and `stage`.
+
+## Feeds
+
+The Feeds table lists every workflow, how it reaches the window (`attached jsonl PATH · while PATTERN`, or `push`),
+its curriculum and stage, and how long ago its last state arrived. A running workflow that has been quiet for 10 minutes
+is flagged. A report's log line is `message` (`log` and `note` also work). Keys the store doesn't know come back as
+`ignored`, and the CLI prints a warning, so nothing is dropped silently.

@@ -32,7 +32,11 @@ def summary(state: dict) -> str:
     linked = set()
     for curriculum in state.get("curricula", []):
         remaining = duration(curriculum["remaining_seconds"]) + ("" if curriculum["remaining_complete"] else "+")
-        lines.append(f"{curriculum['title']}  (remaining ~{remaining})")
+        clock = (f"running: {', '.join(curriculum['running'])}" if curriculum.get("running")
+                 else "CLOCK STOPPED: nothing running" + (f" since {time.strftime('%H:%M', time.localtime(curriculum['idle_since']))}"
+                                                          if curriculum.get("idle_since") else ""))
+        lines.append(f"{curriculum['title']}  (remaining ~{remaining}: {duration(curriculum.get('measured_seconds', 0))} measured, "
+                     f"{duration(curriculum.get('planned_seconds', 0))} planned; {clock})")
         for stage in curriculum["stages"]:
             eta = stage.get("eta_seconds")
             note = f" eta {duration(eta)}" if eta else (f" est {stage['estimate_minutes']}m" if stage.get("estimate_minutes") and stage["status"] != "done" else "")

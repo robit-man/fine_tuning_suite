@@ -80,8 +80,26 @@ document.addEventListener("click", e => {
 
 function renderSources(state) {
   const el = document.getElementById("sources");
-  el.innerHTML = (state.sources || []).map(s => `<div>• ${esc(s.id)} → ${esc(s.workflow)} · ${esc(s.type)} ${esc(s.path || s.pattern || "")}${s.process ? " · while " + esc(s.process) : ""}</div>`).join("")
-    || `<div class="empty">No attached sources.</div>`;
+  const now = state.time;
+  const rows = Object.values(state.workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(w => {
+    const age = w.updated ? duration(now - w.updated) + " ago" : "never";
+    const quiet = ["running", "waiting"].includes(w.status) && now - (w.updated || 0) > 600;
+    return `<tr class="${quiet ? "quiet" : ""}"><td><i class="sw" style="background:${colorOf(w.id)}"></i>${esc(w.id)}</td>
+      <td>${esc(w.curriculum ? (w.curriculum + " / " + (w.stage || "no stage")) : "not linked")}</td>
+      <td title="${esc(w.via || "push")}">${esc(w.via || "push")}</td><td>${quiet ? "▲ " : ""}${age}</td></tr>`;
+  }).join("");
+  el.innerHTML = `<table class="feeds"><thead><tr><th>workflow</th><th>curriculum / stage</th><th>fed by</th><th>last state</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="4">No workflows yet.</td></tr>`}</tbody></table>
+    <details class="plug"><summary>How to plug a workflow in</summary><pre>
+# a running job, untouched: tail its log, count files, or watch its process
+python -m training_suite.observatory attach '{"id":"run-1","workflow":"run-1","type":"jsonl","path":"/path/log.jsonl",
+  "require":"id","pass_field":"passed","total":100,"process":"[m]y_job.py","curriculum":"CUR","stage":"STAGE",
+  "resources":["gpu:0","lease:OWNER","port:N"]}'
+# a job you drive: push states (message= adds a log line; unknown keys come back as "ignored")
+python -m training_suite.observatory push run-1 curriculum=CUR stage=STAGE done=5 total=100 message="..."
+# stages and the plan
+python -m training_suite.observatory stage CUR STAGE status=done note="..."
+# MCP: observe_attach, observe_report, observe_stage, observe_fit · README: training_suite/observatory/README.md</pre></details>`;
 }
 
 function renderHost(state) {

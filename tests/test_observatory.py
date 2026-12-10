@@ -1,3 +1,4 @@
+import time
 import json
 
 from training_suite.observatory import mcp_server
@@ -89,3 +90,26 @@ def test_events_log_ollama_and_lease_changes():
     assert "GPU 0: Ollama loaded m (9000 MiB)" in texts and "GPU 0: lease x took 100 MiB" in texts
     texts = [e["text"] for e in events.update([base], {})]
     assert "GPU 0: Ollama unloaded m" in texts and "GPU 0: lease x released" in texts
+
+
+def test_stage_links_reported_workflows_and_splits_measured_from_planned():
+    from training_suite.observatory.store import Store
+
+    store = Store()
+    store.curriculum({"id": "c", "stages": [{"id": "a", "estimate_minutes": 10}, {"id": "b", "estimate_minutes": 20}]})
+    view = store.view()["curricula"][0]
+    assert view["planned_seconds"] == 1800 and view["measured_seconds"] == 0 and view["running"] == []
+    store.report({"workflow": "w", "curriculum": "c", "stage": "a", "done": 1, "total": 10, "time": time.time() - 60})
+    view = store.view()["curricula"][0]
+    stage = view["stages"][0]
+    assert stage["workflows"] == ["w"] and stage["status"] == "running" and view["running"] == ["w"]
+    assert stage["eta_kind"] == "estimate-elapsed" and stage["left_seconds"] <= 540  # estimate minus time run
+    assert view["idle_since"] is None
+
+
+def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
+    from training_suite.observatory.store import Store
+
+    store = Store()
+    result = store.report({"workflow": "w", "log": "lease refused", "colour": "red"})
+    assert result["log"][-1][1] == "lease refused" and result["ignored"] == ["colour"]

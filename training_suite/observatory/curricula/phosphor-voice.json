@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 8,
+  "revision": 9,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -69,6 +69,13 @@
       "title": "Register a fresh speaker-disjoint voice qualification panel",
       "status": "planned",
       "note": "Use the pinned test-clean archive, excluding all prior reconstruction speakers and transcripts. Evaluation only."
+    },
+    {
+      "id": "fresh-capture",
+      "title": "Capture original Talker frames for the independent voice panel",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Use the pinned original Talker and Phosphor voice. Verify PCM replay before fitting the frozen code-only recipe."
     },
     {
       "id": "corpus-provenance",

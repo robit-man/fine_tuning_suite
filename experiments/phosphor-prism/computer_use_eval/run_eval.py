@@ -80,6 +80,10 @@ def reset_workspace(root: Path) -> None:
         path.write_text(content)
 
 
+# Snap Firefox can only open a profile under its own snap folder.
+FIREFOX_PROFILE = Path.home() / "snap/firefox/common/prism-computer-eval-profile"
+
+
 class Firefox:
     def __init__(self, display: str, root: Path):
         self.env = {**os.environ, "DISPLAY": display, "MOZ_ENABLE_WAYLAND": "0"}
@@ -89,9 +93,12 @@ class Firefox:
 
     def restart(self, url: str, title: str | None = "Cove Supply") -> None:
         self.stop()
-        # Snap Firefox can only open a profile under its own snap folder.
-        profile = Path.home() / "snap/firefox/common/prism-computer-eval-profile"
-        shutil.rmtree(profile, ignore_errors=True)
+        profile = FIREFOX_PROFILE
+        for _ in range(20):
+            shutil.rmtree(profile, ignore_errors=True)
+            if not profile.exists():
+                break
+            time.sleep(0.5)
         profile.mkdir(parents=True)
         (profile / "user.js").write_text(FIREFOX_PREFS)
         self.process = subprocess.Popen(
@@ -117,6 +124,15 @@ class Firefox:
             except subprocess.TimeoutExpired:
                 self.process.kill()
             self.process = None
+        # The snap launcher exits before the browser it started; end every process still using the profile.
+        pattern = str(FIREFOX_PROFILE)
+        subprocess.run(["pkill", "-TERM", "-f", pattern], capture_output=True)
+        for _ in range(20):
+            if subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode != 0:
+                return
+            time.sleep(0.5)
+        subprocess.run(["pkill", "-KILL", "-f", pattern], capture_output=True)
+        time.sleep(1)
 
 
 async def replay(url: str, token: str, wav: Path) -> tuple[list[dict], str, bytes]:

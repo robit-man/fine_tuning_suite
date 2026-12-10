@@ -26,3 +26,11 @@ def test_clicks_and_cases_without_a_form_check_are_never_changed():
     click = "<tool_call>\n<function=computer>\n<parameter=action>\nleft_click\n</parameter>\n</function>\n</tool_call>"
     assert corrected_typing(click, CASE) is None
     assert corrected_typing(typed("Filik Whitlock"), {"prompt": "x", "checks": [["used_screen"]]}) is None
+
+
+def test_a_form_value_matches_regardless_of_letter_case():
+    from score import _request
+
+    entry = {"method": "POST", "path": "/submit/write", "form": {"note": "see you tuesday"}, "query": {},
+             "agent": "Mozilla/5.0 Firefox/130.0"}
+    assert _request([entry], "POST", "/submit/write", {"note": "Tuesday"})

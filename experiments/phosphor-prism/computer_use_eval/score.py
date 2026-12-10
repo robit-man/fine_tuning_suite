@@ -39,7 +39,7 @@ def _request(requests: list[dict], method: str, path: str, wanted: dict) -> bool
         if entry["method"] != method or entry["path"] != path or not from_browser(entry):
             continue
         fields = entry["form"] if method == "POST" else entry["query"]
-        if all(value in normalized(fields.get(key, "")) for key, value in wanted.items()):
+        if all(normalized(str(value)) in normalized(fields.get(key, "")) for key, value in wanted.items()):
             return True
     return False
 

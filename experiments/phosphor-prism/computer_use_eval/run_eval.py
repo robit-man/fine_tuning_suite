@@ -232,6 +232,20 @@ def reset_to(root: Path, files: dict[str, str]) -> None:
         path.write_text(content)
 
 
+def served_world(port: int, case: dict) -> None:
+    """Refuse to run an episode unless the site serves this episode's world (not the frozen eval site)."""
+    import re
+    from urllib.request import urlopen
+
+    expected = re.search(r"<title>(.*?)</title>", case["pages"][case["start"]]).group(1)
+    with urlopen(f"http://127.0.0.1:{port}{case['start']}", timeout=5) as response:
+        page = response.read().decode("utf-8", "replace")
+    served = re.search(r"<title>(.*?)</title>", page)
+    if not served or served.group(1) != expected:
+        raise RuntimeError(f"the site serves {served.group(1) if served else 'no page'!r}, not this world's "
+                           f"{expected!r}; start it with --world")
+
+
 def collect(args) -> None:
     """Training episodes: randomized worlds, Talker-rendered requests, scored like the eval, rounds traced."""
     from train_tasks import episode
@@ -246,8 +260,14 @@ def collect(args) -> None:
         for seed in range(args.first_seed, args.first_seed + args.episodes):
             # requests that need no tool get one more sample, so a failed one more often has a passing twin
             tries = args.attempts + (1 if episode(seed)["kind"] == "no_action" else 0)
+            if args.teacher_case is not None:
+                from teacher_solutions import solution
+
+                # one scripted demonstration per seed that has a solution
+                tries = 1 if solution(episode(seed)) else 0
             for attempt in range(tries):
-                receipt = args.out / f"train-{seed}-{attempt}.json"
+                label = "t" if args.teacher_case is not None else attempt
+                receipt = args.out / f"train-{seed}-{label}.json"
                 if receipt.exists():
                     continue
                 case = episode(seed)
@@ -261,15 +281,22 @@ def collect(args) -> None:
                         handle.setframerate(RATE)
                         handle.writeframes(pcm)
                 args.world.write_text(json.dumps({"pages": case["pages"], "search": case["search"]}))
+                served_world(args.site_port, case)
                 reset_to(args.workspace, case["workspace"])
                 firefox.restart(f"http://127.0.0.1:{args.site_port}{case['start']}", title=None)
                 offset = args.site_log.stat().st_size if args.site_log.exists() else 0
                 first_round = sum(1 for _ in rounds.open()) if rounds.exists() else 0
                 started = time.time()
-                events, status, _ = asyncio.run(replay(args.url, token, wav))
+                if args.teacher_case is not None:
+                    args.teacher_case.write_text(json.dumps(case))
+                try:
+                    events, status, _ = asyncio.run(replay(args.url, token, wav))
+                finally:
+                    if args.teacher_case is not None:
+                        args.teacher_case.unlink(missing_ok=True)
                 time.sleep(1)
                 requests = read_requests(args.site_log, offset)
-                outcome = {"id": case["id"], "attempt": attempt, "kind": case["kind"],
+                outcome = {"id": case["id"], "attempt": label, "kind": case["kind"],
                            "seconds": round(time.time() - started, 1),
                            **score(case, events=events, requests=requests, workspace=args.workspace, status=status)}
                 last_round = sum(1 for _ in rounds.open()) if rounds.exists() else 0
@@ -283,7 +310,8 @@ def collect(args) -> None:
                 files = {p.relative_to(args.workspace).as_posix(): p.read_text(errors="replace")[:2000]
                          for p in sorted(args.workspace.rglob("*")) if p.is_file()}
                 slim = {k: v for k, v in case.items() if k not in ("pages",)}
-                receipt.write_text(json.dumps({"case": slim, "wav": str(wav), "events": events, "requests": requests,
+                receipt.write_text(json.dumps({"case": slim, "teacher": args.teacher_case is not None,
+                                               "wav": str(wav), "events": events, "requests": requests,
                                                "workspace": files, "rounds": [first_round, last_round],
                                                "outcome": outcome}, indent=1))
                 print(json.dumps({k: outcome[k] for k in ("id", "attempt", "kind", "passed", "seconds")}), flush=True)
@@ -318,6 +346,7 @@ def main() -> None:
     one.add_argument("--first-seed", type=int, required=True)
     one.add_argument("--episodes", type=int, required=True)
     one.add_argument("--attempts", type=int, default=2)
+    one.add_argument("--teacher-case", type=Path, help="scripted demonstrations: the case file teacher_serve.py reads")
     args = parser.parse_args()
     if args.command == "site":
         from cove_site import serve

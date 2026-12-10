@@ -48,7 +48,7 @@
         "model-attempts-r2"
       ],
       "estimate_minutes": 60,
-      "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs against the teacher demos. r2: seeds 1016-1135, one try each, on the world site."
+      "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs against the teacher demos. r2: seeds 1016-1075, one try each, on the world site."
     },
     {
       "id": "dataset",
@@ -133,10 +133,10 @@
       "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/attempts-r2.log",
       "require": "id",
       "pass_field": "passed",
-      "total": 120,
+      "total": 60,
       "unit": "attempts",
       "process": "[r]un_eval.py collect .*--attempts 1",
-      "title": "Model attempts r2: seeds 1016-1135, 1 try each, world site",
+      "title": "Model attempts r2: seeds 1016-1075, 1 try each, world site",
       "kind": "collect",
       "curriculum": "phosphor-prism-computer-use",
       "stage": "attempts",

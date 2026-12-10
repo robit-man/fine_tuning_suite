@@ -1,13 +1,13 @@
 {
   "id": "phosphor-voice",
-  "revision": 5,
+  "revision": 6,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
     {
       "name": "Human waveform reconstruction",
       "target": "At most 1.5 percentage points added word error on the 200-clip panel",
-      "current": "12-clip development refinement: 3.67% source and 3.67% native reconstruction. Protected evaluation pending."
+      "current": "200 protected clips scored. Source word error was 2.28% and native reconstruction was 4.94%, exceeding the 1.50-point increase limit."
     },
     {
       "name": "Voice pilot",
@@ -42,20 +42,33 @@
     {
       "id": "protected-capture",
       "title": "Capture original Talker frames for 200 protected clips",
-      "status": "planned",
-      "estimate_minutes": 12
+      "status": "done",
+      "note": "All 200 original Talker captures replayed exactly."
     },
     {
       "id": "protected-qualification",
       "title": "Fit protected native frames and score word, speaker and timing fidelity",
+      "status": "failed",
+      "note": "Reconstructed word error was 4.94%, up 2.66 percentage points from source. The direct human-code control was 3.12%."
+    },
+    {
+      "id": "development-retry",
+      "title": "Test a longer lexical refinement on development audio",
       "status": "planned",
-      "estimate_minutes": 330,
-      "note": "Planned from the 12-clip fit and residual calibration. Actual throughput will come from this run."
+      "estimate_minutes": 20,
+      "note": "Compare 48 refinement updates with the archived 24-update arm using the same 12 development clips, model, seed and scores."
+    },
+    {
+      "id": "corpus-provenance",
+      "title": "Verify licensed voice corpus provenance and speaker splits",
+      "status": "done",
+      "note": "Reverified the deployable narration corpus and two research-only affect corpora. Same-voice supervision is a separate requirement."
     },
     {
       "id": "admission",
       "title": "Qualify reconstruction, voice conditioning and checkpoint scoring",
-      "status": "planned"
+      "status": "planned",
+      "note": "The campaign requires passing protected reconstruction, compatible speaker conditioning and checkpoint-bound scoring."
     },
     {
       "id": "pilots",

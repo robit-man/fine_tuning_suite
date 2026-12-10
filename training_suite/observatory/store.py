@@ -156,7 +156,8 @@ class Store:
                                    else "done" if states <= {"done"} else stage.get("status", "pending"))
                 if stage["status"] == "done":
                     stage["finished"] = max(w.get("updated", now) for w in linked)
-                etas = [w.get("eta_seconds") for w in linked if w["status"] in ("running", "stale", "waiting")]
+                etas = [w.get("eta_seconds") for w in linked
+                        if w["status"] in ("running", "stale", "waiting") and w.get("kind") != "server"]
                 stage["eta_seconds"] = max(etas) if etas and None not in etas else None
             if stage.get("status") in ("done", "skipped"):
                 if stage.get("started") and stage.get("finished"):

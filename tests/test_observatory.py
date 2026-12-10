@@ -123,3 +123,16 @@ def test_jsonl_unique_counts_distinct_ids(tmp_path):
     event = Source({"id": "x", "workflow": "x", "type": "jsonl", "path": str(log), "unique": "id",
                     "pass_field": "passed"}).poll()
     assert event["done"] == 2 and event["passed"] == 1 and event["failed"] == 2
+
+
+def test_server_workflows_do_not_blank_a_stage_eta():
+    from training_suite.observatory.store import Store
+
+    store = Store()
+    store.curriculum({"id": "c", "stages": [{"id": "a", "estimate_minutes": 10}]})
+    start = time.time() - 300
+    for i in range(4):
+        store.report({"workflow": "w", "curriculum": "c", "stage": "a", "done": i, "total": 10, "time": start + 60 * i})
+    store.report({"workflow": "srv", "curriculum": "c", "stage": "a", "kind": "server"})
+    stage = store.view()["curricula"][0]["stages"][0]
+    assert stage["eta_kind"] == "measured" and stage["eta_seconds"] > 0

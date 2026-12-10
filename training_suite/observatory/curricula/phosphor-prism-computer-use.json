@@ -1,23 +1,23 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 8,
+  "revision": 9,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
     {
       "name": "Unwanted tool calls",
       "target": "0 / 20",
-      "current": "not yet measured on the fixed harness"
+      "current": "Frozen replay: 6/20 baseline, 4/20 candidate"
     },
     {
       "name": "Computer use",
       "target": ">= 16 / 20",
-      "current": "BF16 baseline (old harness): browser 5/10, files 3/6 run"
+      "current": "Frozen replay: 6/20 in each arm, with the same five browser and one file passes"
     },
     {
       "name": "Spoken comprehension",
       "target": "no regression",
-      "current": "host-28 layout clean in bisect"
+      "current": "Independent spoken-comprehension review pending"
     }
   ],
   "stages": [
@@ -77,21 +77,23 @@
     {
       "id": "train",
       "title": "Train adapter on GPU0 (host-28 profile)",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 120,
-      "note": "300 attention LoRA updates with a 50% sampling probability for no-action rows."
+      "note": "Completed 300 attention LoRA updates, with 150 no-action updates. The fit accepted 1,122 rows and skipped one incomplete tool call."
     },
     {
       "id": "eval",
       "title": "Frozen spoken eval: 20 computer-use and 20 no-action cases per arm",
-      "status": "pending",
-      "estimate_minutes": 60
+      "status": "done",
+      "estimate_minutes": 60,
+      "note": "All 40 cases ran in each arm. The candidate matched the baseline's 6 computer-use passes, improved no-action passes from 13 to 15, and reduced timeouts from 6 to 4."
     },
     {
       "id": "promote",
       "title": "Promote if every goal holds",
-      "status": "pending",
-      "estimate_minutes": 10
+      "status": "skipped",
+      "estimate_minutes": 10,
+      "note": "The candidate missed both promotion thresholds. The frozen comparison is in frozen-r1/comparison.json."
     }
   ],
   "sources": [

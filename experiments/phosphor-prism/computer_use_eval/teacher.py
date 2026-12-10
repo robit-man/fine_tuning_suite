@@ -75,7 +75,10 @@ def next_raw(case: dict, messages: list[dict]) -> str | None:
     if not matches:
         return None
     first = matches[0]
-    args = {"action": "left_click", "x": first["x"], "y": first["y"]}
+    x = first["x"]
+    if step.get("offset_x"):  # a point beside the found text, e.g. the box left of its button
+        x = (first.get("box") or [first["x"]])[0] + step["offset_x"]
+    args = {"action": "left_click", "x": max(1, x), "y": first["y"]}
     if step["then"]:
         args["steps"] = step["then"]
     return _call("computer", args)

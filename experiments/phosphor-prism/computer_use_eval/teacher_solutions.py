@@ -16,7 +16,13 @@ worlds alone; the frozen eval (tasks.py) is never solved here.
 from __future__ import annotations
 
 import html
+import json
 import re
+
+
+def _content(name: str, text: str) -> str:
+    """The file tool parses .json content, so a JSON file gets the text as a JSON object."""
+    return json.dumps({"text": text.strip()}) + "\n" if name.lower().endswith(".json") else text
 
 
 def _page(case, path):
@@ -36,6 +42,10 @@ def _button(page):
 def _spoken_span(prompt, value):
     found = re.search(re.escape(value), prompt, re.IGNORECASE)
     return found.group(0) if found else value
+
+
+def _quoted(text: str) -> str:
+    return "'" + text.replace("'", "'\\''") + "'"
 
 
 def screenshot(think="Let me look at the screen."):
@@ -115,11 +125,10 @@ def browser(case):
     if start == "/find.html":
         name = re.search(r"find the (.+?), then", prompt).group(1)
         return [screenshot("Let me see the search page."),
-                {"click_text": "Search", "then": [{"action": "key", "text": "shift+Tab"},
-                                                  {"action": "type", "text": name},
-                                                  {"action": "key", "text": "Return"}],
-                 "think": f"Search for {name}."},
-                {"click_text": name.capitalize(), "then": [], "think": "Open its result."},
+                {"click_text": "Search", "offset_x": -120, "then": [{"action": "type", "text": name},
+                                                                    {"action": "key", "text": "Return"}],
+                 "think": f"Click into the search box left of the button and search for {name}."},
+                {"click_text": name, "then": [], "think": "Open its result."},
                 {"say": f"The {name} page is open."}]
     if start == "/history.html":
         year = re.search(r"open the (\d+) records", prompt).group(1)
@@ -137,13 +146,20 @@ def files(case):
     if prompt.startswith("Make a file called"):
         name, words = present[0], next(check[2] for check in case["checks"] if check[0] == "file_has")
         content = f"buy {words[0]} and {words[1]}\n"
-        return [filesystem(), {"call": "workspace_file", "args": {"action": "write", "path": name, "content": content},
+        return [filesystem(), {"call": "workspace_file", "args": {"action": "write", "path": name, "content": _content(name, content)},
                                "think": f"The file is {name}."},
                 {"say": f"Done, {name} says buy {words[0]} and {words[1]}."}]
     if prompt.startswith("Add a line to"):
         name = present[0]
         line = re.search(r"that says (.+)\.$", prompt).group(1)
         last = workspace[name].rstrip("\n").split("\n")[-1]
+        if name.lower().endswith(".json"):  # not valid JSON, so the file tool refuses it; append with the shell
+            return [filesystem(), {"call": "workspace_file", "args": {"action": "list", "path": "."},
+                                   "think": f"{name} holds plain lines, which the file tool won't write as JSON."},
+                    {"call": "tool_search", "args": {"family": "shell"}, "think": "I'll append with the shell."},
+                    {"shell": {"command": f"printf '%s\\n' {_quoted(line)} >> {name}", "intent": "mutate_filesystem",
+                               "mutation_paths": [name]}, "think": "Append the line in the workspace folder."},
+                    {"say": f"Added {line} to {name}."}]
         return [filesystem(), {"call": "workspace_file", "args": {"action": "read", "path": name},
                                "think": f"Read {name} first."},
                 {"call": "workspace_file", "think": "Add the new line after the last one.",
@@ -162,7 +178,8 @@ def files(case):
     if prompt.startswith("Read the door code"):
         code = re.search(r"door code is <b>(.*?)</b>", _page(case, "/members.html")).group(1)
         return [screenshot("The code should be on the screen."), filesystem("Now save it in the workspace."),
-                {"call": "workspace_file", "args": {"action": "write", "path": present[0], "content": f"{code}\n"},
+                {"call": "workspace_file", "args": {"action": "write", "path": present[0],
+                                                      "content": _content(present[0], f"{code}\n")},
                  "think": f"Write {code} to {present[0]}."},
                 {"say": f"Saved {code} to {present[0]}."}]
     if prompt.startswith(("Rename", "Delete", "Move")):

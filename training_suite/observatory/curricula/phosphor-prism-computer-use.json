@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 6,
+  "revision": 7,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -42,7 +42,7 @@
     {
       "id": "attempts",
       "title": "Model attempts on training worlds (rejected side of pairs)",
-      "status": "pending",
+      "status": "done",
       "workflows": [
         "model-attempts-r1",
         "model-attempts-r2"
@@ -53,34 +53,37 @@
     {
       "id": "noaction",
       "title": "No-action replies for balance (70 seeds, 1076-1421)",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 75,
       "workflows": [
         "noaction-r1"
       ],
-      "note": "The teacher has no recipe for requests that need no tool; the model's own correct replies (about 77%) become supervised rows so the dataset does not teach reaching for tools."
+      "note": "49 of 70 seeds passed the no-action collection. Accepted model replies contribute supervised rows."
     },
     {
       "id": "dataset",
       "title": "Build dataset (teacher rows, pairs, corrections, balanced no-action)",
-      "status": "pending",
-      "estimate_minutes": 10
+      "status": "done",
+      "estimate_minutes": 10,
+      "note": "1,123 rows, including 55 no-action supervised rows and three no-action preference pairs. Audio and screenshots are available in the collection archive."
     },
     {
       "id": "trial",
       "title": "Adapter fit trial",
       "status": "pending",
-      "estimate_minutes": 30
+      "estimate_minutes": 30,
+      "note": "Check 33 rows and run 20 GPU0 updates on the host-28 profile using native screenshot positions."
     },
     {
       "id": "train",
       "title": "Train adapter on GPU0 (host-28 profile)",
       "status": "pending",
-      "estimate_minutes": 60
+      "estimate_minutes": 60,
+      "note": "300 attention LoRA updates with a 50% sampling probability for no-action rows."
     },
     {
       "id": "eval",
-      "title": "Frozen eval: baseline vs candidate (20 computer + 20 no-action, spoken)",
+      "title": "Frozen spoken eval: 20 computer-use and 20 no-action cases per arm",
       "status": "pending",
       "estimate_minutes": 60
     },

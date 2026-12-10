@@ -3,8 +3,8 @@
   python build_dataset.py --collect DIR --trace DIR/rounds.jsonl --out dataset.jsonl
 
 Rows (one JSON object per line):
-  {"kind": "sft", "episode", "messages", "tools", "audio_index", "wav", "target"}
-  {"kind": "pair", "episode", "messages", "tools", "audio_index", "wav", "chosen", "rejected"}
+  {"kind": "sft", "episode", "task_kind", "messages", "tools", "audio_index", "wav", "target"}
+  {"kind": "pair", "episode", "task_kind", "messages", "tools", "audio_index", "wav", "chosen", "rejected"}
 
 Sources, all from the model's own runs on randomized training worlds (never the frozen eval):
   * every round of an episode that passed the strict checks becomes supervised;
@@ -109,7 +109,9 @@ def main() -> None:
     rows, counts = [], defaultdict(int)
 
     def base(receipt, traced):
-        return {"episode": receipt["case"]["id"], "messages": traced["messages"], "tools": traced["tools"],
+        case = receipt["case"]
+        return {"episode": case["id"], "task_kind": case["kind"],
+                "messages": traced["messages"], "tools": traced["tools"],
                 "audio_index": traced["audio_index"], "wav": receipt["wav"]}
 
     from teacher import next_raw

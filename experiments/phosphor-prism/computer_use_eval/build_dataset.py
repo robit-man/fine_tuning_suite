@@ -10,7 +10,10 @@ Sources, all from the model's own runs on randomized training worlds (never the 
   * every round of an episode that passed the strict checks becomes supervised;
   * when one attempt of a seed passed and another failed, their first rounds (same state) form a pair;
   * a failed file episode whose only fault was writing the spoken name literally ("notes_dot_t_x_t.txt")
-    gets that one round corrected to the real file name, which the task defines, and supervised.
+    gets that one round corrected to the real file name, which the task defines, and supervised;
+  * a failed form episode that typed a misheard value ("Filik Whitlock" for Felix Whitlock) gets that
+    round's typed text replaced by the value the spoken request named, as a supervised row and as a
+    pair preferring the correction over the original at the identical state.
 """
 
 from __future__ import annotations
@@ -47,6 +50,43 @@ def corrected(raw: str, case: dict) -> str | None:
     stem = names[0].rsplit("/", 1)[-1].split(".")[0]
     fixed, count = re.subn(rf"(?i){re.escape(stem)}[\w-]*?_?dot_?[\w-]*(\.\w+)?", names[0].rsplit("/", 1)[-1], raw)
     return fixed if count else None
+
+
+TYPED = re.compile(r"(?s)(<function=computer>.*?<parameter=action>\s*type\s*</parameter>.*?<parameter=text>\n)(.*?)(\n</parameter>)")
+
+
+def spoken_values(case: dict) -> list[str]:
+    """Form values the request spoke, in the prompt's own casing (a check value the prompt does not contain is skipped)."""
+    values = []
+    for check in case["checks"]:
+        if check[0] != "post":
+            continue
+        for value in check[2].values():
+            found = re.search(re.escape(str(value)), case["prompt"], re.IGNORECASE)
+            if found:
+                values.append(found.group(0))
+    return values
+
+
+def corrected_typing(raw: str, case: dict) -> str | None:
+    """Replace typed text that misheard a spoken form value with that value."""
+    from difflib import SequenceMatcher
+
+    values = spoken_values(case)
+    if not values:
+        return None
+
+    def fix(match):
+        typed = match.group(2)
+        if any(value.casefold() in typed.casefold() for value in values):
+            return match.group(0)
+        best = max(values, key=lambda value: SequenceMatcher(None, typed.casefold(), value.casefold()).ratio())
+        if SequenceMatcher(None, typed.casefold(), best.casefold()).ratio() < 0.6:
+            return match.group(0)
+        return match.group(1) + best + match.group(3)
+
+    fixed = TYPED.sub(fix, raw)
+    return fixed if fixed != raw else None
 
 
 def main() -> None:
@@ -89,6 +129,15 @@ def main() -> None:
                     rows.append({"kind": "sft", **base(receipt, traced), "target": fix, "corrected": True})
                     rows.append({"kind": "pair", **base(receipt, traced), "chosen": fix, "rejected": traced["raw"]})
                     counts["file_name_correction"] += 1
+                    break
+        if not passed and failed and failed[0]["case"]["kind"] == "browser":
+            receipt = failed[0]
+            for traced in receipt["traced"]:
+                fix = corrected_typing(traced["raw"], receipt["case"])
+                if fix is not None:
+                    rows.append({"kind": "sft", **base(receipt, traced), "target": fix, "corrected": True})
+                    rows.append({"kind": "pair", **base(receipt, traced), "chosen": fix, "rejected": traced["raw"]})
+                    counts["typed_value_correction"] += 1
                     break
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     print(json.dumps({"episodes": len(by_seed), "rows": len(rows), **counts}))

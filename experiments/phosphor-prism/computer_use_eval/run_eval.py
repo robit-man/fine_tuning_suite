@@ -274,6 +274,8 @@ def collect(args) -> None:
     try:
         for seed in range(args.first_seed, args.first_seed + args.episodes):
             # requests that need no tool get one more sample, so a failed one more often has a passing twin
+            if args.kinds and episode(seed)["kind"] not in args.kinds:
+                continue
             tries = args.attempts + (1 if episode(seed)["kind"] == "no_action" else 0)
             if args.teacher_case is not None:
                 from teacher_solutions import solution
@@ -361,6 +363,7 @@ def main() -> None:
     one.add_argument("--first-seed", type=int, required=True)
     one.add_argument("--episodes", type=int, required=True)
     one.add_argument("--attempts", type=int, default=2)
+    one.add_argument("--kinds", nargs="*", default=None, help="only seeds of these kinds (browser, file, no_action)")
     one.add_argument("--teacher-case", type=Path, help="scripted demonstrations: the case file teacher_serve.py reads")
     args = parser.parse_args()
     if args.command == "site":

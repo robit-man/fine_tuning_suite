@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 4,
+  "revision": 5,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -49,6 +49,16 @@
       ],
       "estimate_minutes": 60,
       "note": "The model's own tries on training worlds: failures become the rejected side of preference pairs against the teacher demos. r2: seeds 1016-1075, one try each, on the world site."
+    },
+    {
+      "id": "noaction",
+      "title": "No-action replies for balance (70 seeds, 1076-1421)",
+      "status": "pending",
+      "estimate_minutes": 75,
+      "workflows": [
+        "noaction-r1"
+      ],
+      "note": "The teacher has no recipe for requests that need no tool; the model's own correct replies (about 77%) become supervised rows so the dataset does not teach reaching for tools."
     },
     {
       "id": "dataset",
@@ -149,6 +159,29 @@
         "port:18780"
       ],
       "unique": "id"
+    },
+    {
+      "id": "noaction-r1",
+      "workflow": "noaction-r1",
+      "type": "jsonl",
+      "path": "/eval/fine-tuning-suite/phosphor-prism/receipts/prism-computer-use-eval.ewtAt6/noaction-r1.log",
+      "require": "id",
+      "pass_field": "passed",
+      "unique": "id",
+      "total": 70,
+      "unit": "seeds",
+      "process": "[r]un_eval.py collect .*--kinds no_action",
+      "title": "No-action replies r1",
+      "kind": "collect",
+      "curriculum": "phosphor-prism-computer-use",
+      "stage": "noaction",
+      "resources": [
+        "gpu:0",
+        "lease:phosphor-prism-computer-eval-decoder",
+        "lease:phosphor-prism-computer-eval-talker",
+        "port:19895",
+        "port:19896"
+      ]
     }
   ]
 }

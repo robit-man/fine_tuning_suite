@@ -91,7 +91,13 @@ class Source:
         if spec.get("process"):
             complete = spec.get("total") and self.counts["done"] >= spec["total"]
             running = alive(spec["process"]) and not complete  # a reached total ends it even if the pattern matches others
-            status = "running" if running else spec.get("on_exit", "done")
+            self.ran = getattr(self, "ran", False) or running
+            if running:
+                status = "running"
+            elif not self.ran and not self.counts["done"]:
+                status = "pending"  # its process has not started yet
+            else:
+                status = spec.get("on_exit", "done")
             if status != getattr(self, "status", None):
                 self.status, changed = status, True
             event["status"] = status

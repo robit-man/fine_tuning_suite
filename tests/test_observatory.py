@@ -136,3 +136,11 @@ def test_server_workflows_do_not_blank_a_stage_eta():
     store.report({"workflow": "srv", "curriculum": "c", "stage": "a", "kind": "server"})
     stage = store.view()["curricula"][0]["stages"][0]
     assert stage["eta_kind"] == "measured" and stage["eta_seconds"] > 0
+
+
+def test_a_source_whose_process_never_ran_is_pending(tmp_path):
+    from training_suite.observatory.sources import Source
+
+    event = Source({"id": "x", "workflow": "x", "type": "jsonl", "path": str(tmp_path / "none.log"),
+                    "process": "[n]o-such-process-anywhere"}).poll()
+    assert event["status"] == "pending"

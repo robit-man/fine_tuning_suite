@@ -73,16 +73,19 @@ def run(args):
         return {row["id"]: row for row in rows}
 
     cases = read_renders(args.renders)
-    controls = read_renders(args.hift_reference)
+    controls = read_renders(args.hift_reference) if args.hift_reference else None
     args.out.mkdir(mode=0o700)
     rows = []
     for row in cases.values():
-        control = controls[row["id"]]
-        if control["source_sha256"] != row["source_sha256"] or control["speaker"] != row["speaker"]:
-            raise ValueError("acoustic control speaker or source waveform changed")
+        inputs = [(args.renders, row["arms"])]
+        if controls is not None:
+            control = controls[row["id"]]
+            if control["source_sha256"] != row["source_sha256"] or control["speaker"] != row["speaker"]:
+                raise ValueError("acoustic control speaker or source waveform changed")
+            inputs.append((args.hift_reference, control["arms"]))
         reference = describe(Path(row["source"]), row["source_sha256"])
         candidates = {}
-        for base, items in ((args.renders, row["arms"]), (args.hift_reference, control["arms"])):
+        for base, items in inputs:
             for label, item in items.items():
                 if Path(item["file"]).name != item["file"] or label in candidates:
                     raise ValueError("unexpected acoustic score filename or duplicate arm")
@@ -96,7 +99,7 @@ def run(args):
         "scope": "matched reconstructed human utterances and same-speaker enrollment probes",
         "cases": len(rows), "device": "CPUExecutionProvider", "speaker_model_sha256": args.speaker_model_sha256,
         "render_ledger_sha256": sha256(args.renders / "waveforms.jsonl"),
-        "hift_reference_ledger_sha256": sha256(args.hift_reference / "waveforms.jsonl"),
+        "hift_reference_ledger_sha256": sha256(args.hift_reference / "waveforms.jsonl") if args.hift_reference else None,
         "tools": {name: importlib.metadata.version(name) for name in ("librosa", "onnxruntime", "torchaudio")},
         "pitch_method": {"algorithm": "pYIN", "fmin_hz": 65, "fmax_hz": 500, "hop_samples": hop},
         "median_case_metrics": arms,
@@ -106,8 +109,9 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("renders", "hift-reference", "speaker-model", "out"):
+    for name in ("renders", "speaker-model", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--hift-reference", type=Path, help="additional paired controls rendered in a separate run")
     parser.add_argument("--speaker-model-sha256", required=True)
     run(parser.parse_args())
 

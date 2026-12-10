@@ -1,13 +1,13 @@
 {
   "id": "phosphor-voice",
-  "revision": 3,
+  "revision": 5,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
     {
       "name": "Human waveform reconstruction",
       "target": "At most 1.5 percentage points added word error on the 200-clip panel",
-      "current": "Previous 12-clip diagnostic: 3.67% source, 7.34% native reconstruction"
+      "current": "12-clip development refinement: 3.67% source and 3.67% native reconstruction. Protected evaluation pending."
     },
     {
       "name": "Voice pilot",
@@ -24,19 +24,33 @@
     {
       "id": "reconstruction-diagnostic",
       "title": "Fit and score native Talker frames from human speech",
-      "status": "planned",
-      "estimate_minutes": 15
+      "status": "done",
+      "note": "12 development clips scored. The duration-seeded margin fit reached 8.72% word error against 3.67% source."
     },
     {
       "id": "reconstruction-refinement",
       "title": "Refine verified native frames and test the continuous residual",
-      "status": "planned",
-      "estimate_minutes": 8
+      "status": "done",
+      "note": "Refinement from verified frames matched source word error at 3.67%. The protected evaluation still needs speaker, cadence and listening evidence."
     },
     {
       "id": "protected-panel",
       "title": "Register the independent human reconstruction panel",
-      "status": "planned"
+      "status": "done",
+      "note": "All 200 protected targets and 45 enrollment references passed original frontend extraction."
+    },
+    {
+      "id": "protected-capture",
+      "title": "Capture original Talker frames for 200 protected clips",
+      "status": "planned",
+      "estimate_minutes": 12
+    },
+    {
+      "id": "protected-qualification",
+      "title": "Fit protected native frames and score word, speaker and timing fidelity",
+      "status": "planned",
+      "estimate_minutes": 330,
+      "note": "Planned from the 12-clip fit and residual calibration. Actual throughput will come from this run."
     },
     {
       "id": "admission",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 21,
+  "revision": 22,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -103,14 +103,14 @@
     {
       "id": "retention-loop",
       "title": "Iterate on word and clone retention before pilot admission",
-      "status": "running",
-      "note": "The codec-margin fit reduced narration edits to 48 against 55 stock and improved cue clone similarity, with 17 cue edits against 10 stock. The next fit incorporates 61 more verified human recordings across the original speaker folds."
+      "status": "failed",
+      "note": "The best endpoint and acoustic checkpoint reduced narration edits from 55 to 42 and stalls from 16 to 6 while preserving clone similarity. It made 13 cue edits against 10 stock. The two acoustic-strength variants also missed the screen."
     },
     {
       "id": "pilots",
       "title": "Run the registered three-seed pilots",
       "status": "waiting",
-      "note": "The three-seed campaign is waiting for measured voice retention and checkpoint-bound admission evidence. Diagnostic fits continue in the retention stage."
+      "note": "The best checkpoint missed the cue-word limit by three edits. Pilot admission awaits independent recordings from the default speaker or verified compatible training, plus checkpoint-bound evaluation. Confirmation panels remain sealed."
     },
     {
       "id": "train",

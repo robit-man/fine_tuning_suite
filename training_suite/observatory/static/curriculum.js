@@ -25,7 +25,8 @@ function curriculumCard(c, workflows) {
   const running = c.running.map(id => workflows[id]).filter(w => w?.status === "running");
   const measured = Math.max(0, ...running.map(w => w.eta_seconds || 0));
   const measuredWork = !remaining && measured > 0;
-  const heading = complete ? "Run ended" : remaining || (measuredWork ? duration(measured) : "ETA unavailable");
+  const fallback = c.running.length ? "ETA unavailable" : "Clock stopped";
+  const heading = complete ? "Run ended" : remaining || (measuredWork ? duration(measured) : fallback);
   const progress = [`${done}/${c.stages.length} stages done`];
   if (skipped) progress.push(`${skipped} skipped`);
   if (remaining && !complete) progress.push(c.remaining_complete ? "estimated time to goal" : "partial estimate");

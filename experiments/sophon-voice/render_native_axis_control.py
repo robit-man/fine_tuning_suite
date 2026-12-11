@@ -18,11 +18,18 @@ from training_suite.training.sophon_voice.latent_targets import _wav, replay_lat
 
 PROBES = {"stock": (0., 0.), "energy-down": (-3., 0.), "energy-up": (3., 0.),
           "pitch-down": (0., -3.), "pitch-up": (0., 3.)}
+HARMONIC_PROBES = {"stock": (0., 0.)}
+PITCH_MODES = {"stock": "none"}
+for mode in ("excitation", "mel", "coupled"):
+    for direction, shift in (("down", -3.), ("up", 3.)):
+        key = f"{mode}-{direction}"
+        HARMONIC_PROBES[key] = (0., shift)
+        PITCH_MODES[key] = mode
 FRAME_SECONDS = .020
 RAMP_SECONDS = .040
 
 
-def signed_vocoder(native_batch, window, energy_db, pitch_semitones):
+def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True):
     """Keep native batching and phase history while conditioning each absolute frame."""
     if not energy_db and not pitch_semitones:
         return native_batch
@@ -42,22 +49,32 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones):
         voiced_floor = hift.m_source.l_sin_gen.voiced_threshold
 
         def inference(speech_feat, finalize):
-            starts = speech_feat.new_tensor(next(offsets))
-            if len(starts) != len(speech_feat):
+            batch_offsets = next(offsets)
+            if len(batch_offsets) != len(speech_feat):
                 raise RuntimeError("HiFT grouped the signed-control requests differently from the native schedule")
+            if not any(offset * FRAME_SECONDS < stop and (offset + speech_feat.shape[-1]) * FRAME_SECONDS > start
+                       for offset in batch_offsets):
+                return original_inference(speech_feat=speech_feat, finalize=finalize)
+            starts = speech_feat.new_tensor(batch_offsets)
             frames = (starts[:, None] + torch.arange(speech_feat.shape[-1], device=speech_feat.device) + .5) * FRAME_SECONDS
             edge = torch.minimum(frames - start, stop - frames).div(ramp).clamp(0, 1)
             weight = .5 - .5 * torch.cos(torch.pi * edge)
+            spectral_mel = mel_pitch(speech_feat, weight * pitch_semitones) if mel_pitch else speech_feat
+            controlled_mel = spectral_mel
+            if energy_db:
+                controlled_mel = controlled_mel + weight[:, None] * (energy_db * math.log(10) / 20)
+            if not shift_excitation and not energy_db:
+                return original_inference(speech_feat=controlled_mel, finalize=finalize)
 
             def pitch_forward(features, finalize):
-                stock_f0 = original_pitch(speech_feat.to(features), finalize=finalize)
-                if not pitch_semitones:
+                pitch_input = speech_feat if shift_excitation else spectral_mel
+                stock_f0 = original_pitch(pitch_input.to(features), finalize=finalize)
+                if not shift_excitation or not pitch_semitones:
                     return stock_f0
                 control = weight[:, :stock_f0.shape[-1]].to(stock_f0)
                 shifted = stock_f0 * torch.exp2(control * (pitch_semitones / 12))
                 return torch.where((stock_f0 > voiced_floor) & (control > 0), shifted.clamp_min(voiced_floor + .001), stock_f0)
 
-            controlled_mel = speech_feat + weight[:, None] * (energy_db * math.log(10) / 20) if energy_db else speech_feat
             predictor.forward = pitch_forward
             try:
                 return original_inference(speech_feat=controlled_mel, finalize=finalize)
@@ -97,12 +114,23 @@ def render(args):
     if len(seeds) != 1:
         raise ValueError("Capture seeds must agree for a single native vocoder instance")
     seed, = seeds
-    if args.limit is not None and not 0 < args.limit <= len(labels["rows"]):
+    held = set(split["optimizer_check_scripts"])
+    selections = [label for label in labels["rows"] if args.cohort == "all"
+                  or (label["script_sha256"] in held) == (args.cohort == "check")]
+    if args.limit is not None and not 0 < args.limit <= len(selections):
         raise ValueError("The pilot size must fit the registered optimizer cases")
-    selections = labels["rows"] if args.limit is None else labels["rows"][:args.limit]
+    selections = selections[:args.limit]
     if any((item.parent.name, item.name) not in indexed or len(item.parts) != 2
            for item in (Path(label["directed"]) for label in selections)):
         raise ValueError("A word clock refers to an unregistered native capture")
+    calibration = None
+    if args.pitch_calibration:
+        calibration = read_pinned(args.pitch_calibration, args.pitch_calibration_sha256)
+        bindings = calibration["bindings"]
+        if (not args.harmonic_pitch_probes or args.cohort != "check" or len(selections) != calibration["check_cases"]
+                or args.labels_sha256 != bindings["clocks_sha256"] or args.split_sha256 != bindings["split_sha256"]
+                or bindings["mel_pitch_source_sha256"] != digest(Path(__file__).with_name("native_mel_pitch.py"))):
+            raise ValueError("The compensated check requires the complete held-script panel and frozen pitch fit")
     verify_speech_assets(args.model, audit)
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
         raise ValueError("Signed replay needs exactly the broker-scoped CUDA device")
@@ -123,11 +151,22 @@ def render(args):
         core.cv.notify_all()
     core.th.join()
 
-    held = set(split["optimizer_check_scripts"])
+    probes = HARMONIC_PROBES if args.harmonic_pitch_probes else PROBES
+    pitch_modes = PITCH_MODES if args.harmonic_pitch_probes else dict.fromkeys(probes, "excitation")
+    mel_pitch = None
+    if args.harmonic_pitch_probes:
+        from native_mel_pitch import MelPitch
+
+        mel_pitch = MelPitch("cuda")
+    if calibration:
+        if mel_pitch.filter_sha256 != bindings["mel_filter_sha256"]:
+            raise ValueError("The compensated check uses a different mel filterbank from the fit")
+        probes = calibration["arms"]
+        pitch_modes = {arm: ("compensated" if arm.startswith("compensated-") else PITCH_MODES[arm]) for arm in probes}
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     rows = []
-    completed, total = 0, len(selections) * len(PROBES)
+    completed, total = 0, len(selections) * len(probes)
     for label in selections:
         registered = Path(label["directed"])
         name = registered.name
@@ -146,9 +185,13 @@ def render(args):
         case = {"id": name, "optimizer_check": label["script_sha256"] in held,
                 "spans": label["word_clocks"]["directed"], "focus": label["target_indices"],
                 "pcm_samples": label["pcm_samples"], "arms": {}}
-        for arm, (energy, pitch) in PROBES.items():
+        for arm, (energy, pitch) in probes.items():
             torch.manual_seed(seed + index)
-            vocode = signed_vocoder(engine.EN._hift_batch, label["word_seconds"], energy, pitch)
+            mode = pitch_modes[arm]
+            mechanism = calibration["selected_mode"] if mode == "compensated" else mode
+            vocode = signed_vocoder(engine.EN._hift_batch, label["word_seconds"], energy, pitch,
+                                    mel_pitch=mel_pitch if mechanism in ("mel", "coupled") else None,
+                                    shift_excitation=mechanism != "mel")
             pcm = replay_latents(*settings, vocode=vocode)
             if len(pcm) != 2 * case["pcm_samples"]:
                 raise RuntimeError(f"Signed control changed native duration for {name}/{arm}")
@@ -161,11 +204,16 @@ def render(args):
             completed += 1
             print(f"progress {completed}/{total} {name}/{arm}", flush=True)
         rows.append(case)
-    write_json(args.out / "summary.json", {"source_sha256": digest(Path(__file__)), "audit_sha256": audit_sha256,
-                                           "stock_receipts": pins,
-                                           "clocks_sha256": args.labels_sha256, "split_sha256": args.split_sha256,
-                                           "probe_controls": PROBES, "ramp_seconds": RAMP_SECONDS,
-                                           "archived_pairs": len(labels["rows"]), "rows": rows})
+    receipt = {"source_sha256": digest(Path(__file__)), "audit_sha256": audit_sha256, "stock_receipts": pins,
+               "clocks_sha256": args.labels_sha256, "split_sha256": args.split_sha256,
+               "probe_controls": probes, "ramp_seconds": RAMP_SECONDS, "cohort": args.cohort,
+               "archived_pairs": len(labels["rows"]), "rows": rows}
+    if mel_pitch is not None:
+        receipt.update(pitch_modes=pitch_modes, mel_filter_sha256=mel_pitch.filter_sha256,
+                       mel_pitch_source_sha256=digest(Path(__file__).with_name("native_mel_pitch.py")))
+    if calibration:
+        receipt["compensation_sha256"] = args.pitch_calibration_sha256
+    write_json(args.out / "summary.json", receipt)
 
 
 if __name__ == "__main__":
@@ -177,4 +225,8 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--cohort", choices=("all", "fit", "check"), default="all")
+    parser.add_argument("--harmonic-pitch-probes", action="store_true")
+    parser.add_argument("--pitch-calibration", type=Path)
+    parser.add_argument("--pitch-calibration-sha256")
     render(parser.parse_args())

@@ -15,7 +15,7 @@ from prepare_word_prominence import compare, measure_audio, summarize
 AXES = ("relative_power_db", "relative_pitch_semitones")
 
 
-def measurements(args, receipt):
+def measurements(args, receipt, *, detailed=False):
     tasks, cases = [], {}
     for case in receipt["rows"]:
         name = case["id"]
@@ -35,7 +35,8 @@ def measurements(args, receipt):
             words = [acoustics[tuple(span)] for span in case["spans"]]
             target = summarize([word for offset, word in enumerate(words) if offset in focus])
             neighbors = summarize([word for offset, word in enumerate(words) if offset not in focus])
-            contrasts[name, arm] = compare(target, neighbors)
+            contrast = compare(target, neighbors)
+            contrasts[name, arm] = {"target": target, "neighbors": neighbors, "contrast": contrast} if detailed else contrast
             print(f"progress {index}/{len(tasks)} {name}/{arm}", flush=True)
     return contrasts
 

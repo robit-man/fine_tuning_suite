@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 63,
+  "revision": 64,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -216,8 +216,14 @@
     {
       "id": "expression-native-pitch-conditioning",
       "title": "Train pitch conditioning that transfers to emitted native speech",
+      "status": "done",
+      "note": "Selected log-mel harmonic conditioning and fitted level compensation on 46 optimizer cases. In the held-script check, pitch moved correctly on all 22 scorable probes out of 26 registered. Median relative pitch error was 0.40 semitone. Compensation reduced level drift in 18/26 comparisons."
+    },
+    {
+      "id": "expression-calibrated-native-replay",
+      "title": "Qualify the calibrated controls on the independent word panel",
       "status": "waiting",
-      "note": "Excitation-only pitch failed to transfer. Probe matched changes to harmonic detail in the mel spectrum and voiced excitation while preserving the speaker envelope. Freeze controls on optimizer scripts before repeating the independent word timing, lexical, graded expression and clone checks."
+      "note": "Use the frozen acoustic calibration, signed response head and predicted word timing on the independent 22-pair panel. Score all 66 graded comparisons plus unchanged plain prompts, lexical retention, isolated controls and speaker similarity."
     },
     {
       "id": "delivery-style-targets",

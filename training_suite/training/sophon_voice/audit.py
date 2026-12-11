@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 
 from training_suite.models.sophon_components import SPEECH_FILES, _read_manifest
-from training_suite.sophon_speech import SAMPLE_RATE
+from training_suite.training.sophon_voice.data import SAMPLE_RATE
 
 _REQUIRED_SOURCE = (
     "talker220_model.py", "talker220_engine.py", "talker220_server.py", "engine220.py",
@@ -24,6 +24,14 @@ def sha256(path: Path) -> str:
 def _require_digest(path: Path, expected: str) -> None:
     if sha256(path) != expected:
         raise ValueError(f"speech audit digest mismatch for {path}")
+
+
+def verify_speech_assets(model_dir: Path, audit: dict) -> None:
+    """Verify an original native model using the audit's selected voice conditioning."""
+    expected = {name: asset["sha256"] for name, asset in audit["assets"].items()}
+    expected["voices/chelsie.safetensors"] = audit["conditioning"]["sha256"]
+    for name, digest in expected.items():
+        _require_digest(model_dir / name, digest)
 
 
 def tensor_inventory(path: Path) -> dict:

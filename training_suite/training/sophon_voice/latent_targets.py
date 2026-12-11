@@ -105,7 +105,8 @@ def leading_breath_condition(engine, conditions, percent):
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
                     resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
-                    leading_breath_frames: int | None = None, leading_breath_percent: int | None = None) -> dict:
+                    leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
+                    delivery_condition=None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -120,7 +121,14 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
-    track_cursors = track_cursors or track_text_memory
+    track_cursors = track_cursors or track_text_memory or delivery_condition is not None
+    if delivery_condition is not None:
+        delivery_condition = delivery_condition.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        actual_digest = hashlib.sha256(delivery_condition.numpy().tobytes()).hexdigest()
+        if (delivery_condition.shape != (engine.S.d,) or not torch.isfinite(delivery_condition).all()
+                or identity.get("delivery_condition_sha256") != actual_digest):
+            raise ValueError("native delivery capture needs a pinned finite condition vector")
+        delivery_condition = delivery_condition.to(device="cuda")
     compare_breath = leading_breath_frames is not None or leading_breath_percent is not None
     if compare_breath and not (track_cursors and engine.EVTOK):
         raise ValueError("the leading breath comparison requires native event tokens and cursors")
@@ -193,6 +201,9 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             if literal_breath:
                 conds, leading_breath = leading_breath_condition(engine, conds, leading_breath_percent)
             result = original_prep(model, tokenizer, texts, langs, conds)
+            if delivery_condition is not None:
+                result = [(memory, count, offset, delivery_condition if condition is None
+                           else condition + delivery_condition) for memory, count, offset, condition in result]
             for index, text in enumerate(texts):
                 options = (conds or [None] * len(texts))[index] or {}
                 ids = options.get("ids")

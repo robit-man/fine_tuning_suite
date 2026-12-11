@@ -1,0 +1,218 @@
+"""Fit native utterance-level delivery conditions on paired human frame targets."""
+
+import argparse
+from collections import Counter
+import importlib
+import json
+import os
+from pathlib import Path
+from random import Random
+import sys
+
+from safetensors.torch import load_file, save
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
+
+from fit_talker_code_targets import emit
+from hift_reference_oracle import sha256, verify
+from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json
+from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
+from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
+from training_suite.training.sophon_voice.talker import refine_from_zero, teacher_forced_frames
+
+
+class DeliveryConditions(nn.Module):
+    """Learn style inputs and a small residual in the Talker's global condition space."""
+
+    def __init__(self, model, style_count):
+        super().__init__()
+        inputs = model.para_up[0].in_features
+        self.prototypes = nn.Parameter(torch.zeros(style_count, inputs, device=model.mu.device))
+        self.residual = nn.Parameter(torch.zeros(style_count, model.bos.numel(), device=model.mu.device))
+
+    def forward(self, model):
+        baseline = model.para_up(torch.zeros_like(self.prototypes[:1]))
+        return model.para_up(self.prototypes) - baseline + self.residual
+
+
+def read_targets(args):
+    verify(args.registration, args.registration_sha256)
+    verify(args.targets, args.targets_sha256)
+    registration = json.loads(args.registration.read_bytes())
+    target_summary = json.loads(args.targets.read_bytes())
+    if (target_summary["audit_sha256"] != args.audit_sha256
+            or target_summary["pairs_sha256"] != registration["pairs_sha256"]
+            or target_summary["word_clock_sha256"] != registration["word_clock_sha256"]):
+        raise ValueError("native recovery and style registration do not share the same sources")
+    rows = {item["pair"]["id"]: item for item in target_summary["rows"]}
+    links = registration["links"]
+    groups = registration["groups"]
+    ordered_ids = groups["train"] + groups["validation"]
+    if (len(ordered_ids) != len(set(ordered_ids)) or set(rows) != set(ordered_ids)
+            or set(links) != set(rows) or target_summary["completed"] != len(rows)):
+        raise ValueError("the fit must use all rows of the registered optimizer split")
+    text_groups = [{links[key]["text_sha256"] for key in keys} for keys in groups.values()]
+    if text_groups[0] & text_groups[1]:
+        raise ValueError("the optimizer evaluation and fit rows share scripts")
+    return rows, links, groups
+
+
+def load_example(row, target_folder):
+    pair = row["pair"]
+    fitted = target_folder / row["fitted_file"]
+    if fitted.name != f"{pair['id']}.safetensors" or fitted.parent != target_folder:
+        raise ValueError("unexpected native target filename")
+    paths = {"frames": (fitted, row["fitted_sha256"]),
+             "memory": (Path(pair["compiled_text_file"]), pair["compiled_text_sha256"]),
+             "human": (Path(pair["human_features"]), pair["human_features_sha256"])}
+    for path, digest in paths.values():
+        verify(path, digest)
+    frames = load_file(paths["frames"][0])["frames"].contiguous()
+    prepared = load_file(paths["memory"][0])
+    codes = load_file(paths["human"][0])["speech_token"].flatten().long()
+    clock = pair["text_alignment"]
+    cursors = clock["training_target_cursors"]
+    if (clock["training_target_clock"] != "word-anchored" or len(cursors) != len(frames)
+            or codes.numel() != pair["target_codes"] or len(frames) != pair["target_frames"]
+            or "text_condition" in prepared):
+        raise ValueError("expected word-anchored targets from an original neutral reference")
+    return frames, prepared["text_memory"], codes, clock
+
+
+def objective(model, spec, adapter, example, condition, *, training):
+    target, memory, codes, clock = example
+    frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
+    final_cursor = len(clock["token_ids"]) - 1
+    actual = torch.tensor([*clock["training_target_cursors"], final_cursor], device="cuda")
+    teacher = torch.cat((frames, frames[-1:]))
+    count = len(teacher)
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        decoded = teacher_forced_frames(
+            model, memory[None], torch.zeros((1, len(memory)), dtype=torch.bool, device="cuda"),
+            torch.tensor([clock["text_context_length"]], device="cuda"), teacher[None],
+            torch.ones((1, count), dtype=torch.bool, device="cuda"), actual[None],
+            torch.tensor([clock["register"]], device="cuda"), spec.sinus(count, model.bos.numel(), "cuda"),
+            lookahead=spec.LA, condition=condition[None],
+        )
+        hidden, base = decoded.hidden[0, :-1], decoded.base_frames[0, :-1]
+
+        def native_refinement(hidden_states, base_frames):
+            return refine_from_zero(model.fm, hidden_states, base_frames, steps=spec.FNSTEP)
+
+        predicted = (checkpoint(native_refinement, hidden, base, use_reentrant=False) if training
+                     else native_refinement(hidden, base))
+    latent = F.smooth_l1_loss(predicted / model.sd, frames / model.sd)
+    logits, _, _ = emit(adapter, predicted, len(codes))
+    lexical = F.cross_entropy(logits, codes)
+    advance = decoded.advance_logits[0, :-1].softmax(-1) @ torch.arange(model.adv.out_features, device="cuda").float()
+    progress = advance.cumsum(0).clamp(max=final_cursor)
+    desired = actual[1:].float()
+    timing = (F.relu(desired - progress) + F.relu(progress - desired - 1)).mean()
+    # The extra teacher step uses the last emitted frame. Only that step should stop.
+    stop = decoded.stop_logits[0]
+    ending = .5 * (F.softplus(stop[:-1]).mean() + F.softplus(-stop[-1]))
+    loss = latent + .15 * lexical + .25 * timing + .15 * ending
+    return loss, {"latent_loss": latent, "code_loss": lexical, "cursor_error": timing, "stop_loss": ending,
+                  "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
+
+
+def run(args):
+    if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
+            or torch.cuda.device_count() != 1):
+        raise ValueError("the native style fit requires a single exact broker scope")
+    torch.set_num_threads(2)
+    memory_limit = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+    torch.cuda.set_per_process_memory_fraction(memory_limit)
+    torch.manual_seed(args.seed)
+    verify(args.audit, args.audit_sha256)
+    audit = json.loads(args.audit.read_bytes())
+    if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
+        raise ValueError("the native Talker source differs from the audited commit")
+    verify_speech_assets(args.model, audit)
+    rows, links, groups = read_targets(args)
+    styles = sorted({entry["style"] for entry in links.values()})
+    by_style = {name: i for i, name in enumerate(styles)}
+    sources = {key: load_example(row, args.targets.parent) for key, row in rows.items()}
+    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
+    model_module = importlib.import_module("talker220_model")
+    model, _ = model_module.load(str(args.model), "cuda")
+    model.eval().requires_grad_(False)
+    adapter = _load_adapter(args.upstream, args.model / "e2/config.json", args.model / "e2/model.safetensors",
+                            audit, torch.device("cuda"))
+    controls = DeliveryConditions(model, len(styles))
+    optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
+    weights = Counter(links[key]["style"] for key in groups["train"])
+    contract = {"audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256,
+                "registration_sha256": args.registration_sha256, "trainer_sha256": sha256(Path(__file__)),
+                "styles": styles, "seed": args.seed, "learning_rate": args.rate,
+                "groups": {name: len(ids) for name, ids in groups.items()},
+                "native_model_revision": audit["model"]["revision"], "voice_sha256": audit["conditioning"]["sha256"]}
+    args.out.mkdir(mode=0o700)
+    _json(args.out / "contract.json", contract)
+    _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+
+    def train_case(key):
+        style = links[key]["style"]
+        condition = controls(model)[by_style[style]]
+        loss, _ = objective(model, model_module, adapter, sources[key], condition, training=True)
+        scale = len(groups["train"]) / (len(styles) * weights[style])
+        regularization = .02 * condition.square().mean()
+        return scale * (loss + regularization)
+
+    @torch.no_grad()
+    def score():
+        metrics = Counter()
+        vectors = controls(model)
+        subset = groups["validation"]
+        for key in subset:
+            loss, terms = objective(model, model_module, adapter, sources[key],
+                                    vectors[by_style[links[key]["style"]]], training=False)
+            metrics.update({name: float(value) for name, value in terms.items()})
+            metrics["loss"] += float(loss)
+        return {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
+                for name, value in metrics.items()}
+
+    baseline = score()
+    print(json.dumps({"baseline": baseline}), flush=True)
+    best = baseline["loss"]
+    history = []
+    by_epoch = len(groups["train"])
+    for epoch in range(args.epochs):
+        order = Random(args.seed + epoch).sample(groups["train"], by_epoch)
+        for step, key in enumerate(order, 1):
+            optimizer.zero_grad(set_to_none=True)
+            value = train_case(key)
+            value.backward()
+            nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
+            optimizer.step()
+            print(f"{epoch * by_epoch + step}/{args.epochs * by_epoch} {key} {value.item():.6f}", flush=True)
+        observed = score()
+        history.append(observed)
+        print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
+        if observed["loss"] < best:
+            best = observed["loss"]
+            with torch.no_grad():
+                states = controls(model).detach().cpu().contiguous()
+            _atomic(args.out / "conditions.safetensors", lambda file: file.write(save({"global_condition": states})))
+            _json(args.out / "best.json", {"epoch": epoch + 1, "metrics": observed,
+                                         "condition_sha256": sha256(args.out / "conditions.safetensors")})
+    accepted = json.loads((args.out / "best.json").read_bytes()) if best < baseline["loss"] else None
+    _json(args.out / "summary.json", {**contract, "baseline": baseline, "epochs": history, "best": accepted})
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    for name in ("audit", "upstream", "model", "registration", "targets", "out"):
+        cli.add_argument(f"--{name}", required=True, type=Path)
+    for name in ("audit-sha256", "registration-sha256", "targets-sha256", "gpu"):
+        cli.add_argument(f"--{name}", required=True)
+    cli.add_argument("--memory-mib", required=True, type=int)
+    cli.add_argument("--epochs", default=3, type=int)
+    cli.add_argument("--seed", default=20261206, type=int)
+    cli.add_argument("--rate", default=.0015, type=float)
+    options = cli.parse_args()
+    if not 1 <= options.epochs <= 12 or not 0 < options.rate <= .02:
+        cli.error("invalid native delivery training budget")
+    run(options)

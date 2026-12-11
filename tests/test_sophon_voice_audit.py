@@ -5,7 +5,7 @@ import wave
 import pytest
 
 from training_suite.evals.sophon_voice import build_listening_packet
-from training_suite.training.sophon_voice.audit import sha256, tensor_inventory
+from training_suite.training.sophon_voice.audit import sha256, tensor_inventory, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import read_panel
 
 
@@ -16,6 +16,22 @@ def test_inventory_reads_shape_and_dtype_without_materializing_arrays(tmp_path):
     weights = tmp_path / "test.safetensors"
     save_file({"head": numpy.zeros((2, 3), dtype=numpy.float32)}, str(weights))
     assert tensor_inventory(weights) == {"head": {"shape": [2, 3], "dtype": "F32"}}
+
+
+def test_speech_asset_verification_uses_pinned_conditioning_voice(tmp_path):
+    voice = tmp_path / "voices/chelsie.safetensors"
+    voice.parent.mkdir()
+    voice.write_bytes(b"pinned clone")
+    weights = tmp_path / "talker.safetensors"
+    weights.write_bytes(b"original talker")
+    audit = {"assets": {"talker.safetensors": {"sha256": sha256(weights)},
+                        "voices/chelsie.safetensors": {"sha256": hashlib.sha256(b"published voice").hexdigest()}},
+             "conditioning": {"sha256": sha256(voice)}}
+    verify_speech_assets(tmp_path, audit)
+
+    voice.write_bytes(b"published voice")
+    with pytest.raises(ValueError, match="chelsie.safetensors"):
+        verify_speech_assets(tmp_path, audit)
 
 
 def test_panel_requires_content_pin_and_valid_native_tags(tmp_path):

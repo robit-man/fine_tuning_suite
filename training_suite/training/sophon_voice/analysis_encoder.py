@@ -20,8 +20,8 @@ from safetensors import safe_open
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from training_suite.sophon_speech import SAMPLE_RATE
 from training_suite.training.sophon_voice.audit import sha256
+from training_suite.training.sophon_voice.data import SAMPLE_RATE
 
 _NATIVE_WIDTH = 5120
 _HOP = 480

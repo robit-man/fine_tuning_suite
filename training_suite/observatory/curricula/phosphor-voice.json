@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 29,
+  "revision": 31,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -126,9 +126,15 @@
     },
     {
       "id": "delivery-style-fit",
-      "title": "Fit native whole-utterance delivery while retaining the default voice",
-      "status": "waiting",
-      "note": "All 97 native reference waveforms replayed exactly. Independent word timing covered these references and 582 human training recordings. There are 354 training pairs with adequate shared word anchors across all six styles, and 131 timing exclusions. Native fitting and its independent qualification remain open."
+      "title": "Recover native whole-utterance training targets from human delivery",
+      "status": "running",
+      "note": "All 97 original native references replayed exactly. The fit is recovering 354 word-aligned targets with the frozen E2 adapter from six human delivery styles. The 131 timing exclusions are retained."
+    },
+    {
+      "id": "delivery-shared-fit",
+      "title": "Fit joint native delivery controls for all six styles",
+      "status": "planned",
+      "note": "The 36-target trainer preflight finished. Zero strength reproduced stock PCM on all five development prompts. Learned strength changed all five waveforms with four word edits in both arms and a modest voicing shift. The full 909-update fit is queued behind target recovery."
     },
     {
       "id": "pilots",

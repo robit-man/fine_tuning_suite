@@ -29,6 +29,8 @@ There are three ways, and none needs a restart:
    - `glob`: counts the files matching a pattern.
    - `process`: follows liveness only.
 
+   Set `"complete_on_total": false` when validation or finalization follows the last counted step. The runner should
+   report the terminal status after the checks finish. A source with a process pattern still reports its configured exit status.
    Files are read from the start, so the counts include history. In a `process` pattern, bracket one character
    (`[f]it_adapter`) so the pattern doesn't match shells that merely mention it.
 2. **Push states.** From Python, use `from training_suite.observatory.client import report`, then

@@ -172,6 +172,20 @@ def test_regex_source_reads_progress_and_metrics(tmp_path):
     assert (event["done"], event["total"], event["metrics"]["loss"]) == (4, 10, 0.70)
 
 
+def test_source_waits_for_explicit_completion_after_last_count(tmp_path):
+    log = tmp_path / "fit.log"
+    log.write_text("30/30 updates\n")
+    spec = {"workflow": "fit", "type": "regex", "path": str(log), "complete_on_total": False,
+            "pattern": r"^(?P<done>\d+)/(?P<total>\d+) updates"}
+    store = Store()
+    store.report({"workflow": "fit", "status": "running", "resources": ["gpu:1"]})
+    progress = store.report(Source(spec).poll())
+    assert progress["status"] == "running" and progress["done"] == 30
+    assert progress["resources"] == ["gpu:1"]
+    store.report({"workflow": "fit", "status": "done", "resources": []})
+    assert store.report(Source(spec).poll())["status"] == "done"
+
+
 def test_mcp_lists_tools_and_answers_without_a_daemon(monkeypatch):
     listed = mcp_server.respond({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     names = {tool["name"] for tool in listed["result"]["tools"]}

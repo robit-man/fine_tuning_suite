@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import fcntl
+from functools import lru_cache
 import importlib
 import json
 import os
@@ -120,7 +121,7 @@ def projected_frames(model, spec, decoded, *, training):
             else native_refinement(hidden, base))
 
 
-def objective(model, spec, adapter, example, condition, *, training):
+def objective(model, spec, adapter, example, condition, *, training, pitch=None):
     target, memory, codes, clock = example
     frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
     decoded, actual = decode(model, spec, frames, memory, clock, clock["training_target_cursors"], condition)
@@ -136,8 +137,13 @@ def objective(model, spec, adapter, example, condition, *, training):
     stop = decoded.stop_logits[0]
     ending = .5 * (F.softplus(stop[:-1]).mean() + F.softplus(-stop[-1]))
     loss = latent + .15 * lexical + .25 * timing + .15 * ending
-    return loss, {"latent_loss": latent, "code_loss": lexical, "cursor_error": timing, "stop_loss": ending,
-                  "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
+    terms = {"latent_loss": latent, "code_loss": lexical, "cursor_error": timing, "stop_loss": ending,
+             "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
+    if pitch is not None:
+        acoustic, acoustic_terms = pitch(predicted)
+        loss = loss + acoustic
+        terms.update(acoustic_terms)
+    return loss, terms
 
 
 def native_retention(model, spec, replay, example, condition):
@@ -225,15 +231,28 @@ def fit(args):
     verify_speech_assets(args.model, audit)
     rows, links, groups = read_targets(args)
     lexical_sources = read_lexical_replay(args, rows)
+    pitch_targets = getattr(args, "pitch_targets", None)
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
     sources = {key: load_example(row, args.targets.parent) for key, row in rows.items()}
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
-    model_module = importlib.import_module("talker220_model")
-    model, _ = model_module.load(str(args.model), "cuda")
-    model.eval().requires_grad_(False)
-    adapter = _load_adapter(args.upstream, args.model / "e2/config.json", args.model / "e2/model.safetensors",
-                            audit, torch.device("cuda"))
+    if pitch_targets:
+        import native_delivery_pitch as acoustic_pitch
+
+        pitch_contexts = acoustic_pitch.read_contexts(pitch_targets, args.pitch_targets_sha256, rows, links)
+        coverage = {name: sum(len(pitch_contexts[key]) for key in ids if key in pitch_contexts)
+                    for name, ids in groups.items()}
+        if not all(coverage.values()):
+            raise ValueError("both optimizer splits require registered pitch contexts")
+        print(json.dumps({"registered_pitch_contexts": coverage}), flush=True)
+        engine, core = acoustic_pitch.load_engine(args.model)
+        model_module, model, adapter = engine.S, core.m, core.m2
+    else:
+        model_module = importlib.import_module("talker220_model")
+        model, _ = model_module.load(str(args.model), "cuda")
+        model.eval().requires_grad_(False)
+        adapter = _load_adapter(args.upstream, args.model / "e2/config.json", args.model / "e2/model.safetensors",
+                                audit, torch.device("cuda"))
     controls = DeliveryConditions(model, len(styles))
     optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
     replay, references = {}, {}
@@ -261,6 +280,10 @@ def fit(args):
                 "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
                 "groups": {name: len(ids) for name, ids in groups.items()},
                 "native_model_revision": audit["model"]["revision"], "voice_sha256": audit["conditioning"]["sha256"]}
+    if pitch_targets:
+        contract.update(pitch_targets_sha256=args.pitch_targets_sha256, pitch_contexts=coverage,
+                        pitch_source_sha256=sha256(Path(acoustic_pitch.__file__)),
+                        pitch_loss_weight=acoustic_pitch.PITCH_LOSS_WEIGHT)
     contract_path = args.out / "contract.json"
     checkpoint_path = args.out / "training.pt"
     if args.resume and contract_path.exists():
@@ -271,8 +294,24 @@ def fit(args):
     progress = load_training_state(checkpoint_path, contract, controls, optimizer) if checkpoint_path.exists() else None
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
 
+    @lru_cache(maxsize=6)
+    @torch.no_grad()
+    def word_pitch_anchor(key):
+        if not pitch_targets or key not in pitch_contexts:
+            return None
+        frames, memory, _, clock = sources[key]
+        decoded, _ = decode(model, model_module, frames.cuda(), memory.cuda(), clock,
+                            clock["training_target_cursors"], None)
+        reference = projected_frames(model, model_module, decoded, training=False)
+        return acoustic_pitch.prepare_pitch(engine, core, sources[key], reference, pitch_contexts[key])
+
     def evaluate_case(key, condition, *, training):
-        loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training)
+        anchor = word_pitch_anchor(key)
+        pitch = None
+        if anchor is not None:
+            def pitch(predicted):
+                return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training)
+        loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch)
         if args.native_replay:
             native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
@@ -302,8 +341,14 @@ def fit(args):
             loss, terms = evaluate_case(key, vectors[by_style[links[key]["style"]]], training=False)
             metrics.update({name: float(value) for name, value in terms.items()})
             metrics["loss"] += float(loss)
-        return {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
-                for name, value in metrics.items()}
+        amount_error = metrics.pop("pitch_error_sum_st", None)
+        report = {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
+                  for name, value in metrics.items()}
+        if pitch_targets:
+            if amount_error is None or not metrics["pitch_contexts"]:
+                raise ValueError("no registered validation contexts reached the frozen pitch estimator")
+            report["pitch_mae_st"] = amount_error / metrics["pitch_contexts"]
+        return report
 
     if progress is None:
         baseline = score()
@@ -331,8 +376,8 @@ def fit(args):
         progress["history"].append(observed)
         print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
         best = progress["best"]
-        best_loss = best["metrics"]["loss"] if best is not None else progress["baseline"]["loss"]
-        if observed["loss"] < best_loss:
+        previous = best["metrics"] if best is not None else progress["baseline"]
+        if observed["loss"] < previous["loss"] and (not pitch_targets or observed["pitch_mae_st"] < previous["pitch_mae_st"]):
             with torch.no_grad():
                 states = controls(model).detach().cpu().contiguous()
             progress["best"] = {"epoch": epoch + 1, "metrics": observed, "states": states}
@@ -373,6 +418,8 @@ if __name__ == "__main__":
     cli.add_argument("--native-replay", action="store_true")
     cli.add_argument("--lexical-replay", type=Path)
     cli.add_argument("--lexical-replay-sha256")
+    cli.add_argument("--pitch-targets", type=Path)
+    cli.add_argument("--pitch-targets-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()
@@ -380,4 +427,6 @@ if __name__ == "__main__":
         cli.error("invalid native delivery training budget")
     if bool(options.lexical_replay) != bool(options.lexical_replay_sha256) or options.lexical_replay and not options.native_replay:
         cli.error("lexical replay needs a pinned clock and the native replay arm")
+    if bool(options.pitch_targets) != bool(options.pitch_targets_sha256) or options.pitch_targets and not options.lexical_replay:
+        cli.error("word pitch supervision needs pinned targets and native lexical replay")
     run(options)

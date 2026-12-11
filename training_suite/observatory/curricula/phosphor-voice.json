@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 84,
+  "revision": 85,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -342,8 +342,14 @@
     {
       "id": "delivery-word-pitch-objective",
       "title": "Fit relative word pitch with native word and voice constraints",
-      "status": "pending",
-      "note": "Use the 543 measured word contexts from the optimizer training scripts to supervise emitted pitch amount alongside native lexical replay. Check both signs on the reserved 51 recovery targets before any independent free-generation evaluation."
+      "status": "done",
+      "note": "Completed 303 updates and reserved validation. Relative-pitch mean absolute error fell from 1.8603 to 1.8414 semitones on 66 contexts. Combined optimizer loss fell from 2.3531 to 2.2770. The checkpoint cleared the optimizer screen and entered independent free generation."
+    },
+    {
+      "id": "delivery-word-pitch-independent",
+      "title": "Evaluate word pitch and delivery in independent generated speech",
+      "status": "running",
+      "note": "Generate 289 candidate waveforms at the frozen strengths on 181 development prompts. The matched stock controls and the 340-context human pitch panel are sealed. The preceding lexical checkpoint had 268 comparable contexts. This stage measures pitch magnitude, retained words, clone identity and acoustic strength order."
     },
     {
       "id": "delivery-style-targets",

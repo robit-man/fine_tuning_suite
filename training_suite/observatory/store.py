@@ -13,7 +13,7 @@ from training_suite.observatory.estimate import Rate
 STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "stale")
 FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command", "via", "agent")
 KNOWN = set(FIELDS) | {"workflow", "time", "done", "total", "passed", "failed", "increment", "metrics", "resources",
-                       "log", "note", "source", "backfill"}
+                       "log", "note", "source", "backfill", "complete_on_total"}
 HISTORY = 240
 
 
@@ -104,7 +104,8 @@ class Store:
                 workflow["eta_samples"] = rate.live
                 workflow["eta_early"] = eta is not None and rate.live < 5 and workflow.get("done", 0) < workflow.get("total", 0)
                 workflow["per_minute"] = None if not rate.per_second else round(rate.per_second * 60, 3)
-            if workflow.get("total") and workflow.get("done", 0) >= workflow["total"] and event.get("status") is None:
+            if (event.get("complete_on_total", True) and event.get("status") is None
+                    and workflow.get("total") and workflow.get("done", 0) >= workflow["total"]):
                 workflow["status"] = "done"
             archived = (event.get("backfill") and previous_status in ("done", "failed")
                         and workflow["status"] == previous_status and "updated" in workflow)

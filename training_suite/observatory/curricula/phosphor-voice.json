@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 27,
+  "revision": 28,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -121,8 +121,14 @@
     {
       "id": "delivery-style-targets",
       "title": "Measure six whole-utterance styles for independent delivery controls",
+      "status": "done",
+      "note": "Measured 795 verified recordings with 485 training pairs and 181 independent actor and script pairs. The held-out acoustic style readout reached 63.0% balanced accuracy from relative prosody and 20.6% from overall level."
+    },
+    {
+      "id": "delivery-style-fit",
+      "title": "Fit native whole-utterance delivery while retaining the default voice",
       "status": "planned",
-      "note": "Prepare acoustic targets from 795 verified same-script recordings. Keep the original actor and script splits for the fit and validation."
+      "note": "Capture the frozen native training references and match their spoken word clocks before fitting independent delivery controls."
     },
     {
       "id": "pilots",

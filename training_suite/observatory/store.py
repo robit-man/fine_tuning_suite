@@ -59,6 +59,7 @@ class Store:
             })
             previous_done = workflow.get("done")
             previous_unit = workflow.get("unit")
+            previous_status = workflow["status"]
             for key in FIELDS:
                 if event.get(key) is not None:
                     workflow[key] = event[key]
@@ -80,15 +81,20 @@ class Store:
                 workflow["log"].append([now, str(event["message"])[:400]])
                 del workflow["log"][:-40]
             if "done" in workflow:
+                resumed = (previous_status in ("pending", "waiting", "paused", "stale")
+                           and workflow["status"] == "running")
                 if (event.get("backfill") or previous_unit != workflow.get("unit")
-                        or (previous_done is not None and workflow["done"] < previous_done)):
+                        or (previous_done is not None and workflow["done"] < previous_done) or resumed):
                     self.rates[workflow_id] = Rate()
                     workflow["rate_since"] = now
                 rate = self.rates.setdefault(workflow_id, Rate())
-                rate.add(workflow["done"], now)
-                if not workflow["history"] or workflow["history"][-1][1] != workflow["done"]:
-                    workflow["history"].append([now, workflow["done"]])
-                    del workflow["history"][:-HISTORY]
+                if event.get("done") is not None or event.get("increment"):
+                    rate.add(workflow["done"], now)
+                    history = workflow["history"]
+                    if (not history or history[-1][1] != workflow["done"]
+                            or history[-1][0] < workflow.get("rate_since", 0)):
+                        history.append([now, workflow["done"]])
+                        del history[:-HISTORY]
                 eta = rate.eta_seconds(workflow["done"], workflow.get("total"))
                 workflow["eta_seconds"] = None if eta is None else round(eta)
                 workflow["eta_samples"] = rate.live

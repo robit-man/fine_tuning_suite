@@ -225,6 +225,21 @@ def test_revised_stage_eta_starts_when_reported_and_survives_restart(tmp_path, m
     assert restored.view()["curricula"][0]["stages"][0]["eta_kind"] == "measured"
 
 
+def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):
+    snapshot = tmp_path / "state.json"
+    store = Store(snapshot)
+    store.report({"workflow": "w", "status": "waiting", "done": 27, "total": 32, "time": 100})
+    store.report({"workflow": "w", "status": "running", "time": 800})
+    store.report({"workflow": "w", "log": "loading model", "time": 801})
+    first = store.report({"workflow": "w", "done": 28, "time": 810})
+    assert first["eta_seconds"] is None and first["eta_samples"] == 0
+    store.report({"workflow": "w", "done": 29, "time": 814})
+    store.save()
+    resumed = Store(snapshot)
+    measured = resumed.report({"workflow": "w", "done": 30, "time": 818})
+    assert measured["eta_seconds"] == 8 and measured["eta_samples"] == 2
+
+
 def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     from training_suite.observatory.store import Store
 

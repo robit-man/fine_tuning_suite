@@ -77,7 +77,7 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
 
 - **Measured**: a stage with a running workflow that reports `done` and `total` gets an ETA from its timed increments,
   after two of them. Until five, the window marks it *early*. Feed attachments backfill completed work without counting
-  it toward the rate. A change from generated replays to scored prompts starts a new timing sample.
+  it toward the rate. A workflow starts fresh samples when it leaves a queue or pause, or when its progress unit changes.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
 - **Revised**: a running stage with a reported `remaining_minutes` counts down from the time of that report.

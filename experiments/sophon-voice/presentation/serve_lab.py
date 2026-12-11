@@ -10,7 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
-from secrets import token_hex, token_urlsafe
+from secrets import compare_digest, token_hex, token_urlsafe
 from struct import Struct
 from threading import Event, Lock
 from time import monotonic
@@ -29,10 +29,23 @@ MIC_FRAME = 640
 MAX_QUEUE = 8
 MAX_INPUT = 16_000 * 2 * 25
 COOKIE = "voice_lab_session"
+SHARE_COOKIE = "voice_lab_preview"
 SESSION = web.AppKey("sessions", dict)
 LAB = web.AppKey("lab", object)
 HEADER = Struct("!II")
 SYSTEM = "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. Speak in plain language."
+PREVIEW_FORM = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>Phosphor voice lab</title>
+<h1>Phosphor voice lab</h1><form method="post"><label>Preview access key
+<input name="key" type="password" required></label> <button>Open the lab</button></form>
+<script>
+if (location.hash.length > 1) {
+  const form = document.querySelector('form');
+  form.elements.key.value = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  form.requestSubmit();
+}
+</script></html>"""
 
 
 def local_endpoint(url, scheme, path):
@@ -394,14 +407,28 @@ def app(config):
             raise ValueError("Use one authenticated HTTPS origin without a path")
         local.add(config.share_origin)
     hosts = {urlsplit(origin).netloc for origin in local}
+    public_host = urlsplit(config.share_origin).netloc if config.share_origin else None
+    preview_key = None
+    if key_file := getattr(config, "share_key_file", None):
+        if not public_host or key_file.stat().st_mode & 0o077:
+            raise ValueError("Preview keys require an HTTPS share origin and a private key file")
+        preview_key = key_file.read_bytes().strip()
+        if len(preview_key) < 32 or not preview_key.isascii():
+            raise ValueError("Generate a random URL-safe preview key with at least 32 characters")
+    preview_digest = sha256(preview_key).digest().hex() if preview_key else None
 
     @web.middleware
     async def same_origin(request, handler):
         if request.host not in hosts:
             raise web.HTTPForbidden(text="Unexpected evaluation server host")
         if request.method == "POST" or request.headers.get("Upgrade", "").lower() == "websocket":
-            if request.headers.get("Origin") not in local:
+            expected = {config.share_origin} if request.host == public_host else local - {config.share_origin}
+            if request.headers.get("Origin") not in expected:
                 raise web.HTTPForbidden(text="Open the evaluation lab from the configured origin")
+        if preview_digest and request.host == public_host and request.path != "/preview":
+            supplied = request.cookies.get(SHARE_COOKIE, "").encode("utf-8")
+            if not compare_digest(supplied, preview_digest.encode("ascii")):
+                raise web.HTTPUnauthorized(text="Open the evaluation preview link to sign in")
         response = await handler(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -416,6 +443,29 @@ def app(config):
             raise ValueError("Live receipts and clone profiles require a private directory outside the report")
     server = web.Application(client_max_size=2_400_000, middlewares=[same_origin])
     server[LAB], server[SESSION] = Lab(config), {}
+    if preview_key:
+        async def preview(request):
+            if request.host != public_host:
+                raise web.HTTPNotFound()
+            if request.method == "GET":
+                return web.Response(text=PREVIEW_FORM, content_type="text/html")
+            if not 0 < (request.content_length or 0) <= 256:
+                raise web.HTTPBadRequest(text="Supply a preview key")
+            key = (await request.post()).get("key", "")
+            if not isinstance(key, str) or not compare_digest(key.encode("utf-8"), preview_key):
+                raise web.HTTPUnauthorized(text="Preview key declined")
+            response = web.HTTPSeeOther("/lab.html")
+            response.set_cookie(SHARE_COOKIE, preview_digest, httponly=True, secure=True, samesite="Strict", max_age=8 * 3600)
+            return response
+
+        async def protect_preview(request, response):
+            if request.host == public_host:
+                response.headers["Cache-Control"] = "private, no-store"
+                response.headers["Referrer-Policy"] = "same-origin"
+
+        server.on_response_prepare.append(protect_preview)
+        server.router.add_get("/preview", preview)
+        server.router.add_post("/preview", preview)
     server.router.add_get("/api/status", status)
     server.router.add_post("/api/speech", speak)
     server.router.add_post("/api/enroll", enroll)
@@ -436,5 +486,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--port", default=20870, type=int)
     parser.add_argument("--share-origin")
+    parser.add_argument("--share-key-file", type=Path)
     config = parser.parse_args()
     web.run_app(app(config), host="127.0.0.1", port=config.port, access_log=None)

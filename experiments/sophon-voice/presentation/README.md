@@ -78,3 +78,12 @@ For the **live lab**, use a named tunnel protected by Cloudflare Access:
 2. Create a Cloudflare Tunnel in the Cloudflare dashboard and run its generated `cloudflared` connector command on the evaluation host. Use its private token for that host and keep it out of the report, command logs and shared instructions. Add a published application route from `voice-eval.example.com` to `http://127.0.0.1:20870`. Enable **Protect with Access** on the route and choose the Access application from step 1. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/) · [Protect with Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 3. Launch the lab with `--share-origin https://voice-eval.example.com` in addition to the local command. The HTTP origin and WebSocket handshake must use that exact HTTPS hostname. Forward port 20870 only. Keep the Ollama, Talker, Observatory and private state directories on their existing local boundaries.
 4. From a separate browser profile, verify that an unauthenticated visitor receives the Access login. Sign in as an allowed user and verify the report, a sample WAV, microphone permission, a short model turn and playback. Share the lab URL after those checks. Stop the published route or connector when the evaluation window closes.
+
+For a short preview with a shared access key, start an independent Quick Tunnel to a loopback lab instance. This works without configuring a Cloudflare Access application. Anyone holding the key can access this preview until the tunnel or instance stops. Use a separate, randomly generated key for each preview.
+
+```bash
+(umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$LAB_STATE/preview-key")
+cloudflared tunnel --url http://127.0.0.1:20875
+```
+
+Start the lab using the earlier launch command with port `20875`, the printed HTTPS URL as `--share-origin`, and `--share-key-file "$LAB_STATE/preview-key"`. Open `/preview` to enter the key. For a single link, append the key after `#` in the preview URL. The browser strips the fragment before submitting the key. Verify in a fresh browser that `/lab.html` requires authorization, then verify audio and a WebSocket turn after signing in. Keep the key and complete preview link out of public logs and the report.

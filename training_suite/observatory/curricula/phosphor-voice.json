@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 36,
+  "revision": 38,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -121,7 +121,7 @@
       "id": "expression-fit",
       "title": "Train separate delivery controls on directed human recordings",
       "status": "waiting",
-      "note": "Two timing fits missed the native waveform check. The next strength sweep replayed and scored 186 waveforms. Calibration kept the stock setting. Lower strength lost one local word match, and higher strength added 22 CTC word edits."
+      "note": "Measured 147 recordings across 78 training and 22 independent development pairs. On 59 matched training contrasts, stock matched the duration direction on 48 and the relative energy direction on 20. Its median pitch contrast was 1.90 semitones against 4.80 human on 49 matched pairs. A learned local acoustic control is the next fit."
     },
     {
       "id": "delivery-style-targets",

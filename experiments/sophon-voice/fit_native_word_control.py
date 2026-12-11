@@ -37,6 +37,7 @@ class WordExample:
     focus: torch.Tensor
     neighbors: torch.Tensor
     voiced: torch.Tensor
+    stock_contrast: torch.Tensor
     wanted: torch.Tensor
     normalized: torch.Tensor
     pitch_available: bool
@@ -155,11 +156,11 @@ def prepare_row(args, engine, core, row):
     marked[row["marked_tokens"]] = True
     anchor = latent_prediction(engine, core, frames, memory, clock, training=False)
     return WordExample(frames, memory, clock, marked, anchor, logits.log_softmax(-1), stock_mels, local_streams,
-                       focus, neighbors, voiced, measured + torch.tensor(desired, device="cuda"),
+                       focus, neighbors, voiced, measured, measured + torch.tensor(desired, device="cuda"),
                        torch.full_like(measured, 3.0), pitch_available)
 
 
-def objective(engine, core, example, residual, *, training):
+def acoustic_objective(engine, core, example, residual, *, training):
     memory = (example.memory.float() + example.marked * residual).to(example.memory.dtype)
     prediction = latent_prediction(engine, core, example.frames, memory, example.clock, training=training)
     frames = example.frames + (prediction - example.anchor)
@@ -175,9 +176,34 @@ def objective(engine, core, example, residual, *, training):
     pitch = pitch_prediction(core, mels) if example.pitch_available else None
     measured = acoustic_contrast(mels, pitch, example.focus, example.neighbors,
                                  example.voiced if example.pitch_available else None)
-    relative = F.smooth_l1_loss(measured / example.normalized, example.wanted / example.normalized)
     surrounding = F.smooth_l1_loss(mels[..., ~example.focus], torch.cat(stock, dim=-1)[..., ~example.focus])
-    return relative + .7 * preservation + .5 * surrounding + .02 * residual.square().mean()
+    return measured, .7 * preservation + .5 * surrounding
+
+
+def objective(engine, core, example, residual, *, training):
+    measured, stability = acoustic_objective(engine, core, example, residual, training=training)
+    relative = F.smooth_l1_loss(measured / example.normalized, example.wanted / example.normalized)
+    return relative + stability + .02 * residual.square().mean()
+
+
+def graded_loss(stock, expected, measured_low, measured_high, low_controls, high_controls, scale):
+    """Supervise both acoustic endpoints and the difference between them."""
+    low_target = stock + (expected - stock) * low_controls[:stock.numel()]
+    high_target = stock + (expected - stock) * high_controls[:stock.numel()]
+    low = F.smooth_l1_loss(measured_low / scale, low_target / scale)
+    high = F.smooth_l1_loss(measured_high / scale, high_target / scale)
+    change = F.smooth_l1_loss((measured_high - measured_low) / scale, (high_target - low_target) / scale)
+    return .5 * (low + high + change)
+
+
+def factored_objective(engine, core, example, axes, mode, interval, *, training):
+    enabled = torch.as_tensor(mode if example.pitch_available else (1., 0.), device=axes.device)
+    low_controls, high_controls = (enabled * level for level in interval)
+    low, low_stability = acoustic_objective(engine, core, example, low_controls @ axes, training=training)
+    high, high_stability = acoustic_objective(engine, core, example, high_controls @ axes, training=training)
+    graded = graded_loss(example.stock_contrast, example.wanted, low, high, low_controls, high_controls,
+                         example.normalized)
+    return graded + .5 * (low_stability + high_stability) + .02 * axes.square().mean()
 
 
 def fit(args):
@@ -195,11 +221,16 @@ def fit(args):
         partition = check if row["script_sha256"] in holdout else train
         partition.append(prepare_row(args, engine, core, row))
         print(f"prepared {index}/{len(rows)} {row['directed']}", flush=True)
-    vector = torch.nn.Parameter(torch.zeros(core.m.bos.numel(), device="cuda"))
+    shape = (2, core.m.bos.numel()) if args.factored else (core.m.bos.numel(),)
+    vector = torch.nn.Parameter(torch.zeros(shape, device="cuda"))
     optimizer = torch.optim.AdamW([vector], lr=.006, foreach=False)
+    modes = ((1., 0.), (0., 1.), (1., 1.))
 
     @torch.no_grad()
     def evaluate():
+        if args.factored:
+            return sum(factored_objective(engine, core, row, vector, modes[index % len(modes)], (.4, 1.2),
+                                          training=False).item() for index, row in enumerate(check)) / len(check)
         return sum(objective(engine, core, row, vector, training=False).item() for row in check) / len(check)
 
     base = evaluate()
@@ -208,7 +239,12 @@ def fit(args):
     for epoch in range(1, args.epochs + 1):
         for index, row in enumerate(rng.sample(train, len(train)), 1):
             optimizer.zero_grad(set_to_none=True)
-            loss = objective(engine, core, row, vector, training=True)
+            if args.factored:
+                mode = modes[(index + epoch) % len(modes)]
+                interval = (rng.uniform(.1, .6), rng.uniform(.9, 1.5))
+                loss = factored_objective(engine, core, row, vector, mode, interval, training=True)
+            else:
+                loss = objective(engine, core, row, vector, training=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_([vector], 1, error_if_nonfinite=True)
             optimizer.step()
@@ -222,6 +258,8 @@ def fit(args):
             best = {"epoch": epoch, "loss": score, "checkpoint_sha256": digest(checkpoint_path)}
     write_json(args.out / "summary.json", {"scope": "Teacher-forced local prominence training with frozen Talker, E2 and HiFT",
                                            "audit_sha256": args.audit_sha256, "clocks_sha256": args.clocks_sha256,
+                                           "control_axes": ["relative_energy", "pitch"] if args.factored else ["strength"],
+                                           "training_strength_ranges": [[.1, .6], [.9, 1.5]] if args.factored else [[1., 1.]],
                                            "source_sha256": digest(Path(__file__)), "train_pairs": len(train),
                                            "check_pairs": len(check), "pitch_targets": sum(row.pitch_available for row in train),
                                            "optimizer_check_scripts": sorted(holdout), "baseline": base,
@@ -237,4 +275,5 @@ if __name__ == "__main__":
     cli.add_argument("--memory-mib", required=True, type=int)
     cli.add_argument("--seed", type=int, default=20261206)
     cli.add_argument("--epochs", type=int, choices=range(1, 5), default=2)
+    cli.add_argument("--factored", action="store_true")
     fit(cli.parse_args())

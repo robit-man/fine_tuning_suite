@@ -17,6 +17,8 @@ from score_shared_talker import WaveformScorer
 
 
 ARMS = (0, 50, 100, 150)
+ISOLATION = {"energy": {"relative_energy": 1., "pitch": 0.},
+             "pitch": {"relative_energy": 0., "pitch": 1.}}
 
 
 def context_spans(timed, context, seconds):
@@ -31,19 +33,22 @@ def context_spans(timed, context, seconds):
 
 def captures(args, plan, text):
     rows, source, pins = {}, [], {}
-    for arm in ARMS:
+    for arm in (*ARMS, *ISOLATION) if args.check_axes else ARMS:
         folder = args.evaluation.parent / "audio" / str(arm)
         summary, metadata = folder / "summary.json", folder / "source.json"
         proof = json.loads(summary.read_bytes())
         contract = json.loads(metadata.read_bytes())
         emitted = {row["id"]: row for row in proof["rows"]}
+        strength = 1. if arm in ISOLATION else arm / 100
         if (proof["completed"] != len(text) or proof["replay_exact"] != len(text)
                 or len(emitted) != len(proof["rows"]) or set(emitted) != set(text)
-                or contract["word_control_strength"] != arm / 100 or contract["panel_sha256"] != plan["panel_sha256"]
+                or contract["word_control_strength"] != strength or contract["panel_sha256"] != plan["panel_sha256"]
                 or contract["voice_sha256"] != args.voice_sha256 or contract["word_control_fit_sha256"] != args.fit_sha256
+                or contract.get("word_control_explicit_strengths") != ISOLATION.get(arm)
                 or any(row["tagged_text"] != text[key] or row["language"] != "en" for key, row in emitted.items())):
             raise ValueError(f"word-control strength {arm} differs from the frozen evaluation")
-        source.append({key: value for key, value in contract.items() if key != "word_control_strength"})
+        source.append({key: value for key, value in contract.items()
+                       if key not in ("word_control_strength", "word_control_explicit_strengths")})
         pins[arm] = {"source": digest(metadata), "summary": digest(summary)}
         rows.update({(arm, key): {**row, "path": folder / f"{key}.wav"} for key, row in emitted.items()})
     if any(settings != source[0] for settings in source[1:]):
@@ -51,11 +56,11 @@ def captures(args, plan, text):
     return rows, pins
 
 
-def compare_pair(pair, scores, acoustic):
+def compare_pair(pair, scores, acoustic, arms=ARMS):
     key = pair["case"]
     plain = scores[0, f"{key}-plain"]
-    plain_arms = [scores[arm, f"{key}-plain"] for arm in ARMS]
-    signal = {arm: scores[arm, f"{key}-marked"] for arm in ARMS}
+    plain_arms = [scores[arm, f"{key}-plain"] for arm in arms]
+    signal = {arm: scores[arm, f"{key}-marked"] for arm in arms}
     output = {"case": key, "target": pair["control_target"],
               "plain_exact": all(row["waveform_sha256"] == plain["waveform_sha256"] for row in plain_arms),
               "plain_native_latent_exact": all(row["latent_sha256"] == plain["latent_sha256"] for row in plain_arms),
@@ -72,7 +77,7 @@ def compare_pair(pair, scores, acoustic):
         details, delta = measure_pair(layout, acoustic)
         output["locally_timed"][arm] = {"contrast": delta, "measures": details}
     timed = output["locally_timed"]
-    if set(timed) == set(ARMS):
+    if all(arm in timed for arm in ARMS):
         names = [name for name in ("relative_power_db", "relative_pitch_semitones")
                  if pair["control_target"][name] is not None
                  and all(timed[arm]["contrast"][name] is not None for arm in ARMS)]
@@ -85,6 +90,26 @@ def compare_pair(pair, scores, acoustic):
             output["graded_projection"] = order
             output["ordered_steps"] = sum(right > left for left, right in zip(order, order[1:]))
     return output
+
+
+def axis_response(rows, arm, on_axis, off_axis):
+    changes, neighboring_changes, directions = [], [], []
+    for row in rows:
+        timed = row["locally_timed"]
+        if 0 not in timed or arm not in timed:
+            continue
+        base, tuned = timed[0]["contrast"], timed[arm]["contrast"]
+        desired = row["target"][on_axis]
+        if all(value is not None for value in (base[on_axis], tuned[on_axis], desired)):
+            change = tuned[on_axis] - base[on_axis]
+            changes.append(change)
+            directions.append(change * (desired - base[on_axis]) > 0)
+        if base[off_axis] is not None and tuned[off_axis] is not None:
+            neighboring_changes.append(abs(tuned[off_axis] - base[off_axis]))
+    return {"on_axis_metric": on_axis, "on_axis_pairs": len(changes), "direction_matches": sum(directions),
+            "on_axis_median_change": median(changes) if changes else None,
+            "off_axis_metric": off_axis, "off_axis_pairs": len(neighboring_changes),
+            "off_axis_median_absolute_change": median(neighboring_changes) if neighboring_changes else None}
 
 
 def recognize(args, plan, text, proof, pins):
@@ -142,9 +167,10 @@ def acoustics(args, plan, proof, pins):
         for index, (name, result) in enumerate(pool.map(measure_audio, tasks.values()), 1):
             acoustic[name] = result
             print(f"progress {index}/{len(tasks)} acoustics {name}", flush=True)
-    rows = [compare_pair(pair, scores, acoustic) for pair in plan["pairs"]]
+    arms = (*ARMS, *ISOLATION) if args.check_axes else ARMS
+    rows = [compare_pair(pair, scores, acoustic, arms) for pair in plan["pairs"]]
     summaries = {}
-    for arm in ARMS:
+    for arm in arms:
         errors = {}
         for key in plan["pairs"][0]["control_target"]:
             values = [(row["locally_timed"][arm]["contrast"][key], row["target"][key]) for row in rows
@@ -156,6 +182,11 @@ def acoustics(args, plan, proof, pins):
                           "median_clone_cosine_delta": median(row["lexical"][arm]["baked_voice_cosine"] -
                                                               row["lexical"][0]["baked_voice_cosine"] for row in rows),
                           "timed_pairs": sum(arm in row["locally_timed"] for row in rows), "acoustic_error": errors}
+    axis_summary = {}
+    if args.check_axes:
+        energy, pitch = "relative_power_db", "relative_pitch_semitones"
+        axis_summary = {"energy": axis_response(rows, "energy", energy, pitch),
+                        "pitch": axis_response(rows, "pitch", pitch, energy)}
     write_json(args.out / "summary.json", {"scope": "Actor- and script-disjoint emitted original Talker word-control development",
                                            "evaluation_sha256": args.evaluation_sha256, "fit_sha256": args.fit_sha256,
                                            "recognition_sha256": args.recognition_sha256,
@@ -165,7 +196,7 @@ def acoustics(args, plan, proof, pins):
                                            "plain_decoder_batches_exact_pairs": sum(row["plain_decoder_batches_exact"] for row in rows),
                                            "ordered_steps": sum(row.get("ordered_steps", 0) for row in rows),
                                            "steps_with_timing": sum("graded_projection" in row for row in rows) * 3,
-                                           "registered_steps": len(rows) * 3, "rows": rows})
+                                           "registered_steps": len(rows) * 3, "isolated_axis_response": axis_summary, "rows": rows})
 
 
 if __name__ == "__main__":
@@ -174,6 +205,7 @@ if __name__ == "__main__":
     recognition_cli = phase.add_parser("recognize")
     acoustic_cli = phase.add_parser("acoustics")
     for command in (recognition_cli, acoustic_cli):
+        command.add_argument("--check-axes", action="store_true")
         for name in ("evaluation", "fit", "out"):
             command.add_argument(f"--{name}", required=True, type=Path)
         for name in ("evaluation", "fit", "voice"):
@@ -185,7 +217,9 @@ if __name__ == "__main__":
     recognition_cli.add_argument("--asr-device", choices=("cpu", "cuda"), required=True)
     acoustic_cli.add_argument("--recognition-sha256", required=True)
     args = cli.parse_args()
-    read_pinned(args.fit, args.fit_sha256)
+    checkpoint = read_pinned(args.fit, args.fit_sha256)
+    if args.check_axes and checkpoint.get("control_axes") != ["relative_energy", "pitch"]:
+        raise ValueError("isolated-axis review requires the factored fit")
     plan = read_pinned(args.evaluation, args.evaluation_sha256)
     text = {key: source for key, _, source in read_pinned(args.evaluation.parent / "panel.json", plan["panel_sha256"])}
     proof, pins = captures(args, plan, text)

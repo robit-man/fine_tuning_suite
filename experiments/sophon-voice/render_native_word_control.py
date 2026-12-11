@@ -57,6 +57,15 @@ def marked_memory(memory, count, offset, events, residual, span_channel):
     return adjusted
 
 
+def scale_marked_residual(weights, axes, width, strength, *, energy=None, pitch=None):
+    if axes == ["strength"] and weights.shape == (width,) and energy is None and pitch is None:
+        return weights * strength
+    if axes != ["relative_energy", "pitch"] or weights.shape != (2, width):
+        raise ValueError("the checkpoint does not support the requested word-control axes")
+    scales = (energy if energy is not None else strength, pitch if pitch is not None else strength)
+    return weights.new_tensor(scales) @ weights
+
+
 def render(args):
     from training_suite.training.sophon_voice.latent_targets import capture_targets, read_panel
 
@@ -74,8 +83,15 @@ def render(args):
         raise ValueError("the selected word-control weights changed")
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu:
         raise ValueError("word-control capture exceeded its declared GPU lease")
-    residual = load_file(checkpoint)["marked_text_residual"].float() * args.strength
-    if residual.shape != (audit["representation"]["talker_hidden_width"],) or not torch.isfinite(residual).all():
+    explicit = (args.relative_energy_strength, args.pitch_strength)
+    if any(value is not None and (not math.isfinite(value) or not 0 <= value <= max(registration["levels"]))
+           for value in explicit):
+        raise ValueError("independent strengths must be finite and within the registered range")
+    axes = fit.get("control_axes", ["strength"])
+    width = audit["representation"]["talker_hidden_width"]
+    weights = load_file(checkpoint)["marked_text_residual"].float()
+    residual = scale_marked_residual(weights, axes, width, args.strength, energy=explicit[0], pitch=explicit[1])
+    if not torch.isfinite(residual).all():
         raise ValueError("unexpected native word-control tensor")
     panel = read_panel(args.evaluation.parent / "panel.json", registration["panel_sha256"])
     os.environ.update(SOPHON_MODEL_DIR=str(args.model), S220_SLOTS="1", S220_EVTOK="1", E2V2_CFG="0", S220_NT="2",
@@ -97,8 +113,10 @@ def render(args):
     identity = {"audit_sha256": args.audit_sha256, "panel_sha256": registration["panel_sha256"],
                 "model": audit["model"], "upstream_commit": audit["source_revision"],
                 "voice_sha256": audit["conditioning"]["sha256"], "word_control_strength": args.strength,
-                "word_control_fit_sha256": args.fit_sha256, "word_control_sha256": digest(checkpoint),
+                "word_control_fit_sha256": args.fit_sha256, "word_control_sha256": digest(checkpoint), "word_control_axes": axes,
                 "word_control_renderer_sha256": digest(Path(__file__)), "causal_drain": args.causal_drain}
+    if any(value is not None for value in explicit):
+        identity["word_control_explicit_strengths"] = dict(zip(axes, explicit, strict=True))
     result = capture_targets(upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel, seed=args.seed,
                              lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=.25,
                              resume=args.resume, track_cursors=True, track_text_memory=True)
@@ -122,6 +140,8 @@ if __name__ == "__main__":
     for name in ("upstream", "model"):
         capture.add_argument(f"--{name}", required=True, type=Path)
     capture.add_argument("--strength", required=True, type=float)
+    capture.add_argument("--relative-energy-strength", type=float)
+    capture.add_argument("--pitch-strength", type=float)
     capture.add_argument("--gpu", required=True)
     capture.add_argument("--memory-mib", required=True, type=int)
     capture.add_argument("--seed", default=20261206, type=int)

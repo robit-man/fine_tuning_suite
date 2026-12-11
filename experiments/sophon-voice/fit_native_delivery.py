@@ -109,18 +109,22 @@ def decode(model, spec, frames, memory, clock, cursors, condition):
     return decoded, actual
 
 
+def projected_frames(model, spec, decoded, *, training):
+    hidden, base = decoded.hidden[0, :-1], decoded.base_frames[0, :-1]
+
+    def native_refinement(hidden_states, base_frames):
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            return refine_from_zero(model.fm, hidden_states, base_frames, steps=spec.FNSTEP)
+
+    return (checkpoint(native_refinement, hidden, base, use_reentrant=False) if training
+            else native_refinement(hidden, base))
+
+
 def objective(model, spec, adapter, example, condition, *, training):
     target, memory, codes, clock = example
     frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
     decoded, actual = decode(model, spec, frames, memory, clock, clock["training_target_cursors"], condition)
-    with torch.autocast("cuda", dtype=torch.bfloat16):
-        hidden, base = decoded.hidden[0, :-1], decoded.base_frames[0, :-1]
-
-        def native_refinement(hidden_states, base_frames):
-            return refine_from_zero(model.fm, hidden_states, base_frames, steps=spec.FNSTEP)
-
-        predicted = (checkpoint(native_refinement, hidden, base, use_reentrant=False) if training
-                     else native_refinement(hidden, base))
+    predicted = projected_frames(model, spec, decoded, training=training)
     latent = F.smooth_l1_loss(predicted / model.sd, frames / model.sd)
     logits, _, _ = emit(adapter, predicted, len(codes))
     lexical = F.cross_entropy(logits, codes)
@@ -150,6 +154,41 @@ def retention_loss(model, native, conditioned):
     ending = .5 * (F.softplus(stop[:-1]).mean() + F.softplus(-stop[-1]))
     total = .2 * latent + .25 * cursor + .15 * ending
     return total, {"replay_latent_loss": latent, "replay_cursor_loss": cursor, "replay_stop_loss": ending}
+
+
+def read_lexical_replay(args, rows):
+    if args.lexical_replay is None:
+        return {}
+    verify(args.lexical_replay, args.lexical_replay_sha256)
+    registered = json.loads(args.lexical_replay.read_bytes())
+    sources = registered["rows"]
+    if (registered["targets_sha256"] != args.targets_sha256
+            or set(sources) != {row["pair"]["native_latent_sha256"] for row in rows.values()}):
+        raise ValueError("native code replay does not bind the registered optimizer targets")
+    return sources
+
+
+def prepare_lexical_anchor(model, spec, adapter, frames, native, source):
+    count, opening = source["code_count"], source["opening_code_count"]
+    if not 0 <= opening <= count or count < 1:
+        raise ValueError("invalid native lexical replay clock")
+    predicted = projected_frames(model, spec, native, training=False)
+    logits, _, _ = emit(adapter, frames, count)
+    if len(logits) != count:
+        raise ValueError("the native replay clock disagrees with the original E2 code count")
+    prefix = torch.arange(count, device=frames.device) < opening
+    return frames, predicted, logits.log_softmax(-1), prefix
+
+
+def lexical_replay_loss(model, spec, adapter, conditioned, anchor, *, training):
+    frames, prior, code_targets, prefix = anchor
+    predicted = projected_frames(model, spec, conditioned, training=training)
+    logits, _, _ = emit(adapter, frames + (predicted - prior), len(code_targets))
+    divergence = F.kl_div(logits.log_softmax(-1), code_targets, reduction="none", log_target=True).sum(-1)
+    weight = 1 + prefix.float()
+    replay = (weight * divergence).sum() / weight.sum()
+    opening = (divergence * prefix).sum() / prefix.sum().clamp_min(1)
+    return .35 * replay, {"replay_code_loss": replay, "replay_opening_code_loss": opening}
 
 
 def save_training_state(path, contract, controls, optimizer, progress):
@@ -185,6 +224,7 @@ def fit(args):
         raise ValueError("the native Talker source differs from the audited commit")
     verify_speech_assets(args.model, audit)
     rows, links, groups = read_targets(args)
+    lexical_sources = read_lexical_replay(args, rows)
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
     sources = {key: load_example(row, args.targets.parent) for key, row in rows.items()}
@@ -204,13 +244,17 @@ def fit(args):
                 capture = pair["native_latent_sha256"]
                 if capture not in references:
                     native = load_native_replay(pair)
-                    references[capture] = (native, native_retention(model, model_module, native, sources[key], None))
+                    reference = native_retention(model, model_module, native, sources[key], None)
+                    anchor = (prepare_lexical_anchor(model, model_module, adapter, native[0].cuda(), reference,
+                                                     lexical_sources[capture]) if lexical_sources else None)
+                    references[capture] = (native, reference, anchor)
                 replay[key] = references[capture]
     weights = Counter(links[key]["style"] for key in groups["train"])
     contract = {"audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256,
                 "registration_sha256": args.registration_sha256, "trainer_sha256": sha256(Path(__file__)),
                 "styles": styles, "seed": args.seed, "learning_rate": args.rate,
                 "native_replay": args.native_replay,
+                "native_lexical_replay_sha256": args.lexical_replay_sha256,
                 "epochs_planned": args.epochs, "torch_version": str(torch.__version__),
                 "cuda_capability": list(torch.cuda.get_device_capability()),
                 "checkpoint_every": args.checkpoint_every,
@@ -230,11 +274,15 @@ def fit(args):
     def evaluate_case(key, condition, *, training):
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training)
         if args.native_replay:
-            native, reference = replay[key]
+            native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
             extra, measures = retention_loss(model, reference, conditioned)
             loss = loss + extra
             terms.update(measures)
+            if anchor is not None:
+                extra, measures = lexical_replay_loss(model, model_module, adapter, conditioned, anchor, training=training)
+                loss = loss + extra
+                terms.update(measures)
         return loss, terms
 
     def train_case(key):
@@ -323,9 +371,13 @@ if __name__ == "__main__":
     cli.add_argument("--checkpoint-every", default=30, type=int)
     cli.add_argument("--resume", action="store_true")
     cli.add_argument("--native-replay", action="store_true")
+    cli.add_argument("--lexical-replay", type=Path)
+    cli.add_argument("--lexical-replay-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()
     if not 1 <= options.epochs <= 12 or not 0 < options.rate <= .02 or options.checkpoint_every < 1:
         cli.error("invalid native delivery training budget")
+    if bool(options.lexical_replay) != bool(options.lexical_replay_sha256) or options.lexical_replay and not options.native_replay:
+        cli.error("lexical replay needs a pinned clock and the native replay arm")
     run(options)

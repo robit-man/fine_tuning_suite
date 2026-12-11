@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 44,
+  "revision": 48,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -126,8 +126,20 @@
     {
       "id": "expression-causal-eval",
       "title": "Evaluate word controls with causal decoder draining",
+      "status": "failed",
+      "note": "All 176 waveforms replayed exactly. All 22 plain PCM controls matched across strengths. Unit-strength word edits tied marked stock at 21 over 225 words, and acoustic strength ordering reached 26/66. The single-direction fit missed the acoustic screen."
+    },
+    {
+      "id": "expression-graded-fit",
+      "title": "Train separate pitch and energy controls across strengths",
+      "status": "done",
+      "note": "The fit completed 138 updates, with epoch one selected on 13 script-disjoint optimizer pairs. Graded and isolated-axis waveform checks use the 22 actor-disjoint development pairs."
+    },
+    {
+      "id": "expression-graded-eval",
+      "title": "Evaluate joint strength and separate pitch and energy controls",
       "status": "waiting",
-      "note": "The causal drain reproduced all 22 plain waveforms across the first two strengths and preserved changes in all 22 marked controls. Complete and score all four levels using the same independent pairs and trained checkpoint."
+      "note": "The 22 independent pairs will render at four joint strengths and in two isolated-axis arms. Scoring retains word edits, clone identity, exact plain controls, grade ordering and unintended motion on the other axis."
     },
     {
       "id": "delivery-style-targets",
@@ -164,6 +176,18 @@
       "title": "Check retained words and graded expression after native replay",
       "status": "failed",
       "note": "The render resumed after the broker handoff and scored all 289 candidate waveforms. Tail insertions fell from 29 to 12 against the previous candidate. Total word edits were 166 against 135 stock, and acoustic order reached 58/108. Both development thresholds were missed."
+    },
+    {
+      "id": "delivery-lexical-replay",
+      "title": "Train broad expression with direct native word retention",
+      "status": "done",
+      "note": "Completed 303 updates with original E2 speech-code replay and twice the first-word weight where an independent clock was available. The combined loss on 51 script-disjoint optimizer checks moved from 2.304 to 2.220. The selected checkpoint awaits generated-speech qualification."
+    },
+    {
+      "id": "delivery-lexical-eval",
+      "title": "Compare native lexical replay with the original broad speech panel",
+      "status": "waiting",
+      "note": "The selected native lexical replay checkpoint renders 289 waveforms for comparison with the existing 181 stock references. The independent score checks first-word and utterance retention, clone identity, and strength ordering on the same fixed panels."
     },
     {
       "id": "pilots",

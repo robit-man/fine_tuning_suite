@@ -105,6 +105,23 @@ def test_terminal_chunks_advance_once_per_stream_per_scheduler_pass():
     assert first.take(True, 4) == 4
 
 
+def test_factored_word_control_scales_axes_and_supervises_graded_direction():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    from fit_native_word_control import graded_loss
+    from render_native_word_control import scale_marked_residual
+
+    weights = torch.tensor([[1., 0., 2.], [0., 3., 1.]])
+    axes = ["relative_energy", "pitch"]
+    assert torch.equal(scale_marked_residual(weights, axes, 3, .5), weights.sum(0) * .5)
+    assert torch.equal(scale_marked_residual(weights, axes, 3, .5, energy=0., pitch=1.), weights[1])
+    stock, target, scale = (torch.tensor(values) for values in ((-1., .5), (2., 2.5), (3., 3.)))
+    low, high = torch.tensor([.4, 0.]), torch.tensor([1.2, 0.])
+    a, b = (stock + (target - stock) * controls for controls in (low, high))
+    assert graded_loss(stock, target, a, b, low, high, scale).item() == 0.
+    assert graded_loss(stock, target, b, a, low, high, scale).item() > 0.
+
+
 def test_parity_registration_rejects_previously_opened_script(tmp_path):
     panel = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/voice_parity_panel.json"
     cases = register(panel, [])["cases"]

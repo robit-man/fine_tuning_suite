@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live lab | Voice evaluation</title>
+  <link rel="stylesheet" href="report.css">
+  <script src="lab.js" defer></script>
+</head>
+<body>
+  <header class="masthead"><div class="wrap topbar">
+    <a class="brand" href="index.html">Voice evaluation</a>
+    <nav aria-label="Evaluation navigation"><a href="index.html#results">Results</a><a href="index.html#listening">Listening</a><a class="nav-live" href="lab.html" aria-current="page">Live lab</a></nav>
+  </div></header>
+  <main class="wrap">
+    <section class="intro lab-intro"><div><h1>Live voice lab</h1><p id="route" class="scope" role="status">Checking the live evaluation server…</p></div></section>
+    <div class="lab-grid">
+      <section class="lab-card" aria-labelledby="voice-heading">
+        <h2 id="voice-heading">Voice</h2>
+        <label for="voice">Active speaker</label><select id="voice" disabled><option value="stock">Pinned stock voice</option></select>
+        <label for="reference">Enroll a voice reference</label>
+        <p class="help" id="reference-help">Use 6–24 seconds of clear, authorized mono PCM16 WAV. The original reference is discarded after enrollment.</p>
+        <input id="reference" type="file" accept=".wav,audio/wav" aria-describedby="reference-help" disabled>
+        <div class="actions"><button id="enroll" disabled>Enroll WAV</button><button id="record-ref" class="secondary" disabled>Record reference</button></div>
+        <p id="voice-status" class="feedback" role="status"></p>
+      </section>
+      <section class="lab-card" aria-labelledby="speech-heading">
+        <h2 id="speech-heading">Direct generation</h2>
+        <form id="speech"><label for="speak-text">Text for the Talker</label>
+          <textarea id="speak-text" maxlength="512" rows="3">Give the <strong>second line</strong> a little more emphasis.</textarea>
+          <div class="actions"><button id="generate" disabled>Generate and play</button><button id="stop-speech" type="button" class="secondary" disabled>Stop playback</button></div>
+        </form>
+        <p id="speech-status" class="feedback" role="status"></p>
+      </section>
+    </div>
+    <section class="lab-card wide" aria-labelledby="conversation-heading">
+      <h2 id="conversation-heading">Conversation</h2>
+      <div class="actions"><button id="connect" disabled>Connect</button><button id="mic" class="secondary" disabled>Start microphone</button><button id="stop" class="secondary" disabled>Stop response</button></div>
+      <p id="conversation-status" class="feedback" role="status">Disconnected</p>
+      <div class="lab-grid conversation-grid">
+        <div><h3>Latest turn</h3><div class="transcript"><p id="input" aria-live="polite"></p><p id="result" aria-live="polite"></p></div></div>
+        <div><h3>Input queue</h3><p id="queue-count" role="status">0 waiting</p>
+          <label for="registered-case">Registered example</label><select id="registered-case" disabled></select>
+          <div class="actions"><button id="queue-case-text" disabled>Queue prompt</button><button id="queue-case-audio" class="secondary" disabled>Queue example audio</button></div>
+          <form id="queue-text-form"><label for="queue-text">Typed model turn</label><input id="queue-text" maxlength="512" autocomplete="off" required>
+            <button id="queue-text-button" disabled>Queue text</button></form>
+          <label for="queue-file">Recorded model turn</label><input id="queue-file" type="file" accept=".wav,audio/wav" disabled>
+          <button id="queue-file-button" disabled>Queue audio</button>
+        </div>
+      </div>
+    </section>
+    <section class="lab-card wide" aria-labelledby="trace-heading">
+      <h2 id="trace-heading">Run evidence</h2>
+      <div class="actions"><button class="secondary" id="save-receipt">Download timing receipt</button><button class="secondary" id="save-audio" disabled>Download latest audio</button></div>
+      <p class="help">Times describe browser or server events. Queued recordings and browser playback are measured separately from physical microphone-to-speaker qualification.</p>
+      <ol id="events" class="events" aria-label="Recent evaluation events"></ol>
+    </section>
+  </main>
+</body>
+</html>

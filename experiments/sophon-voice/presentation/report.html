@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title | Voice evaluation</title>
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap topbar">
+      <a class="brand" href="index.html">Voice evaluation</a>
+      <nav aria-label="Report navigation"><a href="#results">Results</a><a href="#listening">Listening</a><a href="#evidence">Method</a><a class="nav-live" href="lab.html">Live lab</a></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <p class="run-line"><time datetime="$date">$date</time> <span class="state $status">$stage</span></p>
+        <h1 id="title">$title</h1>
+        <p class="standfirst">$summary</p>
+        <p class="scope">$scope</p>
+      </div>
+      <dl class="setup">$setup</dl>
+    </section>
+    <section class="report-section" id="results"><header><h2>Results</h2><a href="results.json" download>Download metrics JSON</a></header>$metrics</section>
+    <section class="report-section" id="listening"><header><h2>Listening examples</h2></header><p>$selection</p>$examples</section>
+    <section class="report-section" id="evidence"><header><h2>Method and evidence</h2></header>
+      <div class="methods"><div><h3>Evaluation method</h3><ul>$method</ul></div>
+        <div><h3>Open qualifications</h3><ul class="qualification">$qualifications</ul></div></div>
+      <details><summary>Evidence checksums</summary><ul class="evidence">$sources</ul></details>
+    </section>
+  </main>
+</body>
+</html>

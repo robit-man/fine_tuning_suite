@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 59,
+  "revision": 62,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -277,6 +277,18 @@
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
       "note": "Prepared the fixed 120-prompt request manifests for Eleven v4 and v4 Turbo. Reference audio capture waits for a provider credential and selected voice ID. Independent blind votes and the physical conversation checks follow."
+    },
+    {
+      "id": "voice-evaluation-presentation",
+      "title": "Prepare reproducible voice evaluation reports for colleagues",
+      "status": "done",
+      "note": "Built the frozen 264-render word-control report with verified metric sources, twelve original-level WAVs and downloadable results. The ordering miss remains 28/66 against the 75% gate."
+    },
+    {
+      "id": "voice-evaluation-live-lab",
+      "title": "Verify the live browser voice evaluation controls",
+      "status": "done",
+      "note": "Verified stock and cloned original Talker speech, consecutive queued playback, typed and registered WAV inputs through the local Ollama route, and a recorded Chromium microphone fixture interrupting browser playback. Physical mic-to-speaker, clone fidelity and native acoustic duplex qualification remain open."
     },
     {
       "id": "deploy",

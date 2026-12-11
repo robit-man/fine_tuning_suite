@@ -1,0 +1,360 @@
+"use strict";
+
+const element = id => document.getElementById(id);
+const logs = [];
+const played = new Set();
+const registered = new Map();
+let config, audio, microphone, socket, outputRequest, referenceFrames;
+let scheduleAt = 0, fence = 0, latest = [], generation = 0;
+
+function record(type, details = {}) {
+  const event = { type, browser_elapsed_ms: Math.round(performance.now()), ...details };
+  logs.push(event);
+  const item = document.createElement("li");
+  item.textContent = `${(event.browser_elapsed_ms / 1000).toFixed(2)} s  ${type}` +
+    (event.source ? ` · ${event.source}` : "") + (event.reason ? ` · ${event.reason}` : "");
+  const recent = element("events");
+  recent.prepend(item);
+  if (recent.children.length > 12) recent.lastElementChild.remove();
+}
+
+function download(name, payload) {
+  const href = URL.createObjectURL(payload);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+function wav(packets, rate) {
+  const size = packets.reduce((sum, part) => sum + part.byteLength, 0);
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
+  for (const [offset, label] of [[0, "RIFF"], [8, "WAVE"], [12, "fmt "], [36, "data"]]) {
+    for (let i = 0; i < label.length; i++) view.setUint8(offset + i, label.charCodeAt(i));
+  }
+  view.setUint32(4, size + 36, true);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  view.setUint32(40, size, true);
+  return new Blob([header, ...packets], {type: "audio/wav"});
+}
+
+async function unlock() {
+  audio ??= new AudioContext();
+  await audio.resume();
+  return audio;
+}
+
+function silence() {
+  for (const source of played) source.stop();
+  played.clear();
+  scheduleAt = 0;
+}
+
+function play(pcm) {
+  if (!pcm.byteLength) return;
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const track = audio.createBuffer(1, pcm.byteLength / 2, 24000);
+  const buffer = track.getChannelData(0);
+  for (let i = 0; i < buffer.length; i++) buffer[i] = view.getInt16(2 * i, true) / 32768;
+  const source = audio.createBufferSource();
+  source.buffer = track;
+  source.connect(audio.destination);
+  const start = Math.max(scheduleAt, audio.currentTime + .035);
+  source.start(start);
+  scheduleAt = start + track.duration;
+  played.add(source);
+  source.onended = () => played.delete(source);
+  latest.push(pcm);
+  element("save-audio").disabled = false;
+}
+
+function newOutput() {
+  latest = [];
+  element("save-audio").disabled = true;
+}
+
+async function responseOrError(result) {
+  if (!result.ok) throw new Error(await result.text());
+  return result;
+}
+
+async function initialize() {
+  try {
+    config = await (await responseOrError(await fetch("/api/status"))).json();
+    element("route").textContent = `${config.route} · ${config.model}`;
+    for (const id of ["voice", "reference", "enroll", "record-ref", "generate", "connect"]) element(id).disabled = false;
+    config.voices.forEach(addVoice);
+  } catch {
+    element("route").textContent = "Start the live lab server to enable generation and conversation.";
+  }
+  try {
+    const records = await (await responseOrError(await fetch("results.json"))).json();
+    const select = element("registered-case");
+    records.examples.forEach((example, offset) => {
+      registered.set(String(example.id), example);
+      select.add(new Option(`Example ${offset + 1}`, example.id));
+    });
+    const requested = new URLSearchParams(location.search).get("example");
+    if (registered.has(requested)) {
+      select.value = requested;
+      element("speak-text").value = registered.get(requested).reference;
+    }
+    registeredButtons(socket?.readyState === WebSocket.OPEN);
+  } catch (error) { record("examples.unavailable", {reason: error.message}); }
+}
+
+function send(type, fields = {}) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type, ...fields}));
+}
+
+function addVoice(id) {
+  const select = element("voice");
+  if (Array.from(select.options).some(option => option.value === id)) return;
+  select.add(new Option(`Enrolled voice ${select.options.length}`, id));
+}
+
+async function enroll(blob) {
+  if (!blob) { element("voice-status").textContent = "Choose a reference WAV first."; return; }
+  element("voice-status").textContent = "Preparing the voice reference…";
+  try {
+    const reply = await responseOrError(await fetch("/api/enroll", {method: "POST", body: blob}));
+    const voice = await reply.json();
+    addVoice(voice.voice);
+    element("voice").value = voice.voice;
+    send("voice.select", {voice: voice.voice});
+    record("voice.enrolled", {profile_sha256: voice.profile_sha256});
+    element("voice-status").textContent = "Enrolled voice selected for new requests.";
+  } catch (error) {
+    element("voice-status").textContent = error.message;
+  }
+}
+
+element("voice").addEventListener("change", () => send("voice.select", {voice: element("voice").value}));
+element("enroll").addEventListener("click", () => enroll(element("reference").files[0]));
+
+element("speech").addEventListener("submit", async event => {
+  event.preventDefault();
+  await unlock();
+  send("response.stop");
+  send("mic.stopped");
+  outputRequest?.abort();
+  const controller = new AbortController();
+  outputRequest = controller;
+  silence();
+  newOutput();
+  const began = performance.now();
+  let firstSpeech = true;
+  element("stop-speech").disabled = false;
+  const feedback = element("speech-status");
+  feedback.textContent = "Generating…";
+  try {
+    const response = await responseOrError(await fetch("/api/speech", {
+      method: "POST", headers: {"Content-Type": "application/json"}, signal: controller.signal,
+      body: JSON.stringify({text: element("speak-text").value, voice: element("voice").value})
+    }));
+    const reader = response.body.getReader();
+    let pending = new Uint8Array(0);
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done || outputRequest !== controller) break;
+      if (firstSpeech) {
+        record("direct.first_pcm", {elapsed_ms: Math.round(performance.now() - began)});
+        firstSpeech = false;
+      }
+      const joined = new Uint8Array(pending.length + value.length);
+      joined.set(pending);
+      joined.set(value, pending.length);
+      const end = joined.length - joined.length % 2;
+      play(joined.slice(0, end));
+      pending = joined.slice(end);
+    }
+    if (outputRequest === controller) feedback.textContent = "Generation complete.";
+  } catch (error) {
+    if (outputRequest === controller) feedback.textContent = error.name === "AbortError" ? "Stopped." : error.message;
+  } finally {
+    if (outputRequest === controller) outputRequest = undefined;
+  }
+});
+element("stop-speech").addEventListener("click", () => { outputRequest?.abort(); silence(); });
+
+async function beginMic() {
+  if (microphone) return;
+  const context = await unlock();
+  const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true}});
+  try {
+    await context.audioWorklet.addModule("capture-worklet.js");
+    const source = context.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(context, "voice-frames");
+    node.port.onmessage = event => {
+      if (referenceFrames) {
+        if (referenceFrames.length < 1200) referenceFrames.push(event.data);
+      } else if (socket?.readyState === WebSocket.OPEN && !outputRequest) {
+        if (socket.bufferedAmount > 256000) {
+          socket.close(1000, "Microphone transport backpressure");
+        } else {
+          socket.send(event.data);
+        }
+      }
+    };
+    source.connect(node);
+    node.connect(context.destination);
+    microphone = {stream, node, source};
+    element("mic").textContent = "Stop microphone";
+    record("microphone.started");
+  } catch (error) {
+    stream.getTracks().forEach(track => track.stop());
+    throw error;
+  }
+}
+
+function endMic() {
+  if (!microphone) return;
+  microphone.stream.getTracks().forEach(track => track.stop());
+  microphone.source.disconnect();
+  microphone.node.disconnect();
+  microphone.node.port.close();
+  microphone = undefined;
+  element("mic").textContent = "Start microphone";
+  send("mic.stopped");
+  record("microphone.stopped");
+}
+
+element("mic").addEventListener("click", async () => {
+  try { if (microphone) endMic(); else await beginMic(); }
+  catch (error) { element("conversation-status").textContent = error.message; }
+});
+element("record-ref").addEventListener("click", async () => {
+  if (referenceFrames) {
+    const frames = referenceFrames;
+    referenceFrames = undefined;
+    element("record-ref").textContent = "Record reference";
+    endMic();
+    await enroll(wav(frames, 16000));
+    return;
+  }
+  try {
+    referenceFrames = [];
+    send("mic.stopped");
+    await beginMic();
+    element("record-ref").textContent = "Finish and enroll";
+    element("voice-status").textContent = "Recording reference. Speak clearly for at least six seconds.";
+  } catch (error) {
+    referenceFrames = undefined;
+    element("voice-status").textContent = error.message;
+  }
+});
+
+function liveButtons(enabled) {
+  for (const id of ["mic", "stop", "queue-text-button", "queue-file", "queue-file-button"]) element(id).disabled = !enabled;
+  element("connect").textContent = enabled ? "Disconnect" : "Connect";
+  registeredButtons(enabled);
+}
+
+function registeredButtons(enabled) {
+  const available = enabled && registered.size > 0;
+  element("registered-case").disabled = !available;
+  element("queue-case-text").disabled = !available;
+  const selected = registered.get(element("registered-case").value);
+  element("queue-case-audio").disabled = !available || !selected?.tracks.length;
+}
+
+function conversationMessage(message) {
+  if (message.data instanceof ArrayBuffer) {
+    if (message.data.byteLength < 10) return;
+    const view = new DataView(message.data);
+    if (view.getUint32(0) === generation && generation > fence && !outputRequest) play(new Uint8Array(message.data, 8));
+    return;
+  }
+  const event = JSON.parse(message.data);
+  if (!event.type.endsWith(".delta")) record(event.type, event);
+  const feedback = element("conversation-status");
+  switch (event.type) {
+    case "session.ready": liveButtons(true); feedback.textContent = "Connected. Start the microphone or queue an input.";
+      send("voice.select", {voice: element("voice").value}); break;
+    case "input.speech_started":
+    case "response.cancel": fence = Math.max(fence, event.generation || generation); silence(); break;
+    case "input.committed": generation = event.generation; newOutput(); feedback.textContent = "Processing turn…";
+      element("queue-count").textContent = `${event.queued} waiting`; element("result").textContent = ""; break;
+    case "input.text": element("input").textContent = event.text; break;
+    case "response.delta": if (event.generation > fence) element("result").textContent += event.text; break;
+    case "response.text": element("result").textContent = event.text; break;
+    case "response.done": feedback.textContent = "Reply complete."; break;
+    case "queue.updated": element("queue-count").textContent = `${event.count} waiting`; break;
+    case "input.rejected":
+    case "response.error": feedback.textContent = event.reason; break;
+  }
+}
+
+element("connect").addEventListener("click", async () => {
+  if (socket) { socket.close(); return; }
+  await unlock();
+  generation = fence = 0;
+  const url = new URL("/api/conversation", window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const connection = new WebSocket(url);
+  socket = connection;
+  connection.binaryType = "arraybuffer";
+  connection.onmessage = conversationMessage;
+  connection.onclose = () => {
+    socket = undefined;
+    endMic(); silence(); liveButtons(false);
+    element("conversation-status").textContent = "Disconnected";
+  };
+  connection.onerror = () => record("session.connection_error");
+});
+element("stop").addEventListener("click", () => { fence = Math.max(fence, generation); silence(); send("response.stop"); });
+element("queue-text-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = element("queue-text");
+  send("queue.text", {text: input.value});
+  input.value = "";
+});
+
+async function queueRecording(file, caseId = null) {
+  const feedback = element("conversation-status");
+  if (!file) { feedback.textContent = "Choose a recorded input WAV."; return; }
+  try {
+    if (file.size > 4_000_000) throw new Error("Choose a WAV under 4 MB");
+    const context = await unlock();
+    const decoded = await context.decodeAudioData(await file.arrayBuffer());
+    if (decoded.duration > 25) throw new Error("Use a recording under 25 seconds");
+    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const samples = (await offline.startRendering()).getChannelData(0);
+    const bytes = new Uint8Array(samples.length * 2);
+    const pcm = new DataView(bytes.buffer);
+    samples.forEach((sample, index) => pcm.setInt16(index * 2, Math.max(-32768, Math.min(32767, Math.round(32768 * sample))), true));
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 12000) binary += String.fromCharCode(...bytes.subarray(i, i + 12000));
+    send("queue.audio", {pcm: btoa(binary), case: caseId});
+  } catch (error) { feedback.textContent = error.message; }
+}
+element("queue-file-button").addEventListener("click", () => queueRecording(element("queue-file").files[0]));
+element("registered-case").addEventListener("change", () => registeredButtons(true));
+element("queue-case-text").addEventListener("click", () => {
+  const selected = registered.get(element("registered-case").value);
+  send("queue.text", {text: selected.reference, case: String(selected.id)});
+});
+element("queue-case-audio").addEventListener("click", async () => {
+  const selected = registered.get(element("registered-case").value);
+  try {
+    const clip = await (await responseOrError(await fetch(selected.tracks[0].file))).blob();
+    await queueRecording(clip, String(selected.id));
+  } catch (error) { element("conversation-status").textContent = error.message; }
+});
+
+element("save-receipt").addEventListener("click", () => download("voice-lab-receipt.json",
+  new Blob([JSON.stringify({scope: config?.route || "Browser only", exported_at: new Date().toISOString(), events: logs}, null, 2)], {type: "application/json"})));
+element("save-audio").addEventListener("click", () => download("voice-lab-output.wav", wav(latest, 24000)));
+initialize();

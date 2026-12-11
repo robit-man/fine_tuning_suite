@@ -1,0 +1,404 @@
+{
+  "schema": 1,
+  "title": "Phosphor word control",
+  "date": "2026-12-11",
+  "scope": "Original Sophon Talker fixed-frame replay on held-out recorded emphasis prompts. Scores describe this component path.",
+  "summary": "The selected checkpoint preserved every plain waveform and retained words at unit strength. Its 28 of 66 ordered steps missed the expression requirement.",
+  "arms": {
+    "baseline": "Stock",
+    "candidate": "Selected decoder"
+  },
+  "setup": [
+    {
+      "label": "Candidate",
+      "value": "Input-dependent decoder conditioning · 6727193e55ea"
+    },
+    {
+      "label": "Reference",
+      "value": "Original Sophon Talker · pinned default voice"
+    },
+    {
+      "label": "Coverage",
+      "value": "22 pairs · six settings · 264 waveforms"
+    },
+    {
+      "label": "Clock and hardware",
+      "value": "A100 fixed-frame replay · 24 kHz PCM16"
+    }
+  ],
+  "sources": {
+    "replay": {
+      "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/scores/summary.json",
+      "label": "Original fixed-frame replay with Whisper words and speaker scores",
+      "sha256": "2e8341c4e2d260301979d3b6210d130b98a97aa25fa689bcd21714d548552c82"
+    },
+    "ctc": {
+      "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/clock-diagnostic.EDwReP/summary.json",
+      "label": "Same-waveform CTC timing diagnostic",
+      "sha256": "511488000c539f22371b178ccc3dd81385b54eab2bd8b218cd89d646e367bc4d"
+    },
+    "clock": {
+      "path": "delivery-native-training/clock-reference-audit.y9HLH7/comparison.json",
+      "label": "Independent timestamp comparison on identical PCM",
+      "sha256": "f93c733c35f01b05c428339f73d4295a21ca00494f4d0ac9881c6ec6e3f93a4f"
+    }
+  },
+  "metrics": [
+    {
+      "group": "Registered replay checks",
+      "name": "Graded acoustic ordering",
+      "detail": "Adjacent joint control levels that moved toward the recorded contrast. Untimed steps remain in the denominator.",
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/ordered_steps"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/registered_steps"
+        }
+      },
+      "gate": {
+        "operator": ">=",
+        "target": 0.75,
+        "display": "At least 75%"
+      }
+    },
+    {
+      "group": "Registered replay checks",
+      "name": "Plain audio retention",
+      "detail": "Plain prompts that remained bit-exact at every setting.",
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/plain_exact_pairs"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/pairs"
+        }
+      },
+      "gate": {
+        "operator": "=",
+        "target": 1,
+        "display": "All pairs bit-exact"
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Word edits",
+      "detail": "Independent Whisper edits over reference words at stock and unit strength.",
+      "baseline": {
+        "value": {
+          "source": "replay",
+          "pointer": "/arms/0/word_edits"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/arms/0/reference_words"
+        }
+      },
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/arms/100/word_edits"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/arms/100/reference_words"
+        }
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Speaker similarity change",
+      "detail": "Median CAM++ cosine change at unit strength relative to stock, on the same pinned voice.",
+      "baseline": {
+        "value": {
+          "source": "replay",
+          "pointer": "/arms/0/median_clone_cosine_delta"
+        }
+      },
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/arms/100/median_clone_cosine_delta"
+        }
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Energy direction",
+      "detail": "Measurable comparisons in which the isolated energy setting moved toward the recorded contrast.",
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/isolated_axis_response/energy/direction_matches"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/isolated_axis_response/energy/on_axis_pairs"
+        }
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Pitch direction",
+      "detail": "Measurable comparisons in which the isolated pitch setting moved toward the recorded contrast.",
+      "candidate": {
+        "value": {
+          "source": "replay",
+          "pointer": "/isolated_axis_response/pitch/direction_matches"
+        },
+        "denominator": {
+          "source": "replay",
+          "pointer": "/isolated_axis_response/pitch/on_axis_pairs"
+        }
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Ordering with CTC timing",
+      "detail": "The same clips measured with the CTC training clock. The primary ordering score above uses Whisper.",
+      "candidate": {
+        "value": {
+          "source": "ctc",
+          "pointer": "/ordered_steps"
+        },
+        "denominator": {
+          "source": "ctc",
+          "pointer": "/registered_steps"
+        }
+      }
+    },
+    {
+      "group": "Diagnostics",
+      "name": "Onset disagreement",
+      "unit": "ms",
+      "detail": "Median absolute CTC–Whisper disagreement on 20 of 22 identical speech waveforms.",
+      "candidate": {
+        "value": {
+          "source": "clock",
+          "pointer": "/disagreement/median_absolute_ms/0"
+        }
+      }
+    }
+  ],
+  "audio": {
+    "selection": "Four evenly spaced prompts from the registered panel. Each uses the same fixed Talker frames and original PCM level. Labeled examples are provided for review, with automatic transcripts.",
+    "examples": [
+      {
+        "id": "word-dev-001",
+        "reference": {
+          "source": "replay",
+          "pointer": "/rows/0/lexical/0/reference"
+        },
+        "tracks": [
+          {
+            "label": "Stock",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/0/word-dev-001-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/0/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/0/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.0",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/100/word-dev-001-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/100/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/100/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.5",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/150/word-dev-001-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/150/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/0/lexical/150/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          }
+        ]
+      },
+      {
+        "id": "word-dev-008",
+        "reference": {
+          "source": "replay",
+          "pointer": "/rows/7/lexical/0/reference"
+        },
+        "tracks": [
+          {
+            "label": "Stock",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/0/word-dev-008-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/0/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/0/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.0",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/100/word-dev-008-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/100/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/100/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.5",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/150/word-dev-008-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/150/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/7/lexical/150/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          }
+        ]
+      },
+      {
+        "id": "word-dev-015",
+        "reference": {
+          "source": "replay",
+          "pointer": "/rows/14/lexical/0/reference"
+        },
+        "tracks": [
+          {
+            "label": "Stock",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/0/word-dev-015-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/0/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/0/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.0",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/100/word-dev-015-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/100/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/100/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.5",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/150/word-dev-015-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/150/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/14/lexical/150/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          }
+        ]
+      },
+      {
+        "id": "word-dev-022",
+        "reference": {
+          "source": "replay",
+          "pointer": "/rows/21/lexical/0/reference"
+        },
+        "tracks": [
+          {
+            "label": "Stock",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/0/word-dev-022-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/0/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/0/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.0",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/100/word-dev-022-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/100/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/100/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          },
+          {
+            "label": "Candidate · strength 1.5",
+            "path": "local-native-control.wGyVe0/affine-decoder-fit.U3aKWy/frozen-replay.QrNAIk/replay/audio/150/word-dev-022-marked.wav",
+            "sha256": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/150/waveform_sha256"
+            },
+            "transcript": {
+              "source": "replay",
+              "pointer": "/rows/21/lexical/150/transcript"
+            },
+            "transcript_source": "Automatic transcript"
+          }
+        ]
+      }
+    ]
+  },
+  "method": [
+    "The held-out actors and scripts were excluded from the fit. Stock and candidate used the same stored Talker frames, causal decoder schedule and voice. The candidate was rendered twice per setting.",
+    "Whisper scored words and timings. CAM++ scored speaker similarity. Ordered steps represent adjacent strengths whose local pitch and energy moved toward the recorded contrast.",
+    "The 264-file replay and scoring run took 4 minutes 51 seconds from the start of the render log to the end of acoustic scoring. These timings measure the offline component job.",
+    "The report retains the registered 75% ordering threshold, all 66 comparisons, and the separate CTC diagnostic. The word-edit count is descriptive on this component panel."
+  ],
+  "qualifications": [
+    {
+      "name": "Blinded naturalness and instruction adherence",
+      "detail": "The labeled examples have no blind ratings. The registered cross-provider listening panel remains pending."
+    },
+    {
+      "name": "Physical live voice",
+      "detail": "Microphone-to-speaker latency, interruption and sustained naturalness require a separate deployed-path run."
+    },
+    {
+      "name": "Voice parity and release",
+      "detail": "Provider comparison and deployment remain open. This checkpoint remains outside promotion."
+    }
+  ]
+}

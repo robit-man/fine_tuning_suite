@@ -64,3 +64,12 @@ Read `training_suite/AGENTS.md` when working in the training suite.
   historical comparisons.
 - Play Phosphor evaluation audio through the system speaker at unity gain
   using the original PCM level and the system's current volume.
+
+## Voice evaluation presentation
+
+- Use the [voice evaluation presentation pipeline](experiments/sophon-voice/presentation/README.md)
+  for reports intended for listening, review or sharing. Fill the manifest from pinned receipts and
+  include measured paths, complete denominators, gates, misses and approved original-level audio.
+- Keep live lab receipts separate from fixed audio, blind listening and physical device qualification.
+  Verify the generated report and live routes before sharing. Forward only the intended evaluation
+  service through Cloudflare Tunnel and use the authenticated live-lab route for colleagues.

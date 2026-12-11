@@ -1,0 +1,80 @@
+# Voice evaluation presentation
+
+The pipeline builds a portable report with registered decisions, measured counts, evidence hashes and playable paired excerpts. The live lab uses the same page assets and adds typed synthesis, duplex conversation, voice enrollment and an input queue. The first filled report uses the frozen Phosphor word-control replay.
+
+## Build a report
+
+Run from the Fine-Tuning Suite checkout. Choose a new output directory so each shared edition stays reproducible.
+
+```bash
+python3 experiments/sophon-voice/presentation/build_report.py \
+  --manifest experiments/sophon-voice/presentation/phosphor-word-control.json \
+  --input-root /eval/fine-tuning-suite/sophon-voice/receipts/expressive-controls.Ikt529 \
+  --out /path/to/voice-evaluation-report
+```
+
+Open `index.html` or serve the output directory. The output includes `results.json` and the verified PCM files. The builder publishes metric fields selected by the manifest and copies only the selected audio. The private receipts, source paths, voice profiles, live session logs and full transcripts from the input receipts stay outside the output. The report carries the report-manifest digest and the sealed source digests.
+
+## Instructions for evaluation authors and future agents
+
+1. Open the Observatory before long capture, scoring and live work. Link each workflow to its curriculum and report current work, misses, retries and completion. Keep the exact evidence receipts available.
+2. Copy [manifest.template.json](manifest.template.json) for each evaluation, freeze the prompts and intended comparisons before scoring, and record the measured model, speaker configuration, model and scorer versions, route, hardware and clock endpoints. State how the cohort was selected and how many items were registered, completed, scorable and excluded. This follows the reporting approach of [Model Cards for Model Reporting](https://research.google/pubs/model-cards-for-model-reporting/).
+3. Resolve measurements through `sources` and JSON pointers rather than retyping them. Pin each source with SHA-256. For a fraction, fill `denominator` with the registered denominator and document excluded cases. Give each threshold its original direction and value. Put alternative scorers, component measurements and exploratory estimates in a diagnostic group. Preserve a miss even when a later diagnostic produces a different result.
+4. Include the exact baseline and candidate for the same prompt at the original PCM level. Use originals with verified digests and document the selection rule. Include representative cases and failures. Provide reference text and any transcripts needed to follow the audio, including relevant non-speech cues. Identify machine transcripts as automatic. [W3C guidance on audio-only alternatives](https://www.w3.org/WAI/WCAG22/Understanding/audio-only-and-video-only-prerecorded.html)
+5. Use the labeled examples for engineering review. For preference, MOS, naturalness or instruction-adherence claims, use an independently randomized, blinded study with the required cohort, rating instructions and reported uncertainty. Keep the blind key outside the reviewer directory. Phosphor's existing [blind review tool](../voice_parity_review.py) prepares and scores that registered comparison. [ITU-T P.808](https://www.itu.int/rec/T-REC-P.808-202106-P/en)
+6. Use each live receipt for the path it measures. Record browser, server and hardware timing separately. A queued file is recorded-input evidence. A browser audio schedule gives browser playout timing. The physical gate requires the actual microphone, model, selected voice and speaker, with turn completion and interruption measured on that route.
+7. Review the generated page and `results.json` against the sealed receipts before sharing. Open all examples in a browser, check their duration and played level, verify the evidence digests, and confirm the output contains only the exemplars and metadata intended for the audience.
+
+## Run the live lab
+
+Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.
+
+```bash
+install -d -m 700 "$LAB_STATE/profiles"
+PYTHONPATH="$PWD:$NATIVE_RUNTIME" docker gpu run \
+  --gpu "$FIT_UUID" --owner phosphor-voice-evaluation-talker --vram-mib "$FIT_MIB" \
+  --justification 'Original Talker and private speaker prompts for evaluation' \
+  --expected-duration 7200 --ready-timeout 180 \
+  --ready-command 'curl -fsS http://127.0.0.1:20871/health' -- \
+  "$NATIVE_PYTHON" experiments/sophon-voice/presentation/clone_worker.py \
+  --upstream "$SOPHON_SOURCE" --model "$SOPHON_MODEL" \
+  --audit "$SPEECH_AUDIT" --audit-sha256 "$SPEECH_AUDIT_SHA256" \
+  --profiles "$LAB_STATE/profiles" --port 20871 --gpu "$FIT_UUID" --memory-mib "$FIT_MIB"
+```
+
+Use a local Python environment with `aiohttp`, `numpy`, `onnxruntime`, `faster-whisper` and the Suite speech client dependencies. The lab runs the tool-free **Whisper → Ollama → original Sophon Talker** route. Choose the local model explicitly. The enrollment interpreter needs the native tokenizer, CAM++ and decoder-prompt dependencies. The clone worker and lab point at the same private state directory. Record the approved frontend checkpoint digests with the evaluation run.
+
+```bash
+PYTHONPATH=. CUDA_VISIBLE_DEVICES='' "$LAB_PYTHON" \
+  experiments/sophon-voice/presentation/serve_lab.py \
+  --report "$REPORT_DIR" --state "$LAB_STATE" --port 20870 \
+  --talker ws://127.0.0.1:20871/tts --ollama http://127.0.0.1:11434 \
+  --model "$OLLAMA_MODEL" --asr "$WHISPER_SNAPSHOT" --vad "$SILERO_ONNX" \
+  --upstream "$SOPHON_SOURCE" --speech-model "$SOPHON_MODEL" \
+  --frontend "$VOICE_FRONTEND" --enroll-python "$NATIVE_PYTHON"
+```
+
+Open `http://127.0.0.1:20870/lab.html`. Generate a stock take, then optionally enroll 6–24 seconds of mono PCM16 WAV at 16–48 kHz. The API removes the uploaded reference after enrollment, retains the derived profile in private state and scopes selection to the browser session. Use recordings cleared for cloning. In Conversation, connect and start the microphone, or queue a typed model turn or an audio recording. Open an example from the report to queue its reference text or its first published take. The receipt links registered injections to the example ID. The mic uses continuous input with speech-triggered interruption. The queue accepts a single recorded input of up to 25 seconds per entry. Export the latest audio and timing receipt from the page. A voice profile name identifies the selected conditioning. A verified clone evaluation requires separate speaker fidelity results.
+
+The browser and lab record timing and input provenance. Server traces omit original user speech content. The browser's downloaded event receipt includes displayed text. Review exported receipts and audio before sharing them.
+
+## Share through Cloudflare Tunnel
+
+For a static preview, serve the generated report directory on its own loopback port. This exposes only the curated report files.
+
+```bash
+python3 -m http.server 20872 --bind 127.0.0.1 --directory "$REPORT_DIR"
+```
+
+In another terminal, create a temporary preview tunnel for material cleared for link sharing. Use the URL printed by `cloudflared` and keep both commands running while colleagues need the report. Anyone who has a public Quick Tunnel URL can open it. For email-restricted previews, use `cloudflared` 2026.9.2 or later with `--allowed-mail`, or use a named tunnel with Access. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:20872
+```
+
+For the **live lab**, use a named tunnel protected by Cloudflare Access:
+
+1. Create a self-hosted Access application for a hostname such as `voice-eval.example.com`, and allow the intended colleagues or identity group. Apply the policy to the entire host so the report, `/api`, and WebSocket upgrades use the same policy. [Self-hosted applications and access policies](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+2. Create a Cloudflare Tunnel in the Cloudflare dashboard and run its generated `cloudflared` connector command on the evaluation host. Use its private token for that host and keep it out of the report, command logs and shared instructions. Add a published application route from `voice-eval.example.com` to `http://127.0.0.1:20870`. Enable **Protect with Access** on the route and choose the Access application from step 1. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/) · [Protect with Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+3. Launch the lab with `--share-origin https://voice-eval.example.com` in addition to the local command. The HTTP origin and WebSocket handshake must use that exact HTTPS hostname. Forward port 20870 only. Keep the Ollama, Talker, Observatory and private state directories on their existing local boundaries.
+4. From a separate browser profile, verify that an unauthenticated visitor receives the Access login. Sign in as an allowed user and verify the report, a sample WAV, microphone permission, a short model turn and playback. Share the lab URL after those checks. Stop the published route or connector when the evaluation window closes.

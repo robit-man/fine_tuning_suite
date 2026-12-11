@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "title": "Voice evaluation title",
+  "date": "2026-01-01",
+  "scope": "Name the measured path, candidate, baseline and cohort. State whether the data came from replay or a live route.",
+  "summary": "Summarize the result using registered decisions and observed counts.",
+  "arms": {"baseline": "Stock", "candidate": "Candidate"},
+  "setup": [
+    {"label": "Model and voice", "value": "Exact model revision and conditioning identity"},
+    {"label": "Cohort", "value": "Registered, completed and scorable counts"},
+    {"label": "Hardware and clock", "value": "Device, start event and end event"}
+  ],
+  "sources": {"score": {"label": "Sealed score receipt", "path": "relative/path/to/summary.json", "sha256": "REPLACE_WITH_SHA256"}},
+  "metrics": [
+    {
+      "group": "Registered checks",
+      "name": "Ordered control steps",
+      "detail": "Adjacent strengths that moved toward the reference on the frozen cohort.",
+      "candidate": {"value": {"source": "score", "pointer": "/ordered_steps"}, "denominator": {"source": "score", "pointer": "/registered_steps"}},
+      "gate": {"operator": ">=", "target": 0.75, "display": "At least 75%"}
+    }
+  ],
+  "audio": {
+    "selection": "Describe the case selection before listing all included examples. Keep comparison PCM at its original level.",
+    "examples": [
+      {
+        "id": "fixed-example-id",
+        "reference": "The target sentence goes here.",
+        "tracks": [
+          {"label": "Stock", "path": "relative/path/to/stock.wav", "sha256": "REPLACE_WITH_SHA256", "transcript": "Transcribe spoken words and relevant cues.", "transcript_source": "Transcript"},
+          {"label": "Candidate", "path": "relative/path/to/candidate.wav", "sha256": "REPLACE_WITH_SHA256", "transcript": "If using machine recognition, label it explicitly.", "transcript_source": "Automatic transcript"}
+        ]
+      }
+    ]
+  },
+  "method": ["Document the fixed sample, pairing, scorer and versions. Report confidence intervals where measured. Retain failures and omitted examples."],
+  "qualifications": [{"name": "Blind listening", "detail": "Report its evidence, or state what is still pending."}]
+}

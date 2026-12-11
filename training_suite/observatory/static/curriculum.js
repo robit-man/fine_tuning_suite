@@ -73,6 +73,7 @@ function stageRow(stage, index, state) {
 
 function renderWorkflows(state) {
   const el = document.getElementById("workflows");
+  const focused = document.activeElement?.closest("#workflows .workflow")?.dataset.workflow;
   const history = document.getElementById("workflow-history");
   const list = Object.values(state.workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const jobs = list.filter(w => w.kind !== "server");
@@ -88,6 +89,7 @@ function renderWorkflows(state) {
   el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.get(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
   history.innerHTML = list.filter(w => !featuredIds.has(w.id)).map(w => workflowCard(w, state.time)).join("") ||
     `<div class="empty">No earlier workflow reports for this run.</div>`;
+  if (focused) el.querySelector(`[data-workflow="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
 }
 
 function workflowCard(w, now, featured = false, stageEstimate) {
@@ -117,7 +119,7 @@ function workflowCard(w, now, featured = false, stageEstimate) {
   const body = (featured ? latest : `<div class="log">${log}</div>`) + throughput;
   const feed = `<div class="feed" title="${esc(w.via || "push")}">fed by ${esc(w.via || "push")}${w.agent ? " · " + esc(w.agent) : ""}</div>`;
   const chips = (w.resources || []).map(r => `<span class="chip" data-resource="${esc(r)}">${esc(r)}</span>`).join("");
-  return `<div class="card workflow" data-workflow="${esc(w.id)}" style="--hl:${color}">
+  return `<div class="card workflow" data-workflow="${esc(w.id)}" style="--hl:${color}"${featured ? ' tabindex="0"' : ""}>
     <div class="wf-head"><span class="swatch" style="background:${color}"></span><span class="wf-title">${esc(w.title || w.id)}</span>${statusBadge(w.status)}</div>
     <div class="wf-id">${esc(w.id)}${w.stage ? " · " + esc(w.stage) : ""}${w.kind ? " · " + esc(w.kind) : ""}</div>
     ${total ? `<div class="progress">${bar}</div>` : ""}

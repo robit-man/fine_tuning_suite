@@ -16,6 +16,12 @@
   if (steps.length) setScale(scale);
 
   function revealSection() {
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    if (fragment.has("preview-key")) {
+      const url = new URL(location.href);
+      url.hash = fragment.get("anchor") || "";
+      history.replaceState(history.state, "", url);
+    }
     const section = document.getElementById(location.hash.slice(1));
     if (section instanceof HTMLDetailsElement) section.open = true;
   }
@@ -24,48 +30,64 @@
 
   const share = document.getElementById("copy-share");
   const feedback = document.getElementById("share-feedback");
-  const target = document.documentElement.dataset.observatoryState ? "api/preview-share?view=training" : "api/preview-share";
-  fetch(target, {cache: "no-store"}).then(async response => {
-    if (response.ok && (await response.json()).available) share.hidden = false;
-  }).catch(() => {});
+  let preview;
+  let resetLabel;
 
-  share.addEventListener("click", async () => {
-    share.disabled = true;
-    const link = fetch(target, {method: "POST", cache: "no-store"}).then(async response => {
-      if (!response.ok) throw new Error("Share link unavailable");
-      return (await response.json()).url;
-    });
-    try {
-      if (navigator.clipboard?.write && window.ClipboardItem) {
-        const content = link.then(value => new Blob([value], {type: "text/plain"}));
-        await navigator.clipboard.write([new ClipboardItem({"text/plain": content})]);
+  function copied() {
+    feedback.textContent = "Share link copied";
+    share.textContent = "Copied";
+    clearTimeout(resetLabel);
+    resetLabel = setTimeout(() => { share.textContent = "Copy share link"; }, 2500);
+  }
+
+  function selectLink(value) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "card share-dialog";
+    dialog.setAttribute("aria-label", "Copy share link");
+    dialog.innerHTML = '<form method="dialog"><label for="share-url">Share link</label><input id="share-url" readonly><div class="actions"><button type="button">Copy</button><button>Close</button></div></form>';
+    const input = dialog.querySelector("input");
+    input.value = value;
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+    input.select();
+    const copySelection = () => {
+      input.select();
+      let written = false;
+      try { written = document.execCommand("copy"); } catch {}
+      if (written) {
+        dialog.close();
+        copied();
       } else {
-        await navigator.clipboard.writeText(await link);
-      }
-      feedback.textContent = "Share link copied";
-      share.textContent = "Copied";
-    } catch {
-      try {
-        const value = await link;
-        const dialog = document.createElement("dialog");
-        dialog.className = "card share-dialog";
-        dialog.setAttribute("aria-label", "Copy share link");
-        dialog.innerHTML = '<form method="dialog"><label for="share-url">Share link</label><input id="share-url" readonly><div class="actions"><button>Close</button></div></form>';
-        const input = dialog.querySelector("input");
-        input.value = value;
-        dialog.addEventListener("close", () => dialog.remove());
-        document.body.append(dialog);
-        dialog.showModal();
-        input.focus();
-        input.select();
         feedback.textContent = "Select and copy the share link";
-      } catch {
-        feedback.textContent = "Share link unavailable";
-        share.textContent = "Try again";
       }
-    } finally {
-      share.disabled = false;
-      setTimeout(() => { share.textContent = "Copy share link"; }, 2500);
+    };
+    dialog.querySelector('button[type="button"]').addEventListener("click", copySelection);
+    copySelection();
+  }
+
+  if (share) {
+    fetch("/api/preview-share", {method: "POST", cache: "no-store"}).then(async response => {
+      if (!response.ok) return;
+      preview = new URL((await response.json()).url);
+      share.hidden = false;
+    }).catch(() => {});
+
+    share.addEventListener("click", async () => {
+      if (!preview) return;
+      const url = new URL(preview.origin);
+      url.pathname = location.pathname;
+      url.search = location.search;
+      const fragment = new URLSearchParams({"preview-key": preview.hash.slice(1)});
+      if (location.hash) fragment.set("anchor", location.hash.slice(1));
+      url.hash = fragment.toString();
+      try {
+        await navigator.clipboard.writeText(url.href);
+        copied();
+      } catch {
+        selectLink(url.href);
+      }
+    });
     }
-  });
 }

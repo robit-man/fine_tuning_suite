@@ -1,7 +1,8 @@
 // Live state from the daemon (server-sent events), rendering, and the threads joining workflows to resources.
 "use strict";
 let latest = null, hovered = null;
-let selectedRun = null;
+let selectedRun = new URLSearchParams(location.search).get("run");
+let threadFrame = 0;
 const olderRun = document.getElementById("older-run"), newerRun = document.getElementById("newer-run");
 
 function selectRun(offset) {
@@ -10,11 +11,19 @@ function selectRun(offset) {
   const index = Math.max(0, curricula.findIndex(c => c.id === selectedRun)) + offset;
   if (!curricula[index]) return;
   selectedRun = index === 0 ? null : curricula[index].id;
+  const url = new URL(location.href);
+  if (selectedRun) url.searchParams.set("run", selectedRun);
+  else url.searchParams.delete("run");
+  history.pushState(null, "", url);
   render(latest);
   window.scrollTo(0, 0);
 }
 olderRun.addEventListener("click", () => selectRun(1));
 newerRun.addEventListener("click", () => selectRun(-1));
+addEventListener("popstate", () => {
+  selectedRun = new URLSearchParams(location.search).get("run");
+  if (latest) render(latest);
+});
 
 function render(state) {
   latest = state;
@@ -39,67 +48,89 @@ function render(state) {
   renderSources(state);
   renderHost(state);
   renderBroker(state);
-  requestAnimationFrame(drawThreads);
+  updateHighlights();
+  scheduleThreads();
 }
 
-// A box in the grid's own layout coordinates, so threads stay put at any interface scale.
-function box(el, grid) {
-  let left = 0, top = 0, node = el;
-  while (node && node !== grid) { left += node.offsetLeft; top += node.offsetTop; node = node.offsetParent; }
-  return { left, top, right: left + el.offsetWidth, height: el.offsetHeight };
+function scheduleThreads() {
+  if (threadFrame) return;
+  threadFrame = requestAnimationFrame(() => {
+    threadFrame = 0;
+    drawThreads();
+  });
 }
 
 function drawThreads() {
-  const svg = document.getElementById("threads"), grid = document.getElementById("grid");
-  const paths = [], origin = { left: 0, top: 0 };
-  document.querySelectorAll(".workflow[data-workflow]").forEach(card => {
-    if (!card.getClientRects().length) return;
-    const id = card.dataset.workflow, from = box(card, grid);
-    document.querySelectorAll(`[data-holders~="${CSS.escape(id)}"]`).forEach(target => {
-      const to = box(target, grid);
-      const y1 = from.top + 22 - origin.top, y2 = to.top + Math.min(22, to.height / 2) - origin.top;
-      let d;
-      if (to.left > from.right - 4) {  // side by side: arc across the gap
-        const x1 = from.right, x2 = to.left, bend = Math.max(40, (x2 - x1) / 2);
-        d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
-      } else {  // stacked: run down the left gutter, one lane per workflow
-        const lane = 8 + 7 * (Object.keys(palette).indexOf(id) % 4);
-        const x1 = from.left, x2 = to.left, gx = Math.min(x1, x2) - lane - 6;
-        d = `M${x1},${y1} C${gx},${y1} ${gx},${y1} ${gx},${y1 + 18} L${gx},${y2 - 18} C${gx},${y2} ${gx},${y2} ${x2},${y2}`;
-      }
-      paths.push(`<path class="${hovered === id ? "hot" : ""}" data-for="${esc(id)}" stroke="${colorOf(id)}" d="${d}"/>`);
-    });
-  });
-  svg.innerHTML = paths.join("");
+  const svg = document.getElementById("threads");
+  const visible = el => !el.closest("details:not([open])") && el.getClientRects().length;
+  const cards = [...document.querySelectorAll("#workflows .workflow[data-workflow]")].filter(visible);
+  const targets = [...document.querySelectorAll(".right [data-holders]")].filter(visible);
+  const owners = card => targets.filter(target => target.dataset.holders.split(" ").includes(card.dataset.workflow));
+  const selected = cards.find(card => card.dataset.workflow === hovered && owners(card).length)
+    || cards.find(card => owners(card).length);
+  const viewport = svg.getBoundingClientRect();
+  if (!selected || !viewport.width || !viewport.height) {
+    svg.replaceChildren();
+    return;
+  }
+
+  // CSS zoom scales viewport boxes and the SVG together.
+  const scaleX = svg.clientWidth / viewport.width, scaleY = svg.clientHeight / viewport.height;
+  const bounds = element => {
+    const rectangle = element.getBoundingClientRect();
+    return {left: (rectangle.left - viewport.left) * scaleX,
+      right: (rectangle.right - viewport.left) * scaleX,
+      y: (rectangle.top - viewport.top) * scaleY + Math.min(22, rectangle.height * scaleY / 2)};
+  };
+  const id = selected.dataset.workflow;
+  const from = bounds(selected);
+  const endpoints = owners(selected).map(bounds);
+  const leftmost = Math.min(...endpoints.map(to => to.left));
+  const across = leftmost > from.right + 4;
+  const start = across ? from.right : from.left;
+  const lane = across ? (start + leftmost) / 2 : Math.max(4, Math.min(start, leftmost) - 14);
+  const positions = [from.y, ...endpoints.map(to => to.y)];
+  const trunk = `M${start},${from.y}H${lane} M${lane},${Math.min(...positions)}V${Math.max(...positions)}`;
+  const branches = endpoints.map(to => `M${lane},${to.y}H${to.left}`).join(" ");
+  svg.innerHTML = `<path class="${hovered === id ? "hot" : ""}" data-for="${esc(id)}" stroke="${colorOf(id)}" d="${trunk} ${branches}"/>`;
 }
 
-function highlight(id) {
-  hovered = id;
-  document.querySelectorAll(".threads path").forEach(p => p.classList.toggle("hot", p.dataset.for === id));
-  document.querySelectorAll(".workflow, .gpu").forEach(card => {
-    const on = id && (card.dataset.workflow === id || (card.dataset.holders || "").split(" ").includes(id));
+function updateHighlights() {
+  document.querySelectorAll(".workflow, .gpu, .port").forEach(card => {
+    const on = hovered && (card.dataset.workflow === hovered || (card.dataset.holders || "").split(" ").includes(hovered));
     card.classList.toggle("hot", !!on);
-    if (on && !card.dataset.workflow) card.style.setProperty("--hl", colorOf(id));
+    if (on && !card.dataset.workflow) card.style.setProperty("--hl", colorOf(hovered));
   });
 }
-document.addEventListener("mouseover", e => {
-  const card = e.target.closest(".workflow, .gpu, .port");
-  const id = card ? (card.dataset.workflow || (card.dataset.holders || "").split(" ")[0] || null) : null;
-  if (id !== hovered) highlight(id);
-});
-addEventListener("resize", () => requestAnimationFrame(drawThreads));
-addEventListener("scroll", () => requestAnimationFrame(drawThreads), true);
-document.addEventListener("toggle", () => requestAnimationFrame(drawThreads), true);
+
+function highlightFrom(event) {
+  const card = event.target.closest(".workflow, .gpu, .port");
+  const id = card?.dataset.workflow || card?.dataset.holders?.split(" ")[0] || null;
+  if (id === hovered) return;
+  hovered = id;
+  updateHighlights();
+  scheduleThreads();
+}
+document.addEventListener("mouseover", highlightFrom);
+document.addEventListener("focusin", highlightFrom);
+addEventListener("resize", scheduleThreads);
+new ResizeObserver(scheduleThreads).observe(document.getElementById("grid"));
+document.addEventListener("toggle", scheduleThreads, true);
 
 function connect() {
   const live = document.getElementById("live"), text = document.getElementById("live-text");
   const stream = new EventSource("/api/stream");
   stream.onmessage = e => {
-    live.classList.add("on");
-    text.textContent = "live";
-    render(JSON.parse(e.data));
+    renderLive(JSON.parse(e.data));
   };
   stream.onerror = () => { live.classList.remove("on"); text.textContent = "reconnecting"; };
+}
+function renderLive(state) {
+  render(state);
+  const live = document.getElementById("live"), text = document.getElementById("live-text");
+  const current = state.resources.time > 0 && state.time - state.resources.time < 20;
+  live.classList.toggle("on", current);
+  text.textContent = current ? "live" : "resource data delayed";
 }
 const mirrorPath = document.documentElement.dataset.observatoryState;
 async function pollMirror() {
@@ -107,9 +138,7 @@ async function pollMirror() {
   try {
     const response = await fetch(mirrorPath, {cache: "no-store", signal: AbortSignal.timeout(6000)});
     if (!response.ok) throw new Error("Observatory state unavailable");
-    render(await response.json());
-    live.classList.add("on");
-    text.textContent = "live";
+    renderLive(await response.json());
   } catch {
     live.classList.remove("on");
     text.textContent = "reconnecting";
@@ -131,7 +160,7 @@ function applyScale(next) {
   document.documentElement.style.zoom = scale;
   document.getElementById("zoom-level").textContent = Math.round(scale * 100) + "%";
   localStorage.setItem("observatory-scale", scale);
-  requestAnimationFrame(drawThreads);
+  scheduleThreads();
 }
 function stepScale(direction) { applyScale(SCALES[Math.max(0, Math.min(SCALES.length - 1, SCALES.indexOf(scale) + direction))]); }
 document.getElementById("zoom-in").addEventListener("click", () => stepScale(1));

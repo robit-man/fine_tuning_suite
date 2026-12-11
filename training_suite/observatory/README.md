@@ -38,8 +38,9 @@ There are three ways, and none needs a restart:
 3. **Use the MCP tools:** `observe_launch`, `observe_state`, `observe_report`, `observe_attach`,
    `observe_detach`, `observe_stage`, `observe_curriculum` and `observe_forget`.
 
-Resources a workflow lists (`gpu:<index|uuid>`, `lease:<broker owner>`, `port:<n>`, `path:<dir>`) are drawn as
-threads to those GPUs and ports. Hovering a workflow highlights everything it holds.
+The first current workflow with visible resources has a thread to its accelerators and listeners. Hover over or focus another
+workflow to trace its resources. Broker-backed GPU links appear once the matching lease is in the resource sample.
+The live indicator reports delays in resource sampling.
 
 ## Curricula
 

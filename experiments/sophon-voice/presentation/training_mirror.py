@@ -16,7 +16,7 @@ WORKFLOW_FIELDS = ("id", "title", "kind", "curriculum", "stage", "status", "unit
 LOCAL_PATH = re.compile(r"(?<!\w)/(?:eval|work|home|tmp|var|run|usr|etc|opt|srv|mnt|dev|lib)(?:/[^\s\"'<>]+)+")
 CREDENTIAL = re.compile(r"\b(?:hf_[A-Za-z0-9]{16,}|sk-[\w-]{16,}|gh[pousr]_[\w]{24,})\b|"
                         r"(?i:(?<=bearer )[\w.-]{16,}|\b(?:password|token|api[_ -]?key)\s*[=:]\s*\S+)|"
-                        r"/preview(?:\?[^\s#]*)?#[\w-]{32,}")
+                        r"/preview(?:\?[^\s#]*)?#[\w-]{32,}|(?<=#preview-key=)[\w-]{32,}")
 
 
 def safe_text(value):
@@ -63,7 +63,7 @@ def shared_state(snapshot):
         if not claimed and not any(f"lease:{lease['owner']}" in claims for lease in incoming["leases"]):
             continue
         gpu = fields(incoming, ("index", "uuid", "name", "total_mib", "used_mib", "available_mib", "util", "temp", "power", "history"))
-        gpu["leases"] = [fields(lease, ("owner", "mib", "horizon", "release", "why")) if f"lease:{lease['owner']}" in claims
+        gpu["leases"] = [fields(lease, ("owner", "mib", "state", "horizon", "release", "why")) if f"lease:{lease['owner']}" in claims
                          else {"owner": "Other workloads", "mib": lease["mib"]} for lease in incoming["leases"]]
         gpu["ollama"] = [fields(lane, ("mib",)) for lane in incoming.get("ollama", [])]
         gpu["processes"] = []
@@ -77,7 +77,8 @@ def shared_state(snapshot):
     leases = [claim.removeprefix("lease:") for claim in claims if claim.startswith("lease:")]
     events = [fields(event, ("time", "tone", "text")) for event in original.get("events", [])
               if any(f"lease {owner} " in event["text"] for owner in leases)]
-    resources = {"host": fields(original.get("host", {}), ("cpus", "load", "mem_total_mib", "mem_used_mib")),
+    resources = {"time": original.get("time", 0),
+                 "host": fields(original.get("host", {}), ("cpus", "load", "mem_total_mib", "mem_used_mib")),
                  "gpus": gpus, "broker": broker, "events": events,
                  "ports": [{"port": port["port"], "address": "Local service"} for port in original.get("ports", [])
                            if f"port:{port['port']}" in claims]}

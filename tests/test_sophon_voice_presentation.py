@@ -84,6 +84,21 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert response.status == 401
             async with client.get("/api/training-state", headers=headers) as response:
                 assert response.status == 401
+            async with client.get("/lab.html?example=directed", headers=headers) as response:
+                assert response.status == 200
+                assert 'name="next"' in await response.text()
+                assert response.headers["Cache-Control"] == "private, no-store"
+            async with client.get("/results.json", headers=headers) as response:
+                assert response.status == 401
+            destination = "/lab.html?example=directed%2Fa#training-setup"
+            async with client.post("/preview", headers=headers, data={"key": key, "next": destination},
+                                   allow_redirects=False) as response:
+                assert response.status == 303
+                assert response.headers["Location"] == destination
+            for unsafe in ("//example.com", "https://example.com", "/\\example.com", "/api/training-state"):
+                async with client.post("/preview", headers=headers, data={"key": key, "next": unsafe},
+                                       allow_redirects=False) as response:
+                    assert response.status == 400
             async with client.post("/preview?view=training", headers=headers, data={"key": key}, allow_redirects=False) as response:
                 assert response.status == 303
                 assert response.headers["Location"] == "/training.html"
@@ -132,16 +147,19 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
                               {"id": "other-training", "stages": []}],
                 "workflows": {"fit": {"id": "fit", "curriculum": "phosphor-voice", "done": 25, "total": 60,
                                       "status": "running", "resources": ["gpu:0", "path:/eval/private", "port:20871"],
-                                      "log": [[100, "Training from /eval/private, password=sample"]]},
+                                      "log": [[100, "Training from /eval/private, password=sample"],
+                                              [101, "Share /training.html#preview-key=" + "x" * 40]]},
                               "private-job": {"id": "private-job", "curriculum": "other-training"}},
-                "resources": {"ports": [{"port": 20871, "address": "127.0.0.1", "command": "private"},
+                "resources": {"time": 96, "ports": [{"port": 20871, "address": "127.0.0.1", "command": "private"},
                                         {"port": 11434, "command": "unrelated"}]},
                 "sources": [{"command": "private"}]}
     state = shared_state(snapshot)
     assert [curriculum["id"] for curriculum in state["curricula"]] == ["phosphor-voice"]
     assert state["curricula"][0]["stages"] == snapshot["curricula"][0]["stages"]
     assert state["workflows"]["fit"]["done"] == 25
-    assert state["workflows"]["fit"]["log"] == [[100, "Training from [local path] [redacted]"]]
+    assert state["workflows"]["fit"]["log"] == [[100, "Training from [local path] [redacted]"],
+                                                [101, "Share /training.html#preview-key=[redacted]"]]
     assert state["workflows"]["fit"]["resources"] == ["gpu:0", "port:20871"]
     assert list(state["workflows"]) == ["fit"] and not state["sources"]
     assert state["resources"]["ports"] == [{"port": 20871, "address": "Local service"}]
+    assert state["resources"]["time"] == 96

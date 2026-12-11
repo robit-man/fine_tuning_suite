@@ -37,22 +37,47 @@ SESSION = web.AppKey("sessions", dict)
 LAB = web.AppKey("lab", object)
 HEADER = Struct("!II")
 SYSTEM = "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. Speak in plain language."
+SHARE_PAGES = {"/", "/index.html", "/lab.html", "/training.html"}
 PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Phosphor voice lab</title>
 <link rel="stylesheet" href="observatory.css"><link rel="stylesheet" href="report.css">
 <header class="bar"><div class="brand"><span class="mark" aria-hidden="true"></span>Voice evaluation</div></header>
 <main class="card curriculum preview-card"><h1 class="cur-title">Phosphor voice lab</h1>
-<form method="post"><label for="preview-key">Preview access key</label>
+<form method="post" action="/preview"><label for="preview-key">Preview access key</label>
 <input id="preview-key" name="key" type="password" required>
-<div class="actions"><button class="primary">Open the lab</button></div></form></main>
+<input type="hidden" name="next"><div class="actions"><button class="primary">Open preview</button></div></form></main>
 <script>
-if (location.hash.length > 1) {
+{
+  const url = new URL(location.href);
   const form = document.querySelector('form');
-  form.elements.key.value = location.hash.slice(1);
-  history.replaceState(null, '', location.pathname + location.search);
-  form.requestSubmit();
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const legacy = url.pathname === '/preview';
+  const key = legacy ? url.hash.slice(1) : fragment.get('preview-key');
+  if (legacy) {
+    form.action = url.pathname + url.search;
+  } else {
+    if (key) url.hash = fragment.get('anchor') || '';
+    form.elements.next.value = url.pathname + url.search + url.hash;
+  }
+  if (key) {
+    form.elements.key.value = key;
+    history.replaceState(null, '', url.pathname + url.search + (legacy ? '' : url.hash));
+    form.requestSubmit();
+  }
 }
 </script></html>"""
+
+
+def preview_destination(destination, view):
+    if not destination:
+        return "/training.html" if view == "training" else "/lab.html"
+    if len(destination) > 4096 or not destination.startswith("/") or destination.startswith("//") \
+            or re.search(r"[\x00-\x20\x7f]", destination):
+        raise web.HTTPBadRequest(text="Invalid evaluation page")
+    target = urlsplit(destination)
+    if target.path not in SHARE_PAGES:
+        raise web.HTTPBadRequest(text="Choose a page in the evaluation lab")
+    return destination
 
 
 def local_endpoint(url, scheme, path):
@@ -436,6 +461,9 @@ def app(config):
         if preview_digest and request.host == public_host and request.path != "/preview" and not preview_asset:
             supplied = request.cookies.get(SHARE_COOKIE, "").encode("utf-8")
             if not compare_digest(supplied, preview_digest.encode("ascii")):
+                if request.method == "GET" and request.path in SHARE_PAGES:
+                    return web.Response(text=PREVIEW_FORM, content_type="text/html",
+                                        headers={"X-Content-Type-Options": "nosniff"})
                 raise web.HTTPUnauthorized(text="Open the evaluation preview link to sign in")
         response = await handler(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -457,12 +485,16 @@ def app(config):
                 raise web.HTTPNotFound()
             if request.method == "GET":
                 return web.Response(text=PREVIEW_FORM, content_type="text/html")
-            if not 0 < (request.content_length or 0) <= 256:
+            if not 0 < (request.content_length or 0) <= 16_384:
                 raise web.HTTPBadRequest(text="Supply a preview key")
-            key = (await request.post()).get("key", "")
+            form = await request.post()
+            key = form.get("key", "")
             if not isinstance(key, str) or not compare_digest(key.encode("utf-8"), preview_key):
                 raise web.HTTPUnauthorized(text="Preview key declined")
-            destination = "/training.html" if request.query.get("view") == "training" else "/lab.html"
+            destination = form.get("next", "")
+            if not isinstance(destination, str):
+                raise web.HTTPBadRequest(text="Invalid evaluation page")
+            destination = preview_destination(destination, request.query.get("view"))
             response = web.Response(status=303, headers={"Location": destination})
             response.set_cookie(SHARE_COOKIE, preview_digest, httponly=True, secure=True, samesite="Strict")
             return response
@@ -495,12 +527,16 @@ def app(config):
     async def training(request):
         return web.Response(text=training_page(), content_type="text/html", headers={"Cache-Control": "no-store"})
 
+    async def dashboard_script(request):
+        return web.FileResponse(ROOT / "dashboard.js", headers={"Cache-Control": "no-store"})
+
     async def observatory_asset(request):
         source = OBSERVATORY_ASSETS[request.match_info["asset"]]
         return web.FileResponse(OBSERVATORY_STATIC / source, headers={"Cache-Control": "no-store"})
 
     server.router.add_get("/", index)
     server.router.add_get("/training.html", training)
+    server.router.add_get("/dashboard.js", dashboard_script)
     server.router.add_get("/{asset:" + "|".join(map(re.escape, OBSERVATORY_ASSETS)) + "}", observatory_asset)
     server.router.add_static("/", config.report, follow_symlinks=False)
     return server

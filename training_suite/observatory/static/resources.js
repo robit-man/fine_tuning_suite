@@ -4,9 +4,25 @@
 // claims: "gpu:0" | "gpu:<uuid>" | "lease:<owner>" | "port:<n>" -> workflow ids holding them
 function claimsOf(state) {
   const claims = {};
+  const gpus = new Map();
+  const leaseOwners = new Set();
+  for (const gpu of state.resources.gpus || []) {
+    const owners = new Set(gpu.leases.map(lease => lease.owner));
+    gpus.set(`gpu:${gpu.index}`, owners);
+    gpus.set(`gpu:${gpu.uuid}`, owners);
+    for (const owner of owners) leaseOwners.add(`lease:${owner}`);
+  }
+  const ports = new Set((state.resources.ports || []).map(port => `port:${port.port}`));
   for (const w of Object.values(state.workflows)) {
-    if (["done", "failed"].includes(w.status)) continue;
-    for (const r of w.resources || []) (claims[r] = claims[r] || []).push(w.id);
+    if (!["running", "waiting", "stale"].includes(w.status)) continue;
+    const resources = w.resources || [];
+    const requestedLeases = resources.filter(resource => resource.startsWith("lease:"));
+    for (const resource of new Set(resources)) {
+      const gpu = gpus.get(resource);
+      const gpuHeld = gpu && (requestedLeases.length
+        ? requestedLeases.some(lease => gpu.has(lease.slice(6))) : w.status !== "waiting");
+      if (gpuHeld || leaseOwners.has(resource) || ports.has(resource)) (claims[resource] ||= []).push(w.id);
+    }
   }
   return claims;
 }

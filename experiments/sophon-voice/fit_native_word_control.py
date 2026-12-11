@@ -161,11 +161,19 @@ def prepare_row(args, engine, core, row):
                        torch.full_like(measured, 3.0), pitch_available)
 
 
+def adjust_decoder_conditioning(conditioning, focus, residual):
+    shift, *scale = residual.reshape(-1, conditioning.shape[0]).unbind()
+    change = shift[:, None]
+    if scale:
+        change = change + conditioning * torch.tanh(scale[0])[:, None]
+    return conditioning + change * focus
+
+
 def acoustic_objective(engine, core, example, residual, *, training, decoder_conditioning=False):
     if decoder_conditioning:
         # Keep the native code and timing generation fixed. This feasibility fit uses
         # recognized word spans from the training fold to locate the acoustic supervision.
-        mu = example.decoder_conditioning + residual[:, None] * example.focus
+        mu = adjust_decoder_conditioning(example.decoder_conditioning, example.focus, residual)
         preservation = residual.new_zeros(())
     else:
         memory = (example.memory.float() + example.marked * residual).to(example.memory.dtype)
@@ -218,6 +226,8 @@ def factored_objective(engine, core, example, axes, mode, interval, *, training,
 def fit(args):
     if args.decoder_conditioning and not args.factored:
         raise ValueError("decoder conditioning requires independently graded controls")
+    if args.decoder_affine and not args.decoder_conditioning:
+        raise ValueError("affine adjustment requires decoder conditioning")
     audit = read_pinned(args.audit, args.audit_sha256)
     plan = read_pinned(args.clocks, args.clocks_sha256)
     engine, core = setup(args, audit)
@@ -233,6 +243,8 @@ def fit(args):
         partition.append(prepare_row(args, engine, core, row))
         print(f"prepared {index}/{len(rows)} {row['directed']}", flush=True)
     width = train[0].decoder_conditioning.shape[0] if args.decoder_conditioning else core.m.bos.numel()
+    if args.decoder_affine:
+        width *= 2
     shape = (2, width) if args.factored else (width,)
     layer = "decoder_conditioning" if args.decoder_conditioning else "text_memory"
     weight_key = "marked_decoder_conditioning" if args.decoder_conditioning else "marked_text_residual"
@@ -274,6 +286,7 @@ def fit(args):
             best = {"epoch": epoch, "loss": score, "checkpoint_sha256": digest(checkpoint_path)}
     write_json(args.out / "summary.json", {"scope": "Teacher-forced local prominence training with frozen Talker, E2 and HiFT",
                                            "control_layer": layer, "span_source": "recognized_native_training_words",
+                                           "decoder_affine": args.decoder_affine,
                                            "audit_sha256": args.audit_sha256, "clocks_sha256": args.clocks_sha256,
                                            "control_axes": ["relative_energy", "pitch"] if args.factored else ["strength"],
                                            "training_strength_ranges": [[.1, .6], [.9, 1.5]] if args.factored else [[1., 1.]],
@@ -294,4 +307,5 @@ if __name__ == "__main__":
     cli.add_argument("--epochs", type=int, choices=range(1, 5), default=2)
     cli.add_argument("--factored", action="store_true")
     cli.add_argument("--decoder-conditioning", action="store_true")
+    cli.add_argument("--decoder-affine", action="store_true")
     fit(cli.parse_args())

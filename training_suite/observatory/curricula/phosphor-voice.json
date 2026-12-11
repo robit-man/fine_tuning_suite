@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 28,
+  "revision": 29,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -127,8 +127,8 @@
     {
       "id": "delivery-style-fit",
       "title": "Fit native whole-utterance delivery while retaining the default voice",
-      "status": "planned",
-      "note": "Capture the frozen native training references and match their spoken word clocks before fitting independent delivery controls."
+      "status": "waiting",
+      "note": "All 97 native reference waveforms replayed exactly. Independent word timing covered these references and 582 human training recordings. There are 354 training pairs with adequate shared word anchors across all six styles, and 131 timing exclusions. Native fitting and its independent qualification remain open."
     },
     {
       "id": "pilots",

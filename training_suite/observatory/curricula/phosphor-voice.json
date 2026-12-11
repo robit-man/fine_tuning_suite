@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 20,
+  "revision": 21,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -104,7 +104,7 @@
       "id": "retention-loop",
       "title": "Iterate on word and clone retention before pilot admission",
       "status": "running",
-      "note": "Both repeated native projection fits missed the 87-prompt comparison. The better repeat had 42 narration edits against 55 stock, 21 cue edits against 10 stock, and clone similarity below stock. The next diagnostic fits the Talker's native flow head against the same criteria."
+      "note": "The codec-margin fit reduced narration edits to 48 against 55 stock and improved cue clone similarity, with 17 cue edits against 10 stock. The next fit incorporates 61 more verified human recordings across the original speaker folds."
     },
     {
       "id": "pilots",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 52,
+  "revision": 53,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -168,9 +168,14 @@
     {
       "id": "expression-affine-decoder-fit",
       "title": "Train input-dependent native decoder controls",
+      "status": "done",
+      "note": "Completed 138 updates. On the 13 script-disjoint optimizer checks the loss moved from 0.90171 to 0.88743. Epoch three was selected. Independent waveform and live-route qualification remain open."
+    },
+    {
+      "id": "expression-affine-decoder-replay",
+      "title": "Score the selected input-dependent decoder on native replay",
       "status": "waiting",
-      "estimate_minutes": 3.5,
-      "note": "This comparison learns a scale and shift in each decoder conditioning channel from the same registered training speech while keeping native speech-code generation fixed. The starting estimate uses the completed additive fit."
+      "note": "Registered all 22 cases at six control settings against the frozen wider word clock. The next component test checks exact zero-strength replay, movement on each acoustic axis across strengths, retained words and clone identity."
     },
     {
       "id": "delivery-style-targets",

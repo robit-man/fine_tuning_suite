@@ -340,12 +340,14 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
         Random(args.seed + epoch).shuffle(indices)
         for step, index in enumerate(indices):
             replay = None
+            replay_weight = args.rehearsal_weight
             if name == REHEARSAL_ARM:
                 pool, slot = replay_order[epoch * len(indices) + step]
                 replay = rehearsal[pool]["train"][slot]
+                replay_weight *= args.rehearsal_pool_weights.get(pool, 1.)
             update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
                               codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay,
-                              rehearsal_weight=args.rehearsal_weight, rehearsal_loss=args.rehearsal_loss,
+                              rehearsal_weight=replay_weight, rehearsal_loss=args.rehearsal_loss,
                               human_latent_weight=args.human_latent_weight,
                               rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail,
@@ -384,6 +386,7 @@ def admitted_shared_fit(args):
             and recipe.get("rehearsal_weight", REHEARSAL_WEIGHT) == args.rehearsal_weight
             and recipe.get("rehearsal_loss", "codes") == args.rehearsal_loss
             and recipe.get("rehearsal_acoustic_weight", REHEARSAL_ACOUSTIC_WEIGHT) == args.rehearsal_acoustic_weight
+            and recipe.get("rehearsal_pool_weights", {}) == args.rehearsal_pool_weights
             and recipe.get("human_latent_weight", 1.) == args.human_latent_weight):
         raise ValueError("Talker arguments do not match the supervised native recipe")
     if args.resume or (args.supervised_arm == REHEARSAL_ARM) != bool(args.rehearsal):
@@ -453,6 +456,7 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
             Random(args.seed + epoch).shuffle(order)
             train_epoch = epoch
         example = None
+        replay_weight = args.rehearsal_weight
         if replay_names:
             pool_index = step % len(replay_names)
             name = replay_names[pool_index]
@@ -463,9 +467,10 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
                 Random(args.seed + pool_index * 1009 + turn).shuffle(order_replay)
                 replay_orders[name] = turn, order_replay
             example = replay[name]["train"][order_replay[slot]]
+            replay_weight *= args.rehearsal_pool_weights.get(name, 1.)
         weight = CODEC_WEIGHT.get(args.supervised_arm, CODEC_WEIGHT["latent-and-codec"])
         update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
-                          codec_weight=weight, replay=example, rehearsal_weight=args.rehearsal_weight,
+                          codec_weight=weight, replay=example, rehearsal_weight=replay_weight,
                           rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight,
                           rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
         scheduler.step()
@@ -497,6 +502,8 @@ def train(args):
     if targets["audit_sha256"] != args.audit_sha256:
         raise ValueError("shared target weights do not match their original audit")
     rehearsal_sources = read_rehearsal(args.rehearsal, args.rehearsal_sha256, audit, split) if args.rehearsal else None
+    if args.rehearsal_pool_weights.keys() - (rehearsal_sources or {}).keys():
+        raise ValueError("pool weights must refer to registered rehearsal pools")
     if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
             or torch.cuda.device_count() != 1):
         raise RuntimeError("the shared fit requires its exact broker-scoped GPU")
@@ -529,6 +536,8 @@ def train(args):
                         rehearsal_loss=args.rehearsal_loss,
                         rehearsal_pools={name: {part: len(rows) for part, rows in pool["groups"].items()}
                                          for name, pool in rehearsal_sources.items()})
+        if args.rehearsal_pool_weights:
+            contract["rehearsal_pool_weights"] = args.rehearsal_pool_weights
         if args.rehearsal_loss == "acoustics":
             contract["rehearsal_acoustic_weight"] = args.rehearsal_acoustic_weight
     path = args.out / "contract.json"
@@ -685,6 +694,7 @@ def main():
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
     fit.add_argument("--rehearsal-loss", choices=("codes", "distill", "acoustics"), default="codes")
     fit.add_argument("--rehearsal-acoustic-weight", default=REHEARSAL_ACOUSTIC_WEIGHT, type=float)
+    fit.add_argument("--rehearsal-pool-weight", action="append", default=[], metavar="NAME=MULTIPLIER")
     fit.add_argument("--human-latent-weight", default=1., type=float)
     fit.add_argument("--diagnostic-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
     fit.add_argument("--supervised-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
@@ -728,6 +738,18 @@ def main():
             parser.error("the acoustic rehearsal weight must be finite and positive")
         if args.rehearsal_acoustic_weight != REHEARSAL_ACOUSTIC_WEIGHT and args.rehearsal_loss != "acoustics":
             parser.error("the acoustic rehearsal weight requires acoustics rehearsal")
+        args.rehearsal_pool_weights = {}
+        for entry in args.rehearsal_pool_weight:
+            name, _, value = entry.partition("=")
+            try:
+                weight = float(value)
+            except ValueError:
+                parser.error("pool weights require NAME=MULTIPLIER")
+            if name in args.rehearsal_pool_weights or not re.fullmatch(r"[a-z0-9-]+", name):
+                parser.error("pool weights need distinct, valid pool names")
+            if not math.isfinite(weight) or weight <= 0:
+                parser.error("pool weights must be finite and positive")
+            args.rehearsal_pool_weights[name] = weight
         if not math.isfinite(args.human_latent_weight) or args.human_latent_weight < 0:
             parser.error("the human latent weight must be finite and nonnegative")
         if args.human_latent_weight != 1 and (args.diagnostic_arm or args.supervised_arm) not in {

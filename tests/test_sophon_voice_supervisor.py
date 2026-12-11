@@ -289,7 +289,7 @@ def test_supervised_talker_optimizer_continues_exactly_across_boundary(tmp_path,
         out.mkdir()
         args = SimpleNamespace(seed=42, rank=2, rate=.001, out=out, supervised_arm="latent",
                                rehearsal_weight=fit.REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.,
-                               rehearsal_acoustic_weight=fit.REHEARSAL_ACOUSTIC_WEIGHT)
+                               rehearsal_acoustic_weight=fit.REHEARSAL_ACOUSTIC_WEIGHT, rehearsal_pool_weights={})
         admission = {"plan": plan_pin, "resume": resume, "elapsed_seconds": 400,
                      "checkpoint_every_updates": 2}
         ticket = ref(put(out / "admission.json", admission))

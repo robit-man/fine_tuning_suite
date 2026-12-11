@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import expm1, log
 import time
 
 
@@ -12,6 +13,7 @@ class Rate:
         self.half_life = half_life
         self.last: tuple[float, float] | None = None
         self.per_second: float | None = None
+        self.sample_weight = 0.
         self.first: tuple[float, float] | None = None
         self.live = 0  # increments seen as they happened (a backfilled jump on attach carries no timing)
 
@@ -23,8 +25,10 @@ class Rate:
             self.live += 1
             elapsed = now - self.last[0]
             sample = (done - self.last[1]) / elapsed
-            weight = 1 - 0.5 ** (elapsed / self.half_life)
-            self.per_second = sample if self.per_second is None else self.per_second + weight * (sample - self.per_second)
+            weight = -expm1(-log(2) * elapsed / self.half_life)
+            retained = self.sample_weight * (1 - weight)
+            self.sample_weight = retained + weight
+            self.per_second = (retained * (self.per_second or 0.) + weight * sample) / self.sample_weight
         if self.last is None or done != self.last[1]:
             self.last = (now, done)
 

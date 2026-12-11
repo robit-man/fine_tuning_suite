@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import fcntl
 import importlib
 import json
 import os
@@ -118,7 +119,26 @@ def objective(model, spec, adapter, example, condition, *, training):
                   "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
 
 
-def run(args):
+def save_training_state(path, contract, controls, optimizer, progress):
+    state = {"contract": contract, "controls": controls.state_dict(), "optimizer": optimizer.state_dict(),
+             "progress": progress, "cpu_rng": torch.get_rng_state(), "cuda_rng": torch.cuda.get_rng_state()}
+    _atomic(path, lambda stream: torch.save(state, stream))
+
+
+def load_training_state(path, contract, controls, optimizer):
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if state["contract"] != contract:
+        raise ValueError("the checkpoint does not match the registered native delivery fit")
+    controls.load_state_dict(state["controls"], strict=True)
+    optimizer.load_state_dict(state["optimizer"])
+    torch.set_rng_state(state["cpu_rng"])
+    torch.cuda.set_rng_state(state["cuda_rng"])
+    return state["progress"]
+
+
+def fit(args):
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.use_deterministic_algorithms(True)
     if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
             or torch.cuda.device_count() != 1):
         raise ValueError("the native style fit requires a single exact broker scope")
@@ -147,10 +167,20 @@ def run(args):
     contract = {"audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256,
                 "registration_sha256": args.registration_sha256, "trainer_sha256": sha256(Path(__file__)),
                 "styles": styles, "seed": args.seed, "learning_rate": args.rate,
+                "epochs_planned": args.epochs, "torch_version": str(torch.__version__),
+                "cuda_capability": list(torch.cuda.get_device_capability()),
+                "checkpoint_every": args.checkpoint_every,
+                "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
                 "groups": {name: len(ids) for name, ids in groups.items()},
                 "native_model_revision": audit["model"]["revision"], "voice_sha256": audit["conditioning"]["sha256"]}
-    args.out.mkdir(mode=0o700)
-    _json(args.out / "contract.json", contract)
+    contract_path = args.out / "contract.json"
+    checkpoint_path = args.out / "training.pt"
+    if args.resume and contract_path.exists():
+        if json.loads(contract_path.read_bytes()) != contract:
+            raise ValueError("resume requires the original native delivery fit contract")
+    else:
+        _json(contract_path, contract)
+    progress = load_training_state(checkpoint_path, contract, controls, optimizer) if checkpoint_path.exists() else None
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
 
     def train_case(key):
@@ -174,32 +204,59 @@ def run(args):
         return {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
                 for name, value in metrics.items()}
 
-    baseline = score()
-    print(json.dumps({"baseline": baseline}), flush=True)
-    best = baseline["loss"]
-    history = []
+    if progress is None:
+        baseline = score()
+        progress = {"epoch": 0, "step": 0, "baseline": baseline, "history": [], "best": None}
+        save_training_state(checkpoint_path, contract, controls, optimizer, progress)
+        print(json.dumps({"baseline": baseline}), flush=True)
+    else:
+        print(json.dumps({"resumed_epoch": progress["epoch"], "resumed_update": progress["step"]}), flush=True)
     by_epoch = len(groups["train"])
-    for epoch in range(args.epochs):
+    start_epoch = progress["epoch"]
+    for epoch in range(start_epoch, args.epochs):
         order = Random(args.seed + epoch).sample(groups["train"], by_epoch)
-        for step, key in enumerate(order, 1):
+        completed = progress["step"] if epoch == start_epoch else 0
+        for step, key in enumerate(order[completed:], completed + 1):
             optimizer.zero_grad(set_to_none=True)
             value = train_case(key)
             value.backward()
             nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
+            if step % args.checkpoint_every == 0:
+                progress.update(epoch=epoch, step=step)
+                save_training_state(checkpoint_path, contract, controls, optimizer, progress)
             print(f"{epoch * by_epoch + step}/{args.epochs * by_epoch} {key} {value.item():.6f}", flush=True)
         observed = score()
-        history.append(observed)
+        progress["history"].append(observed)
         print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
-        if observed["loss"] < best:
-            best = observed["loss"]
+        best = progress["best"]
+        best_loss = best["metrics"]["loss"] if best is not None else progress["baseline"]["loss"]
+        if observed["loss"] < best_loss:
             with torch.no_grad():
                 states = controls(model).detach().cpu().contiguous()
-            _atomic(args.out / "conditions.safetensors", lambda file: file.write(save({"global_condition": states})))
-            _json(args.out / "best.json", {"epoch": epoch + 1, "metrics": observed,
-                                         "condition_sha256": sha256(args.out / "conditions.safetensors")})
-    accepted = json.loads((args.out / "best.json").read_bytes()) if best < baseline["loss"] else None
-    _json(args.out / "summary.json", {**contract, "baseline": baseline, "epochs": history, "best": accepted})
+            progress["best"] = {"epoch": epoch + 1, "metrics": observed, "states": states}
+        progress.update(epoch=epoch + 1, step=0)
+        save_training_state(checkpoint_path, contract, controls, optimizer, progress)
+    best = progress["best"]
+    accepted = None
+    if best is not None:
+        path = args.out / "conditions.safetensors"
+        _atomic(path, lambda file: file.write(save({"global_condition": best["states"]})))
+        accepted = {"epoch": best["epoch"], "metrics": best["metrics"], "condition_sha256": sha256(path)}
+        _json(args.out / "best.json", accepted)
+    _json(args.out / "summary.json", {**contract, "baseline": progress["baseline"], "epochs": progress["history"],
+                                    "best": accepted})
+
+
+def run(args):
+    if not args.resume:
+        args.out.mkdir(mode=0o700)
+    with (args.out / ".training.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError("another worker is already writing this native delivery fit") from error
+        fit(args)
 
 
 if __name__ == "__main__":
@@ -210,9 +267,11 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", required=True)
     cli.add_argument("--memory-mib", required=True, type=int)
     cli.add_argument("--epochs", default=3, type=int)
+    cli.add_argument("--checkpoint-every", default=30, type=int)
+    cli.add_argument("--resume", action="store_true")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()
-    if not 1 <= options.epochs <= 12 or not 0 < options.rate <= .02:
+    if not 1 <= options.epochs <= 12 or not 0 < options.rate <= .02 or options.checkpoint_every < 1:
         cli.error("invalid native delivery training budget")
     run(options)

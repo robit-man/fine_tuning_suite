@@ -20,6 +20,28 @@ def test_rate_waits_for_live_increments_then_estimates():
     assert 2500 < rate.eta_seconds(53, 100) < 3500
 
 
+def test_rate_does_not_overweight_a_short_first_interval():
+    rate = Rate()
+    for step, when in enumerate((0., .5, 9.5, 18.5)):
+        rate.add(step, when)
+    assert .1 < rate.per_second < .19
+    assert 500 < rate.eta_seconds(3, 103) < 800
+
+
+def test_live_source_restart_preserves_the_measured_rate(tmp_path):
+    state = tmp_path / "state.json"
+    store = Store(state)
+    source = {"workflow": "train", "via": "attached glob /targets/*.json", "unit": "targets"}
+    for step in range(4):
+        estimate = store.report({**source, "done": step, "total": 10, "time": 100 + 10 * step})
+    store.save()
+    restored = Store(state)
+    attached = restored.report({**source, "done": 3, "total": 10, "backfill": True, "time": 133})
+    assert attached["eta_seconds"] == estimate["eta_seconds"] == 70
+    assert attached["eta_samples"] == estimate["eta_samples"]
+    assert attached["history"] == estimate["history"]
+
+
 def test_backfill_and_new_phase_start_fresh_eta_samples(tmp_path):
     store = Store()
     store.report({"workflow": "eval", "done": 0, "total": 120, "unit": "replays", "time": 100})
@@ -223,6 +245,28 @@ def test_revised_stage_eta_starts_when_reported_and_survives_restart(tmp_path, m
     assert restored.view()["curricula"][0]["remaining_seconds"] == 210
     restored.stage("c", "a", remaining_minutes=0)
     assert restored.view()["curricula"][0]["stages"][0]["eta_kind"] == "measured"
+
+
+def test_unmeasured_diagnostic_preserves_partial_training_eta(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 300)
+    store = Store()
+    store.curriculum({"id": "c", "title": "Voice", "stages": [{"id": "fit", "title": "Fit"}]})
+    for step in range(4):
+        store.report({"workflow": "train", "curriculum": "c", "stage": "fit", "kind": "train",
+                      "done": step, "total": 10, "time": 100 + step * 10})
+    store.report({"workflow": "audit", "curriculum": "c", "stage": "fit", "kind": "eval",
+                  "status": "running"})
+    view = store.view()
+    curriculum = view["curricula"][0]
+    stage = curriculum["stages"][0]
+    assert stage["eta_seconds"] == curriculum["measured_seconds"] == 70
+    assert stage["eta_partial"] and not curriculum["remaining_complete"]
+    assert "(partial estimate)" in summary(view)
+
+    store.report({"workflow": "audit", "status": "done"})
+    curriculum = store.view()["curricula"][0]
+    assert not curriculum["stages"][0]["eta_partial"]
+    assert curriculum["remaining_complete"]
 
 
 def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):

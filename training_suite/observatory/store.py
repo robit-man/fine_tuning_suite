@@ -33,7 +33,7 @@ class Store:
                 pass
         for workflow_id, workflow in self.workflows.items():
             rate = self.rates[workflow_id] = Rate()
-            for when, done in workflow.get("history", [])[-20:]:
+            for when, done in workflow.get("history", []):
                 if when >= workflow.get("rate_since", 0):
                     rate.add(done, when)
 
@@ -60,6 +60,7 @@ class Store:
             previous_done = workflow.get("done")
             previous_unit = workflow.get("unit")
             previous_status = workflow["status"]
+            previous_source = workflow.get("via")
             for key in FIELDS:
                 if event.get(key) is not None:
                     workflow[key] = event[key]
@@ -83,12 +84,15 @@ class Store:
             if "done" in workflow:
                 resumed = (previous_status in ("pending", "waiting", "paused", "stale")
                            and workflow["status"] == "running")
-                if (event.get("backfill") or previous_unit != workflow.get("unit")
+                unchanged_backfill = (event.get("backfill") and previous_done == workflow["done"]
+                                      and previous_unit == workflow.get("unit")
+                                      and previous_source == workflow.get("via") and not resumed)
+                if ((event.get("backfill") and not unchanged_backfill) or previous_unit != workflow.get("unit")
                         or (previous_done is not None and workflow["done"] < previous_done) or resumed):
                     self.rates[workflow_id] = Rate()
                     workflow["rate_since"] = now
                 rate = self.rates.setdefault(workflow_id, Rate())
-                if event.get("done") is not None or event.get("increment"):
+                if not unchanged_backfill and (event.get("done") is not None or event.get("increment")):
                     rate.add(workflow["done"], now)
                     history = workflow["history"]
                     if (not history or history[-1][1] != workflow["done"]
@@ -196,7 +200,8 @@ class Store:
                     stage["finished"] = max(w.get("updated", now) for w in linked)
                 etas = [w.get("eta_seconds") for w in linked
                         if w["status"] in ("running", "stale", "waiting") and w.get("kind") != "server"]
-                stage["eta_seconds"] = max(etas) if etas and None not in etas else None
+                stage["eta_seconds"] = max((eta for eta in etas if eta is not None), default=None)
+                stage["eta_partial"] = stage["eta_seconds"] is not None and None in etas
             if stage.get("status") == "failed":
                 known = False
             elif stage.get("status") in ("done", "skipped"):
@@ -213,6 +218,7 @@ class Store:
             elif stage.get("eta_seconds") is not None:
                 measured += stage["eta_seconds"]
                 stage["eta_kind"] = "measured"
+                known = known and not stage.get("eta_partial")
             elif stage.get("estimate_minutes") is not None:
                 left = stage["estimate_minutes"] * 60
                 if stage.get("status") == "running" and stage.get("started"):

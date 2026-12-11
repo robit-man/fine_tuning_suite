@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 34,
+  "revision": 35,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -128,13 +128,13 @@
       "id": "delivery-style-fit",
       "title": "Recover native whole-utterance training targets from human delivery",
       "status": "running",
-      "note": "All 97 original native references replayed exactly. The fit is recovering 354 word-aligned targets with the frozen E2 adapter from six human delivery styles. The 131 timing exclusions are retained."
+      "note": "All 97 original native references replayed exactly. The fit is recovering 354 word-aligned targets. In a twelve-case serial decode, recovered targets made five word edits against eighteen in the native references. The two whisper targets retained the measured voicing reduction."
     },
     {
       "id": "delivery-shared-fit",
       "title": "Fit joint native delivery controls for all six styles",
       "status": "planned",
-      "note": "The early checkpoint tied stock at 24 word edits on 31 whisper prompts and matched all six zero-strength PCM controls. Only 9/18 acoustic adjacent-level comparisons were ordered. The full 909-update fit waits for target recovery."
+      "note": "The early checkpoint tied stock at 24 word edits on 31 whisper prompts and matched all six zero-strength PCM controls. Only 9/18 acoustic adjacent-level comparisons were ordered. Restart reproduced the exact selected digest in a separate same-GPU preview. The full 909-update fit waits for target recovery."
     },
     {
       "id": "delivery-native-eval",

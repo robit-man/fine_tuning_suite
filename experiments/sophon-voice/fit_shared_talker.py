@@ -136,7 +136,15 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
     if (len(fitted) != pair["target_frames"] or labels.shape != (pair["target_codes"],) or not labels.numel()):
         raise ValueError("fitted human frames and speech codes differ from their verified source")
     cursors = clock.get("training_target_cursors", clock["duration_aligned_cursors"])
-    hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer)
+    memory = {}
+    if pair.get("compiled_text_file"):
+        compiled = Path(pair["compiled_text_file"])
+        verify(compiled, pair["compiled_text_sha256"])
+        memory = load_file(compiled, device="cuda")
+        if "text_memory" not in memory:
+            raise ValueError("registered cue targets must contain the original compiled text memory")
+    hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer,
+                                  text_memory=memory.get("text_memory"), condition=memory.get("text_condition"))
     return Utterance(hidden, stock, fitted, labels)
 
 
@@ -157,9 +165,11 @@ def read_rehearsal_source(registration, audit, human_split):
             or set(groups["train"]) & set(human_split["groups"]["validation"])):
         raise ValueError("rehearsal and human validation examples overlap, or rehearsal coverage is incomplete")
     neutral = "text_memory" not in source
-    if neutral and (groups["train"] != human_split["groups"]["train"]
-                    or groups["validation"] != human_split["groups"]["validation"]):
-        raise ValueError("neutral rehearsal must follow the original speaker split")
+    if neutral:
+        for part, identifiers in groups.items():
+            selected = set(identifiers)
+            if [key for key in human_split["groups"][part] if key in selected] != identifiers:
+                raise ValueError("neutral rehearsal must follow the original speaker split and sample order")
     return {"capture": capture, "neutral": neutral,
             "groups": {name: [rows[key] for key in ids] for name, ids in groups.items()}}
 

@@ -67,6 +67,8 @@ The `spectral` mode extends `acoustics` with a comparison of the original and pr
 
 An acoustic replay fit can load an optional `--rehearsal-speaker-probe` summary and `--rehearsal-speaker-probe-sha256`. The summary must bind a speaker readout trained and validated on the same registered rehearsal. The fit matches the readout of the stock utterance. Use `--rehearsal-speaker-probe-pool` to apply the identity loss only on a named replay pool. Include the summary pin and any pool selection in the supervised recipe, and retain decoded, whole-waveform verification with the independent speaker encoder.
 
+For recorded conversation targets, bind the original capture's text memory through `compiled_text_file` and `compiled_text_sha256` in the paired target. Preserve any global condition from the same capture. A neutral replay source can cover a subset of the wider supervised dataset while preserving its registered speaker assignments and sample order.
+
 After each reviewed segment the controller resumes from its sealed optimizer checkpoint. A confirmed host reboot with a valid saved optimizer can also resume within the remaining review budget. An uncertain job ownership state or a failed quality gate records its status and stops that continuation. Human listening decisions and physical-route evidence remain actual inputs to the release gates.
 
 The independent December 10 panel passed the offline word-error allowance on code-only reconstruction with the shared weights frozen. The three bundled recordings remain enrollment material. Pilot admission still needs approved same-voice supervision or a verified compatible corpus, plus checkpoint-bound scoring evidence. The campaign timer waits for measured admission before launching any pilot.

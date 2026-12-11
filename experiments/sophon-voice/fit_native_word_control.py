@@ -32,6 +32,7 @@ class WordExample:
     marked: torch.Tensor
     anchor: torch.Tensor
     code_log_probs: torch.Tensor
+    decoder_conditioning: torch.Tensor
     stock_mels: list
     local_streams: dict
     focus: torch.Tensor
@@ -155,17 +156,23 @@ def prepare_row(args, engine, core, row):
     marked = torch.zeros(len(memory), 1, dtype=torch.bool, device="cuda")
     marked[row["marked_tokens"]] = True
     anchor = latent_prediction(engine, core, frames, memory, clock, training=False)
-    return WordExample(frames, memory, clock, marked, anchor, logits.log_softmax(-1), stock_mels, local_streams,
+    return WordExample(frames, memory, clock, marked, anchor, logits.log_softmax(-1), mu, stock_mels, local_streams,
                        focus, neighbors, voiced, measured, measured + torch.tensor(desired, device="cuda"),
                        torch.full_like(measured, 3.0), pitch_available)
 
 
-def acoustic_objective(engine, core, example, residual, *, training):
-    memory = (example.memory.float() + example.marked * residual).to(example.memory.dtype)
-    prediction = latent_prediction(engine, core, example.frames, memory, example.clock, training=training)
-    frames = example.frames + (prediction - example.anchor)
-    logits, mu, _ = emit(core.m2, frames, len(example.code_log_probs))
-    preservation = F.kl_div(logits.log_softmax(-1), example.code_log_probs, log_target=True, reduction="batchmean")
+def acoustic_objective(engine, core, example, residual, *, training, decoder_conditioning=False):
+    if decoder_conditioning:
+        # Keep the native code and timing generation fixed. This feasibility fit uses
+        # recognized word spans from the training fold to locate the acoustic supervision.
+        mu = example.decoder_conditioning + residual[:, None] * example.focus
+        preservation = residual.new_zeros(())
+    else:
+        memory = (example.memory.float() + example.marked * residual).to(example.memory.dtype)
+        prediction = latent_prediction(engine, core, example.frames, memory, example.clock, training=training)
+        frames = example.frames + (prediction - example.anchor)
+        logits, mu, _ = emit(core.m2, frames, len(example.code_log_probs))
+        preservation = F.kl_div(logits.log_softmax(-1), example.code_log_probs, log_target=True, reduction="batchmean")
     stock = example.stock_mels
     result = list(stock)
     block_width = next(iter(example.local_streams.values())).ch
@@ -196,17 +203,21 @@ def graded_loss(stock, expected, measured_low, measured_high, low_controls, high
     return .5 * (low + high + change)
 
 
-def factored_objective(engine, core, example, axes, mode, interval, *, training):
+def factored_objective(engine, core, example, axes, mode, interval, *, training, decoder_conditioning=False):
     enabled = torch.as_tensor(mode if example.pitch_available else (1., 0.), device=axes.device)
     low_controls, high_controls = (enabled * level for level in interval)
-    low, low_stability = acoustic_objective(engine, core, example, low_controls @ axes, training=training)
-    high, high_stability = acoustic_objective(engine, core, example, high_controls @ axes, training=training)
+    low, low_stability = acoustic_objective(engine, core, example, low_controls @ axes, training=training,
+                                            decoder_conditioning=decoder_conditioning)
+    high, high_stability = acoustic_objective(engine, core, example, high_controls @ axes, training=training,
+                                              decoder_conditioning=decoder_conditioning)
     graded = graded_loss(example.stock_contrast, example.wanted, low, high, low_controls, high_controls,
                          example.normalized)
     return graded + .5 * (low_stability + high_stability) + .02 * axes.square().mean()
 
 
 def fit(args):
+    if args.decoder_conditioning and not args.factored:
+        raise ValueError("decoder conditioning requires independently graded controls")
     audit = read_pinned(args.audit, args.audit_sha256)
     plan = read_pinned(args.clocks, args.clocks_sha256)
     engine, core = setup(args, audit)
@@ -221,7 +232,10 @@ def fit(args):
         partition = check if row["script_sha256"] in holdout else train
         partition.append(prepare_row(args, engine, core, row))
         print(f"prepared {index}/{len(rows)} {row['directed']}", flush=True)
-    shape = (2, core.m.bos.numel()) if args.factored else (core.m.bos.numel(),)
+    width = train[0].decoder_conditioning.shape[0] if args.decoder_conditioning else core.m.bos.numel()
+    shape = (2, width) if args.factored else (width,)
+    layer = "decoder_conditioning" if args.decoder_conditioning else "text_memory"
+    weight_key = "marked_decoder_conditioning" if args.decoder_conditioning else "marked_text_residual"
     vector = torch.nn.Parameter(torch.zeros(shape, device="cuda"))
     optimizer = torch.optim.AdamW([vector], lr=.006, foreach=False)
     modes = ((1., 0.), (0., 1.), (1., 1.))
@@ -230,7 +244,8 @@ def fit(args):
     def evaluate():
         if args.factored:
             return sum(factored_objective(engine, core, row, vector, modes[index % len(modes)], (.4, 1.2),
-                                          training=False).item() for index, row in enumerate(check)) / len(check)
+                                          training=False, decoder_conditioning=args.decoder_conditioning).item()
+                       for index, row in enumerate(check)) / len(check)
         return sum(objective(engine, core, row, vector, training=False).item() for row in check) / len(check)
 
     base = evaluate()
@@ -242,7 +257,8 @@ def fit(args):
             if args.factored:
                 mode = modes[(index + epoch) % len(modes)]
                 interval = (rng.uniform(.1, .6), rng.uniform(.9, 1.5))
-                loss = factored_objective(engine, core, row, vector, mode, interval, training=True)
+                loss = factored_objective(engine, core, row, vector, mode, interval, training=True,
+                                          decoder_conditioning=args.decoder_conditioning)
             else:
                 loss = objective(engine, core, row, vector, training=True)
             loss.backward()
@@ -254,9 +270,10 @@ def fit(args):
         print({"epoch": epoch, "optimizer_check_loss": score}, flush=True)
         if score < (best["loss"] if best else base):
             checkpoint_path = args.out / "word-control.safetensors"
-            _atomic(checkpoint_path, lambda file: file.write(save({"marked_text_residual": vector.detach().cpu()})))
+            _atomic(checkpoint_path, lambda file: file.write(save({weight_key: vector.detach().cpu()})))
             best = {"epoch": epoch, "loss": score, "checkpoint_sha256": digest(checkpoint_path)}
     write_json(args.out / "summary.json", {"scope": "Teacher-forced local prominence training with frozen Talker, E2 and HiFT",
+                                           "control_layer": layer, "span_source": "recognized_native_training_words",
                                            "audit_sha256": args.audit_sha256, "clocks_sha256": args.clocks_sha256,
                                            "control_axes": ["relative_energy", "pitch"] if args.factored else ["strength"],
                                            "training_strength_ranges": [[.1, .6], [.9, 1.5]] if args.factored else [[1., 1.]],
@@ -276,4 +293,5 @@ if __name__ == "__main__":
     cli.add_argument("--seed", type=int, default=20261206)
     cli.add_argument("--epochs", type=int, choices=range(1, 5), default=2)
     cli.add_argument("--factored", action="store_true")
+    cli.add_argument("--decoder-conditioning", action="store_true")
     fit(cli.parse_args())

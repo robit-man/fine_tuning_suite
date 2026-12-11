@@ -75,6 +75,8 @@ def render(args):
     if (fit["audit_sha256"] != args.audit_sha256 or fit["clocks_sha256"] != registration["training_clock_sha256"]
             or not fit["best"] or not math.isfinite(args.strength) or args.strength not in registration["levels"]):
         raise ValueError("capture requires the admitted word-control fit and a registered strength")
+    if fit.get("control_layer", "text_memory") != "text_memory":
+        raise ValueError("decoder-conditioning fits require an independently verified streaming word clock")
     if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
         raise ValueError("word-control capture requires the audited original Talker")
     verify_speech_assets(args.model, audit)

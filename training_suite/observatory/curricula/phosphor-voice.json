@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 48,
+  "revision": 52,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -138,8 +138,39 @@
     {
       "id": "expression-graded-eval",
       "title": "Evaluate joint strength and separate pitch and energy controls",
+      "status": "failed",
+      "note": "All 264 captures and independent scores completed. Plain PCM matched on 22/22 pairs and unit-strength word edits moved from 21 to 20 over 225 words. Strength ordering reached 29/66, below 75%. The isolated energy and pitch directions matched on 10/20 and 7/18 measurable pairs."
+    },
+    {
+      "id": "expression-causal-clock",
+      "title": "Check causal word-boundary timing for decoder control",
+      "status": "failed",
+      "note": "On 13 script-disjoint training-fold checks, the fitted entry-time predictor reduced native onset and offset median errors from 160 and 280 ms to 101 and 187 ms. Both boundaries were within 120 ms on 3/13. A stronger streaming clock is still needed."
+    },
+    {
+      "id": "expression-decoder-fit",
+      "title": "Train independent decoder conditioning with native speech codes held fixed",
+      "status": "failed",
+      "note": "Completed 138 updates with fixed native speech-code generation. On 13 script-disjoint optimizer checks the baseline was 0.90171, and the best attempted epoch reached 0.90408. No checkpoint was selected."
+    },
+    {
+      "id": "expression-broad-clock",
+      "title": "Fit broader causal word timing on original Talker speech",
+      "status": "done",
+      "note": "Registered 510 matched words from 97 source references. The fit used 403 words and evaluated 107 on 15 disjoint scripts. Median onset and offset errors were 43 and 51 ms on these training-fold checks."
+    },
+    {
+      "id": "expression-broad-clock-eval",
+      "title": "Verify the frozen word timing model on independent native speech",
+      "status": "failed",
+      "note": "Independent stock replay timed 20 of 22 pairs. Median onset and offset errors fell from 240 and 360 ms to 122 and 150 ms. Both boundaries were within 120 ms on 3/22 pairs. The timing gate remains open."
+    },
+    {
+      "id": "expression-affine-decoder-fit",
+      "title": "Train input-dependent native decoder controls",
       "status": "waiting",
-      "note": "The 22 independent pairs will render at four joint strengths and in two isolated-axis arms. Scoring retains word edits, clone identity, exact plain controls, grade ordering and unintended motion on the other axis."
+      "estimate_minutes": 3.5,
+      "note": "This comparison learns a scale and shift in each decoder conditioning channel from the same registered training speech while keeping native speech-code generation fixed. The starting estimate uses the completed additive fit."
     },
     {
       "id": "delivery-style-targets",
@@ -186,8 +217,8 @@
     {
       "id": "delivery-lexical-eval",
       "title": "Compare native lexical replay with the original broad speech panel",
-      "status": "waiting",
-      "note": "The selected native lexical replay checkpoint renders 289 waveforms for comparison with the existing 181 stock references. The independent score checks first-word and utterance retention, clone identity, and strength ordering on the same fixed panels."
+      "status": "failed",
+      "note": "All 289 candidate waveforms rendered and scored. Unit strength reduced prior replay edits from 166 to 150, versus 135 stock over 1,660 words. The paired upper bound was +2.79 points against a +1.00 allowance. Strength ordering was 54/108 and zero-strength PCM was exact 36/36."
     },
     {
       "id": "pilots",
@@ -204,7 +235,7 @@
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Registered 120 unique authored prompts across 24 families. The Eleven v4 and v4 Turbo waveforms, independent blind votes, and separate physical conversation checks remain pending."
+      "note": "Prepared the fixed 120-prompt request manifests for Eleven v4 and v4 Turbo. Reference audio capture waits for a provider credential and selected voice ID. Independent blind votes and the physical conversation checks follow."
     },
     {
       "id": "deploy",

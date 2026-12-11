@@ -101,10 +101,27 @@ function connect() {
   };
   stream.onerror = () => { live.classList.remove("on"); text.textContent = "reconnecting"; };
 }
+const mirrorPath = document.documentElement.dataset.observatoryState;
+async function pollMirror() {
+  const live = document.getElementById("live"), text = document.getElementById("live-text");
+  try {
+    const response = await fetch(mirrorPath, {cache: "no-store", signal: AbortSignal.timeout(6000)});
+    if (!response.ok) throw new Error("Observatory state unavailable");
+    render(await response.json());
+    live.classList.add("on");
+    text.textContent = "live";
+  } catch {
+    live.classList.remove("on");
+    text.textContent = "reconnecting";
+  } finally {
+    setTimeout(pollMirror, 1500);
+  }
+}
 setInterval(() => {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString();
 }, 1000);
-fetch("/api/state").then(r => r.json()).then(render).finally(connect);
+if (mirrorPath) pollMirror();
+else fetch("/api/state").then(r => r.json()).then(render).finally(connect);
 
 // Interface scale: + / - buttons and Ctrl +, Ctrl -, Ctrl 0; remembered between sessions.
 const SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];

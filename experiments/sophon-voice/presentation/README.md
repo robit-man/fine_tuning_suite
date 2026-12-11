@@ -15,6 +15,8 @@ python3 experiments/sophon-voice/presentation/build_report.py \
 
 Open `index.html` or serve the output directory. The output includes `results.json` and the verified PCM files. The builder publishes metric fields selected by the manifest and copies only the selected audio. The private receipts, source paths, voice profiles, live session logs and full transcripts from the input receipts stay outside the output. The report carries the report-manifest digest and the sealed source digests.
 
+The report and lab use the Observatory stylesheet from the checkout. Both have the same section spacing, collapsible panels, and interface scale controls. The **Training** page uses the Observatory renderer, with the three Phosphor curricula in the local ordering and live stages, run counters, ETAs, workflow history, and resource summaries. It polls the local Observatory through the lab's read-only endpoint. Local file paths, private feed settings, process commands, and unrelated workload details stay behind the local boundary. Rebuild the report to pick up changes to the Observatory assets.
+
 ## Instructions for evaluation authors and future agents
 
 1. Open the Observatory before long capture, scoring and live work. Link each workflow to its curriculum and report current work, misses, retries and completion. Keep the exact evidence receipts available.
@@ -79,11 +81,11 @@ For the **live lab**, use a named tunnel protected by Cloudflare Access:
 3. Launch the lab with `--share-origin https://voice-eval.example.com` in addition to the local command. The HTTP origin and WebSocket handshake must use that exact HTTPS hostname. Forward port 20870 only. Keep the Ollama, Talker, Observatory and private state directories on their existing local boundaries.
 4. From a separate browser profile, verify that an unauthenticated visitor receives the Access login. Sign in as an allowed user and verify the report, a sample WAV, microphone permission, a short model turn and playback. Share the lab URL after those checks. Stop the published route or connector when the evaluation window closes.
 
-For a short preview with a shared access key, start an independent Quick Tunnel to a loopback lab instance. This works without configuring a Cloudflare Access application. Anyone holding the key can access this preview until the tunnel or instance stops. Use a separate, randomly generated key for each preview.
+For a preview with a shared access key, start an independent Quick Tunnel to a loopback lab instance. This works without configuring a Cloudflare Access application. The key remains valid until the operator replaces it. Keep the connector and lab running while colleagues need the link. Quick Tunnel addresses belong to the running connector. Use a named tunnel when a stable address must survive connector restarts. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ```bash
 (umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$LAB_STATE/preview-key")
 cloudflared tunnel --url http://127.0.0.1:20875
 ```
 
-Start the lab using the earlier launch command with port `20875`, the printed HTTPS URL as `--share-origin`, and `--share-key-file "$LAB_STATE/preview-key"`. Open `/preview` to enter the key. For a single link, append the key after `#` in the preview URL. The browser strips the fragment before submitting the key. Verify in a fresh browser that `/lab.html` requires authorization, then verify audio and a WebSocket turn after signing in. Keep the key and complete preview link out of public logs and the report.
+Start the lab using the earlier launch command with port `20875`, the printed HTTPS URL as `--share-origin`, and `--share-key-file "$LAB_STATE/preview-key"`. Open `/preview` to enter the key. Use **Copy share link** to copy the full address and key. Copying from Training opens the Training page directly. The key travels in the share link fragment until the browser submits the preview form. The button is available to authenticated preview visitors and on a loopback server configured with the same preview flags. Verify in a fresh browser that both the lab and Training require authorization, then verify audio, a WebSocket turn, and a live training update after signing in. Keep the key and complete preview link out of public logs and the report.

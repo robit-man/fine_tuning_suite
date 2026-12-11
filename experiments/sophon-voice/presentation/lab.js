@@ -90,10 +90,13 @@ async function initialize() {
   try {
     config = await (await responseOrError(await fetch("/api/status"))).json();
     element("route").textContent = `${config.route} · ${config.model}`;
+    element("lab-health")?.classList.add("on");
+    if (element("lab-health-text")) element("lab-health-text").textContent = "Lab available";
     for (const id of ["voice", "reference", "enroll", "record-ref", "generate", "connect"]) element(id).disabled = false;
     config.voices.forEach(addVoice);
   } catch {
     element("route").textContent = "Start the live lab server to enable generation and conversation.";
+    if (element("lab-health-text")) element("lab-health-text").textContent = "Lab offline";
   }
   try {
     const records = await (await responseOrError(await fetch("results.json"))).json();

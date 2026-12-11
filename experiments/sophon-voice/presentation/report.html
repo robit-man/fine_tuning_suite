@@ -1,35 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>$title | Voice evaluation</title>
+  <link rel="stylesheet" href="observatory.css">
   <link rel="stylesheet" href="report.css">
+  <script src="dashboard.js" defer></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="wrap topbar">
-      <a class="brand" href="index.html">Voice evaluation</a>
-      <nav aria-label="Report navigation"><a href="#results">Results</a><a href="#listening">Listening</a><a href="#evidence">Method</a><a class="nav-live" href="lab.html">Live lab</a></nav>
+  <header class="bar">
+    <a class="brand" href="index.html"><span class="mark" aria-hidden="true"></span>Voice evaluation</a>
+    <nav class="page-links" aria-label="Report navigation"><a href="#results">Results</a><a href="#listening">Listening</a><a href="#evidence">Method</a><a href="lab.html">Live lab</a><a href="training.html">Training</a></nav>
+    <div class="bar-tools">
+      <div class="scale" role="group" aria-label="Interface scale"><button type="button" data-scale-step="-10" aria-label="Smaller">&minus;</button><span id="scale-level">100%</span><button type="button" data-scale-step="10" aria-label="Larger">+</button></div>
+      <button type="button" id="copy-share" class="control" hidden>Copy share link</button>
     </div>
   </header>
-  <main class="wrap">
-    <section class="intro" aria-labelledby="title">
-      <div>
-        <p class="run-line"><time datetime="$date">$date</time> <span class="state $status">$stage</span></p>
-        <h1 id="title">$title</h1>
-        <p class="standfirst">$summary</p>
-        <p class="scope">$scope</p>
-      </div>
-      <dl class="setup">$setup</dl>
+  <main class="grid evaluation-grid">
+    <section class="col" aria-label="Evaluation results">
+      <section class="card curriculum" aria-labelledby="title">
+        <div class="cur-head"><div><h1 class="cur-title" id="title">$title</h1><p class="cur-goal">$summary</p></div><span class="state $status">$stage</span></div>
+        <div class="next-stage">$scope</div>
+      </section>
+      <details class="panel report-section" id="results" open><summary>Results</summary>
+        <div class="card"><header class="section-tools"><a class="control" href="results.json" download>Download metrics JSON</a></header>$metrics</div>
+      </details>
+      <details class="panel report-section" id="listening" open><summary>Listening examples</summary>
+        <div class="examples"><p class="scope">$selection</p>$examples</div>
+      </details>
     </section>
-    <section class="report-section" id="results"><header><h2>Results</h2><a href="results.json" download>Download metrics JSON</a></header>$metrics</section>
-    <section class="report-section" id="listening"><header><h2>Listening examples</h2></header><p>$selection</p>$examples</section>
-    <section class="report-section" id="evidence"><header><h2>Method and evidence</h2></header>
-      <div class="methods"><div><h3>Evaluation method</h3><ul>$method</ul></div>
-        <div><h3>Open qualifications</h3><ul class="qualification">$qualifications</ul></div></div>
-      <details><summary>Evidence checksums</summary><ul class="evidence">$sources</ul></details>
-    </section>
+    <aside class="col" aria-label="Evaluation evidence">
+      <details class="panel" open><summary>Run configuration</summary><div class="card"><time class="clock" datetime="$date">$date</time><dl class="setup">$setup</dl></div></details>
+      <details class="panel report-section" id="evidence" open><summary>Method and evidence</summary>
+        <div class="card methods">
+          <h3>Evaluation method</h3><ul>$method</ul>
+          <h3>Open qualifications</h3><ul class="qualification">$qualifications</ul>
+          <details><summary>Evidence checksums</summary><ul class="evidence">$sources</ul></details>
+        </div>
+      </details>
+    </aside>
   </main>
+  <span id="share-feedback" class="visually-hidden" role="status"></span>
 </body>
 </html>

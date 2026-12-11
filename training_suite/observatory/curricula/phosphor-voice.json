@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 75,
+  "revision": 77,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -282,8 +282,26 @@
     {
       "id": "expression-native-direction-balance",
       "title": "Train and check signed delivery in both directions",
+      "status": "done",
+      "note": "On four script-separated training folds, the balanced level model raised mean rise/fall accuracy from 48.6% to 57.4%. On the six original held scripts it improved level error from 4.15 to 3.93 dB and direction matches from 5/13 to 7/13. Pitch keeps the expanded fit because both new pitch models increased reachable amount error."
+    },
+    {
+      "id": "expression-balanced-level-independent",
+      "title": "Evaluate direction-balanced level on independent speech",
+      "status": "failed",
+      "note": "The new level model improved independent graded ordering from 21/66 to 28/66, below the 50/66 gate. Isolated level moved in the desired direction on 12/20 cases versus 7/20. The pitch-only waveforms and all 22 plain pairs stayed exact. Unit strength made 22 edits versus 21 for stock."
+    },
+    {
+      "id": "expression-pitch-power-compensation",
+      "title": "Measure local pitch with causal level normalization",
+      "status": "failed",
+      "note": "All 91 probes scored. Normalization lowered aggregate median off-axis level movement from 1.45 to 0.75 dB, with paired improvement on only 13/26 and median paired change +0.05 dB. Each direction retained the same word edit count as the existing compensation. No independent normalization candidate advanced."
+    },
+    {
+      "id": "expression-native-loudness-actuation",
+      "title": "Separate emitted loudness control from the pitch transform",
       "status": "waiting",
-      "note": "The expanded pitch training labels contain 42 increases and 14 decreases, and the current held checks contain ten increases and one decrease. Fit on script-grouped folds with both directions represented and report direction accuracy separately. Preserve the original held scripts and independent replay."
+      "note": "In the 46-case training calibration, the measured level-only span covered the isolated pitch drift on 23 downward and 17 upward cases under an additive approximation. Measure a smooth local output-gain actuator for headroom, words, pitch, and neighboring audio. Keep the independent gate fixed."
     },
     {
       "id": "delivery-style-targets",

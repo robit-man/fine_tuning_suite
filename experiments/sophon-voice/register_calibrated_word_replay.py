@@ -42,7 +42,8 @@ def register(args):
     target_weights = args.target_fit.parent / "weights.npz"
     bindings = calibration["bindings"]
     if "expansion_sha256" in targets:
-        fit_source = Path(__file__).with_name("fit_expanded_native_axis_targets.py")
+        trainer = "fit_native_direction_targets.py" if "folds_sha256" in targets else "fit_expanded_native_axis_targets.py"
+        fit_source = Path(__file__).with_name(trainer)
         if (targets["evaluation_sha256"] != registration["evaluation_sha256"]
                 or targets["calibration_sha256"] != args.calibration_sha256
                 or not targets["admitted_axes"]

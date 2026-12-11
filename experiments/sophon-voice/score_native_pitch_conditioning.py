@@ -60,9 +60,9 @@ def summarize(rows, fitted=None):
     return result
 
 
-def paired_compensation(rows, selected_mode):
+def paired_compensation(rows, selected_mode, candidate_mode="compensated"):
     nominal = {(row["case"], row["commanded_semitones"]): row for row in rows if row["mode"] == selected_mode}
-    changed = {(row["case"], row["commanded_semitones"]): row for row in rows if row["mode"] == "compensated"}
+    changed = {(row["case"], row["commanded_semitones"]): row for row in rows if row["mode"] == candidate_mode}
     if not nominal or nominal.keys() != changed.keys():
         raise ValueError("Compensation check requires paired nominal and compensated probes")
     paired = [(row, changed[key]) for key, row in nominal.items()]
@@ -105,6 +105,10 @@ def score(args):
     if frozen:
         output["compensation_sha256"] = args.compensation_sha256
         output["paired_compensation"] = paired_compensation(rows, frozen["selected_mode"])
+        if frozen.get("power_normalization"):
+            if capture.get("power_normalization") != frozen["power_normalization"]:
+                raise ValueError("Power normalization calibration did not match the captured implementation")
+            output["paired_power_normalization"] = paired_compensation(rows, "compensated", "power-normalized")
     else:
         output["linear_response"] = {mode: summary["median_relative_gain"] for mode, summary in summaries.items()}
     args.out.mkdir(mode=0o700)

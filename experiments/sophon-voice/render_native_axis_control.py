@@ -153,7 +153,7 @@ def render(args):
 
     probes = HARMONIC_PROBES if args.harmonic_pitch_probes else PROBES
     pitch_modes = PITCH_MODES if args.harmonic_pitch_probes else dict.fromkeys(probes, "excitation")
-    mel_pitch = None
+    mel_pitch = normalized_pitch = None
     if args.harmonic_pitch_probes:
         from native_mel_pitch import MelPitch
 
@@ -162,7 +162,17 @@ def render(args):
         if mel_pitch.filter_sha256 != bindings["mel_filter_sha256"]:
             raise ValueError("The compensated check uses a different mel filterbank from the fit")
         probes = calibration["arms"]
-        pitch_modes = {arm: ("compensated" if arm.startswith("compensated-") else PITCH_MODES[arm]) for arm in probes}
+        if power := calibration.get("power_normalization"):
+            from native_mel_power import PowerNormalizedPitch
+
+            power_source = Path(__file__).with_name("native_mel_power.py")
+            pitch_modes = calibration["pitch_modes"]
+            if (digest(power_source) != power["source_sha256"] or set(pitch_modes) != set(probes)
+                    or any(mode not in (*PITCH_MODES.values(), "compensated", "power-normalized") for mode in pitch_modes.values())):
+                raise ValueError("Power normalization experiments require a frozen implementation and probe modes")
+            normalized_pitch = PowerNormalizedPitch(mel_pitch, power["max_correction_db"])
+        else:
+            pitch_modes = {arm: ("compensated" if arm.startswith("compensated-") else PITCH_MODES[arm]) for arm in probes}
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     rows = []
@@ -189,9 +199,9 @@ def render(args):
             torch.manual_seed(seed + index)
             mode = pitch_modes[arm]
             mechanism = calibration["selected_mode"] if mode == "compensated" else mode
+            transform = {"mel": mel_pitch, "coupled": mel_pitch, "power-normalized": normalized_pitch}.get(mechanism)
             vocode = signed_vocoder(engine.EN._hift_batch, label["word_seconds"], energy, pitch,
-                                    mel_pitch=mel_pitch if mechanism in ("mel", "coupled") else None,
-                                    shift_excitation=mechanism != "mel")
+                                    mel_pitch=transform, shift_excitation=mechanism not in ("mel", "power-normalized"))
             pcm = replay_latents(*settings, vocode=vocode)
             if len(pcm) != 2 * case["pcm_samples"]:
                 raise RuntimeError(f"Signed control changed native duration for {name}/{arm}")
@@ -213,6 +223,8 @@ def render(args):
                        mel_pitch_source_sha256=digest(Path(__file__).with_name("native_mel_pitch.py")))
     if calibration:
         receipt["compensation_sha256"] = args.pitch_calibration_sha256
+        if normalized_pitch is not None:
+            receipt["power_normalization"] = calibration["power_normalization"]
     write_json(args.out / "summary.json", receipt)
 
 

@@ -53,7 +53,7 @@ def prepare(args):
             row = next((row for row in targets if low <= row["seconds"] < high), None)
             if row is not None:
                 selected.append(row)
-        selected.extend([row for row in targets if row not in selected][:4 - len(selected)])
+        selected.extend([row for row in targets if row not in selected][:args.per_speaker - len(selected)])
         for row in selected:
             identifier = f"train-human-{len(panel) + 1:03}"
             text = manifest[row["id"]]["text_verbatim"]
@@ -80,7 +80,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("frontend", "corpus", "out"):
         parser.add_argument(f"--{name}", required=True, type=Path)
-    prepare(parser.parse_args())
+    parser.add_argument("--per-speaker", type=int, default=4,
+                        help="Maximum target utterances per speaker, after filling the four duration ranges")
+    args = parser.parse_args()
+    if args.per_speaker < 4:
+        parser.error("at least four target utterances per speaker must be allowed for the duration ranges")
+    prepare(args)
 
 
 if __name__ == "__main__":

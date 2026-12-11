@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 12,
+  "revision": 13,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -12,7 +12,7 @@
     {
       "name": "Voice pilot",
       "target": "Three passing pilot seeds with pinned data, targets and scoring",
-      "current": "Awaiting campaign admission"
+      "current": "The compatible-conditioning fit is scored. Its cue control added a recognized word and its median default-voice similarity stayed below stock. Campaign admission remains open."
     },
     {
       "name": "Deployment",
@@ -95,9 +95,16 @@
       "note": "The campaign requires passing protected reconstruction, compatible speaker conditioning and checkpoint-bound scoring."
     },
     {
+      "id": "compatible-conditioning",
+      "title": "Fit and evaluate compatible conditioning with the default cloned voice",
+      "status": "done",
+      "note": "Both arms completed four epochs, and all 81 matched renders replayed exactly. Stock, prior and new projections measured 19, 25 and 18 narration word edits, and 0, 0 and 1 cue word edits. The new projection remained below stock on median default-voice similarity."
+    },
+    {
       "id": "pilots",
       "title": "Run the registered three-seed pilots",
-      "status": "planned"
+      "status": "waiting",
+      "note": "The single-seed experiment produced a checkpoint and a blind listening packet. The cue-word error and speaker similarity keep the compatible-conditioning gate open."
     },
     {
       "id": "train",

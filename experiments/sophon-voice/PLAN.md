@@ -1,5 +1,7 @@
 # Sophon expressive speech qualification
 
+Follow the [expressiveness and control qualification](EXPRESSIVENESS.md) for the matched Eleven v4 and v4 Turbo comparisons and the new recorded-control training path.
+
 FT-VOICE-001 governs this workstream. Its local runbook has SHA-256 `5ad2bd2e746c50c55dc20dfe255d44d639d51164a0bea60e2376eab7ad115152`. Keep the existing Phosphor and Prism reference speech packages immutable. Train fixed-voice quality first. Voice-RT and Voice-HQ each need qualified speech assets, a reproducible train and export path, blind human evaluation, and playback tests through the native gateway and the replaceable backplanes. Speaker conditioning and the open speech engine are independent controls. [Native source and weight pins](SOURCE_MANIFEST.json)
 
 | Order | Work | Evidence before proceeding |

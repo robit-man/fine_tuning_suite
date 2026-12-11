@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 22,
+  "revision": 24,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -107,15 +107,33 @@
       "note": "The best endpoint and acoustic checkpoint reduced narration edits from 55 to 42 and stalls from 16 to 6 while preserving clone similarity. It made 13 cue edits against 10 stock. The two acoustic-strength variants also missed the screen."
     },
     {
+      "id": "expression-corpus",
+      "title": "Prepare matched human delivery with independent validation",
+      "status": "done",
+      "note": "Verified native E2 features for 795 whole-utterance recordings and 233 word-emphasis recordings. Both corpora keep actor and script folds disjoint. Independent timing qualified 44 localized contrasts."
+    },
+    {
+      "id": "expression-fit",
+      "title": "Train separate delivery controls on directed human recordings",
+      "status": "running",
+      "note": "Measured-feature HiFT added one word edit on 213 recordings. Direct code transfer to the default clone added 65. The native Talker baseline pairs recorded word timing with original compiled emphasis cues."
+    },
+    {
       "id": "pilots",
       "title": "Run the registered three-seed pilots",
       "status": "waiting",
-      "note": "The best checkpoint missed the cue-word limit by three edits. Pilot admission awaits independent recordings from the default speaker or verified compatible training, plus checkpoint-bound evaluation. Confirmation panels remain sealed."
+      "note": "The previous checkpoint missed by three cue-word edits. The new human delivery controls are a separate compatible-conditioning attempt. Admission still requires the original retention criteria and checkpoint-bound evidence."
     },
     {
       "id": "train",
       "title": "Train and review checkpointed voice segments",
       "status": "planned"
+    },
+    {
+      "id": "parity-qualification",
+      "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
+      "status": "planned",
+      "note": "Requires matched blinded speech and control sweeps, with distinct high-quality and live conversational comparisons."
     },
     {
       "id": "deploy",

@@ -31,14 +31,14 @@ def locate_words(row, context, focus_count, expected):
     return spans, tuple(range(starts[0], starts[0] + focus_count))
 
 
-def measure_audio(task):
+def measure_audio(task, *, max_pitch_hz=475):
     sample_id, path, waveform_sha, sample_count, spans = task
     if digest(path) != waveform_sha:
         raise ValueError(f"recorded source changed in {sample_id}")
     audio, rate = soundfile.read(path, dtype="float32")
     if rate != RATE or audio.shape != (sample_count,) or not np.isfinite(audio).all():
         raise ValueError(f"unexpected recorded waveform geometry in {sample_id}")
-    pitch, voiced, _ = librosa.pyin(audio, sr=RATE, fmin=65, fmax=475, frame_length=1536, hop_length=HOP)
+    pitch, voiced, _ = librosa.pyin(audio, sr=RATE, fmin=65, fmax=max_pitch_hz, frame_length=1536, hop_length=HOP)
     centers = np.arange(len(pitch)) * HOP
     values = {}
     for lo, hi in spans:

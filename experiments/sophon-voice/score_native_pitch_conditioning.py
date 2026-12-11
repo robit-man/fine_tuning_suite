@@ -16,8 +16,8 @@ def pitch_delta(after, before):
     return 12 * math.log2(after / before)
 
 
-def measure_probes(args, capture):
-    evidence = measurements(args, capture, detailed=True)
+def measure_probes(args, capture, *, max_pitch_hz=475):
+    evidence = measurements(args, capture, detailed=True, max_pitch_hz=max_pitch_hz)
     rows = []
     for case in capture["rows"]:
         name = case["id"]

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 72,
+  "revision": 75,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -264,8 +264,26 @@
     {
       "id": "expression-expanded-marked-fit",
       "title": "Fit signed expression on the expanded marked recordings",
+      "status": "done",
+      "note": "22 of 28 new human pairs matched the independently recognized stock words. Preserving the same six optimizer-check scripts, the script-balanced robust fit reduced pitch error from 3.27 to 2.95 semitones on 11 comparable cases with 10 correct directions in both. Level retains the previous estimate."
+    },
+    {
+      "id": "expression-expanded-pitch-independent",
+      "title": "Evaluate the expanded pitch fit with causal timing",
+      "status": "failed",
+      "note": "All 264 renders completed, with 22 exact plain pairs. The expanded pitch estimate ordered 21/66 steps, unchanged and below 50/66. Unit strength made 22 word edits against 21 for stock. Pitch-only level drift rose from 0.86 to 1.71 dB. Applied timing remained 23/77 ms on 20 comparable pairs."
+    },
+    {
+      "id": "expression-native-pitch-range",
+      "title": "Measure the usable range of local pitch controls",
+      "status": "done",
+      "note": "Screened nine settings on 13 optimizer cases and preserved all 13 stock anchors. A command of minus six yielded a median minus 5.59 semitones across ten scorable clips, with no added word edits. Plus six yielded only plus 3.50 with six scorable clips. Raising the tracker ceiling to 650 Hz as a diagnostic recovered one additional plus-six measurement. The evidence supports wider downward than upward control."
+    },
+    {
+      "id": "expression-native-direction-balance",
+      "title": "Train and check signed delivery in both directions",
       "status": "waiting",
-      "note": "Independently locate the corresponding words in the 43 original Talker captures and register comparable human-to-stock training targets. Refit level and pitch on the expanded training scripts with the previously held scripts reserved."
+      "note": "The expanded pitch training labels contain 42 increases and 14 decreases, and the current held checks contain ten increases and one decrease. Fit on script-grouped folds with both directions represented and report direction accuracy separately. Preserve the original held scripts and independent replay."
     },
     {
       "id": "delivery-style-targets",

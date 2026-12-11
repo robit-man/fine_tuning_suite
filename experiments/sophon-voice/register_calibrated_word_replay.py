@@ -41,6 +41,13 @@ def register(args):
     targets = read_pinned(args.target_fit, args.target_fit_sha256)
     target_weights = args.target_fit.parent / "weights.npz"
     bindings = calibration["bindings"]
+    if "expansion_sha256" in targets:
+        fit_source = Path(__file__).with_name("fit_expanded_native_axis_targets.py")
+        if (targets["evaluation_sha256"] != registration["evaluation_sha256"]
+                or targets["calibration_sha256"] != args.calibration_sha256
+                or not targets["admitted_axes"]
+                or digest(fit_source) != targets["fit_source_sha256"]):
+            raise ValueError("Expanded target fit must use the same independent panel, calibration and approved axes")
     if (check["compensation_sha256"] != args.calibration_sha256 or check["cohort"] != "check"
             or any(check["bindings"][key] != bindings[key] for key in ("clocks_sha256", "split_sha256", "mel_pitch_source_sha256", "mel_filter_sha256"))
             or targets["labels_sha256"] != evaluation["training_clock_sha256"]

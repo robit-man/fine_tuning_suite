@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from multiprocessing import get_context
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from prepare_word_prominence import compare, measure_audio, summarize
 AXES = ("relative_power_db", "relative_pitch_semitones")
 
 
-def measurements(args, receipt, *, detailed=False):
+def measurements(args, receipt, *, detailed=False, max_pitch_hz=475):
     tasks, cases = [], {}
     for case in receipt["rows"]:
         name = case["id"]
@@ -29,7 +30,8 @@ def measurements(args, receipt, *, detailed=False):
             tasks.append(((name, arm), args.capture / wave["file"], wave["sha256"], case["pcm_samples"], spans))
     with ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn")) as pool:
         contrasts = {}
-        for index, ((name, arm), acoustics) in enumerate(pool.map(measure_audio, tasks), 1):
+        process = partial(measure_audio, max_pitch_hz=max_pitch_hz)
+        for index, ((name, arm), acoustics) in enumerate(pool.map(process, tasks), 1):
             case = cases[name]
             focus = set(case["focus"])
             words = [acoustics[tuple(span)] for span in case["spans"]]

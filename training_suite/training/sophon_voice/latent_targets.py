@@ -39,11 +39,12 @@ def _wav(path: Path, pcm: bytes) -> None:
         stream.writeframes(pcm)
 
 
-def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches, *, condition=None) -> bytes:
+def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches, *, condition=None, vocode=None) -> bytes:
     """Route saved native frames through the released acoustic renderer modules."""
     import numpy as np
     import torch
 
+    vocode = engine.EN._hift_batch if vocode is None else vocode
     with torch.no_grad():
         render = engine.Render(core, language)
         pending = []
@@ -64,7 +65,7 @@ def replay_latents(core, engine, language, frames, adapter_plans, decoder_batche
                 offset_frames += features.shape[-1]
             mels = engine.e2b_all(core.eb, requests)
             windows = [(render, *render.after_mel(mel, final)) for mel, (_, final) in zip(mels, blocks, strict=True)]
-            audio = engine.EN._hift_batch(core.hift, windows)
+            audio = vocode(core.hift, windows)
             for waveform, (_, offset, _) in zip(audio, windows, strict=True):
                 clipped = np.clip(render.after_wav(waveform, offset), -1, 1)
                 pending.append((clipped * 32767).astype("<i2").tobytes())

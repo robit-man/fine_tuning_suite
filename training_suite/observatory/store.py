@@ -192,7 +192,8 @@ class Store:
             linked = [workflows[w] for w in ids if w in workflows]
             stage["workflows"] = ids
             estimate_owner = stage.get("estimated_workflow")
-            active_estimate = stage.get("estimated_end") is not None and (
+            estimated_end = stage.get("estimated_end")
+            active_estimate = estimated_end is not None and (
                 estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
             )
             if linked:  # the current run, if any, decides when the stage started
@@ -220,8 +221,10 @@ class Store:
             elif stage.get("status") in ("done", "skipped"):
                 if stage.get("started") and stage.get("finished"):
                     stage["actual_seconds"] = round(stage["finished"] - stage["started"])
-            elif stage.get("status") == "running" and active_estimate:
-                left = stage["estimated_end"] - now
+            elif stage.get("status") == "running" and active_estimate and (
+                estimated_end > now or stage.get("eta_seconds") is None
+            ):
+                left = estimated_end - now
                 stage["over_estimate"] = left < 0
                 stage["eta_kind"] = "revised-estimate"
                 stage["eta_is_estimate"] = True

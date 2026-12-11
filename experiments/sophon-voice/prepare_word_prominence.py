@@ -2,7 +2,6 @@
 
 from argparse import ArgumentParser
 from concurrent.futures import ProcessPoolExecutor
-from functools import partial
 from pathlib import Path
 
 import librosa

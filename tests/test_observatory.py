@@ -272,6 +272,21 @@ def test_workflow_estimate_applies_only_to_the_named_phase(monkeypatch):
     assert curriculum["planned_seconds"] == 0
 
 
+def test_expired_revised_estimate_falls_back_to_live_progress(monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [{"id": "eval"}]})
+    store.stage("voice", "eval", remaining_minutes=1, remaining_workflow="render")
+    now += 75
+    for step in range(4):
+        store.report({"workflow": "render", "curriculum": "voice", "stage": "eval",
+                      "done": step, "total": 10, "time": now - 30 + step * 10})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["stages"][0]["eta_kind"] == "measured"
+    assert curriculum["remaining_seconds"] == curriculum["measured_seconds"] == 70
+
+
 def test_unmeasured_diagnostic_preserves_partial_training_eta(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 300)
     store = Store()

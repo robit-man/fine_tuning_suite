@@ -50,7 +50,9 @@ def captures(args, plan, text):
         source.append({key: value for key, value in contract.items()
                        if key not in ("word_control_strength", "word_control_explicit_strengths")})
         pins[arm] = {"source": digest(metadata), "summary": digest(summary)}
-        rows.update({(arm, key): {**row, "path": folder / f"{key}.wav"} for key, row in emitted.items()})
+        waveform_mode = contract.get("waveform_mode", "native_capture")
+        rows.update({(arm, key): {**row, "path": folder / f"{key}.wav", "waveform_mode": waveform_mode}
+                     for key, row in emitted.items()})
     if any(settings != source[0] for settings in source[1:]):
         raise ValueError("native word-control arms changed render settings")
     return rows, pins
@@ -188,6 +190,8 @@ def acoustics(args, plan, proof, pins):
         axis_summary = {"energy": axis_response(rows, "energy", energy, pitch),
                         "pitch": axis_response(rows, "pitch", pitch, energy)}
     write_json(args.out / "summary.json", {"scope": "Actor- and script-disjoint emitted original Talker word-control development",
+                                           "waveform_mode": next(iter(proof.values()))["waveform_mode"],
+                                           "word_clock": recognized.get("word_clock", "whisper_word_timestamps"),
                                            "evaluation_sha256": args.evaluation_sha256, "fit_sha256": args.fit_sha256,
                                            "recognition_sha256": args.recognition_sha256,
                                            "arm_receipts": pins, "arms": summaries, "pairs": len(rows),

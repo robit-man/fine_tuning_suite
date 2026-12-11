@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 53,
+  "revision": 59,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -174,8 +174,44 @@
     {
       "id": "expression-affine-decoder-replay",
       "title": "Score the selected input-dependent decoder on native replay",
+      "status": "failed",
+      "note": "All 264 waveforms replayed twice. Plain PCM was exact on 22/22 pairs. Unit strength made 20 word edits versus 21 stock over 225 words. Only 28/66 strength steps ordered correctly against the 75% requirement, and isolated axes moved in the expected direction on 5/20 energy and 10/18 pitch pairs."
+    },
+    {
+      "id": "expression-prefix-clock",
+      "title": "Train word timing from already emitted native speech frames",
+      "status": "done",
+      "note": "Trained with 403 ordinary words and 46 marked spans. With native prefix frames, both boundaries fell within 120 ms on 12/13 held-script marked spans versus 8/13 for the text-only calibration. Ordinary-word checks improved from 80/107 to 88/107."
+    },
+    {
+      "id": "expression-prefix-clock-confirm",
+      "title": "Check the frozen prefix clock on independent marked speech",
+      "status": "failed",
+      "note": "Independent stock replay measured 20/22 pairs. Prefix timing reached 203 ms median onset and 91 ms median offset error versus 122 and 150 ms for the frozen comparator. Both boundaries were within 120 ms on 2/22. No predicted onset preceded a previously ready decoder chunk."
+    },
+    {
+      "id": "expression-clock-reference-audit",
+      "title": "Measure disagreement between word clocks on identical native audio",
+      "status": "done",
+      "note": "On 20/22 identical stock WAV files, CTC and Whisper differed by median 210 ms at onset and 50 ms at offset. The prefix model reached 24/68 ms against CTC and 203/91 ms against Whisper on those cases. The original timing miss remains recorded."
+    },
+    {
+      "id": "expression-affine-alignment-diagnostic",
+      "title": "Isolate how timing labels change acoustic control scores",
+      "status": "done",
+      "note": "CTC timed 21/22 sets through all joint strengths. The same fixed waveforms scored 26/66 ordered steps with CTC timing and 28/66 with Whisper. Both timing methods show weak acoustic control. The diagnosis preserves the registered miss."
+    },
+    {
+      "id": "expression-native-axis-targets",
+      "title": "Train signed pitch and energy targets for direct native controls",
+      "status": "done",
+      "note": "On optimizer checks, learned context reduced signed pitch error from 3.95 to 3.27 semitones. The energy readout retained its training-median baseline at 4.15 dB error; native context did not improve it."
+    },
+    {
+      "id": "expression-native-axis-calibration",
+      "title": "Calibrate independent signed controls through the native vocoder",
       "status": "waiting",
-      "note": "Registered all 22 cases at six control settings against the frozen wider word clock. The next component test checks exact zero-strength replay, movement on each acoustic axis across strengths, retained words and clone identity."
+      "note": "Measure how a log-mel level change and a voiced fundamental-frequency change affect actual emitted speech while preserving the original Talker frames, voice and duration. The first calibration uses only archived training and script-check captures."
     },
     {
       "id": "delivery-style-targets",

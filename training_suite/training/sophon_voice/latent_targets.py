@@ -39,7 +39,7 @@ def _wav(path: Path, pcm: bytes) -> None:
         stream.writeframes(pcm)
 
 
-def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches) -> bytes:
+def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches, *, condition=None) -> bytes:
     """Route saved native frames through the released acoustic renderer modules."""
     import numpy as np
     import torch
@@ -52,11 +52,17 @@ def replay_latents(core, engine, language, frames, adapter_plans, decoder_batche
             start, stop, _, _ = plan
             projected = engine.ad_batch(core, [frames[None, start:stop].float()])[0]
             render.ad_apply(projected, plan)
+        offset_frames = 0
         for batch_size in decoder_batches:
             blocks = [render.take(True, count) for _ in range(batch_size)]
             if any(block is None for block in blocks):
                 raise RuntimeError("saved native decoder schedule exceeds the feature chunks")
-            mels = engine.e2b_all(core.eb, [(render.v2, features) for features, _ in blocks])
+            requests = []
+            for features, _ in blocks:
+                conditioned = condition(features, offset_frames) if condition is not None else features
+                requests.append((render.v2, conditioned))
+                offset_frames += features.shape[-1]
+            mels = engine.e2b_all(core.eb, requests)
             windows = [(render, *render.after_mel(mel, final)) for mel, (_, final) in zip(mels, blocks, strict=True)]
             audio = engine.EN._hift_batch(core.hift, windows)
             for waveform, (_, offset, _) in zip(audio, windows, strict=True):

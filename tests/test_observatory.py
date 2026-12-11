@@ -252,6 +252,33 @@ def test_failed_stage_no_longer_counts_its_old_estimate():
     assert "left_seconds" not in view["stages"][0]
 
 
+def test_waiting_gate_survives_completed_diagnostics():
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [{"id": "qualify", "status": "waiting"}]})
+    job = {"workflow": "diagnostic", "curriculum": "voice", "stage": "qualify"}
+    store.report({**job, "status": "running"})
+    assert store.view()["curricula"][0]["stages"][0]["status"] == "running"
+    store.report({**job, "status": "done"})
+    store.report({**job, "workflow": "old-attempt", "status": "failed"})
+    assert store.view()["curricula"][0]["stages"][0]["status"] == "waiting"
+    store.stage("voice", "qualify", status="done")
+    assert store.view()["curricula"][0]["stages"][0]["status"] == "done"
+
+
+def test_reattaching_finished_feed_preserves_activity_time(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    store = Store(snapshot)
+    store.report({"workflow": "previous", "status": "done", "done": 5, "total": 5, "time": 100})
+    store.save()
+    restored = Store(snapshot)
+    previous = restored.report({"workflow": "previous", "done": 5, "total": 5,
+                                "backfill": True, "time": 300})
+    assert previous["updated"] == 100
+    current = restored.report({"workflow": "previous", "done": 5, "total": 8,
+                               "status": "running", "time": 330})
+    assert current["updated"] == 330
+
+
 def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     from training_suite.observatory.store import Store
 

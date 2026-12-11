@@ -102,7 +102,10 @@ class Store:
                 workflow["per_minute"] = None if not rate.per_second else round(rate.per_second * 60, 3)
             if workflow.get("total") and workflow.get("done", 0) >= workflow["total"] and event.get("status") is None:
                 workflow["status"] = "done"
-            workflow["updated"] = now
+            archived = (event.get("backfill") and previous_status in ("done", "failed")
+                        and workflow["status"] == previous_status and "updated" in workflow)
+            if not archived:
+                workflow["updated"] = now
             workflow.setdefault("via", "push")
             self._bump()
             result = dict(workflow)
@@ -180,8 +183,15 @@ class Store:
                 stage["started"] = min(w.get("started", now) for w in current)
             if linked and stage.get("status") not in ("done", "skipped", "failed"):
                 states = {w["status"] for w in linked}
-                stage["status"] = ("running" if states & {"running", "stale", "waiting"} else "failed" if "failed" in states
-                                   else "done" if states <= {"done"} else stage.get("status", "pending"))
+                if states & {"running", "stale", "waiting"}:
+                    stage["status"] = "running"
+                elif stage.get("status") != "waiting":
+                    if "failed" in states:
+                        stage["status"] = "failed"
+                    elif states == {"done"}:
+                        stage["status"] = "done"
+                    else:
+                        stage.setdefault("status", "pending")
                 if stage["status"] == "done":
                     stage["finished"] = max(w.get("updated", now) for w in linked)
                 etas = [w.get("eta_seconds") for w in linked

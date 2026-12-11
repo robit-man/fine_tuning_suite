@@ -50,6 +50,8 @@ them as estimates. Raise `revision` to make the running daemon reload a changed 
 Live stage edits go through
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
 Use `remaining_minutes=12` to revise a running stage's remaining time from now. Set it to zero to clear the revision.
+Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
+the stage returns to waiting when its workflows finish until a stage report records the gate decision.
 
 ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.
 
@@ -78,6 +80,7 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
 - **Measured**: a stage with a running workflow that reports `done` and `total` gets an ETA from its timed increments,
   after two of them. Until five, the window marks it *early*. Feed attachments backfill completed work without counting
   it toward the rate. A workflow starts fresh samples when it leaves a queue or pause, or when its progress unit changes.
+  Reattaching a finished feed preserves its last activity time so earlier work stays in its place in history.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
   A failed stage needs a recovery plan before contributing to the remaining time.

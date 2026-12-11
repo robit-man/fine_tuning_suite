@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 24,
+  "revision": 25,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -116,7 +116,7 @@
       "id": "expression-fit",
       "title": "Train separate delivery controls on directed human recordings",
       "status": "running",
-      "note": "Measured-feature HiFT added one word edit on 213 recordings. Direct code transfer to the default clone added 65. The native Talker baseline pairs recorded word timing with original compiled emphasis cues."
+      "note": "The first local timing fit tied stock at 120 ms and added one plain-word edit. The next fit uses 78 matched local training pairs, with the held-out comparison unchanged."
     },
     {
       "id": "pilots",

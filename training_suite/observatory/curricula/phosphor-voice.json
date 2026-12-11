@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 81,
+  "revision": 82,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -17,7 +17,7 @@
     {
       "name": "Delivery controls",
       "target": "Retain words and the default clone at graded strengths across six styles",
-      "current": "The 909-update fit selected its third epoch. Held-out original-Talker rendering and independent speech scoring track the remaining delivery evidence."
+      "current": "The six-style lexical replay made 150 edits over 1,660 words versus 135 for stock and ordered 54/108 acoustic steps. The local adaptive replay ordered 31/66 against a 50/66 gate. Both paths still need a qualified candidate."
     },
     {
       "name": "Deployment",
@@ -318,8 +318,20 @@
     {
       "id": "expression-causal-compensation-independent",
       "title": "Evaluate case-specific upward compensation on independent speech",
-      "status": "waiting",
-      "note": "Captured all 22 original ready mel prefixes with exact stock PCM. The upward gains are frozen. Verified that the original pitch commands, level targets, causal windows and every zero or downward command remain identical. The independent replay is next."
+      "status": "failed",
+      "note": "All 264 replays completed. Pitch-only level drift fell from 1.97 to 1.64 dB. Fixed word windows confirmed lower drift on 17/20 upward cases. Graded ordering fell from 33/66 to 31/66 against the 50/66 gate. All 22 plain pairs stayed exact and unit strength made 22 edits versus 21 for stock."
+    },
+    {
+      "id": "expression-asymmetric-pitch-folds",
+      "title": "Fit pitch targets using measured upward and downward range",
+      "status": "failed",
+      "note": "The balanced candidate predicted 40/42 rises and 1/14 falls on the four script-grouped training folds. Reachable mean error rose from 1.42 to 1.90 semitones. The original checks contained one fall, which all fits missed. The fit contains 56 voiced targets and no marked text spoken by multiple training actors."
+    },
+    {
+      "id": "expression-verifiable-pitch-supervision",
+      "title": "Expand supervision for rising and falling word contours",
+      "status": "pending",
+      "note": "Inventory matched recorded takes for repeated word contexts and separate speaking actors. Register rise and fall coverage before fitting and keep the original optimizer scripts and independent panel intact."
     },
     {
       "id": "delivery-style-targets",

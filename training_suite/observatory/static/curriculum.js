@@ -10,26 +10,35 @@ function renderCurricula(state) {
     stages.innerHTML = "";
     return;
   }
-  el.innerHTML = curriculumCard(current);
+  el.innerHTML = curriculumCard(current, state.workflows);
   const targets = (current.targets || []).map(t => `<div class="target"><div class="k">${esc(t.name)}</div>
       <div class="v">${esc(t.target)}</div><div class="c">${esc(t.current || "")}</div></div>`).join("");
   stages.innerHTML = `${targets ? `<div class="targets">${targets}</div>` : ""}
     <div class="rail">${current.stages.map((stage, index) => stageRow(stage, index, state)).join("")}</div>`;
 }
 
-function curriculumCard(c) {
+function curriculumCard(c, workflows) {
   const done = c.stages.filter(s => s.status === "done").length;
   const skipped = c.stages.filter(s => s.status === "skipped").length;
   const complete = done + skipped === c.stages.length && !c.running.length;
   const remaining = c.remaining_seconds > 0 ? duration(c.remaining_seconds) : "";
-  const heading = complete ? "Run ended" : remaining || "ETA unavailable";
+  const running = c.running.map(id => workflows[id]).filter(w => w?.status === "running");
+  const measured = Math.max(0, ...running.map(w => w.eta_seconds || 0));
+  const measuredWork = !remaining && measured > 0;
+  const heading = complete ? "Run ended" : remaining || (measuredWork ? duration(measured) : "ETA unavailable");
   const progress = [`${done}/${c.stages.length} stages done`];
   if (skipped) progress.push(`${skipped} skipped`);
   if (remaining && !complete) progress.push(c.remaining_complete ? "estimated time to goal" : "partial estimate");
+  if (measuredWork) progress.push("active work estimate");
   const split = [c.measured_seconds && `${duration(c.measured_seconds)} measured`,
     c.planned_seconds && `${duration(c.planned_seconds)} planned`].filter(Boolean).join(" · ");
-  const next = !complete && !c.running.length && c.stages.find(s => s.status === "planned" || s.status === "pending");
-  const activity = c.running.length ? `<div class="moving">${c.running.length} active ${c.running.length === 1 ? "workflow" : "workflows"}</div>`
+  const current = c.stages.find(stage => running.some(w => w.stage === stage.id)) ||
+    (c.running.length && c.stages.find(stage => stage.status === "running"));
+  const next = !complete && !current && c.stages.find(s => s.status === "waiting" || s.status === "planned" || s.status === "pending");
+  const displayed = current || next;
+  const queued = c.running.length - running.length;
+  const counts = [running.length && `${running.length} running`, queued && `${queued} waiting`].filter(Boolean).join(" · ");
+  const activity = counts ? `<div class="moving">${counts}</div>`
     : complete ? "" : `<div class="idle">Idle${c.idle_since ? " since " + clock(c.idle_since) : ""}</div>`;
   return `<section class="card curriculum" data-curriculum="${esc(c.id)}">
     <div class="cur-head"><div><h1 class="cur-title">${esc(c.title)}</h1><p class="cur-goal">${esc(c.goal || "")}</p></div>
@@ -37,7 +46,7 @@ function curriculumCard(c) {
         <div class="l">${progress.join(" · ")}</div>
         ${split ? `<div class="l">${esc(split)}${!c.remaining_complete ? " · some stages unestimated" : ""}</div>` : ""}
         ${activity}</div></div>
-    ${next ? `<div class="next-stage"><b>Next stage</b> ${esc(next.title)}${next.note ? `<div>${esc(next.note)}</div>` : ""}</div>` : ""}
+    ${displayed ? `<div class="next-stage"><b>${current ? "Current stage" : "Next stage"}</b> ${esc(displayed.title)}${displayed.note ? `<div>${esc(displayed.note)}</div>` : ""}</div>` : ""}
   </section>`;
 }
 
@@ -65,7 +74,9 @@ function renderWorkflows(state) {
   const history = document.getElementById("workflow-history");
   const list = Object.values(state.workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const jobs = list.filter(w => w.kind !== "server");
-  const active = jobs.filter(w => ["running", "waiting", "stale"].includes(w.status));
+  const running = jobs.filter(w => w.status === "running");
+  const waiting = jobs.filter(w => w.status === "waiting");
+  const active = [...running, ...waiting];
   const featured = active.length ? active : jobs.slice(0, 1);
   const featuredIds = new Set(featured.map(w => w.id));
   document.getElementById("current-work-title").textContent = active.length ? "Current work" : "Latest activity";

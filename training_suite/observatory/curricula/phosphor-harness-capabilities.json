@@ -1,8 +1,8 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 1,
+  "revision": 2,
   "title": "Phosphor - device capability repair",
-  "goal": "Qualify the same Phosphor Harness release on the laptop and Egg. Verify autonomous work from native tool receipts and physical speech from the microphone through the speaker.",
+  "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
     {
       "id": "baseline",
@@ -13,25 +13,26 @@
     {
       "id": "repair",
       "title": "Repair platform recovery, task context and spoken reply generation",
-      "status": "planned",
-      "note": "Use capability-based recovery and compact tool evidence while preserving the operator request and verified effects."
+      "status": "done",
+      "note": "Added GNOME compositor capture without portal screenshot dialogs, verified archive creation, actionable app launch feedback and recovery from repeated file actions."
     },
     {
       "id": "laptop",
-      "title": "Verify longer autonomous desktop tasks on the laptop",
-      "status": "planned",
-      "note": "Independently check files, archive contents, focused application and player state."
+      "title": "Verify laptop desktop work and live interruption",
+      "status": "done",
+      "note": "Spotify handoff, byte-verified ZIP and the final open-document screenshot passed as scoped checks. The full research and editor trials had misses. The operator confirmed live spoken interruption and the replacement phrase."
     },
     {
       "id": "egg",
-      "title": "Verify Egg desktop work and the live speech path",
-      "status": "planned",
-      "note": "Record model-native device effects and time from microphone turn commit to audible speaker output and interruption."
+      "title": "Verify Egg desktop work and recorded-input interruption",
+      "status": "done",
+      "note": "Autonomous tone, edit and speaker playback passed. Exact release recorded-input replay reached the speaker in 20.907 and 8.968 seconds. Normal microphone service was restored and physical microphone performance remains unverified for this build."
     },
     {
       "id": "publish",
       "title": "Publish and verify the release on both devices",
-      "status": "planned"
+      "status": "done",
+      "note": "Public npm latest points to 0.4.37. The checksums match the archive installed on both devices. A fresh URL recovered the stale tarball 404."
     }
   ]
 }

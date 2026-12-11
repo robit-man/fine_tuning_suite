@@ -33,10 +33,10 @@ function curriculumCard(c, workflows) {
   if (measuredWork) progress.push("active work estimate");
   const split = [c.measured_seconds && `${duration(c.measured_seconds)} measured`,
     c.planned_seconds && `${duration(c.planned_seconds)} planned`].filter(Boolean).join(" · ");
-  const current = c.stages.find(stage => running.some(w => w.stage === stage.id)) ||
-    (c.running.length && c.stages.find(stage => stage.status === "running"));
-  const next = !complete && !current && c.stages.find(s => s.status === "waiting" || s.status === "planned" || s.status === "pending");
-  const displayed = current || next;
+  const active = new Set(c.running);
+  const current = c.stages.filter(stage => (stage.workflows || []).some(id => active.has(id)));
+  const next = !complete && !current.length && c.stages.find(s => s.status === "waiting" || s.status === "planned" || s.status === "pending");
+  const displayed = current.length ? current : next ? [next] : [];
   const queued = c.running.length - running.length;
   const counts = [running.length && `${running.length} running`, queued && `${queued} waiting`].filter(Boolean).join(" · ");
   const activity = counts ? `<div class="moving">${counts}</div>`
@@ -47,7 +47,7 @@ function curriculumCard(c, workflows) {
         <div class="l">${progress.join(" · ")}</div>
         ${split ? `<div class="l">${esc(split)}${!c.remaining_complete ? " · some stages unestimated" : ""}</div>` : ""}
         ${activity}</div></div>
-    ${displayed ? `<div class="next-stage"><b>${current ? "Current stage" : "Next stage"}</b> ${esc(displayed.title)}${displayed.note ? `<div>${esc(displayed.note)}</div>` : ""}</div>` : ""}
+    ${displayed.map(stage => `<div class="next-stage"><b>${current.length ? "Current stage" : "Next stage"}</b> ${esc(stage.title)}${stage.note ? `<div>${esc(stage.note)}</div>` : ""}</div>`).join("")}
   </section>`;
 }
 
@@ -81,16 +81,16 @@ function renderWorkflows(state) {
   const active = [...running, ...waiting];
   const featured = active.length ? active : jobs.slice(0, 1);
   const featuredIds = new Set(featured.map(w => w.id));
-  const estimates = new Set(state.curricula.flatMap(c => c.stages
+  const estimates = new Map(state.curricula.flatMap(c => c.stages
     .filter(s => s.eta_kind === "revised-estimate" && s.estimated_workflow)
-    .map(s => s.estimated_workflow)));
+    .map(s => [s.estimated_workflow, s])));
   document.getElementById("current-work-title").textContent = active.length ? "Current work" : "Latest activity";
-  el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.has(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
+  el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.get(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
   history.innerHTML = list.filter(w => !featuredIds.has(w.id)).map(w => workflowCard(w, state.time)).join("") ||
     `<div class="empty">No earlier workflow reports for this run.</div>`;
 }
 
-function workflowCard(w, now, featured = false, hasStageEstimate = false) {
+function workflowCard(w, now, featured = false, stageEstimate) {
   const color = colorOf(w.id);
   const total = w.total || 0, done = w.done || 0;
   let bar = "";
@@ -105,8 +105,7 @@ function workflowCard(w, now, featured = false, hasStageEstimate = false) {
   }
   const passRate = w.passed != null && (w.passed + (w.failed || 0))
     ? `<span>pass <b>${w.passed}/${w.passed + (w.failed || 0)}</b></span>` : "";
-  const eta = !hasStageEstimate && w.status === "running" && w.eta_seconds > 0
-    ? `<span data-tip="${esc(`from ${w.eta_samples} timed increments${w.eta_early ? "; early, it will move" : ""}`)}">eta <b>${duration(w.eta_seconds)}</b>${w.eta_early ? " early" : ""}</span>` : "";
+  const eta = w.status === "running" ? workflowEta(w, stageEstimate) : "";
   const rate = w.status === "running" && w.per_minute ? `<span><b>${w.per_minute.toFixed(2)}</b>/min</span>` : "";
   const age = w.updated ? `<span>updated <b>${duration(now - w.updated)}</b> ago</span>` : "";
   const progress = total ? `<span><b>${done}</b>/${total} ${esc(w.unit || "")}</span>` : done ? `<span><b>${done}</b> ${esc(w.unit || "")}</span>` : "";
@@ -125,6 +124,15 @@ function workflowCard(w, now, featured = false, hasStageEstimate = false) {
     <div class="stats">${progress}${passRate}${rate}${eta}${age}</div>
     ${body ? `<div class="wf-body">${body}</div>` : ""}
     ${feed}${chips ? `<div class="chips">${chips}</div>` : ""}</div>`;
+}
+
+function workflowEta(workflow, stageEstimate) {
+  if (stageEstimate?.over_estimate) return `<span>Over planned ETA</span>`;
+  if (stageEstimate?.left_seconds > 0) return `<span>Planned ETA <b>${duration(stageEstimate.left_seconds)}</b></span>`;
+  if (workflow.eta_seconds > 0) {
+    return `<span data-tip="${esc(`From ${workflow.eta_samples} timed increments`)}">Measured ETA <b>${duration(workflow.eta_seconds)}</b>${workflow.eta_early ? " early" : ""}</span>`;
+  }
+  return "";
 }
 
 function metricSpark(w, color) {

@@ -55,8 +55,7 @@ that workflow is running and the stage uses live timing again when the estimate 
 Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
 the stage returns to waiting when its workflows finish until a stage report records the gate decision.
 
-ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.
-Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately.
+Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
 
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 

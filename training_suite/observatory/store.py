@@ -215,8 +215,8 @@ class Store:
                         stage.setdefault("status", "pending")
                 if stage["status"] == "done":
                     stage["finished"] = max(w.get("updated", now) for w in linked)
-                etas = [w.get("eta_seconds") for w in linked
-                        if w["status"] in ("running", "stale", "waiting") and w.get("kind") != "server"]
+                etas = [w.get("eta_seconds") if w["status"] == "running" else None for w in linked
+                        if w["status"] in ("pending", "running", "stale", "waiting") and w.get("kind") != "server"]
                 stage["eta_seconds"] = max((eta for eta in etas if eta is not None), default=None)
                 stage["eta_partial"] = stage["eta_seconds"] is not None and None in etas
             if stage.get("status") == "failed":

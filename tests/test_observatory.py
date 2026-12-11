@@ -324,6 +324,24 @@ def test_parallel_stage_estimates_use_the_longest_active_path(monkeypatch):
     assert curriculum["remaining_seconds"] == 190
 
 
+def test_running_eta_is_partial_while_linked_scoring_is_pending(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [{"id": "eval"}]})
+    store.report({"workflow": "score", "curriculum": "voice", "stage": "eval", "status": "pending"})
+    for step in range(4):
+        store.report({"workflow": "render", "curriculum": "voice", "stage": "eval",
+                      "done": step, "total": 10, "time": 970 + step * 10})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["stages"][0]["eta_partial"]
+    assert curriculum["remaining_seconds"] == 70 and not curriculum["remaining_complete"]
+
+    store.report({"workflow": "score", "status": "done"})
+    curriculum = store.view()["curricula"][0]
+    assert not curriculum["stages"][0]["eta_partial"]
+    assert curriculum["remaining_complete"]
+
+
 def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):
     snapshot = tmp_path / "state.json"
     store = Store(snapshot)

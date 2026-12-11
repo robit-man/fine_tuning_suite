@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 35,
+  "revision": 36,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -13,6 +13,11 @@
       "name": "Voice pilot",
       "target": "Three passing pilot seeds with pinned data, targets and scoring",
       "current": "The wider 72/24 fit reduced narration to 15 edits against 19 stock and held cue wording. The later all-pool speaker-preservation fit reached 27 narration edits. Cue identity remains below stock."
+    },
+    {
+      "name": "Delivery controls",
+      "target": "Retain words and the default clone at graded strengths across six styles",
+      "current": "The 909-update fit selected its third epoch. Held-out original-Talker rendering and independent speech scoring track the remaining delivery evidence."
     },
     {
       "name": "Deployment",
@@ -127,20 +132,20 @@
     {
       "id": "delivery-style-fit",
       "title": "Recover native whole-utterance training targets from human delivery",
-      "status": "running",
-      "note": "All 97 original native references replayed exactly. The fit is recovering 354 word-aligned targets. In a twelve-case serial decode, recovered targets made five word edits against eighteen in the native references. The two whisper targets retained the measured voicing reduction."
+      "status": "done",
+      "note": "All 354 word-aligned targets completed and matched 39,376 of 39,736 target speech codes. In a twelve-case original-vocoder audit, reconstructed targets made five word edits against eighteen in the native references. The two whisper cases retained the voicing reduction."
     },
     {
       "id": "delivery-shared-fit",
       "title": "Fit joint native delivery controls for all six styles",
-      "status": "planned",
-      "note": "The early checkpoint tied stock at 24 word edits on 31 whisper prompts and matched all six zero-strength PCM controls. Only 9/18 acoustic adjacent-level comparisons were ordered. Restart reproduced the exact selected digest in a separate same-GPU preview. The full 909-update fit waits for target recovery."
+      "status": "done",
+      "note": "Completed 909 updates on 303 training targets and selected epoch three. Loss on 51 script-disjoint optimizer checks fell from 2.119 to 1.984. The checkpoint digest is pinned for independent speech evaluation."
     },
     {
       "id": "delivery-native-eval",
       "title": "Evaluate native expression, graded control and speech retention",
       "status": "waiting",
-      "note": "All 181 stock references replayed exactly and were scored independently. Stock made 135 word edits over 1,660 words. The queued full candidate uses the same text, clone and seeds, with 36 prompts reserved for graded strengths."
+      "note": "The 181 stock references replayed exactly and scored 135 word edits over 1,660 words. The candidate evaluation renders 289 waveforms with the same Talker, clone and seeds. The render estimate covers waveform generation. Independent scoring and review follow."
     },
     {
       "id": "pilots",

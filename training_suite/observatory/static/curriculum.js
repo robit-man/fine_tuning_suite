@@ -81,13 +81,16 @@ function renderWorkflows(state) {
   const active = [...running, ...waiting];
   const featured = active.length ? active : jobs.slice(0, 1);
   const featuredIds = new Set(featured.map(w => w.id));
+  const estimates = new Set(state.curricula.flatMap(c => c.stages
+    .filter(s => s.eta_kind === "revised-estimate" && s.estimated_workflow)
+    .map(s => s.estimated_workflow)));
   document.getElementById("current-work-title").textContent = active.length ? "Current work" : "Latest activity";
-  el.innerHTML = featured.map(w => workflowCard(w, state.time, true)).join("") || `<div class="empty">No work reported for this run.</div>`;
+  el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.has(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
   history.innerHTML = list.filter(w => !featuredIds.has(w.id)).map(w => workflowCard(w, state.time)).join("") ||
     `<div class="empty">No earlier workflow reports for this run.</div>`;
 }
 
-function workflowCard(w, now, featured = false) {
+function workflowCard(w, now, featured = false, hasStageEstimate = false) {
   const color = colorOf(w.id);
   const total = w.total || 0, done = w.done || 0;
   let bar = "";
@@ -102,7 +105,7 @@ function workflowCard(w, now, featured = false) {
   }
   const passRate = w.passed != null && (w.passed + (w.failed || 0))
     ? `<span>pass <b>${w.passed}/${w.passed + (w.failed || 0)}</b></span>` : "";
-  const eta = w.status === "running" && w.eta_seconds > 0
+  const eta = !hasStageEstimate && w.status === "running" && w.eta_seconds > 0
     ? `<span data-tip="${esc(`from ${w.eta_samples} timed increments${w.eta_early ? "; early, it will move" : ""}`)}">eta <b>${duration(w.eta_seconds)}</b>${w.eta_early ? " early" : ""}</span>` : "";
   const rate = w.status === "running" && w.per_minute ? `<span><b>${w.per_minute.toFixed(2)}</b>/min</span>` : "";
   const age = w.updated ? `<span>updated <b>${duration(now - w.updated)}</b> ago</span>` : "";

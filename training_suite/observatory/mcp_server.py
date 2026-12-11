@@ -44,7 +44,8 @@ TOOLS = [
       "note": {"type": "string"}, "workflows": {"type": "array", "items": {"type": "string"}},
       "estimate_minutes": {"type": "number"},
       "remaining_minutes": {"type": "number", "minimum": 0,
-                            "description": "Revised running-stage estimate from now. Zero clears it."}},
+                            "description": "Revised running-stage estimate from now. Zero clears it."},
+      "remaining_workflow": {"type": "string", "description": "Apply the revision only while this workflow runs."}},
      ["curriculum", "stage"]),
     ("observe_curriculum", "Define or replace a curriculum: id, title, goal, targets, stages "
      "[{id,title,status,workflows,estimate_minutes,note}], optional sources.",

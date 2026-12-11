@@ -50,6 +50,8 @@ them as estimates. Raise `revision` to make the running daemon reload a changed 
 Live stage edits go through
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
 Use `remaining_minutes=12` to revise a running stage's remaining time from now. Set it to zero to clear the revision.
+Pair that value with `remaining_workflow=WORKFLOW` when it covers a single workflow. The estimate applies while
+that workflow is running and the stage uses live timing again when the next workflow starts.
 Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
 the stage returns to waiting when its workflows finish until a stage report records the gate decision.
 

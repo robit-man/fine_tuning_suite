@@ -247,6 +247,31 @@ def test_revised_stage_eta_starts_when_reported_and_survives_restart(tmp_path, m
     assert restored.view()["curricula"][0]["stages"][0]["eta_kind"] == "measured"
 
 
+def test_workflow_estimate_applies_only_to_the_named_phase(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    store = Store()
+    store.curriculum({"id": "voice", "title": "Voice", "stages": [{"id": "eval", "title": "Evaluate"}]})
+    for workflow, status in (("render", "running"), ("score", "pending")):
+        store.report({"workflow": workflow, "curriculum": "voice", "stage": "eval", "status": status})
+    for step in range(4):
+        store.report({"workflow": "render", "done": step, "total": 10, "time": 960 + step * 10})
+    store.stage("voice", "eval", remaining_minutes=4, remaining_workflow="render")
+    state = store.view()
+    curriculum = state["curricula"][0]
+    assert curriculum["remaining_seconds"] == curriculum["planned_seconds"] == 240
+    assert not curriculum["remaining_complete"]
+    assert not any("eta" in line for line in summary(state).splitlines() if "[running] render" in line)
+
+    store.report({"workflow": "render", "status": "done", "done": 10})
+    for step in range(4):
+        store.report({"workflow": "score", "status": "running", "done": step, "total": 10,
+                      "time": 1000 + step * 10})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["stages"][0]["eta_kind"] == "measured"
+    assert curriculum["remaining_seconds"] == curriculum["measured_seconds"] == 70
+    assert curriculum["planned_seconds"] == 0
+
+
 def test_unmeasured_diagnostic_preserves_partial_training_eta(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 300)
     store = Store()

@@ -16,11 +16,11 @@ def duration(seconds) -> str:
     return f"{seconds // 3600}h{round(seconds % 3600 / 60):02d}m"
 
 
-def workflow_line(workflow: dict) -> str:
+def workflow_line(workflow: dict, *, show_eta: bool = True) -> str:
     done, total = workflow.get("done"), workflow.get("total")
     progress = f"{done:g}/{total:g}" if done is not None and total else (f"{done:g}" if done is not None else "")
     passed = f" pass {workflow['passed']:g}/{workflow['passed'] + workflow.get('failed', 0):g}" if "passed" in workflow else ""
-    eta = f" eta {duration(workflow['eta_seconds'])}" if workflow.get("eta_seconds") and workflow["status"] == "running" else ""
+    eta = f" eta {duration(workflow['eta_seconds'])}" if show_eta and workflow.get("eta_seconds") and workflow["status"] == "running" else ""
     age = f" (updated {duration(time.time() - workflow['updated'])} ago)" if workflow.get("updated") else ""
     return f"  [{workflow['status']}] {workflow['id']}: {workflow.get('title', '')} {progress}{passed}{eta}{age}"
 
@@ -53,10 +53,12 @@ def summary(state: dict) -> str:
             elif eta:
                 note = f" eta {duration(eta)}" + (" (partial)" if stage.get("eta_partial") else "")
             lines.append(f"  {stage['status']:>8}  {stage['title']}{note}")
+            estimate_owner = stage.get("estimated_workflow") if stage.get("eta_kind") == "revised-estimate" else None
             for workflow_id in stage.get("workflows", []):
                 linked.add(workflow_id)
                 if workflow_id in state["workflows"]:
-                    lines.append("      " + workflow_line(state["workflows"][workflow_id]).strip())
+                    lines.append("      " + workflow_line(state["workflows"][workflow_id],
+                                                          show_eta=workflow_id != estimate_owner).strip())
     loose = [w for k, w in state.get("workflows", {}).items() if k not in linked]
     if loose:
         lines.append("Other workflows")

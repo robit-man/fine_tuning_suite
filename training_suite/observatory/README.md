@@ -80,6 +80,7 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
   it toward the rate. A workflow starts fresh samples when it leaves a queue or pause, or when its progress unit changes.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
+  A failed stage needs a recovery plan before contributing to the remaining time.
 - **Revised**: a running stage with a reported `remaining_minutes` counts down from the time of that report.
   Use it to cover the whole stage when measured workflow ETAs cover only individual steps.
 - The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only

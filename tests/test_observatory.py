@@ -240,6 +240,18 @@ def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):
     assert measured["eta_seconds"] == 8 and measured["eta_samples"] == 2
 
 
+def test_failed_stage_no_longer_counts_its_old_estimate():
+    store = Store()
+    store.curriculum({"id": "c", "stages": [
+        {"id": "failed", "status": "failed", "estimate_minutes": 10},
+        {"id": "planned", "estimate_minutes": 5},
+    ]})
+    view = store.view()["curricula"][0]
+    assert view["remaining_seconds"] == 300
+    assert not view["remaining_complete"]
+    assert "left_seconds" not in view["stages"][0]
+
+
 def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     from training_suite.observatory.store import Store
 

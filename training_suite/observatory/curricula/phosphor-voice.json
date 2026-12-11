@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 19,
+  "revision": 20,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -90,9 +90,9 @@
     },
     {
       "id": "admission",
-      "title": "Qualify reconstruction, voice conditioning and checkpoint scoring",
-      "status": "planned",
-      "note": "The campaign requires passing protected reconstruction, compatible speaker conditioning and checkpoint-bound scoring."
+      "title": "Audit available pilot admission evidence",
+      "status": "done",
+      "note": "The package comparison, independent scoring and corpus preflight finished. Passing voice retention and a checkpoint-bound scorer remain required for pilot admission."
     },
     {
       "id": "compatible-conditioning",
@@ -104,7 +104,7 @@
       "id": "retention-loop",
       "title": "Iterate on word and clone retention before pilot admission",
       "status": "running",
-      "note": "The latest speaker-preservation fit had 27 narration edits against 19 for stock. Cue wording held, and clone similarity stayed below stock. The next fit applies identity preservation to expressive replay while keeping the narration objective fixed."
+      "note": "Both repeated native projection fits missed the 87-prompt comparison. The better repeat had 42 narration edits against 55 stock, 21 cue edits against 10 stock, and clone similarity below stock. The next diagnostic fits the Talker's native flow head against the same criteria."
     },
     {
       "id": "pilots",

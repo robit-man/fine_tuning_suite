@@ -64,7 +64,7 @@ function stageRow(stage, index, state) {
   else if (stage.eta_kind === "estimate-elapsed" || stage.eta_kind === "revised-estimate")
     eta = stage.over_estimate ? "▲ over estimate" : "~" + duration(stage.left_seconds) + " left · est";
   else if (stage.eta_seconds > 0) eta = "eta " + duration(stage.eta_seconds) + " · measured";
-  else if (stage.estimate_minutes != null) eta = "planned " + duration(stage.estimate_minutes * 60);
+  else if (status !== "failed" && stage.estimate_minutes != null) eta = "planned " + duration(stage.estimate_minutes * 60);
   return `<div class="stage ${esc(status)}"><div class="node" aria-label="${esc(status)}">${status === "pending" ? index + 1 : icon}</div>
     <div><div class="t">${esc(stage.title)}</div>${stage.note ? `<div class="note">${esc(stage.note)}</div>` : ""}${bars}</div>
     <div class="eta" title="${esc(status)}">${esc(eta)}</div></div>`;

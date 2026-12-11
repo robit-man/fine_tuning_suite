@@ -187,7 +187,9 @@ class Store:
                 etas = [w.get("eta_seconds") for w in linked
                         if w["status"] in ("running", "stale", "waiting") and w.get("kind") != "server"]
                 stage["eta_seconds"] = max(etas) if etas and None not in etas else None
-            if stage.get("status") in ("done", "skipped"):
+            if stage.get("status") == "failed":
+                known = False
+            elif stage.get("status") in ("done", "skipped"):
                 if stage.get("started") and stage.get("finished"):
                     stage["actual_seconds"] = round(stage["finished"] - stage["started"])
             elif stage.get("status") == "running" and stage.get("estimated_end") is not None:

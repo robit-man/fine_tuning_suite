@@ -33,6 +33,7 @@ from training_suite.training.sophon_voice.talker import projection_frame_delta, 
 CODEC_WEIGHT = {"latent": 0.0, "latent-and-codec": 0.1}
 REHEARSAL_ARM = "latent-and-codec-rehearsal"
 REHEARSAL_WEIGHT = .5
+REHEARSAL_ACOUSTIC_WEIGHT = .1
 
 
 @dataclass(frozen=True)
@@ -285,7 +286,8 @@ def replay_schedule(counts, steps, seed):
 
 
 def update_projection(projection, optimizer, utterance, adapter, scale, tail, *, codec_weight, replay=None,
-                      rehearsal_weight=REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.):
+                      rehearsal_weight=REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.,
+                      rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT):
     optimizer.zero_grad(set_to_none=True)
     predicted = predict(projection, utterance, scale, tail)
     loss = human_latent_weight * F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
@@ -311,7 +313,7 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
             for value, target in ((mel_condition, target_mel), (residual, target_residual)):
                 target = target.float()
                 level = target.square().mean().sqrt().clamp_min(.1)
-                preserve += .1 * F.smooth_l1_loss(value.float() / level, target / level)
+                preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(value.float() / level, target / level)
         (rehearsal_weight * preserve).backward()
     torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
     optimizer.step()
@@ -344,7 +346,8 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
             update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
                               codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay,
                               rehearsal_weight=args.rehearsal_weight, rehearsal_loss=args.rehearsal_loss,
-                              human_latent_weight=args.human_latent_weight)
+                              human_latent_weight=args.human_latent_weight,
+                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail,
                          human_latent_weight=args.human_latent_weight)
         if rehearsal:
@@ -380,6 +383,7 @@ def admitted_shared_fit(args):
             and recipe["rank"] == args.rank and recipe.get("rehearsal_sha256") == args.rehearsal_sha256
             and recipe.get("rehearsal_weight", REHEARSAL_WEIGHT) == args.rehearsal_weight
             and recipe.get("rehearsal_loss", "codes") == args.rehearsal_loss
+            and recipe.get("rehearsal_acoustic_weight", REHEARSAL_ACOUSTIC_WEIGHT) == args.rehearsal_acoustic_weight
             and recipe.get("human_latent_weight", 1.) == args.human_latent_weight):
         raise ValueError("Talker arguments do not match the supervised native recipe")
     if args.resume or (args.supervised_arm == REHEARSAL_ARM) != bool(args.rehearsal):
@@ -462,7 +466,8 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
         weight = CODEC_WEIGHT.get(args.supervised_arm, CODEC_WEIGHT["latent-and-codec"])
         update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
                           codec_weight=weight, replay=example, rehearsal_weight=args.rehearsal_weight,
-                          rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight)
+                          rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight,
+                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
         scheduler.step()
         step += 1
         seconds = max(1, math.ceil(monotonic() - started))
@@ -524,6 +529,8 @@ def train(args):
                         rehearsal_loss=args.rehearsal_loss,
                         rehearsal_pools={name: {part: len(rows) for part, rows in pool["groups"].items()}
                                          for name, pool in rehearsal_sources.items()})
+        if args.rehearsal_loss == "acoustics":
+            contract["rehearsal_acoustic_weight"] = args.rehearsal_acoustic_weight
     path = args.out / "contract.json"
     if args.resume and json.loads(path.read_bytes()) != contract:
         raise ValueError("shared fit resume requires the original contract")
@@ -677,6 +684,7 @@ def main():
     fit.add_argument("--rehearsal-sha256")
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
     fit.add_argument("--rehearsal-loss", choices=("codes", "distill", "acoustics"), default="codes")
+    fit.add_argument("--rehearsal-acoustic-weight", default=REHEARSAL_ACOUSTIC_WEIGHT, type=float)
     fit.add_argument("--human-latent-weight", default=1., type=float)
     fit.add_argument("--diagnostic-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
     fit.add_argument("--supervised-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
@@ -716,6 +724,10 @@ def main():
             parser.error("rehearsal controls require a registered replay plan")
         if not math.isfinite(args.rehearsal_weight) or args.rehearsal_weight <= 0:
             parser.error("the rehearsal weight must be finite and positive")
+        if not math.isfinite(args.rehearsal_acoustic_weight) or args.rehearsal_acoustic_weight <= 0:
+            parser.error("the acoustic rehearsal weight must be finite and positive")
+        if args.rehearsal_acoustic_weight != REHEARSAL_ACOUSTIC_WEIGHT and args.rehearsal_loss != "acoustics":
+            parser.error("the acoustic rehearsal weight requires acoustics rehearsal")
         if not math.isfinite(args.human_latent_weight) or args.human_latent_weight < 0:
             parser.error("the human latent weight must be finite and nonnegative")
         if args.human_latent_weight != 1 and (args.diagnostic_arm or args.supervised_arm) not in {

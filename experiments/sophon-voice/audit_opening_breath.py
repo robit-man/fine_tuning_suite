@@ -166,6 +166,8 @@ def align(args):
                                       "posterior_mean": confidence[begin:end].mean().item()})
                 result.update(seconds=len(audio) / rate, word_spans=spans)
             results.append(result)
+            if args.progress:
+                print(f"{len(results)}/{len(source['review'])} {row['parent']}", flush=True)
     write_json(args.out / "summary.json", {
         "scope": "Greedy CTC emission timing with a protected pre-word margin. No human acoustic endpoints.",
         "input_sha256": args.inputs_sha256, "aligner_sha256": args.aligner_sha256,
@@ -190,6 +192,7 @@ if __name__ == "__main__":
         ctc.add_argument(f"--{name}", required=True)
     ctc.add_argument("--memory-mib", required=True, type=int)
     ctc.add_argument("--include-word-offsets", action="store_true")
+    ctc.add_argument("--progress", action="store_true")
     ctc.set_defaults(run=align)
     args = parser.parse_args()
     args.run(args)

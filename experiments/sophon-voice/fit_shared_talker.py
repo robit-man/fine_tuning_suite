@@ -19,7 +19,7 @@ from safetensors.torch import load_file, save
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from fit_e2_speaker_probe import acoustic_summary
+from fit_e2_speaker_probe import acoustic_summary, predict as predict_speaker
 from fit_talker_code_targets import emit
 from hift_reference_oracle import sha256, verify
 from training_suite.sophon_speech import MARKUP
@@ -289,7 +289,7 @@ def replay_schedule(counts, steps, seed):
 
 def update_projection(projection, optimizer, utterance, adapter, scale, tail, *, codec_weight, replay=None,
                       rehearsal_weight=REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.,
-                      rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT):
+                      rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT, speaker_probe=None):
     optimizer.zero_grad(set_to_none=True)
     predicted = predict(projection, utterance, scale, tail)
     loss = human_latent_weight * F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
@@ -322,12 +322,17 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
             summary_level = expected.square().mean(dim=1, keepdim=True).sqrt().clamp_min(.1)
             preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(observed / summary_level,
                                                                      expected / summary_level)
+        if speaker_probe is not None:
+            with torch.no_grad():
+                target_identity = predict_speaker(target_mel.T[None].float(), speaker_probe)
+            identity = predict_speaker(mel_condition.T[None].float(), speaker_probe)
+            preserve += .25 * (1. - F.cosine_similarity(identity, target_identity).mean())
         (rehearsal_weight * preserve).backward()
     torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
     optimizer.step()
 
 
-def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None):
+def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None, *, speaker_probe=None):
     torch.manual_seed(args.seed)
     projection = Projection(*dimensions, args.rank).cuda()
     optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
@@ -357,7 +362,7 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
                               codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay,
                               rehearsal_weight=replay_weight, rehearsal_loss=args.rehearsal_loss,
                               human_latent_weight=args.human_latent_weight,
-                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
+                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=speaker_probe)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail,
                          human_latent_weight=args.human_latent_weight)
         if rehearsal:
@@ -395,6 +400,7 @@ def admitted_shared_fit(args):
             and recipe.get("rehearsal_loss", "codes") == args.rehearsal_loss
             and recipe.get("rehearsal_acoustic_weight", REHEARSAL_ACOUSTIC_WEIGHT) == args.rehearsal_acoustic_weight
             and recipe.get("rehearsal_pool_weights", {}) == args.rehearsal_pool_weights
+            and recipe.get("rehearsal_speaker_probe_sha256") == args.rehearsal_speaker_probe_sha256
             and recipe.get("human_latent_weight", 1.) == args.human_latent_weight):
         raise ValueError("Talker arguments do not match the supervised native recipe")
     if args.resume or (args.supervised_arm == REHEARSAL_ARM) != bool(args.rehearsal):
@@ -407,7 +413,7 @@ def admitted_shared_fit(args):
     return admission_pin, admission, updates
 
 
-def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, replay):
+def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, replay, *, speaker_probe=None):
     admission_pin, admission, updates = scope
     recipe_digest = supervisor._read(supervisor._verify(admission["plan"]))["inputs"]["recipe"]["sha256"]
     torch.manual_seed(args.seed)
@@ -480,7 +486,7 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
         update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
                           codec_weight=weight, replay=example, rehearsal_weight=replay_weight,
                           rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight,
-                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight)
+                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=speaker_probe)
         scheduler.step()
         step += 1
         seconds = max(1, math.ceil(monotonic() - started))
@@ -499,6 +505,21 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
             break
     report = supervisor._read(args.out / "progress.json")
     supervisor._write_once(args.out / "training.json", report)
+
+
+def load_rehearsal_speaker_probe(summary_path, expected, rehearsal_sha256):
+    probe = load_manifest(summary_path, expected)
+    if probe["rehearsal_sha256"] != rehearsal_sha256 or probe["validation_cases"] < 1:
+        raise ValueError("speaker probe requires the registered native rehearsal and its held-out validation")
+    weights = summary_path.with_name("probe.safetensors")
+    verify(weights, probe["checkpoint_sha256"])
+    values = load_file(weights, device="cuda")
+    shapes = {"mean": (240,), "scale": (240,), "readout": (240, 192), "bias": (192,)}
+    if (values.keys() != shapes.keys()
+            or any(tensor.shape != shapes[name] or tensor.dtype != torch.float32 or not torch.isfinite(tensor).all()
+                   for name, tensor in values.items()) or (values["scale"] <= 0).any()):
+        raise ValueError("invalid native rehearsal speaker probe tensors")
+    return values
 
 
 def train(args):
@@ -548,6 +569,8 @@ def train(args):
             contract["rehearsal_pool_weights"] = args.rehearsal_pool_weights
         if args.rehearsal_loss in ACOUSTIC_REHEARSAL_LOSSES:
             contract["rehearsal_acoustic_weight"] = args.rehearsal_acoustic_weight
+        if args.rehearsal_speaker_probe:
+            contract["rehearsal_speaker_probe_sha256"] = args.rehearsal_speaker_probe_sha256
     path = args.out / "contract.json"
     if args.resume and json.loads(path.read_bytes()) != contract:
         raise ValueError("shared fit resume requires the original contract")
@@ -570,10 +593,15 @@ def train(args):
     torch.cuda.reset_peak_memory_stats()
     adapter = _load_adapter(args.upstream, args.model_dir / "e2/config.json",
                             args.model_dir / "e2/model.safetensors", audit, torch.device("cuda"))
+    speaker_probe = None
+    if args.rehearsal_speaker_probe:
+        speaker_probe = load_rehearsal_speaker_probe(args.rehearsal_speaker_probe,
+                                                    args.rehearsal_speaker_probe_sha256, args.rehearsal_sha256)
     if scope:
         rehearsal = {name: {part: label_rehearsal(rows, adapter) for part, rows in pool.items()}
                      for name, pool in encoded_rehearsal.items()}
-        fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, rehearsal)
+        fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, rehearsal,
+                       speaker_probe=speaker_probe)
         return
     baseline = evaluate(None, datasets["validation"], adapter, scale, tail,
                         human_latent_weight=args.human_latent_weight)
@@ -583,7 +611,8 @@ def train(args):
         baseline["rehearsal_validation"] = evaluate_rehearsal(None, rehearsal, adapter, scale, tail)
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else ("latent-and-codec", REHEARSAL_ARM)
-        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal) for name in arms}
+        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal,
+                                 speaker_probe=speaker_probe) for name in arms}
     else:
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else CODEC_WEIGHT
@@ -703,6 +732,8 @@ def main():
     fit.add_argument("--rehearsal-loss", choices=("codes", "distill", *ACOUSTIC_REHEARSAL_LOSSES), default="codes")
     fit.add_argument("--rehearsal-acoustic-weight", default=REHEARSAL_ACOUSTIC_WEIGHT, type=float)
     fit.add_argument("--rehearsal-pool-weight", action="append", default=[], metavar="NAME=MULTIPLIER")
+    fit.add_argument("--rehearsal-speaker-probe", type=Path)
+    fit.add_argument("--rehearsal-speaker-probe-sha256")
     fit.add_argument("--human-latent-weight", default=1., type=float)
     fit.add_argument("--diagnostic-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
     fit.add_argument("--supervised-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
@@ -747,6 +778,10 @@ def main():
         if (args.rehearsal_acoustic_weight != REHEARSAL_ACOUSTIC_WEIGHT
                 and args.rehearsal_loss not in ACOUSTIC_REHEARSAL_LOSSES):
             parser.error("the acoustic rehearsal weight requires acoustics or spectral rehearsal")
+        if bool(args.rehearsal_speaker_probe) != bool(args.rehearsal_speaker_probe_sha256):
+            parser.error("the speaker probe summary and its digest are required together")
+        if args.rehearsal_speaker_probe and args.rehearsal_loss not in ACOUSTIC_REHEARSAL_LOSSES:
+            parser.error("the speaker probe requires acoustics or spectral rehearsal")
         args.rehearsal_pool_weights = {}
         for entry in args.rehearsal_pool_weight:
             name, _, value = entry.partition("=")

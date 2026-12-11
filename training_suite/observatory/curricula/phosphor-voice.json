@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 33,
+  "revision": 34,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -134,7 +134,7 @@
       "id": "delivery-shared-fit",
       "title": "Fit joint native delivery controls for all six styles",
       "status": "planned",
-      "note": "The 36-target trainer preflight finished. Zero strength reproduced stock PCM on all five development prompts. Learned strength changed all five waveforms with four word edits in both arms and a modest voicing shift. The full 909-update fit is queued behind target recovery."
+      "note": "The early checkpoint tied stock at 24 word edits on 31 whisper prompts and matched all six zero-strength PCM controls. Only 9/18 acoustic adjacent-level comparisons were ordered. The full 909-update fit waits for target recovery."
     },
     {
       "id": "delivery-native-eval",

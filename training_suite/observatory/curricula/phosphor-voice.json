@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 25,
+  "revision": 26,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -115,8 +115,8 @@
     {
       "id": "expression-fit",
       "title": "Train separate delivery controls on directed human recordings",
-      "status": "running",
-      "note": "The first local timing fit tied stock at 120 ms and added one plain-word edit. The next fit uses 78 matched local training pairs, with the held-out comparison unchanged."
+      "status": "waiting",
+      "note": "The wider fit used 59 of 78 local training pairs after matching native word timing. All 64 native cases replayed exactly and were scored. The fit tied stock at 120 ms median timing error on 9 comparable pairs and added one plain-word edit. Release qualification remains open."
     },
     {
       "id": "pilots",

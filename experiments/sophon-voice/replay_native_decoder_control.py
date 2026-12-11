@@ -82,10 +82,49 @@ def read_affine_weights(path, registration, evaluation, stock):
     return fit_weights
 
 
+def capture_ready_context(args, core, engine, stock, rows, calibrated):
+    """Observe only original mels present at the first affected vocoder call."""
+    import numpy as np
+
+    from capture_stock_mel_context import ready_mels
+
+    args.out.mkdir(mode=0o700)
+    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    selected = [(index, row) for index, row in enumerate(rows) if row["id"] in calibrated["cases"]]
+    observed = []
+    anchor = args.out / "verify-stock.wav"
+    for number, (index, row) in enumerate(selected, 1):
+        label = row["id"]
+        window = calibrated["cases"][label]["window_s"]
+        frames = load_file(args.stock / f"{label}.safetensors", device="cuda")["frames"]
+        sample = {}
+        torch.manual_seed(stock["seed"] + index)
+        pcm = replay_latents(core, engine, row["language"], frames, row["native_adapter_plans"],
+                             row["native_decoder_batches"], vocode=ready_mels(engine.EN._hift_batch, window, sample))
+        _wav(anchor, pcm)
+        if len(pcm) != 2 * row["replay_samples"] or digest(anchor) != row["waveform_sha256"]:
+            raise RuntimeError(f"Stock audio changed while observing ready context for {label}")
+        anchor.unlink()
+        record = {"id": label, "window_s": window, "waveform_sha256": row["waveform_sha256"]}
+        if sample:
+            path = args.out / f"{label}.npy"
+            np.save(path, sample.pop("mel"), allow_pickle=False)
+            record.update(sample, mel=path.name, mel_sha256=digest(path))
+        observed.append(record)
+        print(f"progress {number}/{len(selected)} ready original mel for {label}", flush=True)
+    write_json(args.out / "summary.json", {"scope": "Original independent stock mels available before first pitch control",
+                                           "replay_plan_sha256": args.calibrated_plan_sha256,
+                                           "stock_sha256": args.stock_source_sha256,
+                                           "mel_filter_sha256": calibrated["mel_filter_sha256"],
+                                           "replay_exact": len(observed), "available": sum("mel" in row for row in observed),
+                                           "rows": observed})
+
+
 def render(args):
     registration, evaluation, audit, stock, rows, cases = read_replay_panel(args)
     fit_sha = registration["fit_sha256"]
     calibrated = None
+    output_gain = None
     if args.calibrated_plan:
         from native_mel_pitch import MelPitch
         from render_native_axis_control import signed_vocoder
@@ -100,6 +139,12 @@ def render(args):
                 or calibrated["signed_vocoder_source_sha256"] != digest(Path(__file__).with_name("render_native_axis_control.py"))
                 or set(calibrated["cases"]) != set(cases)):
             raise ValueError("calibrated replay differs from the frozen control plan or source panel")
+        if output_gain := calibrated.get("emitted_loudness"):
+            from emitted_loudness import apply_gain
+
+            if (output_gain["source_sha256"] != digest(Path(__file__).with_name("emitted_loudness.py"))
+                    or not 0 < output_gain["limit_db"] <= 12):
+                raise ValueError("Output gain differs from the registered emitted-PCM actuator")
     else:
         weights_path = read_affine_weights(args.fit, registration, evaluation, stock)
     if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
@@ -123,6 +168,8 @@ def render(args):
         core.stop = True
         core.cv.notify_all()
     core.th.join()
+    if args.capture_ready_mels:
+        return capture_ready_context(args, core, engine, stock, rows, calibrated)
     if calibrated:
         mel_pitch = MelPitch("cuda")
         if mel_pitch.filter_sha256 != calibrated["mel_filter_sha256"]:
@@ -164,7 +211,9 @@ def render(args):
                 if not 0 <= window[0] < window[1] <= row["audio_seconds"] + .02 or window[0] >= row["replay_samples"] / 24000:
                     raise ValueError(f"Frozen local window exceeds the native waveform for {name}")
                 applied = case["commands"][arm]
-                vocode = signed_vocoder(engine.EN._hift_batch, window, applied["level_db"], applied["pitch_st"],
+                if output_gain and abs(applied["level_db"]) > output_gain["limit_db"]:
+                    raise ValueError(f"Registered output gain exceeded the measured range for {name}")
+                vocode = signed_vocoder(engine.EN._hift_batch, window, 0. if output_gain else applied["level_db"], applied["pitch_st"],
                                         mel_pitch=mel_pitch if applied["pitch_st"] else None,
                                         shift_excitation=calibrated["selected_mode"] == "coupled")
             frames = load_file(args.stock / f"{name}.safetensors", device="cuda")["frames"]
@@ -174,6 +223,9 @@ def render(args):
             torch.manual_seed(stock["seed"] + index)
             if (len(pcm) != 2 * row["replay_samples"] or pcm != replay_latents(*settings, condition=condition, vocode=vocode)):
                 raise RuntimeError(f"native decoder replay changed its sample count or repeatability for {arm}/{name}")
+            limited_samples = 0
+            if applied and output_gain:
+                pcm, limited_samples = apply_gain(pcm, window, applied["level_db"])
             waveform = output / f"{name}.wav"
             _wav(waveform, pcm)
             checksum = digest(waveform)
@@ -182,6 +234,8 @@ def render(args):
             emitted = {**row, "waveform_sha256": checksum, "replay_sha256": checksum, "controlled_span_s": window}
             if calibrated:
                 emitted["applied_controls"] = applied
+            if output_gain:
+                emitted["output_loudness_limited_samples"] = limited_samples
             write_json(output / f"{name}.json", emitted)
             arm_rows.append(emitted)
             completed += 1
@@ -197,10 +251,14 @@ if __name__ == "__main__":
     method.add_argument("--fit", type=Path)
     method.add_argument("--calibrated-plan", type=Path)
     parser.add_argument("--calibrated-plan-sha256")
+    parser.add_argument("--capture-ready-mels", action="store_true",
+                        help="Capture stock context before first intervention in each marked case")
     for name in ("registration-sha256", "stock-source-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
     args = parser.parse_args()
     if args.calibrated_plan and not args.calibrated_plan_sha256:
         parser.error("--calibrated-plan requires --calibrated-plan-sha256")
+    if args.capture_ready_mels and not args.calibrated_plan:
+        parser.error("--capture-ready-mels requires --calibrated-plan")
     render(args)

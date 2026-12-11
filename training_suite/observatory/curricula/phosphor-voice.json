@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 77,
+  "revision": 81,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -300,8 +300,26 @@
     {
       "id": "expression-native-loudness-actuation",
       "title": "Separate emitted loudness control from the pitch transform",
+      "status": "done",
+      "note": "Held output gain ordered 52/52 steps around 13 exact stock anchors. The extreme commands emitted median changes of minus 5.04 and plus 5.57 dB. No direct level arm added word edits. Post-vocoder pitch compensation improved level drift in 14/26 paired probes with no new word edits relative to constant mel compensation, meeting the component screen."
+    },
+    {
+      "id": "expression-emitted-loudness-independent",
+      "title": "Evaluate emitted loudness on the independent word-control panel",
+      "status": "failed",
+      "note": "All 264 replays completed. Output gain raised ordering from 28/66 to 33/66 against the 50/66 gate, and isolated level direction rose from 12/20 to 13/20. All 22 plain pairs were exact. Unit strength made 22 word edits versus 21 for stock. Pitch-only level drift rose from 1.71 to 1.97 dB."
+    },
+    {
+      "id": "expression-causal-loudness-compensation",
+      "title": "Fit case-specific pitch level compensation from ready frames",
+      "status": "done",
+      "note": "The downward model retained fixed gain. For upward pitch, broadband mel power improved training-script gain error from 1.60 to 1.22 dB and reduced held level drift in 8/13 cases with median reduction 0.21 dB. Adaptive and fixed made 13 edits over 106 words each with essentially equal paired clone similarity."
+    },
+    {
+      "id": "expression-causal-compensation-independent",
+      "title": "Evaluate case-specific upward compensation on independent speech",
       "status": "waiting",
-      "note": "In the 46-case training calibration, the measured level-only span covered the isolated pitch drift on 23 downward and 17 upward cases under an additive approximation. Measure a smooth local output-gain actuator for headroom, words, pitch, and neighboring audio. Keep the independent gate fixed."
+      "note": "Captured all 22 original ready mel prefixes with exact stock PCM. The upward gains are frozen. Verified that the original pitch commands, level targets, causal windows and every zero or downward command remain identical. The independent replay is next."
     },
     {
       "id": "delivery-style-targets",

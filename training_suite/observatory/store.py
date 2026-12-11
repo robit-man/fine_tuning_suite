@@ -129,7 +129,13 @@ class Store:
                 if workflow["status"] == "running" and now - workflow.get("updated", now) > workflow.get("stale_after", 900):
                     workflow["status"] = "stale"
             curricula = [self._resolve(curriculum, workflows, now) for curriculum in self.curricula.values()]
-            curricula.sort(key=lambda curriculum: (not curriculum["running"], -(curriculum["idle_since"] or 0)))
+            def order(curriculum):
+                active = [workflows[workflow_id] for workflow_id in curriculum["running"]]
+                training = any(workflow.get("kind") == "train" for workflow in active)
+                latest = max((workflow.get("started", 0) for workflow in active), default=curriculum["idle_since"] or 0)
+                return not training, not active, -latest
+
+            curricula.sort(key=order)
             return {"version": self.version, "time": now, "curricula": curricula, "workflows": workflows}
 
     @staticmethod

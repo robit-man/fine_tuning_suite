@@ -1,0 +1,37 @@
+{
+  "id": "phosphor-harness-capabilities",
+  "revision": 1,
+  "title": "Phosphor - device capability repair",
+  "goal": "Qualify the same Phosphor Harness release on the laptop and Egg. Verify autonomous work from native tool receipts and physical speech from the microphone through the speaker.",
+  "stages": [
+    {
+      "id": "baseline",
+      "title": "Reproduce the laptop and Egg failures",
+      "status": "done",
+      "note": "The laptop missed both longer tasks. Egg interrupted and completed a replacement reply. The first reply took 45.978 seconds from commit to non-silent speaker output after a token-limit retry."
+    },
+    {
+      "id": "repair",
+      "title": "Repair platform recovery, task context and spoken reply generation",
+      "status": "planned",
+      "note": "Use capability-based recovery and compact tool evidence while preserving the operator request and verified effects."
+    },
+    {
+      "id": "laptop",
+      "title": "Verify longer autonomous desktop tasks on the laptop",
+      "status": "planned",
+      "note": "Independently check files, archive contents, focused application and player state."
+    },
+    {
+      "id": "egg",
+      "title": "Verify Egg desktop work and the live speech path",
+      "status": "planned",
+      "note": "Record model-native device effects and time from microphone turn commit to audible speaker output and interruption."
+    },
+    {
+      "id": "publish",
+      "title": "Publish and verify the release on both devices",
+      "status": "planned"
+    }
+  ]
+}

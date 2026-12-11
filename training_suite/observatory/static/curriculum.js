@@ -20,7 +20,7 @@ function renderCurricula(state) {
 function curriculumCard(c) {
   const done = c.stages.filter(s => s.status === "done").length;
   const skipped = c.stages.filter(s => s.status === "skipped").length;
-  const complete = done + skipped === c.stages.length;
+  const complete = done + skipped === c.stages.length && !c.running.length;
   const remaining = c.remaining_seconds > 0 ? duration(c.remaining_seconds) : "";
   const heading = complete ? "Run ended" : remaining || "ETA unavailable";
   const progress = [`${done}/${c.stages.length} stages done`];

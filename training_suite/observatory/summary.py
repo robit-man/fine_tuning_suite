@@ -31,7 +31,7 @@ def summary(state: dict) -> str:
     lines = []
     linked = set()
     for curriculum in state.get("curricula", []):
-        if all(stage.get("status") in ("done", "skipped") for stage in curriculum["stages"]):
+        if not curriculum.get("running") and all(stage.get("status") in ("done", "skipped") for stage in curriculum["stages"]):
             remaining = "complete"
         elif curriculum["remaining_seconds"] > 0:
             remaining = f"remaining ~{duration(curriculum['remaining_seconds'])}"

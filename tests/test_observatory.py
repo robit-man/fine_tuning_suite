@@ -90,6 +90,15 @@ def test_curricula_prioritize_live_jobs_and_keep_recent_runs_above_history():
     assert [row["id"] for row in view] == ["voice", "computer-use", "unstarted"]
 
 
+def test_active_training_stays_on_first_page_during_device_qualification():
+    store = Store()
+    for name in ("repair", "voice"):
+        store.curriculum({"id": name, "stages": [{"id": "active", "title": "Active"}]})
+    store.report({"workflow": "repair", "curriculum": "repair", "stage": "active", "kind": "eval"})
+    store.report({"workflow": "voice", "curriculum": "voice", "stage": "active", "kind": "train"})
+    assert [row["id"] for row in store.view()["curricula"]] == ["voice", "repair"]
+
+
 def test_jsonl_source_counts_passes_from_the_start_and_new_lines(tmp_path):
     log = tmp_path / "run.log"
     log.write_text('noise\n{"id": "a", "passed": true}\n{"id": "b", "passed": false}\n')

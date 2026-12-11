@@ -181,12 +181,15 @@ class Store:
 
         A stage links the workflows it lists and any workflow reporting this curriculum and stage. A running stage
         with no measured rate counts its estimate minus the time it has run. Planned estimates for stages not yet
-        started do not shrink with the clock. A live revision is timed from the report that supplied it.
+        started do not shrink with the clock. Running stages overlap. A live revision is timed from the report
+        that supplied it.
         """
         stages, measured, planned, known = [], 0.0, 0.0, True
+        running_estimate = (0.0, 0.0)
         active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
         for stage in curriculum.get("stages", []):
             stage = dict(stage)
+            stage_measured, stage_planned = 0.0, 0.0
             ids = list(dict.fromkeys(list(stage.get("workflows") or []) +
                                      [w["id"] for w in active if w.get("stage") == stage["id"]]))
             linked = [workflows[w] for w in ids if w in workflows]
@@ -229,14 +232,14 @@ class Store:
                 stage["eta_kind"] = "revised-estimate"
                 stage["eta_is_estimate"] = True
                 stage["left_seconds"] = round(max(left, 0))
-                planned += max(left, 0)
+                stage_planned = max(left, 0)
                 covers_other_work = estimate_owner is None or not any(
                     w["id"] != estimate_owner and w["status"] in ("pending", "running", "waiting", "stale")
                     and w.get("kind") != "server" for w in linked
                 )
                 known = known and left > 0 and covers_other_work
             elif stage.get("eta_seconds") is not None:
-                measured += stage["eta_seconds"]
+                stage_measured = stage["eta_seconds"]
                 stage["eta_kind"] = "measured"
                 known = known and not stage.get("eta_partial")
             elif stage.get("estimate_minutes") is not None:
@@ -250,10 +253,17 @@ class Store:
                     stage["eta_kind"] = "planned"
                 stage["eta_is_estimate"] = True
                 stage["left_seconds"] = round(left)
-                planned += left
+                stage_planned = left
             else:
                 known = False
+            if stage.get("status") == "running":
+                running_estimate = max(running_estimate, (stage_measured, stage_planned), key=sum)
+            else:
+                measured += stage_measured
+                planned += stage_planned
             stages.append(stage)
+        measured += running_estimate[0]
+        planned += running_estimate[1]
         running = [w for w in active if w["status"] in ("running", "waiting") and w.get("kind") != "server"]
         last = max((w.get("updated", 0) for w in active if w.get("kind") != "server"), default=None)
         return {**curriculum, "stages": stages, "remaining_seconds": round(measured + planned),

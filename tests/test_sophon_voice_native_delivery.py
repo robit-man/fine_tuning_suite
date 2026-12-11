@@ -57,6 +57,25 @@ def test_gain_alone_cannot_satisfy_graded_delivery():
     assert scores["100"]["target_fraction"] == 1.
 
 
+def test_word_control_changes_only_compiled_marked_memory_positions():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    from render_native_word_control import marked_memory
+
+    memory = torch.arange(18, dtype=torch.bfloat16).reshape(6, 3)
+    events = torch.zeros(4, 12)
+    events[1, 10] = 1
+    events[3, 9] = 1  # A different sound tag keeps its original memory.
+    residual = torch.tensor([1., -2., 3.])
+    controlled = marked_memory(memory, 4, 2, events, residual, 10)
+    assert torch.equal(controlled[3], memory[3] + residual.to(memory.dtype))
+    assert torch.equal(controlled[[0, 1, 2, 4, 5]], memory[[0, 1, 2, 4, 5]])
+    assert marked_memory(memory, 4, 2, events, torch.zeros(3), 10) is memory
+    assert marked_memory(memory, 4, 2, None, residual, 10) is memory
+    with pytest.raises(ValueError, match="native memory size"):
+        marked_memory(memory, 5, 2, events, residual, 10)
+
+
 def test_parity_registration_rejects_previously_opened_script(tmp_path):
     panel = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/voice_parity_panel.json"
     cases = register(panel, [])["cases"]

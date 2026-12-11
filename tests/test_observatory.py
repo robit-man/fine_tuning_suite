@@ -309,6 +309,21 @@ def test_unmeasured_diagnostic_preserves_partial_training_eta(monkeypatch):
     assert curriculum["remaining_complete"]
 
 
+def test_parallel_stage_estimates_use_the_longest_active_path(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [{"id": "render"}, {"id": "other-render"},
+                                                   {"id": "review", "estimate_minutes": 2}]})
+    for stage, total in (("render", 10), ("other-render", 6)):
+        for step in range(4):
+            store.report({"workflow": stage, "curriculum": "voice", "stage": stage,
+                          "done": step, "total": total, "time": 970 + step * 10})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["measured_seconds"] == 70
+    assert curriculum["planned_seconds"] == 120
+    assert curriculum["remaining_seconds"] == 190
+
+
 def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):
     snapshot = tmp_path / "state.json"
     store = Store(snapshot)

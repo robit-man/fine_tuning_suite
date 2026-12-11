@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 41,
+  "revision": 42,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -121,7 +121,7 @@
       "id": "expression-fit",
       "title": "Train separate delivery controls on directed human recordings",
       "status": "waiting",
-      "note": "Measured 147 recordings across 78 training and 22 independent development pairs. On 59 matched training contrasts, stock matched the duration direction on 48 and the relative energy direction on 20. Its median pitch contrast was 1.90 semitones against 4.80 human on 49 matched pairs. A learned local acoustic control is the next fit."
+      "note": "The native word-control fit completed 92 updates and selected an epoch on 13 script-disjoint optimizer pairs. The learned residual applies only at marked text positions. Four strength arms render the same 22 independent plain and marked pairs for word, clone, timing and acoustic scoring."
     },
     {
       "id": "delivery-style-targets",
@@ -157,7 +157,7 @@
       "id": "delivery-retention-eval",
       "title": "Check retained words and graded expression after native replay",
       "status": "waiting",
-      "note": "The selected native replay checkpoint supplies 289 candidate waveforms against 181 original Talker references. Independent recognition and acoustic scoring will check tail words, overall retention and graded strength."
+      "note": "The GPU broker interrupted the candidate render at 173 of 289. The same checkpoint and registered seeds resumed after the handoff. Independent scoring checks tail words, overall retention and graded strength against the frozen 181 stock references."
     },
     {
       "id": "pilots",

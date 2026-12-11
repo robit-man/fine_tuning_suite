@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 38,
+  "revision": 40,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -144,8 +144,20 @@
     {
       "id": "delivery-native-eval",
       "title": "Evaluate native expression, graded control and speech retention",
+      "status": "failed",
+      "note": "All 289 candidate waveforms replayed exactly. The candidate made 173 word edits against 135 stock over 1,660 words. Acoustic strength ordering reached 73/108 and all 36 zero-strength waveforms matched stock. Tail insertions rose from six to 29."
+    },
+    {
+      "id": "delivery-retention-fit",
+      "title": "Refit expressive delivery with native retention replay",
       "status": "waiting",
-      "note": "The 181 stock references replayed exactly and scored 135 word edits over 1,660 words. The candidate evaluation renders 289 waveforms with the same Talker, clone and seeds. The render estimate covers waveform generation. Independent scoring and review follow."
+      "note": "The one-epoch fit uses the same 303 training targets and 51 script-disjoint optimizer checks. Native replay supplies the original frame and cursor trace and completed stop boundary. Generated speech will determine whether the fit improves word retention and strength control."
+    },
+    {
+      "id": "delivery-retention-eval",
+      "title": "Check retained words and graded expression after native replay",
+      "status": "waiting",
+      "note": "Queued against the existing 181 original-Talker references and the frozen graded panel. The selected replay checkpoint must be available before candidate rendering starts."
     },
     {
       "id": "pilots",

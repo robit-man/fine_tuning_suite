@@ -82,11 +82,20 @@ def load_example(row, target_folder):
     return frames, prepared["text_memory"], codes, clock
 
 
-def objective(model, spec, adapter, example, condition, *, training):
-    target, memory, codes, clock = example
-    frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
+def load_native_replay(pair):
+    path = Path(pair["native_latent_file"])
+    verify(path, pair["native_latent_sha256"])
+    frames = load_file(path)["frames"].contiguous()
+    clock = pair["text_alignment"]
+    cursors = clock["pre_step_cursors"]
+    if len(frames) != pair["native_frames"] or len(frames) != len(cursors) or not len(frames):
+        raise ValueError("native retention replay needs the complete original cursor trace")
+    return frames, cursors
+
+
+def decode(model, spec, frames, memory, clock, cursors, condition):
     final_cursor = len(clock["token_ids"]) - 1
-    actual = torch.tensor([*clock["training_target_cursors"], final_cursor], device="cuda")
+    actual = torch.tensor([*cursors, final_cursor], device="cuda")
     teacher = torch.cat((frames, frames[-1:]))
     count = len(teacher)
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -95,8 +104,16 @@ def objective(model, spec, adapter, example, condition, *, training):
             torch.tensor([clock["text_context_length"]], device="cuda"), teacher[None],
             torch.ones((1, count), dtype=torch.bool, device="cuda"), actual[None],
             torch.tensor([clock["register"]], device="cuda"), spec.sinus(count, model.bos.numel(), "cuda"),
-            lookahead=spec.LA, condition=condition[None],
+            lookahead=spec.LA, condition=condition[None] if condition is not None else None,
         )
+    return decoded, actual
+
+
+def objective(model, spec, adapter, example, condition, *, training):
+    target, memory, codes, clock = example
+    frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
+    decoded, actual = decode(model, spec, frames, memory, clock, clock["training_target_cursors"], condition)
+    with torch.autocast("cuda", dtype=torch.bfloat16):
         hidden, base = decoded.hidden[0, :-1], decoded.base_frames[0, :-1]
 
         def native_refinement(hidden_states, base_frames):
@@ -108,7 +125,7 @@ def objective(model, spec, adapter, example, condition, *, training):
     logits, _, _ = emit(adapter, predicted, len(codes))
     lexical = F.cross_entropy(logits, codes)
     advance = decoded.advance_logits[0, :-1].softmax(-1) @ torch.arange(model.adv.out_features, device="cuda").float()
-    progress = advance.cumsum(0).clamp(max=final_cursor)
+    progress = advance.cumsum(0).clamp(max=len(clock["token_ids"]) - 1)
     desired = actual[1:].float()
     timing = (F.relu(desired - progress) + F.relu(progress - desired - 1)).mean()
     # The extra teacher step uses the last emitted frame. Only that step should stop.
@@ -117,6 +134,22 @@ def objective(model, spec, adapter, example, condition, *, training):
     loss = latent + .15 * lexical + .25 * timing + .15 * ending
     return loss, {"latent_loss": latent, "code_loss": lexical, "cursor_error": timing, "stop_loss": ending,
                   "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
+
+
+def native_retention(model, spec, replay, example, condition):
+    frames, cursors = replay
+    _, memory, _, clock = example
+    return decode(model, spec, frames.cuda(), memory.cuda(), clock, cursors, condition)[0]
+
+
+def retention_loss(model, native, conditioned):
+    latent = F.smooth_l1_loss(conditioned.base_frames[:, :-1] / model.sd, native.base_frames[:, :-1] / model.sd)
+    cursor = F.kl_div(conditioned.advance_logits[0].log_softmax(-1), native.advance_logits[0].softmax(-1),
+                      reduction="batchmean")
+    stop = conditioned.stop_logits[0]
+    ending = .5 * (F.softplus(stop[:-1]).mean() + F.softplus(-stop[-1]))
+    total = .2 * latent + .25 * cursor + .15 * ending
+    return total, {"replay_latent_loss": latent, "replay_cursor_loss": cursor, "replay_stop_loss": ending}
 
 
 def save_training_state(path, contract, controls, optimizer, progress):
@@ -163,10 +196,21 @@ def fit(args):
                             audit, torch.device("cuda"))
     controls = DeliveryConditions(model, len(styles))
     optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
+    replay, references = {}, {}
+    if args.native_replay:
+        with torch.no_grad():
+            for key, row in rows.items():
+                pair = row["pair"]
+                capture = pair["native_latent_sha256"]
+                if capture not in references:
+                    native = load_native_replay(pair)
+                    references[capture] = (native, native_retention(model, model_module, native, sources[key], None))
+                replay[key] = references[capture]
     weights = Counter(links[key]["style"] for key in groups["train"])
     contract = {"audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256,
                 "registration_sha256": args.registration_sha256, "trainer_sha256": sha256(Path(__file__)),
                 "styles": styles, "seed": args.seed, "learning_rate": args.rate,
+                "native_replay": args.native_replay,
                 "epochs_planned": args.epochs, "torch_version": str(torch.__version__),
                 "cuda_capability": list(torch.cuda.get_device_capability()),
                 "checkpoint_every": args.checkpoint_every,
@@ -183,10 +227,20 @@ def fit(args):
     progress = load_training_state(checkpoint_path, contract, controls, optimizer) if checkpoint_path.exists() else None
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
 
+    def evaluate_case(key, condition, *, training):
+        loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training)
+        if args.native_replay:
+            native, reference = replay[key]
+            conditioned = native_retention(model, model_module, native, sources[key], condition)
+            extra, measures = retention_loss(model, reference, conditioned)
+            loss = loss + extra
+            terms.update(measures)
+        return loss, terms
+
     def train_case(key):
         style = links[key]["style"]
         condition = controls(model)[by_style[style]]
-        loss, _ = objective(model, model_module, adapter, sources[key], condition, training=True)
+        loss, _ = evaluate_case(key, condition, training=True)
         scale = len(groups["train"]) / (len(styles) * weights[style])
         regularization = .02 * condition.square().mean()
         return scale * (loss + regularization)
@@ -197,8 +251,7 @@ def fit(args):
         vectors = controls(model)
         subset = groups["validation"]
         for key in subset:
-            loss, terms = objective(model, model_module, adapter, sources[key],
-                                    vectors[by_style[links[key]["style"]]], training=False)
+            loss, terms = evaluate_case(key, vectors[by_style[links[key]["style"]]], training=False)
             metrics.update({name: float(value) for name, value in terms.items()})
             metrics["loss"] += float(loss)
         return {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
@@ -269,6 +322,7 @@ if __name__ == "__main__":
     cli.add_argument("--epochs", default=3, type=int)
     cli.add_argument("--checkpoint-every", default=30, type=int)
     cli.add_argument("--resume", action="store_true")
+    cli.add_argument("--native-replay", action="store_true")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()

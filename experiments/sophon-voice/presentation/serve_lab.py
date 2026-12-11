@@ -23,6 +23,7 @@ import numpy as np
 
 from training_suite.sophon_speech import MAX_TEXT_CHARS, SophonSpeech, validate_speech_text
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
+from build_report import OBSERVATORY_ASSETS, OBSERVATORY_STATIC, training_page
 from training_mirror import TrainingMirror
 
 
@@ -491,7 +492,16 @@ def app(config):
     async def index(request):
         return web.FileResponse(config.report / "index.html")
 
+    async def training(request):
+        return web.Response(text=training_page(), content_type="text/html", headers={"Cache-Control": "no-store"})
+
+    async def observatory_asset(request):
+        source = OBSERVATORY_ASSETS[request.match_info["asset"]]
+        return web.FileResponse(OBSERVATORY_STATIC / source, headers={"Cache-Control": "no-store"})
+
     server.router.add_get("/", index)
+    server.router.add_get("/training.html", training)
+    server.router.add_get("/{asset:" + "|".join(map(re.escape, OBSERVATORY_ASSETS)) + "}", observatory_asset)
     server.router.add_static("/", config.report, follow_symlinks=False)
     return server
 

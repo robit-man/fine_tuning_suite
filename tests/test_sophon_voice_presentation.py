@@ -67,6 +67,8 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
     report.mkdir()
     (report / "index.html").write_text("Voice evaluation")
     (report / "results.json").write_text('{"examples": []}')
+    (report / "training.html").write_text("Old training export")
+    (report / "observatory-app.js").write_text("Old Observatory script")
     key_file = tmp_path / "key"
     key = "test-preview-share-key-with-url-safe-characters"
     key_file.write_text(key)
@@ -87,8 +89,14 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert response.headers["Location"] == "/training.html"
                 cookie = response.cookies[module.SHARE_COOKIE]
                 assert cookie["secure"] and cookie["httponly"]
-                assert not cookie["max-age"]
+                assert not cookie["max-age"] and not cookie["expires"]
             headers["Cookie"] = f"{cookie.key}={cookie.value}"
+            async with client.get("/training.html", headers=headers) as response:
+                assert response.status == 200
+                assert await response.text() == module.training_page()
+            async with client.get("/observatory-app.js", headers=headers) as response:
+                assert response.status == 200
+                assert await response.read() == (module.OBSERVATORY_STATIC / "app.js").read_bytes()
             async with client.get("/api/preview-share", headers=headers) as response:
                 assert await response.json() == {"available": True}
             async with client.post("/api/preview-share", headers={**headers, "Origin": "https://other.example.com"}) as response:
@@ -97,6 +105,13 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert response.status == 200
                 assert (await response.json())["url"] == f"{origin}/preview?view=training#{key}"
                 assert response.headers["Cache-Control"] == "private, no-store"
+
+        async with test_utils.TestClient(test_utils.TestServer(module.app(config))) as restarted:
+            headers.pop("Cookie")
+            async with restarted.post("/preview?view=training", headers=headers, data={"key": key},
+                                      allow_redirects=False) as response:
+                assert response.status == 303
+                assert response.cookies[module.SHARE_COOKIE].value == cookie.value
 
     asyncio.run(check())
 
@@ -109,7 +124,11 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
 
     snapshot = {"version": 7, "time": 100,
                 "curricula": [{"id": "phosphor-voice", "running": ["fit"], "remaining_seconds": 360,
-                               "stages": [{"id": "train", "status": "running", "eta_seconds": 360, "workflows": ["fit"]}]},
+                               "stages": [{"id": "train", "status": "running", "eta_seconds": 360, "workflows": ["fit"],
+                                           "eta_kind": "revised-estimate", "left_seconds": 330, "over_estimate": False,
+                                           "estimated_workflow": "fit"},
+                                          {"id": "earlier", "status": "running", "eta_kind": "estimate-elapsed",
+                                           "left_seconds": 0, "over_estimate": True}]},
                               {"id": "other-training", "stages": []}],
                 "workflows": {"fit": {"id": "fit", "curriculum": "phosphor-voice", "done": 25, "total": 60,
                                       "status": "running", "resources": ["gpu:0", "path:/eval/private", "port:20871"],
@@ -120,7 +139,7 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
                 "sources": [{"command": "private"}]}
     state = shared_state(snapshot)
     assert [curriculum["id"] for curriculum in state["curricula"]] == ["phosphor-voice"]
-    assert state["curricula"][0]["stages"][0]["eta_seconds"] == 360
+    assert state["curricula"][0]["stages"] == snapshot["curricula"][0]["stages"]
     assert state["workflows"]["fit"]["done"] == 25
     assert state["workflows"]["fit"]["log"] == [[100, "Training from [local path] [redacted]"]]
     assert state["workflows"]["fit"]["resources"] == ["gpu:0", "port:20871"]

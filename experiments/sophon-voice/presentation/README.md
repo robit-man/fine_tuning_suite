@@ -81,11 +81,17 @@ For the **live lab**, use a named tunnel protected by Cloudflare Access:
 3. Launch the lab with `--share-origin https://voice-eval.example.com` in addition to the local command. The HTTP origin and WebSocket handshake must use that exact HTTPS hostname. Forward port 20870 only. Keep the Ollama, Talker, Observatory and private state directories on their existing local boundaries.
 4. From a separate browser profile, verify that an unauthenticated visitor receives the Access login. Sign in as an allowed user and verify the report, a sample WAV, microphone permission, a short model turn and playback. Share the lab URL after those checks. Stop the published route or connector when the evaluation window closes.
 
-For a preview with a shared access key, start an independent Quick Tunnel to a loopback lab instance. This works without configuring a Cloudflare Access application. The key remains valid until the operator replaces it. Keep the connector and lab running while colleagues need the link. Quick Tunnel addresses belong to the running connector. Use a named tunnel when a stable address must survive connector restarts. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+For a preview with a shared access key, start an independent Quick Tunnel to a loopback lab instance. This works without configuring a Cloudflare Access application. The key has no expiry. Reuse the same private key file when restarting the lab. A visitor starting a new browser session can use the same copied link to sign in again. Keep the connector and lab running while colleagues need the link. Quick Tunnel addresses belong to the running connector. Use a named tunnel when a stable address must survive connector restarts. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ```bash
-(umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$LAB_STATE/preview-key")
+test -f "$LAB_STATE/preview-key" || (
+  umask 077
+  set -o noclobber
+  python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$LAB_STATE/preview-key"
+)
 cloudflared tunnel --url http://127.0.0.1:20875
 ```
 
 Start the lab using the earlier launch command with port `20875`, the printed HTTPS URL as `--share-origin`, and `--share-key-file "$LAB_STATE/preview-key"`. Open `/preview` to enter the key. Use **Copy share link** to copy the full address and key. Copying from Training opens the Training page directly. The key travels in the share link fragment until the browser submits the preview form. The button is available to authenticated preview visitors and on a loopback server configured with the same preview flags. Verify in a fresh browser that both the lab and Training require authorization, then verify audio, a WebSocket turn, and a live training update after signing in. Keep the key and complete preview link out of public logs and the report.
+
+The served Training page uses the current Observatory interface and polls its live state for the Phosphor curricula. It opens on the newest run and includes the same run arrows, stage status and countdowns, active work, workflow history, and accelerator claims. Future runs and stage updates reported to the Observatory appear without rebuilding the evaluation report. Shared logs redact credentials and local paths.

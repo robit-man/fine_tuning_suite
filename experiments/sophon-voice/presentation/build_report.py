@@ -17,6 +17,9 @@ import wave
 
 ASSETS = Path(__file__).parent
 OBSERVATORY_STATIC = ASSETS.parents[2] / "training_suite/observatory/static"
+OBSERVATORY_ASSETS = {"observatory.css": "style.css", **{
+    f"observatory-{name}": name for name in ("util.js", "curriculum.js", "resources.js", "app.js")
+}}
 COMPARISONS = {">=": operator.ge, "<=": operator.le, "=": operator.eq}
 
 
@@ -153,22 +156,20 @@ def render_audio(examples):
     return "".join(articles)
 
 
-def publish_training(directory):
+def training_page():
     page = (OBSERVATORY_STATIC / "index.html").read_text(encoding="utf-8")
-    page = page.replace('data-theme="dark"', 'data-theme="dark" data-observatory-state="api/training-state"', 1)
-    page = page.replace('href="/static/style.css"', 'href="observatory.css">\n<link rel="stylesheet" href="report.css"', 1)
-    page = page.replace('</head>', '<script src="dashboard.js" defer></script>\n</head>', 1)
+    page = page.replace('<html lang="en"', '<html lang="en" data-observatory-state="api/training-state"', 1)
+    page = page.replace('</head>', '<link rel="stylesheet" href="report.css">\n'
+                        '<script src="dashboard.js" defer></script>\n</head>', 1)
     navigation = ('<nav class="page-links" aria-label="Evaluation navigation"><a href="index.html">Report</a>'
                   '<a href="lab.html">Live lab</a><a href="training.html" aria-current="page">Training</a></nav>')
     page = page.replace('<div class="host" id="host"></div>', f'{navigation}<div class="host" id="host"></div>', 1)
     page = page.replace('<div class="clock" id="clock"></div>',
                         '<div class="clock" id="clock"></div><button type="button" id="copy-share" class="control" hidden>'
                         'Copy share link</button><span id="share-feedback" class="visually-hidden" role="status"></span>', 1)
-    for asset in ("util.js", "curriculum.js", "resources.js", "app.js"):
-        name = f"observatory-{asset}"
-        shutil.copyfile(OBSERVATORY_STATIC / asset, directory / name)
-        page = page.replace(f'src="/static/{asset}"', f'src="{name}"', 1)
-    (directory / "training.html").write_text(page, encoding="utf-8")
+    for published, source in OBSERVATORY_ASSETS.items():
+        page = page.replace(f'"/static/{source}"', f'"{published}"')
+    return page
 
 
 def build(manifest, output, root):
@@ -206,10 +207,11 @@ def build(manifest, output, root):
                                    selection=escape(spec["audio"]["selection"]), method=methods, qualifications=pending,
                                    sources=sources)
         (directory / "index.html").write_text(page, encoding="utf-8")
-        shutil.copyfile(OBSERVATORY_STATIC / "style.css", directory / "observatory.css")
+        for published, source in OBSERVATORY_ASSETS.items():
+            shutil.copyfile(OBSERVATORY_STATIC / source, directory / published)
         for asset in ("report.css", "dashboard.js", "lab.html", "lab.js", "capture-worklet.js"):
             shutil.copyfile(ASSETS / asset, directory / asset)
-        publish_training(directory)
+        (directory / "training.html").write_text(training_page(), encoding="utf-8")
         directory.rename(output)
 
 

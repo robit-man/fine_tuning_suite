@@ -38,7 +38,8 @@ def shared_state(snapshot):
                                        "remaining_seconds", "remaining_complete", "running"))
         curriculum["targets"] = [fields(target, ("name", "target", "current")) for target in incoming.get("targets", [])]
         curriculum["stages"] = [fields(stage, ("id", "title", "note", "status", "workflows", "started", "finished",
-                                               "estimate_minutes", "eta_partial", "eta_seconds", "actual_seconds"))
+                                               "estimate_minutes", "eta_partial", "eta_seconds", "actual_seconds",
+                                               "eta_kind", "over_estimate", "left_seconds", "estimated_workflow"))
                                 for stage in incoming["stages"]]
         workflow_ids.update(incoming.get("running", []))
         workflow_ids.update(w for stage in curriculum["stages"] for w in stage.get("workflows", []))

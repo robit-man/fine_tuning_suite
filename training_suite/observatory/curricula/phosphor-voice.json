@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 42,
+  "revision": 44,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -120,8 +120,14 @@
     {
       "id": "expression-fit",
       "title": "Train separate delivery controls on directed human recordings",
+      "status": "failed",
+      "note": "All 176 word-control renders replayed exactly. At unit strength, word edits tied marked stock at 21, while acoustic order reached 27/66 and relative pitch and energy errors increased. Five plain waveforms differed with the original terminal batch schedules even though all 22 plain latent sequences matched."
+    },
+    {
+      "id": "expression-causal-eval",
+      "title": "Evaluate word controls with causal decoder draining",
       "status": "waiting",
-      "note": "The native word-control fit completed 92 updates and selected an epoch on 13 script-disjoint optimizer pairs. The learned residual applies only at marked text positions. Four strength arms render the same 22 independent plain and marked pairs for word, clone, timing and acoustic scoring."
+      "note": "The causal drain reproduced all 22 plain waveforms across the first two strengths and preserved changes in all 22 marked controls. Complete and score all four levels using the same independent pairs and trained checkpoint."
     },
     {
       "id": "delivery-style-targets",
@@ -156,8 +162,8 @@
     {
       "id": "delivery-retention-eval",
       "title": "Check retained words and graded expression after native replay",
-      "status": "waiting",
-      "note": "The GPU broker interrupted the candidate render at 173 of 289. The same checkpoint and registered seeds resumed after the handoff. Independent scoring checks tail words, overall retention and graded strength against the frozen 181 stock references."
+      "status": "failed",
+      "note": "The render resumed after the broker handoff and scored all 289 candidate waveforms. Tail insertions fell from 29 to 12 against the previous candidate. Total word edits were 166 against 135 stock, and acoustic order reached 58/108. Both development thresholds were missed."
     },
     {
       "id": "pilots",

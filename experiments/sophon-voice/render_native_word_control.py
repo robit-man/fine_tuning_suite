@@ -11,6 +11,7 @@ from safetensors.torch import load_file
 import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
+from causal_native_drain import fence_terminal_drains
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 
 
@@ -81,6 +82,8 @@ def render(args):
                       S220_EVCAP_AT="20", S220_EVCAP_NEXT="20", S220_EVCAP_END="10", E2V2_OUT_GAIN="0.5")
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
+    if args.causal_drain:
+        fence_terminal_drains(engine)
     original_prep = engine.FG.prep
     span_channel = engine.S.EV_NC + engine.MK.SP["strong"]
 
@@ -95,7 +98,7 @@ def render(args):
                 "model": audit["model"], "upstream_commit": audit["source_revision"],
                 "voice_sha256": audit["conditioning"]["sha256"], "word_control_strength": args.strength,
                 "word_control_fit_sha256": args.fit_sha256, "word_control_sha256": digest(checkpoint),
-                "word_control_renderer_sha256": digest(Path(__file__))}
+                "word_control_renderer_sha256": digest(Path(__file__)), "causal_drain": args.causal_drain}
     result = capture_targets(upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel, seed=args.seed,
                              lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=.25,
                              resume=args.resume, track_cursors=True, track_text_memory=True)
@@ -123,6 +126,7 @@ if __name__ == "__main__":
     capture.add_argument("--memory-mib", required=True, type=int)
     capture.add_argument("--seed", default=20261206, type=int)
     capture.add_argument("--resume", action="store_true")
+    capture.add_argument("--causal-drain", action="store_true")
     for command in (plan_cli, capture):
         command.add_argument("--out", required=True, type=Path)
     options = cli.parse_args()

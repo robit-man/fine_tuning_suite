@@ -2,6 +2,8 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import sys
+from threading import current_thread
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,6 +76,33 @@ def test_word_control_changes_only_compiled_marked_memory_positions():
     assert marked_memory(memory, 4, 2, None, residual, 10) is memory
     with pytest.raises(ValueError, match="native memory size"):
         marked_memory(memory, 5, 2, events, residual, 10)
+
+
+def test_terminal_chunks_advance_once_per_stream_per_scheduler_pass():
+    from causal_native_drain import fence_terminal_drains
+
+    class Render:
+        def __init__(self, core, chunks):
+            self.C = core
+            self.chunks = iter(chunks)
+
+        def take(self, last, count):
+            return next(self.chunks, None)
+
+    core = SimpleNamespace(th=current_thread(), _tick=1)
+    engine = SimpleNamespace(Render=Render)
+    fence_terminal_drains(engine)
+    first = Render(core, [1, 2, 3, 4])
+    second = Render(core, [5, 6])
+    assert first.take(True, 4) == 1
+    assert first.take(True, 4) is None
+    assert second.take(True, 2) == 5
+    core._tick += 1
+    assert first.take(True, 4) == 2
+    assert second.take(True, 2) == 6
+    core.th = object()  # Saved replay runs outside the live scheduler.
+    assert first.take(True, 4) == 3
+    assert first.take(True, 4) == 4
 
 
 def test_parity_registration_rejects_previously_opened_script(tmp_path):

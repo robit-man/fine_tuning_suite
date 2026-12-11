@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from concurrent.futures import ProcessPoolExecutor
 import json
 from multiprocessing import get_context
+import os
 from pathlib import Path
 import re
 from statistics import median
@@ -53,9 +54,12 @@ def captures(args, plan, text):
 def compare_pair(pair, scores, acoustic):
     key = pair["case"]
     plain = scores[0, f"{key}-plain"]
+    plain_arms = [scores[arm, f"{key}-plain"] for arm in ARMS]
     signal = {arm: scores[arm, f"{key}-marked"] for arm in ARMS}
-    output = {"case": key, "target": pair["control_target"], "plain_exact": all(
-        scores[arm, f"{key}-plain"]["waveform_sha256"] == plain["waveform_sha256"] for arm in ARMS),
+    output = {"case": key, "target": pair["control_target"],
+              "plain_exact": all(row["waveform_sha256"] == plain["waveform_sha256"] for row in plain_arms),
+              "plain_native_latent_exact": all(row["latent_sha256"] == plain["latent_sha256"] for row in plain_arms),
+              "plain_decoder_batches_exact": all(row["decoder_batches"] == plain["decoder_batches"] for row in plain_arms),
         "lexical": signal, "target_words": len(re.findall(r"\w+", signal[0]["reference"].casefold())), "locally_timed": {}}
     spans = {"neutral": plain["context_spans"]}
     for arm, take in signal.items():
@@ -63,7 +67,8 @@ def compare_pair(pair, scores, acoustic):
             continue
         layout = {"neutral": plain["waveform_sha256"], "directed": take["waveform_sha256"],
                   "target_indices": pair["target_indices"],
-                  "word_clocks": {**spans, "directed": take["context_spans"]}}
+                  "word_clocks": {"neutral": list(map(tuple, spans["neutral"])),
+                                  "directed": list(map(tuple, take["context_spans"]))}}
         details, delta = measure_pair(layout, acoustic)
         output["locally_timed"][arm] = {"contrast": delta, "measures": details}
     timed = output["locally_timed"]
@@ -82,15 +87,12 @@ def compare_pair(pair, scores, acoustic):
     return output
 
 
-def score(args):
-    plan = read_pinned(args.evaluation, args.evaluation_sha256)
-    text = {key: source for key, _, source in read_pinned(args.evaluation.parent / "panel.json", plan["panel_sha256"])}
-    proof, pins = captures(args, plan, text)
-    args.out.mkdir(mode=0o700)
+def recognize(args, plan, text, proof, pins):
+    args.out.mkdir(mode=0o700, exist_ok=True)
     scorer = WaveformScorer(args)
     (args.out / "ready").touch()
     known = {pair["case"]: pair for pair in plan["pairs"]}
-    cache, scores, tasks = {}, {}, {}
+    cache, scores = {}, []
     for index, ((arm, case), row) in enumerate(proof.items(), 1):
         path = row["path"]
         reference = re.sub(r"</?strong>", "", text[case])
@@ -104,16 +106,42 @@ def score(args):
         observation = cache[key]
         context = known[case.rsplit("-", 1)[0]]["matched_context"]
         aligned = context_spans(observation["words"], context, row["replay_samples"] / 24000)
-        scores[arm, case] = {**observation, "reference": reference, "context_spans": aligned}
+        scores.append({**observation, "arm": arm, "id": case, "reference": reference, "context_spans": aligned,
+                       "latent_sha256": row["latent_sha256"], "decoder_batches": row["native_decoder_batches"]})
+        print(f"progress {index}/{len(proof)} recognition {arm}/{case}", flush=True)
+    write_json(args.out / "recognition.json", {"evaluation_sha256": args.evaluation_sha256, "fit_sha256": args.fit_sha256,
+                                               "arm_receipts": {str(key): value for key, value in pins.items()},
+                                               "voice_sha256": args.voice_sha256, "asr_sha256": args.asr_sha256,
+                                               "speaker_model_sha256": args.speaker_model_sha256,
+                                               "asr_compute_type": scorer.compute_type, "rows": scores})
+
+
+def acoustics(args, plan, proof, pins):
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+        raise ValueError("independent acoustic review requires explicit CPU scope")
+    recognized = read_pinned(args.out / "recognition.json", args.recognition_sha256)
+    if (recognized["evaluation_sha256"] != args.evaluation_sha256 or recognized["fit_sha256"] != args.fit_sha256
+            or recognized["arm_receipts"] != {str(key): value for key, value in pins.items()}
+            or recognized["voice_sha256"] != args.voice_sha256):
+        raise ValueError("acoustic review requires recognition of these exact native waveforms")
+    scores = {(row["arm"], row["id"]): row for row in recognized["rows"]}
+    if len(scores) != len(recognized["rows"]) or set(scores) != set(proof):
+        raise ValueError("recognition omitted a registered arm")
+    tasks = {}
+    for key, row in scores.items():
+        source = proof[key]
+        waveform_sha, aligned = row["waveform_sha256"], row["context_spans"]
+        if waveform_sha != source["waveform_sha256"] or row["latent_sha256"] != source["latent_sha256"]:
+            raise ValueError("recognized waveform or latent did not match its native receipt")
         if aligned:
-            task = tasks.setdefault(waveform_sha, (waveform_sha, path, waveform_sha, row["replay_samples"], set()))
-            task[-1].update(aligned)
-        print(f"progress {index}/{2 * len(proof)} recognition {arm}/{case}", flush=True)
+            task = tasks.setdefault(waveform_sha, (waveform_sha, source["path"], waveform_sha,
+                                                   source["replay_samples"], set()))
+            task[-1].update(map(tuple, aligned))
     acoustic = {}
     with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
         for index, (name, result) in enumerate(pool.map(measure_audio, tasks.values()), 1):
             acoustic[name] = result
-            print(f"progress {len(proof) + index}/{len(proof) + len(tasks)} acoustics {name}", flush=True)
+            print(f"progress {index}/{len(tasks)} acoustics {name}", flush=True)
     rows = [compare_pair(pair, scores, acoustic) for pair in plan["pairs"]]
     summaries = {}
     for arm in ARMS:
@@ -130,8 +158,11 @@ def score(args):
                           "timed_pairs": sum(arm in row["locally_timed"] for row in rows), "acoustic_error": errors}
     write_json(args.out / "summary.json", {"scope": "Actor- and script-disjoint emitted original Talker word-control development",
                                            "evaluation_sha256": args.evaluation_sha256, "fit_sha256": args.fit_sha256,
+                                           "recognition_sha256": args.recognition_sha256,
                                            "arm_receipts": pins, "arms": summaries, "pairs": len(rows),
                                            "plain_exact_pairs": sum(row["plain_exact"] for row in rows),
+                                           "plain_native_latent_exact_pairs": sum(row["plain_native_latent_exact"] for row in rows),
+                                           "plain_decoder_batches_exact_pairs": sum(row["plain_decoder_batches_exact"] for row in rows),
                                            "ordered_steps": sum(row.get("ordered_steps", 0) for row in rows),
                                            "steps_with_timing": sum("graded_projection" in row for row in rows) * 3,
                                            "registered_steps": len(rows) * 3, "rows": rows})
@@ -139,11 +170,26 @@ def score(args):
 
 if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
-    for name in ("evaluation", "fit", "asr", "voice", "speaker-model", "out"):
-        cli.add_argument(f"--{name}", required=True, type=Path)
-    for name in ("evaluation", "fit", "asr", "voice", "speaker-model"):
-        cli.add_argument(f"--{name}-sha256", required=True)
-    cli.add_argument("--asr-device", choices=("cpu", "cuda"), required=True)
+    phase = cli.add_subparsers(dest="phase", required=True)
+    recognition_cli = phase.add_parser("recognize")
+    acoustic_cli = phase.add_parser("acoustics")
+    for command in (recognition_cli, acoustic_cli):
+        for name in ("evaluation", "fit", "out"):
+            command.add_argument(f"--{name}", required=True, type=Path)
+        for name in ("evaluation", "fit", "voice"):
+            command.add_argument(f"--{name}-sha256", required=True)
+    for name in ("asr", "voice", "speaker-model"):
+        recognition_cli.add_argument(f"--{name}", required=True, type=Path)
+    for name in ("asr", "speaker-model"):
+        recognition_cli.add_argument(f"--{name}-sha256", required=True)
+    recognition_cli.add_argument("--asr-device", choices=("cpu", "cuda"), required=True)
+    acoustic_cli.add_argument("--recognition-sha256", required=True)
     args = cli.parse_args()
     read_pinned(args.fit, args.fit_sha256)
-    score(args)
+    plan = read_pinned(args.evaluation, args.evaluation_sha256)
+    text = {key: source for key, _, source in read_pinned(args.evaluation.parent / "panel.json", plan["panel_sha256"])}
+    proof, pins = captures(args, plan, text)
+    if args.phase == "recognize":
+        recognize(args, plan, text, proof, pins)
+    else:
+        acoustics(args, plan, proof, pins)

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 2,
+  "revision": 3,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -33,6 +33,18 @@
       "title": "Publish and verify the release on both devices",
       "status": "done",
       "note": "Public npm latest points to 0.4.37. The checksums match the archive installed on both devices. A fresh URL recovered the stale tarball 404."
+    },
+    {
+      "id": "bash-first",
+      "title": "Verify model-authored local work with Bash available from the first turn",
+      "status": "done",
+      "note": "Laptop passed aggregate CSV and ZIP, and text plus SHA-256 tasks. Egg produced a five-second waveform with the expected pink-noise slope and one verified ReSpeaker stream. The audio clipped, and read-only replay confirmed the path response after a formatting repair. Earlier misses remain in the receipts."
+    },
+    {
+      "id": "bash-first-release",
+      "title": "Publish and verify the Bash-first Phosphor Harness package",
+      "status": "done",
+      "note": "Public npm latest is 0.4.38. Its tarball and both installed runtimes match the qualified source. Egg and laptop reported ready after the normal updater restarted their active services."
     }
   ]
 }

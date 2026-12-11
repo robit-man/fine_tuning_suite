@@ -354,15 +354,18 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
         for step, index in enumerate(indices):
             replay = None
             replay_weight = args.rehearsal_weight
+            replay_probe = None
             if name == REHEARSAL_ARM:
                 pool, slot = replay_order[epoch * len(indices) + step]
                 replay = rehearsal[pool]["train"][slot]
                 replay_weight *= args.rehearsal_pool_weights.get(pool, 1.)
+                if args.rehearsal_speaker_probe_pool in (None, pool):
+                    replay_probe = speaker_probe
             update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
                               codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay,
                               rehearsal_weight=replay_weight, rehearsal_loss=args.rehearsal_loss,
                               human_latent_weight=args.human_latent_weight,
-                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=speaker_probe)
+                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail,
                          human_latent_weight=args.human_latent_weight)
         if rehearsal:
@@ -401,6 +404,7 @@ def admitted_shared_fit(args):
             and recipe.get("rehearsal_acoustic_weight", REHEARSAL_ACOUSTIC_WEIGHT) == args.rehearsal_acoustic_weight
             and recipe.get("rehearsal_pool_weights", {}) == args.rehearsal_pool_weights
             and recipe.get("rehearsal_speaker_probe_sha256") == args.rehearsal_speaker_probe_sha256
+            and recipe.get("rehearsal_speaker_probe_pool") == args.rehearsal_speaker_probe_pool
             and recipe.get("human_latent_weight", 1.) == args.human_latent_weight):
         raise ValueError("Talker arguments do not match the supervised native recipe")
     if args.resume or (args.supervised_arm == REHEARSAL_ARM) != bool(args.rehearsal):
@@ -471,6 +475,7 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
             train_epoch = epoch
         example = None
         replay_weight = args.rehearsal_weight
+        replay_probe = None
         if replay_names:
             pool_index = step % len(replay_names)
             name = replay_names[pool_index]
@@ -482,11 +487,13 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
                 replay_orders[name] = turn, order_replay
             example = replay[name]["train"][order_replay[slot]]
             replay_weight *= args.rehearsal_pool_weights.get(name, 1.)
+            if args.rehearsal_speaker_probe_pool in (None, name):
+                replay_probe = speaker_probe
         weight = CODEC_WEIGHT.get(args.supervised_arm, CODEC_WEIGHT["latent-and-codec"])
         update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
                           codec_weight=weight, replay=example, rehearsal_weight=replay_weight,
                           rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight,
-                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=speaker_probe)
+                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe)
         scheduler.step()
         step += 1
         seconds = max(1, math.ceil(monotonic() - started))
@@ -533,6 +540,8 @@ def train(args):
     rehearsal_sources = read_rehearsal(args.rehearsal, args.rehearsal_sha256, audit, split) if args.rehearsal else None
     if args.rehearsal_pool_weights.keys() - (rehearsal_sources or {}).keys():
         raise ValueError("pool weights must refer to registered rehearsal pools")
+    if args.rehearsal_speaker_probe_pool and args.rehearsal_speaker_probe_pool not in (rehearsal_sources or {}):
+        raise ValueError("speaker probe pool must be registered for rehearsal")
     if (os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-")
             or torch.cuda.device_count() != 1):
         raise RuntimeError("the shared fit requires its exact broker-scoped GPU")
@@ -571,6 +580,8 @@ def train(args):
             contract["rehearsal_acoustic_weight"] = args.rehearsal_acoustic_weight
         if args.rehearsal_speaker_probe:
             contract["rehearsal_speaker_probe_sha256"] = args.rehearsal_speaker_probe_sha256
+            if args.rehearsal_speaker_probe_pool:
+                contract["rehearsal_speaker_probe_pool"] = args.rehearsal_speaker_probe_pool
     path = args.out / "contract.json"
     if args.resume and json.loads(path.read_bytes()) != contract:
         raise ValueError("shared fit resume requires the original contract")
@@ -734,6 +745,7 @@ def main():
     fit.add_argument("--rehearsal-pool-weight", action="append", default=[], metavar="NAME=MULTIPLIER")
     fit.add_argument("--rehearsal-speaker-probe", type=Path)
     fit.add_argument("--rehearsal-speaker-probe-sha256")
+    fit.add_argument("--rehearsal-speaker-probe-pool")
     fit.add_argument("--human-latent-weight", default=1., type=float)
     fit.add_argument("--diagnostic-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
     fit.add_argument("--supervised-arm", choices=(*CODEC_WEIGHT, REHEARSAL_ARM))
@@ -782,6 +794,8 @@ def main():
             parser.error("the speaker probe summary and its digest are required together")
         if args.rehearsal_speaker_probe and args.rehearsal_loss not in ACOUSTIC_REHEARSAL_LOSSES:
             parser.error("the speaker probe requires acoustics or spectral rehearsal")
+        if args.rehearsal_speaker_probe_pool and not args.rehearsal_speaker_probe:
+            parser.error("speaker probe pool requires a pinned speaker probe")
         args.rehearsal_pool_weights = {}
         for entry in args.rehearsal_pool_weight:
             name, _, value = entry.partition("=")

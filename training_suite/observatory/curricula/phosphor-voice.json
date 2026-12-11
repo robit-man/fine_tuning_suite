@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 18,
+  "revision": 19,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -12,7 +12,7 @@
     {
       "name": "Voice pilot",
       "target": "Three passing pilot seeds with pinned data, targets and scoring",
-      "current": "The wider 72/24 fit reduced narration to 15 edits against 19 stock, improved narration identity, and eliminated terminal stalls. Cue wording held. Whole-audio cue similarity remains the current miss."
+      "current": "The wider 72/24 fit reduced narration to 15 edits against 19 stock and held cue wording. The later all-pool speaker-preservation fit reached 27 narration edits. Cue identity remains below stock."
     },
     {
       "name": "Deployment",
@@ -104,7 +104,7 @@
       "id": "retention-loop",
       "title": "Iterate on word and clone retention before pilot admission",
       "status": "running",
-      "note": "The wider fit improved narration words and clone similarity. In 14 cue pairs, word-window similarity held despite a full-waveform drop. Test full-utterance acoustic statistics while preserving the grading thresholds. Confirm any eligible projection on unused prompts."
+      "note": "The latest speaker-preservation fit had 27 narration edits against 19 for stock. Cue wording held, and clone similarity stayed below stock. The next fit applies identity preservation to expressive replay while keeping the narration objective fixed."
     },
     {
       "id": "pilots",

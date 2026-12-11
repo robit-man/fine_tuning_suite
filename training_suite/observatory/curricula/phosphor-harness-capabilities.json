@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 3,
+  "revision": 4,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [

@@ -37,6 +37,24 @@ the user can't see it. Keeping it complete and current comes before any other ta
 
 Read `training_suite/AGENTS.md` when working in the training suite.
 
+## Model autonomy and evaluation integrity
+
+- Follow the minimal harness design in FreeHand
+  (`~/Documents/Projects/Adjacent/FreeHand/src/freehand/prompt.md`). Make the
+  operator-authorized Bash tool available from the first turn for work that can
+  use local commands. Give the model the working directory, exit status, and
+  command output it needs to choose, combine, and verify its own actions.
+  Keep platform tools for capabilities that need a device or desktop interface.
+- Fix missing capabilities and feedback at their general interface. Never turn
+  an operator example or a failed evaluation into a task-specific generator,
+  phrase rule, prefilled command, forced tool call, or scripted success path.
+  Native call validation should check the protocol and permissions and return
+  actionable errors. The model owns the plan and how it adapts.
+- For autonomous tests, submit the request once without method hints and let
+  the model act. Independently check device state and artifacts and preserve
+  misses and retries. Leave the requested work to the model. An operator
+  intervention invalidates that trial as autonomous evidence.
+
 ## Speech engines
 
 - Use the original Sophon Talker with the pinned conditioning voice for Phosphor

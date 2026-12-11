@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 13,
+  "revision": 15,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -12,7 +12,7 @@
     {
       "name": "Voice pilot",
       "target": "Three passing pilot seeds with pinned data, targets and scoring",
-      "current": "The compatible-conditioning fit is scored. Its cue control added a recognized word and its median default-voice similarity stayed below stock. Campaign admission remains open."
+      "current": "Acoustic rehearsal improved narration from 19 to 12 edits on development speech and preserved every cue word. Default-voice similarity remains below stock. Further fits and confirmation are tracked separately from pilot admission."
     },
     {
       "name": "Deployment",
@@ -101,10 +101,16 @@
       "note": "Both arms completed four epochs, and all 81 matched renders replayed exactly. Stock, prior and new projections measured 19, 25 and 18 narration word edits, and 0, 0 and 1 cue word edits. The new projection remained below stock on median default-voice similarity."
     },
     {
+      "id": "retention-loop",
+      "title": "Iterate on word and clone retention before pilot admission",
+      "status": "running",
+      "note": "Acoustic rehearsal preserved cue words and removed terminal stalls on the development panel. Its clone similarity remains below stock. Compare smaller acoustic updates and human codec supervision with native acoustic replay, then test eligible weights on untouched prompts."
+    },
+    {
       "id": "pilots",
       "title": "Run the registered three-seed pilots",
       "status": "waiting",
-      "note": "The single-seed experiment produced a checkpoint and a blind listening packet. The cue-word error and speaker similarity keep the compatible-conditioning gate open."
+      "note": "The three-seed campaign is waiting for measured voice retention and checkpoint-bound admission evidence. Diagnostic fits continue in the retention stage."
     },
     {
       "id": "train",

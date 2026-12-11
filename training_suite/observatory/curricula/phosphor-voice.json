@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 82,
+  "revision": 84,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -330,8 +330,20 @@
     {
       "id": "expression-verifiable-pitch-supervision",
       "title": "Expand supervision for rising and falling word contours",
+      "status": "done",
+      "note": "Measured 494 original recordings and exact Talker replays. Of 1,658 aligned word contexts, 609 met the voiced-frame requirement. The human directed takes included 248 pitch falls and 219 rises of a semitone or more. These targets come from whole-utterance directions, with no identical style and word context shared across the two training actors."
+    },
+    {
+      "id": "delivery-word-pitch-recovery",
+      "title": "Verify recovered native speech retains recorded word pitch",
+      "status": "done",
+      "note": "Rendered and scored all 51 reserved recovery pairs. Of 66 registered word contexts, 48 had independent measurements in both outputs. Pitch moved in the desired direction on 16/20 falls and 12/21 rises. Only 22/48 moved closer to the recorded pitch. Median absolute error increased by 0.20 semitones. Recovered speech made 52 edits versus 56 for stock across 483 words."
+    },
+    {
+      "id": "delivery-word-pitch-objective",
+      "title": "Fit relative word pitch with native word and voice constraints",
       "status": "pending",
-      "note": "Inventory matched recorded takes for repeated word contexts and separate speaking actors. Register rise and fall coverage before fitting and keep the original optimizer scripts and independent panel intact."
+      "note": "Use the 543 measured word contexts from the optimizer training scripts to supervise emitted pitch amount alongside native lexical replay. Check both signs on the reserved 51 recovery targets before any independent free-generation evaluation."
     },
     {
       "id": "delivery-style-targets",

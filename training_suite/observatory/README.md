@@ -75,7 +75,8 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
 ## How the time to goal is computed
 
 - **Measured**: a stage with a running workflow that reports `done` and `total` gets an ETA from its timed increments,
-  after two of them. Until five, the window marks it *early*.
+  after two of them. Until five, the window marks it *early*. Feed attachments backfill completed work without counting
+  it toward the rate. A change from generated replays to scored prompts starts a new timing sample.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
 - The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only

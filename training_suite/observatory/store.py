@@ -12,7 +12,7 @@ from training_suite.observatory.estimate import Rate
 STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "stale")
 FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command", "via", "agent")
 KNOWN = set(FIELDS) | {"workflow", "time", "done", "total", "passed", "failed", "increment", "metrics", "resources",
-                       "log", "note", "source"}
+                       "log", "note", "source", "backfill"}
 HISTORY = 240
 
 
@@ -33,7 +33,8 @@ class Store:
         for workflow_id, workflow in self.workflows.items():
             rate = self.rates[workflow_id] = Rate()
             for when, done in workflow.get("history", [])[-20:]:
-                rate.add(done, when)
+                if when >= workflow.get("rate_since", 0):
+                    rate.add(done, when)
 
     def _bump(self) -> None:
         self.version += 1
@@ -55,6 +56,8 @@ class Store:
                 "id": workflow_id, "title": workflow_id, "kind": "other", "status": "running", "started": now,
                 "metrics": {}, "resources": [], "history": [], "log": [],
             })
+            previous_done = workflow.get("done")
+            previous_unit = workflow.get("unit")
             for key in FIELDS:
                 if event.get(key) is not None:
                     workflow[key] = event[key]
@@ -76,6 +79,10 @@ class Store:
                 workflow["log"].append([now, str(event["message"])[:400]])
                 del workflow["log"][:-40]
             if "done" in workflow:
+                if (event.get("backfill") or previous_unit != workflow.get("unit")
+                        or (previous_done is not None and workflow["done"] < previous_done)):
+                    self.rates[workflow_id] = Rate()
+                    workflow["rate_since"] = now
                 rate = self.rates.setdefault(workflow_id, Rate())
                 rate.add(workflow["done"], now)
                 if not workflow["history"] or workflow["history"][-1][1] != workflow["done"]:

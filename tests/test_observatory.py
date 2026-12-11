@@ -20,6 +20,20 @@ def test_rate_waits_for_live_increments_then_estimates():
     assert 2500 < rate.eta_seconds(53, 100) < 3500
 
 
+def test_backfill_and_new_phase_start_fresh_eta_samples(tmp_path):
+    store = Store()
+    store.report({"workflow": "eval", "done": 0, "total": 120, "unit": "replays", "time": 100})
+    for index in range(3):
+        (tmp_path / f"replay-{index}.json").touch()
+    feed = Source({"workflow": "eval", "type": "glob", "pattern": str(tmp_path / "*.json")})
+    store.report({**feed.poll(), "time": 110})
+    assert store.report({"workflow": "eval", "done": 4, "time": 120})["eta_seconds"] is None
+    assert store.report({"workflow": "eval", "done": 5, "time": 130})["eta_seconds"] == 1150
+    store.report({"workflow": "eval", "done": 0, "total": 60, "unit": "prompts", "time": 140})
+    assert store.report({"workflow": "eval", "done": 1, "time": 145})["eta_seconds"] is None
+    assert store.report({"workflow": "eval", "done": 2, "time": 150})["eta_seconds"] == 290
+
+
 def test_report_merges_progress_metrics_and_dedupes_log():
     store = Store()
     store.report({"workflow": "fit", "done": 1, "total": 4, "metrics": {"loss": 0.9}, "message": "go", "time": 10})

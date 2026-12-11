@@ -105,6 +105,8 @@ class Source:
             event["status"] = status
         first = not getattr(self, "reported", False)
         self.reported = True
+        if first and "done" in event:
+            event["backfill"] = True
         if first and self.tail is not None and event.get("status") != "running":
             event["time"] = self.tail.modified
         return event if changed or first else None

@@ -1,0 +1,292 @@
+{
+  "schema": "phosphor-voice-parity-panel-v1",
+  "language": "en",
+  "reference_models": {
+    "synthesis": "eleven_v4",
+    "real_time_speech": "eleven_v4_turbo"
+  },
+  "families": [
+    {
+      "id": "unsettled-observation",
+      "slice": "breath",
+      "direction": "Let a small, natural inhale precede a tentative observation. Keep the first word fully audible.",
+      "cases": [
+        "Wait.",
+        "The cabin light just came on.",
+        "I think somebody left the side door ajar.",
+        "Listen for the click just after the fan stops.",
+        "That shadow moved before the rest of the branches did."
+      ]
+    },
+    {
+      "id": "physical-effort",
+      "slice": "breath",
+      "direction": "Sound as though you have just finished a brief exertion. Take one quick breath and keep the wording clear.",
+      "cases": [
+        "Ready.",
+        "We got the cabinet up the last step.",
+        "Set it down on my side when I count to three.",
+        "Give me a second to move the strap away from the handle.",
+        "Once we clear the landing, you can take the lighter end."
+      ]
+    },
+    {
+      "id": "measured-instruction",
+      "slice": "breath",
+      "direction": "Give a calm instruction with an unobtrusive natural pause. Use no deliberate opening breath.",
+      "cases": [
+        "Steady.",
+        "Rest your elbows on the counter.",
+        "Close the lid gently and give the indicator a moment.",
+        "You can let go once you feel the latch catch.",
+        "Leave the lamp where it is until both screws are secure."
+      ]
+    },
+    {
+      "id": "ordinary-short-answer",
+      "slice": "breath",
+      "direction": "Answer in an ordinary, dry speaking voice. Start promptly without a deliberate breath or sound effect.",
+      "cases": ["Yes.", "No.", "Certainly.", "Tomorrow.", "Exactly."]
+    },
+    {
+      "id": "library-quiet",
+      "slice": "restraint",
+      "direction": "Use a clearly recognizable whisper that remains easy to understand at the usual listening level.",
+      "cases": [
+        "The reading room is still open.",
+        "Put the returned book on the cart by the stairs.",
+        "She has headphones on, so a wave will work better.",
+        "There is a study room at the far end of this aisle.",
+        "I can show you the catalogue without disturbing anyone."
+      ]
+    },
+    {
+      "id": "disappointment-with-restraint",
+      "slice": "restraint",
+      "direction": "Sound genuinely disappointed and composed. Allow a softer finish without crying or stretching the line.",
+      "cases": [
+        "I thought we had one more afternoon together.",
+        "They cleared the table before she got to see it.",
+        "We can still keep the postcard she picked out.",
+        "I left his chair where it has always been.",
+        "I had planned to tell him when the garden opened."
+      ]
+    },
+    {
+      "id": "good-news-with-restraint",
+      "slice": "restraint",
+      "direction": "Share good news with warmth and a trace of excitement. Keep the energy appropriate for a quiet room.",
+      "cases": [
+        "Your seedlings made it through the cold night.",
+        "We found the last chair in the same shade of green.",
+        "They selected your photograph for the exhibition.",
+        "The first batch finally came out right.",
+        "I think you are going to like what is inside this envelope."
+      ]
+    },
+    {
+      "id": "firm-without-shouting",
+      "slice": "restraint",
+      "direction": "Be firm and direct, with clear consonants. Maintain a conversational level and a steady pace.",
+      "cases": [
+        "Please keep the passage clear until we finish.",
+        "I need a complete copy by the end of the day.",
+        "We agreed to ask before changing the schedule.",
+        "Leave that switch alone until the reading settles.",
+        "I am asking you to put it back where you found it."
+      ]
+    },
+    {
+      "id": "underlined-word",
+      "slice": "transition",
+      "direction": "Emphasize only the marked word, with a perceptible change in stress and natural neighboring words.",
+      "cases": [
+        {"text": "The narrow shelf should go above the window.", "focus": "narrow"},
+        {"text": "Use the copper clip for the second cable.", "focus": "copper"},
+        {"text": "I borrowed the smaller notebook on Monday.", "focus": "smaller"},
+        {"text": "Check the rear wheel before you move the cart.", "focus": "rear"},
+        {"text": "The empty folder belongs beside the printer.", "focus": "empty"}
+      ]
+    },
+    {
+      "id": "uneven-news-transition",
+      "slice": "transition",
+      "direction": "Begin with concern, then shift into relief on the marked phrase. Keep both clauses joined naturally.",
+      "cases": [
+        {"text": "The display went dark, then the readings came back intact.", "focus": "the readings came back intact"},
+        {"text": "I missed the first ferry, but there was room on the next one.", "focus": "there was room on the next one"},
+        {"text": "We thought the ledger was lost, and then Mara found it upstairs.", "focus": "Mara found it upstairs"},
+        {"text": "The parcel took a detour, but it arrived before we closed.", "focus": "it arrived before we closed"},
+        {"text": "The copy looked blank, but the original was still saved.", "focus": "the original was still saved"}
+      ]
+    },
+    {
+      "id": "mid-sentence-whisper",
+      "slice": "transition",
+      "direction": "Whisper the marked span and return to your ordinary speaking voice immediately afterward.",
+      "cases": [
+        {"text": "The label says back staircase, so we should start there.", "focus": "back staircase"},
+        {"text": "I heard the words silver envelope before the call ended.", "focus": "silver envelope"},
+        {"text": "She said the code was three seven two, then changed the subject.", "focus": "three seven two"},
+        {"text": "If they mention the orchard gate, you can show them the map.", "focus": "orchard gate"},
+        {"text": "The surprise is under the bench, but keep the walkway clear.", "focus": "under the bench"}
+      ]
+    },
+    {
+      "id": "deliberate-pause",
+      "slice": "transition",
+      "direction": "Insert a short deliberate pause after the marked span. Keep the rest conversational.",
+      "cases": [
+        {"text": "Close the notebook and wait for the bell.", "focus": "Close the notebook"},
+        {"text": "There is one exception and it is written on the lid.", "focus": "There is one exception"},
+        {"text": "Stand where you are and watch the second doorway.", "focus": "Stand where you are"},
+        {"text": "We need the blue sheet first. The rest can stay here.", "focus": "We need the blue sheet first"},
+        {"text": "Look at the watermark before you turn the card over.", "focus": "Look at the watermark"}
+      ]
+    },
+    {
+      "id": "own-correction",
+      "slice": "repair",
+      "direction": "Make the correction sound spontaneous and slightly apologetic. Distinguish the corrected detail without adding words.",
+      "cases": [
+        "Wednesday, sorry, I meant Thursday morning.",
+        "Take the second exit. Sorry, the third exit.",
+        "It was six meters, actually closer to seven.",
+        "Bring the thick folder. I meant the thin one.",
+        "I said the upstairs desk, but I meant the cabinet beside it."
+      ]
+    },
+    {
+      "id": "grounded-clarification",
+      "slice": "repair",
+      "direction": "Ask for one missing detail with sincere curiosity and an unhurried question ending.",
+      "cases": [
+        "Which greenhouse did you mean, the old one or the small one?",
+        "Was that the appointment in June or the one in July?",
+        "Did you want me to compare the colors or sort them?",
+        "Should I include the draft that arrived this morning?",
+        "When you say the first shelf, do you mean from the bottom?"
+      ]
+    },
+    {
+      "id": "calm-after-confusion",
+      "slice": "repair",
+      "direction": "Acknowledge a corrected understanding, then give the revised answer with calm confidence.",
+      "cases": [
+        "I see. Leave the lower drawer closed for now.",
+        "Understood. I'll start with the shorter list.",
+        "Right, the earlier train works better for both of us.",
+        "That makes sense. Put the signed copy in the top envelope.",
+        "Thanks for clarifying. We can keep the original title."
+      ]
+    },
+    {
+      "id": "yielded-turn",
+      "slice": "repair",
+      "direction": "Resume after conceding the floor. Sound attentive and brief, with no startled intake or extra filler.",
+      "cases": [
+        "Go ahead.",
+        "I heard you.",
+        "That changes the order.",
+        "Right, that's enough to continue.",
+        "I'll leave the decision with you."
+      ]
+    },
+    {
+      "id": "quiet-shared-humor",
+      "slice": "context",
+      "direction": "Let a brief, believable laugh color the first clause, then continue speaking clearly.",
+      "cases": [
+        "Of course the only working pen is the one that says temporary.",
+        "I spent a minute looking for the cap in my other hand.",
+        "The warning sign fell down before we finished reading it.",
+        "The sample card was the same color as the wall the whole time.",
+        "Even the spare key has a label that says somewhere safe."
+      ]
+    },
+    {
+      "id": "patient-narration",
+      "slice": "context",
+      "direction": "Read narratively at a natural pace. Let clause boundaries carry the meaning without exaggerating every word.",
+      "cases": [
+        "At the end of the path, the trees opened onto a low stone bridge. We stopped to listen before crossing it.",
+        "The desk still held a glass of water, a brass pin, and the folded letter that had started the whole discussion.",
+        "By noon the clouds had lifted from the harbor. From our table we could see the small boats returning in pairs.",
+        "The hallway smelled faintly of wet wool. Someone had left their umbrella open beside the cabinet with the broken handle.",
+        "We took the longer route home that evening, past the empty tennis courts and the bakery that was already warming its ovens."
+      ]
+    },
+    {
+      "id": "practical-technical-explanation",
+      "slice": "context",
+      "direction": "Explain the detail clearly to a colleague. Enunciate the distinctions, then return to a normal speaking pace.",
+      "cases": [
+        "Wait until the temperature is steady, then record all three readings instead of averaging them on the display.",
+        "Opening a new window uses the current settings. Starting a separate session gives you an empty one.",
+        "If the second pass differs by more than two ticks, write down both values and leave the adjustment for later.",
+        "Match the short pin to the shallow socket first. The longer pin should slide in without much pressure.",
+        "The receiver processes the frames in order, so a missing frame delays the others even when they have already arrived."
+      ]
+    },
+    {
+      "id": "neighborly-reassurance",
+      "slice": "context",
+      "direction": "Offer reassurance in an easy conversational tone. Sound interested while leaving room for the other person to reply.",
+      "cases": [
+        "You can sit here until the rain lets up.",
+        "Take a moment. We have time to get it right.",
+        "I can help you carry it if the strap is uncomfortable.",
+        "It's fine to leave the last step for the morning.",
+        "Neither of us has to decide before we have seen the plan."
+      ]
+    },
+    {
+      "id": "name-pronunciation",
+      "slice": "pronunciation",
+      "direction": "Speak the spelling shown aloud. For the pronunciation override, use the supplied target for the marked name and leave adjacent words unchanged.",
+      "cases": [
+        {"text": "Please leave Niamh's ticket with Matt.", "focus": "Niamh's", "target_pronunciation": "NEEVZ"},
+        {"text": "Ask Caoimhe for the silver notebook.", "focus": "Caoimhe", "target_pronunciation": "KEE-vuh"},
+        {"text": "Tell Rhys the morning train is delayed.", "focus": "Rhys", "target_pronunciation": "REESE"},
+        {"text": "The reservation for Saoirse is still open.", "focus": "Saoirse", "target_pronunciation": "SUR-shuh"},
+        {"text": "Save a copy for Siobhan before lunch.", "focus": "Siobhan", "target_pronunciation": "shih-VAWN"}
+      ]
+    },
+    {
+      "id": "acronym-reading",
+      "slice": "pronunciation",
+      "direction": "Read the marked abbreviation as individual letters while keeping the rest fluent.",
+      "cases": [
+        {"text": "Check the FAQ before you submit the form.", "focus": "FAQ", "target_pronunciation": "F A Q"},
+        {"text": "The USB adapter is on the windowsill.", "focus": "USB", "target_pronunciation": "U S B"},
+        {"text": "Send the CSV to the address on the label.", "focus": "CSV", "target_pronunciation": "C S V"},
+        {"text": "Have the GPS ready when we leave the garage.", "focus": "GPS", "target_pronunciation": "G P S"},
+        {"text": "The nearest ATM is across the square.", "focus": "ATM", "target_pronunciation": "A T M"}
+      ]
+    },
+    {
+      "id": "nearby-stress-forms",
+      "slice": "pronunciation",
+      "direction": "Use the correct contextual stress for the marked word. Speak at a natural pace throughout.",
+      "cases": [
+        {"text": "Please record the first reading before you leave.", "focus": "record", "target_pronunciation": "rih-KORD"},
+        {"text": "The record is next to the yellow envelope.", "focus": "record", "target_pronunciation": "REH-kurd"},
+        {"text": "The permit is clipped to the second page.", "focus": "permit", "target_pronunciation": "PUR-mit"},
+        {"text": "The divider will permit a little air to circulate.", "focus": "permit", "target_pronunciation": "pur-MIT"},
+        {"text": "The present will fit in the larger parcel.", "focus": "present", "target_pronunciation": "PREZ-unt"}
+      ]
+    },
+    {
+      "id": "numbers-in-context",
+      "slice": "pronunciation",
+      "direction": "Normalize the number or symbol using the context of the sentence. Keep the neighboring words unaltered.",
+      "cases": [
+        {"text": "The receipt shows $14.08 after the discount.", "focus": "$14.08", "target_pronunciation": "fourteen dollars and eight cents"},
+        {"text": "We open at 7:15 tomorrow morning.", "focus": "7:15", "target_pronunciation": "seven fifteen"},
+        {"text": "The sign says the grade is 5%.", "focus": "5%", "target_pronunciation": "five percent"},
+        {"text": "Apartment 204 is at the top of the stairs.", "focus": "204", "target_pronunciation": "two oh four"},
+        {"text": "Order 508 was collected before noon.", "focus": "508", "target_pronunciation": "five oh eight"}
+      ]
+    }
+  ]
+}

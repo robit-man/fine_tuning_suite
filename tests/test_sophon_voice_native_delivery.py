@@ -1,0 +1,79 @@
+from collections import defaultdict
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("soundfile")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+from audit_opening_breath import digest
+from score_native_delivery import SETTINGS, capture_rows, measure_contrast
+from voice_parity_review import preference, register
+
+
+def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
+    panel = [["delivery-dev-0001", "en", "Keep the note."], ["delivery-dev-0002", "en", "Try again."]]
+    native = tmp_path / "stock" / "happy" / "stock"
+    native.mkdir(parents=True)
+    (tmp_path / "unit.json").write_text(json.dumps(panel))
+    (tmp_path / "levels.json").write_text(json.dumps(panel[:1]))
+    item = {"panel": "unit.json", "sha256": digest(tmp_path / "unit.json"), "count": 2,
+            "level_panel": "levels.json", "level_sha256": digest(tmp_path / "levels.json"), "level_count": 1}
+    registration = {"seed": 7, "by_style": {"happy": item}}
+    source = dict.fromkeys(SETTINGS, "pin")
+    source.update(seed=7, voice_sha256="voice", panel_sha256=item["sha256"], arm="stock", overlay_sha256=None)
+    summary = {"completed": 2, "replay_exact": 2, "rows": [
+        {"id": identifier, "language": language, "tagged_text": text} for identifier, language, text in panel
+    ]}
+    (native / "source.json").write_text(json.dumps(source))
+    (native / "summary.json").write_text(json.dumps(summary))
+    rows, _, _ = capture_rows(tmp_path, registration, "stock", "voice")
+    assert list(rows) == [("happy", row[0], "stock") for row in panel]
+
+    (tmp_path / "levels.json").write_text(json.dumps(panel[1:]))
+    item["level_sha256"] = digest(tmp_path / "levels.json")
+    with pytest.raises(ValueError, match="seed order"):
+        capture_rows(tmp_path, registration, "stock", "voice")
+
+
+def test_gain_alone_cannot_satisfy_graded_delivery():
+    neutral = np.array([2, .7, 8, .6, 300, 10, -22.])
+    directed = neutral + np.array([1, 0, 0, 0, 0, 0, 12.])
+    matching = {arm: neutral.copy() for arm in ("stock", "0", "50", "100", "150")}
+    for arm in ("0", "50", "100", "150"):
+        matching[arm][-1] += int(arm) / 5
+    renders = {("whisper", "case", arm): {"path": arm} for arm in matching}
+    scale = np.array([1., 1., 1., 1., 1., 1., 0.])
+    scores, orders = measure_contrast("whisper", "case", [neutral, directed], renders, matching, scale)
+    assert not any(orders)
+    assert scores["150"]["target_fraction"] == 0.
+
+    for arm in ("50", "100", "150"):
+        matching[arm][0] += int(arm) / 100
+    scores, orders = measure_contrast("whisper", "case", [neutral, directed], renders, matching, scale)
+    assert all(orders)
+    assert scores["100"]["target_fraction"] == 1.
+
+
+def test_parity_registration_rejects_previously_opened_script(tmp_path):
+    panel = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/voice_parity_panel.json"
+    cases = register(panel, [])["cases"]
+    assert len(cases) == 120
+    exclusion = tmp_path / "known.json"
+    exclusion.write_text(json.dumps({"text_sha256": [next(iter(cases.values()))["text_sha256"]]}))
+    with pytest.raises(ValueError, match="previously registered"):
+        register(panel, [exclusion])
+
+
+def test_preference_does_not_pass_with_missing_case():
+    rows = {f"pair-{i}": {"family": i // 5} for i in range(120)}
+    votes = defaultdict(list, {case: [.5, 1.] for case in rows})
+    result = preference(rows, votes)
+    assert result["meets_registered_threshold"]
+    assert result["lower_95"] == .75
+    votes["pair-41"].clear()
+    missing = preference(rows, votes)
+    assert missing["rated_cases"] == 119
+    assert not missing["meets_registered_threshold"]

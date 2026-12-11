@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 31,
+  "revision": 33,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -137,6 +137,12 @@
       "note": "The 36-target trainer preflight finished. Zero strength reproduced stock PCM on all five development prompts. Learned strength changed all five waveforms with four word edits in both arms and a modest voicing shift. The full 909-update fit is queued behind target recovery."
     },
     {
+      "id": "delivery-native-eval",
+      "title": "Evaluate native expression, graded control and speech retention",
+      "status": "waiting",
+      "note": "All 181 stock references replayed exactly and were scored independently. Stock made 135 word edits over 1,660 words. The queued full candidate uses the same text, clone and seeds, with 36 prompts reserved for graded strengths."
+    },
+    {
       "id": "pilots",
       "title": "Run the registered three-seed pilots",
       "status": "waiting",
@@ -150,8 +156,8 @@
     {
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
-      "status": "planned",
-      "note": "Requires matched blinded speech and control sweeps, with distinct high-quality and live conversational comparisons."
+      "status": "waiting",
+      "note": "Registered 120 unique authored prompts across 24 families. The Eleven v4 and v4 Turbo waveforms, independent blind votes, and separate physical conversation checks remain pending."
     },
     {
       "id": "deploy",

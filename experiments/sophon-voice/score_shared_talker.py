@@ -53,41 +53,78 @@ def load_runs(comparison, panel, voice_digest, names):
     return result
 
 
+class WaveformScorer:
+    """Reuse a frozen recognizer and voice encoder across native waveform comparisons."""
+
+    def __init__(self, args):
+        import ctranslate2
+        from faster_whisper import WhisperModel
+        import numpy as np
+        import onnxruntime as ort
+        import torch
+        from safetensors.torch import load_file
+
+        gpu = os.environ.get("CUDA_VISIBLE_DEVICES")
+        if args.asr_device == "cuda":
+            if not gpu or not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
+                raise RuntimeError("the native waveform recognizer requires exactly one broker-scoped GPU")
+            self.compute_type = "float16"
+        else:
+            if gpu != "":
+                raise RuntimeError("CPU recognition requires explicit CPU scope")
+            self.compute_type = "int8"
+        verify(args.asr / "model.bin", args.asr_sha256)
+        verify(args.speaker_model, args.speaker_model_sha256)
+        verify(args.voice, args.voice_sha256)
+        torch.set_num_threads(2)
+        self.recognizer = WhisperModel(str(args.asr), device=args.asr_device, compute_type=self.compute_type,
+                                       cpu_threads=4, local_files_only=True)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 2
+        self.encoder = ort.InferenceSession(str(args.speaker_model), sess_options=options,
+                                            providers=["CPUExecutionProvider"])
+        self.input_name = self.encoder.get_inputs()[0].name
+        enrollment = load_file(args.voice)["spk.en"].float().reshape(-1).numpy()
+        self.enrollment = enrollment / np.linalg.norm(enrollment)
+
+    def score(self, path, waveform_sha256, ground, word_count, language, seconds, *, timestamps):
+        import numpy as np
+        import torch
+        from torchaudio.compliance.kaldi import fbank
+
+        verify(path, waveform_sha256)
+        pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
+                                       "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
+        waveform = np.frombuffer(pcm, dtype="<f4").copy()
+        segments, _ = self.recognizer.transcribe(waveform, language=language, beam_size=2,
+                                               condition_on_previous_text=False, vad_filter=False,
+                                               word_timestamps=timestamps)
+        segments = list(segments)
+        transcript = "".join(segment.text for segment in segments).strip()
+        features = fbank(torch.from_numpy(waveform[None]), num_mel_bins=80, dither=0, sample_frequency=16_000)
+        features -= features.mean(0, keepdim=True)
+        encoded, = self.encoder.run(None, {self.input_name: features[None].numpy()})
+        encoded = encoded.reshape(-1)
+        norm = np.linalg.norm(encoded)
+        if encoded.shape != self.enrollment.shape or not np.isfinite(encoded).all() or not norm:
+            raise ValueError("speaker score differs from the expected baked embedding representation")
+        value = {"transcript": transcript, "word_edits": round(word_error_rate(ground, transcript) * word_count),
+                 "baked_voice_cosine": float(self.enrollment @ encoded / norm),
+                 "audio_seconds": seconds, "waveform_sha256": waveform_sha256}
+        if timestamps:
+            value["words"] = [{"word": word.word, "start_s": word.start, "end_s": word.end}
+                              for segment in segments for word in (segment.words or [])]
+        return value
+
+
 def run(args):
-    import ctranslate2
-    from faster_whisper import WhisperModel
-    import numpy as np
-    import onnxruntime as ort
-    import torch
-    from safetensors.torch import load_file
-    from torchaudio.compliance.kaldi import fbank
     from training_suite.sophon_speech import MARKUP
 
-    gpu = os.environ.get("CUDA_VISIBLE_DEVICES")
-    if args.asr_device == "cuda":
-        if not gpu or not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
-            raise RuntimeError("the native waveform recognizer requires exactly one broker-scoped GPU")
-        compute_type = "float16"
-    else:
-        if gpu != "":
-            raise RuntimeError("CPU recognition requires explicit CPU scope")
-        compute_type = "int8"
-    verify(args.asr / "model.bin", args.asr_sha256)
-    verify(args.speaker_model, args.speaker_model_sha256)
-    verify(args.voice, args.voice_sha256)
     panel = json.loads(args.panel.read_bytes())
     cohorts = json.loads(args.cohorts.read_bytes())
     names = cohorts.get("arms", DEFAULT_ARMS)
     arms = load_runs(args.comparison, args.panel, args.voice_sha256, names)
-    torch.set_num_threads(2)
-    model = WhisperModel(str(args.asr), device=args.asr_device, compute_type=compute_type, cpu_threads=4,
-                         local_files_only=True)
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    encoder = ort.InferenceSession(str(args.speaker_model), sess_options=options, providers=["CPUExecutionProvider"])
-    input_name = encoder.get_inputs()[0].name
-    enrollment = load_file(args.voice)["spk.en"].float().reshape(-1).numpy()
-    enrollment /= np.linalg.norm(enrollment)
+    scorer = WaveformScorer(args)
     args.out.mkdir(mode=0o700)
     rows = []
     for identifier, language, text in panel:
@@ -97,26 +134,8 @@ def run(args):
         for name, (_, cases) in arms.items():
             entry = cases[identifier]
             path = args.comparison / name / f"{identifier}.wav"
-            verify(path, entry["waveform_sha256"])
-            pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
-                                           "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
-            waveform = np.frombuffer(pcm, dtype="<f4").copy()
-            segments, _ = model.transcribe(waveform, language=language, beam_size=2, condition_on_previous_text=False,
-                                           vad_filter=False, word_timestamps=args.word_timestamps)
-            segments = list(segments)
-            transcript = "".join(segment.text for segment in segments).strip()
-            features = fbank(torch.from_numpy(waveform[None]), num_mel_bins=80, dither=0, sample_frequency=16_000)
-            features -= features.mean(0, keepdim=True)
-            encoded, = encoder.run(None, {input_name: features[None].numpy()})
-            encoded = encoded.reshape(-1)
-            if encoded.shape != enrollment.shape or not np.isfinite(encoded).all() or not np.linalg.norm(encoded):
-                raise ValueError("speaker score differs from the expected baked embedding representation")
-            row["arms"][name] = {"transcript": transcript, "word_edits": round(word_error_rate(ground, transcript) * word_count),
-                                 "baked_voice_cosine": float(enrollment @ encoded / np.linalg.norm(encoded)),
-                                 "audio_seconds": entry["audio_seconds"], "waveform_sha256": entry["waveform_sha256"]}
-            if args.word_timestamps:
-                row["arms"][name]["words"] = [{"word": word.word, "start_s": word.start, "end_s": word.end}
-                                              for segment in segments for word in (segment.words or [])]
+            row["arms"][name] = scorer.score(path, entry["waveform_sha256"], ground, word_count, language,
+                                             entry["audio_seconds"], timestamps=args.word_timestamps)
         rows.append(row)
         print(f"{len(rows)}/{len(panel)} {identifier}", flush=True)
         if len(rows) == 1:
@@ -135,7 +154,7 @@ def run(args):
             for name in names
         }
     report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
-              "asr_device": args.asr_device, "asr_compute_type": compute_type, "word_timestamps": args.word_timestamps,
+              "asr_device": args.asr_device, "asr_compute_type": scorer.compute_type, "word_timestamps": args.word_timestamps,
               "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,
               "scope": "component waveforms from free native Talker generation", "rows": rows}
     (args.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")

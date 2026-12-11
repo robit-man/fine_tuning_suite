@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from hift_reference_oracle import sha256, verify
+from training_suite.sophon_speech import validate_speech_text
 
 
 def prepare(args):
@@ -31,7 +32,7 @@ def prepare(args):
         verify(cache / row["feature_file"], row["feature_sha256"])
         groups[row["speaker_id"]][row["session_id"]].append(row)
 
-    panel, links, omitted = [], [], []
+    panel, links, omitted, unsupported_text = [], [], [], []
     for speaker, chapters in sorted(groups.items()):
         if len(chapters) < 2:
             omitted.append(speaker)
@@ -45,6 +46,15 @@ def prepare(args):
         targets = sorted((row for key, part in chapters.items() if key != chapter for row in part
                           if manifest[row["id"]]["text_verbatim"].casefold() not in enrollment_text),
                          key=lambda row: row["wav_sha256"])
+        eligible = []
+        for row in targets:
+            try:
+                validate_speech_text(manifest[row["id"]]["text_verbatim"])
+            except ValueError:
+                unsupported_text.append(row["id"])
+                continue
+            eligible.append(row)
+        targets = eligible
         if not targets:
             omitted.append(speaker)
             continue
@@ -70,6 +80,7 @@ def prepare(args):
     report = {"scope": "training-only matched Talker text and held-out-chapter enrollment",
               "training_cases": len(links), "training_speakers": len({row["speaker"] for row in links}),
               "development_speakers_excluded": len(dev_speakers), "omitted_speakers": omitted,
+              "unsupported_text_sources": unsupported_text,
               "audio_seconds": sum(row["seconds"] for row in links), "corpus_sha256": sha256(args.corpus),
               "frontend_train_sha256": sha256(cache / "train.jsonl"), "frontend_dev_sha256": sha256(cache / "dev.jsonl"),
               "panel_sha256": sha256(args.out / "panel.json"), "links_sha256": sha256(args.out / "paired-sources.json")}

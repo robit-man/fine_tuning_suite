@@ -19,6 +19,7 @@ from safetensors.torch import load_file, save
 from torch import Tensor, nn
 from torch.nn import functional as F
 
+from fit_e2_speaker_probe import acoustic_summary
 from fit_talker_code_targets import emit
 from hift_reference_oracle import sha256, verify
 from training_suite.sophon_speech import MARKUP
@@ -34,6 +35,7 @@ CODEC_WEIGHT = {"latent": 0.0, "latent-and-codec": 0.1}
 REHEARSAL_ARM = "latent-and-codec-rehearsal"
 REHEARSAL_WEIGHT = .5
 REHEARSAL_ACOUSTIC_WEIGHT = .1
+ACOUSTIC_REHEARSAL_LOSSES = ("acoustics", "spectral")
 
 
 @dataclass(frozen=True)
@@ -309,11 +311,17 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
         else:
             codec = F.cross_entropy(logits, replay.labels)
         preserve += CODEC_WEIGHT["latent-and-codec"] * codec
-        if rehearsal_loss == "acoustics":
+        if rehearsal_loss in ACOUSTIC_REHEARSAL_LOSSES:
             for value, target in ((mel_condition, target_mel), (residual, target_residual)):
                 target = target.float()
                 level = target.square().mean().sqrt().clamp_min(.1)
                 preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(value.float() / level, target / level)
+        if rehearsal_loss == "spectral":
+            observed = acoustic_summary(mel_condition.T[None].float()).reshape(3, -1)
+            expected = acoustic_summary(target_mel.T[None].float()).reshape_as(observed)
+            summary_level = expected.square().mean(dim=1, keepdim=True).sqrt().clamp_min(.1)
+            preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(observed / summary_level,
+                                                                     expected / summary_level)
         (rehearsal_weight * preserve).backward()
     torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
     optimizer.step()
@@ -538,7 +546,7 @@ def train(args):
                                          for name, pool in rehearsal_sources.items()})
         if args.rehearsal_pool_weights:
             contract["rehearsal_pool_weights"] = args.rehearsal_pool_weights
-        if args.rehearsal_loss == "acoustics":
+        if args.rehearsal_loss in ACOUSTIC_REHEARSAL_LOSSES:
             contract["rehearsal_acoustic_weight"] = args.rehearsal_acoustic_weight
     path = args.out / "contract.json"
     if args.resume and json.loads(path.read_bytes()) != contract:
@@ -692,7 +700,7 @@ def main():
     fit.add_argument("--rehearsal", type=Path)
     fit.add_argument("--rehearsal-sha256")
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
-    fit.add_argument("--rehearsal-loss", choices=("codes", "distill", "acoustics"), default="codes")
+    fit.add_argument("--rehearsal-loss", choices=("codes", "distill", *ACOUSTIC_REHEARSAL_LOSSES), default="codes")
     fit.add_argument("--rehearsal-acoustic-weight", default=REHEARSAL_ACOUSTIC_WEIGHT, type=float)
     fit.add_argument("--rehearsal-pool-weight", action="append", default=[], metavar="NAME=MULTIPLIER")
     fit.add_argument("--human-latent-weight", default=1., type=float)
@@ -736,8 +744,9 @@ def main():
             parser.error("the rehearsal weight must be finite and positive")
         if not math.isfinite(args.rehearsal_acoustic_weight) or args.rehearsal_acoustic_weight <= 0:
             parser.error("the acoustic rehearsal weight must be finite and positive")
-        if args.rehearsal_acoustic_weight != REHEARSAL_ACOUSTIC_WEIGHT and args.rehearsal_loss != "acoustics":
-            parser.error("the acoustic rehearsal weight requires acoustics rehearsal")
+        if (args.rehearsal_acoustic_weight != REHEARSAL_ACOUSTIC_WEIGHT
+                and args.rehearsal_loss not in ACOUSTIC_REHEARSAL_LOSSES):
+            parser.error("the acoustic rehearsal weight requires acoustics or spectral rehearsal")
         args.rehearsal_pool_weights = {}
         for entry in args.rehearsal_pool_weight:
             name, _, value = entry.partition("=")

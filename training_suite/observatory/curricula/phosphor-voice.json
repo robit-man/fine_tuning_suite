@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 17,
+  "revision": 18,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -104,7 +104,7 @@
       "id": "retention-loop",
       "title": "Iterate on word and clone retention before pilot admission",
       "status": "running",
-      "note": "The wider fit improved narration words and clone similarity. On 14 matched cue cases, the identity miss was concentrated outside recognized-word windows. Continue the higher native replay and expressive-pool replay fits, then confirm any eligible projection on unused prompts."
+      "note": "The wider fit improved narration words and clone similarity. In 14 cue pairs, word-window similarity held despite a full-waveform drop. Test full-utterance acoustic statistics while preserving the grading thresholds. Confirm any eligible projection on unused prompts."
     },
     {
       "id": "pilots",

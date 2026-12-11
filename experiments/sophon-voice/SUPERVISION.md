@@ -63,6 +63,8 @@ For a retention diagnostic, `--diagnostic-arm latent-and-codec-rehearsal` runs t
 
 Use `--rehearsal-pool-weight NAME=MULTIPLIER` to change the replay loss for a registered pool while keeping its sampling cadence. For a supervised run, pin these multipliers in the `rehearsal_pool_weights` recipe map.
 
+The `spectral` mode extends `acoustics` with a comparison of the original and predicted E2 conditioning across the full utterance. It matches activity-weighted spectral means, variation, and frame transitions. Score the rendered waveforms independently for speaker identity, wording, and timing.
+
 After each reviewed segment the controller resumes from its sealed optimizer checkpoint. A confirmed host reboot with a valid saved optimizer can also resume within the remaining review budget. An uncertain job ownership state or a failed quality gate records its status and stops that continuation. Human listening decisions and physical-route evidence remain actual inputs to the release gates.
 
 The independent December 10 panel passed the offline word-error allowance on code-only reconstruction with the shared weights frozen. The three bundled recordings remain enrollment material. Pilot admission still needs approved same-voice supervision or a verified compatible corpus, plus checkpoint-bound scoring evidence. The campaign timer waits for measured admission before launching any pilot.

@@ -113,6 +113,10 @@ def test_attaching_an_archived_log_preserves_its_age(tmp_path):
     workflow = store.view()["workflows"]["old"]
     assert workflow["updated"] == 100 and workflow["status"] == "done"
 
+    archived = Source({"workflow": "old", "type": "regex", "path": str(log), "pattern": r"steps (?P<done>\d+)"})
+    store.report(archived.poll())
+    assert store.view()["workflows"]["old"]["updated"] == 100
+
 
 def test_regex_source_reads_progress_and_metrics(tmp_path):
     log = tmp_path / "fit.log"

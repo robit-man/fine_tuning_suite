@@ -80,6 +80,9 @@ def run(args):
             "inputs_sha256": sha256(args.inputs), "sample_rate_hz": SAMPLE_RATE, "mel_hop_samples": HOP,
             "seed": args.seed, "joint_steps": 36, "refinement_steps": 24, "joint_rate": .055,
             "refinement_rate": .025, "margin": 1., "decoder_steps": 2, "evaluation_only": True}
+    if args.code_only:
+        plan["arms"].append("native_codes_only")
+        plan["qualification_arm"] = "native_codes_only"
     plan_file = args.out / "run.json"
     if args.resume:
         if json.loads(plan_file.read_bytes()) != plan:
@@ -160,7 +163,12 @@ def run(args):
         with torch.no_grad():
             logits, conditioning, _ = emit(adapter, refined, labels.numel())
             render("refined_native", render_codes(stream(), conditioning.unsqueeze(0)))
-            code_exact = int((logits.argmax(-1) == labels).sum())
+            predicted = logits.argmax(-1)
+            code_exact = int((predicted == labels).sum())
+            if args.code_only:
+                predicted_features = {**human, "speech_token": predicted.reshape_as(codes)}
+                code_only, _, _ = code_conditioning(predicted_features, adapter)
+                render("native_codes_only", render_codes(stream(), code_only))
         checkpoint = args.out / f"{key}-refined.safetensors"
         save_file({"frames": refined.cpu().contiguous()}, checkpoint)
         row = {"id": key, "speaker": sample["speaker_id"], "reference": sample["text_verbatim"], "source": str(path),
@@ -185,6 +193,7 @@ def main():
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--seed", type=int, default=20261206)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--code-only", action="store_true", help="Qualify the predicted codes with the residual removed.")
     run(parser.parse_args())
 
 

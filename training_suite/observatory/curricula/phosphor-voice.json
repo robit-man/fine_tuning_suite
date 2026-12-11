@@ -1,13 +1,13 @@
 {
   "id": "phosphor-voice",
-  "revision": 9,
+  "revision": 11,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
     {
       "name": "Human waveform reconstruction",
       "target": "At most 1.5 percentage points added word error on the 200-clip panel",
-      "current": "Native reconstruction was 4.94% word error against 2.28% for source. The fixed-token diagnostic without the residual reached 3.09%. Independent qualification is pending."
+      "current": "The prior diagnostic reached 3.09% without the residual, against 2.28% on the source. The independent 200-clip qualification is the current gate."
     },
     {
       "name": "Voice pilot",
@@ -54,28 +54,33 @@
     {
       "id": "development-retry",
       "title": "Test a longer lexical refinement on development audio",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 20,
-      "note": "Compare 48 refinement updates with the archived 24-update arm using the same 12 development clips, model, seed and scores."
+      "note": "The 48-update fit reproduced the 24-update results on all 12 development clips. Code refinement had eight word edits and joint refinement had nine."
     },
     {
       "id": "residual-audit",
       "title": "Isolate the acoustic residual with fixed codec tokens",
-      "status": "planned",
-      "note": "Replay the archived protected frames through the frozen decoder. Compare native conditioning with the same predicted tokens and the residual removed."
+      "status": "done",
+      "note": "The replay reproduced all 200 archived outputs. Removing only the residual lowered word error from 4.94% to 3.09% against 2.28% on the human source."
     },
     {
       "id": "fresh-panel",
       "title": "Register a fresh speaker-disjoint voice qualification panel",
-      "status": "planned",
-      "note": "Use the pinned test-clean archive, excluding all prior reconstruction speakers and transcripts. Evaluation only."
+      "status": "done",
+      "note": "Verified 200 held-out utterances and 75 enrollment references from 25 speakers, excluding all prior reconstruction speakers and transcripts."
     },
     {
       "id": "fresh-capture",
       "title": "Capture original Talker frames for the independent voice panel",
+      "status": "done",
+      "note": "All 200 original Talker captures replayed byte for byte."
+    },
+    {
+      "id": "fresh-qualification",
+      "title": "Qualify code-only reconstruction on the independent voice panel",
       "status": "planned",
-      "estimate_minutes": 12,
-      "note": "Use the pinned original Talker and Phosphor voice. Verify PCM replay before fitting the frozen code-only recipe."
+      "note": "Fit the frozen recipe on 200 held-out clips. Score emitted codes, word error, speaker similarity and timing."
     },
     {
       "id": "corpus-provenance",

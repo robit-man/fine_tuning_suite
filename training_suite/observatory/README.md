@@ -46,7 +46,8 @@ threads to those GPUs and ports. Hovering a workflow highlights everything it ho
 Curricula live in `curricula/*.json`: `id`, `revision`, `title`, `goal`, `targets`, `stages`
 (`id`, `title`, `status`, `workflows`, `estimate_minutes`, `note`) and `sources`. A stage's status and ETA come
 from its linked workflows. Planned estimates fill in where nothing has been measured yet, and the window labels
-them as estimates. Raise `revision` to make the daemon reload a changed file. Live stage edits go through
+them as estimates. Raise `revision` to make the running daemon reload a changed file on its next 15-second check.
+Live stage edits go through
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
 
 ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.

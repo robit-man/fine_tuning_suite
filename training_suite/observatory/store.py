@@ -192,9 +192,9 @@ class Store:
             return
         with self.lock:
             data = json.dumps({"workflows": self.workflows, "curricula": self.curricula})
-        temporary = self.snapshot.with_suffix(".tmp")
-        temporary.write_text(data)
-        temporary.replace(self.snapshot)
+            temporary = self.snapshot.with_suffix(".tmp")
+            temporary.write_text(data)
+            temporary.replace(self.snapshot)
 
     def wait(self, version: int, timeout: float) -> int:
         with self.lock:

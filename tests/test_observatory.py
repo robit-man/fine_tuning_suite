@@ -1,10 +1,13 @@
 import time
 import json
+import os
 
-from training_suite.observatory import mcp_server
+from training_suite.observatory import mcp_server, paths
 from training_suite.observatory.estimate import Rate
+from training_suite.observatory.server import Observatory
 from training_suite.observatory.sources import Source
 from training_suite.observatory.store import Store
+from training_suite.observatory.summary import summary
 
 
 def test_rate_waits_for_live_increments_then_estimates():
@@ -34,6 +37,38 @@ def test_curriculum_stage_follows_linked_workflow_and_sums_estimates():
     view = store.view()["curricula"][0]
     assert view["stages"][0]["status"] == "running"
     assert view["remaining_seconds"] == 600 and not view["remaining_complete"]
+
+
+def test_curriculum_reload_keeps_live_stage_edits_at_the_same_revision(tmp_path, monkeypatch):
+    definitions = tmp_path / "curricula"
+    definitions.mkdir()
+    monkeypatch.setattr(paths, "CURRICULA", definitions)
+    monkeypatch.setenv("FTS_OBSERVATORY_STATE", str(tmp_path / "state"))
+    path = definitions / "voice.json"
+    definition = {"id": "voice", "revision": 1, "title": "Voice", "stages": [{"id": "capture", "title": "Capture"}]}
+    path.write_text(json.dumps(definition))
+    observatory = Observatory()
+    observatory.store.stage("voice", "capture", status="done")
+    observatory.load_curricula()
+    assert observatory.store.view()["curricula"][0]["stages"][0]["status"] == "done"
+
+    (definitions / "partial.json").write_text("{")
+    revised = {**definition, "revision": 2, "stages": [
+        {"id": "capture", "title": "Capture", "status": "done"}, {"id": "qualify", "title": "Qualification"},
+    ]}
+    path.write_text(json.dumps(revised))
+    observatory.load_curricula()
+    assert observatory.store.view()["curricula"][0]["stages"][-1]["id"] == "qualify"
+
+    path.write_text(json.dumps(definition))
+    observatory.load_curricula()
+    assert observatory.store.view()["curricula"][0]["revision"] == 2
+
+
+def test_summary_reports_unknown_eta_instead_of_zero():
+    store = Store()
+    store.curriculum({"id": "voice", "title": "Voice", "stages": [{"id": "fit", "title": "Fit", "status": "planned"}]})
+    assert "ETA unavailable" in summary(store.view())
 
 
 def test_curricula_prioritize_live_jobs_and_keep_recent_runs_above_history():
@@ -66,6 +101,17 @@ def test_jsonl_source_counts_passes_from_the_start_and_new_lines(tmp_path):
         handle.write('{"id": "c", "passed": true, "seconds": 4.5}\n')
     event = source.poll()
     assert event["done"] == 3 and event["metrics"]["seconds"] == 4.5
+
+
+def test_attaching_an_archived_log_preserves_its_age(tmp_path):
+    log = tmp_path / "finished.jsonl"
+    log.write_text('{"id": "finished"}\n')
+    os.utime(log, (100, 100))
+    store = Store()
+    source = Source({"workflow": "old", "type": "jsonl", "path": str(log), "total": 1})
+    store.report(source.poll())
+    workflow = store.view()["workflows"]["old"]
+    assert workflow["updated"] == 100 and workflow["status"] == "done"
 
 
 def test_regex_source_reads_progress_and_metrics(tmp_path):

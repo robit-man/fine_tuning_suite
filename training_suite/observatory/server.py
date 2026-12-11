@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import signal
 import threading
 import time
@@ -23,6 +25,7 @@ from training_suite.observatory.store import Store
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml"}
+LOG = logging.getLogger(__name__)
 
 
 class Observatory:
@@ -31,19 +34,26 @@ class Observatory:
         self.store = Store(state / "snapshot.json")
         self.probe = Probe()
         self.watcher = Watcher(self.store, state / "sources.json")
-        self.load_curricula()
+        self.load_curricula(restore_sources=True)
 
-    def load_curricula(self) -> None:
+    def load_curricula(self, *, restore_sources: bool = False) -> None:
         for path in sorted(paths.CURRICULA.glob("*.json")):
-            definition = json.loads(path.read_text())
-            known = self.store.curricula.get(definition["id"])
-            changed = known is None or known.get("revision") != definition.get("revision")
-            if changed:  # a new revision of the file replaces stages and its sources; otherwise live edits stay
-                self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
-            attached = {spec["id"] for spec in self.watcher.specs()}
-            for spec in definition.get("sources", []):
-                if changed or spec.get("id") not in attached:
-                    self.watcher.attach({"curriculum": definition["id"], **spec})
+            try:
+                definition = json.loads(path.read_text())
+                revision = definition.get("revision") or 0
+                with self.store.lock:
+                    known = self.store.curricula.get(definition["id"])
+                    current_revision = (known.get("revision") or 0) if known is not None else None
+                    changed = current_revision is None or revision > current_revision
+                    if changed:
+                        self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
+                if changed or (restore_sources and revision == current_revision):
+                    attached = {spec["id"] for spec in self.watcher.specs()}
+                    for spec in definition.get("sources", []):
+                        if changed or spec.get("id") not in attached:
+                            self.watcher.attach({"curriculum": definition["id"], **spec})
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error):
+                LOG.exception("Could not load curriculum %s", path)
 
     def state(self) -> dict:
         return {**self.store.view(), "resources": self.probe.view(), "sources": self.watcher.specs()}
@@ -56,7 +66,11 @@ class Observatory:
     def _saver(self) -> None:
         while True:
             time.sleep(15)
-            self.store.save()
+            self.load_curricula()
+            try:
+                self.store.save()
+            except OSError:
+                LOG.exception("Could not save the observatory snapshot")
 
 
 def handler(observatory: Observatory):

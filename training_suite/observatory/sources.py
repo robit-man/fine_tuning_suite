@@ -32,12 +32,14 @@ class Tail:
 
     def __init__(self, path: str):
         self.path, self.offset, self.inode, self.partial = path, 0, None, ""
+        self.modified: float | None = None
 
     def lines(self) -> list[str]:
         try:
             info = os.stat(self.path)
         except OSError:
             return []
+        self.modified = info.st_mtime
         if info.st_ino != self.inode or info.st_size < self.offset:
             self.inode, self.offset, self.partial = info.st_ino, 0, ""
         with open(self.path, "rb") as handle:
@@ -103,6 +105,8 @@ class Source:
             event["status"] = status
         first = not getattr(self, "reported", False)
         self.reported = True
+        if first and changed and self.tail is not None and event.get("status") != "running":
+            event["time"] = self.tail.modified
         return event if changed or first else None
 
     def _line(self, line: str, event: dict) -> bool:

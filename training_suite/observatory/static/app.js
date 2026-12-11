@@ -94,14 +94,15 @@ document.addEventListener("toggle", () => requestAnimationFrame(drawThreads), tr
 function connect() {
   const live = document.getElementById("live"), text = document.getElementById("live-text");
   const stream = new EventSource("/api/stream");
-  stream.onopen = () => { live.classList.add("on"); text.textContent = "live"; };
-  stream.onmessage = e => { if (!document.querySelector(".tip.on") || !latest) render(JSON.parse(e.data)); else pending = JSON.parse(e.data); };
+  stream.onmessage = e => {
+    live.classList.add("on");
+    text.textContent = "live";
+    render(JSON.parse(e.data));
+  };
   stream.onerror = () => { live.classList.remove("on"); text.textContent = "reconnecting"; };
 }
-let pending = null;
 setInterval(() => {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString();
-  if (pending && !document.querySelector(".tip.on")) { render(pending); pending = null; }
 }, 1000);
 fetch("/api/state").then(r => r.json()).then(render).finally(connect);
 

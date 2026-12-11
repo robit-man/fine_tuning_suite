@@ -31,11 +31,18 @@ def summary(state: dict) -> str:
     lines = []
     linked = set()
     for curriculum in state.get("curricula", []):
-        remaining = duration(curriculum["remaining_seconds"]) + ("" if curriculum["remaining_complete"] else "+")
+        if all(stage.get("status") in ("done", "skipped") for stage in curriculum["stages"]):
+            remaining = "complete"
+        elif curriculum["remaining_seconds"] > 0:
+            remaining = f"remaining ~{duration(curriculum['remaining_seconds'])}"
+            if not curriculum["remaining_complete"]:
+                remaining += " (partial estimate)"
+        else:
+            remaining = "ETA unavailable"
         clock = (f"running: {', '.join(curriculum['running'])}" if curriculum.get("running")
                  else "CLOCK STOPPED: nothing running" + (f" since {time.strftime('%H:%M', time.localtime(curriculum['idle_since']))}"
                                                           if curriculum.get("idle_since") else ""))
-        lines.append(f"{curriculum['title']}  (remaining ~{remaining}: {duration(curriculum.get('measured_seconds', 0))} measured, "
+        lines.append(f"{curriculum['title']}  ({remaining}: {duration(curriculum.get('measured_seconds', 0))} measured, "
                      f"{duration(curriculum.get('planned_seconds', 0))} planned; {clock})")
         for stage in curriculum["stages"]:
             eta = stage.get("eta_seconds")

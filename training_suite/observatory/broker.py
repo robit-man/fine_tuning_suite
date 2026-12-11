@@ -50,7 +50,11 @@ def summary(state: dict) -> dict:
 
 def available_mib(gpu: dict) -> int:
     """Memory a new lease can take without touching Ollama models or other leases."""
-    leased = sum(lease.get("mib") or 0 for lease in gpu.get("leases", []))
+    leases = gpu.get("leases", [])
+    if any(lease.get("state") == "revoking" or
+           (lease.get("exclusive") and lease.get("state") in ("pending", "active")) for lease in leases):
+        return 0
+    leased = sum(lease.get("mib") or 0 for lease in leases)
     taken = max(gpu.get("used_mib") or 0, leased + sum(m["mib"] for m in gpu.get("ollama", [])))
     return max(0, int((gpu.get("total_mib") or 0) - taken - MARGIN_MIB))
 
@@ -107,8 +111,9 @@ def fit(want: int, floor: int, choices: list[str] | None = None) -> dict | None:
     """
     from training_suite.observatory.resources import gpus as probe
 
-    rows = probe()
-    annotate(rows, discover(), ollama_models())
+    state = discover()
+    rows = probe(state)
+    annotate(rows, state, ollama_models())
     picks = [g for g in rows if not choices or str(g["index"]) in choices or g["uuid"] in choices]
     best = max(picks, key=lambda g: g["available_mib"], default=None)
     if not best or best["available_mib"] < floor:

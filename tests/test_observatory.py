@@ -155,6 +155,12 @@ def test_room_excludes_ollama_and_leases():
     assert available_mib(gpu) == 81920 - 52000 - 1024
     gpu["used_mib"] = 70000
     assert available_mib(gpu) == 81920 - 70000 - 1024
+    gpu["leases"] = [{"mib": 40000, "state": "revoking"}]
+    assert available_mib(gpu) == 0
+    gpu["leases"] = [{"mib": 40000, "state": "pending", "exclusive": True}]
+    assert available_mib(gpu) == 0
+    gpu["leases"][0]["exclusive"] = False
+    assert available_mib(gpu) == 81920 - 70000 - 1024
 
 
 def test_events_log_ollama_and_lease_changes():

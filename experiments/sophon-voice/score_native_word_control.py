@@ -114,6 +114,29 @@ def axis_response(rows, arm, on_axis, off_axis):
             "off_axis_median_absolute_change": median(neighboring_changes) if neighboring_changes else None}
 
 
+def applied_timing(pairs, scores, proof):
+    errors = []
+    registered = 0
+    for pair in pairs:
+        key = (100, f"{pair['case']}-marked")
+        window = proof[key].get("controlled_span_s")
+        if window is None:
+            continue
+        registered += 1
+        spans = scores[key]["context_spans"]
+        if spans is not None:
+            first, last = pair["target_indices"][0], pair["target_indices"][-1]
+            expected = spans[first][0], spans[last][1]
+            errors.append([1000 * abs(applied - recognized) for applied, recognized in zip(window, expected, strict=True)])
+    if not registered:
+        return None
+    return {"scope": "Unit-strength applied window against independently recognized target words",
+            "registered": registered, "comparable": len(errors),
+            "median_onset_error_ms": median(error[0] for error in errors) if errors else None,
+            "median_offset_error_ms": median(error[1] for error in errors) if errors else None,
+            "within_120_ms_both_boundaries": sum(max(error) <= 120 for error in errors)}
+
+
 def recognize(args, plan, text, proof, pins):
     args.out.mkdir(mode=0o700, exist_ok=True)
     scorer = WaveformScorer(args)
@@ -200,7 +223,8 @@ def acoustics(args, plan, proof, pins):
                                            "plain_decoder_batches_exact_pairs": sum(row["plain_decoder_batches_exact"] for row in rows),
                                            "ordered_steps": sum(row.get("ordered_steps", 0) for row in rows),
                                            "steps_with_timing": sum("graded_projection" in row for row in rows) * 3,
-                                           "registered_steps": len(rows) * 3, "isolated_axis_response": axis_summary, "rows": rows})
+                                           "registered_steps": len(rows) * 3, "isolated_axis_response": axis_summary,
+                                           "applied_timing": applied_timing(plan["pairs"], scores, proof), "rows": rows})
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 64,
+  "revision": 69,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -222,8 +222,32 @@
     {
       "id": "expression-calibrated-native-replay",
       "title": "Qualify the calibrated controls on the independent word panel",
+      "status": "failed",
+      "note": "All 264 waveforms were deterministic and the 22 plain controls stayed exact. The signed controller reached 20/66 graded steps, versus 50 needed. Unit strength produced 23 word edits versus 21 for stock. The applied timing window missed the end boundary by a median 151 ms."
+    },
+    {
+      "id": "expression-whisper-clock-training",
+      "title": "Train the native word clock against the release timing reference",
+      "status": "done",
+      "note": "Collected release Whisper timing on 156 training waveforms. On 20 independently scorable untouched waveforms, the trained clock after the decoder readiness bound reached 29/75 ms median onset/offset error and 14/20 cases within 120 ms at both boundaries. Nine raw onsets needed readiness clamping."
+    },
+    {
+      "id": "expression-whisper-timed-replay",
+      "title": "Test the trained clock with all expression commands held fixed",
+      "status": "failed",
+      "note": "Retiming alone reached 23/77 ms median applied onset/offset error, with both boundaries within 120 ms on 13/20 comparable cases. All 22 plain waveforms remained exact. Only 21/66 registered strength comparisons ordered correctly, below 50/66. Unit strength made 22 word edits versus 21 stock over 225 words."
+    },
+    {
+      "id": "expression-stock-aware-targets",
+      "title": "Fit signed targets using the voice's existing acoustic contrast",
+      "status": "done",
+      "note": "On optimizer-script checks, exact marked stock contrast reduced level error from 4.15 to 3.55 dB and improved direction from 5/13 to 7/13. Pitch error rose from 3.27 to 3.70 semitones. This is an archived-audio diagnostic."
+    },
+    {
+      "id": "expression-stock-mel-level",
+      "title": "Train the level control from available native decoder frames",
       "status": "waiting",
-      "note": "Use the frozen acoustic calibration, signed response head and predicted word timing on the independent 22-pair panel. Score all 66 graded comparisons plus unchanged plain prompts, lexical retention, isolated controls and speaker similarity."
+      "note": "Estimate stock level from the mel frames available before the first controlled audio chunk. Train on optimizer scripts and verify both emitted level and acoustic readiness before applying the observer to independent expressions."
     },
     {
       "id": "delivery-style-targets",

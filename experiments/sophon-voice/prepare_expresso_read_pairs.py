@@ -97,7 +97,7 @@ def choose_groups(shards, excluded, groups_per_fold, control):
     for (speaker, key), group in sorted(variants.items(), key=lambda item: (item[0][1], item[0][0])):
         fold = SPEAKER_FOLDS[speaker]
         text_fold = "dev" if int(key[:8], 16) % 4 == 0 else "train"
-        if fold != text_fold or counts[speaker] >= groups_per_fold[fold]:
+        if fold != text_fold or fold not in groups_per_fold or counts[speaker] >= groups_per_fold[fold]:
             continue
         if "default" in group and len(group) >= 2:
             selected.append((speaker, key, group))
@@ -129,11 +129,11 @@ def load_waveforms(shards, groups):
     return audio
 
 
-def to_model_wav(raw):
+def to_model_wav(raw, min_seconds=2.):
     signal, rate = sf.read(io.BytesIO(raw), dtype="float32")
     if signal.ndim != 1 or rate <= 0 or not np.isfinite(signal).all():
         return None
-    if not 2 * rate <= len(signal) <= 12 * rate or not np.any(signal):
+    if not min_seconds * rate <= len(signal) <= 12 * rate or not np.any(signal):
         return None
     if rate != SAMPLE_RATE:
         factor = gcd(rate, SAMPLE_RATE)
@@ -151,7 +151,9 @@ def prepare(args):
     snapshot = json.loads(args.snapshot.read_text())
     holdouts = json.loads(args.holdout.read_text())
     shards = verify_shards(args.source, snapshot)
-    group_limit = {"train": args.train_groups_per_speaker, "dev": args.dev_groups_per_speaker}
+    group_limit = {"train": args.train_groups_per_speaker}
+    if not args.training_only:
+        group_limit["dev"] = args.dev_groups_per_speaker
     groups = choose_groups(shards, set(holdouts["text_sha256"]), group_limit, args.control)
     raw = load_waveforms(shards, groups)
     with tempfile.TemporaryDirectory(dir=args.out.parent, prefix=".expresso-") as scratch:
@@ -171,7 +173,7 @@ def prepare(args):
             group_pcm = set()
             for direction in sorted(group, key=lambda name: (name != "default", name)):
                 shard, index, row = group[direction]
-                wav = to_model_wav(raw[shard, index])
+                wav = to_model_wav(raw[shard, index], args.min_seconds)
                 if wav is None:
                     excluded_duration += 1
                     continue
@@ -211,7 +213,7 @@ def prepare(args):
                     contrast["emphasis_span"] = take["emphasis_span"]
                 pairs.append(contrast)
         if {row["split"] for row in pairs} != set(group_limit):
-            raise ValueError("both training and development need usable matched contrasts")
+            raise ValueError("each requested split needs usable matched contrasts")
         source_records = []
         for shard, digest in shards.items():
             dest = f"source/{shard.name}"
@@ -233,6 +235,7 @@ def prepare(args):
                    "control": args.control,
                    "pairs_by_split": Counter(row["split"] for row in pairs),
                    "pairs_by_style": Counter(row["style"] for row in pairs),
+                   "minimum_duration_s": args.min_seconds,
                    "excluded_duration_or_signal": excluded_duration,
                    "holdout_sha256": sha256_file(args.holdout), "pairs_sha256": sha256_file(root / "pairs.json"),
                    "verification": verified}
@@ -247,10 +250,14 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--train-groups-per-speaker", type=int, default=64)
     parser.add_argument("--dev-groups-per-speaker", type=int, default=24)
+    parser.add_argument("--training-only", action="store_true", help="Extract only the established training fold")
+    parser.add_argument("--min-seconds", type=float, default=2., help="Minimum recording duration for this cohort")
     parser.add_argument("--control", choices=("delivery", "emphasis"), default="delivery")
     args = parser.parse_args()
     if min(args.train_groups_per_speaker, args.dev_groups_per_speaker) < 1 or args.out.exists():
         parser.error("choose positive group limits and a new output directory")
+    if not 0 < args.min_seconds <= 12:
+        parser.error("minimum duration must be greater than zero and at most 12 seconds")
     prepare(args)
 
 

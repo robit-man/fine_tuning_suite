@@ -15,6 +15,32 @@ from register_native_word_control import spans
 from replay_native_decoder_control import read_replay_panel
 
 
+def schedule_word_window(row, text, span, tick, features, frames, weights, *, marked, prefix_enabled):
+    cursors = row["text_alignment"]["pre_step_cursors"]
+    numeric, acoustic = timing_features(text, features, span, tick, cursors, frames)
+    normalized = (numeric - weights["center"]) / weights["scale"] / np.sqrt(len(numeric))
+    design = np.concatenate(([1., float(marked)], normalized, acoustic if prefix_enabled else []))
+    estimate = native_seconds(tick) + design @ weights["prefix_weights" if prefix_enabled else "text_weights"]
+    if not all(map(math.isfinite, estimate)) or estimate[0] >= estimate[1]:
+        raise ValueError(f"Invalid boundary prediction for {row['id']}")
+    ready_tick = max((covered for _, ready_at, _, covered in row["native_adapter_plans"] if ready_at <= tick), default=0)
+    earliest = .32 * (round(native_seconds(ready_tick) / .02) // 16)
+    start, end = max(0., earliest, float(estimate[0])), min(row["replay_samples"] / 24000, float(estimate[1]))
+    return estimate.tolist(), earliest, [start, end] if start < end else None
+
+
+def predict_word_window(row, marked, frames, weights, prefix_enabled):
+    """Use the compiled cursor and ready decoder samples to schedule a marked word."""
+    before, rest = row["tagged_text"].split("<strong>", 1)
+    phrase, after = rest.split("</strong>", 1)
+    cursors = row["text_alignment"]["pre_step_cursors"]
+    tick = next(pos for pos, cursor in enumerate(cursors) if cursor in marked)
+    recent = cursors[max(0, tick - 10):tick]
+    features = [len(marked), len(phrase), len(recent) / max(1, len(set(recent))), np.log1p(tick), int(tick == 0)]
+    return schedule_word_window(row, before + phrase + after, (len(before), len(before) + len(phrase)), tick, features,
+                                frames, weights, marked=True, prefix_enabled=prefix_enabled)
+
+
 def predict(args, panel, cases, fit, clocks):
     weights_path = args.fit.with_name("parameters.npz")
     if (digest(weights_path) != fit["weights_sha256"]
@@ -35,26 +61,10 @@ def predict(args, panel, cases, fit, clocks):
             clock = row["text_alignment"]
             if ids != clock["token_ids"] or not marked or clock["text_context_length"]:
                 raise ValueError(f"Native word compilation differs for {name}")
-            before, rest = tagged.split("<strong>", 1)
-            phrase, after = rest.split("</strong>", 1)
-            cursors = clock["pre_step_cursors"]
-            tick = next(pos for pos, cursor in enumerate(cursors) if cursor in marked)
-            recent = cursors[max(0, tick - 10):tick]
-            seed = [len(marked), len(phrase), len(recent) / max(1, len(set(recent))), np.log1p(tick), int(tick == 0)]
             frames = load_file(args.stock / f"{name}.safetensors")["frames"].float().numpy()
-            numeric, acoustic = timing_features(before + phrase + after, seed, (len(before), len(before) + len(phrase)),
-                                                  tick, cursors, frames)
-            normalized = (numeric - weights["center"]) / weights["scale"] / np.sqrt(len(numeric))
-            design = np.concatenate(([1., 1.], normalized, acoustic if prefix_enabled else []))
-            estimate = native_seconds(tick) + design @ weights["prefix_weights" if prefix_enabled else "text_weights"]
-            if not all(map(math.isfinite, estimate)) or estimate[0] >= estimate[1]:
-                raise ValueError(f"Invalid independent boundary prediction for {name}")
-            ready_tick = max((covered for _, ready_at, _, covered in row["native_adapter_plans"] if ready_at <= tick), default=0)
-            earliest = .32 * (round(native_seconds(ready_tick) / .02) // 16)
-            start, end = max(0., earliest, float(estimate[0])), min(row["replay_samples"] / 24000, float(estimate[1]))
+            estimate, earliest, available = predict_word_window(row, marked, frames, weights, prefix_enabled)
             predicted.append({"id": name, "waveform_sha256": row["waveform_sha256"], "old_window": cases[name]["estimated_s"],
-                              "inferred_window": estimate.tolist(), "earliest_ready_chunk_s": earliest,
-                              "available_window": [start, end] if start < end else None})
+                              "inferred_window": estimate, "earliest_ready_chunk_s": earliest, "available_window": available})
             print(f"progress {index}/{len(cases)} predict native boundary {name}", flush=True)
     return predicted
 

@@ -107,9 +107,11 @@ def pairs(args):
             spans.setdefault(sample_id, set()).update(pair_spans[role])
             labels[sample_id] = sample["audio"]
         output.append({**pair, "target_indices": target_indices, "word_clocks": pair_spans})
-    actors = {fold: {row["speaker_id"] for row in output if row["split"] == fold} for fold in ("train", "dev")}
+    folds = {"train"} if getattr(args, "training_only", False) else {"train", "dev"}
+    actors = {fold: {row["speaker_id"] for row in output if row["split"] == fold} for fold in folds}
     scripts = {fold: {row["text_sha256"] for row in output if row["split"] == fold} for fold in actors}
-    if (not all(actors.values()) or actors["train"] & actors["dev"] or scripts["train"] & scripts["dev"]
+    if ({row["split"] for row in output} != folds
+            or actors["train"] & actors.get("dev", set()) or scripts["train"] & scripts.get("dev", set())
             or sum(training["qualified"].values()) != len(output)):
         raise ValueError("local emphasis requires complete actor- and script-disjoint registered folds")
     return output, spans, labels
@@ -137,4 +139,5 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True, type=Path)
     for name in ("pairs-sha256", "corpus-sha256"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--training-only", action="store_true", help="Measure a registered training-only expansion")
     run(parser.parse_args())

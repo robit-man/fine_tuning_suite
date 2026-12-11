@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 69,
+  "revision": 72,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -246,8 +246,26 @@
     {
       "id": "expression-stock-mel-level",
       "title": "Train the level control from available native decoder frames",
+      "status": "failed",
+      "note": "The collector saw the first affected mel context for all 59 marked recordings and reproduced every original PCM. On 13 held cases the previous signed target averaged 4.15 dB error and 5 correct signs. The direct mel fit reached 4.62 dB and 5 signs, and the stock subtraction fit reached 4.30 dB and 5 signs. No candidate advanced."
+    },
+    {
+      "id": "expression-stock-level-pretraining",
+      "title": "Pretrain acoustic level estimation on ordinary original speech",
+      "status": "failed",
+      "note": "97 exact stock replays yielded 454 observed contexts from 510 registered words. On 93 ordinary checks error improved from 2.86 to 2.55 dB. On the 13 marked checks, the calibrated gain reached 4.19 dB and 6 directions, and the blend reached 4.06 dB and 5 directions. Neither beat both baseline marks."
+    },
+    {
+      "id": "expression-marked-supervision-expansion",
+      "title": "Expand the paired human emphasis training set",
+      "status": "done",
+      "note": "Verified 38 new training pairs from 53 short original recordings. The unchanged neighboring-word alignment rules qualified 28 pairs, including 25 with usable pitch. Generated and exactly replayed all 43 original Talker prompts linked to those pairs."
+    },
+    {
+      "id": "expression-expanded-marked-fit",
+      "title": "Fit signed expression on the expanded marked recordings",
       "status": "waiting",
-      "note": "Estimate stock level from the mel frames available before the first controlled audio chunk. Train on optimizer scripts and verify both emitted level and acoustic readiness before applying the observer to independent expressions."
+      "note": "Independently locate the corresponding words in the 43 original Talker captures and register comparable human-to-stock training targets. Refit level and pitch on the expanded training scripts with the previously held scripts reserved."
     },
     {
       "id": "delivery-style-targets",

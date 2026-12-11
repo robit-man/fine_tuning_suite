@@ -1,13 +1,13 @@
 {
   "id": "phosphor-voice",
-  "revision": 11,
+  "revision": 12,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
     {
       "name": "Human waveform reconstruction",
       "target": "At most 1.5 percentage points added word error on the 200-clip panel",
-      "current": "The prior diagnostic reached 3.09% without the residual, against 2.28% on the source. The independent 200-clip qualification is the current gate."
+      "current": "The independent 200-clip code-only comparison reached 3.49% word error against 2.53% on the source, passing the 1.5 percentage point allowance."
     },
     {
       "name": "Voice pilot",
@@ -79,8 +79,8 @@
     {
       "id": "fresh-qualification",
       "title": "Qualify code-only reconstruction on the independent voice panel",
-      "status": "planned",
-      "note": "Fit the frozen recipe on 200 held-out clips. Score emitted codes, word error, speaker similarity and timing."
+      "status": "done",
+      "note": "The offline word error allowance passed at 0.97 percentage points added. The acoustic retry retained every pair, with code-only pitch available on 199 of 200 clips. Blind listening and voice campaign admission remain open."
     },
     {
       "id": "corpus-provenance",

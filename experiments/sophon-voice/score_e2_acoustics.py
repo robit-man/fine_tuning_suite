@@ -53,17 +53,22 @@ def run(args):
         frames = min(len(source_pitch), len(render_pitch))
         jointly_voiced = source_voiced[:frames] & render_voiced[:frames]
         union = source_voiced[:frames] | render_voiced[:frames]
-        if not union.any() or not jointly_voiced.any():
-            raise ValueError("the paired recording lacks jointly voiced acoustic frames")
-        pitch_error = np.abs(12 * np.log2(render_pitch[:frames][jointly_voiced] / source_pitch[:frames][jointly_voiced]))
-        source_db, render_db = source_energy[:frames][union], render_energy[:frames][union]
-        return {
+        metrics = {
             "speaker_cosine": float(source_vector @ render_vector),
-            "voiced_intersection_over_union": float(jointly_voiced.sum() / union.sum()),
-            "median_absolute_pitch_semitones": float(np.median(pitch_error)),
-            "median_loudness_contour_error_db": float(np.median(np.abs((source_db - np.median(source_db))
-                                                                      - (render_db - np.median(render_db))))),
+            "voiced_intersection_over_union": None,
+            "median_absolute_pitch_semitones": None,
+            "median_loudness_contour_error_db": None,
         }
+        if union.any():
+            metrics["voiced_intersection_over_union"] = float(jointly_voiced.sum() / union.sum())
+            source_db, render_db = source_energy[:frames][union], render_energy[:frames][union]
+            loudness_error = np.abs((source_db - np.median(source_db)) - (render_db - np.median(render_db)))
+            metrics["median_loudness_contour_error_db"] = float(np.median(loudness_error))
+        if jointly_voiced.any():
+            pitch_error = np.abs(12 * np.log2(render_pitch[:frames][jointly_voiced]
+                                             / source_pitch[:frames][jointly_voiced]))
+            metrics["median_absolute_pitch_semitones"] = float(np.median(pitch_error))
+        return metrics
 
     def read_renders(path):
         plan = json.loads((path / "run.json").read_bytes())
@@ -93,8 +98,13 @@ def run(args):
         rows.append({"id": row["id"], "speaker": row["speaker"], "arms": candidates})
         print(f"{len(rows)}/{len(cases)} {row['id']}", flush=True)
     (args.out / "rows.json").write_text(json.dumps(rows, indent=2) + "\n")
-    arms = {label: {metric: median(row["arms"][label][metric] for row in rows) for metric in metrics}
-            for label, metrics in rows[0]["arms"].items()}
+    arms, valid_cases = {}, {}
+    for label, metrics in rows[0]["arms"].items():
+        arms[label], valid_cases[label] = {}, {}
+        for metric in metrics:
+            measured = [value for row in rows if (value := row["arms"][label][metric]) is not None]
+            arms[label][metric] = median(measured) if measured else None
+            valid_cases[label][metric] = len(measured)
     report = {
         "scope": "matched reconstructed human utterances and same-speaker enrollment probes",
         "cases": len(rows), "device": "CPUExecutionProvider", "speaker_model_sha256": args.speaker_model_sha256,
@@ -103,6 +113,7 @@ def run(args):
         "tools": {name: importlib.metadata.version(name) for name in ("librosa", "onnxruntime", "torchaudio")},
         "pitch_method": {"algorithm": "pYIN", "fmin_hz": 65, "fmax_hz": 500, "hop_samples": hop},
         "median_case_metrics": arms,
+        "valid_cases_per_metric": valid_cases,
     }
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 

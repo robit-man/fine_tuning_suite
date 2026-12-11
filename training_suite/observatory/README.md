@@ -84,7 +84,8 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
   it toward the rate. A workflow starts fresh samples when it leaves a queue or pause, or when its progress unit changes.
   Reattaching a finished feed preserves its last activity time so earlier work stays in its place in history.
   Reattaching the same live source at the same count preserves its progress history and ETA.
-  When some concurrent workflows have no rate yet, the stage displays the longest available measured ETA as partial.
+  When some concurrent workflows have no rate yet, the measured ETA is partial. A longer planned stage estimate
+  still applies until the rest of its work supplies timing.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
   A failed stage needs a recovery plan before contributing to the remaining time.

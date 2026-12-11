@@ -342,6 +342,28 @@ def test_running_eta_is_partial_while_linked_scoring_is_pending(monkeypatch):
     assert curriculum["remaining_complete"]
 
 
+def test_partial_preparation_eta_does_not_replace_a_longer_stage_plan(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [{"id": "fit", "estimate_minutes": 3}]})
+    store.report({"workflow": "train", "curriculum": "voice", "stage": "fit", "status": "pending"})
+    for step in range(4):
+        store.report({"workflow": "prepare", "curriculum": "voice", "stage": "fit",
+                      "done": step, "total": 5, "time": 970 + step * 10})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["stages"][0]["eta_seconds"] == 20
+    assert curriculum["remaining_seconds"] == curriculum["planned_seconds"] == 150
+    assert curriculum["stages"][0]["eta_kind"] == "estimate-elapsed"
+
+    store.report({"workflow": "prepare", "status": "done"})
+    for step in range(4):
+        store.report({"workflow": "train", "status": "running", "done": step, "total": 15,
+                      "time": 1000 + step * 5})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["remaining_seconds"] == curriculum["measured_seconds"] == 60
+    assert curriculum["stages"][0]["eta_kind"] == "measured"
+
+
 def test_live_rate_omits_time_waiting_for_a_workflow(tmp_path):
     snapshot = tmp_path / "state.json"
     store = Store(snapshot)

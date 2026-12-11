@@ -219,6 +219,10 @@ class Store:
                         if w["status"] in ("pending", "running", "stale", "waiting") and w.get("kind") != "server"]
                 stage["eta_seconds"] = max((eta for eta in etas if eta is not None), default=None)
                 stage["eta_partial"] = stage["eta_seconds"] is not None and None in etas
+            planned_left = stage.get("estimate_minutes")
+            elapsed_plan = stage.get("status") == "running" and stage.get("started") is not None
+            if planned_left is not None:
+                planned_left = planned_left * 60 - (now - stage["started"] if elapsed_plan else 0)
             if stage.get("status") == "failed":
                 known = False
             elif stage.get("status") in ("done", "skipped"):
@@ -238,22 +242,18 @@ class Store:
                     and w.get("kind") != "server" for w in linked
                 )
                 known = known and left > 0 and covers_other_work
-            elif stage.get("eta_seconds") is not None:
+            elif stage.get("eta_seconds") is not None and (
+                not stage.get("eta_partial") or planned_left is None or stage["eta_seconds"] >= planned_left
+            ):
                 stage_measured = stage["eta_seconds"]
                 stage["eta_kind"] = "measured"
                 known = known and not stage.get("eta_partial")
-            elif stage.get("estimate_minutes") is not None:
-                left = stage["estimate_minutes"] * 60
-                if stage.get("status") == "running" and stage.get("started"):
-                    elapsed = now - stage["started"]
-                    stage["over_estimate"] = elapsed > left
-                    left = max(left - elapsed, 0)
-                    stage["eta_kind"] = "estimate-elapsed"
-                else:
-                    stage["eta_kind"] = "planned"
+            elif planned_left is not None:
+                stage["over_estimate"] = planned_left < 0
+                stage["eta_kind"] = "estimate-elapsed" if elapsed_plan else "planned"
                 stage["eta_is_estimate"] = True
-                stage["left_seconds"] = round(left)
-                stage_planned = left
+                stage_planned = max(planned_left, 0)
+                stage["left_seconds"] = round(stage_planned)
             else:
                 known = False
             if stage.get("status") == "running":

@@ -142,7 +142,8 @@ def handler(observatory: Observatory):
                 return {"curriculum": body["id"], "sources": ids}
             if route == "/api/stage":
                 store.stage(body["curriculum"], body["stage"], status=body.get("status"), note=body.get("note"),
-                            workflows=body.get("workflows"), estimate_minutes=body.get("estimate_minutes"))
+                            workflows=body.get("workflows"), estimate_minutes=body.get("estimate_minutes"),
+                            remaining_minutes=body.get("remaining_minutes"))
                 return {"ok": True}
             if route == "/api/attach":
                 return {"source": watcher.attach(body)}

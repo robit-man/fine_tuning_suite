@@ -42,7 +42,10 @@ TOOLS = [
      {"curriculum": {"type": "string"}, "stage": {"type": "string"},
       "status": {"type": "string", "enum": ["pending", "waiting", "running", "done", "failed", "skipped"]},
       "note": {"type": "string"}, "workflows": {"type": "array", "items": {"type": "string"}},
-      "estimate_minutes": {"type": "number"}}, ["curriculum", "stage"]),
+      "estimate_minutes": {"type": "number"},
+      "remaining_minutes": {"type": "number", "minimum": 0,
+                            "description": "Revised running-stage estimate from now. Zero clears it."}},
+     ["curriculum", "stage"]),
     ("observe_curriculum", "Define or replace a curriculum: id, title, goal, targets, stages "
      "[{id,title,status,workflows,estimate_minutes,note}], optional sources.",
      {"curriculum": {"type": "object"}}, ["curriculum"]),

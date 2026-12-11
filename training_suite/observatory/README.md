@@ -49,6 +49,7 @@ from its linked workflows. Planned estimates fill in where nothing has been meas
 them as estimates. Raise `revision` to make the running daemon reload a changed file on its next 15-second check.
 Live stage edits go through
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
+Use `remaining_minutes=12` to revise a running stage's remaining time from now. Set it to zero to clear the revision.
 
 ETAs come from a smoothed rate of live increments. A workflow shows no ETA until it has three timed increments.
 
@@ -79,6 +80,8 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
   it toward the rate. A change from generated replays to scored prompts starts a new timing sample.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
+- **Revised**: a running stage with a reported `remaining_minutes` counts down from the time of that report.
+  Use it to cover the whole stage when measured workflow ETAs cover only individual steps.
 - The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only
   running stages move it. A `server` workflow (a decoder, a site) doesn't count as progress.
 - A stage links the workflows it lists, plus every workflow that reports its `curriculum` and `stage`.

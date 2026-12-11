@@ -205,6 +205,26 @@ def test_stage_links_reported_workflows_and_splits_measured_from_planned():
     assert view["idle_since"] is None
 
 
+def test_revised_stage_eta_starts_when_reported_and_survives_restart(tmp_path, monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    snapshot = tmp_path / "state.json"
+    store = Store(snapshot)
+    store.curriculum({"id": "c", "stages": [{"id": "a", "estimate_minutes": 5}]})
+    for step in range(4):
+        store.report({"workflow": "w", "curriculum": "c", "stage": "a",
+                      "done": step, "total": 10, "time": 500 + step * 10})
+    store.stage("c", "a", remaining_minutes=4)
+    state = store.view()["curricula"][0]
+    assert state["remaining_seconds"] == state["planned_seconds"] == 240
+    assert state["stages"][0]["eta_kind"] == "revised-estimate"
+    now += 30
+    restored = Store(snapshot)
+    assert restored.view()["curricula"][0]["remaining_seconds"] == 210
+    restored.stage("c", "a", remaining_minutes=0)
+    assert restored.view()["curricula"][0]["stages"][0]["eta_kind"] == "measured"
+
+
 def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     from training_suite.observatory.store import Store
 

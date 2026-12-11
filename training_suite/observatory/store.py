@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 from pathlib import Path
@@ -110,11 +111,18 @@ class Store:
             self.curricula[curriculum["id"]] = curriculum
             self._bump()
 
-    def stage(self, curriculum_id: str, stage_id: str, **fields) -> None:
+    def stage(self, curriculum_id: str, stage_id: str, *, remaining_minutes: float | None = None, **fields) -> None:
+        if remaining_minutes is not None and (not isinstance(remaining_minutes, (int, float))
+                                              or not math.isfinite(remaining_minutes) or remaining_minutes < 0):
+            raise ValueError("remaining_minutes must be a finite nonnegative number")
         with self.lock:
             for stage in self.curricula[curriculum_id]["stages"]:
                 if stage["id"] == stage_id:
                     stage.update({k: v for k, v in fields.items() if v is not None})
+                    if remaining_minutes:
+                        stage["estimated_end"] = time.time() + remaining_minutes * 60
+                    elif remaining_minutes == 0 or fields.get("status") in ("done", "skipped", "failed"):
+                        stage.pop("estimated_end", None)
                     self._bump()
                     break
             else:
@@ -151,7 +159,7 @@ class Store:
 
         A stage links the workflows it lists and any workflow reporting this curriculum and stage. A running stage
         with no measured rate counts its estimate minus the time it has run. Planned estimates for stages not yet
-        started do not shrink with the clock, so the view also says when nothing is running.
+        started do not shrink with the clock. A live revision is timed from the report that supplied it.
         """
         stages, measured, planned, known = [], 0.0, 0.0, True
         active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
@@ -176,6 +184,14 @@ class Store:
             if stage.get("status") in ("done", "skipped"):
                 if stage.get("started") and stage.get("finished"):
                     stage["actual_seconds"] = round(stage["finished"] - stage["started"])
+            elif stage.get("status") == "running" and stage.get("estimated_end") is not None:
+                left = stage["estimated_end"] - now
+                stage["over_estimate"] = left < 0
+                stage["eta_kind"] = "revised-estimate"
+                stage["eta_is_estimate"] = True
+                stage["left_seconds"] = round(max(left, 0))
+                planned += max(left, 0)
+                known = known and left > 0
             elif stage.get("eta_seconds") is not None:
                 measured += stage["eta_seconds"]
                 stage["eta_kind"] = "measured"

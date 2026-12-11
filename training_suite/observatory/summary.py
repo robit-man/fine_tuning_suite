@@ -46,7 +46,12 @@ def summary(state: dict) -> str:
                      f"{duration(curriculum.get('planned_seconds', 0))} planned; {clock})")
         for stage in curriculum["stages"]:
             eta = stage.get("eta_seconds")
-            note = f" eta {duration(eta)}" if eta else (f" est {stage['estimate_minutes']}m" if stage.get("estimate_minutes") and stage["status"] != "done" else "")
+            note = ""
+            if stage.get("eta_is_estimate"):
+                note = (" over estimate" if stage.get("over_estimate")
+                        else f" est {duration(stage['left_seconds'])} left")
+            elif eta:
+                note = f" eta {duration(eta)}"
             lines.append(f"  {stage['status']:>8}  {stage['title']}{note}")
             for workflow_id in stage.get("workflows", []):
                 linked.add(workflow_id)

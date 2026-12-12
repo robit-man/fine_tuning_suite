@@ -90,6 +90,10 @@ def test_pitch_period_splice_keeps_pitch_and_skips_aperiodic_audio(monkeypatch):
             amounts.append(direction * (len(result[0]) - len(source)) if result is not None else 0)
         assert all(left <= right for left, right in zip(amounts, amounts[1:]))
         assert amounts[-1] > amounts[0]
+        calibrated = [pitch_period_splice(source, direction * request, ordered=True, peak_delta=direction * 1800)
+                      for request in (600, 1200, 1800)]
+        durations = [direction * (len(result[0]) - len(source)) for result in calibrated]
+        assert 0 < durations[0] < durations[1] < durations[2] <= len(source) // 4
 
 
 def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatch):

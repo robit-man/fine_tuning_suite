@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 143,
+  "revision": 145,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -614,6 +614,12 @@
       "title": "Check ordered pitch-matched timing from a fixed set of joins",
       "status": "failed",
       "note": "On the same 2,630 requested sample steps, 770 ordered, 1,860 tied and zero reversed. Unit strength passed word retention on both recognizers with 15 fewer Whisper edits and a CTC tie over 3,063 words. Whisper word and pause timing and CTC pause timing missed. All six training style fits retained stock."
+    },
+    {
+      "id": "delivery-native-cadence-calibrated-splice",
+      "title": "Calibrate cadence strengths within each word's valid timing range",
+      "status": "failed",
+      "note": "On 2,630 requested sample steps, 1,774 ordered and 856 tied. The number of ordered changes at least 5 ms was 533 versus 529 before calibration. Whisper and CTC made nine and six fewer word edits at unit strength. Both word and pause timing scores worsened at unit strength, and full training fits retained stock."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

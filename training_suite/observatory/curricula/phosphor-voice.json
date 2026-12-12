@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 172,
+  "revision": 176,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -775,9 +775,37 @@
     {
       "id": "delivery-native-pause-quiet-interior",
       "title": "Train safe insertion points inside sustained pauses",
+      "status": "failed",
+      "estimate_minutes": 10,
+      "note": "The 70 ms window retained 66/77 eligible sites. With zero proposed cuts inside protected words the first-center fit detected 7/77 against 20 required."
+    },
+    {
+      "id": "delivery-native-pause-buffered-interior",
+      "title": "Train cuts inside a quiet span in the ready audio buffer",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Proposal-specific midpoint scoring found 13/77 with no protected cuts. The first-center comparison found seven. Required 20."
+    },
+    {
+      "id": "delivery-native-pause-buffered-trigger",
+      "title": "Join buffered pause evidence to protected insertion placement",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Same-packet evidence increased protected midpoint detection from 13/77 to 17/77. No proposed cut landed inside known speech. Required 20/77."
+    },
+    {
+      "id": "delivery-native-pause-span-acoustics",
+      "title": "Fit the pause placement scorer on sustained-span acoustics",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Span duration and energy tied at 17/77 with zero protected cuts. The 70 ms midpoint pool contained 20 valid candidates and eight in protected speech. Filtering kept 17 valid candidates and no protected cuts."
+    },
+    {
+      "id": "delivery-native-pause-expanded-protection",
+      "title": "Expand pause protection training with additional original Talker scripts",
       "status": "planned",
       "estimate_minutes": 10,
-      "note": "Learn placement within sustained two-sided quiet from the training audio and keep the current independent clips out of candidate development. Freeze a fresh panel before opening audio for a revised checkpoint."
+      "note": "65 additional scripts have verified native WAVs, frame traces and paired recognizer clocks. Exclude all old optimizer and independent scripts. Keep the 64-script gate and reserve a fresh independent panel for any selected fit."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -187,6 +187,30 @@ def test_qualification_selects_once_in_each_quiet_run(monkeypatch):
     np.testing.assert_array_equal(action_indices(quiet, scores, .7), [1, 6])
 
 
+def test_pause_trigger_never_reads_the_next_ready_packet(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from fit_native_pause_interior import HOP, buffered_centers, centered_quiet, first_packet_groups, span_triggers
+
+    ends = np.arange(1, 11) * HOP
+    edges = np.array([0, 5 * HOP, 10 * HOP])
+    packets = np.searchsorted(edges, ends, side="left")
+    quiet = np.ones(10, dtype=bool)
+    eligible = centered_quiet(quiet, ends, edges, width=3)
+    np.testing.assert_array_equal(np.flatnonzero(eligible), [1, 2, 3, 6, 7, 8])
+    groups = first_packet_groups(eligible, quiet, np.full(10, "line"), packets)
+    np.testing.assert_array_equal(buffered_centers(groups, np.zeros(10))["midpoint"], [2])
+
+    scores = np.zeros(10)
+    scores[6:9] = 1.
+    np.testing.assert_array_equal(span_triggers(scores, groups, .5)["any_frame"], [False])
+    scores[[1, 3]] = 1.
+    np.testing.assert_array_equal(span_triggers(scores, groups, .5)["any_frame"], [True])
+    np.testing.assert_array_equal(span_triggers(scores, groups, .5)["two_adjacent_frames"], [False])
+    scores[2] = 1.
+    np.testing.assert_array_equal(span_triggers(scores, groups, .5)["two_adjacent_frames"], [True])
+
+
 def test_acoustic_pause_features_follow_the_emitted_frame_clock(monkeypatch, tmp_path):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

@@ -84,7 +84,7 @@ def capture_index(registered, root, sources, voice_sha256):
     for style, group in registered["panels"].items():
         panel = read_pinned(Path(group["panel"]["path"]), group["panel"]["sha256"])
         indexed = {case: {"style": style, "id": case, "language": language, "text": text,
-                          "script": group["cases"][case]["text_sha256"], "fold": group["cases"][case]["fold"],
+                          "script": group["cases"][case]["text_sha256"], "fold": group["cases"][case].get("fold"),
                           "neutral": group["cases"][case]["neutral"], "directed": group["cases"][case]["directed"],
                           "arms": {}} for case, language, text in panel}
         for arm in registered["arms"]:
@@ -115,21 +115,12 @@ def capture_index(registered, root, sources, voice_sha256):
     return rows, settings, captures
 
 
-def score(args):
+def score_capture_rows(args, registration, scale, reference_features):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
         raise RuntimeError("Strength calibration scoring uses CPU")
-    registration = read_pinned(args.registration, args.registration_sha256)
-    pins = registration["sources"]
-    human = read_pinned(Path(pins["human_targets"]["path"]), pins["human_targets"]["sha256"])
-    optimizer = read_pinned(Path(pins["optimizer"]["path"]), pins["optimizer"]["sha256"])
-    corpus_path = Path(pins["corpus"]["path"])
-    corpus = read_pinned(corpus_path, pins["corpus"]["sha256"])
-    samples = {item["id"]: item for item in corpus["samples"]}
-    targets = {(row["neutral"], row["directed"]): row for row in human["pairs"]["train"]}
-    training = [optimizer["links"][name]["acoustic_target"] for name in optimizer["groups"]["train"]]
-    scale = np.quantile(np.abs(training), .75, axis=0)
-    scale[-1] = 0
-    records, settings, captures = capture_index(registration, args.capture, pins, args.voice_sha256)
+    records, settings, captures = capture_index(registration, args.capture, registration["sources"], args.voice_sha256)
+    if {row["id"] for row in records} != reference_features.keys() or len(records) != len(reference_features):
+        raise ValueError("The reference features must match all registered acoustic cases")
     scorer = WaveformScorer(args)
     rows, cache, decoded = [], {}, 0
     expected = len(records) * len(registration["arms"])
@@ -148,12 +139,7 @@ def score(args):
             arms[arm] = {**record, "first_word": re.findall(r"\w+", record["transcript"].casefold())[:1] == words[:1]}
             decoded += 1
             print(f'{decoded}/{expected} {row["style"]}/{row["id"]}/{arm}', flush=True)
-        target = targets[row["neutral"], row["directed"]]
-        truth = []
-        for role in ("neutral", "directed"):
-            entry = samples[target[role]]["audio"]
-            truth.append(measure((corpus_path.parent / entry["path"], entry["sha256"])))
-        guide, use = paired_change(*truth, scale)
+        guide, use = paired_change(*reference_features[row["id"]], scale)
         deltas = {}
         for arm, values in measurements.items():
             deltas[arm], available = paired_change(measurements["stock"], values, scale)
@@ -165,12 +151,36 @@ def score(args):
         rows.append({key: row[key] for key in ("style", "id", "script", "fold")} |
                     {"words": len(words), "arms": arms,
                      "zero_pcm_matches": arms["0"]["waveform_sha256"] == arms["stock"]["waveform_sha256"]})
+    return {"scope": registration["scope"], "registration_sha256": args.registration_sha256,
+            "native_settings": settings, "captures": captures, "asr_sha256": args.asr_sha256,
+            "asr_compute_type": scorer.compute_type, "speaker_model_sha256": args.speaker_model_sha256,
+            "training_feature_scale": scale.tolist(), "waveforms": decoded, "rows": rows}
+
+
+def score(args):
+    registration = read_pinned(args.registration, args.registration_sha256)
+    pins = registration["sources"]
+    human = read_pinned(Path(pins["human_targets"]["path"]), pins["human_targets"]["sha256"])
+    optimizer = read_pinned(Path(pins["optimizer"]["path"]), pins["optimizer"]["sha256"])
+    corpus_path = Path(pins["corpus"]["path"])
+    corpus = read_pinned(corpus_path, pins["corpus"]["sha256"])
+    samples = {item["id"]: item for item in corpus["samples"]}
+    targets = {(row["neutral"], row["directed"]) for row in human["pairs"]["train"]}
+    training = [optimizer["links"][name]["acoustic_target"] for name in optimizer["groups"]["train"]]
+    scale = np.quantile(np.abs(training), .75, axis=0)
+    scale[-1] = 0
+    reference_features = {}
+    for group in registration["panels"].values():
+        for name, row in group["cases"].items():
+            pair = row["neutral"], row["directed"]
+            if pair not in targets:
+                raise ValueError(f"Calibration case {name} is outside the training pairs")
+            audio = [samples[identifier]["audio"] for identifier in pair]
+            reference_features[name] = tuple(measure((corpus_path.parent / item["path"], item["sha256"])) for item in audio)
+    result = score_capture_rows(args, registration, scale, reference_features)
     previous = tuple(str(arm) for arm in registration["existing_strength_schedule"])
-    result = calibrate(rows, registration["arms"], previous)
-    write_json(args.out, {"scope": registration["scope"], "registration_sha256": args.registration_sha256,
-                          "native_settings": settings, "captures": captures, "asr_sha256": args.asr_sha256,
-                          "asr_compute_type": scorer.compute_type, "speaker_model_sha256": args.speaker_model_sha256,
-                          "training_feature_scale": scale.tolist(), "waveforms": decoded, **result, "rows": rows})
+    result.update(calibrate(result["rows"], registration["arms"], previous))
+    write_json(args.out, result)
 
 
 if __name__ == "__main__":

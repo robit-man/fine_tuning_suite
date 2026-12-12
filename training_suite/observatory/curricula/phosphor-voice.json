@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 243,
+  "revision": 244,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1121,6 +1121,12 @@
       "status": "planned",
       "estimate_minutes": 24,
       "note": "Compare the original Talker, a zero-strength control and six nonzero strength settings across six styles. Select strength schedules only if grouped training checks preserve words and improve ordering. Reserve independent generation for qualification."
+    },
+    {
+      "id": "delivery-native-strength-confirmation",
+      "title": "Confirm graded delivery on fresh scripts and held-out readers",
+      "status": "waiting",
+      "note": "Register new matched human neutral and directed takes across six styles. Verify source audio and keep optimizer, calibration, and prior qualification scripts out of this panel. A candidate must pass training admission before its generated audio is compared here."
     },
     {
       "id": "delivery-retention-eval",

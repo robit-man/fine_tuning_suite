@@ -1,4 +1,9 @@
+from hashlib import sha256
+import json
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 
 def test_calibration_measures_a_fitting_fold_schedule_on_unseen_scripts(monkeypatch):
@@ -24,3 +29,50 @@ def test_calibration_measures_a_fitting_fold_schedule_on_unseen_scripts(monkeypa
     assert result["out_of_fold"]["ordered_steps"] == 72
     assert result["out_of_fold"]["middle_strength_word_delta"] == 6
     assert result["proposal_for_independent_test"] is None
+
+
+def test_confirmation_locks_a_passing_schedule_and_checks_script_overlap(tmp_path, monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from confirm_native_delivery_strength import lock
+
+    def put(name, payload):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload))
+        return path, sha256(path.read_bytes()).hexdigest()
+
+    training, training_pin = put("training", {
+        "sources": {}, "seed": 9, "arms": ["stock", "0", "25", "50", "100", "150"],
+        "panels": {"sad": {"cases": {"train": {"text_sha256": "training-script"}}}},
+    })
+    prompt, prompt_pin = put("inputs", [["sample", "en", "Read the remaining cards."]])
+    pair = {"id": "sample", "style": "sad", "script_sha256": "independent-script",
+            "neutral": {"take": "plain"}, "directed": {"take": "marked"}}
+    manifest = {"scope": "Fixture", "calibration_registration_sha256": training_pin,
+                "pairs": [pair], "panels": {"sad": {"path": str(prompt), "sha256": prompt_pin, "pairs": 1}},
+                "registered_previous_schedule_percent": [0, 50, 100, 150], "gates": {}}
+    panel, panel_pin = put("panel", manifest)
+    features, features_pin = put("features", {"registration_sha256": panel_pin, "cases": {"sample": {}}})
+    result = {"registration_sha256": training_pin, "training_gate_passed": True,
+              "proposal_for_independent_test": ["0", "25", "50", "150"], "training_feature_scale": [1, 0]}
+    selection, selection_pin = put("selection", result)
+    args = SimpleNamespace(panel=panel, panel_sha256=panel_pin, training_registration=training,
+                           training_registration_sha256=training_pin, selection=selection, selection_sha256=selection_pin,
+                           reference_features=features, reference_features_sha256=features_pin)
+
+    registered = lock(args)
+    assert registered["candidate_schedule"] == ["0", "25", "50", "150"]
+    assert registered["arms"] == ["stock", "0", "25", "50", "100", "150"]
+
+    pair["script_sha256"] = "training-script"
+    args.panel, args.panel_sha256 = put("panel", manifest)
+    args.reference_features, args.reference_features_sha256 = put("features", {
+        "registration_sha256": args.panel_sha256, "cases": {"sample": {}},
+    })
+    with pytest.raises(ValueError, match="independent scripts"):
+        lock(args)
+
+    result["training_gate_passed"] = False
+    args.selection, args.selection_sha256 = put("selection", result)
+    with pytest.raises(ValueError, match="passing selection"):
+        lock(args)

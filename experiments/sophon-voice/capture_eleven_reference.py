@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+import fcntl
 from hashlib import sha256
 import http.client
 import json
@@ -76,31 +77,79 @@ def write_index(path, index):
     staging.replace(path)
 
 
-def capture(plan, voice, out, key):
+def capture(plan, voice, out, key, *, resume=False):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", voice):
         raise ValueError("reference capture requires an explicit ElevenLabs voice ID")
-    out.mkdir(mode=0o700)
-    (out / "audio").mkdir()
+    if not resume:
+        out.mkdir(mode=0o700)
+    with (out / ".capture.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("reference capture is already running in this directory") from error
+        return capture_locked(plan, voice, out, key, resume)
+
+
+def capture_locked(plan, voice, out, key, resume):
     plan_path = out / "request-plan.json"
-    write_index(plan_path, plan)
+    path = out / "audio-index.json"
+    if resume:
+        if json.loads(plan_path.read_bytes()) != plan:
+            raise ValueError("reference capture plan changed")
+    else:
+        (out / "audio").mkdir()
+        write_index(plan_path, plan)
     total = len(plan["requests"])
     index = {field: plan[field] for field in ("registration_sha256", "route", "model_id", "output_format")}
     index.update(voice_id=voice, request_plan_sha256=sha256(plan_path.read_bytes()).hexdigest(),
-                 expected_attempts=total, attempts=[])
-    path = out / "audio-index.json"
+                 expected_attempts=total)
+    requests = {row["case"]: row for row in plan["requests"]}
+    if resume:
+        stored = json.loads(path.read_bytes())
+        if any(stored.get(field) != value for field, value in index.items()):
+            raise ValueError("reference capture index changed its plan, voice or model")
+        attempts = stored["attempts"]
+    else:
+        attempts = []
+    positions = {}
+    for position, row in enumerate(attempts):
+        case = row["case"]
+        expected = requests.get(case)
+        if (expected is None or case in positions or row["text"] != expected["text"]
+                or row["controls"] != expected["payload"] or not row["captured_at"]):
+            raise ValueError(f"reference capture index changed a registered request: {case}")
+        positions[case] = position
+        if "error" not in row:
+            target = out / f"audio/{case}.wav"
+            if row["file"] != f"audio/{case}.wav" or sha256(target.read_bytes()).hexdigest() != row["sha256"]:
+                raise ValueError(f"completed reference audio changed: {case}")
+    index["attempts"] = attempts
+    if not resume:
+        write_index(path, index)
     workflow = f"phosphor-voice-reference-{plan['route']}-{out.name}"
     observatory = {"curriculum": "phosphor-voice", "stage": "parity-qualification", "kind": "eval",
                    "title": f"Capture {plan['model_id']} listening references", "total": total,
                    "unit": "attempts", "resources": [f"path:{out.resolve()}"]}
     opener = build_opener(NoRedirect())
-    report(workflow, **observatory, status="running", done=0)
-    passed = 0
+    passed = sum("error" not in row for row in attempts)
+    done = passed
+    report(workflow, **observatory, status="running", done=done, passed=passed)
     try:
         for item in plan["requests"]:
-            relative = f"audio/{item['case']}.wav"
-            row = {"case": item["case"], "text": item["text"], "controls": item["payload"],
+            case = item["case"]
+            position = positions.get(case)
+            previous = attempts[position] if position is not None else None
+            if previous is not None and "error" not in previous:
+                continue
+            relative = f"audio/{case}.wav"
+            row = {"case": case, "text": item["text"], "controls": item["payload"],
                    "captured_at": datetime.now(timezone.utc).isoformat(), "error": "capture unfinished"}
-            index["attempts"].append(row)
+            if previous is None:
+                attempts.append(row)
+            else:
+                history = {field: value for field, value in previous.items() if field != "previous_attempts"}
+                row["previous_attempts"] = [*previous.get("previous_attempts", ()), history]
+                attempts[position] = row
             write_index(path, index)
             stop = False
             try:
@@ -108,27 +157,29 @@ def capture(plan, voice, out, key):
                                                                  key, item["payload"])
             except HTTPError as error:
                 row["error"] = f"reference API HTTP {error.code}"
-                stop = error.code in (401, 402, 403, 429)
+                stop = error.code in (401, 402, 403, 404, 429)
                 error.close()
             except (URLError, OSError, ValueError, http.client.HTTPException) as error:
                 row["error"] = f"reference capture failed ({type(error).__name__})"
             else:
-                with wave.open(str(out / relative), "wb") as audio:
+                audio_path = out / relative
+                staging = audio_path.with_suffix(".wav.tmp")
+                with wave.open(str(staging), "wb") as audio:
                     audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
                     audio.writeframes(pcm)
-                row.update(file=relative, sha256=sha256((out / relative).read_bytes()).hexdigest(),
+                staging.replace(audio_path)
+                row.update(file=relative, sha256=sha256(audio_path.read_bytes()).hexdigest(),
                            request_to_first_pcm_bytes_ms=first_ms, request_to_last_pcm_bytes_ms=total_ms,
                            provider_request_id=request_id)
                 del row["error"]
                 passed += 1
             write_index(path, index)
-            done = len(index["attempts"])
+            done += 1
             report(workflow, **observatory, status="running", done=done, passed=passed, failed=done - passed,
                    log=f"{row['case']}: {row['error']}" if "error" in row else None)
             if stop:
                 break
     finally:
-        done = len(index["attempts"])
         report(workflow, **observatory, status="done" if passed == total else "failed",
                done=done, passed=passed, failed=done - passed,
                log=f"Captured {passed}/{total} original PCM references. The attempt index preserves failures and client request timing.")
@@ -143,16 +194,19 @@ def main():
     parser.add_argument("--route", choices=ROUTES, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--voice-id", default=os.environ.get("ELEVENLABS_REFERENCE_VOICE_ID"))
+    parser.add_argument("--resume", action="store_true", help="Retry failed and missing cases in the same capture")
     args = parser.parse_args()
     plan = prepare(args.registration, args.registration_sha256, args.route)
     if args.operation == "plan":
+        if args.resume:
+            parser.error("--resume requires capture")
         with args.out.open("x") as stream:
             stream.write(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
         return 0
     key = os.environ.get("ELEVENLABS_API_KEY") or os.environ.get("XI_API_KEY")
     if not key or not args.voice_id:
         parser.error("capture requires an ElevenLabs API key in the environment and an explicit reference voice ID")
-    return 0 if capture(plan, args.voice_id, args.out, key) else 1
+    return 0 if capture(plan, args.voice_id, args.out, key, resume=args.resume) else 1
 
 
 if __name__ == "__main__":

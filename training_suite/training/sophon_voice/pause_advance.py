@@ -44,14 +44,18 @@ class PreviousFramePauseGate:
     """A frozen, single-slot classifier that runs inside the native frame graph."""
 
     def __init__(self, state, receipt, tokenizer):
-        fit = receipt["models"]["previous_frame"]
+        selected = receipt.get("selected_on_training_folds")
+        fit = receipt["models"][selected or "previous_frame"]
         coeff = dict(zip(fit["features"], fit["coefficients"], strict=True))
         frame_features = [f"previous_frame_{index:02d}" for index in range(PREVIOUS_FRAME_RANK)]
-        if (state.pos.numel() != 1 or set(coeff) != {*TOKEN_FEATURES, *CLOCK_FEATURES, *frame_features}
+        expected = {*TOKEN_FEATURES, *CLOCK_FEATURES, *frame_features}
+        adjacent = {f"{side}_{field}" for side in ("left", "right") for field in TOKEN_FEATURES}
+        threshold = fit["protected_threshold"] if selected else fit["threshold"]
+        if (state.pos.numel() != 1 or not (set(coeff) == expected or set(coeff) == expected | adjacent)
                 or receipt["previous_frame_projection"] != {"rank": PREVIOUS_FRAME_RANK, "seed": PROJECTION_SEED}
-                or not 0 < fit["threshold"] < 1
+                or not 0 < threshold < 1
                 or not all(isfinite(value) for value in [*coeff.values(), fit["intercept"]])):
-            raise ValueError("The native pause gate requires the pinned preceding-frame classifier and single slot")
+            raise ValueError("The native pause gate requires the pinned causal audio and text classifier and single slot")
         self.state = state
         self.tokenizer = tokenizer
         device = state.pos.device
@@ -59,9 +63,13 @@ class PreviousFramePauseGate:
                                              np.asarray([coeff[name] for name in frame_features], dtype=np.float32),
                                              device=device)
         self.clock_weights = torch.tensor([coeff[name] for name in CLOCK_FEATURES], dtype=torch.float32, device=device)
-        self.token_weights = [coeff[name] for name in TOKEN_FEATURES]
+        prefixes = {0: ""}
+        if adjacent <= coeff.keys():
+            prefixes.update({-1: "left_", 1: "right_"})
+        self.token_weights = {offset: [coeff[prefix + field] for field in TOKEN_FEATURES]
+                              for offset, prefix in prefixes.items()}
         self.token_bias = torch.zeros(state.Smax, dtype=torch.float32, device=device)
-        self.threshold = log(fit["threshold"] / (1. - fit["threshold"])) - fit["intercept"]
+        self.threshold = log(threshold / (1. - threshold)) - fit["intercept"]
         self.previous_cursor = torch.zeros_like(state.cur)
         self.dwell = torch.zeros_like(state.cur)
         self.last_gate = torch.zeros_like(state.cur, dtype=torch.bool)
@@ -69,9 +77,14 @@ class PreviousFramePauseGate:
     def load_tokens(self, ids):
         if not 0 < len(ids) <= self.token_bias.numel():
             raise ValueError("Pause gate text exceeds native cursor capacity")
-        biases = [sum(coef * value for coef, value in zip(self.token_weights,
-                    pause_token_features(self.tokenizer.decode([index], skip_special_tokens=False)), strict=True))
-                  for index in ids]
+        features = [pause_token_features(self.tokenizer.decode([index], skip_special_tokens=False)) for index in ids]
+        biases = []
+        for position in range(len(ids)):
+            total = 0.
+            for offset, weights in self.token_weights.items():
+                neighbors = features[max(0, min(len(ids) - 1, position + offset))]
+                total += sum(weight * value for weight, value in zip(weights, neighbors, strict=True))
+            biases.append(total)
         self.token_bias.zero_()
         self.token_bias[:len(ids)].copy_(self.token_bias.new_tensor(biases))
 

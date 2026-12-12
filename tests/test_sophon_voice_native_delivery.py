@@ -59,6 +59,39 @@ def test_gain_alone_cannot_satisfy_graded_delivery():
     assert scores["100"]["target_fraction"] == 1.
 
 
+def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_path, monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    import capture_eleven_reference as reference
+
+    requests = [{"case": name, "text": name, "payload": {"text": name}} for name in ("first", "second", "third")]
+    plan = {"registration_sha256": "panel", "route": "synthesis", "model_id": "eleven_v4",
+            "output_format": "pcm_24000", "endpoint_suffix": "", "requests": requests}
+    calls = []
+
+    def capture_pcm(opener, voice, suffix, key, payload):
+        calls.append(payload["text"])
+        if calls == ["first", "second"]:
+            raise HTTPError("https://api.elevenlabs.io", 429, "rate limit", None, BytesIO())
+        return b"\x17\x00" * 60, 12, 26, "request-id"
+
+    monkeypatch.setattr(reference, "capture_pcm", capture_pcm)
+    monkeypatch.setattr(reference, "report", lambda *args, **kwargs: None)
+    out = tmp_path / "capture"
+    assert not reference.capture(plan, "voice", out, "fixture-key")
+    clip = out / "audio/first.wav"
+    original = clip.read_bytes()
+    with pytest.raises(ValueError, match="changed its plan, voice or model"):
+        reference.capture(plan, "other-voice", out, "fixture-key", resume=True)
+    assert reference.capture(plan, "voice", out, "fixture-key", resume=True)
+    assert calls == ["first", "second", "second", "third"] and clip.read_bytes() == original
+    attempts = json.loads((out / "audio-index.json").read_bytes())["attempts"]
+    assert [row["case"] for row in attempts] == ["first", "second", "third"]
+    assert attempts[1]["previous_attempts"][0]["error"] == "reference API HTTP 429"
+    assert all("error" not in row for row in attempts)
+
+
 def test_word_control_changes_only_compiled_marked_memory_positions():
     torch = pytest.importorskip("torch")
     pytest.importorskip("safetensors")

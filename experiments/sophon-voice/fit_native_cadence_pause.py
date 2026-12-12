@@ -25,7 +25,8 @@ SECONDS_PER_CODE = .040
 BOUNDARY_PAD = .020
 
 
-def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, previous_frame, timing_features=None):
+def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, previous_frame, timing_features=None,
+                     *, include_uncertain=False):
     lexical = [(span["start_s"] + BOUNDARY_PAD, span["end_s"] - BOUNDARY_PAD) for span in spans.values()]
     pauses = [(span["end_s"] + BOUNDARY_PAD, spans[index + 1]["start_s"] - BOUNDARY_PAD)
               for index, span in spans.items() if index + 1 in spans]
@@ -37,7 +38,7 @@ def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, pr
         center = (left + right) / 2
         gap = any(start <= center <= stop for start, stop in pauses)
         spoken = any(start <= center <= stop for start, stop in lexical)
-        if gap == spoken or cursor >= len(token_ids) - 1 or right <= left:
+        if (gap == spoken and not include_uncertain) or cursor >= len(token_ids) - 1 or right <= left:
             continue
         tid = token_ids[cursor]
         if tid not in cache:
@@ -51,7 +52,7 @@ def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, pr
             row.update({f"previous_frame_{axis:02d}": float(value) for axis, value in enumerate(previous_frame[frame])})
         if timing_features is not None:
             row.update(timing_features[frame])
-        yield row, gap
+        yield row, None if gap == spoken else gap
 
 
 def observations(targets, registration, anchors, tokenizer_path, frames_directory=None):

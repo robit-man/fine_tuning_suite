@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 156,
+  "revision": 159,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -662,6 +662,18 @@
       "title": "Check direct progress scaling at detected native pauses",
       "status": "failed",
       "note": "All 50 renders scored. Direct progress scaling changed five unit-strength takes and passed both word, clone and ending gates. Both timing clocks worsened at unit strength. CTC pause error rose from 0.4575 to 0.4947 across 62 gaps. All ten zero-strength takes matched stock."
+    },
+    {
+      "id": "delivery-native-cadence-pause-context-fit",
+      "title": "Fit causal pause context with independent speech protection",
+      "status": "done",
+      "note": "The original training folds selected adjacent text context. On ten held scripts at guarded thresholds, it detected 14/43 pauses versus 13/43 for the guarded previous-frame model. Both flagged 3/90 CTC speech frames. Uncertain actions fell from 17/77 to 12/77."
+    },
+    {
+      "id": "delivery-native-cadence-pause-context-pilot",
+      "title": "Check guarded text context in native generated pauses",
+      "status": "failed",
+      "note": "All 50 renders scored. Unit-strength actions on uncertain frames fell from ten to five while CTC speech actions stayed at three. Words, clone similarity, endings and all ten exact zero controls passed. Both timing gates missed, with CTC pause error rising from 0.4575 to 0.4911."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

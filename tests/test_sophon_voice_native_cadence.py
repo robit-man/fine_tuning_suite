@@ -186,6 +186,33 @@ def test_pause_progress_scaling_changes_expected_advance_even_at_high_confidence
     torch.testing.assert_close(expected_advance(modified), expected_advance(logits) * levels.exp())
 
 
+def test_pause_gate_uses_frozen_context_and_protection_threshold():
+    from types import SimpleNamespace
+
+    import torch
+
+    from training_suite.training.sophon_voice.pause_advance import (
+        CLOCK_FEATURES, PREVIOUS_FRAME_RANK, PROJECTION_SEED, TOKEN_FEATURES, PreviousFramePauseGate,
+    )
+
+    features = [*TOKEN_FEATURES, *CLOCK_FEATURES, *(f"previous_frame_{n:02d}" for n in range(PREVIOUS_FRAME_RANK)),
+                *(f"{side}_{field}" for side in ("left", "right") for field in TOKEN_FEATURES)]
+    fit = {"selected_on_training_folds": "text_context",
+           "previous_frame_projection": {"rank": PREVIOUS_FRAME_RANK, "seed": PROJECTION_SEED},
+           "models": {"text_context": {"features": features,
+                                       "coefficients": [4. if name == "right_punctuation" else 0. for name in features],
+                                       "threshold": .3, "protected_threshold": .9, "intercept": 0.}}}
+    state = SimpleNamespace(pos=torch.tensor([0]), cur=torch.tensor([0]), n=torch.tensor([3]),
+                            fprev=torch.zeros((1, 8)), Smax=8)
+    tokenizer = SimpleNamespace(decode=lambda ids, skip_special_tokens: (" word", ",", "other")[ids[0]])
+    gate = PreviousFramePauseGate(state, fit, tokenizer)
+    gate.load_tokens([0, 1, 2])
+    assert gate().item()
+    state.pos.fill_(1)
+    state.cur.fill_(1)
+    assert not gate().item()
+
+
 def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
     import torch
 

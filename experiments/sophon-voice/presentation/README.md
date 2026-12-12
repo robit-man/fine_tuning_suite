@@ -68,6 +68,12 @@ Use `audit_segment_gateway.py import-caller` to screen a new recording of a froz
 
 Run the same lexical `screen` command with the import's `input-plan.json` and `manifest.json`. The import retains the original WAVs and writes the 16 kHz PCM used by the gateway. Include only exact, hash-matched records in the final full-panel manifest. Keep rejected takes and their transcripts. A file replay qualifies the recorded-input path. The live microphone and speaker gate uses a separate run.
 
+### Clone identity comparisons
+
+Register the enrollment clip and at least two separate reference readings per speaker. For read-speech corpora, use different chapters for enrollment and comparison. Generate the same texts and cue settings through the live enrollment and speech endpoints for every clone and the default voice.
+
+Score captured PCM with a speaker encoder independent of enrollment and verify that it separates the human references. Report target similarity, the margin over the nearest other registered speaker, and the count attributed to the intended reader. Keep each registered take in the denominator. Score the exact words separately and say when default-voice controls are reused. Reserve likeness and cue naturalness claims for independent listening.
+
 For the learned boundary controller, add `--segment-pacing-fit MODEL_JSON` and `--segment-pacing-fit-sha256 DIGEST` to the Talker command. Add `--segment-pacing` to the corresponding lab command. Select a style and strength in **Voice** before direct generation or queuing a turn. Each queued turn keeps the speaker and pacing settings selected when it entered the queue. Strength zero uses the stock boundary duration. The paced worker gives each native step a render opportunity by default and honors an explicit `S220_RENDER_EVERY` override. The one-step setting preserved both sentences at all four pacing strengths in the counterbalanced repeatability check.
 
 ## Share through Cloudflare Tunnel

@@ -304,6 +304,63 @@ def test_robust_pacing_keeps_offsets_inside_the_editable_gap(monkeypatch):
     assert context_offset(features, model) == pytest.approx(-STOCK_GAP_S)
 
 
+def test_matched_boundary_intake_keeps_misses_and_disjoint_readers(tmp_path, monkeypatch):
+    from argparse import Namespace
+    from hashlib import sha256
+    import json
+    import wave
+
+    import numpy as np
+    import pytest
+
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from prepare_matched_boundary_reads import prepare
+
+    def sealed(name, data):
+        path = tmp_path / name
+        content = json.dumps(data).encode()
+        path.write_bytes(content)
+        return path, sha256(content).hexdigest()
+
+    registration, pin = sealed("registration.json", {
+        "scope": "Input validation fixture", "prior_readers": [], "excluded_audio_sha256": [], "server_sha256": "fixture",
+        "cases": [
+            {"id": "training", "style": "whisper", "split": "train", "text": "A training line.",
+             "script_sha256": "training", "boundaries": [{"number": 0}, {"number": 1}]},
+            {"id": "optimizer", "style": "whisper", "split": "dev", "text": "An optimizer line.",
+             "script_sha256": "optimizer", "boundaries": [{"number": 0}, {"number": 1}]},
+        ],
+    })
+    recordings = []
+    for index, (case, reader, take) in enumerate((
+        ("training", "speaker-a", "neutral"), ("training", "speaker-a", "directed"),
+        ("optimizer", "speaker-b", "neutral"),
+    )):
+        path = tmp_path / f"waveform-{index}.wav"
+        with wave.open(str(path), "wb") as stream:
+            stream.setparams((1, 2, 24000, 0, "NONE", "PCM"))
+            stream.writeframes(np.full(72000, 100 * (index + 1), dtype="<i2").tobytes())
+        recordings.append({"case": case, "reader": reader, "take": take, "path": path.name,
+                           "sha256": sha256(path.read_bytes()).hexdigest()})
+    capture, capture_pin = sealed("recordings.json", {"registration_sha256": pin, "recordings": recordings})
+    args = Namespace(registration=registration, registration_sha256=pin, capture=capture,
+                     capture_sha256=capture_pin, out=tmp_path / "prepared")
+    prepare(args)
+    corpus = json.loads((args.out / "manifest.json").read_bytes())
+    assert corpus["candidate_boundaries_by_split"] == {"train": 2}
+    assert corpus["scripts_without_complete_pair"] == ["optimizer"]
+    assert corpus["omissions"] == [{"case": "optimizer", "reader": "speaker-b", "missing_or_invalid_takes": ["directed"]}]
+    assert {row["source_sha256"] for row in corpus["review"]} == {row["sha256"] for row in recordings[:2]}
+
+    recordings[-1]["reader"] = "speaker-a"
+    args.capture, args.capture_sha256 = sealed("invalid.json", {"registration_sha256": pin, "recordings": recordings})
+    args.out = tmp_path / "rejected"
+    with pytest.raises(ValueError, match="cannot span the training and optimizer groups"):
+        prepare(args)
+    assert not args.out.exists()
+
+
 def test_segment_pause_render_changes_only_confirmed_gap_samples(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

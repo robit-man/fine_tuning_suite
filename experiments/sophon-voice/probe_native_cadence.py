@@ -180,28 +180,36 @@ def render(args):
                                            "cases": results})
 
 
-def timing_cases(record, recognized, lexical):
+def timing_intervals(record, recognized, lexical):
     aligned = {}
     for arm, result in recognized.items():
         spans = [{**span, "word": token, "posterior_mean": 1.} for span in result["words"] for token in words(span["word"])]
         aligned[arm] = anchors_on_reference(lexical, {"word_spans": spans})
     previous = None
-    rows = []
     for index, anchor in sorted((row["word_index"], row) for row in record["anchors"]):
         if any(index not in spans for spans in aligned.values()):
             previous = None
             continue
         spans = {arm: alignment[index] for arm, alignment in aligned.items()}
         spans.update({name: anchor[name] for name in ("human_neutral", "human_directed")})
-        duration = {arm: span["end_s"] - span["start_s"] for arm, span in spans.items()}
-        if min(duration.values()) > 0:
-            rows.append(("word", timing_error(duration, log)))
+        intervals = {arm: (span["start_s"], span["end_s"]) for arm, span in spans.items()}
+        if all(start < end for start, end in intervals.values()):
+            yield "word", index, intervals
         if previous and index == previous[0] + 1:
-            gaps = {arm: span["start_s"] - previous[1][arm]["end_s"] for arm, span in spans.items()}
-            if min(gaps.values()) >= 0:
-                rows.append(("gap", timing_error(gaps, lambda gap: log1p(gap / GAP_SCALE_S))))
+            gaps = {arm: (previous[1][arm]["end_s"], span["start_s"]) for arm, span in spans.items()}
+            if all(start <= end for start, end in gaps.values()):
+                yield "gap", index, gaps
         previous = index, spans
-    return rows
+
+
+def gap_clock(seconds):
+    return log1p(seconds / GAP_SCALE_S)
+
+
+def timing_cases(record, recognized, lexical):
+    return [(axis, timing_error({arm: end - start for arm, (start, end) in spans.items()},
+                               log if axis == "word" else gap_clock))
+            for axis, _, spans in timing_intervals(record, recognized, lexical)]
 
 
 def timing_error(values, transform):

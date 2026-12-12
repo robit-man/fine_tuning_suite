@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 145,
+  "revision": 151,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -620,6 +620,37 @@
       "title": "Calibrate cadence strengths within each word's valid timing range",
       "status": "failed",
       "note": "On 2,630 requested sample steps, 1,774 ordered and 856 tied. The number of ordered changes at least 5 ms was 533 versus 529 before calibration. Whisper and CTC made nine and six fewer word edits at unit strength. Both word and pause timing scores worsened at unit strength, and full training fits retained stock."
+    },
+    {
+      "id": "delivery-native-cadence-clock-audit",
+      "title": "Trace timing disagreements through verified original speech samples",
+      "status": "done",
+      "note": "Reproduced both recognizers on three render sets. In the calibrated comparison both recognizers measured better timing on edited words. Protected words shifted under recognition even though their PCM was identical. A separate pause check found 28 valid lengthening positions over 1,804 training gaps."
+    },
+    {
+      "id": "delivery-native-cadence-training-clock-capture",
+      "title": "Capture exact fractional Talker state for the original training scripts",
+      "status": "done",
+      "note": "Verified 2,473 emitted frames over 97 prompts. All archived WAVs, latents, compiled text memories, cursor sequences and native decode schedules matched the traced render."
+    },
+    {
+      "id": "delivery-native-cadence-fractional-clock-fit",
+      "title": "Fit cadence against the verified fractional Talker clock",
+      "status": "done",
+      "note": "Completed 8,484 training case updates. On 51 script-disjoint optimizer cases, the selected epoch moved whole cursor error from 0.6822 to 0.6490 tokens and local error from 0.50419 to 0.50392. This admits a free-generation check."
+    },
+    {
+      "id": "delivery-native-cadence-fractional-clock-generation",
+      "title": "Qualify fractional-clock training on generated speech",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Generate all 255 frozen optimizer takes with the original terminal protection, including 51 matched zero-strength pairs. Compare both timing clocks, pronunciation, clone identity and final-word tails."
+    },
+    {
+      "id": "delivery-native-cadence-generated-pause-fit",
+      "title": "Train pause recognition on original generated Talker states",
+      "status": "done",
+      "note": "The classifier using the previous generated frame caught 17/43 held pauses with 4/90 false flags, against 3/43 and 2/90 for cursor-only. Adding the fractional features tied those counts. The learned detector has no live control effect yet."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -30,7 +30,7 @@ def previous_frame_projection(width):
     return random.standard_normal((width, PREVIOUS_FRAME_RANK), dtype=np.float32) / np.float32(width ** .5)
 
 
-def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, previous_frame):
+def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, previous_frame, timing_features=None):
     lexical = [(span["start_s"] + BOUNDARY_PAD, span["end_s"] - BOUNDARY_PAD) for span in spans.values()]
     pauses = [(span["end_s"] + BOUNDARY_PAD, spans[index + 1]["start_s"] - BOUNDARY_PAD)
               for index, span in spans.items() if index + 1 in spans]
@@ -54,6 +54,8 @@ def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, pr
                "previous_advance": float(max(0, cursor - prior))}
         if previous_frame is not None:
             row.update({f"previous_frame_{axis:02d}": float(value) for axis, value in enumerate(previous_frame[frame])})
+        if timing_features is not None:
+            row.update(timing_features[frame])
         yield row, gap
 
 

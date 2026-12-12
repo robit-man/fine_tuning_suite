@@ -15,6 +15,7 @@ from sklearn.model_selection import GroupKFold
 import torch
 from torch.nn import functional as F
 
+from audit_native_training_clock import fractional_clock
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_delivery import decode, load_example, load_native_replay, read_targets
 from prepare_talker_codec_alignment import emitted_codes
@@ -61,7 +62,7 @@ def retimed_native_cursor(cursors, case):
     return np.interp(source_times, clock, cursors)
 
 
-def native_example(row, case):
+def native_example(row, case, trace=None):
     pair = row["pair"]
     frames, cursors = load_native_replay(pair)
     clock = pair["text_alignment"]
@@ -69,8 +70,15 @@ def native_example(row, case):
     if digest(memory_path) != pair["compiled_text_sha256"]:
         raise ValueError("Native cadence compiled text changed")
     memory = load_file(memory_path)["text_memory"]
-    target = retimed_native_cursor([*cursors, len(clock["token_ids"]) - 1], case)
-    return frames, memory, clock, cursors, target
+    if trace is None:
+        target = retimed_native_cursor([*cursors, len(clock["token_ids"]) - 1], case)
+        return frames, memory, clock, cursors, target, None
+    if (trace["latent_sha256"] != pair["native_latent_sha256"]
+            or any(trace["text_alignment"][field] != clock[field] for field in
+                   ("token_ids", "register", "text_context_length", "pre_step_cursors"))):
+        raise ValueError("Native fractional clock does not match the training case")
+    native = fractional_clock(trace)
+    return frames, memory, clock, cursors, retimed_native_cursor(native, case), native[1:]
 
 
 def fit(args):
@@ -95,6 +103,13 @@ def fit(args):
         native_cases = {key: value for cohort in ("train", "validation") for key, value in panel(args, cohort=cohort).items()}
         if native_cases.keys() != rows.keys():
             raise ValueError("Native cadence timing does not cover the exact optimizer split")
+    trace_rows = None
+    if args.fractional_clock:
+        checked = read_pinned(args.fractional_clock, args.fractional_clock_sha256)
+        if not checked["compatible"] or checked["voice_sha256"] != audit["conditioning"]["sha256"]:
+            raise ValueError("Native cadence requires byte-matched fractional traces from the pinned voice")
+        observed = read_pinned(Path(checked["trace_summary_file"]), checked["trace_summary_sha256"])
+        trace_rows = {row["id"]: row for row in observed["rows"]}
 
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
@@ -103,13 +118,18 @@ def fit(args):
     encoded = {}
     with torch.no_grad():
         for done, (key, row) in enumerate(rows.items(), 1):
+            fractional = None
             if native_cases is None:
                 frames, memory, _, clock = load_example(row, args.targets.parent)
                 cursors, target = clock["training_target_cursors"], None
             else:
-                frames, memory, clock, cursors, target = native_example(row, native_cases[key])
+                case = native_cases[key]
+                trace = None if trace_rows is None else trace_rows[case["native"]]
+                frames, memory, clock, cursors, target, fractional = native_example(row, case, trace)
             output, cursor = decode(model, spec, frames.cuda(), memory.cuda(), clock, cursors, None)
             observed = cursor[1:].float()
+            if fractional is not None:
+                observed = torch.as_tensor(fractional, device="cuda", dtype=torch.float32)
             expected = observed if target is None else torch.as_tensor(target, device="cuda", dtype=torch.float32)
             if len(expected) <= 4 or (expected[1:] < expected[:-1]).any():
                 raise ValueError(f"Nonmonotone or incomplete speech cursor in {key}")
@@ -203,6 +223,7 @@ def fit(args):
         "train_cases": len(train), "validation_cases": len(validation), "styles": styles,
         "max_tilt": MAX_TILT, "terminal_lookahead": terminal_lookahead,
         "timing_fit_sha256": args.fit_sha256,
+        "fractional_clock_sha256": args.fractional_clock_sha256,
         "local_weight": local_weight, "training_weight_screen": weight_screen,
         "stock": stock, "history": history, "selected": selected,
     })
@@ -219,6 +240,8 @@ if __name__ == "__main__":
     cli.add_argument("--fit", type=Path, help="Frozen style timing fit for native-generated cursor targets")
     cli.add_argument("--fit-sha256")
     cli.add_argument("--anchors", type=Path)
+    cli.add_argument("--fractional-clock", type=Path, help="Verified native trace compatibility receipt")
+    cli.add_argument("--fractional-clock-sha256")
     cli.add_argument("--tune-local-weight", action="store_true", help="Select local loss weight with script-disjoint training folds")
     cli.add_argument("--gpu", required=True)
     cli.add_argument("--memory-mib", type=int, required=True)
@@ -228,4 +251,6 @@ if __name__ == "__main__":
         cli.error("Native-generated cursor targets require --fit, --fit-sha256, --anchors and --preserve-terminal")
     if args.tune_local_weight and not args.fit:
         cli.error("Local-weight selection requires native-generated cursor targets")
+    if bool(args.fractional_clock) != bool(args.fractional_clock_sha256) or (args.fractional_clock and not args.fit):
+        cli.error("The verified fractional clock, digest and native timing fit must be supplied together")
     fit(args)

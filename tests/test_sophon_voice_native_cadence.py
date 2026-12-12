@@ -118,6 +118,35 @@ def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatc
     assert not results["strong"]["eligible"]
 
 
+def test_cadence_clock_transport_uses_only_verified_pcm_boundaries(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from audit_native_cadence_clocks import compare_interval, RATE, transport_endpoint
+
+    edit = {"source": [2400, 4800], "output": [2400, 5280], "applied_delta_samples": 480}
+    assert transport_endpoint(.1, [edit], RATE) == (.1, None)
+    assert transport_endpoint(.15, [edit], RATE) == (None, "endpoint_inside_edit")
+    mapped, reason = transport_endpoint(.2, [edit], RATE)
+    assert reason is None and abs(mapped - .22) < 1e-12
+    spans = {"stock": (.3, .4), "matched": (.3, .4), "local": (.32, .44),
+             "human_neutral": (.3, .4), "human_directed": (.3, .4)}
+    result = compare_interval("word", spans, [edit], RATE)
+    assert result["category"] == "protected_interval"
+    assert result["transported_error"] == 0 and result["recognized_error"] > 0
+    assert abs(result["duration_difference_ms"] - 20) < 1e-10
+
+
+def test_fractional_training_clock_retains_subtoken_progress(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from audit_native_training_clock import fractional_clock
+
+    row = {"id": "native-reference", "text_alignment": {"pre_step_cursors": [0, 0, 1]},
+           "advance_dynamics": [[0, 0, 0., 0, 0, .81, 1, -4.], [1, 0, .81, 1, 1, 1.27, 0, -4.],
+                                [2, 1, 1.27, 0, 1, 1.82, 1, -4.], [3, 1, 1.82, 1, 1, 1.92, 2, 3.]]}
+    np.testing.assert_array_equal(fractional_clock(row), [0., .81, 1.27, 1.82])
+
+
 def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
     import torch
 

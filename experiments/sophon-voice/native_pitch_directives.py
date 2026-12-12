@@ -118,6 +118,12 @@ def render(args):
             or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
         raise ValueError("explicit pitch requires the frozen original streams, words and commands")
     verify_speech_assets(args.model, audit)
+    voiced_pitch_floor_hz = None
+    if args.voicing:
+        voicing = read_pinned(args.voicing, args.voicing_sha256)
+        if voicing["directive_sha256"] != args.directives_sha256:
+            raise ValueError("voicing protection must use the fitted stock and directive panel")
+        voiced_pitch_floor_hz = voicing["selected_floor_hz"]
     if args.review:
         fit = read_pinned(args.review, args.review_sha256)
         selection, desired, commands = directive_review(dataset, fit, args.directives_sha256)
@@ -163,7 +169,8 @@ def render(args):
             cache = {0.: baseline}
             for name, amount in commands[key].items():
                 if amount not in cache:
-                    vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch, shift_excitation=False)
+                    vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch,
+                                           shift_excitation=False, voiced_pitch_floor_hz=voiced_pitch_floor_hz)
                     cache[amount] = replay(vocode)
                 arms[name] = cache[amount]
         files = {}
@@ -186,6 +193,8 @@ def render(args):
                                           "directive_pitch_probe": {"registration_sha256": args.directives_sha256,
                                                                     "commands_st": desired, "counts": counts,
                                                                     "review_fit_sha256": args.review_sha256,
+                                                                    "voicing_fit_sha256": args.voicing_sha256,
+                                                                    "voiced_pitch_floor_hz": voiced_pitch_floor_hz,
                                                                     "mel_filter_sha256": mel_pitch.filter_sha256}})
 
 
@@ -208,8 +217,12 @@ if __name__ == "__main__":
                 sub.add_argument(f"--{option}", required=True)
             sub.add_argument("--review", type=Path)
             sub.add_argument("--review-sha256")
+            sub.add_argument("--voicing", type=Path)
+            sub.add_argument("--voicing-sha256")
             sub.add_argument("--memory-mib", type=int, required=True)
     args = cli.parse_args()
     if args.command is render and bool(args.review) != bool(args.review_sha256):
         cli.error("held level review requires the fitted amount digest")
+    if args.command is render and bool(args.voicing) != bool(args.voicing_sha256):
+        cli.error("voiced-frame protection requires the fitted voicing digest")
     args.command(args)

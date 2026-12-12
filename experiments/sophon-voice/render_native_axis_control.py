@@ -29,13 +29,25 @@ FRAME_SECONDS = .020
 RAMP_SECONDS = .040
 
 
-def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True):
+def voiced_pitch_mask(f0, weight, floor_hz):
+    if f0.ndim != 2 or f0.shape[0] != weight.shape[0] or f0.shape[-1] > weight.shape[-1]:
+        raise ValueError("Original HiFT pitch has a different frame clock from its mel window")
+    active = torch.zeros_like(weight, dtype=torch.bool)
+    active[:, :f0.shape[-1]] = (f0 > floor_hz) & (weight[:, :f0.shape[-1]] > 0)
+    return active
+
+
+def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True,
+                   voiced_pitch_floor_hz=None):
     """Keep native batching and phase history while conditioning each absolute frame."""
     if not energy_db and not pitch_semitones:
         return native_batch
     start, stop = window
     if not all(map(math.isfinite, (*window, energy_db, pitch_semitones))) or not 0 <= start < stop:
         raise ValueError("Signed vocal controls require a finite window and finite amounts")
+    if voiced_pitch_floor_hz is not None and (not math.isfinite(voiced_pitch_floor_hz) or voiced_pitch_floor_hz < 0
+                                              or shift_excitation or energy_db or mel_pitch is None):
+        raise ValueError("Voiced-frame protection requires a valid floor and a mel-only signed pitch command")
     ramp = min(RAMP_SECONDS, (stop - start) / 2)
 
     def batch(hift, requests):
@@ -59,14 +71,25 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
             frames = (starts[:, None] + torch.arange(speech_feat.shape[-1], device=speech_feat.device) + .5) * FRAME_SECONDS
             edge = torch.minimum(frames - start, stop - frames).div(ramp).clamp(0, 1)
             weight = .5 - .5 * torch.cos(torch.pi * edge)
+            original_f0 = None
+            if voiced_pitch_floor_hz is not None:
+                predictor.to(dtype=torch.float64)
+                original_f0 = original_pitch(speech_feat.to(dtype=torch.float64), finalize=finalize)
+                active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz))
+                weight = weight * active
             spectral_mel = mel_pitch(speech_feat, weight * pitch_semitones) if mel_pitch else speech_feat
+            if original_f0 is not None:
+                spectral_mel = torch.where(active[:, None], spectral_mel, speech_feat)
             controlled_mel = spectral_mel
             if energy_db:
                 controlled_mel = controlled_mel + weight[:, None] * (energy_db * math.log(10) / 20)
-            if not shift_excitation and not energy_db:
+            if original_f0 is None and not shift_excitation and not energy_db:
                 return original_inference(speech_feat=controlled_mel, finalize=finalize)
 
             def pitch_forward(features, finalize):
+                if original_f0 is not None:
+                    changed = original_pitch(features, finalize=finalize).clamp_min(voiced_floor + .001)
+                    return torch.where(active[:, :original_f0.shape[-1]], changed, original_f0)
                 pitch_input = speech_feat if shift_excitation else spectral_mel
                 stock_f0 = original_pitch(pitch_input.to(features), finalize=finalize)
                 if not shift_excitation or not pitch_semitones:

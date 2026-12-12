@@ -177,6 +177,38 @@ def test_emitted_pause_token_cues_use_one_neighbor_in_the_available_text(monkeyp
     assert native_context(row, np.array([1200]), Tokenizer())[0, -2] == 1.
 
 
+def test_qualification_selects_once_in_each_quiet_run(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from qualify_native_pause_support import action_indices
+
+    quiet = np.array([False, True, True, True, False, True, True])
+    scores = np.array([-np.inf, .9, .1, 1., -np.inf, .2, .8])
+    np.testing.assert_array_equal(action_indices(quiet, scores, .7), [1, 6])
+
+
+def test_acoustic_pause_features_follow_the_emitted_frame_clock(monkeypatch, tmp_path):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from audit_opening_breath import digest
+    from native_pause_support import projected_acoustic_context
+    from safetensors.numpy import save_file
+
+    frames = np.array([[1., 3.], [4., 8.], [9., 12.]], dtype=np.float32)
+    path = tmp_path / "position.safetensors"
+    save_file({"frames": frames}, str(path))
+    stock = {
+        "id": "position", "latent_sha256": digest(path), "latent_shape": [3, 2], "replay_samples": 11520,
+        "text_alignment": {"pre_step_cursors": [0, 1, 2]},
+        "advance_dynamics": [[0, 0, 0., 0, 1, 1., 0, -4.],
+                             [1, 1, 1., 0, 2, 2., 0, -4.],
+                             [2, 2, 2., 0, 3, 3., 0, -4.]],
+    }
+    current, previous = projected_acoustic_context(stock, np.array([3840, 3841]), tmp_path, np.eye(2))
+    np.testing.assert_array_equal(current, frames[:2])
+    np.testing.assert_array_equal(previous, [[0., 0.], [1., 3.]])
+
+
 def test_fractional_training_clock_retains_subtoken_progress(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

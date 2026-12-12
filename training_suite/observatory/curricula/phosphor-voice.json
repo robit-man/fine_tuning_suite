@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 170,
+  "revision": 172,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -754,9 +754,30 @@
     {
       "id": "delivery-native-pause-acoustic-state",
       "title": "Train pause placement using the emitted native acoustic state",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Use the original Talker generation states already aligned to all 64 training clips. Test whether compact native acoustic projections help distinguish speech closures from true gaps at the same protected-speech limits. Keep the qualification split sealed."
+      "note": "Compact current and previous states detected 25/77 pauses across grouped training folds, passing the 20-site gate. The temporal comparison detected 18/77. Protected speech events fell from 20 to 14."
+    },
+    {
+      "id": "delivery-native-pause-independent-stock",
+      "title": "Capture the frozen independent pause panel",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The checkpoint and edit policy were locked before rendering all 32 qualification cases. Every native replay matched the original audio bytes."
+    },
+    {
+      "id": "delivery-native-pause-independent-detection",
+      "title": "Qualify independent pause choices before editing audio",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Independent coverage and recall passed at 12/36 detected sites. Protected speech flagged 25/19,674 frames, above 0.1%, and two proposed insertions landed within protected speech. No edits applied."
+    },
+    {
+      "id": "delivery-native-pause-quiet-interior",
+      "title": "Train safe insertion points inside sustained pauses",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Learn placement within sustained two-sided quiet from the training audio and keep the current independent clips out of candidate development. Freeze a fresh panel before opening audio for a revised checkpoint."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

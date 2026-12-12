@@ -6,6 +6,8 @@ from math import ceil
 from pathlib import Path
 
 import numpy as np
+from safetensors.numpy import load_file
+from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
@@ -20,7 +22,8 @@ from prepare_talker_codec_alignment import emitted_codes
 from probe_native_cadence_pcm import packet_boundaries
 from training_suite.sophon_speech import validate_speech_text
 from training_suite.training.sophon_voice.data import transcript_digest
-from training_suite.training.sophon_voice.pause_advance import pause_token_features
+from training_suite.training.sophon_voice.pause_advance import (PREVIOUS_FRAME_RANK, PROJECTION_SEED,
+                                                               pause_token_features, previous_frame_projection)
 
 
 FAMILIES = ("sentence", "clause", "list", "continuous")
@@ -36,6 +39,7 @@ MOTION_FEATURES = ("time_since_cursor_move_s", "native_progress_last_two_steps")
 MIN_TRAINING_RECALL = .25
 HARD_SPEECH_FRACTION = .02
 HARD_SPEECH_NEGATIVE_MASS = .25
+ACOUSTIC_PCA_RANK = 16
 
 
 def register(args):
@@ -253,15 +257,43 @@ def temporal_context(stock, ends, history):
                             (ends - entered) / RATE, progress[at + 1] - progress[np.maximum(at - 1, 0)]))
 
 
-def score_fit(features, categories, parents, samples, gaps, active, *, equal_site_weight=False, hard_speech=False):
+def projected_acoustic_context(stock, ends, directory, projection):
+    path = directory / f"{stock['id']}.safetensors"
+    if digest(path) != stock["latent_sha256"]:
+        raise ValueError(f"Acoustic frame artifact changed for {stock['id']}")
+    frames = load_file(path)["frames"]
+    count = len(stock["text_alignment"]["pre_step_cursors"])
+    if (list(frames.shape) != stock["latent_shape"] or frames.shape != (count, projection.shape[0])
+            or not np.isfinite(frames).all() or stock["replay_samples"] != emitted_codes(count) * RATE // 25):
+        raise ValueError(f"Native frame and emitted sample clocks disagree for {stock['id']}")
+    _, at = native_frame_indices(stock, ends)
+    state = frames @ projection
+    previous = np.vstack((np.zeros(projection.shape[1], dtype=state.dtype), state[:-1]))
+    return state[at], previous[at]
+
+
+def score_fit(features, categories, parents, samples, gaps, active, *, equal_site_weight=False, hard_speech=False,
+              acoustic_tail=0):
     train = np.flatnonzero(active)
     true = categories == "gap"
     scores = np.full(len(true), -np.inf)
     model = LogisticRegression(class_weight=None if equal_site_weight or hard_speech else "balanced", max_iter=500)
 
+    def project(index, pca):
+        vectors = features[index]
+        if pca is None:
+            return vectors
+        return np.column_stack((vectors[:, :-acoustic_tail], pca.transform(vectors[:, -acoustic_tail:])))
+
     def learn(index):
-        scaler = StandardScaler().fit(features[index])
-        scaled = scaler.transform(features[index])
+        pca = None
+        if acoustic_tail:
+            # A frame contributes once even when several eligible PCM positions use it.
+            states = np.unique(features[index, -acoustic_tail:], axis=0)
+            pca = PCA(n_components=ACOUSTIC_PCA_RANK, svd_solver="full").fit(states)
+        training = project(index, pca)
+        scaler = StandardScaler().fit(training)
+        scaled = scaler.transform(training)
         positive = true[index]
         weight = None
         if equal_site_weight:
@@ -283,20 +315,22 @@ def score_fit(features, categories, parents, samples, gaps, active, *, equal_sit
             weight[positive] = negative_mass / positive.sum()
             weight[hard] += negative_mass * HARD_SPEECH_NEGATIVE_MASS / count
         model.fit(scaled, positive, sample_weight=weight)
-        return scaler
+        return scaler, pca
 
     for left, right in GroupKFold(n_splits=4).split(train, groups=parents[train]):
         checking = train[right]
-        scaler = learn(train[left])
-        scores[checking] = model.decision_function(scaler.transform(features[checking]))
+        scaler, pca = learn(train[left])
+        scores[checking] = model.decision_function(scaler.transform(project(checking, pca)))
     protected = categories == "speech"
     threshold = float(max(limit_threshold(scores, protected, PROTECTED_LIMIT),
                           limit_threshold(scores, ~true, NONPAUSE_LIMIT)))
     result = summarize(scores, threshold, categories, parents, samples, gaps)
-    scaler = learn(train)
+    scaler, pca = learn(train)
+    projection = ({"acoustic_pca": {"mean": pca.mean_.tolist(), "components": pca.components_.tolist()}}
+                  if pca is not None else {})
     return {"oof": result, "threshold": threshold if np.isfinite(threshold) else None,
             "coefficients": model.coef_[0].tolist(), "intercept": float(model.intercept_[0]),
-            "feature_mean": scaler.mean_.tolist(), "feature_scale": scaler.scale_.tolist()}
+            "feature_mean": scaler.mean_.tolist(), "feature_scale": scaler.scale_.tolist(), **projection}
 
 
 def fit(args):
@@ -317,7 +351,9 @@ def fit(args):
                 digest(args.tokenizer) != args.tokenizer_sha256):
             raise ValueError("Token features require the original Talker tokenizer and verified source audit")
         tokenizer = Tokenizer.from_file(str(args.tokenizer))
-    parts = []
+    parts, acoustic_parts = [], []
+    projection = (previous_frame_projection(next(iter(stock.values()))["latent_shape"][-1])
+                  if args.acoustic_state else None)
     for done, row in enumerate(reviewed, 1):
         key = row["parent"]
         if asr[key]["status"] != "scored":
@@ -328,6 +364,8 @@ def fit(args):
         tempo = temporal_context(stock[key], ends, history) if args.temporal_context else np.empty((len(ends), 0))
         parts.append((audio, native_context(stock[key], ends, tokenizer), tempo, labels, np.full(len(ends), key),
                       ends, gaps, active))
+        if projection is not None:
+            acoustic_parts.append(projected_acoustic_context(stock[key], ends, args.stock.parent, projection))
         print(f"progress {done}/{len(reviewed)} {key}", flush=True)
     audio, native, tempo, categories, parents, samples, gaps, active = (
         np.concatenate(group) for group in zip(*parts, strict=True)
@@ -364,11 +402,25 @@ def fit(args):
         if args.protected_speech_training:
             compared["lexical_weighted_protected_speech"] = compared["packet_audio_and_lexical"]
             compared["temporal_weighted_protected_speech"] = compared["lexical_with_quiet_and_motion"]
+    compact = "temporal_and_compact_acoustic_state"
+    compact_tail = 0
+    if acoustic_parts:
+        current, previous = (np.concatenate(group) for group in zip(*acoustic_parts, strict=True))
+        baseline, baseline_names = compared["lexical_with_quiet_and_motion"]
+        for moment, values in (("current", current), ("previous", previous), ("change", current - previous)):
+            compared[f"temporal_and_{moment}_acoustic_state"] = (
+                np.column_stack((baseline, values)),
+                (*baseline_names, *(f"frame_{moment}_{i:02d}" for i in range(values.shape[1]))),
+            )
+        compact_tail = current.shape[1] + previous.shape[1]
+        compared[compact] = (np.column_stack((baseline, current, previous)),
+                             (*baseline_names, *(f"frame_pca_{i:02d}" for i in range(ACOUSTIC_PCA_RANK))))
     for name, (features, labels) in compared.items():
         equal_sites = name == "lexical_with_quiet_and_motion_equal_sites"
         hard_speech = name.endswith("_weighted_protected_speech")
         results[name] = {"features": labels, **score_fit(features, categories, parents, samples, gaps, active,
-                                                       equal_site_weight=equal_sites, hard_speech=hard_speech)}
+                                                       equal_site_weight=equal_sites, hard_speech=hard_speech,
+                                                       acoustic_tail=compact_tail if name == compact else 0)}
     required = ceil(MIN_TRAINING_RECALL * admission["placement_coverage"]["total"])
     selected = max(results, key=lambda name: (results[name]["oof"]["detected_gaps"],
                                                -results[name]["oof"]["categories"]["speech"]["actions"]))
@@ -378,6 +430,10 @@ def fit(args):
     if args.protected_speech_training:
         provenance["protected_speech_training"] = {"hard_fraction": HARD_SPEECH_FRACTION,
                                                    "negative_mass": HARD_SPEECH_NEGATIVE_MASS}
+    if acoustic_parts:
+        provenance["acoustic_state"] = {"projection_seed": PROJECTION_SEED, "projection_rank": PREVIOUS_FRAME_RANK,
+                                        "pca_rank": ACOUSTIC_PCA_RANK,
+                                        "clock": "first native frame whose emitted samples cover the position"}
     write_json(args.out, {"scope": "Training-only grouped acoustic fit with no qualification audio",
                           "registration_sha256": args.registration_sha256, "coverage_sha256": args.coverage_sha256,
                           "source_sha256": digest(Path(__file__)), "protected_frame_limit": PROTECTED_LIMIT,
@@ -411,12 +467,13 @@ if __name__ == "__main__":
                 command.add_argument(f"--{asset}-sha256")
             command.add_argument("--temporal-context", action="store_true")
             command.add_argument("--protected-speech-training", action="store_true")
+            command.add_argument("--acoustic-state", action="store_true")
         command.set_defaults(handler=handler)
     parsed = cli.parse_args()
     if parsed.handler is fit:
         supplied = (parsed.tokenizer, parsed.tokenizer_sha256, parsed.audit, parsed.audit_sha256)
-        if parsed.protected_speech_training and not parsed.temporal_context:
-            cli.error("Protected speech training compares lexical and temporal context")
+        if (parsed.protected_speech_training or parsed.acoustic_state) and not parsed.temporal_context:
+            cli.error("Protected speech training and acoustic state comparisons require temporal context")
         if (any(supplied) or parsed.temporal_context) and not all(supplied):
             cli.error("Token cues require the tokenizer and audit digest pairs")
     parsed.handler(parsed)

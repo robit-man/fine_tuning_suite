@@ -12,6 +12,7 @@ from torch.nn import functional as F
 from audit_opening_breath import read_pinned
 from fit_e2_reference_residual import differentiate_chunk
 from fit_talker_code_targets import emit
+from prepare_delivery_word_pitch import MATERIAL_SEMITONES
 
 
 PITCH_SCALE_ST = 3.
@@ -77,12 +78,13 @@ def local_pitch(pitch, frames):
     return torch.stack([semitones[center].median() - semitones[neighbors].median() for center, neighbors in frames])
 
 
-def pitch_prediction(core, mels):
-    return core.hift.f0_predictor(mels.to(torch.float64), finalize=True)[0].float()
+def pitch_prediction(core, mels, estimator=None):
+    predictor = core.hift.f0_predictor if estimator is None else estimator
+    return predictor(mels.to(torch.float64), finalize=True)[0].float()
 
 
 @torch.no_grad()
-def prepare_pitch(engine, core, example, teacher_reference, contexts):
+def prepare_pitch(engine, core, example, teacher_reference, contexts, *, estimator=None):
     frames, _, codes, _ = example
     frames = frames.cuda()
     _, conditioning, _ = emit(core.m2, frames, len(codes))
@@ -118,7 +120,7 @@ def prepare_pitch(engine, core, example, teacher_reference, contexts):
         if index in selected_blocks:
             torch.testing.assert_close(actual, mirror, rtol=1e-5, atol=2e-6)
         mels.append(actual)
-    f0 = pitch_prediction(core, torch.cat(mels, dim=-1))
+    f0 = pitch_prediction(core, torch.cat(mels, dim=-1), estimator)
     word_frames, targets, word_indices = [], [], []
     voiced = f0 > 55
     for (left, focus, right), context in zip(masks, contexts_with_masks, strict=True):
@@ -133,7 +135,7 @@ def prepare_pitch(engine, core, example, teacher_reference, contexts):
                        word_indices)
 
 
-def render_relative_pitch(core, anchor, predicted, *, training):
+def render_relative_pitch(core, anchor, predicted, *, training, estimator=None):
     _, conditioning, _ = emit(core.m2, anchor.frames + (predicted - anchor.teacher_reference),
                               sum(mel.shape[-1] for mel in anchor.mels) // 2)
     mels = list(anchor.mels)
@@ -142,7 +144,7 @@ def render_relative_pitch(core, anchor, predicted, *, training):
         start = index * width
         current = conditioning[None, :, start:start + mels[index].shape[-1]]
         mels[index] = differentiate_chunk(before, current, recompute=training)
-    return local_pitch(pitch_prediction(core, torch.cat(mels, dim=-1)), anchor.word_frames)
+    return local_pitch(pitch_prediction(core, torch.cat(mels, dim=-1), estimator), anchor.word_frames)
 
 
 def pitch_loss(core, anchor, predicted, *, training):
@@ -159,4 +161,19 @@ def pitch_loss(core, anchor, predicted, *, training):
         "pitch_rises": rise.sum(), "pitch_falls": fall.sum(),
         "pitch_rises_correct": (rise & (moved > 0)).sum(),
         "pitch_falls_correct": (fall & (moved < 0)).sum(),
+    }
+
+
+def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training):
+    """Correct material recorded errors and preserve pitch already close to the target."""
+    movement = render_relative_pitch(core, anchor, predicted, training=training) - anchor.reference_st
+    desired = anchor.target_st - native_st
+    material = desired.abs() >= MATERIAL_SEMITONES
+    shift = torch.where(material, desired, 0.)
+    loss = F.smooth_l1_loss(movement / PITCH_SCALE_ST, shift / PITCH_SCALE_ST)
+    error = (movement.detach() - desired).abs()
+    return PITCH_LOSS_WEIGHT * loss, {
+        "pitch_loss": loss, "pitch_contexts": error.numel(), "pitch_error_sum_st": error.sum(),
+        "pitch_material_contexts": material.sum(), "pitch_material_error_sum_st": error[material].sum(),
+        "pitch_near_contexts": (~material).sum(), "pitch_near_movement_sum_st": movement.detach()[~material].abs().sum(),
     }

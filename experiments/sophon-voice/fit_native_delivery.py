@@ -186,15 +186,63 @@ def prepare_lexical_anchor(model, spec, adapter, frames, native, source):
     return frames, predicted, logits.log_softmax(-1), prefix
 
 
-def lexical_replay_loss(model, spec, adapter, conditioned, anchor, *, training):
+def lexical_replay_loss(adapter, predicted, anchor):
     frames, prior, code_targets, prefix = anchor
-    predicted = projected_frames(model, spec, conditioned, training=training)
     logits, _, _ = emit(adapter, frames + (predicted - prior), len(code_targets))
     divergence = F.kl_div(logits.log_softmax(-1), code_targets, reduction="none", log_target=True).sum(-1)
     weight = 1 + prefix.float()
     replay = (weight * divergence).sum() / weight.sum()
     opening = (divergence * prefix).sum() / prefix.sum().clamp_min(1)
     return .35 * replay, {"replay_code_loss": replay, "replay_opening_code_loss": opening}
+
+
+def read_native_pitch_trajectories(args, rows, links, groups, contexts):
+    from audit_opening_breath import read_pinned
+
+    source = read_pinned(args.native_pitch_trajectories, args.native_pitch_trajectories_sha256)
+    expected = {"optimizer": args.registration_sha256, "targets": args.targets_sha256, "pitch": args.pitch_targets_sha256}
+    if any(source["sources"][name] != pin for name, pin in expected.items()):
+        raise ValueError("emitted pitch trajectories must match this optimizer split and recordings")
+    cohort = {key: name for name, ids in groups.items() for key in ids}
+    examples = source["examples"]
+    if examples.keys() != contexts.keys():
+        raise ValueError("emitted pitch supervision must include all registered voiced examples")
+    for key, example in examples.items():
+        pair = rows[key]["pair"]
+        link = links[key]
+        trajectory = source["trajectories"][example["trajectory"]]
+        if (example["cohort"], example["style"], example["script_sha256"], example["trajectory"]) != (
+                cohort[key], link["style"], link["text_sha256"], link["native_reference"]):
+            raise ValueError(f"emitted pitch example changed its optimizer cohort or trajectory: {key}")
+        if (trajectory["latent_sha256"] != pair["native_latent_sha256"] or trajectory["path"] != pair["native_latent_file"]
+                or trajectory["samples"] % 960):
+            raise ValueError(f"emitted pitch example changed its native frame source or mel clock: {key}")
+        registered = {str(row["word_index"]): row for row in contexts[key]}
+        if registered.keys() != example["contexts"].keys():
+            raise ValueError(f"emitted pitch example changed its registered word contexts: {key}")
+        for index, pitch in example["contexts"].items():
+            target = registered[index]
+            if (pitch["words"], pitch["windows_s"], pitch["native_st"], pitch["target_st"]) != (
+                    target["words"], target["clocks"]["native"], target["pitch"]["native"]["relative_semitones"],
+                    target["pitch"]["human_directed"]["relative_semitones"]):
+                raise ValueError(f"emitted pitch example changed registered pitch supervision: {key}/{index}")
+    return source
+
+
+def initialize_conditions(controls, args, audit, styles):
+    from audit_opening_breath import read_pinned
+
+    parent = read_pinned(args.initial_fit, args.initial_fit_sha256)
+    if (parent["styles"] != styles or parent["audit_sha256"] != args.audit_sha256
+            or parent["voice_sha256"] != audit["conditioning"]["sha256"] or not parent["best"]):
+        raise ValueError("initial conditions must match the original style list, Talker and voice")
+    path = args.initial_fit.parent / "conditions.safetensors"
+    verify(path, parent["best"]["condition_sha256"])
+    initial = load_file(path)["global_condition"]
+    if initial.shape != controls.residual.shape or not torch.isfinite(initial).all():
+        raise ValueError("initial conditions changed native geometry")
+    with torch.no_grad():
+        controls.residual.copy_(initial)
 
 
 def save_training_state(path, contract, controls, optimizer, progress):
@@ -232,6 +280,7 @@ def fit(args):
     rows, links, groups = read_targets(args)
     lexical_sources = read_lexical_replay(args, rows)
     pitch_targets = getattr(args, "pitch_targets", None)
+    native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
     sources = {key: load_example(row, args.targets.parent) for key, row in rows.items()}
@@ -240,6 +289,8 @@ def fit(args):
         import native_delivery_pitch as acoustic_pitch
 
         pitch_contexts = acoustic_pitch.read_contexts(pitch_targets, args.pitch_targets_sha256, rows, links)
+        if args.native_pitch_trajectories:
+            native_pitch = read_native_pitch_trajectories(args, rows, links, groups, pitch_contexts)
         coverage = {name: sum(len(pitch_contexts[key]) for key in ids if key in pitch_contexts)
                     for name, ids in groups.items()}
         if not all(coverage.values()):
@@ -254,6 +305,8 @@ def fit(args):
         adapter = _load_adapter(args.upstream, args.model / "e2/config.json", args.model / "e2/model.safetensors",
                                 audit, torch.device("cuda"))
     controls = DeliveryConditions(model, len(styles))
+    if args.initial_fit:
+        initialize_conditions(controls, args, audit, styles)
     optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
     replay, references = {}, {}
     if args.native_replay:
@@ -284,6 +337,9 @@ def fit(args):
         contract.update(pitch_targets_sha256=args.pitch_targets_sha256, pitch_contexts=coverage,
                         pitch_source_sha256=sha256(Path(acoustic_pitch.__file__)),
                         pitch_loss_weight=acoustic_pitch.PITCH_LOSS_WEIGHT)
+    if native_pitch:
+        contract.update(native_pitch_trajectories_sha256=args.native_pitch_trajectories_sha256,
+                        initial_fit_sha256=args.initial_fit_sha256)
     contract_path = args.out / "contract.json"
     checkpoint_path = args.out / "training.pt"
     if args.resume and contract_path.exists():
@@ -297,13 +353,34 @@ def fit(args):
     @lru_cache(maxsize=6)
     @torch.no_grad()
     def word_pitch_anchor(key):
-        if not pitch_targets or key not in pitch_contexts:
+        if not pitch_targets or native_pitch or key not in pitch_contexts:
             return None
         frames, memory, _, clock = sources[key]
         decoded, _ = decode(model, model_module, frames.cuda(), memory.cuda(), clock,
                             clock["training_target_cursors"], None)
         reference = projected_frames(model, model_module, decoded, training=False)
         return acoustic_pitch.prepare_pitch(engine, core, sources[key], reference, pitch_contexts[key])
+
+    @lru_cache(maxsize=6)
+    @torch.no_grad()
+    def emitted_pitch_anchor(key):
+        if not native_pitch or key not in native_pitch["examples"]:
+            return None
+        example = native_pitch["examples"][key]
+        registered = example["contexts"]
+        frames, reference, labels, _ = replay[key][2]
+        count = native_pitch["trajectories"][example["trajectory"]]["samples"] // 960
+        if len(labels) != count:
+            raise ValueError(f"emitted pitch and native lexical replay disagree on the original frame count: {key}")
+        contexts = [{"word_index": int(position), "clocks": {"human_directed": row["windows_s"]},
+                     "pitch": {"human_directed": {"relative_semitones": row["target_st"]}}}
+                    for position, row in registered.items()]
+        anchor = acoustic_pitch.prepare_pitch(engine, core, (frames, None, labels, None), reference, contexts)
+        if anchor is None:
+            return None
+        native_st = reference.new_tensor([registered[str(position)]["native_st"] for position in anchor.word_indices],
+                                         dtype=torch.float32)
+        return anchor, native_st
 
     def evaluate_case(key, condition, *, training):
         anchor = word_pitch_anchor(key)
@@ -319,9 +396,17 @@ def fit(args):
             loss = loss + extra
             terms.update(measures)
             if anchor is not None:
-                extra, measures = lexical_replay_loss(model, model_module, adapter, conditioned, anchor, training=training)
+                predicted = projected_frames(model, model_module, conditioned, training=training)
+                extra, measures = lexical_replay_loss(adapter, predicted, anchor)
                 loss = loss + extra
                 terms.update(measures)
+                emitted = emitted_pitch_anchor(key)
+                if emitted is not None:
+                    pitch_anchor, native_st = emitted
+                    extra, measures = acoustic_pitch.trajectory_pitch_loss(core, pitch_anchor, predicted, native_st,
+                                                                          training=training)
+                    loss = loss + extra
+                    terms.update(measures)
         return loss, terms
 
     def train_case(key):
@@ -342,12 +427,19 @@ def fit(args):
             metrics.update({name: float(value) for name, value in terms.items()})
             metrics["loss"] += float(loss)
         amount_error = metrics.pop("pitch_error_sum_st", None)
+        material_error = metrics.pop("pitch_material_error_sum_st", None)
+        near_movement = metrics.pop("pitch_near_movement_sum_st", None)
         report = {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
                   for name, value in metrics.items()}
         if pitch_targets:
             if amount_error is None or not metrics["pitch_contexts"]:
                 raise ValueError("no registered validation contexts reached the frozen pitch estimator")
             report["pitch_mae_st"] = amount_error / metrics["pitch_contexts"]
+        if native_pitch:
+            if not (metrics["pitch_material_contexts"] and metrics["pitch_near_contexts"]):
+                raise ValueError("both material and near-target pitch contexts must reach the reserved optimizer check")
+            report["pitch_material_mae_st"] = material_error / metrics["pitch_material_contexts"]
+            report["pitch_near_mean_abs_shift_st"] = near_movement / metrics["pitch_near_contexts"]
         return report
 
     if progress is None:
@@ -377,7 +469,11 @@ def fit(args):
         print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
         best = progress["best"]
         previous = best["metrics"] if best is not None else progress["baseline"]
-        if observed["loss"] < previous["loss"] and (not pitch_targets or observed["pitch_mae_st"] < previous["pitch_mae_st"]):
+        improves_pitch = not pitch_targets or observed["pitch_mae_st"] < previous["pitch_mae_st"]
+        if native_pitch:
+            improves_pitch = (improves_pitch and observed["pitch_material_mae_st"] < previous["pitch_material_mae_st"]
+                              and observed["pitch_near_mean_abs_shift_st"] <= previous["pitch_near_mean_abs_shift_st"])
+        if observed["loss"] < previous["loss"] and improves_pitch:
             with torch.no_grad():
                 states = controls(model).detach().cpu().contiguous()
             progress["best"] = {"epoch": epoch + 1, "metrics": observed, "states": states}
@@ -420,6 +516,10 @@ if __name__ == "__main__":
     cli.add_argument("--lexical-replay-sha256")
     cli.add_argument("--pitch-targets", type=Path)
     cli.add_argument("--pitch-targets-sha256")
+    cli.add_argument("--native-pitch-trajectories", type=Path)
+    cli.add_argument("--native-pitch-trajectories-sha256")
+    cli.add_argument("--initial-fit", type=Path)
+    cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()
@@ -429,4 +529,9 @@ if __name__ == "__main__":
         cli.error("lexical replay needs a pinned clock and the native replay arm")
     if bool(options.pitch_targets) != bool(options.pitch_targets_sha256) or options.pitch_targets and not options.lexical_replay:
         cli.error("word pitch supervision needs pinned targets and native lexical replay")
+    if bool(options.native_pitch_trajectories) != bool(options.native_pitch_trajectories_sha256) or (
+            options.native_pitch_trajectories and not options.pitch_targets):
+        cli.error("native pitch trajectories require pinned word pitch supervision")
+    if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(options.native_pitch_trajectories):
+        cli.error("native pitch trajectory training requires a pinned initial fit")
     run(options)

@@ -1,0 +1,273 @@
+"""Check pitch-gradient transfer through exact native Talker replay schedules."""
+
+from argparse import ArgumentParser
+from collections import defaultdict
+from copy import deepcopy
+import os
+from pathlib import Path
+import re
+from statistics import median
+import sys
+import wave
+
+from audit_opening_breath import digest, read_pinned, words, write_json
+from prepare_delivery_word_pitch import MATERIAL_SEMITONES, index, word_pitch
+from prepare_talker_word_alignment import anchors_on_reference
+from score_delivery_word_pitch import measure, spans_for
+
+
+ARMS = ("stock", "learned", "descent", "ascent")
+MIN_MOVEMENT_ST = .1
+
+
+def register_cases(args):
+    plan = read_pinned(args.panel, args.panel_sha256)
+    pitch = read_pinned(args.pitch, args.pitch_sha256)
+    native = read_pinned(args.trajectories, args.trajectories_sha256)
+    recovered = read_pinned(args.targets, native["sources"]["targets"])
+    stock = read_pinned(args.stock, native["sources"]["stock"])
+    if (pitch["registration_sha256"] != args.panel_sha256 or pitch["source_sha256"] != native["sources"]["pitch"]
+            or plan["sources"]["optimizer"] != native["sources"]["optimizer"]):
+        raise ValueError("native trajectories must describe the same frozen pitch training panel")
+    cases = defaultdict(dict)
+    for row in pitch["rows"]:
+        case = plan["cases"][row["case"]]
+        key = case["source_target"]
+        entry = native["examples"][key]
+        position = str(row["word_index"])
+        context = entry["contexts"][position]
+        if (entry["cohort"], entry["style"], entry["script_sha256"], entry["trajectory"], context["words"]) != (
+                "train", row["style"], row["script_sha256"], row["recordings"]["native"], row["words"]):
+            raise ValueError(f"native trajectory is outside the registered training word context: {key}")
+        if (position in cases[key] or context["target_st"] != row["pitch"]["directed"]["relative_semitones"]):
+            raise ValueError(f"duplication or changed target in native trajectory: {key}")
+        cases[key][position] = context
+    return native, index(stock["rows"], "id"), index([row["pair"] for row in recovered["rows"]], "id"), cases
+
+
+def trial_directions(engine, core, estimator, frames, memory, clock, vector, contexts, code_count):
+    import torch
+    from torch.nn.functional import smooth_l1_loss
+
+    from fit_native_delivery import decode, projected_frames
+    from native_delivery_pitch import PITCH_SCALE_ST, prepare_pitch, render_relative_pitch
+
+    def project(condition, *, training=False):
+        decoded, _ = decode(core.m, engine.S, frames, memory, clock, clock["pre_step_cursors"], condition)
+        return projected_frames(core.m, engine.S, decoded, training=training)
+
+    with torch.no_grad():
+        reference = project(None)
+        learned = project(vector) - reference
+        selected = [{"word_index": int(position), "clocks": {"human_directed": row["windows_s"]},
+                     "pitch": {"human_directed": {"relative_semitones": row["target_st"]}}}
+                    for position, row in contexts.items()]
+        # Native Talker emits eight 20 ms mel frames per saved frame, dropping the original 25/26 boundary pairs.
+        codes = torch.empty(code_count, device=frames.device)
+        anchor = prepare_pitch(engine, core, (frames, None, codes, None), reference, selected, estimator=estimator)
+    residuals = {"stock": torch.zeros_like(frames), "learned": learned}
+    proxy = {"contexts": [], "status": "no_voiced_reference"}
+    if anchor is not None:
+        condition = torch.zeros_like(vector, requires_grad=True)
+        predicted = render_relative_pitch(core, anchor, project(condition, training=True), training=True, estimator=estimator)
+        target = anchor.target_st / PITCH_SCALE_ST
+        loss = smooth_l1_loss(predicted / PITCH_SCALE_ST, target)
+        gradient, = torch.autograd.grad(loss, condition)
+        norm = float(gradient.norm())
+        if not torch.isfinite(gradient).all():
+            raise ValueError("pitch gradient through the native-clock training proxy was nonfinite")
+        proxy = {"contexts": anchor.word_indices, "gradient_norm": norm, "status": "zero_gradient"}
+        if norm > 0:
+            # Compare both signs at the already trained condition norm. This is a per-case sensitivity probe.
+            direction = -gradient * (vector.norm() / norm)
+            with torch.no_grad():
+                for arm, sign in (("descent", 1), ("ascent", -1)):
+                    projection = project(sign * direction)
+                    residuals[arm] = projection - reference
+                    result = render_relative_pitch(core, anchor, projection, training=False, estimator=estimator)
+                    proxy[f"{arm}_pitch_st"] = result.tolist()
+            proxy.update(status="measured", stock_pitch_st=anchor.reference_st.tolist(), target_pitch_st=anchor.target_st.tolist())
+    return residuals, proxy
+
+
+def render(args):
+    from safetensors.torch import load_file
+    import torch
+
+    from native_delivery_pitch import load_engine
+    from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
+    from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
+
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-") or torch.cuda.device_count() != 1:
+        raise ValueError("the native renderer probe requires its exact scoped CUDA device")
+    torch.set_num_threads(2)
+    torch.cuda.set_per_process_memory_fraction(args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory)
+    audit = read_pinned(args.audit, args.audit_sha256)
+    if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
+        raise ValueError("the acoustic path differs from the verified native release")
+    verify_speech_assets(args.model, audit)
+    plan, captures, pairs, cases = register_cases(args)
+    fit = read_pinned(args.fit, args.fit_sha256)
+    if (fit["pitch_targets_sha256"] != plan["sources"]["pitch"] or fit["audit_sha256"] != args.audit_sha256
+            or fit["voice_sha256"] != audit["conditioning"]["sha256"]):
+        raise ValueError("the learned comparison uses a different acoustic release or pitch registration")
+    vector_path = args.fit.parent / "conditions.safetensors"
+    if digest(vector_path) != fit["best"]["condition_sha256"]:
+        raise ValueError("the fitted delivery conditions changed")
+    vectors = load_file(vector_path, device="cuda")["global_condition"]
+    expected = (len(fit["styles"]), audit["representation"]["talker_hidden_width"])
+    if vectors.shape != expected or not torch.isfinite(vectors).all():
+        raise ValueError("the fitted delivery conditions changed geometry")
+    torch.manual_seed(20261211)
+    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
+    engine, core = load_engine(args.model, replay=True)
+    estimator = deepcopy(core.hift.f0_predictor).double()
+    args.out.mkdir(mode=0o700)
+    (args.out / "ready").touch()
+    result = {}
+    for completed, (key, contexts) in enumerate(cases.items(), 1):
+        entry, pair = plan["examples"][key], pairs[key]
+        capture, native = captures[entry["trajectory"]], plan["trajectories"][entry["trajectory"]]
+        latent = Path(native["path"])
+        source = latent.with_suffix(".wav")
+        if digest(latent) != native["latent_sha256"] or digest(source) != native["waveform_sha256"]:
+            raise ValueError(f"archived native frames or PCM changed: {key}")
+        with wave.open(str(source), "rb") as wav:
+            archived = wav.readframes(wav.getnframes())
+        prepared = load_file(latent, device="cuda")
+        frames, memory = prepared["frames"], prepared["text_memory"]
+        if len(frames) != pair["native_frames"] or capture["text_alignment"] != {
+                name: pair["text_alignment"][name] for name in capture["text_alignment"]}:
+            raise ValueError("the reference clock changed on the emitted Talker trajectory")
+
+        def replay(values):
+            return replay_latents(core, engine, capture["language"], values, capture["native_adapter_plans"],
+                                  capture["native_decoder_batches"])
+
+        baseline = replay(frames)
+        row = {"style": entry["style"], "script_sha256": entry["script_sha256"], "text": capture["tagged_text"],
+               "language": capture["language"], "contexts": contexts, "native_pcm_exact": baseline == archived, "arms": {}}
+        if baseline == archived:
+            samples = native["samples"]
+            if samples * 2 != len(baseline) or samples % 960:
+                raise ValueError(f"waveform changed the original pairwise 20 ms mel clock: {key}")
+            residuals, row["proxy"] = trial_directions(engine, core, estimator, frames, memory, pair["text_alignment"],
+                                                       vectors[fit["styles"].index(entry["style"])], contexts, samples // 960)
+            for arm, difference in residuals.items():
+                pcm = baseline if arm == "stock" else replay(frames + difference)
+                if len(pcm) != len(baseline):
+                    raise ValueError(f"fixed trajectory changed its sample count: {key}/{arm}")
+                path = args.out / f"{key}-{arm}.wav"
+                _wav(path, pcm)
+                row["arms"][arm] = {"file": path.name, "waveform_sha256": digest(path), "samples": samples,
+                                     "latent_delta_rms": float(difference.square().mean().sqrt())}
+        result[key] = row
+        print(f"progress {completed}/{len(cases)} {key} exact={baseline == archived} arms={len(row['arms'])}", flush=True)
+    write_json(args.out / "renders.json", {
+        "scope": "Optimizer-training prompts with fixed emitted frames, native decoder schedule and pinned original voice.",
+        "source_sha256": digest(Path(__file__)), "voice_sha256": fit["voice_sha256"], "fit_sha256": args.fit_sha256,
+        "trajectories_sha256": args.trajectories_sha256, "panel_sha256": args.panel_sha256,
+        "pitch_sha256": args.pitch_sha256, "cases": result,
+    })
+
+
+def summarize(rows, field, arm):
+    paired = [row for row in rows if {"stock", arm} <= row[field].keys()]
+    shifts, errors, correct, material = [], [], 0, 0
+    for row in paired:
+        stock, intervention = (row[field][key] for key in ("stock", arm))
+        target = row["target_st"]
+        shift = intervention - stock
+        shifts.append(abs(shift))
+        errors.append(abs(intervention - target) - abs(stock - target))
+        if abs(target - stock) >= MATERIAL_SEMITONES:
+            material += 1
+            correct += int(shift * (target - stock) > 0 and abs(shift) >= MIN_MOVEMENT_ST)
+    return {"pairs": len(paired), "closer": sum(value < -1e-8 for value in errors), "material": material,
+            "correct_direction": correct, "median_abs_pitch_shift_st": median(shifts) if shifts else None,
+            "median_error_change_st": median(errors) if errors else None}
+
+
+def score(args):
+    from score_shared_talker import WaveformScorer
+
+    renders = read_pinned(args.renders, args.renders_sha256)
+    if renders["voice_sha256"] != args.voice_sha256:
+        raise ValueError("clone comparison requires the original pinned conditioning voice")
+    scorer = WaveformScorer(args)
+    args.out.with_suffix(".ready").touch(exist_ok=False)
+    recordings, intervals = {}, defaultdict(set)
+    frozen, observed, speech, rows = {}, {}, defaultdict(dict), []
+    total = sum(len(case["arms"]) for case in renders["cases"].values())
+    for identifier, case in renders["cases"].items():
+        word_count = len(re.findall(r"\w+", case["text"].casefold()))
+        lexical = words(case["text"])
+        for arm, recording in case["arms"].items():
+            key = identifier, arm
+            path = args.renders.parent / recording["file"]
+            duration = recording["samples"] / 24_000
+            recordings[key] = path, recording["waveform_sha256"], recording["samples"]
+            quality = scorer.score(path, recording["waveform_sha256"], case["text"], word_count, case["language"],
+                                   duration, timestamps=True)
+            speech[identifier][arm] = {**quality, "reference_words": word_count}
+            timestamps = [dict(span, word=token, posterior_mean=1.) for span in quality["words"] for token in words(span["word"])]
+            anchors = anchors_on_reference(lexical, {"word_spans": timestamps})
+            for position, context in case["contexts"].items():
+                index = int(position)
+                clock = tuple(map(tuple, context["windows_s"]))
+                frozen[key, position] = clock
+                intervals[key].update(clock)
+                clock = spans_for(anchors, index, duration)
+                if clock is not None and lexical[index - 1:index + 2] == context["words"]:
+                    observed[key, position] = clock
+                    intervals[key].update(clock)
+            print(f"speech {len(recordings)}/{total} {identifier} {arm}", flush=True)
+    signal = measure(recordings, intervals)
+    for identifier, case in renders["cases"].items():
+        for position, context in case["contexts"].items():
+            row = {"case": identifier, "style": case["style"], "word_index": int(position),
+                   "target_st": context["target_st"], "fixed_clock": {}, "recognized_clock": {}}
+            for arm in case["arms"]:
+                key = identifier, arm
+                for field, clocks in (("fixed_clock", frozen), ("recognized_clock", observed)):
+                    clock = clocks.get((key, position))
+                    pitch = word_pitch([signal[key][span] for span in clock]) if clock is not None else None
+                    if pitch is not None:
+                        row[field][arm] = pitch["relative_semitones"]
+            rows.append(row)
+    comparisons = {arm: {field: summarize(rows, field, arm) for field in ("fixed_clock", "recognized_clock")}
+                   for arm in ARMS if arm != "stock"}
+    for arm, summary in comparisons.items():
+        paired = [(value["stock"], value[arm]) for value in speech.values() if arm in value]
+        summary["speech"] = {"pairs": len(paired), "reference_words": sum(a["reference_words"] for a, _ in paired),
+                             "stock_word_edits": sum(a["word_edits"] for a, _ in paired),
+                             "word_edits": sum(b["word_edits"] for _, b in paired),
+                             "median_clone_cosine_change": (median(b["baked_voice_cosine"] - a["baked_voice_cosine"]
+                                                                  for a, b in paired) if paired else None)}
+    write_json(args.out, {"scope": renders["scope"], "renders_sha256": args.renders_sha256, "source_sha256": digest(Path(__file__)),
+                          "asr_sha256": args.asr_sha256, "asr_device": args.asr_device, "asr_type": scorer.compute_type,
+                          "speaker_model_sha256": args.speaker_model_sha256, "registered_contexts": len(rows),
+                          "native_pcm_matches": sum(case["native_pcm_exact"] for case in renders["cases"].values()),
+                          "comparisons": comparisons, "rows": rows, "speech": speech})
+
+
+if __name__ == "__main__":
+    cli = ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(required=True)
+    renderer = commands.add_parser("render")
+    renderer.set_defaults(command=render)
+    for name in ("audit", "model", "upstream", "panel", "pitch", "trajectories", "targets", "stock", "fit", "out"):
+        renderer.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("audit", "panel", "pitch", "trajectories", "fit"):
+        renderer.add_argument(f"--{name}-sha256", required=True)
+    renderer.add_argument("--gpu", required=True)
+    renderer.add_argument("--memory-mib", type=int, required=True)
+    scorer = commands.add_parser("score")
+    scorer.set_defaults(command=score)
+    for name in ("renders", "voice", "asr", "speaker-model", "out"):
+        scorer.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("renders", "voice", "asr", "speaker-model"):
+        scorer.add_argument(f"--{name}-sha256", required=True)
+    scorer.add_argument("--asr-device", choices=("cpu", "cuda"), required=True)
+    args = cli.parse_args()
+    args.command(args)

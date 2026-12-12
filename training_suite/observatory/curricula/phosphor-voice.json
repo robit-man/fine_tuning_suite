@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 282,
+  "revision": 283,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1084,6 +1084,12 @@
       "status": "waiting",
       "estimate_minutes": 120,
       "note": "After a sealed fit and verified GPU release, compare the exact earlier acoustic and typed cases with both adapters and the same pinned tool catalog. Use the original verbatim quotation, word-and-cue and typed retention gates before considering playback."
+    },
+    {
+      "id": "delivery-native-quoted-role-placement-qualification",
+      "title": "Compare quotation placements on reserved conversations",
+      "status": "waiting",
+      "note": "Freeze the admitted conversation-disjoint scenes before scoring. Open this comparison after the original native gate passes. Report verbatim performance, explicit review labels and excluded recordings by quotation placement."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

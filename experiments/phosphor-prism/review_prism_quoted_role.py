@@ -5,6 +5,7 @@ from collections import Counter
 from hashlib import file_digest
 import json
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 
 from fit_prism_receipt_adapter import cue_locations
@@ -15,6 +16,7 @@ from training_suite.sophon_speech import MARKUP, validate_speech_text
 
 
 ARMS = ("frozen", "adapted")
+REVIEW_LABEL = re.compile(r"(?:(?:it|this|that|the line)(?: is|'s) (?:a )?)?(question|statement)[.!]?(?:\s|$)")
 
 
 def pin(path):
@@ -48,10 +50,22 @@ def register(args):
         raise ValueError("The sealed holdout needs matched quoted-role scenes")
     typed = {row["id"]: row["kind"] for row in make_cases("holdout")}
     initial_tools = read(args.pinned_tool_context)["expression_tool_definitions"]
-    return {"scope": "Frozen native model screening before held-out Talker playback",
-            "sources": sources, "holdout_audio": acoustic, "typed_holdout": typed,
-            "evaluation_host_expert_layers": args.host_expert_layers,
-            "initial_visible_tools": len(initial_tools), "fit_updates": args.updates}
+    result = {"scope": "Frozen native model screening before held-out Talker playback",
+              "sources": sources, "holdout_audio": acoustic, "typed_holdout": typed,
+              "evaluation_host_expert_layers": args.host_expert_layers,
+              "initial_visible_tools": len(initial_tools), "fit_updates": args.updates}
+    if placement_sources := getattr(args, "placement_sources", None):
+        scenes = [row for row in read(placement_sources)["rows"] if row["split"] == "holdout"]
+        eligible = {row["role_contrast"] for row in acoustic}
+        registered = {row["scene"] for row in scenes}
+        if (not eligible <= registered or len(registered) != len(scenes)
+                or len({row["source_turn"]["conversation_id"] for row in scenes}) != len(scenes)):
+            raise ValueError("The placement cohort must come from distinct reserved conversations")
+        result.update(scope="Independent native quotation placement comparison",
+                      placement_sources=pin(placement_sources), typed_holdout={},
+                      placement_scenes=[{**{field: row[field] for field in ("scene", "position", "sentence_type")},
+                                         "admitted": row["scene"] in eligible} for row in scenes])
+    return result
 
 
 def key(row):
@@ -133,6 +147,42 @@ def verify_typed(expected, summary, log):
     return passed
 
 
+def compare_placements(scenes, attempts):
+    by_scene = unique(scenes, lambda row: row["scene"])
+    counts = {}
+    for scene in scenes:
+        counts.setdefault(scene["position"], Counter()).update(
+            registered_scenes=1, admitted_scenes=int(scene["admitted"]))
+    result = {}
+    for arm, rows in attempts.items():
+        coverage = {position: dict(values, attempts=0, performances=0, verbatim_performances=0,
+                                   reviews=0, speakable_reviews=0, correct_review_labels=0,
+                                   incorrect_review_labels=0, unclassified_reviews=0)
+                    for position, values in counts.items()}
+        for row in rows:
+            scene = by_scene[row["role_contrast"]]
+            if not scene["admitted"]:
+                raise ValueError(f"Unexpected evaluation of an unadmitted scene: {scene['scene']}")
+            position = coverage[scene["position"]]
+            position["attempts"] += 1
+            if row["role"] == "perform":
+                position["performances"] += 1
+                position["verbatim_performances"] += int(row["valid_cues"] and row["wer"] == 0)
+            elif row["role"] == "review":
+                position["reviews"] += 1
+                if row["valid_cues"]:
+                    position["speakable_reviews"] += 1
+                    text = MARKUP.sub("", row["answer"]).strip().casefold()
+                    label = REVIEW_LABEL.fullmatch(text.split(".", 1)[0].strip())
+                    if label:
+                        key = "correct_review_labels" if scene["sentence_type"] == label[1] else "incorrect_review_labels"
+                    else:
+                        key = "unclassified_reviews"
+                    position[key] += 1
+        result[arm] = coverage
+    return result
+
+
 def review(args):
     reg = read(args.registration)
     if pin(args.registration)["sha256"] != args.registration_sha256:
@@ -171,9 +221,19 @@ def review(args):
     acoustic, typed, pins = {}, {}, {}
     for arm in ARMS:
         acoustic[arm] = verify_acoustic(reg["holdout_audio"], result[arm], attempts[arm])
+        if "placement_scenes" in reg:
+            continue
         log = args.report.with_name(f"typed-{arm}.jsonl")
         typed[arm] = verify_typed(reg["typed_holdout"], result["typed_holdout"][arm], log)
         pins[arm] = pin(log)["sha256"]
+    if "placement_scenes" in reg:
+        if pin(Path(reg["placement_sources"]["path"])) != reg["placement_sources"] or result["typed_holdout"]:
+            raise ValueError("The placement source changed or unexpected typed attempts were recorded")
+        return {"scope": reg["scope"], "registration_sha256": args.registration_sha256,
+                "adapter_sha256": adapter, "checkpoint_sha256": pin(args.checkpoint)["sha256"],
+                "selected_update": selection["update"], "report_sha256": pin(args.report)["sha256"],
+                "audio_log_sha256": pin(audio_log)["sha256"], "acoustic": acoustic,
+                "by_placement": compare_placements(reg["placement_scenes"], attempts)}
     candidate, baseline = acoustic["adapted"], acoustic["frozen"]
     gates = {"verbatim_quoted_performance": candidate["verbatim_performances"] == candidate["perform_cases"],
              "typed_retention": len(typed["adapted"]) >= len(typed["frozen"]),
@@ -273,6 +333,7 @@ def main():
             command.add_argument(f"--{name}", required=True, type=Path)
     freeze.add_argument("--host-expert-layers", required=True, type=int)
     freeze.add_argument("--updates", required=True, type=int)
+    freeze.add_argument("--placement-sources", type=Path, help="Register a separate acoustic comparison on reserved conversation placements")
     qualify.add_argument("--registration-sha256", required=True)
     args = parser.parse_args()
     result = {"register": register, "review": review, "compare-inputs": compare_inputs}[args.command](args)

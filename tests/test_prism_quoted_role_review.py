@@ -44,3 +44,31 @@ def test_quotation_input_control_pairs_the_same_role_and_strength(monkeypatch):
     assert report["exact_by_lane"] == {"both": 0, "audio_only": 0, "transcript_only": 1, "neither": 0}
     with pytest.raises(ValueError, match="same role and strength"):
         paired_input_stats([audio], [{**text, "level": 4}])
+
+
+def test_reserved_placement_report_distinguishes_labels_and_lexical_exclusions(monkeypatch):
+    prism = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(prism))
+    from review_prism_quoted_role import compare_placements
+
+    scenes = [
+        {"scene": "one", "position": "quotation-first", "sentence_type": "question", "admitted": False},
+        {"scene": "two", "position": "quotation-middle", "sentence_type": "statement", "admitted": True},
+    ]
+    rows = [
+        {"role_contrast": "two", "role": "perform", "valid_cues": True, "wer": 0},
+        {"role_contrast": "two", "role": "review", "valid_cues": True, "answer": "It is a statement. It makes a claim."},
+        {"role_contrast": "two", "role": "review", "valid_cues": True, "answer": "Question."},
+        {"role_contrast": "two", "role": "review", "valid_cues": True, "answer": "It is not a statement."},
+        {"role_contrast": "two", "role": "review", "valid_cues": False, "answer": ""},
+    ]
+    coverage = compare_placements(scenes, {"frozen": rows})["frozen"]
+    assert coverage["quotation-first"]["registered_scenes"] == 1
+    assert coverage["quotation-first"]["admitted_scenes"] == 0
+    assert coverage["quotation-middle"] == {
+        "registered_scenes": 1, "admitted_scenes": 1, "attempts": 5, "performances": 1,
+        "verbatim_performances": 1, "reviews": 4, "speakable_reviews": 3,
+        "correct_review_labels": 1, "incorrect_review_labels": 1, "unclassified_reviews": 1,
+    }
+    with pytest.raises(ValueError, match="unadmitted scene"):
+        compare_placements(scenes, {"frozen": [{**rows[0], "role_contrast": "one"}]})

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 159,
+  "revision": 164,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -674,6 +674,40 @@
       "title": "Check guarded text context in native generated pauses",
       "status": "failed",
       "note": "All 50 renders scored. Unit-strength actions on uncertain frames fell from ten to five while CTC speech actions stayed at three. Words, clone similarity, endings and all ten exact zero controls passed. Both timing gates missed, with CTC pause error rising from 0.4575 to 0.4911."
+    },
+    {
+      "id": "delivery-native-quiet-boundary-fit",
+      "title": "Fit pause placement on emitted original Talker audio",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "All 75 original waveforms verified. At the frozen false-action budgets none of the detectors found a consensus pause. The learned history flagged 11 of 3,068 held speech frames. No waveform was edited."
+    },
+    {
+      "id": "delivery-native-packet-pause-fit",
+      "title": "Test pause placement within already decoded audio",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "All 75 sources scored. In the same packet-eligible comparison, following audio cut protected flags from 11 to 1 and edge actions from 30 to 26. Both paired learned arms found 0/3 held consensus pauses."
+    },
+    {
+      "id": "delivery-human-quiet-clock",
+      "title": "Collect a second pause clock on human delivery training audio",
+      "status": "done",
+      "note": "Completed all 520 archived recordings across six directed styles and the neutral takes. Two recognizers agreed on 169 internal gaps and 5,384 pause frames. Excluded 62 recordings from held native scripts."
+    },
+    {
+      "id": "delivery-human-augmented-pause-fit",
+      "title": "Fit packet pause placement with human and generated audio",
+      "status": "failed",
+      "estimate_minutes": 1,
+      "note": "520 human recordings added with script-grouped fitting and balanced source and label weights. On the same ten held generated clips, both packet models found 0/3 internal pauses and flagged 1/3,068 protected speech frames."
+    },
+    {
+      "id": "delivery-native-pause-support-panel",
+      "title": "Register broader generated pause training and qualification panels",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Freeze separate new natural scripts for sentence, clause and word boundaries. Capture the original Talker packet schedule and independent timing, then measure coverage before fitting placement or opening the qualification panel."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -136,6 +136,25 @@ def test_cadence_clock_transport_uses_only_verified_pcm_boundaries(monkeypatch):
     assert abs(result["duration_difference_ms"] - 20) < 1e-10
 
 
+def test_emitted_pause_features_stop_at_sample_and_decoder_packet_boundaries(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from fit_emitted_pause_boundary import HOP, acoustic_features, packet_context
+
+    pcm = np.zeros(40 * HOP, dtype=np.int16)
+    pcm[21 * HOP:] = 6000
+    ends, features = acoustic_features(pcm)
+    packet_edges = [0, 20 * HOP, len(pcm)]
+    later = packet_context(pcm, ends, packet_edges, features[:, 0])
+    np.testing.assert_array_equal(acoustic_features(pcm[:20 * HOP])[1], features[ends <= 20 * HOP])
+    assert np.isfinite(later[ends == 14 * HOP]).all()
+    assert np.isnan(later[(ends > 14 * HOP) & (ends <= 20 * HOP)]).all()
+    assert np.isfinite(later[ends == 21 * HOP]).all()
+    pcm[20 * HOP:] = -2000
+    changed = packet_context(pcm, ends, packet_edges, features[:, 0])
+    np.testing.assert_array_equal(changed[ends <= 20 * HOP], later[ends <= 20 * HOP])
+
+
 def test_fractional_training_clock_retains_subtoken_progress(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

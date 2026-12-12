@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 244,
+  "revision": 245,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1127,6 +1127,13 @@
       "title": "Confirm graded delivery on fresh scripts and held-out readers",
       "status": "waiting",
       "note": "Register new matched human neutral and directed takes across six styles. Verify source audio and keep optimizer, calibration, and prior qualification scripts out of this panel. A candidate must pass training admission before its generated audio is compared here."
+    },
+    {
+      "id": "delivery-native-strength-direction",
+      "title": "Compare learned delivery directions at equal strength magnitudes",
+      "status": "planned",
+      "estimate_minutes": 30,
+      "note": "Render the original shared and lexical-replay directions at equal per-style vector norms, same scripts, pinned default clone and fixed strengths. Use their existing stock anchors to compare words, clone identity and acoustic ordering."
     },
     {
       "id": "delivery-retention-eval",

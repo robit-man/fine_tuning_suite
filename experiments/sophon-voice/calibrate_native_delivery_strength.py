@@ -51,7 +51,8 @@ def report_group(rows, schedules):
             "word_error_delta_pp": float(word_delta), "word_error_delta_upper_95_pp": float(upper),
             "middle_strength_first_word_delta": int(first_words.sum()),
             "middle_strength_median_clone_delta": float(np.median(identity)),
-            "zero_pcm_matches": sum(row["zero_pcm_matches"] for row in rows)}
+            "zero_pcm_matches": sum(row["zero_pcm_matches"] is True for row in rows),
+            "zero_pcm_cases": sum(row["zero_pcm_matches"] is not None for row in rows)}
 
 
 def calibrate(rows, arm_names, previous_schedule):
@@ -116,14 +117,18 @@ def capture_index(registered, root, sources, voice_sha256):
 
 
 def score_capture_rows(args, registration, scale, reference_features):
+    records, settings, captures = capture_index(registration, args.capture, registration["sources"], args.voice_sha256)
+    return score_waveforms(args, registration, records, settings, captures, scale, reference_features)
+
+
+def score_waveforms(args, registration, records, settings, captures, scale, reference_features):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
         raise RuntimeError("Strength calibration scoring uses CPU")
-    records, settings, captures = capture_index(registration, args.capture, registration["sources"], args.voice_sha256)
     if {row["id"] for row in records} != reference_features.keys() or len(records) != len(reference_features):
         raise ValueError("The reference features must match all registered acoustic cases")
     scorer = WaveformScorer(args)
     rows, cache, decoded = [], {}, 0
-    expected = len(records) * len(registration["arms"])
+    expected = sum(len(row["arms"]) for row in records)
     for row in records:
         reference = MARKUP.sub("", row["text"])
         words = re.findall(r"\w+", reference.casefold())
@@ -148,17 +153,18 @@ def score_capture_rows(args, registration, scale, reference_features):
         length = direction @ direction
         for arm, delta in deltas.items():
             arms[arm]["target_fraction"] = float(delta[use] @ direction / length) if length else None
+        zero_pcm_matches = None
+        if "0" in arms:
+            zero_pcm_matches = arms["0"]["waveform_sha256"] == arms["stock"]["waveform_sha256"]
         rows.append({key: row[key] for key in ("style", "id", "script", "fold")} |
-                    {"words": len(words), "arms": arms,
-                     "zero_pcm_matches": arms["0"]["waveform_sha256"] == arms["stock"]["waveform_sha256"]})
+                    {"words": len(words), "arms": arms, "zero_pcm_matches": zero_pcm_matches})
     return {"scope": registration["scope"], "registration_sha256": args.registration_sha256,
             "native_settings": settings, "captures": captures, "asr_sha256": args.asr_sha256,
             "asr_compute_type": scorer.compute_type, "speaker_model_sha256": args.speaker_model_sha256,
             "training_feature_scale": scale.tolist(), "waveforms": decoded, "rows": rows}
 
 
-def score(args):
-    registration = read_pinned(args.registration, args.registration_sha256)
+def training_reference_features(registration):
     pins = registration["sources"]
     human = read_pinned(Path(pins["human_targets"]["path"]), pins["human_targets"]["sha256"])
     optimizer = read_pinned(Path(pins["optimizer"]["path"]), pins["optimizer"]["sha256"])
@@ -177,6 +183,12 @@ def score(args):
                 raise ValueError(f"Calibration case {name} is outside the training pairs")
             audio = [samples[identifier]["audio"] for identifier in pair]
             reference_features[name] = tuple(measure((corpus_path.parent / item["path"], item["sha256"])) for item in audio)
+    return scale, reference_features
+
+
+def score(args):
+    registration = read_pinned(args.registration, args.registration_sha256)
+    scale, reference_features = training_reference_features(registration)
     result = score_capture_rows(args, registration, scale, reference_features)
     previous = tuple(str(arm) for arm in registration["existing_strength_schedule"])
     result.update(calibrate(result["rows"], registration["arms"], previous))

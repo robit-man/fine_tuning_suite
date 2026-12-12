@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 
@@ -76,3 +77,20 @@ def test_confirmation_locks_a_passing_schedule_and_checks_script_overlap(tmp_pat
     args.selection, args.selection_sha256 = put("selection", result)
     with pytest.raises(ValueError, match="passing selection"):
         lock(args)
+
+
+def test_matching_condition_magnitudes_preserves_each_source_direction(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from prepare_native_strength_directions import match_norm
+
+    source = np.array([[3., 4.], [-6., 8.]])
+    anchor = np.array([[0., 2.], [1., 0.]])
+    matched, original_norm, target_norm, actual_norm = match_norm(source, anchor)
+
+    assert matched.dtype == np.float32
+    np.testing.assert_allclose(original_norm, [5., 10.])
+    np.testing.assert_allclose(actual_norm, target_norm)
+    np.testing.assert_allclose(matched / actual_norm[:, None], source / original_norm[:, None])
+    with pytest.raises(ValueError, match="positive"):
+        match_norm(source, np.zeros_like(anchor))

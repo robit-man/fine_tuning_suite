@@ -264,6 +264,47 @@ def test_phone_alignment_requires_a_blank_between_repeated_phones(monkeypatch):
     assert receipt == {"missing": ["unknown"], "status": "unmapped"}
 
 
+def test_segment_pause_targets_require_two_clocks_at_the_same_boundary(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from fit_native_segment_pause import observed_targets
+    from prepare_native_segment_pause import boundary_positions
+
+    boundaries = boundary_positions(("That was the last train. ", "The station is closing."))
+    assert boundaries == [{"right_word": 5, "kind": "sentence", "segment_words": 5, "number": 0}]
+    pair = {"neutral": "a", "directed": "b", "style": "sad", "script_sha256": "script",
+            "speaker": "reader", "split": "train", "boundaries": boundaries}
+
+    def clock(gap):
+        return {4: {"end_s": 1.}, 5: {"start_s": 1. + gap}}
+
+    observations = {"a": {"ctc": clock(.1), "whisper": clock(.12)}, "b": {"ctc": clock(.3), "whisper": {}}}
+    kept, missed = observed_targets({"pairs": [pair]}, observations)
+    assert kept == []
+    assert missed[0]["available_clocks"] == ["ctc"]
+    observations["b"]["whisper"] = clock(.36)
+    kept, missed = observed_targets({"pairs": [pair]}, observations)
+    assert missed == []
+    assert np.isclose(kept[0]["target"]["ctc"]["delta_s"], .2)
+    assert np.isclose(kept[0]["target"]["whisper"]["delta_s"], .24)
+
+
+def test_segment_pause_render_changes_only_confirmed_gap_samples(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from render_native_segment_pause import joined_pcm, verify_join
+    import pytest
+
+    parts = [bytes([1, 3, 0, 10]), bytes([2, 4]), bytes([248, 255])]
+    original = joined_pcm(parts, [2, 1])
+    longer = joined_pcm(parts, [4, 1])
+    assert len(longer) - len(original) == 4
+    verify_join(original, parts, [2, 1])
+    verify_join(longer, parts, [4, 1])
+    with pytest.raises(ValueError, match="voiced source segment"):
+        verify_join(bytes([1, 255]) + longer[2:], parts, [4, 1])
+
+
 def test_acoustic_pause_features_follow_the_emitted_frame_clock(monkeypatch, tmp_path):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

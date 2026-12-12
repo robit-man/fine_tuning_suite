@@ -129,11 +129,11 @@ def load_waveforms(shards, groups):
     return audio
 
 
-def to_model_wav(raw, min_seconds=2.):
+def to_model_wav(raw, min_seconds=2., max_seconds=12.):
     signal, rate = sf.read(io.BytesIO(raw), dtype="float32")
     if signal.ndim != 1 or rate <= 0 or not np.isfinite(signal).all():
         return None
-    if not min_seconds * rate <= len(signal) <= 12 * rate or not np.any(signal):
+    if not min_seconds * rate <= len(signal) <= max_seconds * rate or not np.any(signal):
         return None
     if rate != SAMPLE_RATE:
         factor = gcd(rate, SAMPLE_RATE)

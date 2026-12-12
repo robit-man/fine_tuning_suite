@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 180,
+  "revision": 183,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -838,9 +838,30 @@
     {
       "id": "delivery-native-pause-boundary-duration",
       "title": "Train timing at confirmed native stream boundaries",
+      "status": "done",
+      "estimate_minutes": 12,
+      "note": "The contextual model was selected on 60 grouped training boundaries. It reduced both recognizer timing errors on 14 boundaries from three speaker- and script-disjoint human development scripts."
+    },
+    {
+      "id": "delivery-native-pause-boundary-render",
+      "title": "Render audible timing at confirmed segment junctions",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Rendered 14 comparisons with six original Talker pieces. All 14 zero-strength files matched stock, all 42 adjacent strength steps moved in the intended direction, and all 140 voiced segment copies matched the source PCM."
+    },
+    {
+      "id": "delivery-native-pause-boundary-generated-score",
+      "title": "Score recognized words and timing in the generated segment comparison",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Both clocks measured 14 of 14 pairs. Stock to unit gap error went from 330 to 270 ms on CTC and 293 to 279 ms on Whisper. CTC word edits rose from five to six across 165 words. Whisper remained at ten."
+    },
+    {
+      "id": "delivery-native-pause-boundary-independent",
+      "title": "Qualify segment timing on additional held scripts and readers",
       "status": "planned",
       "estimate_minutes": 12,
-      "note": "Use the existing native stream's confirmed segment boundaries and human pacing targets to train duration control. Keep the within-utterance pause gate and both independent panels in the curriculum."
+      "note": "Expand coverage beyond three development scripts and one held reader. Check timing, listener naturalness and recognition consistency before qualifying the streaming path."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

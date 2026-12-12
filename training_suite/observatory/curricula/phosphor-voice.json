@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 151,
+  "revision": 152,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -642,9 +642,8 @@
     {
       "id": "delivery-native-cadence-fractional-clock-generation",
       "title": "Qualify fractional-clock training on generated speech",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Generate all 255 frozen optimizer takes with the original terminal protection, including 51 matched zero-strength pairs. Compare both timing clocks, pronunciation, clone identity and final-word tails."
+      "status": "failed",
+      "note": "All 255 frozen optimizer takes scored. All 51 zero-strength WAVs were byte-exact. Unit strength changed six takes and tied baseline word edits and median clone similarity. All strengths passed the ending gate. Both independent timing gates missed."
     },
     {
       "id": "delivery-native-cadence-generated-pause-fit",

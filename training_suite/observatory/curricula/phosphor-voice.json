@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 246,
+  "revision": 247,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1064,7 +1064,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "The workstation currently reports both physical mic ports unavailable. Once a physical route is available, use the deployed response model, pinned Talker and speaker. Verify interruption, recovery, first audible response and natural timing."
+      "note": "The workstation defaults to a virtual input and both analog mic ports are unavailable. The laptop WSSH session failed authentication. Egg authenticated but its terminal did not return the audio route report. The physical microphone and speaker qualification remains open."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

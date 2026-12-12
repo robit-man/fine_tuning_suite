@@ -24,7 +24,8 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 import numpy as np
 
 from training_suite.sophon_segment_pacing import STOCK_GAP_S, STYLES, SegmentPacing
-from training_suite.sophon_speech import (MAX_TEXT_CHARS, SAMPLE_RATE, SophonSpeech, SophonSpeechError,
+from training_suite.sophon_speech import (MAX_TEXT_CHARS, POINT_TAGS, SAMPLE_RATE, SPAN_TAGS,
+                                         SophonSpeech, SophonSpeechError,
                                          apply_pronunciations, speakable_sentence, validate_speech_text)
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 from build_report import OBSERVATORY_ASSETS, OBSERVATORY_STATIC, training_page
@@ -43,7 +44,14 @@ HEADER = Struct("!II")
 STOCK_BOUNDARY_PCM = bytes(round(STOCK_GAP_S * SAMPLE_RATE) * 2)
 OLLAMA_DURATIONS = ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
 OLLAMA_TOKEN_COUNTS = ("prompt_eval_count", "prompt_eval_cached_count", "eval_count")
-SYSTEM = "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. Speak in plain language."
+SYSTEM = (
+    "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. "
+    "The Talker reads your reply aloud. Use plain spoken text and preserve any words the user asks you to read. "
+    "Mark emphasis with <strong> and </strong> around the intended words. "
+    "Use <laughter> and </laughter> for words spoken while laughing. "
+    f"For standalone vocal cues the Talker supports {', '.join(sorted(POINT_TAGS))}. "
+    "Use cues where they fit the requested delivery."
+)
 SHARE_PAGES = {"/", "/index.html", "/lab.html", "/training.html"}
 PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Phosphor voice lab</title>
@@ -415,6 +423,8 @@ async def status(request):
     result = web.json_response({"model": lab.config.model, "route": "Whisper → Ollama → original Sophon Talker",
                                 "voices": sessions[token]["voices"], "sample_rate_hz": 24000,
                                 "microphone_rate_hz": 16000,
+                                "reply_prompt_sha256": sha256(SYSTEM.encode()).hexdigest(),
+                                "speech_cues": {"point": sorted(POINT_TAGS), "span": sorted(SPAN_TAGS)},
                                 "progressive_speech": getattr(lab.config, "progressive_speech", False),
                                 "segment_pacing_styles": STYLES if getattr(lab.config, "segment_pacing", False) else []})
     public = lab.config.share_origin and request.host == urlsplit(lab.config.share_origin).netloc

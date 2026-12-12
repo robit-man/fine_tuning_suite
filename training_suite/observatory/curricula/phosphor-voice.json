@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 262,
+  "revision": 263,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1064,7 +1064,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "The workstation defaults to a virtual input and both analog mic ports are unavailable. The laptop WSSH session failed authentication. Egg authenticated but its terminal did not return the audio route report. The physical microphone and speaker qualification remains open."
+      "note": "The workstation defaults to a virtual input and both analog mic ports are unavailable. The previous laptop WSSH session failed authentication. Egg authenticated again, but its terminal returned no audio route report with either line-ending mode. The physical microphone and speaker qualification remains open."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",
@@ -1232,7 +1232,7 @@
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Verified all 240 matched directed requests and rejected neutral stock as a directed comparison. Two lab fixture turns reached the response deadline without PCM. The queued retry waits for a spare warm slot. Provider capture still requires an API key and reference voice ID. Independent ratings and physical conversation checks remain open."
+      "note": "Verified all 240 matched directed requests. All six isolated lab fixtures preserved the requested reply words, used the expected native cue formatting and returned verified original WAVs. Client request start to first PCM ranged from 704 to 1,170 ms. Provider capture still requires an API key and reference voice ID. Independent ratings and physical conversation remain open."
     },
     {
       "id": "voice-evaluation-presentation",

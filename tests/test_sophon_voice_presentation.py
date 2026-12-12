@@ -202,7 +202,15 @@ def test_live_pacing_is_forwarded_and_each_queued_turn_keeps_its_selection(tmp_p
         headers = {"Host": "127.0.0.1:20870", "Origin": "http://127.0.0.1:20870"}
         async with test_utils.TestClient(test_utils.TestServer(lab.app(config))) as client:
             async with client.get("/api/status", headers=headers) as response:
-                assert pace["style"] in (await response.json())["segment_pacing_styles"]
+                status = await response.json()
+                assert pace["style"] in status["segment_pacing_styles"]
+                assert status["reply_prompt_sha256"] == lab.sha256(lab.SYSTEM.encode()).hexdigest()
+                for cue in status["speech_cues"]["point"]:
+                    assert cue in lab.SYSTEM
+                    lab.validate_speech_text(cue)
+                for cue in status["speech_cues"]["span"]:
+                    assert f"<{cue}>" in lab.SYSTEM and f"</{cue}>" in lab.SYSTEM
+                    lab.validate_speech_text(f"<{cue}>spoken phrase</{cue}>")
                 cookie = response.cookies[lab.COOKIE]
             headers["Cookie"] = f"{cookie.key}={cookie.value}"
             args = {"text": "The lights are on. Please come in.", "voice": "stock", "segment_pacing": pace}
@@ -258,7 +266,8 @@ def test_lab_reads_pcm_while_a_committed_model_reply_is_still_streaming(tmp_path
     async def check():
         finished = asyncio.Event()
 
-        async def answer(_http, _messages, *, on_timing):
+        async def answer(_http, messages, *, on_timing):
+            assert messages[0] == {"role": "system", "content": module.SYSTEM}
             yield prefix + " "
             if progressive:
                 await finished.wait()

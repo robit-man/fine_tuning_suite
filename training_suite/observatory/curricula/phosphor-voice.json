@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 297,
+  "revision": 299,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1312,9 +1312,14 @@
     {
       "id": "delivery-native-phrase-pitch-guard-fit",
       "title": "Fit native phrase controls with pitch protection across each batch",
-      "status": "waiting",
-      "estimate_minutes": 40,
-      "note": "Train all 303 original optimizer cases with median-capped eight-utterance groups and both interleaved half-batch pitch gradients. Compare against the unchanged 51-case optimizer gate. A passing checkpoint opens the frozen generated speech and listening panels."
+      "status": "failed",
+      "note": "Completed 303 training cases and 51 optimizer checks. Voiced fraction MAE fell from 0.17479 to 0.17319 and pitch MAE from 1.84778 to 1.84678 semitones. Energy MAE rose from 1.65280 to 1.65451 dB. The unchanged gate admitted no checkpoint. GPU 1 release was verified."
+    },
+    {
+      "id": "delivery-native-phrase-energy-pitch-probes",
+      "title": "Test joint energy and pitch protection on disjoint training probes",
+      "status": "failed",
+      "note": "Reproduced the three archived arms on all 180 training-probe partitions. Adding energy guards reduced energy descents from 157 to 155 and joint descents from 37 to 36. Voicing descents fell from 132 to 121 and pitch tied at 123. The new direction did not advance to training."
     },
     {
       "id": "delivery-native-phrase-generated",

@@ -106,7 +106,7 @@ def guarded_comparison(plan):
         raise ValueError("The guarded comparison needs disjoint training probes at the frozen warm start")
     rng = Random(plan["seed"])
     rows = []
-    counts = {arm: Counter(joint=0) for arm in ("four", "eight", "pitch_guarded")}
+    counts = {arm: Counter(joint=0) for arm in ("four", "eight", "pitch_guarded", "energy_pitch_guarded")}
     for main, alternate in ((first, second), (second, first)):
         for style, pool in sorted(main[2].items()):
             probes = fresh[2][style]
@@ -117,8 +117,10 @@ def guarded_comparison(plan):
                 other_half = median_capped_average([alternate[1][key] for key in others])
                 wide = median_capped_average([main[1][key] for key in keys] + [alternate[1][key] for key in others])
                 pitch_guards = [half["pitch_loss"] for half in (small, other_half) if "pitch_loss" in half]
+                energy_guards = [half["phrase_energy_loss"] for half in (small, other_half)]
                 arms = {"four": list(small.values()), "eight": list(wide.values()),
-                        "pitch_guarded": [*wide.values(), *pitch_guards]}
+                        "pitch_guarded": [*wide.values(), *pitch_guards],
+                        "energy_pitch_guarded": [*wide.values(), *pitch_guards, *energy_guards]}
                 slopes_by_arm = {}
                 for arm, groups in arms.items():
                     direction, _ = common_direction(torch.stack(groups))
@@ -132,8 +134,16 @@ def guarded_comparison(plan):
     baseline, guarded = counts["four"], counts["pitch_guarded"]
     guards = {"joint_descent_gain": guarded["joint"] > baseline["joint"],
               "protected_descent_retention": all(guarded[name] >= baseline[name] for name in PROTECTED)}
+    combined = counts["energy_pitch_guarded"]
+    energy_guards = {
+        "energy_descent_gain": combined["phrase_energy_loss"] > guarded["phrase_energy_loss"],
+        "joint_descent_retention": combined["joint"] >= guarded["joint"],
+        "protected_descent_retention": all(combined[name] >= guarded[name]
+                                            for name in (*PROTECTED, "phrase_voiced_loss")),
+    }
     return {"partitions": len(rows), "counts": {arm: dict(values) for arm, values in counts.items()},
-            "guards": guards, "select_pitch_guard": all(guards.values()), "rows": rows}
+            "guards": guards, "select_pitch_guard": all(guards.values()),
+            "energy_pitch_guards": energy_guards, "select_energy_pitch_guard": all(energy_guards.values()), "rows": rows}
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 266,
+  "revision": 267,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1190,8 +1190,8 @@
     {
       "id": "delivery-native-phrase-group-gradient",
       "title": "Compare grouped phrase gradients across training utterances",
-      "status": "running",
-      "note": "The broker admitted a 16,500 MiB scope on GPU 1. For each of six styles, form a shared direction from four training utterances and compare its objective slopes with summed individual updates on two separate training utterances. The 51 optimizer validation cases and generated speech remain outside the diagnostic."
+      "status": "done",
+      "note": "All 36 training cases completed and GPU 1 released. On separate training probes, grouped directions predicted lower energy and lexical replay loss for all six styles, but a jointly favorable slope for only one. Summed individual directions were jointly favorable for zero styles."
     },
     {
       "id": "delivery-native-phrase-generated",
@@ -1244,7 +1244,7 @@
       "id": "expression-context-point-cue-boundaries",
       "title": "Align human laughs and sighs with the surrounding words",
       "status": "waiting",
-      "note": "Both clocks scored all 35 original Expresso clips. Eight of 42 anchors yielded a protected listening window. Seven windows, all from the development split, touched a guard edge. Verify event onset, offset and words in original audio before assigning timing targets. The 14 reserved clips remain outside fitting."
+      "note": "Both clocks scored all 35 original Expresso clips. Eight of 42 anchors yielded a listening window. All eight match original publisher channel samples at verified offsets and have full local stereo context ready for listening. Verify event onset, offset and words before assigning timing targets."
     },
     {
       "id": "parity-qualification",

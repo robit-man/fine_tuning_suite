@@ -46,6 +46,14 @@ class Observatory:
                     current_revision = (known.get("revision") or 0) if known is not None else None
                     changed = current_revision is None or revision > current_revision
                     if changed:
+                        previous_stages = {stage["id"]: stage for stage in (known or {}).get("stages", [])}
+                        for stage in definition.get("stages", []):
+                            previous = previous_stages.get(stage["id"], {})
+                            if stage.get("status") in ("done", "skipped", "failed") or "estimated_end" in stage:
+                                continue
+                            for field in ("estimated_end", "estimated_workflow"):
+                                if field in previous:
+                                    stage[field] = previous[field]
                         self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
                 if changed or (restore_sources and revision == current_revision):
                     attached = {spec["id"] for spec in self.watcher.specs()}

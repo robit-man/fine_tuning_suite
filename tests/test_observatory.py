@@ -107,6 +107,40 @@ def test_summary_reports_unknown_eta_instead_of_zero():
     assert "ETA unavailable" in summary(store.view())
 
 
+def test_curriculum_revision_preserves_the_active_validation_estimate(tmp_path, monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    monkeypatch.setattr(paths, "CURRICULA", tmp_path)
+    monkeypatch.setenv("FTS_OBSERVATORY_STATE", str(tmp_path / "state"))
+    path = tmp_path / "voice.json"
+    definition = {"id": "voice", "revision": 1, "stages": [{"id": "fit", "title": "Fit", "status": "waiting"}]}
+    path.write_text(json.dumps(definition))
+    observatory = Observatory()
+    for step in range(1, 5):
+        observatory.store.report({"workflow": "train", "curriculum": "voice", "stage": "fit",
+                                  "done": step, "total": 5, "time": now - 40 + step * 10})
+    observatory.store.stage("voice", "fit", remaining_minutes=3, remaining_workflow="train")
+
+    now += 15
+    definition["revision"] = 2
+    definition["stages"][0]["note"] = "Final grouped validation"
+    path.write_text(json.dumps(definition))
+    observatory.load_curricula()
+    [stage] = observatory.store.view()["curricula"][0]["stages"]
+    assert stage["note"] == "Final grouped validation"
+    assert stage["eta_kind"] == "revised-estimate"
+    assert stage["estimated_workflow"] == "train"
+    assert stage["left_seconds"] == 165
+
+    definition["revision"] = 3
+    definition["stages"][0]["status"] = "done"
+    path.write_text(json.dumps(definition))
+    observatory.load_curricula()
+    [stage] = observatory.store.view()["curricula"][0]["stages"]
+    assert stage["status"] == "done"
+    assert "estimated_end" not in stage
+
+
 def test_curricula_prioritize_live_jobs_and_keep_recent_runs_above_history():
     store = Store()
     now = time.time()

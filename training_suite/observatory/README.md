@@ -58,6 +58,7 @@ Live stage edits go through
 Use `remaining_minutes=12` to revise a running stage's remaining time from now. Set it to zero to clear the revision.
 Pair that value with `remaining_workflow=WORKFLOW` when it covers a single workflow. The estimate applies while
 that workflow is running and the stage uses live timing again when the estimate expires or the next workflow starts.
+A curriculum reload preserves that countdown for the same unfinished stage.
 Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
 the stage returns to waiting when its workflows finish until a stage report records the gate decision.
 

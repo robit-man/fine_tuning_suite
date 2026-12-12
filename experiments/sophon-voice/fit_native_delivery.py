@@ -334,7 +334,7 @@ def fit(args):
     if phrase_batch:
         import phrase_batch_descent as batch_descent
 
-        batch_width = batch_descent.verify_registration(args)
+        batch_width, batch_aggregation = batch_descent.verify_registration(args)
     replay, references = {}, {}
     if args.native_replay:
         with torch.no_grad():
@@ -382,6 +382,7 @@ def fit(args):
             phrase_batch_sha256=args.phrase_batch_sha256,
             phrase_batch_source_sha256=sha256(Path(batch_descent.__file__)),
             max_phrase_batch_cases=batch_width,
+            phrase_batch_utterance_aggregation=batch_aggregation,
         )
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
@@ -519,7 +520,7 @@ def fit(args):
             terms["native_loss"] = terms["native_loss"] + regularization
             vectors.append(batch_descent.split_vectors(terms, condition, acoustic_phrase.AXIS_LOSSES))
             losses.append((scale * (loss + regularization)).detach())
-        direction, decision = batch_descent.direction(vectors)
+        direction, decision = batch_descent.direction(vectors, batch_aggregation)
         if direction is not None:
             gradient = torch.zeros_like(controls.residual)
             gradient[style_index] = direction * (len(keys) * scale * direction.numel() ** .5)

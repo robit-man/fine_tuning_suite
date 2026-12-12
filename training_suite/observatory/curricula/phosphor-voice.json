@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 273,
+  "revision": 274,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1050,14 +1050,14 @@
     {
       "id": "delivery-native-quoted-role-paired-continuation",
       "title": "Continue quoted-role training if the selected checkpoint misses",
-      "status": "waiting",
-      "note": "All 720 updates and five grouped validations completed. Update 144 had the lowest loss at 0.47656 and became the sealed adapter. The broker released the training scope. The paired 138-audio and 48-typed evaluation is retrying on GPU 2 with the original pinned 15-tool context after a startup path error."
+      "status": "done",
+      "note": "All 720 updates and five grouped validations completed. Update 144 had the lowest loss at 0.47656. The retry completed both arms under the pinned 15-tool context with 138 acoustic and 48 typed trials. The broker verified GPU 2 release."
     },
     {
       "id": "delivery-native-quoted-role-continuation-screen",
       "title": "Review held-out quoted-role, cue and typed retention results",
-      "status": "waiting",
-      "note": "Freeze 69 held-out acoustic cases and 24 typed cases before the continuation finishes. Verify both arms against the sealed checkpoint, exact evaluation profile and per-attempt logs. A passing screen advances to independent recorded playback checks."
+      "status": "failed",
+      "note": "Both checkpoints produced 0/6 verbatim quotations, and both scored 20/24 typed cases. Fixed exact words and cue positions rose from 12 to 13. The verbatim quotation gate missed and no playback qualification advances."
     },
     {
       "id": "delivery-native-pause-physical-conversation",
@@ -1208,8 +1208,14 @@
     {
       "id": "delivery-native-phrase-gradient-transfer",
       "title": "Check gradient aggregation on fresh phrase training utterances",
+      "status": "done",
+      "note": "All 36 disjoint training utterances completed and the broker confirmed release. Across 90 fresh overlapping training partitions, median capping raised energy descents from 53 to 56, voiced fraction from 20 to 22 and joint descent from 3 to 4. This directional diagnostic did not use optimizer checks."
+    },
+    {
+      "id": "delivery-native-phrase-capped-fit",
+      "title": "Fit phrase controls with median-capped utterance gradients",
       "status": "running",
-      "note": "Measure native objective gradients from six length-stratified training utterances per style, excluding all 36 previously measured examples. Compare raw, median-capped and unit-normalized utterance influence on separate training probes. The fixed optimizer and generated evaluation panels stay reserved."
+      "note": "Use the fresh training comparison to cap individual gradients at the within-batch median norm. Reuse the exact original warm start, 303 cases, 51 held optimizer checks and the full frozen waveform gate."
     },
     {
       "id": "delivery-native-phrase-generated",

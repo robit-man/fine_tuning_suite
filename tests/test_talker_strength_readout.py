@@ -124,7 +124,7 @@ def test_phrase_batches_cover_each_style_and_preserve_both_code_objectives(monke
     torch = pytest.importorskip("torch")
     scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts_path))
-    from phrase_batch_descent import batches, split_vectors
+    from phrase_batch_descent import batches, median_capped_average, split_vectors
 
     ids = [str(index) for index in range(14)]
     links = {key: {"style": "happy" if int(key) < 9 else "sad"} for key in ids}
@@ -140,3 +140,11 @@ def test_phrase_batches_cover_each_style_and_preserve_both_code_objectives(monke
     torch.testing.assert_close(measured["teacher_code_loss"], torch.tensor([.3, 0.]))
     torch.testing.assert_close(measured["native_loss"], torch.tensor([0., 1.]))
     torch.testing.assert_close(measured["replay_code_loss"], torch.tensor([1., 1.]))
+
+    pooled = median_capped_average([
+        {"pitch": torch.tensor([.25, 0.])},
+        {"pitch": torch.tensor([1., 0.]), "energy": torch.tensor([0., 3.])},
+        {"pitch": torch.tensor([12., 0.]), "energy": torch.tensor([0., 9.])},
+    ])
+    torch.testing.assert_close(pooled["pitch"], torch.tensor([.75, 0.]))
+    torch.testing.assert_close(pooled["energy"], torch.tensor([0., 3.]))

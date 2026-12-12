@@ -24,7 +24,17 @@ def verify_registration(args):
             counts["target_code_separate"]["all_probe_objectives_descend"] <=
             counts["native_total"]["all_probe_objectives_descend"]):
         raise ValueError("The grouped refit requires the original positive teacher-code separation evidence")
-    return plan["max_batch_cases"]
+    aggregation = plan.get("utterance_aggregation", "raw-average")
+    if aggregation == "cap-at-median-norm":
+        check = plan["fresh_aggregation_check"]
+        receipt = read_pinned(Path(check["path"]), check["sha256"])
+        raw, capped = (receipt["summary"][name] for name in ("raw-average", "cap-at-median-norm"))
+        if (len(receipt["rows"]) != 90 or capped["joint"] < raw["joint"]
+                or capped["descents"]["phrase_energy_loss"] <= raw["descents"]["phrase_energy_loss"]):
+            raise ValueError("Median-capped influence requires the sealed disjoint training comparison")
+    elif aggregation != "raw-average":
+        raise ValueError("Unknown registered phrase gradient aggregation")
+    return plan["max_batch_cases"], aggregation
 
 
 def batches(training, links, rows, width, seed):
@@ -42,8 +52,21 @@ def batches(training, links, rows, width, seed):
     return groups
 
 
-def direction(groups):
-    return common_direction(torch.stack(list(average_objectives(groups).values())))
+def median_capped_average(groups):
+    labels = sorted(set().union(*(case.keys() for case in groups)))
+    averaged = {}
+    for name in labels:
+        values = torch.stack([item[name] for item in groups if name in item])
+        norms = values.flatten(1).norm(dim=1)
+        cap = norms.median()
+        weights = torch.minimum(torch.ones_like(norms), cap / norms.clamp_min(1e-12))
+        averaged[name] = (values * weights.view((-1,) + (1,) * (values.ndim - 1))).mean(0)
+    return averaged
+
+
+def direction(groups, aggregation="raw-average"):
+    objectives = median_capped_average(groups) if aggregation == "cap-at-median-norm" else average_objectives(groups)
+    return common_direction(torch.stack(list(objectives.values())))
 
 
 def split_vectors(terms, condition, axes):

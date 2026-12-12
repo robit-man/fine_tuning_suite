@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 167,
+  "revision": 170,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -733,9 +733,30 @@
     {
       "id": "delivery-native-pause-lexical-context",
       "title": "Train pause placement with available native text boundary context",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "Word-boundary context improved grouped detections from 8/77 to 16/77 against 20 required. Punctuation variants found 7 and 9. No qualification audio opened."
+    },
+    {
+      "id": "delivery-native-pause-temporal-context",
+      "title": "Fit pause placement with causal quiet duration and cursor motion",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Native cursor motion and quiet duration found 18/77 usable pauses. Duration alone and the equal-site variant found 16/77. Required at least 20. Qualification stays sealed."
+    },
+    {
+      "id": "delivery-native-pause-protected-training",
+      "title": "Train against the hardest protected speech confusions",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Protected weighting reduced false speech event starts from 16 to 11 and from 20 to 15. Corresponding recall fell to 6/77 and 13/77. No fit qualified."
+    },
+    {
+      "id": "delivery-native-pause-acoustic-state",
+      "title": "Train pause placement using the emitted native acoustic state",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Test general boundary and stop signals from the Talker token stream alongside same-packet audio. Calibrate only on the 64 training scripts and keep the same false-action budgets. Open qualification only after locking an eligible fit and playback controls."
+      "note": "Use the original Talker generation states already aligned to all 64 training clips. Test whether compact native acoustic projections help distinguish speech closures from true gaps at the same protected-speech limits. Keep the qualification split sealed."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

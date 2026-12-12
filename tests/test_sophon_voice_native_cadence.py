@@ -155,6 +155,28 @@ def test_emitted_pause_features_stop_at_sample_and_decoder_packet_boundaries(mon
     np.testing.assert_array_equal(changed[ends <= 20 * HOP], later[ends <= 20 * HOP])
 
 
+def test_emitted_pause_token_cues_use_one_neighbor_in_the_available_text(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from native_pause_support import NATIVE_FEATURES, native_context
+
+    class Tokenizer:
+        def decode(self, ids, **kwargs):
+            return {1: "Start", 2: " here", 3: " somewhere", 4: "."}[ids[0]]
+
+    row = {
+        "id": "one-packet",
+        "text_alignment": {"token_ids": [1, 2, 3], "pre_step_cursors": [0]},
+        "advance_dynamics": [[0, 0, 0., 0, 1, 1., 0, -4.]],
+    }
+    baseline = native_context(row, np.array([1200]), Tokenizer())
+    np.testing.assert_array_equal(baseline[0, len(NATIVE_FEATURES):len(NATIVE_FEATURES) + 2], [0., 0.])
+    row["text_alignment"]["token_ids"] = [1, 2, 4]
+    np.testing.assert_array_equal(native_context(row, np.array([1200]), Tokenizer()), baseline)
+    row["text_alignment"]["token_ids"] = [1, 4, 3]
+    assert native_context(row, np.array([1200]), Tokenizer())[0, -2] == 1.
+
+
 def test_fractional_training_clock_retains_subtoken_progress(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

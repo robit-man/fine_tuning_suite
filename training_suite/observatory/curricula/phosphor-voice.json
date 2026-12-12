@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 271,
+  "revision": 273,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1202,14 +1202,26 @@
     {
       "id": "delivery-native-phrase-batch-fit",
       "title": "Train grouped phrase controls with separate teacher code retention",
+      "status": "failed",
+      "note": "Completed 77 batches covering 303 training cases and all 51 held checks. Voicing MAE fell from 0.17479 to 0.17363 and word-pitch MAE from 1.84778 to 1.84737 semitones. Relative energy MAE rose from 1.65280 to 1.65290 dB, so the registered optimizer screen admitted no checkpoint. GPU 1 release was verified."
+    },
+    {
+      "id": "delivery-native-phrase-gradient-transfer",
+      "title": "Check gradient aggregation on fresh phrase training utterances",
       "status": "running",
-      "note": "Start from the original warm checkpoint and cover all 303 training cases in length-stratified batches of up to four. Find shared descent with teacher code and native replay code measured independently. Apply the original 51-case checkpoint screen before generated-speech evaluation."
+      "note": "Measure native objective gradients from six length-stratified training utterances per style, excluding all 36 previously measured examples. Compare raw, median-capped and unit-normalized utterance influence on separate training probes. The fixed optimizer and generated evaluation panels stay reserved."
     },
     {
       "id": "delivery-native-phrase-generated",
       "title": "Evaluate a selected phrase checkpoint through original Talker generation",
       "status": "waiting",
       "note": "Wait for a selected optimizer checkpoint and verified GPU release. Render all 181 stock and 289 candidate waveforms in matched style groups. The first complete style can be played before scoring words, cloned voice, graded delivery and unchanged zero controls on the full panel."
+    },
+    {
+      "id": "delivery-native-phrase-lexical-crosscheck",
+      "title": "Independently check first words and edit locations on native phrase audio",
+      "status": "done",
+      "note": "Verified 407 original PCM files across 362 archived checkpoint pairs. Whisper reported 135 stock edits against 166 retention and 150 lexical-replay edits. CTC reported 319 stock edits against 274 and 271. The recognizers disagreed on the first-word direction and both found additional trailing words in both checkpoints. The registered generated decision still uses its original scorer."
     },
     {
       "id": "delivery-retention-eval",

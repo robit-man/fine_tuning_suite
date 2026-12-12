@@ -321,7 +321,7 @@ def fit(args):
     if phrase_group_diagnostic:
         import phrase_group_gradients as grouped
 
-        grouped_baseline = grouped.verify_registration(args)
+        grouped_baseline, grouped_exclusions = grouped.verify_registration(args)
     if phrase_balance:
         import phrase_common_descent as balanced
 
@@ -575,7 +575,7 @@ def fit(args):
         vectors_path = args.out / "native-component-gradients.safetensors" if args.phrase_group_components else None
         comparison = grouped.run(styles, rows, links, groups["train"], by_style, model, controls,
                                  evaluate_case, word_pitch_anchor, acoustic_phrase.AXIS_LOSSES, grouped_baseline,
-                                 vectors_path)
+                                 vectors_path, grouped_exclusions)
         _json(args.out / "phrase-group-diagnostic.json", {
             "scope": "Compare common descent across disjoint training groups at the original warm start",
             "contract": contract, "rows": comparison,

@@ -30,15 +30,23 @@ def verify_registration(args):
             prior["groups"] != {"train": 303, "validation": 51} or
             prior["common_descent_decisions"] != {"apply": 303}):
         raise ValueError("The grouped check requires the registered original warm start and missed common-descent fit")
-    if getattr(args, "phrase_group_components", False):
+    exclusions = set()
+    if item := registration.get("exclude_training_gradients"):
+        archived = read_pinned(Path(item["path"]), item["sha256"])
+        contract = archived["contract"]
+        exclusions = {case for row in archived["rows"] for field in ("fit_cases", "probe_cases") for case in row[field]}
+        if (len(exclusions) != 36 or contract["phrase_fit_sha256"] != args.phrase_fit_sha256
+                or contract["initial_fit_sha256"] != args.initial_fit_sha256 or "grouped_result" in registration):
+            raise ValueError("Fresh gradient measurement requires a disjoint cohort and the same archived warm start")
+    if getattr(args, "phrase_group_components", False) and not exclusions:
         item = registration["grouped_result"]
         baseline = read_pinned(Path(item["path"]), item["sha256"])
         contract = baseline["contract"]
         if (contract["phrase_fit_sha256"] != args.phrase_fit_sha256 or
                 contract["initial_fit_sha256"] != args.initial_fit_sha256 or len(baseline["rows"]) != 6):
             raise ValueError("Native objective decomposition requires the same six-style grouped diagnostic")
-        return {row["style"]: row for row in baseline["rows"]}
-    return None
+        return {row["style"]: row for row in baseline["rows"]}, exclusions
+    return None, exclusions
 
 
 def average_objectives(cases):
@@ -101,12 +109,13 @@ def compare_directions(fit_cases, probe_cases, *, components=False):
 
 
 def run(styles, rows, links, training, by_style, model, controls, evaluate, pitch_anchor, axes, baseline=None,
-        vectors_path=None):
+        vectors_path=None, exclusions=()):
     results = []
     collected = {}
     progress = 0
+    components = vectors_path is not None
     for style in styles:
-        ordered = sorted((key for key in training if links[key]["style"] == style),
+        ordered = sorted((key for key in training if key not in exclusions and links[key]["style"] == style),
                          key=lambda key: (rows[key]["pair"]["native_frames"] + rows[key]["pair"]["target_frames"], key))
         if len(ordered) < 6:
             raise ValueError(f"Missing six independent training cases for {style}")
@@ -121,7 +130,7 @@ def run(styles, rows, links, training, by_style, model, controls, evaluate, pitc
             regularization = .02 * condition.square().mean()
             terms["native_loss"] = terms["native_loss"] + regularization
             additional = {}
-            if baseline is not None:
+            if components:
                 terms["condition_regularization"] = regularization
                 additional = {name: terms[name] * weight for name, weight in NATIVE_PARTS.items()}
                 if not torch.allclose(sum(additional.values()), terms["native_loss"]):
@@ -134,7 +143,7 @@ def run(styles, rows, links, training, by_style, model, controls, evaluate, pitc
             progress += 1
             print(f"{progress}/{6 * len(styles)} {key} measured training-group gradients", flush=True)
         row = {"style": style, "fit_cases": list(fit_cases), "probe_cases": list(probe_cases),
-               **compare_directions(fit_cases.values(), probe_cases.values(), components=baseline is not None)}
+               **compare_directions(fit_cases.values(), probe_cases.values(), components=components)}
         if baseline is not None:
             prior = baseline[style]
             for name in ("fit_cases", "probe_cases"):

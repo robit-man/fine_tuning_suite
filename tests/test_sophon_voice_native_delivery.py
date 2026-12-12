@@ -13,8 +13,10 @@ np = pytest.importorskip("numpy")
 pytest.importorskip("soundfile")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from audit_opening_breath import digest
+from audit_phrase_lexical_crosscheck import edit_views
 from capture_point_cue_rehearsal import insert_cue
 from fit_point_cue_detector import alarm_cutoff, features
+from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from review_point_cue_boundaries import adjudicate
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
@@ -75,6 +77,32 @@ def test_cue_boundary_targets_require_two_agreed_nonoverlapping_judgments():
     assert adjudicate(case, [first, None], .1)["status"] == "pending_independent_judgments"
     assert adjudicate(case, [first, {**second, "overlap": "yes"}], .1)["status"] == "review_identity_overlap_or_extent"
     assert adjudicate(case, [first, {**second, "interval_s": [.8, 1.14]}], .1)["status"] == "review_boundary_disagreement"
+
+
+def test_independent_phrase_recognizers_preserve_first_word_and_agreed_tail_edits():
+    result = edit_views("Start here", {"transcript": "Start here again", "word_edits": 1}, "BEGIN HERE AGAIN")
+    assert result["first_word"] == {"whisper": True, "ctc": False}
+    assert result["agreed_edits"] == [{"region": "tail", "edit": "insert", "reference_index": 2,
+                                        "reference": None, "transcript": "again"}]
+    with pytest.raises(ValueError, match="original word error count"):
+        edit_views("Start here", {"transcript": "Start here again", "word_edits": 0}, "BEGIN HERE AGAIN")
+
+
+def test_fresh_phrase_component_registration_leaves_original_training_probes_out(tmp_path):
+    contract = {"phrase_fit_sha256": "phrase", "initial_fit_sha256": "warm-start"}
+    prior = tmp_path / "prior.json"
+    prior.write_text(json.dumps({**contract, "best": None, "groups": {"train": 303, "validation": 51},
+                                 "common_descent_decisions": {"apply": 303}}))
+    archived = tmp_path / "archived.json"
+    archived.write_text(json.dumps({"contract": contract, "rows": [{"fit_cases": list(range(i, i + 4)),
+                                                                     "probe_cases": [i + 4, i + 5]}
+                                                                    for i in range(0, 36, 6)]}))
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"missed_fit": {"path": str(prior), "sha256": digest(prior)},
+                                "exclude_training_gradients": {"path": str(archived), "sha256": digest(archived)}}))
+    args = SimpleNamespace(**contract, phrase_group_diagnostic=plan, phrase_group_diagnostic_sha256=digest(plan),
+                           phrase_group_components=True)
+    assert verify_registration(args) == (None, set(range(36)))
 
 
 @pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])

@@ -64,7 +64,8 @@ def load_reviewed_preferences(review_path, review_sha256, train, recipe):
         with_tools = observed["with_tools"]
         if (sample is None or observed["task"] != sample.task or observed["style"] != sample.style
                 or observed["target"] != sample.response or observed["request"] != sample.request
-                or type(with_tools) is not bool or (with_tools and sample.task != "conversational_reply")):
+                or type(with_tools) is not bool or
+                (with_tools and sample.task != "conversational_reply" and not recipe.get("expression_tool_reading"))):
             raise ValueError("reviewed expression preference differs from a screened training example")
         if observed["status"] != "ok" or observed["terminated"] is not True:
             raise ValueError("only a completed native first turn can supply a preference")
@@ -84,7 +85,7 @@ def load_reviewed_preferences(review_path, review_sha256, train, recipe):
     return alternatives, capture_pin["sha256"]
 
 
-def scheduled_acoustic_examples(train, schedule):
+def scheduled_acoustic_examples(train, schedule, *, tool_reading=False):
     """Index only screened native acoustic training slots, with their original tool context."""
     examples = {(case.name, case.level, case.input_sha256): case for case in train}
     if any(case.split != "train" for case in train) or len(examples) != len(train):
@@ -102,9 +103,9 @@ def scheduled_acoustic_examples(train, schedule):
         consumed.add(step)
         if lane == "expression_text":
             continue
-        with_tools = lane == "expression_tools"
-        if with_tools and sample.task != "conversational_reply":
+        if lane == "expression_tools" and sample.task != "conversational_reply":
             raise ValueError("only expression dialogue can use the schema-visible replay lane")
+        with_tools = lane == "expression_tools" or (tool_reading and sample.task == "fixed_reading")
         entries.setdefault((key, lane), (sample, with_tools, []))[2].append(step)
     if not entries:
         raise ValueError("the pinned schedule contains no acoustic expression slots")
@@ -165,7 +166,8 @@ def main():
             raise ValueError(f"preference source differs from the frozen recipe: {name}")
     if schedule["recipe_sha256"] != pins["recipe_sha256"] or recipe["updates"] != schedule["updates"]:
         raise ValueError("expression schedule belongs to a different recipe")
-    selected = scheduled_acoustic_examples(load_examples(args.renders, args.screen)["train"], schedule)
+    selected = scheduled_acoustic_examples(load_examples(args.renders, args.screen)["train"], schedule,
+                                           tool_reading=recipe.get("expression_tool_reading", False))
     args.out.mkdir(mode=0o700)
     cases = [
         {"id": case.name, "style": case.style, "task": case.task, "delivery_level": case.level,

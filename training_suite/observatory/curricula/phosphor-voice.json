@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 203,
+  "revision": 204,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -907,8 +907,14 @@
     {
       "id": "delivery-native-quoted-role-corpus-expansion",
       "title": "Expand and independently screen quoted-role training data",
-      "status": "waiting",
-      "note": "Prepare 28 new paired scenes across training, validation and holdout. Screen both roles for lexical fidelity in the caller recording and reply. Keep the existing gateway evaluation sealed."
+      "status": "done",
+      "note": "Rendered and independently screened 56 caller recordings. The admitted continuation corpus has 15 paired training scenes, four validation scenes and two holdout scenes. The existing gateway evaluation is sealed separately."
+    },
+    {
+      "id": "delivery-native-fixed-reading-tool-context",
+      "title": "Verify fixed-reading rehearsal with the deployed tool catalog",
+      "status": "done",
+      "note": "CPU preflight adds the 15 pinned tool schemas to 45 existing fixed-reading updates across eight screened recordings. It preserves 480 typed and acoustic replay slots, all 240 expression step identities and all 15 paired scenes. Native generation and typed retention qualification of this option are pending."
     },
     {
       "id": "delivery-native-quoted-role-paired-continuation",

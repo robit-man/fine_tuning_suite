@@ -299,6 +299,14 @@ def test_preference_capture_only_admits_the_pinned_acoustic_train_slots():
     with pytest.raises(ValueError, match="screened training"):
         scheduled_acoustic_examples([replace(sample, split="holdout")], schedule)
 
+    reading = replace(sample, task="fixed_reading")
+    with pytest.raises(ValueError, match="schema-visible replay"):
+        scheduled_acoustic_examples([reading], schedule)
+    reading_schedule = {**schedule, "expression_slots": [row for row in schedule["expression_slots"]
+                                                         if row["step"] != 2]}
+    assert scheduled_acoustic_examples([reading], reading_schedule) == [(reading, False, [1, 4])]
+    assert scheduled_acoustic_examples([reading], reading_schedule, tool_reading=True) == [(reading, True, [1, 4])]
+
 
 def test_reviewed_native_tool_alternative_preserves_calls_and_training_identity(tmp_path):
     sample = ExpressionExample("scene", "train", "anger", 2, "recording", b"",

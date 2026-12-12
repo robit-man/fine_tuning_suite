@@ -218,7 +218,8 @@ def reuse_initial_validation(path, digest, recipe):
         raise ValueError("pinned initial validation receipt changed")
     parent = json.loads(path.with_name("recipe.json").read_text())
     fields = ("profile_sha256", "cases", "acoustic_recipe_sha256", "acoustic_feature_sha256", "expression_render_sha256",
-              "expression_screen_sha256", "expression_loader_sha256", "expression_tool_definitions")
+              "expression_screen_sha256", "expression_loader_sha256", "expression_tool_definitions",
+              "expression_tool_reading")
     if any(json.dumps(parent.get(key), sort_keys=True) != json.dumps(recipe.get(key), sort_keys=True) for key in fields):
         raise ValueError("initial validation did not use the same model, inputs and tool conditions")
     measured = json.loads(path.read_text())
@@ -249,7 +250,7 @@ def capture_transcript_teachers(backplane, profile, train, indices, samples, too
         messages = sample.messages(profile["system_prompt"])
         messages[-1]["content"] = sample.request
         messages.append({"role": "assistant", "content": sample.response})
-        tool_context = tools if item.target_kind.startswith("expression_tools") else None
+        tool_context = tools if item.no_tool_target else None
         teacher = pack_text_history(backplane, messages, tool_context, sample.name)
         logits, transcript_labels = answer_logits(backplane, teacher)
         acoustic_labels = item.sample.labels[0, 1:]
@@ -596,6 +597,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         else:
             cycle += ("expression", "expression_tools") * 3
             recipe["expression_tool_definitions"] = expression_tools
+            if args.expression_tool_reading:
+                recipe["expression_tool_reading"] = True
         if args.expression_text_replay:
             cycle += ("expression_text",) * 2
         if args.expression_balance_cues:
@@ -707,8 +710,14 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
                                   tools=tools, response=sample.response)
 
-        train.extend(pack_expression(sample) for sample in expression["train"])
-        validation["expression"] = [pack_expression_validation(sample) for sample in expression["validation"]]
+        def reading_tools(sample):
+            if args.expression_tool_reading and sample.task == "fixed_reading":
+                return expression_tools
+            return None
+
+        train.extend(pack_expression(sample, reading_tools(sample)) for sample in expression["train"])
+        validation["expression"] = [pack_expression_validation(sample, reading_tools(sample))
+                                    for sample in expression["validation"]]
         if expression_tools is not None:
             train.extend(pack_expression(sample, expression_tools, "expression_tools")
                          for sample in expression["train"] if sample.task == "conversational_reply")
@@ -973,6 +982,8 @@ def main():
                         help="Distill from the initial adapter on exact transcripts of scheduled training audio")
     parser.add_argument("--expression-tool-context", action="store_true",
                         help="Include the profile's initially visible tool schemas on ordinary replay turns")
+    parser.add_argument("--expression-tool-reading", action="store_true",
+                        help="Rehearse fixed reading as well as dialogue with tools visible")
     parser.add_argument("--pinned-tool-context", type=Path,
                         help="Reuse the initially visible Phosphor schemas from a pinned fit recipe")
     parser.add_argument("--expression-balance-cues", action="store_true",
@@ -1033,6 +1044,8 @@ def main():
         parser.error("role-pair priority requires recording-first selection")
     if args.pinned_tool_context and not args.expression_tool_context:
         parser.error("pinned tool schemas require expression tool context")
+    if args.expression_tool_reading and not args.expression_tool_context:
+        parser.error("schema-visible reading rehearsal requires expression tool context")
     if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
         parser.error("fixed expression replay requires a screened recording-first run")
     if args.expression_replay_schedule:

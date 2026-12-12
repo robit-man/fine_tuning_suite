@@ -60,6 +60,8 @@ Open `http://127.0.0.1:20870/lab.html`. Generate a stock take, then optionally e
 
 The browser and lab record timing and input provenance. Server traces omit original user speech content. The browser's downloaded event receipt includes displayed text. Review exported receipts and audio before sharing them.
 
+In **Direct generation**, open **Pronunciation** to supply a word or phrase and how the Talker should say it. If the phrase repeats, select its occurrence from the start of the utterance. The original text stays in the editor and the supplied spelling goes to the Talker for that occurrence. The lab's `POST /api/speech` and the English `/synthesize` and `/synthesize/stream` routes accept `pronunciations`, a list of objects with `text`, `spoken_as` and optional one-based `occurrence`. For an evaluation, freeze the written prompt and requested pronunciation, then compare stock and directed audio. Use listener judgments for the target sounds and automatic transcripts for the surrounding words.
+
 For the learned boundary controller, add `--segment-pacing-fit MODEL_JSON` and `--segment-pacing-fit-sha256 DIGEST` to the Talker command. Add `--segment-pacing` to the corresponding lab command. Select a style and strength in **Voice** before direct generation or queuing a turn. Each queued turn keeps the speaker and pacing settings selected when it entered the queue. Strength zero uses the stock boundary duration. The paced worker gives each native step a render opportunity by default and honors an explicit `S220_RENDER_EVERY` override. The one-step setting preserved both sentences at all four pacing strengths in the counterbalanced repeatability check.
 
 ## Share through Cloudflare Tunnel

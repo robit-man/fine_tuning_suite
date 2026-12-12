@@ -71,6 +71,33 @@ def test_wav_and_batch_passthrough():
     ]
 
 
+def test_explicit_pronunciation_changes_only_the_selected_spoken_occurrence():
+    worker = LocalWorker()
+    client = create_app(worker).test_client()
+    request = {"text": "Record the recording, then check the <strong>'record'</strong>. I record every take.",
+               "pronunciations": [{"text": "record", "spoken_as": "REH-kurd", "occurrence": 1}]}
+    assert client.post("/synthesize/stream", json=request).status_code == 200
+    assert worker.sockets[-1].sent[1] == {
+        "type": "text", "t": "Record the recording, then check the <strong>'REH-kurd'</strong>. I record every take.",
+    }
+
+
+@pytest.mark.parametrize("overrides", [
+    [{"text": "read", "spoken_as": "reed"}],
+    [{"text": "reading", "spoken_as": "[laughter]"}],
+    [{"text": "reading", "spoken_as": "!"}],
+    [{"text": "read", "spoken_as": "reed", "occurrence": 0}],
+    [{"text": "the reading", "spoken_as": "the report"}, {"text": "reading", "spoken_as": "ree-ding"}],
+])
+def test_invalid_pronunciation_never_starts_the_worker(overrides):
+    worker = LocalWorker()
+    response = create_app(worker).test_client().post(
+        "/synthesize", json={"text": "I read the reading before they read it.", "pronunciations": overrides},
+    )
+    assert response.status_code == 422
+    assert not worker.sockets
+
+
 def test_optional_endpoint_fade_changes_only_final_samples_across_frames():
     import struct
 

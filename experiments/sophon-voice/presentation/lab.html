@@ -63,6 +63,15 @@
         <section class="card lab-card" aria-label="Direct speech generation">
           <form id="speech"><label for="speak-text">Text for the Talker</label>
             <textarea id="speak-text" maxlength="512" rows="3">Give the &lt;strong&gt;second line&lt;/strong&gt; a little more emphasis.</textarea>
+            <details>
+              <summary>Pronunciation</summary>
+              <label for="pronunciation-text">Word or phrase in the text</label>
+              <input id="pronunciation-text" maxlength="512" autocomplete="off">
+              <label for="pronunciation-spoken">Speak it as</label>
+              <input id="pronunciation-spoken" maxlength="512" autocomplete="off">
+              <label for="pronunciation-occurrence">Occurrence if repeated</label>
+              <input id="pronunciation-occurrence" type="number" min="1" step="1">
+            </details>
             <div class="actions"><button id="generate" class="primary" disabled>Generate and play</button><button id="stop-speech" type="button" disabled>Stop playback</button></div>
           </form>
           <p id="speech-status" class="feedback" role="status"></p>

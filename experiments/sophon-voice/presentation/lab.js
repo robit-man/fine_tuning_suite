@@ -182,10 +182,16 @@ element("speech").addEventListener("submit", async event => {
   const feedback = element("speech-status");
   feedback.textContent = "Generating…";
   const segment_pacing = selectedPacing();
+  const word = element("pronunciation-text").value.trim();
+  const spokenAs = element("pronunciation-spoken").value.trim();
+  const occurrence = element("pronunciation-occurrence").value;
+  const pronunciations = word || spokenAs || occurrence
+    ? [{text: word, spoken_as: spokenAs, ...(occurrence ? {occurrence: Number(occurrence)} : {})}]
+    : undefined;
   try {
     const response = await responseOrError(await fetch("/api/speech", {
       method: "POST", headers: {"Content-Type": "application/json"}, signal: controller.signal,
-      body: JSON.stringify({text: element("speak-text").value, voice: element("voice").value, segment_pacing})
+      body: JSON.stringify({text: element("speak-text").value, voice: element("voice").value, segment_pacing, pronunciations})
     }));
     const reader = response.body.getReader();
     let pending = new Uint8Array(0);

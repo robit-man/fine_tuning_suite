@@ -169,6 +169,11 @@ def test_live_pacing_is_forwarded_and_each_queued_turn_keeps_its_selection(tmp_p
             async with client.post("/api/speech", headers=headers, json=args) as response:
                 assert response.status == 200 and await response.read() == b"\x00\x10"
             assert captured == [(args["text"], None, SegmentPacing(**pace))]
+            pronunciation = {"text": "lights", "spoken_as": "lytes"}
+            async with client.post("/api/speech", headers=headers,
+                                   json={**args, "pronunciations": [pronunciation]}) as response:
+                assert response.status == 200 and await response.read() == b"\x00\x10"
+            assert captured[-1] == ("The lytes are on. Please come in.", None, SegmentPacing(**pace))
             async with client.post("/api/speech", headers=headers,
                                    json={**args, "segment_pacing": {**pace, "strength": 2}}) as response:
                 assert response.status == 400

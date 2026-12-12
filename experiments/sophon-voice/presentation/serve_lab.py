@@ -23,7 +23,8 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 import numpy as np
 
 from training_suite.sophon_segment_pacing import STYLES, SegmentPacing
-from training_suite.sophon_speech import MAX_TEXT_CHARS, SophonSpeech, SophonSpeechError, validate_speech_text
+from training_suite.sophon_speech import (MAX_TEXT_CHARS, SophonSpeech, SophonSpeechError, apply_pronunciations,
+                                         validate_speech_text)
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 from build_report import OBSERVATORY_ASSETS, OBSERVATORY_STATIC, training_page
 from training_mirror import TrainingMirror
@@ -353,6 +354,7 @@ async def speak(request):
         raw = await request.json()
         text, voice = speech_text(raw.get("text")), voice_for(owner, raw.get("voice"))
         validate_speech_text(text)
+        text = apply_pronunciations(text, raw.get("pronunciations"))
         pacing = pacing_for(lab.config, raw.get("segment_pacing"))
     except (ValueError, AttributeError) as error:
         raise web.HTTPBadRequest(text=str(error)) from None

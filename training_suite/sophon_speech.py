@@ -154,6 +154,46 @@ def validate_speech_text(text: str) -> None:
         raise ValueError("unclosed expressive tag")
 
 
+def apply_pronunciations(text: str, overrides: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> str:
+    """Apply explicitly selected written-to-spoken forms at whole-word boundaries."""
+    if overrides is None:
+        return text
+    if not isinstance(overrides, list) or len(overrides) > len(text):
+        raise ValueError("pronunciations must be a list of word or phrase overrides")
+    markup = tuple(match.span() for match in MARKUP.finditer(text))
+    edits: list[tuple[int, int, str]] = []
+    for rule in overrides:
+        if (not isinstance(rule, dict) or not {"text", "spoken_as"} <= rule.keys()
+                or rule.keys() - {"text", "spoken_as", "occurrence"}):
+            raise ValueError("each pronunciation needs text and spoken_as, with an optional occurrence")
+        written, spoken = rule["text"], rule["spoken_as"]
+        if any(not isinstance(value, str) or not value.strip() or value != value.strip()
+               or not value.isprintable() or len(value) > max_text_chars or MARKUP.search(value)
+               for value in (written, spoken)):
+            raise ValueError("pronunciation text and spoken_as must be nonempty plain text")
+        if not any(character.isalnum() for character in spoken):
+            raise ValueError("spoken_as must contain a spoken word or number")
+        pattern = r"(?<!\w)(?<!\w['’])" + re.escape(written) + r"(?!\w)(?!['’]\w)"
+        matches = [match.span() for match in re.finditer(pattern, text)
+                   if all(match.end() <= first or match.start() >= last for first, last in markup)]
+        occurrence = rule.get("occurrence", 1 if len(matches) == 1 else None)
+        if type(occurrence) is not int or not 1 <= occurrence <= len(matches):
+            raise ValueError("select an occurrence of the exact word or phrase in the text")
+        start, end = matches[occurrence - 1]
+        edits.append((start, end, spoken))
+    pieces, cursor = [], 0
+    for start, end, replacement in sorted(edits):
+        if start < cursor:
+            raise ValueError("pronunciation overrides overlap")
+        pieces.extend((text[cursor:start], replacement))
+        cursor = end
+    pieces.append(text[cursor:])
+    answer = "".join(pieces)
+    if len(answer) > max_text_chars:
+        raise ValueError(f"pronounced text exceeds {max_text_chars} characters")
+    return answer
+
+
 def _language(value: Any) -> str:
     if isinstance(value, str) and re.fullmatch(r"[a-zA-Z]{2}(?:-[a-zA-Z0-9]{2,8})*", value):
         language = value.lower().split("-")[0]
@@ -165,7 +205,7 @@ def _language(value: Any) -> str:
 def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple[str, str]:
     if not isinstance(body, dict):
         raise ValueError("request body must be a JSON object")
-    fields = {"text", "model", "language", "lang", "locale", "voice", "output", "stream_frames", *LEGACY_DEFAULTS}
+    fields = {"text", "model", "language", "lang", "locale", "voice", "output", "stream_frames", "pronunciations", *LEGACY_DEFAULTS}
     if any(key not in fields for key in body):
         raise ValueError("unsupported speech option")
     for key, default in LEGACY_DEFAULTS.items():
@@ -190,7 +230,10 @@ def _speech_request(body: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> tuple
     if body.get("voice", "chelsie") not in ("chelsie", f"brand_{language}"):
         raise ValueError("only the bundled Chelsie voice is available")
     validate_speech_text(text)
-    return text, language
+    pronunciations = body.get("pronunciations")
+    if pronunciations and language != "en":
+        raise ValueError("pronunciation spelling is supported for English speech")
+    return apply_pronunciations(text, pronunciations, max_text_chars=max_text_chars), language
 
 
 def fade_pcm16_endpoint(pcm: bytes) -> bytes:
@@ -465,6 +508,8 @@ def create_app(worker: SophonSpeech) -> Flask:
                 blocks = options.pop("blocks", None)
                 if not isinstance(blocks, list) or not 1 <= len(blocks) <= 16:
                     raise ValueError("batch must contain between 1 and 16 text blocks")
+                if options.get("pronunciations") is not None:
+                    raise ValueError("pronunciation overrides require a single text block")
                 specs = [_speech_request({**options, "text": block}) for block in blocks]
             else:
                 specs = [_speech_request(body)]

@@ -65,6 +65,25 @@ def test_word_interior_cadence_copies_every_protected_sample(monkeypatch):
     assert zero is samples and not edits
 
 
+def test_pitch_period_splice_keeps_pitch_and_skips_aperiodic_audio(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from probe_native_cadence_pcm import pitch_period_splice, RATE
+
+    phase = 2 * np.pi * 200 * np.arange(2400) / RATE
+    source = np.rint(12000 * np.sin(phase)).astype("<i2")
+    for delta in (225, -225):
+        output, match = pitch_period_splice(source, delta)
+        assert abs(len(output) - len(source) - delta) <= 24
+        assert match > .98
+        np.testing.assert_array_equal(output[:240], source[:240])
+        np.testing.assert_array_equal(output[-240:], source[-240:])
+        assert abs(np.std(output) - np.std(source)) < 60
+    noise = np.random.default_rng(42).integers(-12000, 12000, len(source), dtype=np.int16)
+    assert pitch_period_splice(noise, 225) is None
+    assert pitch_period_splice(source, 0) is None
+
+
 def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

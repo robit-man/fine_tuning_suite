@@ -13,8 +13,10 @@ np = pytest.importorskip("numpy")
 pytest.importorskip("soundfile")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from audit_opening_breath import digest
+from capture_point_cue_rehearsal import insert_cue
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
+from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
@@ -35,6 +37,17 @@ def test_contextual_cue_measurement_protects_words_on_both_clocks():
     assert protected_gap(reference, (ctc, {0: whisper[0], 1: whisper[1]}), 2, 1.4) == (
         None, "neighbor_words_unavailable",
     )
+
+
+def test_native_point_cue_preserves_contractions_and_rejects_ambiguous_boundaries():
+    text = "We’ll try again."
+    assert insert_cue(text, 0, "sigh") == "[sigh] We’ll try again."
+    assert insert_cue(text, 1, "laughter") == "We’ll [laughter] try again."
+    assert insert_cue(text, 3, "sigh") == "We’ll try again. [sigh]"
+    clock = {0: {"end_s": .3}, 1: {"start_s": .7}, 2: {"start_s": 1.0}}
+    assert boundary_interval(["we'll", "try", "again"], clock, 1, 1.2) == 400
+    assert boundary_interval(["we'll", "try", "again"], {0: clock[0], 1: clock[1]}, 1, 1.2) is None
+    assert boundary_interval(["we'll", "try", "again", "we'll"], clock, 1, 1.2) is None
 
 
 @pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])

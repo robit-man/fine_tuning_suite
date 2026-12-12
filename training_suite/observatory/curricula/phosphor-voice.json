@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 269,
+  "revision": 270,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1261,8 +1261,14 @@
     {
       "id": "expression-context-vox-cues",
       "title": "Expand human phrase cue timing with additional conversational speech",
-      "status": "running",
-      "note": "Registered 226 laugh and sigh markers in 221 pinned NonverbalTTS clips. All source speakers and recordings appear only in publisher train. The 174 development clips and 47 development-check clips have disjoint speakers and scripts. Two CPU word clocks are running before acoustic proposal."
+      "status": "waiting",
+      "note": "Both word clocks scored all 221 clips and 226 markers. Energy-supported listening windows were available on 20/178 development markers and 6/48 speaker-disjoint development-check markers. All 20 development windows touch a word guard edge. Human review of the intact recordings is needed before these windows can supply cue-duration targets."
+    },
+    {
+      "id": "expression-native-cue-rehearsal",
+      "title": "Measure original Talker cue placement on matched conversational texts",
+      "status": "done",
+      "note": "Both clocks scored all 45 original-level default-clone waveforms across 21 development texts. Exact words agreed on 4/19 laugh and 0/5 sigh requests, compared with 4/19 and 1/5 paired plain recordings. Ten laugh pairs had usable word timing on both clocks, with median gap increases of 860 ms on Whisper and 1,110 ms on CTC. None of five sigh pairs qualified for a timing comparison. All nine marked energy windows touched a guard edge. Chromium verified all 12 report tracks."
     },
     {
       "id": "parity-qualification",

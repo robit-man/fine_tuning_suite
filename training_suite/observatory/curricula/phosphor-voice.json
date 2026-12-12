@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 208,
+  "revision": 209,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -134,6 +134,12 @@
       "title": "Check marked-token emphasis and exact opening PCM",
       "status": "failed",
       "note": "Both scoped gains reproduced the stock first-word PCM in 6/11 timed cases where global gain changes retained 0/11. Both missed marked-context and first-word retention. Six controlled replays traced the neutral waveform difference to the decoder batch schedule. Stock gain 3 remains selected."
+    },
+    {
+      "id": "delivery-native-causal-terminal-runtime",
+      "title": "Verify causal terminal audio through the native Talker WebSocket",
+      "status": "done",
+      "note": "Both isolated native Talker WebSocket arms completed 9/9. Same-stream batches fell from seven to zero. Candidate median first PCM was 83.5 ms from WebSocket start and cancellation completed in 9.3 ms. One fragmented reply ran 160 ms longer. This gate covers decoder ordering and PCM completion."
     },
     {
       "id": "expression-causal-eval",

@@ -5,6 +5,9 @@ replaces only that request's Stream, following the pinned E2E decoder's
 request-local voice projection. The 216-frame prompts and the 192-to-80
 speaker projection match the original English Stream ABI. Named requests
 own their prompt tensors, solver states, and prompt key/value states.
+
+Each scheduler pass drains one terminal chunk per stream so the next chunk
+can read the decoder and vocoder history from its predecessor.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ from inspect import unwrap
 from pathlib import Path
 from types import FunctionType
 from typing import TYPE_CHECKING
+
+from training_suite.sophon_causal_drain import fence_terminal_drains
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -213,8 +218,10 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
                 raise RuntimeError("Sophon KV module was imported from an unexpected directory")
             prompt_kv = kv.prompt_kv
         stock_session = engine.Session
-        engine.Session = _session_class(stock_session, profiles, prompt_kv)
+        profiled_session = _session_class(stock_session, profiles, prompt_kv)
+        stock_take = fence_terminal_drains(engine)
         try:
+            engine.Session = profiled_session
             # The original server creates this response before it constructs its
             # first Session. Intercept only the start frame in this worker process.
             web.WebSocketResponse = _websocket_class(stock_socket, profiles)
@@ -225,6 +232,7 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
         finally:
             web.WebSocketResponse = stock_socket
             engine.Session = stock_session
+            engine.Render.take = stock_take
     finally:
         sys.argv = saved_argv
         sys.path[:] = saved_path

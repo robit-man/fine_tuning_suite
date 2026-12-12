@@ -121,7 +121,7 @@ def projected_frames(model, spec, decoded, *, training):
             else native_refinement(hidden, base))
 
 
-def objective(model, spec, adapter, example, condition, *, training, pitch=None):
+def objective(model, spec, adapter, example, condition, *, training, pitch=None, separate_native=False):
     target, memory, codes, clock = example
     frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
     decoded, actual = decode(model, spec, frames, memory, clock, clock["training_target_cursors"], condition)
@@ -139,6 +139,8 @@ def objective(model, spec, adapter, example, condition, *, training, pitch=None)
     loss = latent + .15 * lexical + .25 * timing + .15 * ending
     terms = {"latent_loss": latent, "code_loss": lexical, "cursor_error": timing, "stop_loss": ending,
              "code_exact": (logits.argmax(-1) == codes).sum(), "code_total": len(codes)}
+    if separate_native:
+        terms["native_loss"] = loss
     if pitch is not None:
         acoustic, acoustic_terms = pitch(predicted)
         loss = loss + acoustic
@@ -281,6 +283,7 @@ def fit(args):
     lexical_sources = read_lexical_replay(args, rows)
     pitch_targets = getattr(args, "pitch_targets", None)
     phrase_fit = getattr(args, "phrase_fit", None)
+    phrase_balance = getattr(args, "phrase_balance", None)
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
@@ -312,7 +315,15 @@ def fit(args):
     controls = DeliveryConditions(model, len(styles))
     if args.initial_fit:
         initialize_conditions(controls, args, audit, styles)
-    optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
+    if phrase_balance:
+        import phrase_common_descent as balanced
+
+        balanced.verify_registration(args)
+        # The optimizer must apply the verified direction in condition space without momentum or rescaling.
+        controls.prototypes.requires_grad_(False)
+        optimizer = torch.optim.SGD([controls.residual], lr=args.rate, foreach=False)
+    else:
+        optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
     replay, references = {}, {}
     if args.native_replay:
         with torch.no_grad():
@@ -349,6 +360,10 @@ def fit(args):
     if phrase_fit:
         contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
                         phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
+    if phrase_balance:
+        contract.update(phrase_balance_sha256=args.phrase_balance_sha256,
+                        phrase_solver_sha256=sha256(Path(balanced.__file__)),
+                        optimizer="condition-space SGD with a common descent direction")
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
@@ -423,12 +438,15 @@ def fit(args):
         if anchor is not None:
             def pitch(predicted):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training)
-        loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch)
+        loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
+                                separate_native=bool(phrase_balance))
         if args.native_replay:
             native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
             extra, measures = retention_loss(model, reference, conditioned)
             loss = loss + extra
+            if phrase_balance:
+                terms["native_loss"] = terms["native_loss"] + extra
             terms.update(measures)
             if anchor is not None:
                 predicted = projected_frames(model, model_module, conditioned, training=training)
@@ -450,11 +468,25 @@ def fit(args):
 
     def train_case(key):
         style = links[key]["style"]
-        condition = controls(model)[by_style[style]]
-        loss, _ = evaluate_case(key, condition, training=True)
+        style_index = by_style[style]
+        condition = controls(model)[style_index]
+        if phrase_balance:
+            condition = condition.detach().requires_grad_()
+        loss, terms = evaluate_case(key, condition, training=True)
         scale = len(groups["train"]) / (len(styles) * weights[style])
         regularization = .02 * condition.square().mean()
-        return scale * (loss + regularization)
+        value = scale * (loss + regularization)
+        if not phrase_balance:
+            value.backward()
+            norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
+            return value.detach(), {"decision": "apply", "gradient_norm": float(norm)}
+        terms["native_loss"] = terms["native_loss"] + regularization
+        direction, decision = balanced.objective_gradients(terms, condition, acoustic_phrase.AXIS_LOSSES)
+        if direction is not None:
+            gradient = torch.zeros_like(controls.residual)
+            gradient[style_index] = direction * (scale * condition.numel() ** .5)
+            controls.residual.grad = gradient
+        return value.detach(), decision
 
     def score_summary(metrics, count):
         amount_error = metrics.pop("pitch_error_sum_st", None)
@@ -535,9 +567,8 @@ def fit(args):
                 return pair["native_frames"] + pair["target_frames"]
 
             longest = max(groups["train"], key=case_frames)
-            train_case(longest).backward()
-            norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
-            if norm <= 0:
+            _, preflight = train_case(longest)
+            if not phrase_balance and preflight["gradient_norm"] <= 0:
                 raise ValueError("The phrase optimizer preflight requires a real Talker parameter gradient")
             optimizer.zero_grad(set_to_none=True)
             longest_validation = max(groups["validation"], key=case_frames)
@@ -546,7 +577,7 @@ def fit(args):
                 loss, _ = evaluate_case(longest_validation, vector, training=False)
             if not torch.isfinite(loss):
                 raise ValueError("The longest phrase validation case returned a non-finite loss")
-            print(json.dumps({"phase": "phrase-preflight", "case": longest, "gradient_norm": float(norm),
+            print(json.dumps({"phase": "phrase-preflight", "case": longest, **preflight,
                               "validation_case": longest_validation,
                               "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}), flush=True)
         baseline = score()
@@ -562,10 +593,15 @@ def fit(args):
         completed = progress["step"] if epoch == start_epoch else 0
         for step, key in enumerate(order[completed:], completed + 1):
             optimizer.zero_grad(set_to_none=True)
-            value = train_case(key)
-            value.backward()
-            nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
-            optimizer.step()
+            value, decision = train_case(key)
+            if decision["decision"] == "apply":
+                optimizer.step()
+            if phrase_balance:
+                counts = progress.setdefault("common_descent_decisions", {})
+                outcome = decision["decision"]
+                counts[outcome] = counts.get(outcome, 0) + 1
+                print(json.dumps({"phase": "phrase-common-descent", "step": epoch * by_epoch + step,
+                                  "case": key, **decision}), flush=True)
             if step % args.checkpoint_every == 0:
                 progress.update(epoch=epoch, step=step)
                 save_training_state(checkpoint_path, contract, controls, optimizer, progress)
@@ -593,8 +629,10 @@ def fit(args):
         _atomic(path, lambda file: file.write(save({"global_condition": best["states"]})))
         accepted = {"epoch": best["epoch"], "metrics": best["metrics"], "condition_sha256": sha256(path)}
         _json(args.out / "best.json", accepted)
-    _json(args.out / "summary.json", {**contract, "baseline": progress["baseline"], "epochs": progress["history"],
-                                    "best": accepted})
+    summary = {**contract, "baseline": progress["baseline"], "epochs": progress["history"], "best": accepted}
+    if phrase_balance:
+        summary["common_descent_decisions"] = progress["common_descent_decisions"]
+    _json(args.out / "summary.json", summary)
 
 
 def run(args):
@@ -629,6 +667,8 @@ if __name__ == "__main__":
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
     cli.add_argument("--phrase-fit-sha256")
+    cli.add_argument("--phrase-balance", type=Path)
+    cli.add_argument("--phrase-balance-sha256")
     cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
@@ -649,6 +689,9 @@ if __name__ == "__main__":
         cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")
     if options.phrase_gradient_diagnostic and (not options.phrase_fit or options.resume or options.checkpoint_review):
         cli.error("phrase gradient diagnostics need a fresh directory and pinned phrase registration")
+    if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (
+            options.phrase_balance and (not options.phrase_fit or options.phrase_gradient_diagnostic or options.checkpoint_review)):
+        cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
             options.native_pitch_trajectories or options.phrase_fit):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")

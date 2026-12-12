@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 261,
+  "revision": 262,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1184,8 +1184,8 @@
     {
       "id": "delivery-native-phrase-balanced-fit",
       "title": "Fit native phrase controls with a shared descent direction",
-      "status": "planned",
-      "note": "Registered a retry using the same warm start and 303 training and 51 optimizer-check cases. Include the original native, lexical, voicing, energy and measurable pitch gradients. Keep the original optimizer and generated-speech gates."
+      "status": "running",
+      "note": "Shared GPU 1 lease at 16,460 MiB. The longest-case preflight verified descent for all five objectives at a 12,180 MiB PyTorch reservation peak. The registered retry uses the same warm start, 303 training cases and 51 validation cases. Training updates the style condition only when it finds a common descent direction."
     },
     {
       "id": "delivery-native-phrase-generated",

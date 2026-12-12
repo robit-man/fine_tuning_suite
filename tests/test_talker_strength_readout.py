@@ -67,3 +67,22 @@ def test_gradient_diagnostic_preserves_unvoiced_examples(monkeypatch):
     assert measured["cosines"]["phrase_voiced_loss/phrase_energy_loss"] == -1.
     assert measured["cosines"]["phrase_voiced_loss/replay_code_loss"] == 0.
     assert all("pitch" not in field for field in measured["gradient_norms"])
+
+
+def test_common_descent_uses_only_a_direction_shared_by_measured_objectives(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from phrase_common_descent import common_direction
+
+    gradients = torch.tensor([[1., 0.], [-4., 4.], [0., 0.]])
+    assert float(gradients[0] @ gradients.sum(0)) < 0
+    direction, result = common_direction(gradients)
+    assert result["decision"] == "apply"
+    assert result["nonstationary"] == 2
+    assert torch.all(gradients[:2] @ direction > 0)
+    assert direction.norm() <= 1.
+
+    no_step, result = common_direction(torch.tensor([[1., 0.], [-1., 0.]]))
+    assert no_step is None
+    assert result["decision"] == "no_shared_descent"

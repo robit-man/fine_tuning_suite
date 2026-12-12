@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 92,
+  "revision": 94,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -366,8 +366,20 @@
     {
       "id": "delivery-native-pitch-checkpoint-search",
       "title": "Check smaller native pitch updates against the reserved gates",
+      "status": "failed",
+      "note": "All eight update sizes and the common parent scored on 51 reserved examples. The balanced one-eighth update reduced material error from 4.236 to 4.183 semitones. Near-target movement rose from 0.133 to 0.144. No update size passed preservation."
+    },
+    {
+      "id": "delivery-native-cached-gradient",
+      "title": "Verify gradients through the original cached decoder",
+      "status": "failed",
+      "note": "Exact PCM on all ten recordings. The original estimator and cached graph agreed at all perturbed velocities, and all fifty measured derivatives agreed in direction. Only one of ten cases matched autograd magnitude at both smallest steps. Use waveform measurements to calibrate how much of an update reaches speech."
+    },
+    {
+      "id": "delivery-native-emitted-pitch-calibration",
+      "title": "Measure near-target retention and correction at smaller emitted pitch updates",
       "status": "waiting",
-      "note": "Compare four fixed update fractions toward each completed optimizer endpoint, with the same warm-start parent and all 51 reserved examples. Every candidate must meet the existing pitch and preservation criteria before generated evaluation."
+      "note": "Render the native-clock gradient at three additional update sizes on the existing 29 optimizer-training prompts. Compare material correction and near-target movement on common original and recognized word clocks."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

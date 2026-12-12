@@ -45,7 +45,7 @@ def register_cases(args):
     return native, index(stock["rows"], "id"), index([row["pair"] for row in recovered["rows"]], "id"), cases
 
 
-def trial_directions(engine, core, estimator, frames, memory, clock, vector, contexts, code_count):
+def trial_directions(engine, core, estimator, frames, memory, clock, vector, contexts, code_count, updates):
     import torch
     from torch.nn.functional import smooth_l1_loss
 
@@ -81,8 +81,8 @@ def trial_directions(engine, core, estimator, frames, memory, clock, vector, con
             # Compare both signs at the already trained condition norm. This is a per-case sensitivity probe.
             direction = -gradient * (vector.norm() / norm)
             with torch.no_grad():
-                for arm, sign in (("descent", 1), ("ascent", -1)):
-                    projection = project(sign * direction)
+                for arm, strength in updates.items():
+                    projection = project(strength * direction)
                     residuals[arm] = projection - reference
                     result = render_relative_pitch(core, anchor, projection, training=False, estimator=estimator)
                     proxy[f"{arm}_pitch_st"] = result.tolist()
@@ -122,6 +122,8 @@ def render(args):
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
     estimator = deepcopy(core.hift.f0_predictor).double()
+    updates = {"descent": 1., "ascent": -1.,
+               **{f"descent-{index}": strength for index, strength in enumerate(args.descent_strengths, 1)}}
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
     result = {}
@@ -152,7 +154,8 @@ def render(args):
             if samples * 2 != len(baseline) or samples % 960:
                 raise ValueError(f"waveform changed the original pairwise 20 ms mel clock: {key}")
             residuals, row["proxy"] = trial_directions(engine, core, estimator, frames, memory, pair["text_alignment"],
-                                                       vectors[fit["styles"].index(entry["style"])], contexts, samples // 960)
+                                                       vectors[fit["styles"].index(entry["style"])], contexts, samples // 960,
+                                                       updates)
             for arm, difference in residuals.items():
                 pcm = baseline if arm == "stock" else replay(frames + difference)
                 if len(pcm) != len(baseline):
@@ -167,7 +170,7 @@ def render(args):
         "scope": "Optimizer-training prompts with fixed emitted frames, native decoder schedule and pinned original voice.",
         "source_sha256": digest(Path(__file__)), "voice_sha256": fit["voice_sha256"], "fit_sha256": args.fit_sha256,
         "trajectories_sha256": args.trajectories_sha256, "panel_sha256": args.panel_sha256,
-        "pitch_sha256": args.pitch_sha256, "cases": result,
+        "pitch_sha256": args.pitch_sha256, "gradient_update_strengths": updates, "cases": result,
     })
 
 
@@ -186,6 +189,17 @@ def summarize(rows, field, arm):
     return {"pairs": len(paired), "closer": sum(value < -1e-8 for value in errors), "material": material,
             "correct_direction": correct, "median_abs_pitch_shift_st": median(shifts) if shifts else None,
             "median_error_change_st": median(errors) if errors else None}
+
+
+def summarize_by_target(rows, field, arm):
+    matched = [row for row in rows if {"stock", arm} <= row[field].keys()]
+    material, near = [], []
+    for row in matched:
+        stock = row[field]["stock"]
+        selected = material if abs(row["target_st"] - stock) >= MATERIAL_SEMITONES else near
+        selected.append(row)
+    return {"all": summarize(matched, field, arm), "material": summarize(material, field, arm),
+            "near_target": summarize(near, field, arm)}
 
 
 def score(args):
@@ -235,8 +249,17 @@ def score(args):
                     if pitch is not None:
                         row[field][arm] = pitch["relative_semitones"]
             rows.append(row)
+    arms = dict.fromkeys((*ARMS, *renders.get("gradient_update_strengths", ())))
     comparisons = {arm: {field: summarize(rows, field, arm) for field in ("fixed_clock", "recognized_clock")}
-                   for arm in ARMS if arm != "stock"}
+                   for arm in arms if arm != "stock"}
+    if len(arms) > len(ARMS):
+        common = {field: [row for row in rows if arms.keys() <= row[field].keys()]
+                  for field in ("fixed_clock", "recognized_clock")}
+        for arm in comparisons:
+            comparisons[arm]["by_target"] = {field: summarize_by_target(rows, field, arm)
+                                              for field in common}
+            comparisons[arm]["matched_by_target"] = {field: summarize_by_target(matched, field, arm)
+                                                       for field, matched in common.items()}
     for arm, summary in comparisons.items():
         paired = [(value["stock"], value[arm]) for value in speech.values() if arm in value]
         summary["speech"] = {"pairs": len(paired), "reference_words": sum(a["reference_words"] for a, _ in paired),
@@ -248,6 +271,7 @@ def score(args):
                           "asr_sha256": args.asr_sha256, "asr_device": args.asr_device, "asr_type": scorer.compute_type,
                           "speaker_model_sha256": args.speaker_model_sha256, "registered_contexts": len(rows),
                           "native_pcm_matches": sum(case["native_pcm_exact"] for case in renders["cases"].values()),
+                          "gradient_update_strengths": renders.get("gradient_update_strengths"),
                           "comparisons": comparisons, "rows": rows, "speech": speech})
 
 
@@ -262,6 +286,7 @@ if __name__ == "__main__":
         renderer.add_argument(f"--{name}-sha256", required=True)
     renderer.add_argument("--gpu", required=True)
     renderer.add_argument("--memory-mib", type=int, required=True)
+    renderer.add_argument("--descent-strengths", type=float, nargs="+", default=[])
     scorer = commands.add_parser("score")
     scorer.set_defaults(command=score)
     for name in ("renders", "voice", "asr", "speaker-model", "out"):
@@ -270,4 +295,7 @@ if __name__ == "__main__":
         scorer.add_argument(f"--{name}-sha256", required=True)
     scorer.add_argument("--asr-device", choices=("cpu", "cuda"), required=True)
     args = cli.parse_args()
+    if args.command is render and (args.descent_strengths != sorted(set(args.descent_strengths))
+                                   or any(not 0 < value < 1 for value in args.descent_strengths)):
+        cli.error("additional descent strengths must be increasing, distinct and between zero and one")
     args.command(args)

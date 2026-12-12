@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 113,
+  "revision": 114,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -480,8 +480,14 @@
     {
       "id": "delivery-native-pitch-voiced-source-isolation",
       "title": "Separate the native mel voicing mask from excitation preservation",
+      "status": "failed",
+      "note": "All 301 mel-only takes replayed and scored. On common held words, mean error was 1.175 semitones at Whisper timing, 0.613 at fixed timing and 0.613 at CTC timing. The raw command was better at all three clocks. Normalized mel-only word edits were 20 Whisper and 36 CTC against raw 16 and 38."
+    },
+    {
+      "id": "delivery-native-pitch-spectral-voicing",
+      "title": "Fit voicing from native mel spectra and ready pitch",
       "status": "planned",
-      "note": "Replay the same commands with the trained mel mask and original HiFT excitation computation. Compare the guarded components on the original training and optimizer scripts before opening the separate reserve."
+      "note": "Measure stock spectral features already present in each native vocoder call. Fit speaker-appropriate voicing from fixed original audio labels, preserve the acoustic amount target and rerun both transcription gates before opening the additional reserve."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -201,7 +201,8 @@ class Watcher(threading.Thread):
                 try:
                     event = source.poll()
                     if event is not None:
-                        self.store.report({k: v for k, v in event.items() if k != "source"})
+                        self.store.report(event)
                 except Exception as error:  # a broken source must never stop the others
-                    self.store.report({"workflow": source.spec["workflow"], "message": f"source error: {error}"})
+                    self.store.report({"workflow": source.spec["workflow"], "source": source.spec["id"],
+                                       "message": f"source error: {error}"})
             time.sleep(self.interval)

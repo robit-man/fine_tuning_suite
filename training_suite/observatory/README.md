@@ -31,6 +31,9 @@ There are three ways, and none needs a restart:
 
    Set `"complete_on_total": false` when validation or finalization follows the last counted step. The runner should
    report the terminal status after the checks finish. A source with a process pattern still reports its configured exit status.
+   Give each retry its own workflow ID and log path. When a runner explicitly reports `done` or `failed`, include
+   its final counts and resources. The terminal report takes precedence over attached inputs even if a log is later
+   reused. A runner resuming that workflow can explicitly report a nonterminal status to accept new source updates.
    Files are read from the start, so the counts include history. In a `process` pattern, bracket one character
    (`[f]it_adapter`) so the pattern doesn't match shells that merely mention it.
 2. **Push states.** From Python, use `from training_suite.observatory.client import report`, then

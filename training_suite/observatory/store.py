@@ -11,6 +11,7 @@ from pathlib import Path
 from training_suite.observatory.estimate import Rate
 
 STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "stale")
+TERMINAL = ("done", "failed")
 FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command", "via", "agent")
 KNOWN = set(FIELDS) | {"workflow", "time", "done", "total", "passed", "failed", "increment", "metrics", "resources",
                        "log", "note", "source", "backfill", "complete_on_total"}
@@ -57,6 +58,14 @@ class Store:
                 "id": workflow_id, "title": workflow_id, "kind": "other", "status": "running", "started": now,
                 "metrics": {}, "resources": [], "history": [], "log": [],
             })
+            attached = bool(event.get("source"))
+            if attached and workflow.get("_reported_terminal"):
+                return dict(workflow)
+            if not attached and event.get("status") in STATUSES:
+                if event["status"] in TERMINAL:
+                    workflow["_reported_terminal"] = True
+                else:
+                    workflow.pop("_reported_terminal", None)
             previous_done = workflow.get("done")
             previous_unit = workflow.get("unit")
             previous_status = workflow["status"]
@@ -107,7 +116,7 @@ class Store:
             if (event.get("complete_on_total", True) and event.get("status") is None
                     and workflow.get("total") and workflow.get("done", 0) >= workflow["total"]):
                 workflow["status"] = "done"
-            archived = (event.get("backfill") and previous_status in ("done", "failed")
+            archived = (event.get("backfill") and previous_status in TERMINAL
                         and workflow["status"] == previous_status and "updated" in workflow)
             if not archived:
                 workflow["updated"] = now
@@ -164,6 +173,7 @@ class Store:
             now = time.time()
             workflows = {k: dict(v) for k, v in self.workflows.items()}
             for workflow in workflows.values():
+                workflow.pop("_reported_terminal", None)
                 if workflow["status"] == "running" and now - workflow.get("updated", now) > workflow.get("stale_after", 900):
                     workflow["status"] = "stale"
             curricula = [self._resolve(curriculum, workflows, now) for curriculum in self.curricula.values()]

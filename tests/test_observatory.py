@@ -432,6 +432,30 @@ def test_reattaching_finished_feed_preserves_activity_time(tmp_path):
     assert current["updated"] == 330
 
 
+def test_retry_log_cannot_change_an_explicitly_failed_attempt(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    log = tmp_path / "progress.log"
+    log.write_text("1/4\n")
+    spec = {"id": "fit:regex", "workflow": "fit", "type": "regex", "path": str(log),
+            "pattern": r"(?P<done>\d+)/(?P<total>\d+)", "resources": ["gpu:2"], "complete_on_total": False}
+    store = Store(snapshot)
+    source = Source(spec)
+    store.report(source.poll())
+    store.report({"workflow": "fit", "status": "failed", "done": 1, "resources": [], "time": 100})
+    store.save()
+
+    log.rename(tmp_path / "failed.log")
+    log.write_text("4/4\n")
+    restored = Store(snapshot)
+    restored.report(Source(spec).poll())
+    finished = restored.view()["workflows"]["fit"]
+    assert (finished["status"], finished["done"], finished["resources"], finished["updated"]) == ("failed", 1, [], 100)
+
+    restored.report({"workflow": "fit", "status": "running", "done": 0})
+    resumed = restored.report(Source(spec).poll())
+    assert (resumed["status"], resumed["done"], resumed["resources"]) == ("running", 4, ["gpu:2"])
+
+
 def test_log_aliases_reach_the_log_and_unknown_keys_come_back():
     from training_suite.observatory.store import Store
 

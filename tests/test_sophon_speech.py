@@ -179,6 +179,22 @@ def test_progressive_pacing_requires_worker_confirmation():
     assert [event["type"] for event in worker.sockets[1].sent] == ["start", "cancel"]
 
 
+@pytest.mark.parametrize("voice_first", [True, False])
+def test_configured_voice_and_pacing_wait_for_both_acknowledgements(voice_first):
+    pace = {"style": "enunciated", "strength": 1.5}
+    worker = LocalWorker(voice="synthetic_a", segment_pacing=SegmentPacing(**pace))
+    voice = {"type": "voice.ready", "voice": worker.voice, "language": "en"}
+    pacing = {"type": "segment_pacing.ready", **pace}
+    events = [voice, pacing] if voice_first else [pacing, voice]
+    worker.frames_to_return[:0] = [json.dumps(event) for event in events]
+    assert list(worker.frames("The lights are on. Please come in.", "en")) == [b"\x00\x10", b"\x00\x20"]
+    assert [event["type"] for event in worker.sockets[0].sent] == ["start", "text", "end"]
+    worker.frames_to_return = [json.dumps(events[0]), b"\x00\x10"]
+    with pytest.raises(SophonSpeechError, match="did not confirm"):
+        list(worker.frames("The lights are on. Please come in.", "en"))
+    assert [event["type"] for event in worker.sockets[1].sent] == ["start", "cancel"]
+
+
 def test_progressive_talker_does_not_send_control_markup_from_the_final_turn():
     worker = LocalWorker()
     final_text = Future()

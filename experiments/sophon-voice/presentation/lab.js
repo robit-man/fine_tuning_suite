@@ -94,6 +94,12 @@ async function initialize() {
     if (element("lab-health-text")) element("lab-health-text").textContent = "Lab available";
     for (const id of ["voice", "reference", "enroll", "record-ref", "generate", "connect"]) element(id).disabled = false;
     config.voices.forEach(addVoice);
+    if (config.segment_pacing_styles?.length) {
+      for (const style of config.segment_pacing_styles) {
+        element("pacing-style").add(new Option(style[0].toUpperCase() + style.slice(1), style));
+      }
+      element("segment-pacing").hidden = false;
+    }
   } catch {
     element("route").textContent = "Start the live lab server to enable generation and conversation.";
     if (element("lab-health-text")) element("lab-health-text").textContent = "Lab offline";
@@ -143,6 +149,23 @@ async function enroll(blob) {
 element("voice").addEventListener("change", () => send("voice.select", {voice: element("voice").value}));
 element("enroll").addEventListener("click", () => enroll(element("reference").files[0]));
 
+function selectedPacing() {
+  const style = element("pacing-style").value;
+  return style ? {style, strength: Number(element("pacing-strength").value)} : null;
+}
+
+function updatePacing() {
+  const segment_pacing = selectedPacing();
+  element("pacing-strength").disabled = !segment_pacing;
+  send("pacing.select", {segment_pacing});
+}
+
+element("pacing-style").addEventListener("change", updatePacing);
+element("pacing-strength").addEventListener("input", event => {
+  element("pacing-amount").textContent = Number(event.target.value).toFixed(2);
+});
+element("pacing-strength").addEventListener("change", updatePacing);
+
 element("speech").addEventListener("submit", async event => {
   event.preventDefault();
   await unlock();
@@ -158,10 +181,11 @@ element("speech").addEventListener("submit", async event => {
   element("stop-speech").disabled = false;
   const feedback = element("speech-status");
   feedback.textContent = "Generating…";
+  const segment_pacing = selectedPacing();
   try {
     const response = await responseOrError(await fetch("/api/speech", {
       method: "POST", headers: {"Content-Type": "application/json"}, signal: controller.signal,
-      body: JSON.stringify({text: element("speak-text").value, voice: element("voice").value})
+      body: JSON.stringify({text: element("speak-text").value, voice: element("voice").value, segment_pacing})
     }));
     const reader = response.body.getReader();
     let pending = new Uint8Array(0);
@@ -169,7 +193,7 @@ element("speech").addEventListener("submit", async event => {
       const {value, done} = await reader.read();
       if (done || outputRequest !== controller) break;
       if (firstSpeech) {
-        record("direct.first_pcm", {elapsed_ms: Math.round(performance.now() - began)});
+        record("direct.first_pcm", {elapsed_ms: Math.round(performance.now() - began), segment_pacing});
         firstSpeech = false;
       }
       const joined = new Uint8Array(pending.length + value.length);
@@ -281,7 +305,9 @@ function conversationMessage(message) {
   const feedback = element("conversation-status");
   switch (event.type) {
     case "session.ready": liveButtons(true); feedback.textContent = "Connected. Start the microphone or queue an input.";
-      send("voice.select", {voice: element("voice").value}); break;
+      send("voice.select", {voice: element("voice").value});
+      if (config.segment_pacing_styles?.length) updatePacing();
+      break;
     case "input.speech_started":
     case "response.cancel": fence = Math.max(fence, event.generation || generation); silence(); break;
     case "input.committed": generation = event.generation; newOutput(); feedback.textContent = "Processing turn…";

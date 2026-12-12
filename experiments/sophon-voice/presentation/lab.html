@@ -47,6 +47,11 @@
       <details class="panel" open><summary>Voice</summary>
         <section class="card lab-card" aria-label="Voice selection and enrollment">
           <label for="voice">Active speaker</label><select id="voice" disabled><option value="stock">Pinned stock voice</option></select>
+          <div id="segment-pacing" hidden>
+            <label for="pacing-style">Segment pacing</label><select id="pacing-style"><option value="">Stock pacing</option></select>
+            <label for="pacing-strength">Strength <span id="pacing-amount">1.00</span></label>
+            <input id="pacing-strength" type="range" min="0" max="1.5" step="0.05" value="1" disabled>
+          </div>
           <label for="reference">Enroll a voice reference</label>
           <p class="help" id="reference-help">Use 6–24 seconds of clear, authorized mono PCM16 WAV. The original reference is discarded after enrollment.</p>
           <input id="reference" type="file" accept=".wav,audio/wav" aria-describedby="reference-help" disabled>

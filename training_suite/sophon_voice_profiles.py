@@ -192,7 +192,7 @@ def _websocket_class(stock_socket: type, profiles: Mapping[str, VoicePrompt]) ->
     return ProfiledWebSocket
 
 
-def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePrompt], port: int) -> None:
+def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePrompt], port: int, *, run_server=None) -> None:
     from aiohttp import web
 
     server = engine_dir / "talker220_server.py"
@@ -218,7 +218,10 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
             # The original server creates this response before it constructs its
             # first Session. Intercept only the start frame in this worker process.
             web.WebSocketResponse = _websocket_class(stock_socket, profiles)
-            runpy.run_path(str(server), run_name="__main__")
+            if run_server is None:
+                runpy.run_path(str(server), run_name="__main__")
+            else:
+                run_server(server)
         finally:
             web.WebSocketResponse = stock_socket
             engine.Session = stock_session

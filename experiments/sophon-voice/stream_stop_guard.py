@@ -401,14 +401,9 @@ def main():
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
     if args.segment_pacing_fit:
-        from stream_segment_pause import run_worker
+        from training_suite.sophon_pacing_worker import load_pacing_fit, run_worker
 
-        verify(args.segment_pacing_fit, args.segment_pacing_fit_sha256)
-        fit = json.loads(args.segment_pacing_fit.read_bytes())
-        if (fit["selected_on_training_folds"] != "context" or not fit["passed_target_gate"]
-                or fit.get("evaluation_only")):
-            raise ValueError("Expected the fitted contextual boundary-duration model")
-        run_worker(worker, fit["parameters"])
+        run_worker(worker, load_pacing_fit(args.segment_pacing_fit, args.segment_pacing_fit_sha256))
     else:
         runpy.run_path(str(worker), run_name="__main__")
 

@@ -329,9 +329,13 @@ class SophonSpeech:
                     finish_input()
 
             try:
-                pacing_ready = pacing is None
-                pacing_deadline = deadline if pacing_ready else min(deadline, time.monotonic() + 5)
-                ready = self.voice is None and pacing_ready
+                acknowledgements = {}
+                if pacing is not None:
+                    acknowledgements["segment_pacing.ready"] = {"type": "segment_pacing.ready", **start["segment_pacing"]}
+                if self.voice is not None:
+                    acknowledgements["voice.ready"] = {"type": "voice.ready", "voice": self.voice, "language": language}
+                pacing_deadline = deadline if pacing is None else min(deadline, time.monotonic() + 5)
+                ready = not acknowledgements
                 if ready:
                     submit_text()
                 while True:
@@ -344,6 +348,7 @@ class SophonSpeech:
                                 raise SophonSpeechError("final speech differs from the committed sentence")
                             send_text(complete[len(text):].lstrip())
                         finish_input()
+                    pacing_ready = "segment_pacing.ready" not in acknowledgements
                     remaining = (deadline if pacing_ready else pacing_deadline) - time.monotonic()
                     if remaining <= 0:
                         if not pacing_ready:
@@ -361,28 +366,21 @@ class SophonSpeech:
                         continue
                     if cancelled is not None and cancelled.is_set():
                         return
-                    if not pacing_ready:
-                        try:
-                            event = json.loads(frame) if isinstance(frame, str) else None
-                        except ValueError as exc:
-                            raise SophonSpeechError("Sophon did not confirm segment pacing") from exc
-                        if event != {"type": "segment_pacing.ready", **start["segment_pacing"]}:
-                            detail = event.get("detail") if isinstance(event, dict) else None
-                            raise SophonSpeechError(detail or "Sophon did not confirm segment pacing")
-                        pacing_ready = True
-                        if self.voice is None:
-                            ready = True
-                            submit_text()
-                        continue
                     if not ready:
+                        message = ("Sophon did not confirm segment pacing" if not pacing_ready
+                                   else "Sophon did not confirm the configured voice")
                         try:
                             event = json.loads(frame) if isinstance(frame, str) else None
                         except ValueError as exc:
-                            raise SophonSpeechError("invalid Sophon voice acknowledgement") from exc
-                        if event != {"type": "voice.ready", "voice": self.voice, "language": language}:
-                            raise SophonSpeechError("Sophon did not confirm the configured voice")
-                        ready = True
-                        submit_text()
+                            raise SophonSpeechError(message if not pacing_ready else "invalid Sophon voice acknowledgement") from exc
+                        kind = event.get("type") if isinstance(event, dict) else None
+                        if not isinstance(kind, str) or kind not in acknowledgements or event != acknowledgements[kind]:
+                            detail = event.get("detail") if isinstance(event, dict) else None
+                            raise SophonSpeechError(detail or message)
+                        del acknowledgements[kind]
+                        ready = not acknowledgements
+                        if ready:
+                            submit_text()
                         continue
                     if isinstance(frame, str):
                         try:

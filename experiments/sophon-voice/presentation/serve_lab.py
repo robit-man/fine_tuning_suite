@@ -5,6 +5,7 @@ import asyncio
 from base64 import b64decode
 from collections import deque
 from contextlib import suppress
+from dataclasses import asdict
 from hashlib import sha256
 import io
 import json
@@ -21,7 +22,8 @@ import wave
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 import numpy as np
 
-from training_suite.sophon_speech import MAX_TEXT_CHARS, SophonSpeech, validate_speech_text
+from training_suite.sophon_segment_pacing import STYLES, SegmentPacing
+from training_suite.sophon_speech import MAX_TEXT_CHARS, SophonSpeech, SophonSpeechError, validate_speech_text
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 from build_report import OBSERVATORY_ASSETS, OBSERVATORY_STATIC, training_page
 from training_mirror import TrainingMirror
@@ -112,9 +114,19 @@ def voice_for(owner, voice):
     return voice
 
 
-async def pcm_stream(url, text, voice):
+def pacing_for(config, value):
+    if value is None:
+        return None
+    if not getattr(config, "segment_pacing", False):
+        raise ValueError("This Talker does not offer segment pacing")
+    if not isinstance(value, dict) or set(value) != {"style", "strength"}:
+        raise ValueError("Segment pacing requires a style and strength")
+    return SegmentPacing(**value)
+
+
+async def pcm_stream(url, text, voice, pacing=None):
     cancelled = Event()
-    worker = SophonSpeech(url, voice=voice, timeout_s=55, refresh_on_pcm=True)
+    worker = SophonSpeech(url, voice=voice, timeout_s=55, refresh_on_pcm=True, segment_pacing=pacing)
     stream = worker.frames(text, "en", cancelled=cancelled)
     advance = None
     try:
@@ -181,6 +193,7 @@ class Conversation:
         self.boundaries = SophonVoiceBoundaries(self.detector)
         self.task = None
         self.voice = None
+        self.pacing = None
         self.closed = False
         self.timed = monotonic()
         self.trace = lab.config.state / "sessions" / f"{token_hex(12)}.jsonl"
@@ -205,16 +218,16 @@ class Conversation:
             raise ValueError("The evaluation queue is full")
         if case is not None and (not isinstance(case, str) or case not in self.lab.cases):
             raise ValueError("Unknown registered example")
-        self.pending.append((source, payload, self.voice, case))
+        self.pending.append((source, payload, self.voice, case, self.pacing))
         await self.event("queue.updated", count=len(self.pending), source=source, case=case)
         await self.pump()
 
     async def pump(self):
         if self.closed or self.task is not None or self.boundaries.has_pending_speech or not self.pending:
             return
-        source, payload, voice, case = self.pending.popleft()
+        source, payload, voice, case, pacing = self.pending.popleft()
         self.turn += 1
-        self.task = asyncio.create_task(self.reply(self.turn, source, payload, voice, case))
+        self.task = asyncio.create_task(self.reply(self.turn, source, payload, voice, case, pacing))
 
     async def mic(self, frame):
         if len(frame) != MIC_FRAME:
@@ -228,16 +241,18 @@ class Conversation:
             elif boundary.kind == "commit":
                 raw = b"".join(chunk for seq, chunk in self.frames if self.start <= seq <= boundary.through_seq)
                 if self.frames[0][0] <= self.start and raw:
-                    self.pending.appendleft(("microphone", raw, self.voice, None))
+                    self.pending.appendleft(("microphone", raw, self.voice, None, self.pacing))
                 else:
                     await self.event("input.rejected", reason="Microphone turn exceeded the input window")
         self.seq += 1
         await self.pump()
 
-    async def reply(self, generation, source, payload, voice, case):
+    async def reply(self, generation, source, payload, voice, case, pacing):
         task = asyncio.current_task()
         try:
-            await self.event("input.committed", generation=generation, source=source, case=case, queued=len(self.pending), voice=voice or "stock")
+            await self.event("input.committed", generation=generation, source=source, case=case,
+                             queued=len(self.pending), voice=voice or "stock",
+                             segment_pacing=asdict(pacing) if pacing else None)
             if isinstance(payload, bytes):
                 await self.event("input.pcm", generation=generation, samples=len(payload) // 2, sha256=sha256(payload).hexdigest())
                 text = await asyncio.to_thread(self.lab.recognize, payload)
@@ -258,7 +273,7 @@ class Conversation:
             await self.event("response.text", generation=generation, text=reply)
             async with self.lab.speech_lanes:
                 seq = 0
-                async for chunk in pcm_stream(self.lab.config.talker, reply, voice):
+                async for chunk in pcm_stream(self.lab.config.talker, reply, voice, pacing):
                     if not seq:
                         await self.event("response.first_pcm", generation=generation, sample_rate_hz=24000)
                     await self.socket.send_bytes(HEADER.pack(generation, seq) + chunk)
@@ -281,6 +296,9 @@ class Conversation:
         if action == "voice.select":
             self.voice = voice_for(self.owner, body.get("voice"))
             await self.event("voice.selected", voice=self.voice or "stock")
+        elif action == "pacing.select":
+            self.pacing = pacing_for(self.lab.config, body.get("segment_pacing"))
+            await self.event("pacing.selected", segment_pacing=asdict(self.pacing) if self.pacing else None)
         elif action == "queue.text":
             await self.queue("queued_text", speech_text(body.get("text")), body.get("case"))
         elif action == "queue.audio":
@@ -321,7 +339,8 @@ async def status(request):
         sessions[token] = {"voices": [], "expires": now + 6 * 3600}
     result = web.json_response({"model": lab.config.model, "route": "Whisper → Ollama → original Sophon Talker",
                                 "voices": sessions[token]["voices"], "sample_rate_hz": 24000,
-                                "microphone_rate_hz": 16000})
+                                "microphone_rate_hz": 16000,
+                                "segment_pacing_styles": STYLES if getattr(lab.config, "segment_pacing", False) else []})
     public = lab.config.share_origin and request.host == urlsplit(lab.config.share_origin).netloc
     result.set_cookie(COOKIE, token, httponly=True, secure=request.scheme == "https" or bool(public),
                       samesite="Strict", max_age=21600)
@@ -334,13 +353,17 @@ async def speak(request):
         raw = await request.json()
         text, voice = speech_text(raw.get("text")), voice_for(owner, raw.get("voice"))
         validate_speech_text(text)
+        pacing = pacing_for(lab.config, raw.get("segment_pacing"))
     except (ValueError, AttributeError) as error:
         raise web.HTTPBadRequest(text=str(error)) from None
     response = web.StreamResponse(headers={"Content-Type": "application/octet-stream", "X-Sample-Rate": "24000"})
     async with lab.speech_lanes:
-        generator = pcm_stream(lab.config.talker, text, voice)
+        generator = pcm_stream(lab.config.talker, text, voice, pacing)
         try:
-            first = await anext(generator, None)
+            try:
+                first = await anext(generator, None)
+            except SophonSpeechError as error:
+                raise web.HTTPBadGateway(text=str(error)) from None
             if first is None:
                 raise web.HTTPBadGateway(text="The Talker returned no audio")
             await response.prepare(request)
@@ -551,5 +574,6 @@ if __name__ == "__main__":
     parser.add_argument("--port", default=20870, type=int)
     parser.add_argument("--share-origin")
     parser.add_argument("--share-key-file", type=Path)
+    parser.add_argument("--segment-pacing", action="store_true", help="Expose the pacing controls of the configured Talker")
     config = parser.parse_args()
     web.run_app(app(config), host="127.0.0.1", port=config.port, access_log=None)

@@ -17,6 +17,15 @@ def report_builder():
     return module.build
 
 
+def live_lab(monkeypatch):
+    script = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation/serve_lab.py"
+    monkeypatch.syspath_prepend(str(script.parent))
+    spec = util.spec_from_file_location("voice_evaluation_lab", script)
+    module = util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_path):
     score = tmp_path / "private-score.json"
     score.write_text(json.dumps({"correct": 28, "registered": 66, "private": "unpublished receipt material"}))
@@ -57,11 +66,7 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
 
 def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_path, monkeypatch):
     test_utils = pytest.importorskip("aiohttp.test_utils")
-    script = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation/serve_lab.py"
-    monkeypatch.syspath_prepend(str(script.parent))
-    spec = util.spec_from_file_location("voice_evaluation_lab", script)
-    module = util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = live_lab(monkeypatch)
 
     report = tmp_path / "report"
     report.mkdir()
@@ -127,6 +132,67 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                                       allow_redirects=False) as response:
                 assert response.status == 303
                 assert response.cookies[module.SHARE_COOKIE].value == cookie.value
+
+    asyncio.run(check())
+
+
+def test_live_pacing_is_forwarded_and_each_queued_turn_keeps_its_selection(tmp_path, monkeypatch):
+    test_utils = pytest.importorskip("aiohttp.test_utils")
+    lab = live_lab(monkeypatch)
+    from training_suite.sophon_segment_pacing import SegmentPacing
+
+    report = tmp_path / "report"
+    report.mkdir()
+    (report / "index.html").write_text("Voice evaluation")
+    (report / "results.json").write_text('{"examples": []}')
+    config = SimpleNamespace(report=report, state=tmp_path / "state", port=20870, segment_pacing=True, model="test",
+                             share_origin=None, share_key_file=None, talker="ws://127.0.0.1:20871/tts", ollama="http://127.0.0.1:11434")
+    pace = {"style": "enunciated", "strength": 0.5}
+    captured = []
+
+    async def pcm(url, text, voice, pacing=None):
+        captured.append((text, voice, pacing))
+        yield b"\x00\x10"
+
+    monkeypatch.setattr(lab, "pcm_stream", pcm)
+
+    async def check():
+        headers = {"Host": "127.0.0.1:20870", "Origin": "http://127.0.0.1:20870"}
+        async with test_utils.TestClient(test_utils.TestServer(lab.app(config))) as client:
+            async with client.get("/api/status", headers=headers) as response:
+                assert pace["style"] in (await response.json())["segment_pacing_styles"]
+                cookie = response.cookies[lab.COOKIE]
+            headers["Cookie"] = f"{cookie.key}={cookie.value}"
+            args = {"text": "The lights are on. Please come in.", "voice": "stock", "segment_pacing": pace}
+            async with client.post("/api/speech", headers=headers, json=args) as response:
+                assert response.status == 200 and await response.read() == b"\x00\x10"
+            assert captured == [(args["text"], None, SegmentPacing(**pace))]
+            async with client.post("/api/speech", headers=headers,
+                                   json={**args, "segment_pacing": {**pace, "strength": 2}}) as response:
+                assert response.status == 400
+            config.segment_pacing = False
+            async with client.post("/api/speech", headers=headers, json=args) as response:
+                assert response.status == 400
+            config.segment_pacing = True
+
+        monkeypatch.setattr(lab, "SileroSpeechProbability", lambda _: None)
+        config.vad = None
+        class Socket:
+            async def send_json(self, event):
+                pass
+
+        conversation = lab.Conversation(SimpleNamespace(config=config, cases=set()), Socket(), None, {})
+        async def hold_queue():
+            pass
+
+        monkeypatch.setattr(conversation, "pump", hold_queue)
+        await conversation.command({"type": "pacing.select", "segment_pacing": pace})
+        await conversation.command({"type": "queue.text", "text": "First turn."})
+        await conversation.command({"type": "pacing.select", "segment_pacing": None})
+        await conversation.command({"type": "queue.text", "text": "Second turn."})
+        assert [(item[1], item[4]) for item in conversation.pending] == [
+            ("First turn.", SegmentPacing(**pace)), ("Second turn.", None),
+        ]
 
     asyncio.run(check())
 

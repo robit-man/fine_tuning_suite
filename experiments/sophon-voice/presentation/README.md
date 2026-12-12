@@ -60,6 +60,8 @@ Open `http://127.0.0.1:20870/lab.html`. Generate a stock take, then optionally e
 
 The browser and lab record timing and input provenance. Server traces omit original user speech content. The browser's downloaded event receipt includes displayed text. Review exported receipts and audio before sharing them.
 
+For the learned boundary controller, add `--segment-pacing-fit MODEL_JSON` and `--segment-pacing-fit-sha256 DIGEST` to the Talker command. Add `--segment-pacing` to the corresponding lab command. Select a style and strength in **Voice** before direct generation or queuing a turn. Each queued turn keeps the speaker and pacing settings selected when it entered the queue. Strength zero uses the stock boundary duration. The controller adjusts gaps between native segments while retaining support for an enrolled voice.
+
 ## Share through Cloudflare Tunnel
 
 For a static preview, serve the generated report directory on its own loopback port. This exposes only the curated report files.

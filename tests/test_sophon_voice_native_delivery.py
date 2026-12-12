@@ -378,6 +378,8 @@ def test_preference_does_not_pass_with_missing_case():
 
 
 def test_blind_ratings_bind_to_their_review_packet(tmp_path):
+    from voice_parity_requests import phosphor_requests, reference_requests
+
     audio = tmp_path / "fixture.wav"
     with wave.open(str(audio), "wb") as stream:
         stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
@@ -386,20 +388,34 @@ def test_blind_ratings_bind_to_their_review_packet(tmp_path):
     registration = tmp_path / "registration.json"
     item = {"text": "Say <hello>.", "direction": "Speak naturally.", "family": "a", "slice": "read"}
     cases = {"complete": item, "missing": item}
-    registration.write_text(json.dumps({"cases": cases, "reference_models": {"synthesis": "private-reference"}}))
+    panel = {"language": "en", "cases": cases, "reference_models": {"synthesis": "eleven_v4"}}
+    registration.write_text(json.dumps(panel))
     registration_sha256 = digest(registration)
     args = SimpleNamespace(route="synthesis", seed=9, registration=registration, registration_sha256=registration_sha256,
                            out=tmp_path / "listen", key=tmp_path / "key.json")
     for arm in ("phosphor", "reference"):
-        index = tmp_path / f"{arm}.json"
+        folder = tmp_path / arm
+        folder.mkdir()
+        (folder / audio.name).write_bytes(audio.read_bytes())
+        index = folder / "audio-index.json"
+        builder = phosphor_requests if arm == "phosphor" else reference_requests
+        plan = builder(panel, registration_sha256, args.route)
+        plan_path = folder / "request-plan.json"
+        plan_path.write_text(json.dumps(plan))
         attempts = []
-        for case in cases:
+        for registered in plan["requests"]:
+            case = registered["case"]
             take = {"file": audio.name, "sha256": digest(audio)}
             if arm == "reference" and case == "missing":
                 take = {"error": "fixture capture failed"}
+            controls = registered["payload"] if arm == "reference" else {"registered_request": registered["payload"]}
             attempts.append({"case": case, "text": item["text"], "captured_at": "frozen fixture",
-                             "controls": {}, **take})
-        index.write_text(json.dumps({"registration_sha256": registration_sha256, "model_id": f"private-{arm}",
+                             "controls": controls, **take})
+        identity = ({"capture_scope": "registered-directed", "comparison_route": args.route,
+                     "route": "native-directed-fixture", "model_id": "private-phosphor"} if arm == "phosphor"
+                    else {field: plan[field] for field in ("route", "transport", "endpoint", "model_id")})
+        index.write_text(json.dumps({"registration_sha256": registration_sha256, **identity,
+                                     "output_format": plan["output_format"], "request_plan_sha256": digest(plan_path),
                                      "voice_id": "private-voice", "attempts": attempts}))
         setattr(args, arm, index)
         setattr(args, f"{arm}_sha256", digest(index))
@@ -407,7 +423,7 @@ def test_blind_ratings_bind_to_their_review_packet(tmp_path):
 
     html = (args.out / "index.html").read_text()
     assert "Say &lt;hello&gt;." in html
-    assert "private-reference" not in html
+    assert "eleven_v4" not in html
     assert "private-voice" not in html
     assert "unavailable" in html
     assert sorted(path.name for path in args.out.iterdir()) == [
@@ -430,11 +446,83 @@ def test_blind_ratings_bind_to_their_review_packet(tmp_path):
         writer.writerows(rows)
     score(scoring)
     results = json.loads(scoring.out.read_text())
+    assert results["registered_directed_inputs"]
     assert results["criteria"]["naturalness"]["rated_cases"] == 1
     assert not results["criteria"]["instruction_adherence"]["meets_registered_threshold"]
+
+    with pytest.raises(ValueError, match="included more than once"):
+        score(SimpleNamespace(**{**vars(scoring), "ratings": [ratings, ratings]}))
 
     other = SimpleNamespace(**{**vars(args), "out": tmp_path / "other", "key": tmp_path / "other-key.json"})
     prepare(other)
     scoring.key, scoring.key_sha256, scoring.listening = other.key, digest(other.key), other.out
     with pytest.raises(ValueError, match="different blind review packet"):
         score(scoring)
+
+    rejected = SimpleNamespace(**{**vars(args), "out": tmp_path / "rejected", "key": tmp_path / "rejected-key.json"})
+    modified = json.loads(args.phosphor.read_text())
+    modified["attempts"][0]["controls"]["registered_request"]["direction"] = "Whisper."
+    args.phosphor.write_text(json.dumps(modified))
+    rejected.phosphor_sha256 = digest(args.phosphor)
+    with pytest.raises(ValueError, match="changed the registered delivery"):
+        prepare(rejected)
+    modified["capture_scope"] = "lab-stock-fixed-text"
+    args.phosphor.write_text(json.dumps(modified))
+    rejected.phosphor_sha256 = digest(args.phosphor)
+    with pytest.raises(ValueError, match="requires registered directed captures"):
+        prepare(rejected)
+
+
+def test_directed_lab_capture_binds_request_and_contiguous_pcm():
+    import asyncio
+
+    from aiohttp import WSMsgType
+
+    from capture_phosphor_directed import HEADER, available_slot, capture_line
+
+    model, prompt = "fixture-model", "Read only 'The lantern is back.' with relief."
+    pcm = bytes(480)
+
+    class Socket:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def send_json(self, payload):
+            assert payload == {"type": "queue.text", "text": prompt}
+
+        async def __aiter__(self):
+            for item in (
+                {"type": "session.ready", "model": model, "playback_rate_hz": 24000},
+                {"type": "input.committed", "source": "queued_text", "voice": "stock", "generation": 1},
+                {"type": "input.text", "generation": 1, "text": prompt},
+                {"type": "response.text", "generation": 1, "text": "The lantern is back."},
+                HEADER.pack(1, self.sequence) + pcm,
+                {"type": "response.done", "generation": 1, "frames": 1},
+            ):
+                if isinstance(item, bytes):
+                    yield SimpleNamespace(type=WSMsgType.BINARY, data=item)
+                else:
+                    yield SimpleNamespace(type=WSMsgType.TEXT, data=json.dumps(item))
+
+    class Session:
+        def ws_connect(self, endpoint, *, headers):
+            assert endpoint.endswith("/api/conversation") and headers["Origin"] == "http://127.0.0.1:20870"
+            return socket
+
+    socket = Socket()
+    socket.sequence = 0
+    received, milestones = bytearray(), []
+    result = asyncio.run(capture_line(Session(), "http://127.0.0.1:20870", {"prompt": prompt}, model, received, milestones))
+    assert received == pcm and result["frames"] == 1 and milestones[-1] == "response.done"
+    socket.sequence = 1
+    with pytest.raises(ValueError, match="skipped an audio frame"):
+        asyncio.run(capture_line(Session(), "http://127.0.0.1:20870", {"prompt": prompt}, model, bytearray(), []))
+
+    status = {"parallel_pool": {"queue": {"by_model": {model: 11}}, "lanes": [
+        {"model": model, "state": "ready", "in_flight": 2, "parallel": 2},
+        {"model": "another-model", "state": "ready", "in_flight": 0, "parallel": 2},
+    ]}}
+    assert available_slot(status, model) == (11, 0)

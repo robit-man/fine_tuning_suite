@@ -17,13 +17,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import wave
 
 from training_suite.observatory.client import report
+from voice_parity_requests import OUTPUT_FORMAT, REFERENCE_ROUTES as ROUTES, reference_requests
 
 
-ROUTES = {
-    "synthesis": ("eleven_v4", "http", "https://api.elevenlabs.io/v1/text-to-dialogue"),
-    "real_time_speech": ("eleven_v4_turbo", "websocket", "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"),
-}
-OUTPUT_FORMAT = "pcm_24000"
 CAPTURE_TIMEOUT = 90
 STOP_STATUSES = {401, 402, 403, 404, 429}
 
@@ -33,26 +29,12 @@ def prepare(path, expected, route):
     if sha256(data).hexdigest() != expected:
         raise ValueError("reference request registration digest mismatch")
     registration = json.loads(data)
-    model, transport, endpoint = ROUTES[route]
-    if (registration["schema"] != "phosphor-voice-parity-registration-v1"
-            or registration["reference_models"][route] != model or len(registration["cases"]) < 120):
+    if registration["schema"] != "phosphor-voice-parity-registration-v1" or len(registration["cases"]) < 120:
         raise ValueError("reference captures require the registered panel and model")
-    requests = []
-    for key, case in registration["cases"].items():
+    for key in registration["cases"]:
         if not re.fullmatch(r"[a-z0-9-]+", key):
             raise ValueError(f"invalid registered case name {key!r}")
-        direction = case["direction"]
-        if focus := case.get("focus"):
-            if case["text"].count(focus) != 1:
-                raise ValueError(f"ambiguous registered focus for {key}")
-            direction += f' The marked words are "{focus}".'
-        if pronunciation := case.get("target_pronunciation"):
-            direction += f' Use the pronunciation "{pronunciation}".'
-        requests.append({"case": key, "text": case["text"],
-                         "payload": {"text": f"[{direction}] {case['text']}", "model_id": model,
-                                     "language_code": registration["language"]}})
-    return {"registration_sha256": expected, "route": route, "model_id": model,
-            "output_format": OUTPUT_FORMAT, "transport": transport, "endpoint": endpoint, "requests": requests}
+    return reference_requests(registration, expected, route)
 
 
 class NoRedirect(HTTPRedirectHandler):

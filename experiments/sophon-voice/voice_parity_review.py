@@ -16,6 +16,7 @@ import numpy as np
 
 from audit_opening_breath import digest, read_pinned, write_json
 from training_suite.training.sophon_voice.data import transcript_digest
+from voice_parity_requests import OUTPUT_FORMAT, phosphor_requests, reference_requests
 
 
 CRITERIA = ("naturalness", "instruction_adherence")
@@ -102,17 +103,35 @@ def register(panel_path, exclusions):
             "reference_models": panel["reference_models"], "cases": rows}
 
 
-def read_audio_index(path, pin, registration, registration_pin, model=None):
+def read_audio_index(path, pin, registration, registration_pin, route, *, reference=False):
     index = read_pinned(path, pin)
     if (index["registration_sha256"] != registration_pin or not index["model_id"] or not index["voice_id"]
-            or (model is not None and index["model_id"] != model)):
-        raise ValueError("audio index does not bind the registered panel, model and voice")
+            or index.get("output_format") != OUTPUT_FORMAT):
+        raise ValueError("audio index does not bind the registered panel, model, voice and PCM format")
+    if reference:
+        plan = reference_requests(registration, registration_pin, route)
+        if any(index.get(field) != plan[field] for field in ("route", "model_id", "transport", "endpoint")):
+            raise ValueError("reference audio index does not bind the registered dialogue route")
+    else:
+        plan = phosphor_requests(registration, registration_pin, route)
+        if (index.get("comparison_route") != route or index.get("capture_scope") != "registered-directed"
+                or not index.get("route")):
+            raise ValueError("Phosphor comparison requires registered directed captures and their measured route")
+    plan_pin = index.get("request_plan_sha256")
+    if not plan_pin or read_pinned(path.with_name("request-plan.json"), plan_pin) != plan:
+        raise ValueError("audio index does not bind the canonical directed request plan")
+    expected_requests = {item["case"]: item["payload"] for item in plan["requests"]}
     rows = {item["case"]: item for item in index["attempts"]}
     if len(rows) != len(index["attempts"]) or set(rows) != set(registration["cases"]):
         raise ValueError("audio index must retain every registered attempt")
     for key, row in rows.items():
-        if row["text"] != registration["cases"][key]["text"] or not row["captured_at"] or "controls" not in row:
+        controls = row.get("controls")
+        if (row["text"] != registration["cases"][key]["text"] or not row["captured_at"]
+                or not isinstance(controls, dict)):
             raise ValueError(f"missing fixed speech text or capture settings: {key}")
+        recorded_request = controls if reference else controls.get("registered_request")
+        if recorded_request != expected_requests[key]:
+            raise ValueError(f"capture request changed the registered delivery or speech content: {key}")
         if "error" in row:
             continue
         audio = (path.parent / row["file"]).resolve(strict=True)
@@ -127,10 +146,10 @@ def read_audio_index(path, pin, registration, registration_pin, model=None):
 
 def prepare(args):
     panel = read_pinned(args.registration, args.registration_sha256)
-    reference = panel["reference_models"][args.route]
-    candidate_index, candidate = read_audio_index(args.phosphor, args.phosphor_sha256, panel, args.registration_sha256)
+    candidate_index, candidate = read_audio_index(args.phosphor, args.phosphor_sha256, panel,
+                                                  args.registration_sha256, args.route)
     reference_index, other = read_audio_index(args.reference, args.reference_sha256, panel,
-                                               args.registration_sha256, reference)
+                                               args.registration_sha256, args.route, reference=True)
     if args.key.resolve().is_relative_to(args.out.resolve()):
         raise ValueError("keep the key outside the reviewer directory")
     if args.key.exists():
@@ -170,6 +189,10 @@ def prepare(args):
                           "route": args.route, "registration_sha256": args.registration_sha256,
                           "phosphor_index_sha256": args.phosphor_sha256,
                           "reference_index_sha256": args.reference_sha256,
+                          "phosphor_request_plan_sha256": candidate_index["request_plan_sha256"],
+                          "reference_request_plan_sha256": reference_index["request_plan_sha256"],
+                          "phosphor_capture_route": candidate_index["route"],
+                          "reference_capture_route": reference_index["transport"],
                           "phosphor_model_id": candidate_index["model_id"],
                           "phosphor_voice_id": candidate_index["voice_id"],
                           "reference_model_id": reference_index["model_id"],
@@ -204,6 +227,9 @@ def score(args):
                 raise ValueError("listener playback file differs from the blind key")
     values = {criterion: defaultdict(list) for criterion in CRITERIA}
     review_id = key.get("review_id")
+    ratings_pins = [digest(path) for path in args.ratings]
+    if len(set(ratings_pins)) != len(ratings_pins):
+        raise ValueError("a returned ratings CSV was included more than once")
     for path in args.ratings:
         seen = set()
         with path.open(newline="") as stream:
@@ -223,11 +249,17 @@ def score(args):
                         raise ValueError(f"invalid or unjudgeable vote in {path}: {case}")
                     points = .5 if vote == "TIE" else POINTS[audio[vote]["arm"]]
                     values[criterion][case].append(points)
+    directed = bool(key.get("phosphor_request_plan_sha256") and key.get("reference_request_plan_sha256"))
+    criteria = {name: preference(rows, values[name]) for name in CRITERIA}
+    if not directed:
+        for result in criteria.values():
+            result["meets_registered_threshold"] = False
     write_json(args.out, {"scope": "blinded voice preference; independent release gates remain separate",
                           "comparison_scope": key.get("scope"),
-                          "key_sha256": args.key_sha256, "rating_sha256": [digest(path) for path in args.ratings],
+                          "key_sha256": args.key_sha256, "rating_sha256": ratings_pins,
+                          "registered_directed_inputs": directed,
                           "route": key["route"], "reference_model_id": key["reference_model_id"],
-                          "criteria": {name: preference(rows, values[name]) for name in CRITERIA}})
+                          "criteria": criteria})
 
 
 if __name__ == "__main__":
@@ -236,6 +268,10 @@ if __name__ == "__main__":
     verify = commands.add_parser("register")
     verify.add_argument("--panel", required=True, type=Path)
     verify.add_argument("--exclude", nargs="*", default=[], type=Path)
+    plan_cli = commands.add_parser("plan-phosphor")
+    plan_cli.add_argument("--registration", type=Path, required=True)
+    plan_cli.add_argument("--registration-sha256", required=True)
+    plan_cli.add_argument("--route", choices=("synthesis", "real_time_speech"), required=True)
     prepare_cli = commands.add_parser("prepare")
     prepare_cli.add_argument("--route", choices=("synthesis", "real_time_speech"), required=True)
     prepare_cli.add_argument("--seed", required=True, type=int)
@@ -248,11 +284,14 @@ if __name__ == "__main__":
     score_cli.add_argument("--key-sha256", required=True)
     score_cli.add_argument("--listening", required=True, type=Path)
     score_cli.add_argument("--ratings", required=True, nargs="+", type=Path)
-    for command in (verify, prepare_cli, score_cli):
+    for command in (verify, plan_cli, prepare_cli, score_cli):
         command.add_argument("--out", required=True, type=Path)
     options = cli.parse_args()
     if options.command == "register":
         write_json(options.out, register(options.panel, options.exclude))
+    elif options.command == "plan-phosphor":
+        panel = read_pinned(options.registration, options.registration_sha256)
+        write_json(options.out, phosphor_requests(panel, options.registration_sha256, options.route))
     elif options.command == "prepare":
         prepare(options)
     else:

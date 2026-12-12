@@ -94,9 +94,11 @@ class Source:
                 event["passed"], event["failed"] = self.counts["passed"], self.counts["failed"]
         if spec.get("process"):
             complete = spec.get("complete_on_total", True) and spec.get("total") and self.counts["done"] >= spec["total"]
-            running = alive(spec["process"]) and not complete  # a reached total ends it even if the pattern matches others
+            running = not complete and alive(spec["process"])
             self.ran = getattr(self, "ran", False) or running
-            if running:
+            if complete:
+                status = "done"
+            elif running:
                 status = "running"
             elif not self.ran and not self.counts["done"]:
                 status = "pending"  # its process has not started yet

@@ -31,7 +31,8 @@ There are three ways, and none needs a restart:
 
    Set `"complete_on_total": false` when validation or finalization follows the last counted step. The runner should
    report the terminal status after the checks finish. A matching process keeps the workflow active between file updates.
-   When the process exits the source reports its configured exit status.
+   JSONL and file-count feeds with automatic completion report `done` when they reach their configured total.
+   If the process exits before the feed completes, the source reports its configured exit status.
    New count increments from a file source start a pending workflow. Attaching to existing rows backfills the count.
    Give each retry its own workflow ID and log path. When a runner explicitly reports `done` or `failed`, include
    its final counts and resources. The terminal report takes precedence over attached inputs even if a log is later

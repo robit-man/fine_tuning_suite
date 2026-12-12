@@ -600,3 +600,31 @@ def test_a_file_feed_stays_active_between_phases_when_its_process_is_live(tmp_pa
     assert (live["status"], live["updated"], live["done"]) == ("running", clock, 1)
     assert live["history"] == first["history"]
     assert live["eta_samples"] == first["eta_samples"] == 0
+
+
+def test_process_backed_validation_completes_at_its_count(tmp_path, monkeypatch):
+    from training_suite.observatory import sources
+
+    running = True
+    monkeypatch.setattr(sources, "alive", lambda _pattern: running)
+    path = tmp_path / "steps.jsonl"
+    path.write_text('{"validation_groups": {"acoustic": 1.4}}\n')
+    spec = {"workflow": "validation", "type": "jsonl", "path": str(path),
+            "require": "validation_groups", "process": "trainer", "total": 2, "on_exit": "failed"}
+    completed = Source(spec)
+    interrupted = Source(spec)
+    assert completed.poll()["status"] == interrupted.poll()["status"] == "running"
+
+    running = False
+    assert interrupted.poll()["status"] == "failed"
+
+    running = True
+    with path.open("a") as handle:
+        handle.write('{"validation_groups": {"acoustic": 1.1}}\n')
+    event = completed.poll()
+    assert (event["done"], event["status"]) == (2, "done")
+
+    running = False
+    assert completed.poll() is None
+    archived = Source(spec).poll()
+    assert (archived["done"], archived["status"]) == (2, "done")

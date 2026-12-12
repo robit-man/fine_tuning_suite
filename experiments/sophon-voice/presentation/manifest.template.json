@@ -33,6 +33,7 @@
       }
     ]
   },
+  "listening_reviews": [],
   "method": ["Document the fixed sample, pairing, scorer and versions. Report confidence intervals where measured. Retain failures and omitted examples."],
   "qualifications": [{"name": "Blind listening", "detail": "Report its evidence, or state what is still pending."}]
 }

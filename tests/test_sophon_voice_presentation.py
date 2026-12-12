@@ -37,6 +37,15 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
         output.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
         output.writeframes(b"\x00\x00" * 480)
     digest = lambda file: sha256(file.read_bytes()).hexdigest()
+    reviewer = tmp_path / "reviewer"
+    (reviewer / "audio").mkdir(parents=True)
+    assets = {"index.html": b"Blind pair", "blind-review.js": b"", "observatory.css": b"", "report.css": b"",
+              "ratings.csv": b"case,stress\n", "audio/take-001.wav": sample.read_bytes()}
+    for name, payload in assets.items():
+        (reviewer / name).write_bytes(payload)
+    (reviewer / "organizer-key.json").write_text("private answer key")
+    receipt = tmp_path / "approved-packet.json"
+    receipt.write_text(json.dumps({"files": {name: digest(reviewer / name) for name in assets}}))
     spec = {"schema": 1, "title": "Pinned voice", "date": "2026-12-11", "scope": "Fixed-frame replay",
             "summary": "Replay summary", "setup": [], "arms": {"baseline": "Stock", "candidate": "Trained"},
             "method": [], "qualifications": [],
@@ -49,7 +58,10 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
                          "candidate": {"value": 1},
                          "gate": {"operator": "<", "target": 1, "display": "Below stock"}}],
             "audio": {"selection": "Frozen examples", "examples": [{"id": "test", "reference": "<sample>",
-                      "tracks": [{"path": sample.name, "label": "Stock", "sha256": digest(sample)}]}]}}
+                      "tracks": [{"path": sample.name, "label": "Stock", "sha256": digest(sample)}]}]},
+            "listening_reviews": [{"id": "stress-check", "directory": reviewer.name,
+                                   "title": "Stress & clarity", "description": "Rate the marked word",
+                                   "receipt": {"path": receipt.name, "sha256": digest(receipt)}}]}
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(spec))
     result = tmp_path / "report"
@@ -65,6 +77,15 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     assert (result / "observatory-app.js").is_file()
     copied = result / "audio/example-01-01.wav"
     assert copied.read_bytes() == sample.read_bytes()
+    packet = result / "listening/stress-check"
+    assert {p.relative_to(packet).as_posix() for p in packet.rglob("*") if p.is_file()} == assets.keys()
+    assert (packet / "audio/take-001.wav").read_bytes() == sample.read_bytes()
+    assert 'href="listening/stress-check/index.html">Stress &amp; clarity</a>' in html
+    assert json.loads(published)["listening_reviews"][0]["receipt_sha256"] == digest(receipt)
+    (reviewer / "audio/take-001.wav").write_bytes(b"edited sample")
+    with pytest.raises(ValueError, match="Unexpected SHA-256"):
+        build(manifest, tmp_path / "corrupt-review", tmp_path)
+    assert not (tmp_path / "corrupt-review").exists()
     score.write_text('{}')
     with pytest.raises(ValueError, match="Unexpected SHA-256"):
         build(manifest, tmp_path / "corrupt", tmp_path)
@@ -82,6 +103,9 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
     (report / "training.html").write_text("Old training export")
     (report / "observatory-app.js").write_text("Old Observatory script")
     (report / "lab.js").write_text("Old lab script")
+    worksheet = report / "listening/stress-check/index.html"
+    worksheet.parent.mkdir(parents=True)
+    worksheet.write_text("Review packet")
     key_file = tmp_path / "key"
     key = "test-preview-share-key-with-url-safe-characters"
     key_file.write_text(key)
@@ -103,6 +127,8 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert response.headers["Cache-Control"] == "private, no-store"
             async with client.get("/results.json", headers=headers) as response:
                 assert response.status == 401
+            async with client.get("/listening/stress-check/index.html", headers=headers) as response:
+                assert response.status == 401
             destination = "/lab.html?example=directed%2Fa#training-setup"
             async with client.post("/preview", headers=headers, data={"key": key, "next": destination},
                                    allow_redirects=False) as response:
@@ -122,6 +148,10 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
             async with client.get("/training.html", headers=headers) as response:
                 assert response.status == 200
                 assert await response.text() == module.training_page()
+            async with client.get("/listening/stress-check/index.html", headers=headers) as response:
+                assert response.status == 200
+                assert await response.text() == "Review packet"
+                assert response.headers["Cache-Control"] == "private, no-store"
             async with client.get("/observatory-app.js", headers=headers) as response:
                 assert response.status == 200
                 assert await response.read() == (module.OBSERVATORY_STATIC / "app.js").read_bytes()

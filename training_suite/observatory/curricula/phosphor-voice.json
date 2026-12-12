@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 240,
+  "revision": 241,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1161,6 +1161,12 @@
       "title": "Verify the live browser voice evaluation controls",
       "status": "done",
       "note": "Verified stock and cloned original Talker speech, consecutive queued playback, typed and registered WAV inputs through the local Ollama route, and a recorded Chromium microphone fixture interrupting browser playback. Physical mic-to-speaker, clone fidelity and native acoustic duplex qualification remain open."
+    },
+    {
+      "id": "voice-evaluation-listening-share",
+      "title": "Share blinded pronunciation and word-stress reviews",
+      "status": "done",
+      "note": "Published 20 pronunciation pairs and 49 word-stress clips through the authenticated evaluation report. Chromium verified all 89 original WAVs and both rating exports. The local and Cloudflare routes served matching bytes. Independent judgments remain pending."
     },
     {
       "id": "voice-evaluation-receiver-playout",

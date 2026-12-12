@@ -8,6 +8,7 @@ import json
 import math
 import operator
 from pathlib import Path
+import re
 import shutil
 from string import Template
 from tempfile import TemporaryDirectory
@@ -21,6 +22,7 @@ OBSERVATORY_ASSETS = {"observatory.css": "style.css", **{
     f"observatory-{name}": name for name in ("util.js", "curriculum.js", "resources.js", "app.js")
 }}
 COMPARISONS = {">=": operator.ge, "<=": operator.le, "<": operator.lt, "=": operator.eq}
+REVIEW_ASSETS = {"index.html", "blind-review.js", "observatory.css", "report.css", "ratings.csv"}
 
 
 def pinned(path, checksum):
@@ -156,6 +158,41 @@ def render_audio(examples):
     return "".join(articles)
 
 
+def publish_listening_reviews(reviews, root, output):
+    published = []
+    for review in reviews:
+        name = review["id"]
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
+            raise ValueError("Use a lowercase listening review ID with letters, digits and hyphens")
+        source = (root / review["directory"]).resolve(strict=True)
+        receipt = review["receipt"]
+        files = json.loads(pinned(root / receipt["path"], receipt["sha256"]))["files"]
+        audio = files.keys() - REVIEW_ASSETS
+        if (not REVIEW_ASSETS <= files.keys() or not audio
+                or any(not re.fullmatch(r"audio/[a-zA-Z0-9_-]+\.wav", path) for path in audio)):
+            raise ValueError("A listening review receipt must contain only the reviewer assets and WAV files")
+        destination = output / "listening" / name
+        (destination / "audio").mkdir(parents=True)
+        for path, checksum in files.items():
+            original = source / path
+            if original.is_symlink() or not original.resolve().is_relative_to(source):
+                raise ValueError("Listening review assets must be contained in the reviewer directory")
+            (destination / path).write_bytes(pinned(original, checksum))
+        published.append({**{key: review[key] for key in ("id", "title", "description")},
+                          "path": f"listening/{name}/index.html", "receipt_sha256": receipt["sha256"]})
+    return published
+
+
+def render_listening_reviews(reviews):
+    if not reviews:
+        return ""
+    entries = "".join(f'<li><strong><a href="{escape(review["path"], quote=True)}">{escape(review["title"])}</a></strong>'
+                      f'<span>{escape(review["description"])}</span></li>' for review in reviews)
+    return ('<details class="panel report-section" id="reviews" open><summary>Blind listening reviews</summary>'
+            '<div class="card methods"><p>Download the ratings CSV after listening and return it to the organizer.</p>'
+            f'<ul class="qualification">{entries}</ul></div></details>')
+
+
 def training_page():
     page = (OBSERVATORY_STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('<html lang="en"', '<html lang="en" data-observatory-state="api/training-state"', 1)
@@ -195,17 +232,20 @@ def build(manifest, output, root):
         directory = Path(temp) / "report"
         directory.mkdir()
         examples = publish_audio(spec["audio"]["examples"], records, root, directory)
+        reviews = publish_listening_reviews(spec.get("listening_reviews", []), root, directory)
         data = {"schema": 1, "manifest_sha256": sha256(raw).hexdigest(),
                 **{name: spec[name] for name in ("title", "date", "scope", "setup", "method", "qualifications")},
                 "verdict": status, "sources": provenance, "metrics": rows,
                 "selection": spec["audio"]["selection"], "examples": examples}
+        if reviews:
+            data["listening_reviews"] = reviews
         (directory / "results.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         template = Template((ASSETS / "report.html").read_text(encoding="utf-8"))
         page = template.substitute(title=escape(spec["title"]), date=escape(spec["date"]), scope=escape(spec["scope"]),
                                    summary=escape(spec["summary"]), status=status, stage=stage, setup=facts,
                                    metrics=render_metrics(rows, spec["arms"]), examples=render_audio(examples),
                                    selection=escape(spec["audio"]["selection"]), method=methods, qualifications=pending,
-                                   sources=sources)
+                                   sources=sources, listening_reviews=render_listening_reviews(reviews))
         (directory / "index.html").write_text(page, encoding="utf-8")
         for published, source in OBSERVATORY_ASSETS.items():
             shutil.copyfile(OBSERVATORY_STATIC / source, directory / published)

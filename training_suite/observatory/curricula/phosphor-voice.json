@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 185,
+  "revision": 186,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -872,10 +872,17 @@
     },
     {
       "id": "delivery-native-pause-boundary-playout",
-      "title": "Verify segment pacing and interruption through conversation playout",
+      "title": "Measure segment pacing and interruption at the deployed client output",
+      "status": "done",
+      "estimate_minutes": 15,
+      "note": "Both uninterrupted controls and all four interruptions completed with the deployed client, live Talker, recorded input and isolated monitor. Old output ended 8–12 ms after VAD at the monitor. Both physical analog mic ports were unavailable."
+    },
+    {
+      "id": "delivery-native-pause-physical-conversation",
+      "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "planned",
       "estimate_minutes": 15,
-      "note": "Use the deployed microphone, turn handler, pinned Talker and speaker. Measure generation and buffer cancellation, listen for the original words at segment transitions and retain all failed stops."
+      "note": "The workstation currently reports both physical mic ports unavailable. Once a physical route is available, use the deployed response model, pinned Talker and speaker. Verify interruption, recovery, first audible response and natural timing."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -340,6 +340,8 @@ def fit(args):
     if native_pitch:
         contract.update(native_pitch_trajectories_sha256=args.native_pitch_trajectories_sha256,
                         initial_fit_sha256=args.initial_fit_sha256)
+    if args.checkpoint_review:
+        contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
     checkpoint_path = args.out / "training.pt"
     if args.resume and contract_path.exists():
@@ -417,19 +419,11 @@ def fit(args):
         regularization = .02 * condition.square().mean()
         return scale * (loss + regularization)
 
-    @torch.no_grad()
-    def score():
-        metrics = Counter()
-        vectors = controls(model)
-        subset = groups["validation"]
-        for key in subset:
-            loss, terms = evaluate_case(key, vectors[by_style[links[key]["style"]]], training=False)
-            metrics.update({name: float(value) for name, value in terms.items()})
-            metrics["loss"] += float(loss)
+    def score_summary(metrics, count):
         amount_error = metrics.pop("pitch_error_sum_st", None)
         material_error = metrics.pop("pitch_material_error_sum_st", None)
         near_movement = metrics.pop("pitch_near_movement_sum_st", None)
-        report = {name: value / len(subset) if name.endswith("loss") or name == "cursor_error" else int(value)
+        report = {name: value / count if name.endswith("loss") or name == "cursor_error" else int(value)
                   for name, value in metrics.items()}
         if pitch_targets:
             if amount_error is None or not metrics["pitch_contexts"]:
@@ -441,6 +435,30 @@ def fit(args):
             report["pitch_material_mae_st"] = material_error / metrics["pitch_material_contexts"]
             report["pitch_near_mean_abs_shift_st"] = near_movement / metrics["pitch_near_contexts"]
         return report
+
+    @torch.no_grad()
+    def score_conditions(tables):
+        metrics = {name: Counter() for name in tables}
+        subset = groups["validation"]
+        for index, key in enumerate(subset, 1):
+            style = by_style[links[key]["style"]]
+            for name, vectors in tables.items():
+                loss, terms = evaluate_case(key, vectors[style], training=False)
+                metrics[name].update({field: float(value) for field, value in terms.items()})
+                metrics[name]["loss"] += float(loss)
+            if len(tables) > 1:
+                print(f"review {index}/{len(subset)} {key} scored {len(tables)} arms", flush=True)
+        return {name: score_summary(values, len(subset)) for name, values in metrics.items()}
+
+    if args.checkpoint_review:
+        from review_native_pitch_checkpoints import run as review_checkpoints
+
+        review_checkpoints(args, contract, model, controls, score_conditions)
+        return
+
+    @torch.no_grad()
+    def score():
+        return score_conditions({"candidate": controls(model)})["candidate"]
 
     if progress is None:
         baseline = score()
@@ -520,6 +538,8 @@ if __name__ == "__main__":
     cli.add_argument("--native-pitch-trajectories-sha256")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
+    cli.add_argument("--checkpoint-review", type=Path)
+    cli.add_argument("--checkpoint-review-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
     cli.add_argument("--rate", default=.0015, type=float)
     options = cli.parse_args()
@@ -534,4 +554,7 @@ if __name__ == "__main__":
         cli.error("native pitch trajectories require pinned word pitch supervision")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(options.native_pitch_trajectories):
         cli.error("native pitch trajectory training requires a pinned initial fit")
+    if bool(options.checkpoint_review) != bool(options.checkpoint_review_sha256) or (
+            options.checkpoint_review and (not options.native_pitch_trajectories or options.resume)):
+        cli.error("checkpoint review needs a frozen native pitch registration and a fresh output directory")
     run(options)

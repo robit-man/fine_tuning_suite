@@ -67,6 +67,11 @@ def test_checkpoint_gateway_pairs_inputs_and_keeps_feedback_out_of_word_scores(t
         audio[identifier] = {"input_sha256": audit.digest(pcm)}
     manifest = tmp_path / "manifest.json"
     audit.write_json(manifest, {"plan_sha256": audit.digest(plan), "audio": audio})
+    lexical = tmp_path / "caller-screen.json"
+    lexical_rows = [{"id": key, "registered_words": text, "heard_words": text, "exact": True,
+                     "source_pcm_sha256": audio[key]["input_sha256"]} for key, text in registered.items()]
+    screen = {"plan_sha256": audit.digest(plan), "input_manifest_sha256": audit.digest(manifest), "rows": lexical_rows}
+    audit.write_json(lexical, screen)
 
     calls = []
 
@@ -100,9 +105,14 @@ def test_checkpoint_gateway_pairs_inputs_and_keeps_feedback_out_of_word_scores(t
                            inputs_sha256=audit.digest(manifest), worker_events=tmp_path / "worker.jsonl",
                            out=capture, client_python=None, deployed_suite=None, vad=None, response_timeout=85,
                            gateway=parent, candidate_gateway=candidate, token="parent", candidate_token="candidate",
-                           checkpoint_proof=tmp_path / proof["file"], checkpoint_proof_sha256=proof["sha256"])
+                           checkpoint_proof=tmp_path / proof["file"], checkpoint_proof_sha256=proof["sha256"],
+                           caller_screen=lexical, caller_screen_sha256=audit.digest(lexical))
     with pytest.raises(ValueError, match="did not load the registered response adapter"):
         audit.capture(SimpleNamespace(**(vars(args) | {"candidate_gateway": "ws://127.0.0.1:3/acoustic"})))
+    missed = tmp_path / "missed-caller-screen.json"
+    audit.write_json(missed, {**screen, "rows": [{**lexical_rows[0], "exact": False}, *lexical_rows[1:]]})
+    with pytest.raises(ValueError, match="caller word screen did not qualify"):
+        audit.capture(SimpleNamespace(**(vars(args) | {"caller_screen": missed, "caller_screen_sha256": audit.digest(missed)})))
     audit.capture(args)
     assert len(calls) == 24
     for first, second in zip(calls[::2], calls[1::2], strict=True):
@@ -115,6 +125,7 @@ def test_checkpoint_gateway_pairs_inputs_and_keeps_feedback_out_of_word_scores(t
     capture_sha = audit.digest(capture_path)
     receipt = json.loads(capture_path.read_text())
     assert receipt["checkpoint_identity"]["adapters"] == {"parent": "parent", "candidate": "candidate"}
+    assert receipt["caller_screen_sha256"] == audit.digest(lexical)
     attempts = receipt["attempts"]
     assert sum(row["role"] == "feedback" and row["expected_word_sequence_present"] is None for row in attempts) == 8
     review, recognition = tmp_path / "review.json", tmp_path / "recognition.json"

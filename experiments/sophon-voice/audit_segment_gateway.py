@@ -63,7 +63,7 @@ def registered_requests(plan):
 def prepare(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     requests = registered_requests(plan)
-    client = SophonSpeech(args.talker, timeout_s=30)
+    client = SophonSpeech(args.talker, timeout_s=30, voice=args.caller_voice)
     args.out.mkdir(mode=0o700)
     audio = {}
     for count, (key, text) in enumerate(requests.items(), 1):
@@ -77,7 +77,63 @@ def prepare(args):
         input_pcm.write_bytes(np.clip(np.rint(resampled), -32768, 32767).astype("<i2").tobytes())
         audio[key] = {"native_sha256": digest(path), "input_sha256": digest(input_pcm)}
         print(f"progress {count}/{len(requests)} {key}", flush=True)
-    write_json(args.out / "manifest.json", {"plan_sha256": args.plan_sha256, "audio": audio})
+    write_json(args.out / "manifest.json", {"plan_sha256": args.plan_sha256, "caller_voice": args.caller_voice,
+                                            "audio": audio})
+
+
+def read_inputs(args, requests):
+    inputs = read_pinned(args.inputs, args.inputs_sha256)
+    if inputs["plan_sha256"] != args.plan_sha256 or inputs["audio"].keys() != requests.keys():
+        raise ValueError("the acoustic inputs belong to a different request panel")
+    pcm = {}
+    for key, info in inputs["audio"].items():
+        pcm[key] = (args.inputs.parent / f"{key}.pcm").read_bytes()
+        if sha256(pcm[key]).hexdigest() != info["input_sha256"]:
+            raise ValueError(f"the registered spoken input changed: {key}")
+    return inputs, pcm
+
+
+def screen_inputs(args):
+    from faster_whisper import WhisperModel, __version__
+
+    from training_suite.evals.transcription import word_error_rate
+
+    requests = registered_requests(read_pinned(args.plan, args.plan_sha256))
+    inputs, pcm = read_inputs(args, requests)
+    if digest(args.asr / "model.bin") != args.asr_sha256:
+        raise ValueError("the input recognizer weights changed")
+    recognizer = WhisperModel(str(args.asr), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
+    rows = []
+    for count, (key, request) in enumerate(requests.items(), 1):
+        audio = np.frombuffer(pcm[key], dtype="<i2").astype(np.float32) / 32768
+        segments, _ = recognizer.transcribe(audio, language="en", beam_size=3, condition_on_previous_text=False)
+        transcription = " ".join(segment.text.strip() for segment in segments)
+        expected, observed = words(request), words(transcription)
+        error = word_error_rate(" ".join(expected), " ".join(observed))
+        rows.append({"id": key, "source_pcm_sha256": inputs["audio"][key]["input_sha256"], "registered_words": request,
+                     "heard_words": transcription, "exact": expected == observed,
+                     "word_edits": round(error * len(expected)), "seconds": len(audio) / 16000})
+        print(f"progress {count}/{len(requests)} {key}", flush=True)
+    write_json(args.out, {"plan_sha256": args.plan_sha256, "input_manifest_sha256": args.inputs_sha256,
+                          "scorer": {"version": __version__, "model_sha256": args.asr_sha256,
+                                     "device": "CPU INT8", "beam_size": 3}, "rows": rows})
+
+
+def require_caller_screen(args, inputs, requests):
+    if not args.caller_screen or not args.caller_screen_sha256:
+        raise ValueError("checkpoint comparison requires the pinned caller word screen")
+    screen = read_pinned(args.caller_screen, args.caller_screen_sha256)
+    if screen["plan_sha256"] != args.plan_sha256 or screen["input_manifest_sha256"] != args.inputs_sha256:
+        raise ValueError("the caller screen belongs to different inputs")
+    rows = screen["rows"]
+    by_id = {row["id"]: row for row in rows}
+    if len(by_id) != len(rows) or by_id.keys() != requests.keys():
+        raise ValueError("the caller screen must cover every registered input once")
+    for key, request in requests.items():
+        row = by_id[key]
+        if (row["exact"] is not True or row["registered_words"] != request or words(row["heard_words"]) != words(request)
+                or row["source_pcm_sha256"] != inputs["audio"][key]["input_sha256"]):
+            raise ValueError(f"the caller word screen did not qualify {key}")
 
 
 def verify_checkpoint_gateways(args):
@@ -121,15 +177,10 @@ def capture(args):
     if checkpoint != bool(candidate_gateway) or (checkpoint and args.gateway == candidate_gateway):
         raise ValueError("checkpoint comparison requires distinct parent and candidate gateways")
     identity = verify_checkpoint_gateways(args) if checkpoint else None
-    inputs = read_pinned(args.inputs, args.inputs_sha256)
-    if inputs["plan_sha256"] != args.plan_sha256 or inputs["audio"].keys() != registered_requests(plan).keys():
-        raise ValueError("The acoustic inputs belong to a different request panel")
-    pcm = {}
-    for key, info in inputs["audio"].items():
-        path = args.inputs.parent / f"{key}.pcm"
-        pcm[key] = path.read_bytes()
-        if sha256(pcm[key]).hexdigest() != info["input_sha256"]:
-            raise ValueError(f"The registered spoken input changed: {key}")
+    requests = registered_requests(plan)
+    inputs, pcm = read_inputs(args, requests)
+    if checkpoint:
+        require_caller_screen(args, inputs, requests)
     args.worker_events.touch(exist_ok=True)
     args.out.mkdir(mode=0o700)
     attempts = []
@@ -189,6 +240,7 @@ def capture(args):
                     print(f"progress {len(attempts)}/{total} {case['id']} {mode} {arm}", flush=True)
     write_json(args.out / "summary.json", {"scope": "Native response model, deployed client, recorded input and Pulse monitor",
                                           "plan_sha256": args.plan_sha256, "inputs_sha256": args.inputs_sha256,
+                                          "caller_screen_sha256": args.caller_screen_sha256 if checkpoint else None,
                                           "comparison": plan.get("comparison", "pacing"),
                                           "checkpoint_identity": identity,
                                           "response_observation_timeout_s": args.response_timeout, "attempts": attempts})
@@ -368,6 +420,7 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(required=True)
     for name, handler, paths, pinned in (
         ("prepare", prepare, (), ("plan",)),
+        ("screen", screen_inputs, ("asr",), ("plan", "inputs")),
         ("capture", capture, ("worker-events", "client-python", "deployed-suite", "vad", "token"), ("plan", "inputs")),
         ("review", review, (), ("plan", "capture")),
         ("recognize", recognize, (), ("inputs", "ctc", "whisper", "whisper-plan")),
@@ -380,12 +433,17 @@ if __name__ == "__main__":
             command.add_argument(f"--{flag}-sha256", required=True)
         if name == "prepare":
             command.add_argument("--talker", required=True)
+            command.add_argument("--caller-voice", help="Named, registered voice for the recorded caller inputs")
+        elif name == "screen":
+            command.add_argument("--asr-sha256", required=True)
         elif name == "capture":
             command.add_argument("--gateway", required=True)
             command.add_argument("--candidate-gateway")
             command.add_argument("--candidate-token", type=Path)
             command.add_argument("--checkpoint-proof", type=Path)
             command.add_argument("--checkpoint-proof-sha256")
+            command.add_argument("--caller-screen", type=Path)
+            command.add_argument("--caller-screen-sha256")
             command.add_argument("--response-timeout", type=float, default=85)
         command.set_defaults(handler=handler)
     args = parser.parse_args()

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 107,
+  "revision": 111,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -449,9 +449,33 @@
     },
     {
       "id": "delivery-native-pitch-directive-retention",
-      "title": "Train explicit pitch control with word and waveform retention",
+      "title": "Audit literal and spoken-word retention on unchanged pitch-control waveforms",
+      "status": "done",
+      "note": "Independent CTC decoded 364 distinct existing takes. Normalized Whisper edits were 18 raw and 17 calibrated, and CTC tied at 37 over 336 normalized words. CTC-aligned mean pitch error increased from 0.346 to 0.389 on 18 common comparisons. Original literal scores remain archived."
+    },
+    {
+      "id": "delivery-native-pitch-retention-policy",
+      "title": "Fit signed pitch with spoken-word and neighboring-pitch constraints",
+      "status": "failed",
+      "note": "The training-only comparison selected zero calibration blend in both directions. Every nonzero blend exceeded a modeled word or neighbor cost for at least one request. Kept the raw command baseline."
+    },
+    {
+      "id": "delivery-native-pitch-pcm-locality",
+      "title": "Measure pitch with emitted audio fixed outside the requested word",
+      "status": "done",
+      "note": "All 240 controls preserved exact samples outside their registered word windows. On 33 held waveform pairs mean pitch error improved from 1.084 to 1.034, and median neighboring pitch fell from 0.200 to 0.150. Normalized Whisper edits increased from 16 to 19 while independent CTC edits fell from 38 to 36."
+    },
+    {
+      "id": "delivery-native-pitch-pcm-scope-policy",
+      "title": "Fit when to use sample-local pitch control",
+      "status": "failed",
+      "note": "Training selected a 320 ms threshold in both directions. On 36 reserved commands it selected scoping 16 times. Both normalized word counts tied raw, recognized pitch error tied, and fixed-clock pitch error improved. Mean neighboring movement increased from 0.521 to 0.529 semitones, so the scoping selector missed its objective."
+    },
+    {
+      "id": "delivery-native-pitch-voiced-protection",
+      "title": "Preserve unvoiced phones during native pitch conditioning",
       "status": "planned",
-      "note": "Use the measured response and lexical costs from training directives. Verify where the emitted waveform changes outside the requested word, and review pitch and word preservation jointly on untouched scripts before independent release gates."
+      "note": "Measure the original vocoder voicing and preserve unvoiced speech at its native inputs during the signed shift. Compare utterance content with both recognizers and pitch using common independently measured windows."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

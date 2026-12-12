@@ -4,7 +4,7 @@ from argparse import ArgumentParser
 from collections import defaultdict
 from os.path import relpath
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 import wave
 
 from audit_opening_breath import digest, read_pinned, words, write_json
@@ -52,16 +52,19 @@ def stage(args):
                           "timing_sha256": args.timing_sha256, "review": review, "pairs": pairs})
 
 
+def script_macro_errors(grouped):
+    return {arm: (mean(mean(abs((delta if arm == "unit" else 0.) - target)
+                            for delta, target in items) for items in grouped.values()) if grouped else None)
+            for arm in ARMS}
+
+
 def summarize_clock(rows, clock):
     grouped = defaultdict(list)
     for pair in rows:
         if pair["delta_s"] is not None:
             grouped[pair["script_sha256"]].append((pair["delta_s"], pair["targets_s"][clock]))
-    errors = {arm: (mean(mean(abs((delta if arm == "unit" else 0.) - target)
-                              for delta, target in items) for items in grouped.values()) if grouped else None)
-              for arm in ARMS}
     return {"measured_pairs": sum(map(len, grouped.values())), "registered_pairs": len(rows),
-            "measured_scripts": len(grouped), "script_macro_mae_s": errors,
+            "measured_scripts": len(grouped), "script_macro_mae_s": script_macro_errors(grouped),
             "word_edits": {arm: sum(pair["word_edits"][arm] for pair in rows) for arm in ARMS},
             "missing_transcripts": {arm: sum(pair["missing_transcripts"][arm] for pair in rows) for arm in ARMS},
             "worsened_transcripts": sum(pair["word_edits"]["unit"] > pair["word_edits"]["stock"] for pair in rows),
@@ -106,6 +109,78 @@ def score(args):
                           "clocks": summary, "cohorts": cohorts, "rows": measurements})
 
 
+def audit_boundaries(args):
+    scored = read_pinned(args.score, args.score_sha256)
+    timing = read_pinned(args.timing, scored["timing_sha256"])
+    plan = read_pinned(args.plan, timing["plan_sha256"])
+    fit = read_pinned(args.fit, plan["fit_sha256"])
+    corpus = read_pinned(args.human, fit["manifest_sha256"])
+    if not fit["evaluation_only"]:
+        raise ValueError("The boundary audit requires a frozen independent human evaluation")
+
+    def key(row, reader, number):
+        return row["evaluation_corpus"], row["script_sha256"], reader, row["style"], number
+
+    registered = [key(pair, pair["speaker"], cut["number"])
+                  for pair in corpus["pairs"] for cut in pair["boundaries"]]
+    measured = {key(row, row["speaker"], row["boundary"]["number"]): row for row in fit["rows"]}
+    omitted = {key(row, row["speaker"], row["boundary"]["number"]) for row in fit["omitted_boundaries"]}
+    if (len(registered) != len(set(registered)) or len(measured) != len(fit["rows"])
+            or len(omitted) != len(fit["omitted_boundaries"]) or measured.keys() & omitted
+            or set(registered) != measured.keys() | omitted):
+        raise ValueError("The human evaluation must account for each registered boundary exactly once")
+
+    rendered = {row["id"]: key(row, row["reader"], row["boundary"]) for row in plan["examples"]}
+    if len(rendered) != len(plan["examples"]) or set(rendered.values()) != measured.keys() or len(rendered) != len(measured):
+        raise ValueError("The render plan must cover each measured independent human boundary exactly once")
+    inserted = {}
+    for planned, actual in zip(plan["examples"], timing["examples"], strict=True):
+        if any(actual[field] != value for field, value in planned.items()):
+            raise ValueError("Rendered boundary metadata must match the original plan")
+        gaps = actual["renders"]
+        inserted[planned["id"]] = (gaps["unit"]["gap_samples"] - gaps["stock"]["gap_samples"]) / RATE
+    rows = {(row["id"], row["clock"]): row for row in scored["rows"]}
+    if len(rows) != len(scored["rows"]) or rows.keys() != {(name, clock) for name in rendered for clock in CLOCKS}:
+        raise ValueError("Both recognizers must account for every rendered boundary exactly once")
+    for (name, _), row in rows.items():
+        source = rendered[name]
+        human = measured[source]
+        if (key(row, row["reader"], source[-1]) != source or row["right_word"] != human["boundary"]["right_word"]
+                or row["insert_delta_s"] != inserted[name]
+                or row["targets_s"] != {clock: human["target"][clock]["delta_s"] for clock in CLOCKS}):
+            raise ValueError(f"The generated score does not match the registered human target for {name}")
+
+    coverage = {}
+    for source in sorted({item[0] for item in registered}):
+        coverage[source] = {}
+        for label, first in (("first", True), ("later", False)):
+            reserved = {item for item in registered if item[0] == source and (item[-1] == 0) == first}
+            admitted = [measured[item] for item in sorted(reserved & measured.keys())]
+            names = [name for name, item in rendered.items() if item in reserved]
+            common = [name for name in names if all(rows[name, clock]["delta_s"] is not None for clock in CLOCKS)]
+            human_scores, generated_scores, replay_discrepancy = {}, {}, {}
+            for clock in CLOCKS:
+                grouped = defaultdict(list)
+                for row in admitted:
+                    offset = row["speaker_script_disjoint"]["context"]
+                    grouped[row["script_sha256"]].append((offset, row["target"][clock]["delta_s"]))
+                human_scores[clock] = script_macro_errors(grouped)
+                generated_scores[clock] = summarize_clock([rows[name, clock] for name in names], clock)
+                shifts = [abs(rows[name, clock]["delta_s"] - rows[name, clock]["insert_delta_s"]) for name in common]
+                replay_discrepancy[clock] = median(shifts) if shifts else None
+            coverage[source][label] = {"registered_human_boundaries": len(reserved),
+                                       "admitted_human_boundaries": len(admitted),
+                                       "omitted_human_boundaries": len(reserved) - len(admitted),
+                                       "admitted_human_scripts": len({row["script_sha256"] for row in admitted}),
+                                       "generated_pairs_timed_by_both_clocks": len(common),
+                                       "median_observed_minus_inserted_abs_s": replay_discrepancy,
+                                       "human_target_mae_s": human_scores, "generated": generated_scores}
+    write_json(args.out, {"scope": "Descriptive boundary-position audit of the frozen human and generated pacing panels",
+                          "score_sha256": args.score_sha256, "timing_sha256": scored["timing_sha256"],
+                          "human_manifest_sha256": fit["manifest_sha256"], "fit_sha256": plan["fit_sha256"],
+                          "source_sha256": digest(Path(__file__)), "coverage": coverage})
+
+
 def presentation(args):
     report = read_pinned(args.render_manifest, args.render_manifest_sha256)
     scored = read_pinned(args.score, args.score_sha256)
@@ -148,6 +223,7 @@ if __name__ == "__main__":
     for name, function, pinned, paths in (
         ("stage", stage, ("timing",), ("fit", "plan")),
         ("score", score, ("manifest", "ctc", "whisper", "whisper-plan"), ()),
+        ("audit-boundaries", audit_boundaries, ("score",), ("timing", "plan", "fit", "human")),
         ("presentation", presentation, ("render-manifest", "score"), ()),
     ):
         command = commands.add_parser(name)

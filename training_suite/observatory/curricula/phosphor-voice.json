@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 292,
+  "revision": 294,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -994,6 +994,12 @@
       "status": "done",
       "estimate_minutes": 12,
       "note": "Human clocks confirmed 99 of 148 boundaries across 24 scripts and four readers. Generated Expresso timing improved on both clocks. CTC edits increased 117 to 122 across 915 words and Whisper edits fell 108 to 90. EARS whisper timing was mixed."
+    },
+    {
+      "id": "delivery-native-pause-later-boundary-audit",
+      "title": "Measure the gap control at later sentence boundaries",
+      "status": "done",
+      "note": "Accounted for all 148 human boundaries and 99 generated pairs. Later EARS timing error rose from 330 to 350 ms on CTC (10 of 15 measurable) and from 469 to 484 ms on Whisper (12 of 15). Ten pairs had both clocks. Later-boundary transfer remains unqualified and needs fresh matched training recordings."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",

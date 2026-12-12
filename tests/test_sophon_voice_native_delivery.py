@@ -24,6 +24,51 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from safetensors.torch import load_file
+    import review_native_pitch_checkpoints as review
+
+    parent = dict.fromkeys(review.PHRASE_FIELDS, 2.0)
+    voice_fit = {**parent, "phrase_voiced_error": 1.9, "phrase_energy_error_db": 2.1}
+    energy_fit = {**parent, "phrase_energy_error_db": 1.8, "pitch_mae_st": 2.1}
+    left = {"name": "voice", "sha256": "a"}
+    right = {"name": "energy", "sha256": "b"}
+    endpoints = {
+        "voice": (torch.tensor([[4.0, 0.0]]), {"baseline": parent, "history": [voice_fit]}),
+        "energy": (torch.tensor([[0.0, 4.0]]), {"baseline": parent, "history": [energy_fit]}),
+    }
+    monkeypatch.setattr(review, "endpoint_conditions", lambda item, *_: endpoints[item["name"]])
+    monkeypatch.setattr(review, "read_pinned", lambda *_: {
+        "scope": "reserved phrase optimizer validation", "endpoints": [left, right],
+        "fractions": [.125, .25], "parent_fit_sha256": "parent",
+    })
+    contract = {"initial_fit_sha256": "parent", "phrase_fit_sha256": "phrase"}
+    args = SimpleNamespace(checkpoint_review=None, checkpoint_review_sha256=None, out=tmp_path)
+
+    def scores(tables):
+        torch.testing.assert_close(tables["arm-2"], torch.tensor([[3.5, .5]]))
+        torch.testing.assert_close(tables["arm-3"], torch.tensor([[3.0, 1.0]]))
+        return {
+            "parent": parent, "arm-1": voice_fit, "arm-4": energy_fit,
+            "arm-2": {**dict.fromkeys(parent, 1.0), "pitch_mae_st": 2.0},
+            "arm-3": dict.fromkeys(parent, 1.5),
+        }
+
+    review.run(args, contract, None, lambda _: torch.zeros((1, 2)), scores)
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["best"]["fraction"] == .25
+    assert [arm["admitted"] for arm in summary["review"]] == [False, False, True, False]
+    torch.testing.assert_close(load_file(tmp_path / "conditions.safetensors")["global_condition"],
+                               torch.tensor([[3.0, 1.0]]))
+
+    def mismatched_scores(tables):
+        return {**scores(tables), "arm-1": parent}
+
+    with pytest.raises(ValueError, match="does not reproduce"):
+        review.run(args, contract, None, lambda _: torch.zeros((1, 2)), mismatched_scores)
+
+
 def test_contextual_cue_measurement_protects_words_on_both_clocks():
     reference = ["we", "should", "try", "again"]
     ctc = {0: {"end_s": .2}, 1: {"end_s": .42}, 2: {"start_s": .9}, 3: {"start_s": 1.1}}

@@ -774,6 +774,6 @@ if __name__ == "__main__":
             options.native_pitch_trajectories or options.phrase_fit):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")
     if bool(options.checkpoint_review) != bool(options.checkpoint_review_sha256) or (
-            options.checkpoint_review and (not options.native_pitch_trajectories or options.resume)):
-        cli.error("checkpoint review needs a frozen native pitch registration and a fresh output directory")
+            options.checkpoint_review and (not (options.native_pitch_trajectories or options.phrase_fit) or options.resume)):
+        cli.error("checkpoint review needs a frozen native pitch or phrase registration and a fresh output directory")
     run(options)

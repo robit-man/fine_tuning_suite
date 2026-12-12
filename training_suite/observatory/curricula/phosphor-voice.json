@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 264,
+  "revision": 265,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1231,8 +1231,14 @@
     {
       "id": "expression-point-cue-timing",
       "title": "Measure original human laughter and sigh timing",
+      "status": "done",
+      "note": "Decoded 6,996 of 7,008 isolated VocalSound events and found energy support on 6,922. Contributor-disjoint development medians were 2.59 seconds for laughs and 2.37 seconds for sighs. Twelve decoding misses remain in the denominator."
+    },
+    {
+      "id": "expression-context-point-cue-boundaries",
+      "title": "Align human laughs and sighs with the surrounding words",
       "status": "planned",
-      "note": "Registered 7,008 isolated VocalSound events with a contributor-disjoint diagnostic split and verified NonverbalTTS annotation coverage. Next measure isolated durations, then verify aligned contextual event boundaries and adjacent words before fitting."
+      "note": "Use pinned NonverbalTTS and original Expresso recordings to check conversational event boundaries and the words around them. Use isolated duration profiles for diagnosis and retain both original-level audio and independent word evidence for the fit."
     },
     {
       "id": "parity-qualification",

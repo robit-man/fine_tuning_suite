@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 217,
+  "revision": 218,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -174,9 +174,8 @@
     {
       "id": "expression-cursor-emphasis-attention",
       "title": "Compare key-only and value-only control of marked words",
-      "status": "waiting",
-      "estimate_minutes": 17,
-      "note": "Keep the original Talker and text cursor timing fixed. Compare both directions at gains 2 and 4, against sealed stock and joint-attention anchors. Test lexical retention and graded acoustic ordering before opening any independent recordings."
+      "status": "failed",
+      "note": "All 248 new waveforms replayed exactly. Both treatments retained stock lexical scores at both gains. Key-only ordered 51/118 and value-only 60/118 against 89 required. Even choosing treatments after scoring gives at most 82/118 while retaining words and the prescribed gain directions. The 24-script independent reserve remains unscored."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

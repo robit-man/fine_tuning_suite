@@ -102,3 +102,19 @@ def test_grouped_phrase_direction_scores_disjoint_cases_and_observed_pitch(monke
     assert result["pitch_cases"] == {"fit": 1, "probe": 0}
     assert result["grouped_fit_cosines"]["energy"] > .99
     assert result["grouped_probe_cosines"]["voicing"] < -.99
+
+
+def test_native_component_projection_preserves_signed_contributions(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from phrase_group_gradients import NATIVE_PARTS, component_projection
+
+    vectors = {name: torch.zeros(2) for name in NATIVE_PARTS}
+    vectors["code_loss"] = torch.tensor([-3., 0.])
+    vectors["replay_cursor_loss"] = torch.tensor([2., 2.])
+    vectors["native_loss"] = sum(vectors.values())
+    measured = component_projection(torch.tensor([2., 0.]), vectors)
+    assert measured["total_native_slope"] == -1.
+    assert measured["component_slopes"]["code_loss"] == -3.
+    assert measured["component_slopes"]["replay_cursor_loss"] == 2.

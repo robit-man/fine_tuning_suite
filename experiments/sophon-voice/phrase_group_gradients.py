@@ -3,9 +3,22 @@
 from pathlib import Path
 
 import torch
+from safetensors.torch import save_file
 
 from audit_opening_breath import read_pinned
 from phrase_common_descent import common_direction, gradient_vectors
+
+
+NATIVE_PARTS = {
+    "latent_loss": 1.,
+    "code_loss": .15,
+    "cursor_error": .25,
+    "stop_loss": .15,
+    "replay_latent_loss": .2,
+    "replay_cursor_loss": .25,
+    "replay_stop_loss": .15,
+    "condition_regularization": 1.,
+}
 
 
 def verify_registration(args):
@@ -17,6 +30,15 @@ def verify_registration(args):
             prior["groups"] != {"train": 303, "validation": 51} or
             prior["common_descent_decisions"] != {"apply": 303}):
         raise ValueError("The grouped check requires the registered original warm start and missed common-descent fit")
+    if getattr(args, "phrase_group_components", False):
+        item = registration["grouped_result"]
+        baseline = read_pinned(Path(item["path"]), item["sha256"])
+        contract = baseline["contract"]
+        if (contract["phrase_fit_sha256"] != args.phrase_fit_sha256 or
+                contract["initial_fit_sha256"] != args.initial_fit_sha256 or len(baseline["rows"]) != 6):
+            raise ValueError("Native objective decomposition requires the same six-style grouped diagnostic")
+        return {row["style"]: row for row in baseline["rows"]}
+    return None
 
 
 def average_objectives(cases):
@@ -35,14 +57,32 @@ def directional_scores(gradient, objectives):
             for name, value in objectives.items() if value.norm() > 0}
 
 
-def compare_directions(fit_cases, probe_cases):
-    fit = average_objectives(fit_cases)
-    probe = average_objectives(probe_cases)
+def component_projection(direction, vectors):
+    if direction is None:
+        return None
+    length = direction.norm()
+    if length == 0:
+        return None
+    unit = direction.flatten() / length
+    values = {name: float(torch.dot(unit, vectors[name].flatten())) for name in NATIVE_PARTS}
+    combined = float(torch.dot(unit, vectors["native_loss"].flatten()))
+    if abs(sum(values.values()) - combined) > max(5e-6, sum(abs(value) for value in values.values()) * .025):
+        raise ValueError("The measured components do not reconstruct the native slope")
+    return {"total_native_slope": combined, "component_slopes": values}
+
+
+def compare_directions(fit_cases, probe_cases, *, components=False):
+    excluded = NATIVE_PARTS.keys() if components else ()
+    fit = average_objectives([{name: vector for name, vector in case.items() if name not in excluded}
+                              for case in fit_cases])
+    probe = average_objectives([{name: vector for name, vector in case.items() if name not in excluded}
+                                for case in probe_cases])
     direction, decision = common_direction(torch.stack(list(fit.values())))
-    single_case = [common_direction(torch.stack(list(case.values())))[0] for case in fit_cases]
+    single_case = [common_direction(torch.stack([vector for name, vector in case.items()
+                                                 if name not in excluded]))[0] for case in fit_cases]
     accepted = [vector for vector in single_case if vector is not None]
     summed = torch.stack(accepted).sum(0) if accepted else None
-    return {
+    result = {
         "grouped_decision": decision,
         "individual_directions_found": len(accepted),
         "grouped_fit_cosines": directional_scores(direction, fit),
@@ -52,10 +92,18 @@ def compare_directions(fit_cases, probe_cases):
         "pitch_cases": {"fit": sum("pitch_loss" in case for case in fit_cases),
                         "probe": sum("pitch_loss" in case for case in probe_cases)},
     }
+    if components:
+        # Report directional derivatives of the weighted losses before normalizing an objective's norm.
+        probe_terms = average_objectives(probe_cases)
+        result["grouped_probe_native_components"] = component_projection(direction, probe_terms)
+        result["individual_sum_probe_native_components"] = component_projection(summed, probe_terms)
+    return result
 
 
-def run(styles, rows, links, training, by_style, model, controls, evaluate, pitch_anchor, axes):
+def run(styles, rows, links, training, by_style, model, controls, evaluate, pitch_anchor, axes, baseline=None,
+        vectors_path=None):
     results = []
+    collected = {}
     progress = 0
     for style in styles:
         ordered = sorted((key for key in training if links[key]["style"] == style),
@@ -70,11 +118,32 @@ def run(styles, rows, links, training, by_style, model, controls, evaluate, pitc
             key = next((key for _, key in choices if pitch_anchor(key) is not None), part[middle])
             condition = controls(model)[by_style[style]].detach().requires_grad_()
             _, terms = evaluate(key, condition, training=True)
-            terms["native_loss"] = terms["native_loss"] + .02 * condition.square().mean()
+            regularization = .02 * condition.square().mean()
+            terms["native_loss"] = terms["native_loss"] + regularization
+            additional = {}
+            if baseline is not None:
+                terms["condition_regularization"] = regularization
+                additional = {name: terms[name] * weight for name, weight in NATIVE_PARTS.items()}
+                if not torch.allclose(sum(additional.values()), terms["native_loss"]):
+                    raise ValueError("Native loss no longer matches its registered components")
             target = probe_cases if index in (1, 4) else fit_cases
-            target[key] = {name: vector.detach().cpu() for name, vector in gradient_vectors(terms, condition, axes).items()}
+            vectors = gradient_vectors(terms | additional, condition, axes, additional=additional)
+            target[key] = {name: vector.detach().cpu().contiguous() for name, vector in vectors.items()}
+            if vectors_path is not None:
+                collected.update({f"{key}.{name}": vector for name, vector in target[key].items()})
             progress += 1
             print(f"{progress}/{6 * len(styles)} {key} measured training-group gradients", flush=True)
-        results.append({"style": style, "fit_cases": list(fit_cases), "probe_cases": list(probe_cases),
-                        **compare_directions(fit_cases.values(), probe_cases.values())})
+        row = {"style": style, "fit_cases": list(fit_cases), "probe_cases": list(probe_cases),
+               **compare_directions(fit_cases.values(), probe_cases.values(), components=baseline is not None)}
+        if baseline is not None:
+            prior = baseline[style]
+            for name in ("fit_cases", "probe_cases"):
+                if prior[name] != row[name]:
+                    raise ValueError(f"Native loss decomposition changed the {style} case binding")
+            old, new = prior["grouped_probe_cosines"], row["grouped_probe_cosines"]
+            if old is None or new is None or old.keys() != new.keys() or any(abs(old[k] - new[k]) > .006 for k in old):
+                raise ValueError(f"Original grouped probe direction did not reproduce for {style}")
+        results.append(row)
+    if vectors_path is not None:
+        save_file(collected, vectors_path)
     return results

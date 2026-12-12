@@ -320,7 +320,7 @@ def fit(args):
     if phrase_group_diagnostic:
         import phrase_group_gradients as grouped
 
-        grouped.verify_registration(args)
+        grouped_baseline = grouped.verify_registration(args)
     if phrase_balance:
         import phrase_common_descent as balanced
 
@@ -542,11 +542,14 @@ def fit(args):
         return score_conditions({"candidate": controls(model)})["candidate"]
 
     if phrase_group_diagnostic:
+        vectors_path = args.out / "native-component-gradients.safetensors" if args.phrase_group_components else None
         comparison = grouped.run(styles, rows, links, groups["train"], by_style, model, controls,
-                                 evaluate_case, word_pitch_anchor, acoustic_phrase.AXIS_LOSSES)
+                                 evaluate_case, word_pitch_anchor, acoustic_phrase.AXIS_LOSSES, grouped_baseline,
+                                 vectors_path)
         _json(args.out / "phrase-group-diagnostic.json", {
             "scope": "Compare common descent across disjoint training groups at the original warm start",
             "contract": contract, "rows": comparison,
+            "native_component_gradients_sha256": sha256(vectors_path) if vectors_path is not None else None,
             "peak_cuda_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
         })
         return
@@ -689,6 +692,7 @@ if __name__ == "__main__":
     cli.add_argument("--phrase-balance-sha256")
     cli.add_argument("--phrase-group-diagnostic", type=Path)
     cli.add_argument("--phrase-group-diagnostic-sha256")
+    cli.add_argument("--phrase-group-components", action="store_true")
     cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
@@ -713,6 +717,8 @@ if __name__ == "__main__":
             options.phrase_group_diagnostic and (not options.phrase_fit or options.resume or
             options.phrase_gradient_diagnostic or options.phrase_balance or options.checkpoint_review)):
         cli.error("grouped phrase gradients require a fresh directory and pinned grouped registration")
+    if options.phrase_group_components and not options.phrase_group_diagnostic:
+        cli.error("native loss components require the registered grouped diagnostic")
     if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (
             options.phrase_balance and (not options.phrase_fit or options.phrase_gradient_diagnostic or options.checkpoint_review)):
         cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 267,
+  "revision": 268,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1194,6 +1194,12 @@
       "note": "All 36 training cases completed and GPU 1 released. On separate training probes, grouped directions predicted lower energy and lexical replay loss for all six styles, but a jointly favorable slope for only one. Summed individual directions were jointly favorable for zero styles."
     },
     {
+      "id": "delivery-native-phrase-group-components",
+      "title": "Measure native loss contributions across phrase training utterances",
+      "status": "running",
+      "note": "Repeat the same 36 training cases under the shared GPU 1 lease. Attribute each reproduced native slope to latent, code, cursor, ending, replay and residual terms. Score alternative groupings on CPU from the sealed gradient archive."
+    },
+    {
       "id": "delivery-native-phrase-generated",
       "title": "Evaluate a selected phrase checkpoint through original Talker generation",
       "status": "waiting",
@@ -1245,6 +1251,12 @@
       "title": "Align human laughs and sighs with the surrounding words",
       "status": "waiting",
       "note": "Both clocks scored all 35 original Expresso clips. Eight of 42 anchors yielded a listening window. All eight match original publisher channel samples at verified offsets and have full local stereo context ready for listening. Verify event onset, offset and words before assigning timing targets."
+    },
+    {
+      "id": "expression-context-vox-cues",
+      "title": "Expand human phrase cue timing with additional conversational speech",
+      "status": "running",
+      "note": "Registered 226 laugh and sigh markers in 221 pinned NonverbalTTS clips. All source speakers and recordings appear only in publisher train. The 174 development clips and 47 development-check clips have disjoint speakers and scripts. Two CPU word clocks are running before acoustic proposal."
     },
     {
       "id": "parity-qualification",

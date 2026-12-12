@@ -18,6 +18,7 @@ from score_delivery_word_pitch import measure, spans_for
 
 ARMS = ("stock", "learned", "descent", "ascent")
 MIN_MOVEMENT_ST = .1
+SIGNED_MEL_COMMANDS = {"down-3": -3., "down-1.5": -1.5, "up-1.5": 1.5, "up-3": 3.}
 
 
 def register_cases(args):
@@ -108,6 +109,36 @@ def local_support_gate(support, key, trajectory, contexts, samples, *, device):
                   "contexts": {position: label["status"] for position, label in labels.items()}}
 
 
+def signed_mel_target(example, contexts):
+    # The widest fully available word has the most room for both edges of the 40 ms taper.
+    candidates = [(row["eligible_frames"], int(position)) for position, row in example["contexts"].items()
+                  if position in contexts and row["status"] == "available" and len(row["eligible_frames"]) >= 4]
+    if not candidates:
+        return None
+    frames, word = max(candidates, key=lambda choice: (len(choice[0]), -choice[1]))
+    if frames != list(range(frames[0], frames[-1] + 1)):
+        raise ValueError("a fully available word needs a continuous native frame window")
+    return {"word_index": word, "start_frame": frames[0], "stop_frame": frames[-1] + 1}
+
+
+def load_delivery_fit(args, plan, audit):
+    from safetensors.torch import load_file
+    import torch
+
+    fit = read_pinned(args.fit, args.fit_sha256)
+    if (fit["pitch_targets_sha256"] != plan["sources"]["pitch"] or fit["audit_sha256"] != args.audit_sha256
+            or fit["voice_sha256"] != audit["conditioning"]["sha256"]):
+        raise ValueError("the learned comparison uses a different acoustic release or pitch registration")
+    vector_path = args.fit.parent / "conditions.safetensors"
+    if digest(vector_path) != fit["best"]["condition_sha256"]:
+        raise ValueError("the fitted delivery conditions changed")
+    vectors = load_file(vector_path, device="cuda")["global_condition"]
+    expected = (len(fit["styles"]), audit["representation"]["talker_hidden_width"])
+    if vectors.shape != expected or not torch.isfinite(vectors).all():
+        raise ValueError("the fitted delivery conditions changed geometry")
+    return fit, vectors
+
+
 def render(args):
     from safetensors.torch import load_file
     import torch
@@ -129,26 +160,26 @@ def render(args):
     if support and (support["trajectories_sha256"] != args.trajectories_sha256 or support["hop_samples"] != 480
                     or support["sample_rate_hz"] != 24_000 or support["material_semitones"] != MATERIAL_SEMITONES):
         raise ValueError("local pitch support must use the same original trajectories and 20 ms word grid")
-    fit = read_pinned(args.fit, args.fit_sha256)
-    if (fit["pitch_targets_sha256"] != plan["sources"]["pitch"] or fit["audit_sha256"] != args.audit_sha256
-            or fit["voice_sha256"] != audit["conditioning"]["sha256"]):
-        raise ValueError("the learned comparison uses a different acoustic release or pitch registration")
-    vector_path = args.fit.parent / "conditions.safetensors"
-    if digest(vector_path) != fit["best"]["condition_sha256"]:
-        raise ValueError("the fitted delivery conditions changed")
-    vectors = load_file(vector_path, device="cuda")["global_condition"]
-    expected = (len(fit["styles"]), audit["representation"]["talker_hidden_width"])
-    if vectors.shape != expected or not torch.isfinite(vectors).all():
-        raise ValueError("the fitted delivery conditions changed geometry")
+    signed_mel = args.signed_mel_probe
+    if signed_mel:
+        from native_mel_pitch import MelPitch
+        from render_native_axis_control import signed_vocoder
+
+        if not support["stock_recognition_sha256"]:
+            raise ValueError("signed mel calibration requires the pinned recognized stock word clock")
+        mel_pitch = MelPitch("cuda")
+    else:
+        fit, vectors = load_delivery_fit(args, plan, audit)
     torch.manual_seed(20261211)
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
-    estimator = deepcopy(core.hift.f0_predictor).double()
-    updates = {"descent": 1., "ascent": -1.,
-               **{f"descent-{index}": strength for index, strength in enumerate(args.descent_strengths, 1)}}
-    if support and args.localize_arm not in updates:
+    localized = bool(support and not signed_mel)
+    estimator = None if signed_mel else deepcopy(core.hift.f0_predictor).double()
+    updates = {} if signed_mel else {"descent": 1., "ascent": -1., **{
+        f"descent-{index}": strength for index, strength in enumerate(args.descent_strengths, 1)}}
+    if localized and args.localize_arm not in updates:
         raise ValueError("localization must compare against a registered gradient update")
-    localized_arm = f"localized-{args.localize_arm}" if support else None
+    localized_arm = f"localized-{args.localize_arm}" if localized else None
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
     result = {}
@@ -173,54 +204,70 @@ def render(args):
             stock_features[offset] = features.clone()
             return features
 
-        def replay(values, condition=None):
+        def replay(values, condition=None, vocode=None):
             return replay_latents(core, engine, capture["language"], values, capture["native_adapter_plans"],
-                                  capture["native_decoder_batches"], condition=condition)
+                                  capture["native_decoder_batches"], condition=condition, vocode=vocode)
 
-        baseline = replay(frames, condition=remember if support else None)
+        baseline = replay(frames, condition=remember if localized else None)
         row = {"style": entry["style"], "script_sha256": entry["script_sha256"], "text": capture["tagged_text"],
                "language": capture["language"], "contexts": contexts, "native_pcm_exact": baseline == archived, "arms": {}}
+        samples = native["samples"]
+        if support:
+            gate, row["local_support"] = local_support_gate(support, key, entry["trajectory"], contexts, samples,
+                                                             device=frames.device)
+        if signed_mel:
+            row["signed_target"] = signed_mel_target(support["examples"][key], contexts)
         if baseline == archived:
-            samples = native["samples"]
             if samples * 2 != len(baseline) or samples % 960:
                 raise ValueError(f"waveform changed the original pairwise 20 ms mel clock: {key}")
-            residuals, row["proxy"] = trial_directions(engine, core, estimator, frames, memory, pair["text_alignment"],
-                                                       vectors[fit["styles"].index(entry["style"])], contexts, samples // 960,
-                                                       updates)
-            if support:
-                gate, row["local_support"] = local_support_gate(support, key, entry["trajectory"], contexts, samples,
-                                                                 device=frames.device)
 
+            rendered = {}
+            if signed_mel:
+                rendered["stock"] = (baseline, 0.)
+                if (target := row["signed_target"]) is not None:
+                    frame_seconds = support["hop_samples"] / support["sample_rate_hz"]
+                    window = tuple(target[side] * frame_seconds for side in ("start_frame", "stop_frame"))
+                    for arm, amount in SIGNED_MEL_COMMANDS.items():
+                        vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch,
+                                                shift_excitation=False)
+                        rendered[arm] = (replay(frames, vocode=vocode), 0.)
+            else:
                 def limit_to_support(features, offset):
                     return torch.where(gate[offset:offset + features.shape[-1]], features, stock_features[offset])
 
-            for arm, difference in residuals.items():
-                pcm = baseline if arm == "stock" else replay(frames + difference)
-                rendered = {arm: pcm}
-                if support and arm == args.localize_arm:
-                    localized = replay(frames + difference, condition=limit_to_support)
-                    if not row["local_support"]["eligible_frames"] and localized != baseline:
-                        raise ValueError(f"an empty local pitch gate changed original PCM: {key}")
-                    rendered[localized_arm] = localized
-                for name, signal in rendered.items():
-                    if len(signal) != len(baseline):
-                        raise ValueError(f"fixed trajectory changed its sample count: {key}/{name}")
-                    path = args.out / f"{key}-{name}.wav"
-                    _wav(path, signal)
-                    row["arms"][name] = {"file": path.name, "waveform_sha256": digest(path), "samples": samples,
-                                          "latent_delta_rms": float(difference.square().mean().sqrt())}
+                residuals, row["proxy"] = trial_directions(engine, core, estimator, frames, memory, pair["text_alignment"],
+                                                           vectors[fit["styles"].index(entry["style"])], contexts,
+                                                           samples // 960, updates)
+                for arm, difference in residuals.items():
+                    delta = float(difference.square().mean().sqrt())
+                    rendered[arm] = (baseline if arm == "stock" else replay(frames + difference), delta)
+                    if localized and arm == args.localize_arm:
+                        restricted = replay(frames + difference, condition=limit_to_support)
+                        if not row["local_support"]["eligible_frames"] and restricted != baseline:
+                            raise ValueError(f"an empty local pitch gate changed original PCM: {key}")
+                        rendered[localized_arm] = (restricted, delta)
+            for name, (signal, delta) in rendered.items():
+                if len(signal) != len(baseline):
+                    raise ValueError(f"fixed trajectory changed its sample count: {key}/{name}")
+                path = args.out / f"{key}-{name}.wav"
+                _wav(path, signal)
+                row["arms"][name] = {"file": path.name, "waveform_sha256": digest(path), "samples": samples,
+                                      "latent_delta_rms": delta}
         result[key] = row
         print(f"progress {completed}/{len(cases)} {key} exact={baseline == archived} arms={len(row['arms'])}", flush=True)
     localization = None
-    if support:
+    if localized:
         updates[localized_arm] = updates[args.localize_arm]
         localization = {"support_sha256": args.local_pitch_support_sha256, "reference_arm": args.localize_arm,
                         "localized_arm": localized_arm}
+    signed_probe = {"commands_st": SIGNED_MEL_COMMANDS, "support_sha256": args.local_pitch_support_sha256,
+                    "mel_filter_sha256": mel_pitch.filter_sha256} if signed_mel else None
     write_json(args.out / "renders.json", {
         "scope": "Optimizer-training prompts with fixed emitted frames, native decoder schedule and pinned original voice.",
-        "source_sha256": digest(Path(__file__)), "voice_sha256": fit["voice_sha256"], "fit_sha256": args.fit_sha256,
+        "source_sha256": digest(Path(__file__)), "voice_sha256": audit["conditioning"]["sha256"], "fit_sha256": args.fit_sha256,
         "trajectories_sha256": args.trajectories_sha256, "panel_sha256": args.panel_sha256,
-        "pitch_sha256": args.pitch_sha256, "gradient_update_strengths": updates, "localization": localization, "cases": result,
+        "pitch_sha256": args.pitch_sha256, "gradient_update_strengths": updates, "localization": localization,
+        "signed_mel_probe": signed_probe, "cases": result,
     })
 
 
@@ -252,12 +299,28 @@ def summarize_by_target(rows, field, arm):
             "near_target": summarize(near, field, arm)}
 
 
+def summarize_signed_response(rows, field, commands):
+    targeted = [row for row in rows if row["signed_target"]]
+    protected = [row for row in rows if row.get("local_support") == "near_target"]
+    response = {}
+    for arm, command in commands.items():
+        shifts = [row[field][arm] - row[field]["stock"] for row in targeted if {"stock", arm} <= row[field].keys()]
+        response[arm] = {"command_st": command, "registered_targets": len(targeted), "measured_targets": len(shifts),
+                         "correct_command_direction": sum(shift * command > 0 and abs(shift) >= MIN_MOVEMENT_ST
+                                                          for shift in shifts),
+                         "median_signed_shift_st": median(shifts) if shifts else None,
+                         "target_error": summarize(targeted, field, arm),
+                         "near_target": summarize(protected, field, arm)}
+    return response
+
+
 def score(args):
     from score_shared_talker import WaveformScorer
 
     renders = read_pinned(args.renders, args.renders_sha256)
     if renders["voice_sha256"] != args.voice_sha256:
         raise ValueError("clone comparison requires the original pinned conditioning voice")
+    signed_probe = renders.get("signed_mel_probe")
     scorer = WaveformScorer(args)
     args.out.with_suffix(".ready").touch(exist_ok=False)
     recordings, intervals = {}, defaultdict(set)
@@ -293,6 +356,9 @@ def score(args):
                    "target_st": context["target_st"], "fixed_clock": {}, "recognized_clock": {}}
             if "local_support" in case:
                 row["local_support"] = case["local_support"]["contexts"][position]
+            if signed_probe:
+                target = case.get("signed_target")
+                row["signed_target"] = bool(target and target["word_index"] == int(position))
             for arm in case["arms"]:
                 key = identifier, arm
                 for field, clocks in (("fixed_clock", frozen), ("recognized_clock", observed)):
@@ -301,7 +367,8 @@ def score(args):
                     if pitch is not None:
                         row[field][arm] = pitch["relative_semitones"]
             rows.append(row)
-    arms = dict.fromkeys((*ARMS, *renders.get("gradient_update_strengths", ())))
+    arms = dict.fromkeys(("stock", *signed_probe["commands_st"])) if signed_probe else dict.fromkeys(
+        (*ARMS, *renders.get("gradient_update_strengths", ())))
     comparisons = {arm: {field: summarize(rows, field, arm) for field in ("fixed_clock", "recognized_clock")}
                    for arm in arms if arm != "stock"}
     if len(arms) > len(ARMS):
@@ -322,19 +389,23 @@ def score(args):
     localization = renders.get("localization")
     if localization:
         reference, restricted = (localization[key] for key in ("reference_arm", "localized_arm"))
-        statuses = ("available", "partial_overlap", "protected_overlap", "near_target")
+        statuses = ("available", "partial_overlap", "protected_overlap", "near_target", "unmeasured_stock_clock")
         localization["matched_support"] = {}
         for field in ("fixed_clock", "recognized_clock"):
             matched = [row for row in rows if {"stock", reference, restricted} <= row[field].keys()]
             groups = {status: [row for row in matched if row["local_support"] == status] for status in statuses}
             localization["matched_support"][field] = {
                 status: {arm: summarize(group, field, arm) for arm in (reference, restricted)} for status, group in groups.items()}
+    if signed_probe:
+        signed_probe["response"] = {field: summarize_signed_response(rows, field, signed_probe["commands_st"])
+                                    for field in ("fixed_clock", "recognized_clock")}
     write_json(args.out, {"scope": renders["scope"], "renders_sha256": args.renders_sha256, "source_sha256": digest(Path(__file__)),
                           "asr_sha256": args.asr_sha256, "asr_device": args.asr_device, "asr_type": scorer.compute_type,
                           "speaker_model_sha256": args.speaker_model_sha256, "registered_contexts": len(rows),
                           "native_pcm_matches": sum(case["native_pcm_exact"] for case in renders["cases"].values()),
                           "gradient_update_strengths": renders.get("gradient_update_strengths"),
-                          "localization": localization, "comparisons": comparisons, "rows": rows, "speech": speech})
+                          "localization": localization, "signed_mel_probe": signed_probe,
+                          "comparisons": comparisons, "rows": rows, "speech": speech})
 
 
 if __name__ == "__main__":
@@ -342,16 +413,19 @@ if __name__ == "__main__":
     commands = cli.add_subparsers(required=True)
     renderer = commands.add_parser("render")
     renderer.set_defaults(command=render)
-    for name in ("audit", "model", "upstream", "panel", "pitch", "trajectories", "targets", "stock", "fit", "out"):
+    for name in ("audit", "model", "upstream", "panel", "pitch", "trajectories", "targets", "stock", "out"):
         renderer.add_argument(f"--{name}", type=Path, required=True)
-    for name in ("audit", "panel", "pitch", "trajectories", "fit"):
+    for name in ("audit", "panel", "pitch", "trajectories"):
         renderer.add_argument(f"--{name}-sha256", required=True)
+    renderer.add_argument("--fit", type=Path)
+    renderer.add_argument("--fit-sha256")
     renderer.add_argument("--gpu", required=True)
     renderer.add_argument("--memory-mib", type=int, required=True)
     renderer.add_argument("--descent-strengths", type=float, nargs="+", default=[])
     renderer.add_argument("--local-pitch-support", type=Path)
     renderer.add_argument("--local-pitch-support-sha256")
     renderer.add_argument("--localize-arm", default="descent")
+    renderer.add_argument("--signed-mel-probe", action="store_true")
     scorer = commands.add_parser("score")
     scorer.set_defaults(command=score)
     for name in ("renders", "voice", "asr", "speaker-model", "out"):
@@ -365,4 +439,9 @@ if __name__ == "__main__":
         cli.error("additional descent strengths must be increasing, distinct and between zero and one")
     if args.command is render and bool(args.local_pitch_support) != bool(args.local_pitch_support_sha256):
         cli.error("local pitch support requires its pinned registration")
+    if args.command is render:
+        if args.signed_mel_probe and (not args.local_pitch_support or args.fit or args.fit_sha256 or args.descent_strengths):
+            cli.error("signed mel calibration requires local support and does not take gradient fit arguments")
+        if not args.signed_mel_probe and not (args.fit and args.fit_sha256):
+            cli.error("gradient replay requires its pinned delivery fit")
     args.command(args)

@@ -1,4 +1,4 @@
-"""Fit a fixed-text pitch support predictor from original Talker text memory."""
+"""Fit pitch support predictors from original Talker text and stock speech."""
 
 from argparse import ArgumentParser
 from collections import Counter
@@ -10,6 +10,7 @@ from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import GroupKFold
+from sklearn.preprocessing import StandardScaler
 from tokenizers import Tokenizer
 
 from audit_opening_breath import ENGLISH_WORD, digest, read_pinned, write_json
@@ -18,7 +19,9 @@ from prepare_delivery_word_pitch import index
 from register_native_word_control import JUNK
 
 
-MODES = ("style", "text_memory")
+MODES = ("style", "text_memory", "observed_stock")
+STOCK_FEATURES = ("relative_pitch_st", "absolute_relative_pitch_st", "log_focus_neighbor_duration_ratio",
+                  "log_total_word_duration_s")
 COMPONENTS = 12
 STYLE_REGULARIZATION = .25
 NEGATIVE_QUANTILE = .90
@@ -38,13 +41,21 @@ def native_word_tokens(tokenizer, capture):
     return [word.group() for word in lexical], mapping
 
 
+def stock_features(context):
+    relative = context["native_st"]
+    left, focus, right = (stop - start for start, stop in context["windows_s"])
+    if min(left, focus, right) <= 0:
+        raise ValueError("stock acoustic features require three nonempty original word intervals")
+    return relative, abs(relative), np.log(2 * focus / (left + right)), np.log(left + focus + right)
+
+
 def read_examples(args, plan, support):
     verify(args.tokenizer, args.tokenizer_sha256)
     tokenizer = Tokenizer.from_file(str(args.tokenizer))
     stock = read_pinned(args.stock, plan["sources"]["stock"])
     captures = index(stock["rows"], "id")
     checked, excluded = {}, Counter()
-    rows, memories = [], []
+    rows, memories, acoustics = [], [], []
     for key, example in plan["examples"].items():
         local = support["examples"][key]
         name = example["trajectory"]
@@ -79,19 +90,27 @@ def read_examples(args, plan, support):
                 excluded[example["cohort"], "unmapped_or_shared_tokens"] += 1
                 continue
             memories.append(memory[spans[i]].mean(0))
+            acoustics.append(stock_features(context))
             rows.append({"case": key, "word_index": i, "cohort": example["cohort"], "style": example["style"],
                          "script_sha256": example["script_sha256"], "status": local["contexts"][position]["status"]})
-    return rows, np.stack(memories), excluded
+    return rows, np.stack(memories), np.array(acoustics), excluded
 
 
-def fit_model(style, memory, labels, indices, *, with_memory):
-    pca = None
-    if with_memory:
-        pca = PCA(n_components=COMPONENTS, svd_solver="randomized", whiten=True, random_state=20261211)
-        pca.fit(memory[indices])
-    features = np.c_[style, pca.transform(memory)] if pca is not None else style
+def fit_model(style, memory, acoustics, labels, indices, *, mode):
+    features, parameters = style, {}
+    if mode == "text_memory":
+        pca = PCA(n_components=COMPONENTS, svd_solver="randomized", whiten=True, random_state=20261211).fit(memory[indices])
+        features = np.c_[style, pca.transform(memory)]
+        parameters["memory_projection"] = {"mean": pca.mean_.tolist(), "axes": pca.components_.tolist(),
+                                           "scale": np.sqrt(pca.explained_variance_).tolist()}
+    elif mode == "observed_stock":
+        scaler = StandardScaler().fit(acoustics[indices])
+        features = np.c_[style, scaler.transform(acoustics)]
+        parameters["stock_scaler"] = {"features": STOCK_FEATURES, "mean": scaler.mean_.tolist(),
+                                      "scale": scaler.scale_.tolist()}
     model = LogisticRegression(C=STYLE_REGULARIZATION, max_iter=200).fit(features[indices], labels[indices])
-    return model.predict_proba(features)[:, 1], model, pca
+    parameters.update(coefficients=model.coef_[0].tolist(), intercept=float(model.intercept_[0]))
+    return model.predict_proba(features)[:, 1], parameters
 
 
 def metrics(rows, scores, threshold):
@@ -109,7 +128,7 @@ def run(args):
     support = read_pinned(args.support, args.support_sha256)
     if support["trajectories_sha256"] != args.trajectories_sha256:
         raise ValueError("pitch eligibility must use the original pinned support labels")
-    rows, memory, excluded = read_examples(args, plan, support)
+    rows, memory, acoustics, excluded = read_examples(args, plan, support)
     counts = Counter(row["cohort"] for row in rows)
     for (cohort, _), count in excluded.items():
         counts[cohort] += count
@@ -126,24 +145,19 @@ def run(args):
     folds = list(GroupKFold(n_splits=4).split(train, labels[train], groups[train]))
     reports = {}
     for step, mode in enumerate(MODES, 1):
-        with_memory = mode == "text_memory"
         held = np.empty(len(train))
         for fold_train, fold_check in folds:
-            probabilities, _, _ = fit_model(style, memory, labels, train[fold_train], with_memory=with_memory)
+            probabilities, _ = fit_model(style, memory, acoustics, labels, train[fold_train], mode=mode)
             held[fold_check] = probabilities[train[fold_check]]
         threshold = float(np.quantile(held[~labels[train]], NEGATIVE_QUANTILE, method="higher"))
-        final, model, pca = fit_model(style, memory, labels, train, with_memory=with_memory)
+        final, parameters = fit_model(style, memory, acoustics, labels, train, mode=mode)
         reports[mode] = {"threshold": threshold, "training_oof": metrics([rows[i] for i in train], held, threshold),
-                         "validation": metrics([rows[i] for i in validation], final[validation], threshold),
-                         "coefficients": model.coef_[0].tolist(), "intercept": float(model.intercept_[0])}
-        if pca is not None:
-            reports[mode]["memory_projection"] = {"mean": pca.mean_.tolist(), "axes": pca.components_.tolist(),
-                                                 "scale": np.sqrt(pca.explained_variance_).tolist()}
+                         "validation": metrics([rows[i] for i in validation], final[validation], threshold), **parameters}
         for values, indices in ((held, train), (final[validation], validation)):
             for i, value in zip(indices, values, strict=True):
                 rows[i].setdefault("scores", {})[mode] = float(value)
         print(f"progress {step}/{len(MODES)} {mode}", flush=True)
-    write_json(args.out, {"scope": "Fixed-text eligibility on reserved optimizer scripts. Native pitch labels and saved text memory.",
+    write_json(args.out, {"scope": "Eligibility on reserved optimizer scripts using text or observed stock acoustic features.",
                           "source_sha256": digest(Path(__file__)), "support_sha256": args.support_sha256,
                           "trajectories_sha256": args.trajectories_sha256, "tokenizer_sha256": args.tokenizer_sha256,
                           "styles": styles, "registered": plan["contexts"], "negative_score_quantile": NEGATIVE_QUANTILE,

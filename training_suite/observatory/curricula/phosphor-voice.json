@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 97,
+  "revision": 99,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -390,8 +390,20 @@
     {
       "id": "delivery-native-local-pitch-observed-clock",
       "title": "Align local pitch changes to recognized stock word timing",
-      "status": "waiting",
-      "note": "Use recognized stock word boundaries for material correction and protect the union of registered and recognized near-target neighborhoods. Compare the same emitted update with the original registration on training-only prompts."
+      "status": "done",
+      "note": "All 145 waveforms scored. Across 23 matched prompts, recognized-clock retiming had zero median paired benefit on 28 common available material words. Both masks preserved median error change on 45 near-target words. The observed acoustics eligibility model selected 14 of 46 available and 4 of 20 protected contexts on reserved scripts."
+    },
+    {
+      "id": "delivery-native-signed-mel-response",
+      "title": "Measure signed local pitch response on original Talker speech",
+      "status": "done",
+      "note": "Scored 89 waveforms with 29 exact stock replays. On 15 training windows, the four commands produced median recognized shifts of -2.90, -1.10, +1.30 and +2.80 semitones. The strongest upward arm lacked pitch coverage on one target and added one word edit over 138 words. Nine measured near-target contexts per arm had zero median movement."
+    },
+    {
+      "id": "delivery-native-signed-mel-policy",
+      "title": "Fit and check signed control amounts and reachable word windows",
+      "status": "planned",
+      "note": "Use the verified emitted pitch response and the whole-delivery training contrasts. Retain both directions, record coverage for protected and unmeasured contexts, and review amount and placement on unseen scripts before independent generated speech."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

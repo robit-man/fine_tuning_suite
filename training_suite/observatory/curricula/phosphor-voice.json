@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 119,
+  "revision": 121,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -506,6 +506,12 @@
       "title": "Fit independent targets for word duration and pause length",
       "status": "done",
       "note": "Used 2,497 duration and 1,910 gap examples across 65 optimizer-training scripts and excluded all ten optimizer-validation scripts. Style medians reduced held-training prediction error from 0.209 to 0.154 for duration and from 0.387 to 0.289 for gaps. Rendered cadence and word retention remain open."
+    },
+    {
+      "id": "delivery-native-cadence-waveforms",
+      "title": "Measure learned word and pause controls on native Talker audio",
+      "status": "failed",
+      "note": "Scored 306 takes from 51 pairs and ten byte-exact native anchors. Unit local timing made 24 normalized Whisper edits versus 21 stock. The script-bootstrap upper bound was +2.47 percentage points versus the +1.00 margin. The local control improved both axes against uniform pacing at CTC timing, while Whisper word duration worsened slightly. Clone cosine remained within margin. Only 91 of 208 changed words had both boundaries ready in one original decoder burst."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

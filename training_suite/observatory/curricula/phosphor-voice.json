@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 250,
+  "revision": 256,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1144,6 +1144,36 @@
       "title": "Verify original acoustic decoder mels and fit a held-script readout",
       "status": "failed",
       "note": "All 312 decoder observations reproduced archived PCM. Held energy spread error improved from 1.237 to 1.092 dB with a negative paired interval. The voiced-fraction interval still included zero. No decoder loss was admitted and the independent panel stays sealed."
+    },
+    {
+      "id": "delivery-native-phrase-voicing",
+      "title": "Fit phrase voicing from native HiFT pitch and aligned acoustic frames",
+      "status": "done",
+      "note": "Measured 312 waveforms and 288 held-script comparisons. Voiced-fraction MAE fell to 0.0569 from 0.0723 with whole-mel summaries and 0.0796 with the conditions baseline. Both paired intervals were below zero and the prior energy result remains eligible."
+    },
+    {
+      "id": "delivery-native-phrase-gradient",
+      "title": "Verify frozen phrase acoustic losses have native mel gradients",
+      "status": "done",
+      "note": "All 24 stock mels matched the CPU score and both gradients agreed with the 1e-6 and 1e-7 finite differences. The original 1e-4 check stopped after 12 waveforms and remains in the receipt."
+    },
+    {
+      "id": "delivery-native-phrase-talker-gradient",
+      "title": "Check the phrase acoustic gradients through the original Talker and E2",
+      "status": "done",
+      "note": "Both acoustic gradients reached the native condition on all six teacher-forced scripts. Fixed neutral anchors accounted for the adapter execution difference. GPU 1 released. Eager mels still differ from original production mels, so anchor optimizer changes to byte-exact original stock mel captures."
+    },
+    {
+      "id": "delivery-native-phrase-optimizer-anchors",
+      "title": "Capture exact original neutral mels for the registered phrase optimizer",
+      "status": "done",
+      "note": "All 75 stock anchors reproduced archived PCM byte for byte. Their mel digests and case bindings cover all 354 optimizer targets. Broker discovery confirmed release of the GPU 1 scope."
+    },
+    {
+      "id": "delivery-native-phrase-optimizer",
+      "title": "Train native phrase expression on paired recordings with lexical retention",
+      "status": "waiting",
+      "note": "Pinned 303 training and 51 script-disjoint optimizer-check targets, the word-pitch warm start, native lexical replay and both acoustic readouts. The candidate must improve both acoustic axes before the independent generated-speech comparison."
     },
     {
       "id": "delivery-retention-eval",

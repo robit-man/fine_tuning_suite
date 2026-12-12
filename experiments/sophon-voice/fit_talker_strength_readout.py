@@ -29,6 +29,19 @@ def projection(width):
     return (np.random.default_rng(SEED).standard_normal((width, WIDTH)) / np.sqrt(width)).astype(np.float32)
 
 
+def control_features(styles, style, arm, count, stock_count):
+    direction, level = arm.rsplit("-", 1)
+    gain = int(level) / 100
+    index = styles.index(style) * len(DIRECTIONS) + DIRECTIONS.index(direction)
+    coded = np.zeros(len(styles) * len(DIRECTIONS))
+    coded[index] = gain
+    return np.r_[coded, coded * gain, np.log(count / stock_count)]
+
+
+def feature_summary(features):
+    return np.r_[features.mean(0), features.std(0), np.abs(np.diff(features, axis=0)).mean(0)]
+
+
 def extract(task):
     from probe_perceived_strength import FEATURE_NAMES
 
@@ -51,7 +64,7 @@ def extract(task):
                 or mels.shape[1] < 2 or not np.isfinite(mels).all()):
             raise ValueError(f"Invalid original decoder mel sequence for {waveform}")
         features = mels.T.reshape(mels.shape[1], 20, 4).mean(2)
-    summary = np.r_[features.mean(0), features.std(0), np.abs(np.diff(features, axis=0)).mean(0)]
+    summary = feature_summary(features)
     features = measure((waveform, take["waveform_sha256"]))
     return len(frames), summary, [features[FEATURE_NAMES.index(name)] for name in TARGETS]
 
@@ -118,13 +131,8 @@ def observations(args, rows, mels):
         for arm, take in row["arms"].items():
             if arm == "stock":
                 continue
-            direction, level = arm.rsplit("-", 1)
-            gain = int(level) / 100
-            index = styles.index(row["style"]) * len(DIRECTIONS) + DIRECTIONS.index(direction)
-            coded = np.zeros(len(styles) * len(DIRECTIONS))
-            coded[index] = gain
             count, features, target = measured[take["waveform"]]
-            parameters.append(np.r_[coded, coded * gain, np.log(count / stock_count)])
+            parameters.append(control_features(styles, row["style"], arm, count, stock_count))
             frame_features.append(np.r_[parameters[-1], features - stock_features])
             targets.append(np.subtract(target, stock_target))
             identities.append({field: row[field] for field in ("id", "style", "script", "fold")} | {"arm": arm})

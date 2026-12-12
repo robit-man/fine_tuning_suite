@@ -29,6 +29,28 @@ def observe_mel(native_batch, final_mel):
     return batch
 
 
+def replay_observed_mel(engine, core, take, waveform):
+    latent = waveform.with_suffix(".safetensors")
+    if digest(waveform) != take["waveform_sha256"] or digest(latent) != take["latent_sha256"]:
+        raise ValueError(f"Archived waveform or Talker frame digest changed for {waveform}")
+    with wave.open(str(waveform), "rb") as archive:
+        if (archive.getframerate(), archive.getnchannels(), archive.getsampwidth()) != (SAMPLE_RATE, 1, 2):
+            raise ValueError(f"Unexpected archived PCM format for {waveform}")
+        expected = archive.readframes(archive.getnframes())
+    frames = load_file(latent, device="cuda")["frames"]
+    if list(frames.shape) != take["latent_shape"]:
+        raise ValueError(f"Unexpected native frame shape for {waveform}")
+    final_mel = []
+    pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
+                         take["native_decoder_batches"], vocode=observe_mel(engine.EN._hift_batch, final_mel))
+    if pcm != expected or len(pcm) != 2 * take["replay_samples"]:
+        raise RuntimeError(f"Original mel observation changed the archived PCM for {waveform}")
+    mel, = final_mel
+    if mel.ndim != 2 or mel.shape[1] < 2 or not np.isfinite(mel).all():
+        raise ValueError(f"Unexpected native mel geometry for {waveform}")
+    return mel
+
+
 def capture(args):
     calibration = read_pinned(args.calibration, args.calibration_sha256)
     direction = read_pinned(args.direction, args.direction_sha256)
@@ -58,30 +80,13 @@ def capture(args):
     for index, (row, arm) in enumerate(cases, 1):
         take = row["arms"][arm]
         waveform = take["waveform"]
-        latent = waveform.with_suffix(".safetensors")
-        if digest(waveform) != take["waveform_sha256"] or digest(latent) != take["latent_sha256"]:
-            raise ValueError(f"Archived waveform or Talker frame digest changed for {waveform}")
-        with wave.open(str(waveform), "rb") as archive:
-            if (archive.getframerate(), archive.getnchannels(), archive.getsampwidth()) != (SAMPLE_RATE, 1, 2):
-                raise ValueError(f"Unexpected archived PCM format for {waveform}")
-            expected = archive.readframes(archive.getnframes())
-        frames = load_file(latent, device="cuda")["frames"]
-        if list(frames.shape) != take["latent_shape"]:
-            raise ValueError(f"Unexpected native frame shape for {waveform}")
-        final_mel = []
-        pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
-                             take["native_decoder_batches"], vocode=observe_mel(engine.EN._hift_batch, final_mel))
-        if pcm != expected or len(pcm) != 2 * take["replay_samples"]:
-            raise RuntimeError(f"Original mel observation changed the archived PCM for {waveform}")
-        mel, = final_mel
-        if mel.ndim != 2 or mel.shape[1] < 2 or not np.isfinite(mel).all():
-            raise ValueError(f"Unexpected native mel geometry for {waveform}")
+        mel = replay_observed_mel(engine, core, take, waveform)
         path = args.out / f"{index:03d}.npy"
         np.save(path, mel, allow_pickle=False)
         results.append({"id": row["id"], "arm": arm, "waveform_sha256": take["waveform_sha256"],
-                        "pcm_samples": len(pcm) // 2, "mel_shape": list(mel.shape),
+                        "pcm_samples": take["replay_samples"], "mel_shape": list(mel.shape),
                         "mel": path.name, "mel_sha256": digest(path)})
-        print(f"{index}/{len(cases)} {row['id']} {arm} {mel.shape} {len(pcm) // 2} samples exact", flush=True)
+        print(f"{index}/{len(cases)} {row['id']} {arm} {mel.shape} {take['replay_samples']} samples exact", flush=True)
     write_json(args.out / "summary.json", {
         "scope": "Final mel sequence sent to the original HiFT on byte-exact scheduled replay",
         "audit_sha256": audit_pin["sha256"], "voice_sha256": args.voice_sha256,

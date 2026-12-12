@@ -13,6 +13,8 @@ the user can't see it. Keeping it complete and current comes before any other ta
   - A job that is already running: `observe_attach` (log tail, file count or process pattern). The job keeps running untouched.
   - A job you drive: `observe_report`, `client.report`, or `python -m training_suite.observatory push`.
   - Link each workflow to its curriculum and stage, and list what it holds (`gpu:N`, `lease:OWNER`, `port:N`, `path:DIR`).
+- For a fit with long startup or validation, attach the verified worker process alongside the optimizer log.
+  Show validation separately when the trainer reports it, and check that the run ETA includes the active fit.
 - Report what happens, good or bad, as it happens: passes, misses, failures, retries, refused leases, broker handoffs,
   restarts, and changed plans. Put the reason in the workflow `log`.
 - Keep the curriculum in `training_suite/observatory/curricula/` current. Mark stages done or failed with `observe_stage`,

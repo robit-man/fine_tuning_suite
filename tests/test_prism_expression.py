@@ -59,6 +59,17 @@ def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path,
         curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
 
 
+def test_grouped_validation_reports_samples_on_its_own_clock(monkeypatch, capsys):
+    import fit_prism_receipt_adapter as fit
+
+    monkeypatch.setattr(fit, "loss", lambda model, sample: sample)
+    value, groups = fit.mixed_validation(None, {"typed": [1.0] * 7, "expression": [3.0] * 3}, update=144)
+    assert value == 2.0
+    assert groups == {"typed": 1.0, "expression": 3.0}
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert events == [{"phase": "validation", "update": 144, "done": done, "total": 10} for done in (0, 8, 10)]
+
+
 def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_through_candidate(tmp_path, monkeypatch):
     import eval_prism_expression_adapter as evaluate
     from training_suite import sophon_harness_session

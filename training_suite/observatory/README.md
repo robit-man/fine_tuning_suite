@@ -68,6 +68,10 @@ Measured ETAs come from a smoothed rate of live increments. The active workflow 
 
 When the first optimizer step follows a long initial validation, record the startup and validation time and start the update clock when steps begin. If a fit already shows the initialization in its update rate, reporting its optimizer unit as `updates` starts a fresh rate while preserving the logged history and update count. Use a workflow-scoped remaining estimate when periodic full validation adds time beyond the measured step rate.
 
+The Prism receipt fit emits separate validation progress in its worker log. The initial validation has `update` equal to zero. Later validation events carry the optimizer update that triggered them. For a separate validation card, attach a regex source to the worker log with a pattern such as `^\{"phase": "validation", "update": 0, "done": (?P<done>[0-9]+), "total": (?P<total>[0-9]+)\}`. Keep the optimizer card attached to `steps.jsonl` so validation samples and optimizer updates have separate clocks.
+
+For a fit whose startup or validation can exceed the stale interval, also give the optimizer JSONL source a `process` pattern. Match the exact worker command for that run and verify the match while the process is live. The process heartbeat keeps the workflow active during validation. Use `complete_on_total: false` when the supervisor still needs to seal results after the last update and report the final outcome from the supervisor.
+
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 
 On December 10, 2026, the completed Prism computer-use curriculum appeared above active Phosphor voice training. The first fix put the active run first and left the completed block visible. Run pagination now gives each campaign its own page.

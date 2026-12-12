@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 216,
+  "revision": 217,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -170,6 +170,13 @@
       "title": "Test a gradual onset for marked-word emphasis",
       "status": "failed",
       "note": "All 124 new waveforms replayed exactly. The ramp ordered 56/118 steps against 89 required. Strong gain retained 56 of 58 stock marked contexts in CTC and 35 of 39 in Whisper. The stock-centered bound with lexical retention reached 72/118. The independent reserve stays sealed."
+    },
+    {
+      "id": "expression-cursor-emphasis-attention",
+      "title": "Compare key-only and value-only control of marked words",
+      "status": "waiting",
+      "estimate_minutes": 17,
+      "note": "Keep the original Talker and text cursor timing fixed. Compare both directions at gains 2 and 4, against sealed stock and joint-attention anchors. Test lexical retention and graded acoustic ordering before opening any independent recordings."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

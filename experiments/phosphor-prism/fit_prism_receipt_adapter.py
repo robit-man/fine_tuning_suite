@@ -489,12 +489,30 @@ def independent_eval(backplane, cases, path, token_budget):
 
 
 @torch.no_grad()
-def validation_loss(backplane, cohort):
-    return sum(float(loss(backplane, sample)) for sample in cohort) / len(cohort)
+def validation_loss(backplane, cohort, on_sample):
+    def scores():
+        for sample in cohort:
+            yield float(loss(backplane, sample))
+            on_sample()
+
+    return sum(scores()) / len(cohort)
 
 
-def mixed_validation(backplane, groups):
-    losses = {kind: validation_loss(backplane, samples) for kind, samples in groups.items()}
+def mixed_validation(backplane, groups, *, update):
+    done = 0
+    total = sum(map(len, groups.values()))
+
+    def report():
+        print(json.dumps({"phase": "validation", "update": update, "done": done, "total": total}), flush=True)
+
+    def on_sample():
+        nonlocal done
+        done += 1
+        if done % 8 == 0 or done == total:
+            report()
+
+    report()
+    losses = {kind: validation_loss(backplane, samples, on_sample) for kind, samples in groups.items()}
     typed = losses["typed"]
     if len(losses) == 1:
         return typed, losses
@@ -889,7 +907,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             initial = reuse_initial_validation(args.initial_validation, args.initial_validation_sha256, recipe)
             best = initial["validation_loss"]
         else:
-            best, initial_groups = mixed_validation(backplane, validation)
+            best, initial_groups = mixed_validation(backplane, validation, update=0)
             initial = {"validation_loss": best, "validation_groups": initial_groups}
         write_json(args.out / "initial.json", initial)
     metadata = {"schema": SCHEMA, "base_index_sha256": sha(profile["model"] / "model.safetensors.index.json"),
@@ -947,7 +965,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if unwanted_tool is not None:
             row["no_tool_loss"] = float(unwanted_tool.detach())
         if (step + 1) % args.save_every == 0 or step + 1 == args.updates:
-            heldout_loss, group_losses = mixed_validation(backplane, validation)
+            heldout_loss, group_losses = mixed_validation(backplane, validation, update=step + 1)
             row["validation_loss"] = heldout_loss
             row["validation_groups"] = group_losses
             if math.isfinite(heldout_loss) and (heldout_loss < best or not artifact.exists()):

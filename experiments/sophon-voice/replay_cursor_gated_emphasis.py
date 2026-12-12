@@ -1,6 +1,6 @@
 """Matched research worker that exposes changed K/V rows at their text cursor."""
 from ast import NodeTransformer, fix_missing_locations, parse, unparse
-from functools import wraps
+from functools import partial, wraps
 from hashlib import file_digest
 from inspect import getsource, unwrap
 from pathlib import Path
@@ -18,11 +18,15 @@ ROOT = EXPERIMENTS.parents[1]
 ENGINE_SHA = "e9a6306f5ecc7f7ecf816608cc5624cbf9c0f325a43c6efbce9b8ecb22069363"
 
 
-def gated_key_value(engine, block, token_positions):
+def gated_key_value(engine, block, token_positions, *, direct_keys=True, direct_values=True):
     use_changed = engine.changed_rows & (token_positions <= engine.cur[:, None])
     selection = use_changed[:, None, :, None]
-    keys = torch.where(selection, engine.changed_k[block], engine.ck[block])
-    values = torch.where(selection, engine.changed_v[block], engine.cv[block])
+    keys = engine.ck[block]
+    values = engine.cv[block]
+    if direct_keys:
+        keys = torch.where(selection, engine.changed_k[block], keys)
+    if direct_values:
+        values = torch.where(selection, engine.changed_v[block], values)
     return keys, values
 
 
@@ -128,6 +132,12 @@ def self_check(module):
     assert torch.equal(keys[1, 0, 0], changed[0, 1, 0, 0])
     assert torch.equal(keys[1, 0, 1:], stock[0, 1, 0, 1:])
     assert torch.equal(values, keys + 100)
+    changed_keys, stock_values = gated_key_value(engine, 0, positions, direct_values=False)
+    assert torch.equal(changed_keys, keys)
+    assert torch.equal(stock_values, engine.cv[0])
+    stock_keys, changed_values = gated_key_value(engine, 0, positions, direct_keys=False)
+    assert torch.equal(stock_keys, engine.ck[0])
+    assert torch.equal(changed_values, values)
     engine.cur += 1
     assert torch.equal(gated_key_value(engine, 0, positions)[0][0, 0, 1], changed[0, 0, 0, 1])
     candidate = gated_step(module.Engine._step)
@@ -153,7 +163,7 @@ def self_check(module):
     assert torch.equal(keys[0, 0, 1], engine.changed_k[0, 0, 0, 1])
     assert torch.equal(keys[0, 0, 2], engine.ck[0, 0, 0, 2])
     assert gated_step(module.Engine._step, ramped_key_value).__wrapped__.__code__.co_name == "_step"
-    print("Two-slot hard gate, fractional ramp and pinned native step preflight passed.")
+    print("Two-slot hard gate, key and value isolation, fractional ramp and pinned native step preflight passed.")
 
 
 def main():
@@ -168,10 +178,17 @@ def main():
         self_check(module)
         return
     mode = os.environ["EMPHASIS_ATTENTION_MODE"]
-    if mode not in {"stock", "cursor", "ramp"}:
-        raise ValueError("Expected stock, cursor or ramp treatment")
+    treatments = {
+        "stock": gated_key_value,
+        "cursor": gated_key_value,
+        "ramp": ramped_key_value,
+        "keys": partial(gated_key_value, direct_values=False),
+        "values": partial(gated_key_value, direct_keys=False),
+    }
+    if mode not in treatments:
+        raise ValueError(f"Unknown emphasis attention treatment: {mode}")
     scope = importlib.import_module("replay_local_native_emphasis")
-    attach(module, scope, ramped_key_value if mode == "ramp" else gated_key_value)
+    attach(module, scope, treatments[mode])
     if mode != "stock":
         scope.launch()
     else:

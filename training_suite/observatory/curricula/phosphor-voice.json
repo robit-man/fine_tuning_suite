@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 228,
+  "revision": 230,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -224,6 +224,12 @@
       "title": "Check requested pronunciation against independent phone evidence",
       "status": "waiting",
       "note": "Scored 40 archived original-level clips. Both word clocks ranked the requested phones first in 7 of 20 stock readings and 10 of 20 overrides. Stress remains unverified. The 20 verified blind listening pairs await ratings."
+    },
+    {
+      "id": "expression-pronunciation-spelling",
+      "title": "Test capitalization and hyphens on pronunciation development cases",
+      "status": "done",
+      "note": "Scored 200 exact native replays over two render schedules. Identical-input PCM controls improved from 7/8 to 8/8 with one render opportunity per step. Both schedules ranked the requested phones first in 10/20 lowercase takes and 6/20 original respellings. Lowercase had fewer exact surrounding-word transcripts. Pronunciation qualification remains open."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

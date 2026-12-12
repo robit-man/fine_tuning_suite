@@ -82,6 +82,26 @@ def test_pronunciation_vowel_neighborhoods_do_not_overlap():
     assert .10 <= earlier[0] < earlier[1] < later[0] < later[1] <= .16
 
 
+def test_pronunciation_comparison_requires_every_registered_arm(tmp_path):
+    from audit_pronunciation_phones import read_inputs
+
+    arms = ["stock", "directed", "lowercase"]
+    plan, capture, attempts = [tmp_path / name for name in ("plan.json", "capture.json", "attempts.jsonl")]
+    plan.write_text(json.dumps({"cases": {"test": {}}}))
+    capture.write_text(json.dumps({"plan_sha256": digest(plan)}))
+
+    def registration(rows):
+        attempts.write_text("".join(json.dumps({"case": "test", "arm": arm}) + "\n" for arm in rows))
+        return {"arms": arms, "inputs": {path.stem: {"path": str(path), "sha256": digest(path)}
+                                         for path in (plan, capture, attempts)}}
+
+    assert len(read_inputs(registration(arms))[2]) == 3
+    with pytest.raises(ValueError, match="pairs are missing"):
+        read_inputs(registration(arms[:2]))
+    with pytest.raises(ValueError, match="pairs are missing"):
+        read_inputs(registration(["stock", "directed", "directed"]))
+
+
 def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
     panel = [["delivery-dev-0001", "en", "Keep the note."], ["delivery-dev-0002", "en", "Try again."]]
     native = tmp_path / "stock" / "happy" / "stock"

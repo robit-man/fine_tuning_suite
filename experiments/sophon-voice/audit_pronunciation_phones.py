@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from math import gcd
 from pathlib import Path
 
@@ -73,7 +74,12 @@ def read_inputs(registration):
     if digest(attempts_path) != expected or receipt["capture"]["plan_sha256"] != files["plan"][1]:
         raise ValueError("Capture provenance must match the original pronunciation plan")
     attempts = [json.loads(line) for line in attempts_path.read_text().splitlines()]
-    expected_pairs = {(case, arm) for case in receipt["plan"]["cases"] for arm in ("stock", "directed")}
+    arms = registration.get("arms", ("stock", "directed"))
+    if (not isinstance(arms, (list, tuple)) or len(arms) < 2
+            or any(not isinstance(arm, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", arm) for arm in arms)
+            or len(set(arms)) != len(arms)):
+        raise ValueError("Pronunciation comparison requires distinct arm identifiers")
+    expected_pairs = {(case, arm) for case in receipt["plan"]["cases"] for arm in arms}
     if len(attempts) != len(expected_pairs) or {(row["case"], row["arm"]) for row in attempts} != expected_pairs:
         raise ValueError("Required exact pronunciation pairs are missing")
     return files, receipt, attempts
@@ -251,7 +257,7 @@ def evaluate(registration, lattice_dir, out):
         measured.append({"case": case, "arm": arm, "family": cases[case]["family"],
                          "agreement": agreement, "audio_sha256": attempt["sha256"], "clocks": observations})
     totals = {}
-    for arm in ("stock", "directed"):
+    for arm in registration.get("arms", ("stock", "directed")):
         rows = [row for row in measured if row["arm"] == arm]
         totals[arm] = {key: sum(row["agreement"] == key for row in rows)
                        for key in ("target", "equivalent", "other", "tie", "clock_disagreement", "unavailable")}

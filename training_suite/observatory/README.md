@@ -27,7 +27,7 @@ There are three ways, and none needs a restart:
    - `jsonl`: counts JSON lines. `require` names a key a line must have; `pass_field` counts pass and fail.
    - `regex`: named groups `done`, `total`, `passed`, `failed`, `stage` and `message`; any other group becomes a metric.
    - `glob`: counts the files matching a pattern.
-   - `process`: follows liveness only.
+   - `process`: follows liveness only. A matching process refreshes its status once a minute. Progress feeds still age from their last reported progress.
 
    Set `"complete_on_total": false` when validation or finalization follows the last counted step. The runner should
    report the terminal status after the checks finish. A source with a process pattern still reports its configured exit status.

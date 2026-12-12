@@ -493,3 +493,30 @@ def test_a_source_whose_process_never_ran_is_pending(tmp_path):
     event = Source({"id": "x", "workflow": "x", "type": "jsonl", "path": str(tmp_path / "none.log"),
                     "process": "[n]o-such-process-anywhere"}).poll()
     assert event["status"] == "pending"
+
+
+def test_a_running_process_source_refreshes_without_adding_progress(monkeypatch):
+    from training_suite.observatory import sources
+
+    clock = 10_000
+    running = True
+    monkeypatch.setattr(sources.time, "time", lambda: clock)
+    monkeypatch.setattr(sources.time, "monotonic", lambda: clock)
+    monkeypatch.setattr(sources, "alive", lambda _pattern: running)
+    store = Store()
+    source = sources.Source({"id": "service", "workflow": "service", "type": "process",
+                             "process": "test-service", "kind": "server"})
+    store.report(source.poll())
+    clock += 1
+    assert source.poll() is None
+
+    clock += 900
+    store.report(source.poll())
+    view = store.view()["workflows"]["service"]
+    assert view["status"] == "running"
+    assert view["updated"] == clock
+    assert view["history"] == []
+
+    running = False
+    store.report(source.poll())
+    assert store.view()["workflows"]["service"]["status"] == "done"

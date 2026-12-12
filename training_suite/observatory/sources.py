@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 PASSTHROUGH = ("title", "kind", "curriculum", "stage", "unit", "resources", "total", "complete_on_total")
+PROCESS_HEARTBEAT_SECONDS = 60
 
 
 class Tail:
@@ -67,6 +68,7 @@ class Source:
         self.tail = Tail(spec["path"]) if spec["type"] in ("jsonl", "regex") else None
         self.pattern = re.compile(spec["pattern"]) if spec["type"] == "regex" else None
         self.counts = {"done": 0, "passed": 0, "failed": 0}
+        self.process_reported_at = None
 
     def poll(self) -> dict | None:
         spec, event = self.spec, {"workflow": self.spec["workflow"], "source": self.spec.get("id")}
@@ -102,6 +104,11 @@ class Source:
                 status = spec.get("on_exit", "done")
             if status != getattr(self, "status", None):
                 self.status, changed = status, True
+            if spec["type"] == "process" and running:
+                now = time.monotonic()
+                if self.process_reported_at is None or changed or now - self.process_reported_at >= PROCESS_HEARTBEAT_SECONDS:
+                    self.process_reported_at = now
+                    changed = True
             event["status"] = status
         first = not getattr(self, "reported", False)
         self.reported = True

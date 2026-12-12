@@ -211,6 +211,26 @@ def test_pause_trigger_never_reads_the_next_ready_packet(monkeypatch):
     np.testing.assert_array_equal(span_triggers(scores, groups, .5)["two_adjacent_frames"], [True])
 
 
+def test_supplemental_pause_training_keeps_primary_frame_denominators(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    import fit_native_pause_interior as interior
+
+    monkeypatch.setattr(interior, "ACOUSTIC_PCA_RANK", 1)
+    labels = np.array(["gap", "speech"] * 3)
+    parents = np.array(["first", "first", "second", "second", "extra", "extra"])
+    eligible = np.ones(6, dtype=bool)
+    splits = [(np.array([2, 3, 4, 5]), np.array([0, 1])), (np.array([0, 1, 4, 5]), np.array([2, 3]))]
+    vectors = np.arange(12, dtype=float).reshape(6, 2)
+    result = interior.report_variant(vectors, vectors, labels, np.array([1, -1] * 3), parents,
+                                     np.array([240, 480] * 3), eligible, eligible, splits,
+                                     primary_count=4, supplemental_share=.25)
+    assert result["eligible_sites"] == 2
+    assert result["physical_centers"] == 2
+    assert result["frame_at_trigger_threshold"]["categories"]["speech"]["frames"] == 2
+    assert result["frame_at_trigger_threshold"]["categories"]["gap"]["frames"] == 2
+
+
 def test_acoustic_pause_features_follow_the_emitted_frame_clock(monkeypatch, tmp_path):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

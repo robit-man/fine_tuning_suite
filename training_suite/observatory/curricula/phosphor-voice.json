@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 176,
+  "revision": 178,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -803,9 +803,30 @@
     {
       "id": "delivery-native-pause-expanded-protection",
       "title": "Expand pause protection training with additional original Talker scripts",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "65 additional scripts have verified native WAVs, frame traces and paired recognizer clocks. Exclude all old optimizer and independent scripts. Keep the 64-script gate and reserve a fresh independent panel for any selected fit."
+      "note": "On the fixed 64-clip folds, pooled supplemental training detected 15/77, a 25% supplemental share 16/77, supplemental trigger training 21/77 and supplemental cut training 20/77. The latter two passed with zero protected proposals. Selected the higher-recall trigger-only fit."
+    },
+    {
+      "id": "delivery-native-pause-expanded-fresh-stock",
+      "title": "Capture a fresh independent panel for the expanded pause fit",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "All 32 new scripts were rendered after checkpoint and policy freeze. The stock replay matched exactly on every clip."
+    },
+    {
+      "id": "delivery-native-pause-expanded-fresh-gate",
+      "title": "Check protected pause placement on fresh independent audio",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Recall passed at 9/27. Sentence coverage was 4/5, protected speech was flagged on 36/20,160 frames, and four proposed cuts touched protected words. No edits applied."
+    },
+    {
+      "id": "delivery-native-pause-phonetic-protection",
+      "title": "Distinguish phonetic closures from inter-word pauses",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Develop a separate subword timing check on training audio. Sustained low energy alone did not protect quiet word endings. Keep both independent panels out of training and plan a new qualification split for any selected fit."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

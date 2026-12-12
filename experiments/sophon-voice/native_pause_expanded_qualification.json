@@ -1,0 +1,45 @@
+{
+  "schema": "phosphor-native-pause-fresh-qualification-v1",
+  "families": {
+    "sentence": [
+      "The delivery van stopped outside the wrong house. Clara carried the parcel two doors down and left it under the bench beside the entrance.",
+      "We left the kettle unplugged. In the morning the power returned before anyone came downstairs to see which lights had switched on.",
+      "A second train appeared across the junction. The guard held us behind the yellow line until both sets of doors were clear.",
+      "Marta left the party early. She came back the next morning to collect her coat and found the garden full of balloons.",
+      "The school office called during lunch. By the time I heard the message, my sister had already collected the twins and taken them home.",
+      "A small leak had soaked through the hallway rug. The plumber showed us how to lift it without marking the wooden floor.",
+      "Nobody had brought a clock to rehearsal. At the break we looked outside and realized the shops across the road were closing.",
+      "The label came loose in the wash. I set it on the windowsill until it dried enough to read the faded instructions."
+    ],
+    "clause": [
+      "Even though the parcel was heavier than I expected, the old bicycle basket held it steady during the ride across the river.",
+      "When the kitchen timer rang, we turned off the oven and left the door slightly open to cool the baking tray.",
+      "Since the account office opens late on Thursdays, Nina stopped at the printing shop first and walked back beside the canal.",
+      "Although the roof above the doorway was leaking, the books on the lowest shelf stayed dry under a sheet of plastic.",
+      "Before the boats returned from the lake, the staff moved the spare life jackets into the shed to protect them from birds.",
+      "As soon as the traffic light changed, we pushed the borrowed trolley across the road and left it beside the flower stall.",
+      "If the middle shelf bends under that weight, move the large dishes down and use the empty space for the lighter bowls.",
+      "While the technician worked on the switchboard, we used the back staircase to carry the microphones into the rehearsal room."
+    ],
+    "list": [
+      "The first cupboard held clean sheets, folded towels, a spare blanket, and the old iron we normally keep in the utility room.",
+      "We'll need extra thread, a smaller needle, a glass of water, and somewhere bright enough to see the dark stitching.",
+      "On the desk I left a parking permit, the front door key, two stamped envelopes, and an empty folder for the receipts.",
+      "The repair team checked the lock, the hinges, the handle, and the strip of rubber that kept the rain out of the hall.",
+      "For the first hour we sorted postcards, old tickets, coins, and pieces of ribbon from the wooden box by the fireplace.",
+      "Daniel picked up tea, bread, two cartons of milk, and the plain crackers his grandmother likes with her afternoon soup.",
+      "Please save a place for Janet, bring an extra chair for her son, and leave enough room for them to get past the table.",
+      "Her desk faced a brick wall, a row of narrow windows, and the back steps where the delivery drivers usually waited."
+    ],
+    "continuous": [
+      "The maker of the small cabinet left her signature in pencil on the underside of the narrow shelf beside the brass hinge.",
+      "My grandmother used to keep the garden tools in an old cupboard behind the gate so she could reach them from either side.",
+      "I could hear the choir from the back of the school even after the caretaker closed the heavy doors to the music room.",
+      "The woman working at the reception desk offered to hold my bag while I went around the building to find the entrance.",
+      "The neighbors moved the little table closer to the kitchen window so they could watch the birds while they ate their breakfast.",
+      "We were halfway around the lake when a cyclist stopped to tell us that the path ahead was open again after the storm.",
+      "The largest drawer below the window was just deep enough to hold the tray they used for serving tea at the weekend.",
+      "There is a narrow strip of pavement behind the station that stays dry even when the water runs down the main steps."
+    ]
+  }
+}

@@ -297,6 +297,8 @@ def main():
     parser.add_argument("--breath-level-audit-dir", type=Path)
     parser.add_argument("--lexical-handoff-fit", type=Path)
     parser.add_argument("--lexical-handoff-fit-sha256")
+    parser.add_argument("--segment-pacing-fit", type=Path)
+    parser.add_argument("--segment-pacing-fit-sha256")
     parser.add_argument("--trace-native-schedule", type=Path)
     parser.add_argument("--trace-first-vocoder", action="store_true")
     args = parser.parse_args()
@@ -322,6 +324,11 @@ def main():
                                       or args.breath_level_fit or args.breath_timing_fit)
     ):
         parser.error("the lexical handoff requires a pinned fit and a stock or stop-consensus arm")
+    if bool(args.segment_pacing_fit) != bool(args.segment_pacing_fit_sha256) or (
+        args.segment_pacing_fit and (args.arm != "stock" or args.leading_breath_percent is not None
+                                     or args.breath_timing_fit or args.breath_level_fit or args.lexical_handoff_fit)
+    ):
+        parser.error("segment pacing requires a pinned fit and the original Talker settings")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -393,7 +400,17 @@ def main():
         attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
-    runpy.run_path(str(worker), run_name="__main__")
+    if args.segment_pacing_fit:
+        from stream_segment_pause import run_worker
+
+        verify(args.segment_pacing_fit, args.segment_pacing_fit_sha256)
+        fit = json.loads(args.segment_pacing_fit.read_bytes())
+        if (fit["selected_on_training_folds"] != "context" or not fit["passed_target_gate"]
+                or fit.get("evaluation_only")):
+            raise ValueError("Expected the fitted contextual boundary-duration model")
+        run_worker(worker, fit["parameters"])
+    else:
+        runpy.run_path(str(worker), run_name="__main__")
 
 
 if __name__ == "__main__":

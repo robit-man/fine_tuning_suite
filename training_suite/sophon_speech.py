@@ -21,6 +21,7 @@ from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
+from training_suite.sophon_segment_pacing import SegmentPacing
 from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
 
 SAMPLE_RATE = 24_000
@@ -208,7 +209,7 @@ class SophonSpeech:
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
                  allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0,
-                 exclude_consumer_wait: bool = False):
+                 exclude_consumer_wait: bool = False, segment_pacing: SegmentPacing | None = None):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -230,6 +231,7 @@ class SophonSpeech:
         self.refresh_on_pcm = refresh_on_pcm
         self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
         self.exclude_consumer_wait = exclude_consumer_wait
+        self.segment_pacing = segment_pacing
 
     @contextmanager
     def connect(self):
@@ -306,7 +308,11 @@ class SophonSpeech:
         ended = False
         tail = b""
         with self.connect() as socket:
-            socket.send(json.dumps({"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}))
+            start = {"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}
+            pacing = self.segment_pacing
+            if pacing is not None:
+                start["segment_pacing"] = {"style": pacing.style, "strength": pacing.strength}
+            socket.send(json.dumps(start))
 
             def send_text(value: str) -> None:
                 socket.send(json.dumps({"type": "text", "t": value}, ensure_ascii=False))
@@ -323,7 +329,9 @@ class SophonSpeech:
                     finish_input()
 
             try:
-                ready = self.voice is None
+                pacing_ready = pacing is None
+                pacing_deadline = deadline if pacing_ready else min(deadline, time.monotonic() + 5)
+                ready = self.voice is None and pacing_ready
                 if ready:
                     submit_text()
                 while True:
@@ -336,19 +344,36 @@ class SophonSpeech:
                                 raise SophonSpeechError("final speech differs from the committed sentence")
                             send_text(complete[len(text):].lstrip())
                         finish_input()
-                    remaining = deadline - time.monotonic()
+                    remaining = (deadline if pacing_ready else pacing_deadline) - time.monotonic()
                     if remaining <= 0:
+                        if not pacing_ready:
+                            raise SophonSpeechError("Sophon did not confirm segment pacing")
                         raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded")
                     try:
                         frame = socket.recv(timeout=min(remaining, 0.05) if cancelled is not None else remaining)
                     except TimeoutError as exc:
                         if cancelled is None:
+                            if not pacing_ready:
+                                raise SophonSpeechError("Sophon did not confirm segment pacing") from exc
                             raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded") from exc
                         if final_text is not None:
                             yield None
                         continue
                     if cancelled is not None and cancelled.is_set():
                         return
+                    if not pacing_ready:
+                        try:
+                            event = json.loads(frame) if isinstance(frame, str) else None
+                        except ValueError as exc:
+                            raise SophonSpeechError("Sophon did not confirm segment pacing") from exc
+                        if event != {"type": "segment_pacing.ready", **start["segment_pacing"]}:
+                            detail = event.get("detail") if isinstance(event, dict) else None
+                            raise SophonSpeechError(detail or "Sophon did not confirm segment pacing")
+                        pacing_ready = True
+                        if self.voice is None:
+                            ready = True
+                            submit_text()
+                        continue
                     if not ready:
                         try:
                             event = json.loads(frame) if isinstance(frame, str) else None

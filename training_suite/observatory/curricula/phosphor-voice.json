@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 184,
+  "revision": 185,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -865,10 +865,17 @@
     },
     {
       "id": "delivery-native-pause-boundary-streaming",
-      "title": "Verify natural timing and word retention on incremental Talker streaming",
-      "status": "planned",
+      "title": "Measure pacing, word retention and interruption on incremental Talker streams",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Measure the real sequence of incremental text, first audio, the boundary gap and cancellation on the original Talker. Review the recognizer disagreement and keep listener naturalness and microphone-to-speaker evidence visible."
+      "note": "60/60 incremental streams completed. All 12 first gaps were ordered and stock-matched at zero. CTC and Whisper timing errors and total edits improved. Raw cancel left 160 ms of PCM already arriving at the client, and the follow-up request completed."
+    },
+    {
+      "id": "delivery-native-pause-boundary-playout",
+      "title": "Verify segment pacing and interruption through conversation playout",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Use the deployed microphone, turn handler, pinned Talker and speaker. Measure generation and buffer cancellation, listen for the original words at segment transitions and retain all failed stops."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -13,6 +13,7 @@ import pytest
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
+from training_suite.sophon_segment_pacing import SegmentPacing
 from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechDeadlineExceeded, SophonSpeechError, create_app
 
 
@@ -156,6 +157,26 @@ def test_progressive_talker_keeps_one_connection_for_the_first_sentence_and_the_
     assert worker.sockets[0].sent[-2:] == [
         {"type": "text", "t": "The next train arrives at noon."}, {"type": "end"},
     ]
+
+
+def test_progressive_pacing_requires_worker_confirmation():
+    pace = {"style": "sad", "strength": 0.5}
+    worker = LocalWorker(segment_pacing=SegmentPacing(**pace))
+    worker.frames_to_return.insert(0, json.dumps({"type": "segment_pacing.ready", **pace}))
+    final_text = Future()
+    sentence = "The arriving train stops at the central station."
+    stream = worker.continuing_frames(sentence, final_text, "en", cancelled=Event())
+    assert next(stream) == b"\x00\x10"
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en", "segment_pacing": pace},
+        {"type": "text", "t": sentence + " "},
+    ]
+    final_text.set_result(sentence + " The next train arrives at noon.")
+    assert list(stream) == [b"\x00\x20"]
+    worker.frames_to_return = ['{"type":"segment_pacing.error","detail":"English required"}']
+    with pytest.raises(SophonSpeechError, match="English required"):
+        list(worker.frames(sentence, "en"))
+    assert [event["type"] for event in worker.sockets[1].sent] == ["start", "cancel"]
 
 
 def test_progressive_talker_does_not_send_control_markup_from_the_final_turn():

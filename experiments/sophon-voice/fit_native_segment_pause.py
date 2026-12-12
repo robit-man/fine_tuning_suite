@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
-from math import isfinite, log1p
+from math import isfinite
 from pathlib import Path
 
 import numpy as np
@@ -11,9 +11,9 @@ from sklearn.model_selection import GroupKFold
 from audit_opening_breath import digest, read_pinned, words, write_json
 from fit_native_cadence_targets import fit_context
 from prepare_talker_word_alignment import anchors_on_reference
+from training_suite.sophon_segment_pacing import STOCK_GAP_S, boundary_features, context_offset
 
 
-STOCK_GAP_S = .120
 CLOCKS = ("ctc", "whisper")
 MODELS = ("fixed", "style", "context")
 
@@ -85,8 +85,7 @@ def observed_targets(corpus, clocks):
             if target.keys() != set(CLOCKS):
                 omitted.append({**identity, "boundary": cut, "available_clocks": sorted(target)})
                 continue
-            features = {"style": pair["style"], "boundary_kind": cut["kind"],
-                        "prior_segment_words": log1p(cut["segment_words"]), "boundary_index": log1p(cut["number"])}
+            features = boundary_features(pair["style"], cut["kind"], cut["segment_words"], cut["number"])
             measured.append({**identity, "boundary": cut, "features": features, "target": target})
     return measured, omitted
 
@@ -118,14 +117,6 @@ def error(rows, predictions):
                         np.asarray([row["target"][clock]["delta_s"] for row in rows])[scripts == script]))
                         for script in np.unique(scripts)])) for clock in CLOCKS}
             for name, values in predictions.items()}
-
-
-def context_offset(features, weights):
-    values = []
-    for key in weights["features"]:
-        name, sep, value = key.partition("=")
-        values.append(float(features.get(name) == value) if sep else float(features.get(name, 0.)))
-    return max(-STOCK_GAP_S, float(np.dot(values, weights["coefficients"])) + weights["intercept"])
 
 
 def load_measurements(args):

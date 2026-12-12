@@ -33,18 +33,25 @@ CONTINUATION = (
 CLIENT_CASES = ("client-continuation", "client-cancel", "client-short-after-cancel")
 
 
-async def raw_replay(url, language, schedule, wait_for_pcm_index, cancel):
+async def raw_replay(url, language, schedule, wait_for_pcm_index, cancel, *,
+                     segment_pacing=None, cancel_at_gap_samples=None):
     start = monotonic()
     hits = {"finished_input": None, "cancel_sent": None, "first_pcm": None}
     tx, rx, frames = [], [], []
     heard = asyncio.Event()
+    pacing_ready = asyncio.Event()
     async with connect(url, proxy=None, open_timeout=4, close_timeout=2) as ws:
         async def transmit(event):
             await ws.send(json.dumps(event, ensure_ascii=False))
             tx.append({"event": event["type"], "seconds": monotonic() - start})
 
         async def send():
-            await transmit({"type": "start", "lang": language, "voice": f"brand_{language}"})
+            start_event = {"type": "start", "lang": language, "voice": f"brand_{language}"}
+            if segment_pacing is not None:
+                start_event["segment_pacing"] = segment_pacing
+            await transmit(start_event)
+            if segment_pacing is not None:
+                await asyncio.wait_for(pacing_ready.wait(), 5)
             for index, (delay, text) in enumerate(schedule):
                 if wait_for_pcm_index == index:
                     await asyncio.wait_for(heard.wait(), 8)
@@ -62,6 +69,11 @@ async def raw_replay(url, language, schedule, wait_for_pcm_index, cancel):
                     received = monotonic() - start
                     if isinstance(frame, str):
                         completion = json.loads(frame)
+                        if completion.get("type") == "segment_pacing.ready":
+                            if completion != {"type": "segment_pacing.ready", **(segment_pacing or {})}:
+                                raise RuntimeError(f"unexpected segment pacing acknowledgement {completion}")
+                            pacing_ready.set()
+                            continue
                         if completion.get("type") != "done":
                             raise RuntimeError(f"unexpected worker message {completion}")
                         break
@@ -75,6 +87,10 @@ async def raw_replay(url, language, schedule, wait_for_pcm_index, cancel):
                         if cancel:
                             hits["cancel_sent"] = monotonic() - start
                             await transmit({"type": "cancel"})
+                    if (cancel_at_gap_samples is not None and hits["cancel_sent"] is None and heard.is_set()
+                            and len(frame) == 2 * cancel_at_gap_samples and not any(frame)):
+                        hits["cancel_sent"] = monotonic() - start
+                        await transmit({"type": "cancel"})
             await sender
         finally:
             if not sender.done():

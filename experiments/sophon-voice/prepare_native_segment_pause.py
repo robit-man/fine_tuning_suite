@@ -14,9 +14,10 @@ from types import SimpleNamespace
 import numpy as np
 import pyarrow.parquet as pq
 
-from audit_opening_breath import digest, read_pinned, words, write_json
+from audit_opening_breath import digest, read_pinned, write_json
 from prepare_expresso_read_pairs import SPEAKER_FOLDS, STYLES, load_waveforms, to_model_wav
 from stream_stop_guard import SOURCE_SHA256
+from training_suite.sophon_segment_pacing import segment_boundary
 from training_suite.sophon_speech import validate_speech_text
 from training_suite.training.sophon_voice.data import inspect_model_audio, transcript_digest
 
@@ -81,10 +82,9 @@ def boundary_positions(segments):
     found = []
     count = 0
     for number, segment in enumerate(segments[:-1]):
-        count += len(words(segment))
-        suffix = segment.rstrip()[-1:]
-        kind = {"?": "question", "!": "exclamation", ".": "sentence"}.get(suffix, "clause")
-        found.append({"right_word": count, "kind": kind, "segment_words": len(words(segment)), "number": number})
+        kind, word_count = segment_boundary(segment)
+        count += word_count
+        found.append({"right_word": count, "kind": kind, "segment_words": word_count, "number": number})
     return found
 
 

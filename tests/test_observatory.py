@@ -413,6 +413,7 @@ def test_waiting_gate_survives_completed_diagnostics():
     assert store.view()["curricula"][0]["stages"][0]["status"] == "running"
     store.report({**job, "status": "done"})
     store.report({**job, "workflow": "old-attempt", "status": "failed"})
+    store.report({**job, "workflow": "live-service", "kind": "server", "status": "running"})
     assert store.view()["curricula"][0]["stages"][0]["status"] == "waiting"
     store.stage("voice", "qualify", status="done")
     assert store.view()["curricula"][0]["stages"][0]["status"] == "done"

@@ -204,17 +204,20 @@ class Store:
             ids = list(dict.fromkeys(list(stage.get("workflows") or []) +
                                      [w["id"] for w in active if w.get("stage") == stage["id"]]))
             linked = [workflows[w] for w in ids if w in workflows]
+            progress = [w for w in linked if w.get("kind") != "server"]
+            status_workflows = progress or linked
             stage["workflows"] = ids
             estimate_owner = stage.get("estimated_workflow")
             estimated_end = stage.get("estimated_end")
             active_estimate = estimated_end is not None and (
                 estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
             )
-            if linked:  # the current run, if any, decides when the stage started
-                current = [w for w in linked if w["status"] in ("running", "stale", "waiting")] or linked
+            if status_workflows:
+                current = [w for w in status_workflows if w["status"] in ("running", "stale", "waiting")]
+                current = current or status_workflows
                 stage["started"] = min(w.get("started", now) for w in current)
-            if linked and stage.get("status") not in ("done", "skipped", "failed"):
-                states = {w["status"] for w in linked}
+            if status_workflows and stage.get("status") not in ("done", "skipped", "failed"):
+                states = {w["status"] for w in status_workflows}
                 if states & {"running", "stale", "waiting"}:
                     stage["status"] = "running"
                 elif stage.get("status") != "waiting":
@@ -225,9 +228,9 @@ class Store:
                     else:
                         stage.setdefault("status", "pending")
                 if stage["status"] == "done":
-                    stage["finished"] = max(w.get("updated", now) for w in linked)
-                etas = [w.get("eta_seconds") if w["status"] == "running" else None for w in linked
-                        if w["status"] in ("pending", "running", "stale", "waiting") and w.get("kind") != "server"]
+                    stage["finished"] = max(w.get("updated", now) for w in status_workflows)
+                etas = [w.get("eta_seconds") if w["status"] == "running" else None for w in progress
+                        if w["status"] in ("pending", "running", "stale", "waiting")]
                 stage["eta_seconds"] = max((eta for eta in etas if eta is not None), default=None)
                 stage["eta_partial"] = stage["eta_seconds"] is not None and None in etas
             planned_left = stage.get("estimate_minutes")

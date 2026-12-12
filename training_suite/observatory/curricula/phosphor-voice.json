@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 198,
+  "revision": 199,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -902,7 +902,7 @@
       "id": "delivery-native-quoted-role-gateway-qualification",
       "title": "Qualify quoted roles, replacement wording and retention on native audio",
       "status": "waiting",
-      "note": "Checkpoint 144 is sealed and loaded with the verified parent on CPU. Grouped validation loss fell from 0.690 to 0.489. The repaired evaluator is queued for a shared GPU slot to compare 63 audio cases and 24 typed tool cases per arm. Independent gateway playback and listener checks remain open."
+      "note": "Checkpoint 144 is sealed and grouped validation loss fell from 0.690 to 0.489. The paired evaluator loaded on a 16,000 MiB shared GPU 1 scope with 38 frozen BF16 expert banks on the host. It compares 63 sealed audio cases and 24 typed tool cases per arm while the fit uses its existing GPU 2 scope. Deployed playback and independent listening gates remain open."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

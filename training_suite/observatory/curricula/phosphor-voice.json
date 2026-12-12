@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 214,
+  "revision": 215,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -158,6 +158,12 @@
       "title": "Qualify the selected emphasis control on reserved actors and scripts",
       "status": "failed",
       "note": "Both recognizers scored all 48 waveforms. All 12 neutral controls matched exactly. Acoustic loss fell from 1.726 to 1.562 on 11 comparable pairs. CTC added one word edit over 117 words, and both recognizers lost the same marked neighborhood. The reserved gate retains stock."
+    },
+    {
+      "id": "expression-cursor-emphasis-feasibility",
+      "title": "Measure the available emphasis range with per-utterance word retention",
+      "status": "done",
+      "note": "On 59 training takes across 33 scripts, the three captured gains can order at most 74/118 steps with stock as midpoint and lexical retention on both recognizers. The target is 89. Letting the midpoint vary after scoring raises the optimistic bound to 99/118. No policy was fit."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

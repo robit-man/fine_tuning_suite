@@ -64,6 +64,8 @@ that workflow is running and the stage uses live timing again when the estimate 
 A curriculum reload preserves that countdown for the same unfinished stage.
 Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
 the stage returns to waiting when its workflows finish until a stage report records the gate decision.
+When the only unfinished workflow is waiting, the stage retains its full planned duration. Its countdown
+begins when a workflow reports running. Unknown admission time makes the curriculum estimate partial.
 
 Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
 

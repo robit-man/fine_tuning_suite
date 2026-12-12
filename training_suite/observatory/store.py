@@ -83,6 +83,9 @@ class Store:
             if (attached and previous_status == "pending" and event.get("status") is None
                     and not event.get("backfill") and workflow.get("done", 0) > (previous_done or 0)):
                 workflow["status"] = "running"
+            if workflow["status"] == "running":
+                running_since = now if previous_status in ("pending", "waiting") else workflow["started"]
+                workflow.setdefault("_running_since", running_since)
             for key, value in (event.get("metrics") or {}).items():
                 if isinstance(value, (int, float)):
                     series = workflow["metrics"].setdefault(key, [])
@@ -215,14 +218,17 @@ class Store:
             active_estimate = estimated_end is not None and (
                 estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
             )
-            if status_workflows:
-                current = [w for w in status_workflows if w["status"] in ("running", "stale", "waiting")]
-                current = current or status_workflows
-                stage["started"] = min(w.get("started", now) for w in current)
+            current = [w for w in status_workflows if w["status"] in ("running", "stale")]
+            started = current or [w for w in status_workflows if w["status"] not in ("pending", "waiting")]
+            if started:
+                stage["started"] = min(w.get("_running_since", w.get("started", now)) for w in started)
             if status_workflows and stage.get("status") not in ("done", "skipped", "failed"):
                 states = {w["status"] for w in status_workflows}
-                if states & {"running", "stale", "waiting"}:
+                if current:
                     stage["status"] = "running"
+                elif "waiting" in states:
+                    stage["status"] = "waiting"
+                    known = False
                 elif stage.get("status") != "waiting":
                     if "failed" in states:
                         stage["status"] = "failed"

@@ -475,6 +475,33 @@ def test_waiting_gate_survives_completed_diagnostics():
     assert store.view()["curricula"][0]["stages"][0]["status"] == "done"
 
 
+def test_queued_gpu_stages_keep_their_planned_time_until_admission(monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [
+        {"id": "fit", "status": "waiting", "estimate_minutes": 20},
+        {"id": "eval", "status": "waiting", "estimate_minutes": 10},
+    ]})
+    for stage in ("fit", "eval"):
+        store.report({"workflow": stage, "curriculum": "voice", "stage": stage, "status": "waiting"})
+
+    now += 100
+    queued = store.view()["curricula"][0]
+    assert [stage["status"] for stage in queued["stages"]] == ["waiting", "waiting"]
+    assert queued["planned_seconds"] == 1800
+    assert not queued["remaining_complete"]
+
+    store.report({"workflow": "fit", "status": "running"})
+    now += 20
+    admitted = store.view()["curricula"][0]
+    fit, evaluation = admitted["stages"]
+    assert fit["status"] == "running"
+    assert fit["started"] == 1100 and fit["left_seconds"] == 1180
+    assert evaluation["status"] == "waiting" and evaluation["left_seconds"] == 600
+    assert admitted["remaining_seconds"] == 1780
+
+
 def test_reattaching_finished_feed_preserves_activity_time(tmp_path):
     snapshot = tmp_path / "snapshot.json"
     store = Store(snapshot)

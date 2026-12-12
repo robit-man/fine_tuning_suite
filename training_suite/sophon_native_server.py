@@ -54,6 +54,22 @@ def _valid_sha256(value) -> bool:
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
+def _speech_variant_settings(value, language):
+    from training_suite.sophon_segment_pacing import SegmentPacing
+
+    if isinstance(value, str):
+        return value, None
+    if (not isinstance(value, dict) or set(value) != {"url", "segment_pacing"}
+            or not isinstance(value["url"], str)):
+        raise ValueError("speech_worker_variants requires named loopback Sophon URLs")
+    pacing = value["segment_pacing"]
+    if language != "en":
+        raise ValueError("segment pacing requires an English speech profile")
+    if not isinstance(pacing, dict) or set(pacing) != {"style", "strength"}:
+        raise ValueError("speech variant segment pacing requires style and strength")
+    return value["url"], SegmentPacing(**pacing)
+
+
 def read_profile(path: Path) -> dict:
     """Resolve local profile paths and check the operator-owned settings before CUDA load."""
     from training_suite.sophon_speech import LANGUAGES
@@ -106,11 +122,12 @@ def read_profile(path: Path) -> dict:
         from training_suite.sophon_speech import SophonSpeech
 
         variants = profile["speech_worker_variants"]
-        if not isinstance(variants, dict) or not all(isinstance(url, str) for url in variants.values()):
+        if not isinstance(variants, dict):
             raise ValueError("speech_worker_variants requires named loopback Sophon URLs")
-        for name, url in variants.items():
+        for name, settings in variants.items():
             speech_variant_path(name)
-            SophonSpeech(url)
+            url, pacing = _speech_variant_settings(settings, language)
+            SophonSpeech(url, segment_pacing=pacing)
     frames = profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES)
     if type(frames) is not int or not 0 < frames <= 6_000:
         raise ValueError("native acoustic input capacity must be between 1 and 6000 frames")
@@ -369,8 +386,10 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     worker_options = {"voice": profile.get("voice"), "allow_expression": expression != 0,
                       "end_fade_ms": profile.get("speech_end_fade_ms", 0)}
     variants = profile.get("speech_worker_variants", {})
-    speech_workers = {None: SophonSpeech(profile["speech_worker_url"], **worker_options),
-                      **{name: SophonSpeech(url, **worker_options) for name, url in variants.items()}}
+    speech_workers = {None: SophonSpeech(profile["speech_worker_url"], **worker_options)}
+    for name, settings in variants.items():
+        url, pacing = _speech_variant_settings(settings, profile["language"])
+        speech_workers[name] = SophonSpeech(url, segment_pacing=pacing, **worker_options)
     backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
     if variants:
         metadata["speech_worker_variants"] = sorted(variants)

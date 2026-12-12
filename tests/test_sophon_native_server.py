@@ -41,6 +41,33 @@ def test_speech_worker_variants_are_operator_named_and_loopback_only(profile_fil
             read_profile(profile_file)
 
 
+def test_native_speech_variant_pacing_is_explicitly_scoped(profile_file):
+    from training_suite.sophon_native_server import _speech_variant_settings
+    from training_suite.sophon_segment_pacing import SegmentPacing
+
+    profile = json.loads(profile_file.read_text())
+    worker = "ws://127.0.0.1:8122/tts"
+    paced = {"url": worker, "segment_pacing": {"style": "happy", "strength": .5}}
+    profile["speech_worker_variants"] = {"legacy": worker, "paced": paced}
+    profile_file.write_text(json.dumps(profile))
+    variants = read_profile(profile_file)["speech_worker_variants"]
+    assert _speech_variant_settings(variants["legacy"], "en") == (worker, None)
+    assert _speech_variant_settings(variants["paced"], "en") == (worker, SegmentPacing("happy", .5))
+
+    for invalid, message in (
+        ({**paced, "url": "ws://example.test:8122/tts"}, "loopback"),
+        ({**paced, "segment_pacing": {"style": "happy", "strength": 2}}, "between 0 and 1.5"),
+    ):
+        profile["speech_worker_variants"]["paced"] = invalid
+        profile_file.write_text(json.dumps(profile))
+        with pytest.raises(ValueError, match=message):
+            read_profile(profile_file)
+    profile["speech_worker_variants"]["paced"] = paced
+    profile_file.write_text(json.dumps({**profile, "language": "ja"}))
+    with pytest.raises(ValueError, match="English speech profile"):
+        read_profile(profile_file)
+
+
 def test_profile_accepts_pinned_qwen4_codec(profile_file):
     pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64}
     profile_file.write_text(json.dumps({**json.loads(profile_file.read_text()), "qwen4": pins}))

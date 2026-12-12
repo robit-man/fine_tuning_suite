@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 186,
+  "revision": 188,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -876,6 +876,20 @@
       "status": "done",
       "estimate_minutes": 15,
       "note": "Both uninterrupted controls and all four interruptions completed with the deployed client, live Talker, recorded input and isolated monitor. Old output ended 8–12 ms after VAD at the monitor. Both physical analog mic ports were unavailable."
+    },
+    {
+      "id": "delivery-native-pause-gateway",
+      "title": "Compare stock and paced speech through the native response model",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "Three of six extended recorded-input trials played. The paced same-text gap rose from 120 to 133 ms. Both ordinary ticket replies paraphrased the script and needed about 34 seconds to first PCM. A malformed tool call prevented one replacement. Both platform attempts failed."
+    },
+    {
+      "id": "delivery-native-pause-gateway-recovery",
+      "title": "Repair native response recovery and repeat the paced comparison",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Preserve the native tool contract in the isolated replay, trace committed audio and interrupted prefills, and verify exact spoken script retention and replacement playback."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

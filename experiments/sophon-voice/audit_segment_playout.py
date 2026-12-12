@@ -81,6 +81,8 @@ def feed(pcm, sink):
 def drive(args, directory, first, second, delay, input_sink, output_sink):
     event_path = directory / "events.jsonl"
     command = deployed_client_command(args, event_path, input_sink, output_sink)
+    if getattr(args, "trace_final_text", False):
+        command.append("--trace-final-text")
     error = None
     injected = None
     with monitor_audio(output_sink) as (chunks, monitor):
@@ -89,7 +91,17 @@ def drive(args, directory, first, second, delay, input_sink, output_sink):
                                        cwd=args.deployed_suite,
                                        env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": str(args.deployed_suite)}) as client:
                 feed(first, input_sink)
-                wait_for(client, lambda: any(row["rms"] >= SILENCE_RMS for row in monitor), 15, "first output at the monitor")
+
+                def first_output():
+                    if any(row["rms"] >= SILENCE_RMS for row in monitor):
+                        return True
+                    failed = next((row["generation"] for row in events(event_path) if row["type"] == "response.done"
+                                   and row.get("status") == "error"), None)
+                    if failed is not None:
+                        raise RuntimeError(f"Native response failed before playback for generation {failed}")
+                    return False
+
+                wait_for(client, first_output, getattr(args, "first_output_timeout", 15), "first output at the monitor")
                 if delay is not None:
                     sleep(delay)
                     injected = monotonic_ns()
@@ -101,11 +113,20 @@ def drive(args, directory, first, second, delay, input_sink, output_sink):
                     if first_generation is None:
                         return False
                     if delay is None:
-                        return any(row["type"] == "playback.acknowledged" and row["generation"] == first_generation for row in rows)
-                    return any(row["type"] == "playback.acknowledged" and row["generation"] > first_generation
-                               and row["monotonic_ns"] > injected for row in rows)
+                        generations = {first_generation}
+                    else:
+                        generations = {row["generation"] for row in rows if row["type"] == "input.committed"
+                                       and row["generation"] > first_generation and row["monotonic_ns"] > injected}
+                    failed = {row["generation"] for row in rows if row["type"] == "response.done"
+                              and row.get("status") == "error"}
+                    if failed & generations:
+                        raise RuntimeError(f"Native response failed for generation {min(failed & generations)}")
+                    drained = {row["generation"] for row in rows if row["type"] == "client.playback_drained"}
+                    return any(row["type"] == "playback.acknowledged" and row["generation"] in drained & generations
+                               for row in rows)
 
-                wait_for(client, acknowledged, 18, "playback acknowledgement for the expected turn")
+                wait_for(client, acknowledged, getattr(args, "playback_timeout", 18),
+                         "playback acknowledgement for the expected turn")
                 sleep(.15)
         except (OSError, RuntimeError, SubprocessError) as exc:
             error = str(exc)

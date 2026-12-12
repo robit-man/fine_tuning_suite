@@ -170,6 +170,19 @@ For tools, add `mcp` with the local stdio `command`, its `args` array, and an ex
 
 To compare speech workers with the same loaded backplane, register their loopback URLs in `speech_worker_variants`. For example, `"speech_worker_variants": {"guard": "ws://127.0.0.1:8121/tts"}` exposes `/acoustic/guard` on the native server. The default worker is available at `/acoustic`. Both routes share the model, tool configuration, speech settings, access checks, and single-session limit. Close the first client connection before switching routes.
 
+A named variant can also set the original Talker's English segment pacing. The worker must support the control and acknowledge it before the server sends speech. The strength ranges from 0 to 1.5. Use an original Talker started with the verified segment pacing fit.
+
+```json
+{
+  "speech_worker_variants": {
+    "paced": {
+      "url": "ws://127.0.0.1:8121/tts",
+      "segment_pacing": {"style": "enunciated", "strength": 1}
+    }
+  }
+}
+```
+
 Select a registered route with `sophon-live-mic --url ws://127.0.0.1:8765/acoustic/guard`. The server declares the selected name in `session.ready.speech_variant` and the client includes it in the diagnostic event log.
 
 After `session.ready`, send binary audio messages as a big-endian 32-bit sequence starting at zero followed by 640 bytes of input PCM. Send `input.speech_stopped` with `through_seq`. Commit the `generation` from `input.staged` using `input.commit`. Output PCM uses a big-endian 64-bit generation and 32-bit sequence header followed by 24 kHz PCM16LE. Text, tool calls, and tool results are separate JSON events. Send `input.speech_started` to interrupt. Drop buffered PCM through the generation named in `response.cancel`. Send `playback.finished` with the generation after playback completes. The client supplies speech boundaries and owns the playback queue. `probe_native_acoustic_websocket.py` runs the fixed Seattle circuit over this protocol and records received PCM and typed events.

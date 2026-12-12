@@ -34,3 +34,13 @@ def test_playout_measurement_uses_committed_numbers_after_discarded_drafts(monke
     assert result["old_monitor_after_vad_ms"] == 3
     assert result["replacement_playback_ack"]
     assert not result["first_playback_ack"]
+
+
+def test_gateway_script_check_ignores_only_supported_vocal_cues(monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(root / "experiments/phosphor-prism"))
+    monkeypatch.syspath_prepend(str(root / "experiments/sophon-voice"))
+    audit = importlib.import_module("audit_segment_gateway")
+    assert audit.contains_words("The [breath] <strong>lantern</strong> is on.", "The lantern is on.")
+    assert not audit.contains_words("The <think>lantern</think> is on.", "The lantern is on.")
+    assert not audit.contains_words("The lantern is lit.", "The lantern is on.")

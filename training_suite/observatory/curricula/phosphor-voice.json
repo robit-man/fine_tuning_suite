@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 277,
+  "revision": 278,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1070,6 +1070,13 @@
       "title": "Expand quotation coaching with conversation-disjoint source material",
       "status": "running",
       "note": "Registered 54 source conversations across three quotation placements and three disjoint splits. The six-pair original Talker pilot admitted both quote-last pairs and neither quote-first nor quote-middle pair. The full remaining capture is running. Preserve every first-pass miss and compare split repair of failed caller recordings while retaining response WAVs."
+    },
+    {
+      "id": "delivery-native-quoted-role-context-fit",
+      "title": "Fit quoted performance and review with matched roles and tools",
+      "status": "waiting",
+      "estimate_minutes": 120,
+      "note": "Wait for completed paired lexical admission and a compatible GPU 2 lease. Use 288 updates with the same warm start and first 288 replay positions from the prior schedule. Compare paired response openings across roles and show the live tool schemas during exact-transcript rehearsal. Keep the original held-out qualification."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

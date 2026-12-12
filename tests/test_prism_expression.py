@@ -320,6 +320,41 @@ def test_reply_contrast_keeps_only_the_earliest_divergent_tokens():
         reply_contrast(positive, replace(negative, input_ids=negative_ids + 1), tokens=2)
 
 
+def test_quotation_training_alternatives_use_only_the_other_role_from_the_same_scene():
+    from fit_prism_receipt_adapter import opposite_role_replies
+
+    first = ExpressionExample("gate-perform", "train", "neutral", 0, "first", b"pcm", "Say this. Close the gate.",
+                              "Close the gate.", "Close the gate.", "conversational_reply", "gate")
+    review = replace(first, name="gate-review", input_sha256="second", request="What kind of line is this? Close the gate.",
+                     verbatim="It gives an instruction.", response="It gives an instruction.")
+    retake = replace(first, level=2, response="[breath] Close the gate.")
+    assert opposite_role_replies([first, review, retake]) == {
+        "gate-perform": "It gives an instruction.", "gate-review": "Close the gate.",
+    }
+    with pytest.raises(ValueError, match="training recordings"):
+        opposite_role_replies([first, replace(review, split="holdout")])
+    with pytest.raises(ValueError, match="two distinct responses"):
+        opposite_role_replies([first])
+
+
+def test_quotation_transcript_replay_retains_the_native_tools_and_answer(monkeypatch):
+    import fit_prism_receipt_adapter as fitter
+
+    sample = ExpressionExample("perform", "train", "neutral", 0, "sample", b"pcm", "Say this aloud. The gate closed.",
+                               "The gate closed.", "The gate closed.")
+    tools = [{"type": "function", "function": {"name": "lookup"}}]
+    staged = object()
+
+    def capture(_backplane, messages, supplied, name):
+        assert supplied is tools and name == sample.name
+        assert messages[-2:] == [{"role": "user", "content": sample.request},
+                                {"role": "assistant", "content": sample.response}]
+        return staged
+
+    monkeypatch.setattr(fitter, "pack_text_history", capture)
+    assert fitter.pack_expression_transcript(None, "Voice session.", sample, tools) is staged
+
+
 def test_instruction_echo_contrast_uses_the_identical_acoustic_and_tool_prefix():
     messages = [
         {"role": "system", "content": "Answer the caller clearly.\n\nFollow the requested speaking style."},

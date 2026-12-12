@@ -41,6 +41,7 @@ class ScheduledTarget:
     no_tool_target: bool = False
     expression_role_pair: str | None = None
     instruction_contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
+    role_preference: bool = False
 
 
 ACOUSTIC_CYCLE = (
@@ -174,6 +175,13 @@ def pack_text_history(backplane, history, tools, name, *, only_final=False, devi
     return torch.tensor([ids], device=device), torch.tensor(positions, device=device), torch.tensor(target, device=device)
 
 
+def pack_expression_transcript(backplane, prompt, sample, tools):
+    messages = sample.messages(prompt)
+    messages[-1]["content"] = sample.request
+    messages.append({"role": "assistant", "content": sample.response})
+    return pack_text_history(backplane, messages, tools, sample.name)
+
+
 def answer_logits(backplane, sample):
     if isinstance(sample, Qwen4AudioInput):
         expected = sample.labels[0, 1:]
@@ -220,7 +228,7 @@ def reuse_initial_validation(path, digest, recipe):
     parent = json.loads(path.with_name("recipe.json").read_text())
     fields = ("profile_sha256", "cases", "acoustic_recipe_sha256", "acoustic_feature_sha256", "expression_render_sha256",
               "expression_screen_sha256", "expression_loader_sha256", "expression_tool_definitions",
-              "expression_tool_reading")
+              "expression_tool_reading", "expression_text_tool_context")
     if any(json.dumps(parent.get(key), sort_keys=True) != json.dumps(recipe.get(key), sort_keys=True) for key in fields):
         raise ValueError("initial validation did not use the same model, inputs and tool conditions")
     measured = json.loads(path.read_text())
@@ -248,11 +256,8 @@ def capture_transcript_teachers(backplane, profile, train, indices, samples, too
         if item.expression_case is None or not isinstance(item.sample, Qwen4AudioInput):
             continue
         sample = by_recording[(*item.expression_case, item.expression_recording)]
-        messages = sample.messages(profile["system_prompt"])
-        messages[-1]["content"] = sample.request
-        messages.append({"role": "assistant", "content": sample.response})
         tool_context = tools if item.no_tool_target else None
-        teacher = pack_text_history(backplane, messages, tool_context, sample.name)
+        teacher = pack_expression_transcript(backplane, profile["system_prompt"], sample, tool_context)
         logits, transcript_labels = answer_logits(backplane, teacher)
         acoustic_labels = item.sample.labels[0, 1:]
         acoustic_labels = acoustic_labels[acoustic_labels.ne(-100)]
@@ -292,6 +297,37 @@ def reply_contrast(direct, echoed, *, tokens=4):
     return retain_span(direct, direct_targets), retain_span(echoed, echoed_targets)
 
 
+def opposite_role_replies(samples):
+    """Use the other authored reply from each admitted training scene."""
+    scenes = {}
+    for sample in samples:
+        if not sample.role_contrast:
+            continue
+        if sample.split != "train":
+            raise ValueError("Quotation reply contrast must use training recordings")
+        replies = scenes.setdefault(sample.role_contrast, {})
+        previous = replies.setdefault(sample.name, sample.verbatim)
+        if previous != sample.verbatim:
+            raise ValueError("Delivery variants must preserve the role's response words")
+    alternatives = {}
+    for scene, replies in scenes.items():
+        perform, review = f"{scene}-perform", f"{scene}-review"
+        if replies.keys() != {perform, review} or replies[perform] == replies[review]:
+            raise ValueError("Quotation reply contrast requires two distinct responses from the same scene")
+        alternatives[perform] = replies[review]
+        alternatives[review] = replies[perform]
+    return alternatives
+
+
+def trim_answer_tail(sample):
+    end = int(sample.labels[0].ne(-100).nonzero(as_tuple=True)[0][-1]) + 1
+    return replace(
+        sample, input_ids=sample.input_ids[:, :end].clone(), labels=sample.labels[:, :end].clone(),
+        inputs_embeds=sample.inputs_embeds[:, :end].clone() if sample.inputs_embeds is not None else None,
+        position_ids=sample.position_ids[..., :end].clone() if sample.position_ids is not None else None,
+    )
+
+
 def instruction_echo_contrast(backplane, messages, audio, preferred, tools, *, section=0, tokens=4):
     system = messages[0]
     instructions = system.get("content")
@@ -300,16 +336,7 @@ def instruction_echo_contrast(backplane, messages, audio, preferred, tools, *, s
     blocks = [block.strip() for block in re.split(r"\n\s*\n", instructions) if block.strip()]
     rejected = backplane.pack(messages, audio, tools=tools, response=blocks[section % len(blocks)])
     direct, echo = reply_contrast(preferred, rejected, tokens=tokens)
-
-    def trim_tail(sample):
-        end = int(sample.labels[0].ne(-100).nonzero(as_tuple=True)[0][-1]) + 1
-        return replace(
-            sample, input_ids=sample.input_ids[:, :end].clone(), labels=sample.labels[:, :end].clone(),
-            inputs_embeds=sample.inputs_embeds[:, :end].clone() if sample.inputs_embeds is not None else None,
-            position_ids=sample.position_ids[..., :end].clone() if sample.position_ids is not None else None,
-        )
-
-    return trim_tail(direct), trim_tail(echo)
+    return trim_answer_tail(direct), trim_answer_tail(echo)
 
 
 def acoustic_replay(backplane, profile, recipe_path):
@@ -624,6 +651,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         recipe["initial_validation_sha256"] = args.initial_validation_sha256
     cycle = ACOUSTIC_CYCLE
     reviewed_preferences = {}
+    transcript_tools = expression_tools if args.expression_text_tool_context else None
     echo_tasks = ("conversational_reply",)
     if args.expression_reading_echo_contrast:
         echo_tasks += ("fixed_reading",)
@@ -640,6 +668,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 recipe["expression_tool_reading"] = True
         if args.expression_text_replay:
             cycle += ("expression_text",) * 2
+            if args.expression_text_tool_context:
+                recipe["expression_text_tool_context"] = True
         if args.expression_balance_cues:
             cycle = balanced_expression_cycle(cycle)
         if args.expression_group_first:
@@ -656,6 +686,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             recipe.update(expression_echo_tokens=4, expression_echo_margin=0.5)
         if args.expression_echo_contrast:
             recipe["expression_echo_contrast"] = args.expression_echo_contrast
+        if args.expression_role_reply_contrast:
+            recipe["expression_role_reply_contrast"] = "same_scene_opposite_role_verbatim"
         if args.expression_instruction_echo_contrast:
             recipe["expression_instruction_echo_contrast"] = args.expression_instruction_echo_contrast
             recipe["expression_instruction_echo_source"] = "system_paragraph_by_recording_and_tool_context"
@@ -726,6 +758,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         validation.update(literal_validation)
     if expression:
         audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
+        role_alternatives = opposite_role_replies(expression["train"]) if args.expression_role_reply_contrast else {}
 
         @torch.no_grad()
         def pack_expression(sample, tools=None, kind="expression"):
@@ -735,14 +768,19 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             contrast = None
             instruction_contrast = None
             alternative = reviewed_preferences.get((sample.name, sample.level, sample.input_sha256, tools is not None))
-            request_echo = alternative is None and args.expression_echo_contrast and sample.task in echo_tasks
+            role_alternative = role_alternatives.get(sample.name) if alternative is None else None
+            request_echo = alternative is None and role_alternative is None and args.expression_echo_contrast and sample.task in echo_tasks
             instruction_echo = args.expression_instruction_echo_contrast and sample.task == "conversational_reply"
-            if request_echo or instruction_echo:
+            if request_echo or instruction_echo or role_alternative is not None:
                 # Keep expression tags in the main target and compare lexical reply starts separately.
                 preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
             if alternative is not None:
                 rejected = backplane.pack(messages, encoded, tools=tools, response=alternative)
                 contrast = reply_contrast(packed, rejected, tokens=recipe["expression_echo_tokens"])
+            elif role_alternative is not None:
+                rejected = backplane.pack(messages, encoded, tools=tools, response=role_alternative)
+                direct, opposite = reply_contrast(preferred, rejected, tokens=recipe["expression_echo_tokens"])
+                contrast = trim_answer_tail(direct), trim_answer_tail(opposite)
             elif request_echo:
                 echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
                 contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
@@ -756,7 +794,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 kind = expression_sampling_kind(kind, sample)
             return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
                                    observed_preference=alternative is not None, no_tool_target=tools is not None,
-                                   expression_role_pair=sample.role_contrast, instruction_contrast=instruction_contrast)
+                                   expression_role_pair=sample.role_contrast, instruction_contrast=instruction_contrast,
+                                   role_preference=role_alternative is not None)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -782,17 +821,15 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if args.expression_text_replay:
             @torch.no_grad()
             def pack_expression_text(sample):
-                messages = sample.messages(profile["system_prompt"])
-                messages[-1]["content"] = sample.request
-                messages.append({"role": "assistant", "content": sample.response})
-                return pack_text_history(backplane, messages, None, sample.name)
+                return pack_expression_transcript(backplane, profile["system_prompt"], sample, transcript_tools)
 
             for sample in expression["train"]:
                 kind = "expression_text"
                 if args.expression_balance_cues:
                     kind = expression_sampling_kind(kind, sample)
                 train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level),
-                                             expression_recording=sample.input_sha256, expression_role_pair=sample.role_contrast))
+                                             expression_recording=sample.input_sha256, expression_role_pair=sample.role_contrast,
+                                             no_tool_target=transcript_tools is not None))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume and not args.defer_generation_eval:
@@ -805,7 +842,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             frozen_tools = args.out / "expression-reference-tools.jsonl"
             if not args.resume and not args.defer_generation_eval:
                 expression_eval(backplane, profile, expression["holdout"], None, frozen_text,
-                                transcripts=holdout_transcripts)
+                                transcripts=holdout_transcripts, tools=transcript_tools)
                 independent_eval(backplane, cases["holdout"], frozen_tools, profile["max_new_tokens"])
     torch.manual_seed(args.seed)
     if "adapter" in profile["qwen4"]:
@@ -956,7 +993,11 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if item.expression_case is not None:
             row["expression_case"], row["expression_level"] = item.expression_case
         if contrast_loss is not None:
-            key = "observed_preference_loss" if item.observed_preference else "echo_contrast_loss"
+            key = "echo_contrast_loss"
+            if item.observed_preference:
+                key = "observed_preference_loss"
+            elif item.role_preference:
+                key = "role_reply_contrast_loss"
             row[key] = float(contrast_loss.detach())
         if instruction_loss is not None:
             row["instruction_echo_loss"] = float(instruction_loss.detach())
@@ -1003,7 +1044,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if args.expression_text_replay:
             candidate_text = args.out / "expression-candidate-transcript.json"
             expression_eval(backplane, profile, expression["holdout"], None, candidate_text,
-                            transcripts=holdout_transcripts)
+                            transcripts=holdout_transcripts, tools=transcript_tools)
             receipt["exact_transcript_control"] = {"reference_sha256": sha(frozen_text),
                                                    "candidate_sha256": sha(candidate_text)}
             receipt["typed_reference_sha256"] = sha(frozen_tools)
@@ -1043,6 +1084,8 @@ def main():
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
                         help="Mix in exact-transcript versions of the screened acoustic expression prompts")
+    parser.add_argument("--expression-text-tool-context", action="store_true",
+                        help="Keep the same live tool schemas visible on transcript replay")
     parser.add_argument("--expression-transcript-distill-weight", type=float, default=0.0,
                         help="Distill from the initial adapter on exact transcripts of scheduled training audio")
     parser.add_argument("--expression-tool-context", action="store_true",
@@ -1061,6 +1104,8 @@ def main():
                         help="Pin non-expression replay indices to a previous recording-schedule.json")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
+    parser.add_argument("--expression-role-reply-contrast", action="store_true",
+                        help="Use the opposite role's authored reply for the existing preference loss on matched scenes")
     parser.add_argument("--expression-instruction-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over reciting the active system instructions")
     parser.add_argument("--expression-reading-echo-contrast", action="store_true",
@@ -1093,6 +1138,10 @@ def main():
         parser.error("expression transcript distillation requires transcript replay")
     if args.expression_reading_echo_contrast and not args.expression_echo_contrast:
         parser.error("reading echo contrast requires a positive expression echo contrast weight")
+    if args.expression_role_reply_contrast and not args.expression_echo_contrast:
+        parser.error("role reply contrast uses the expression echo contrast weight")
+    if args.expression_text_tool_context and not (args.expression_text_replay and args.expression_tool_context):
+        parser.error("text tool context requires transcript replay and the live tool-context rehearsal")
     if bool(args.expression_review) != bool(args.expression_review_sha256):
         parser.error("observed expression preferences require a review and its SHA-256")
     if args.expression_review and not (args.expression_echo_contrast and args.expression_replay_schedule):
@@ -1145,8 +1194,9 @@ def main():
         from prism_expression_fit_data import load_examples
 
         expression = load_examples(args.expression_renders, args.expression_screen)
-        if args.expression_role_pairs_first and not any(sample.role_contrast for sample in expression["train"]):
-            parser.error("role-pair priority requires screened paired roles in the training split")
+        if (args.expression_role_pairs_first or args.expression_role_reply_contrast) and not any(
+                sample.role_contrast for sample in expression["train"]):
+            parser.error("quotation role training requires screened paired roles in the training split")
         if args.expression_balance_cues:
             for lane, slots in EXPRESSION_CUE_EXPOSURE.items():
                 available = {expression_sampling_kind(lane, sample) for sample in expression["train"]

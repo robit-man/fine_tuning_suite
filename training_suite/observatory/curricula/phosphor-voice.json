@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 201,
+  "revision": 202,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -909,6 +909,12 @@
       "title": "Expand and independently screen quoted-role training data",
       "status": "waiting",
       "note": "Prepare 28 new paired scenes across training, validation and holdout. Screen both roles for lexical fidelity in the caller recording and reply. Keep the existing gateway evaluation sealed."
+    },
+    {
+      "id": "delivery-native-quoted-role-paired-continuation",
+      "title": "Continue quoted-role training if the selected checkpoint misses",
+      "status": "waiting",
+      "note": "Warm-start from the selected completed adapter only after the original exact quotation result is known. Use the screened expanded corpus, paired-scene priority and pinned typed and acoustic replay positions."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

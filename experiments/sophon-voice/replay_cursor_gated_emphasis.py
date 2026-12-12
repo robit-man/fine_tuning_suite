@@ -26,7 +26,22 @@ def gated_key_value(engine, block, token_positions):
     return keys, values
 
 
-def gated_step(original):
+def ramped_key_value(engine, block, token_positions):
+    reached = engine.changed_rows & (token_positions <= engine.cur[:, None])
+    # Use the previous step's advancing cursor. At the row boundary the
+    # original K/V is exact, and one token later the directed K/V is exact.
+    fraction = (engine.cf[:, None] - token_positions).clamp(0, 1)
+    fraction = torch.where(reached, fraction, 0.0)[:, None, :, None]
+    memory = []
+    for original, directed in ((engine.ck[block], engine.changed_k[block]),
+                               (engine.cv[block], engine.changed_v[block])):
+        blend = fraction.to(original.dtype)
+        mixed = torch.lerp(original, directed, blend)
+        memory.append(torch.where(blend == 0, original, torch.where(blend == 1, directed, mixed)))
+    return tuple(memory)
+
+
+def gated_step(original, key_value=gated_key_value):
     class GatedAttention(NodeTransformer):
         changed = 0
 
@@ -45,12 +60,12 @@ def gated_step(original):
     tree.visit(syntax)
     if tree.changed != 1:
         raise ValueError("Expected one native cross-attention call in the pinned decoder step")
-    env = {**method.__globals__, "gated_key_value": gated_key_value}
+    env = {**method.__globals__, "gated_key_value": key_value}
     exec(compile(fix_missing_locations(syntax), method.__code__.co_filename, "exec"), env)
     return env["_step"]
 
 
-def attach(module, scope):
+def attach(module, scope, key_value=gated_key_value):
     engine = module.Engine
     state = local()
     native_scope = scope.scoped_memory
@@ -94,7 +109,7 @@ def attach(module, scope):
         self.changed_rows[slot, :extent].copy_(mask[:extent])
 
     # Capture the gated operation in the same native CUDA graph as the decoder.
-    step = gated_step(engine._step)
+    step = gated_step(engine._step, key_value)
     engine.__init__, engine.load, engine._step = init, load, step
     scope.scoped_memory = mark_memory
 
@@ -117,7 +132,28 @@ def self_check(module):
     assert torch.equal(gated_key_value(engine, 0, positions)[0][0, 0, 1], changed[0, 0, 0, 1])
     candidate = gated_step(module.Engine._step)
     assert candidate.__wrapped__.__code__.co_name == "_step"
-    print("Two-slot mask and pinned native step preflight passed.")
+
+    engine.ck, engine.cv = stock.float(), (stock + 100).float()
+    engine.changed_k, engine.changed_v = changed.float(), (changed + 100).float()
+    engine.cur = torch.tensor([1, 1])
+    engine.cf = torch.tensor([1.0, 1.25])
+    keys, values = ramped_key_value(engine, 0, positions)
+    assert torch.equal(keys[0], engine.ck[0, 0])
+    assert torch.equal(keys[1, 0, 0], engine.changed_k[0, 1, 0, 0])
+    assert torch.equal(keys[1, 0, 1:], engine.ck[0, 1, 0, 1:])
+    assert torch.equal(values, keys + 100)
+    engine.cf[0] += 0.5
+    keys, values = ramped_key_value(engine, 0, positions)
+    assert torch.equal(keys[0, 0, 1], engine.ck[0, 0, 0, 1] + 8.5)
+    assert torch.equal(keys[0, 0, 2], engine.ck[0, 0, 0, 2])
+    assert torch.equal(values, keys + 100)
+    engine.cur[0] += 1
+    engine.cf[0] += 0.5
+    keys, _ = ramped_key_value(engine, 0, positions)
+    assert torch.equal(keys[0, 0, 1], engine.changed_k[0, 0, 0, 1])
+    assert torch.equal(keys[0, 0, 2], engine.ck[0, 0, 0, 2])
+    assert gated_step(module.Engine._step, ramped_key_value).__wrapped__.__code__.co_name == "_step"
+    print("Two-slot hard gate, fractional ramp and pinned native step preflight passed.")
 
 
 def main():
@@ -132,11 +168,11 @@ def main():
         self_check(module)
         return
     mode = os.environ["EMPHASIS_ATTENTION_MODE"]
-    if mode not in {"stock", "cursor"}:
-        raise ValueError("Expected stock or cursor treatment")
+    if mode not in {"stock", "cursor", "ramp"}:
+        raise ValueError("Expected stock, cursor or ramp treatment")
     scope = importlib.import_module("replay_local_native_emphasis")
-    attach(module, scope)
-    if mode == "cursor":
+    attach(module, scope, ramped_key_value if mode == "ramp" else gated_key_value)
+    if mode != "stock":
         scope.launch()
     else:
         runpy.run_path(os.environ["SCOPED_CAPTURE_ENTRY"], run_name="__main__")

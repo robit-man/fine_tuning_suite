@@ -83,12 +83,25 @@ test("late cancellation cannot stop direct playback or count a stopped reply as 
   message({type: "response.done", generation: 1});
   run('silence(); newOutput("direct", element("speech-status"), "Generation complete."); play(new Uint8Array(1920))');
   message({type: "response.cancel", generation: 1});
+  message({type: "response.text", generation: 1, text: "Discarded reply"});
   buffers[0].onended();
   assert.equal(buffers[0].stopped, true);
   assert.equal(buffers[1].stopped, undefined);
+  assert.equal(element("result").textContent, "");
   assert.equal(run('logs.filter(row => row.type === "playback.drained").length'), 0);
   run("finishOutput(currentOutput)");
   buffers[1].onended();
   assert.equal(element("speech-status").textContent, "Generation complete.");
   assert.equal(run('logs.find(row => row.type === "playback.drained").source'), "direct");
+});
+
+test("a failed streamed turn discards its queued audio and retains the error", () => {
+  const {run, buffers, message, element} = browser();
+  message({type: "input.committed", generation: 1, queued: 0});
+  run("play(new Uint8Array(1920))");
+  message({type: "response.error", generation: 1, reason: "Model disconnected"});
+  buffers[0].onended();
+  assert.equal(buffers[0].stopped, true);
+  assert.equal(element("conversation-status").textContent, "Model disconnected");
+  assert.equal(run('logs.filter(row => row.type === "playback.drained").length'), 0);
 });

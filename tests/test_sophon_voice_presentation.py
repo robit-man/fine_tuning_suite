@@ -213,6 +213,115 @@ def test_live_pacing_is_forwarded_and_each_queued_turn_keeps_its_selection(tmp_p
     asyncio.run(check())
 
 
+@pytest.mark.parametrize("progressive", [True, False])
+def test_lab_reads_pcm_while_a_committed_model_reply_is_still_streaming(tmp_path, monkeypatch, progressive):
+    module = live_lab(monkeypatch)
+    monkeypatch.setattr(module, "SileroSpeechProbability", lambda _: None)
+    (tmp_path / "sessions").mkdir()
+    prefix = "The first train will leave at noon."
+    tail = "Please wait next to the main entrance."
+    started = []
+    events = []
+    chunks = []
+
+    async def check():
+        finished = asyncio.Event()
+
+        async def answer(_http, _messages):
+            yield prefix + " "
+            if progressive:
+                await finished.wait()
+            yield tail
+
+        class Talker:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def frames(self, phrase, language, *, cancelled):
+                started.append((phrase, language))
+                if phrase != tail:
+                    yield b"\x00\x10"
+                if phrase != prefix:
+                    yield b"\x01\x20"
+
+        class Socket:
+            async def send_json(self, event):
+                events.append(event["type"])
+
+            async def send_bytes(self, frame):
+                events.append(module.HEADER.unpack(frame[:module.HEADER.size]))
+                chunks.append(frame[module.HEADER.size:])
+                finished.set()
+
+        monkeypatch.setattr(module, "SophonSpeech", Talker)
+        config = SimpleNamespace(state=tmp_path, vad=None, talker="ws://127.0.0.1:20871/tts",
+                                 progressive_speech=progressive)
+        lab = SimpleNamespace(config=config, answer=answer, speech_lanes=asyncio.Semaphore(1))
+        conversation = module.Conversation(lab, Socket(), None, {})
+        await asyncio.wait_for(conversation.reply(1, "queued_text", "Next departure", None, None, None), 5)
+        assert conversation.history[-1]["content"] == prefix + " " + tail
+
+    asyncio.run(check())
+    if progressive:
+        assert started == [(prefix, "en"), (tail, "en")]
+        assert [event for event in events if isinstance(event, tuple)] == [(1, 0), (1, 1), (1, 2)]
+        assert chunks == [b"\x00\x10", module.STOCK_BOUNDARY_PCM, b"\x01\x20"]
+        assert events.index("response.speech_prefix") < events.index((1, 0)) < events.index("response.text")
+    else:
+        assert started == [(prefix + " " + tail, "en")]
+        assert [event for event in events if isinstance(event, tuple)] == [(1, 0), (1, 1)]
+        assert events.index("response.text") < events.index((1, 0))
+
+
+def test_cancelling_progressive_lab_speech_closes_the_decoder_and_talker(tmp_path, monkeypatch):
+    module = live_lab(monkeypatch)
+    monkeypatch.setattr(module, "SileroSpeechProbability", lambda _: None)
+    (tmp_path / "sessions").mkdir()
+
+    async def check():
+        first = asyncio.Event()
+        closed = []
+        events = []
+
+        async def answer(_http, _messages):
+            try:
+                yield "The first train will leave at noon. "
+                await asyncio.Future()
+            finally:
+                closed.append("decoder")
+
+        class Talker:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def frames(self, phrase, language, *, cancelled):
+                try:
+                    yield b"\x00\x10"
+                    cancelled.wait(timeout=2)
+                finally:
+                    closed.append("talker")
+
+        class Socket:
+            async def send_json(self, event):
+                events.append(event["type"])
+
+            async def send_bytes(self, frame):
+                first.set()
+
+        monkeypatch.setattr(module, "SophonSpeech", Talker)
+        config = SimpleNamespace(state=tmp_path, vad=None, talker="ws://127.0.0.1:20871/tts", progressive_speech=True)
+        lab = SimpleNamespace(config=config, answer=answer, cases=set(), speech_lanes=asyncio.Semaphore(1))
+        conversation = module.Conversation(lab, Socket(), None, {})
+        await conversation.queue("queued_text", "Next departure")
+        await asyncio.wait_for(first.wait(), 2)
+        await asyncio.wait_for(conversation.cancel(), 2)
+        assert sorted(closed) == ["decoder", "talker"]
+        assert "response.cancel" in events and "response.done" not in events
+        assert not conversation.history
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize("override,expected", [(None, "1"), ("2", "2")])
 def test_paced_clone_worker_selects_a_repeatable_render_cadence(tmp_path, monkeypatch, override, expected):
     pytest.importorskip("torch")

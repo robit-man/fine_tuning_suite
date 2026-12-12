@@ -393,15 +393,21 @@ function conversationMessage(message) {
       element("queue-count").textContent = `${event.queued} waiting`; element("result").textContent = ""; break;
     case "input.text": element("input").textContent = event.text; break;
     case "response.delta": if (event.generation > fence) element("result").textContent += event.text; break;
-    case "response.text": element("result").textContent = event.text; break;
+    case "response.text":
+      if (event.generation === generation && generation > fence) element("result").textContent = event.text;
+      break;
     case "response.done":
       if (currentOutput?.kind === "conversation" && currentOutput.generation === event.generation) {
         finishOutput(currentOutput);
       }
       break;
     case "queue.updated": element("queue-count").textContent = `${event.count} waiting`; break;
-    case "input.rejected":
-    case "response.error": feedback.textContent = event.reason; break;
+    case "input.rejected": feedback.textContent = event.reason; break;
+    case "response.error":
+      fence = Math.max(fence, event.generation);
+      silence("conversation", event.generation);
+      if (event.generation === generation) feedback.textContent = event.reason;
+      break;
   }
 }
 

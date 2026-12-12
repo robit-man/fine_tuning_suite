@@ -33,6 +33,8 @@ POINT_TAGS = frozenset(
     {"[breath]", "[laughter]", "[cough]", "[sigh]", "[cry]", "[clear]", "[gasp]"}
 )
 SPAN_TAGS = frozenset({"strong", "laughter"})
+_TALKER_SENTENCE_BOUNDARY = re.compile(r"[。！？!?\n]|[.](?=\s)")
+_TALKER_ENGLISH_MIN_CHARS = 25
 MARKUP = re.compile(r"\[[^\[\]]*\]|</?[a-z_]+>|[\[\]<>\{\}`|]")
 TRANSCRIPT_ENVELOPE = re.compile(
     r"\s*<speech_transcript>([^<>]*)</speech_transcript>"
@@ -152,6 +154,24 @@ def validate_speech_text(text: str) -> None:
             raise ValueError("unsupported markup or structured content in speech text")
     if stack:
         raise ValueError("unclosed expressive tag")
+
+
+def speakable_sentence(text: str) -> str | None:
+    """Return one complete public sentence at a boundary the native Talker supports."""
+    text = text.lstrip()
+    for boundary in _TALKER_SENTENCE_BOUNDARY.finditer(text):
+        sentence = text[:boundary.end()].rstrip()
+        if len(sentence) < _TALKER_ENGLISH_MIN_CHARS:
+            continue
+        if (boundary.group() == "\n" or not text[boundary.end():boundary.end() + 1].isspace()
+                or len(MARKUP.sub("", sentence).strip()) < _TALKER_ENGLISH_MIN_CHARS):
+            return None
+        try:
+            validate_speech_text(sentence)
+        except ValueError:
+            return None
+        return sentence
+    return None
 
 
 def apply_pronunciations(text: str, overrides: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> str:

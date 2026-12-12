@@ -4,7 +4,7 @@ from argparse import ArgumentParser
 import asyncio
 from base64 import b64decode
 from collections import deque
-from contextlib import suppress
+from contextlib import aclosing, suppress
 from dataclasses import asdict
 from hashlib import sha256
 import io
@@ -22,9 +22,9 @@ import wave
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 import numpy as np
 
-from training_suite.sophon_segment_pacing import STYLES, SegmentPacing
-from training_suite.sophon_speech import (MAX_TEXT_CHARS, SophonSpeech, SophonSpeechError, apply_pronunciations,
-                                         validate_speech_text)
+from training_suite.sophon_segment_pacing import STOCK_GAP_S, STYLES, SegmentPacing
+from training_suite.sophon_speech import (MAX_TEXT_CHARS, SAMPLE_RATE, SophonSpeech, SophonSpeechError,
+                                         apply_pronunciations, speakable_sentence, validate_speech_text)
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 from build_report import OBSERVATORY_ASSETS, OBSERVATORY_STATIC, training_page
 from training_mirror import TrainingMirror
@@ -39,6 +39,7 @@ SHARE_COOKIE = "voice_lab_preview"
 SESSION = web.AppKey("sessions", dict)
 LAB = web.AppKey("lab", object)
 HEADER = Struct("!II")
+STOCK_BOUNDARY_PCM = bytes(round(STOCK_GAP_S * SAMPLE_RATE) * 2)
 SYSTEM = "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. Speak in plain language."
 SHARE_PAGES = {"/", "/index.html", "/lab.html", "/training.html"}
 PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
@@ -248,8 +249,40 @@ class Conversation:
         self.seq += 1
         await self.pump()
 
+    async def decode_reply(self, generation, messages, prefix):
+        tokens = []
+        async with aclosing(self.lab.answer(self.http, messages)) as parts:
+            async for part in parts:
+                tokens.append(part)
+                await self.event("response.delta", generation=generation, text=part)
+                if prefix is not None and not prefix.done():
+                    if sentence := speakable_sentence("".join(tokens)):
+                        prefix.set_result(sentence)
+        reply = "".join(tokens).strip()
+        if not reply:
+            raise ValueError("The model returned no speech")
+        await self.event("response.text", generation=generation, text=reply)
+        return reply
+
+    async def speak_reply_segment(self, generation, text, voice, pacing, seq=0):
+        start_seq = seq
+        stream = pcm_stream(self.lab.config.talker, text, voice, pacing)
+        async with self.lab.speech_lanes, aclosing(stream) as frames:
+            async for chunk in frames:
+                if not seq:
+                    await self.event("response.first_pcm", generation=generation, sample_rate_hz=SAMPLE_RATE)
+                elif seq == start_seq:
+                    await self.socket.send_bytes(HEADER.pack(generation, seq) + STOCK_BOUNDARY_PCM)
+                    seq += 1
+                await self.socket.send_bytes(HEADER.pack(generation, seq) + chunk)
+                seq += 1
+        if seq == start_seq:
+            raise ValueError("The Talker returned no audio")
+        return seq
+
     async def reply(self, generation, source, payload, voice, case, pacing):
         task = asyncio.current_task()
+        decoded = None
         try:
             await self.event("input.committed", generation=generation, source=source, case=case,
                              queued=len(self.pending), voice=voice or "stock",
@@ -264,23 +297,26 @@ class Conversation:
                 return
             await self.event("input.text", generation=generation, text=text)
             messages = [{"role": "system", "content": SYSTEM}, *self.history, {"role": "user", "content": text}]
-            tokens = []
-            async for part in self.lab.answer(self.http, messages):
-                tokens.append(part)
-                await self.event("response.delta", generation=generation, text=part)
-            reply = "".join(tokens).strip()
-            if not reply:
-                raise ValueError("The model returned no speech")
-            await self.event("response.text", generation=generation, text=reply)
-            async with self.lab.speech_lanes:
-                seq = 0
-                async for chunk in pcm_stream(self.lab.config.talker, reply, voice, pacing):
-                    if not seq:
-                        await self.event("response.first_pcm", generation=generation, sample_rate_hz=24000)
-                    await self.socket.send_bytes(HEADER.pack(generation, seq) + chunk)
-                    seq += 1
-                if not seq:
-                    raise ValueError("The Talker returned no audio")
+            # A paced boundary is computed by the Talker across segments within one request.
+            progressive = pacing is None and getattr(self.lab.config, "progressive_speech", False)
+            prefix = asyncio.get_running_loop().create_future() if progressive else None
+            decoded = asyncio.create_task(self.decode_reply(generation, messages, prefix))
+            if prefix is not None:
+                await asyncio.wait((prefix, decoded), return_when=asyncio.FIRST_COMPLETED)
+            if decoded.done() or prefix is None:
+                reply = await decoded
+                seq = await self.speak_reply_segment(generation, reply, voice, pacing)
+            else:
+                first = prefix.result()
+                await self.event("response.speech_prefix", generation=generation, characters=len(first))
+                seq = await self.speak_reply_segment(generation, first, voice, pacing)
+                reply = await decoded
+                validate_speech_text(reply)
+                if reply != first:
+                    if not reply.startswith(first) or not reply[len(first):len(first) + 1].isspace():
+                        raise ValueError("The final reply differs from the spoken sentence")
+                    tail = reply[len(first):].lstrip()
+                    seq = await self.speak_reply_segment(generation, tail, voice, pacing, seq)
             self.history.extend(({"role": "user", "content": text}, {"role": "assistant", "content": reply}))
             await self.event("response.done", generation=generation, frames=seq)
         except asyncio.CancelledError:
@@ -288,6 +324,10 @@ class Conversation:
         except (ClientError, OSError, RuntimeError, ValueError, asyncio.TimeoutError) as error:
             await self.event("response.error", generation=generation, reason=str(error))
         finally:
+            if decoded is not None:
+                if not decoded.done():
+                    decoded.cancel()
+                await asyncio.gather(decoded, return_exceptions=True)
             if self.task is task:
                 self.task = None
                 await self.pump()
@@ -341,6 +381,7 @@ async def status(request):
     result = web.json_response({"model": lab.config.model, "route": "Whisper → Ollama → original Sophon Talker",
                                 "voices": sessions[token]["voices"], "sample_rate_hz": 24000,
                                 "microphone_rate_hz": 16000,
+                                "progressive_speech": getattr(lab.config, "progressive_speech", False),
                                 "segment_pacing_styles": STYLES if getattr(lab.config, "segment_pacing", False) else []})
     public = lab.config.share_origin and request.host == urlsplit(lab.config.share_origin).netloc
     result.set_cookie(COOKIE, token, httponly=True, secure=request.scheme == "https" or bool(public),
@@ -578,5 +619,7 @@ if __name__ == "__main__":
     parser.add_argument("--share-origin")
     parser.add_argument("--share-key-file", type=Path)
     parser.add_argument("--segment-pacing", action="store_true", help="Expose the pacing controls of the configured Talker")
+    parser.add_argument("--progressive-speech", action="store_true",
+                        help="Evaluate overlapping model replies and stock Talker synthesis")
     config = parser.parse_args()
     web.run_app(app(config), host="127.0.0.1", port=config.port, access_log=None)

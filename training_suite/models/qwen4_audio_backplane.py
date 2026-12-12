@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextvars
 import hashlib
 import importlib
-import re
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import takewhile
@@ -23,11 +22,6 @@ TURN_REASONING: contextvars.ContextVar[str | None] = contextvars.ContextVar("qwe
 # Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
 _PREFILL_CHUNK_SIZE = 64
 _MIN_SYSTEM_PREFIX_TOKENS = 1_024
-# The stock Talker splitter also recognizes line breaks. A progressive
-# fragment must end at its first eligible boundary, without opening another
-# synthesis segment that will wait for the decoder.
-_TALKER_SENTENCE_BOUNDARY = re.compile(r"[。！？!?\n]|[.](?=\s)")
-_TALKER_ENGLISH_MIN_CHARS = 25
 
 
 @dataclass(frozen=True)
@@ -622,7 +616,7 @@ class Qwen4AudioBackplane:
 
     def _speakable_sentence(self, tokens):
         """Use the original assistant codec before considering any public prefix."""
-        from training_suite.sophon_speech import MARKUP, validate_speech_text
+        from training_suite.sophon_speech import speakable_sentence
 
         try:
             decoded = self.parse_assistant_ids(tokens, self.tokenizer)
@@ -631,20 +625,7 @@ class Qwen4AudioBackplane:
             return None
         if decoded["tool_calls"]:
             return None
-        text = (decoded["content"] or "").lstrip()
-        for boundary in _TALKER_SENTENCE_BOUNDARY.finditer(text):
-            sentence = text[:boundary.end()].rstrip()
-            if len(sentence) < _TALKER_ENGLISH_MIN_CHARS:
-                continue
-            if (boundary.group() == "\n" or not text[boundary.end():boundary.end() + 1].isspace()
-                    or len(MARKUP.sub("", sentence).strip()) < _TALKER_ENGLISH_MIN_CHARS):
-                return None
-            try:
-                validate_speech_text(sentence)
-            except ValueError:
-                return None
-            return sentence
-        return None
+        return speakable_sentence(decoded["content"] or "")
 
 
 _SAMPLING_KEYS = {"temperature", "top_p", "top_k", "repetition_penalty", "seed"}

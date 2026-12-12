@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 235,
+  "revision": 237,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1167,6 +1167,12 @@
       "title": "Verify continuous browser playback and receiver drain timing",
       "status": "done",
       "note": "The receiver removed a 31 ms gap from each of three archived Talker replays. Chromium verified exact PCM export and discarded old queued audio. The local and authenticated shared lab serve the verified receiver. A direct live Talker request drained 67,200 samples in Chromium. Physical microphone and speaker qualification remains open."
+    },
+    {
+      "id": "voice-evaluation-progressive-reply",
+      "title": "Overlap browser reply decoding and original Talker synthesis",
+      "status": "failed",
+      "note": "Early finalized sentences cut median first client PCM by 1,510 ms with a controlled 1.5-second text pause. Five of six pairs held comparable word scores. The weather reply grew by 8.9 seconds and added words. Leading whitespace left CTC and Whisper totals identical across 24 isolated tails. The shared lab uses finalized replies."
     },
     {
       "id": "delivery-native-pause-lab-controls",

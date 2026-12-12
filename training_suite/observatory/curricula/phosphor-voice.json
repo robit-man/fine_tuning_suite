@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 258,
+  "revision": 260,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1051,7 +1051,7 @@
       "id": "delivery-native-quoted-role-paired-continuation",
       "title": "Continue quoted-role training if the selected checkpoint misses",
       "status": "waiting",
-      "note": "The sealed checkpoint 432 quotation miss admitted the continuation. A 63,000 MiB GPU 2 scope became active at 06:50 PST. The 720-update schedule uses the screened expanded corpus, paired-scene priority and pinned typed and acoustic replay positions."
+      "note": "All 720 updates and five grouped validations completed. Update 144 had the lowest loss at 0.47656 and became the sealed adapter. The broker released the training scope. The paired 138-audio and 48-typed evaluation is retrying on GPU 2 with the original pinned 15-tool context after a startup path error."
     },
     {
       "id": "delivery-native-quoted-role-continuation-screen",
@@ -1172,14 +1172,21 @@
     {
       "id": "delivery-native-phrase-optimizer",
       "title": "Train native phrase expression on paired recordings with lexical retention",
-      "status": "waiting",
-      "note": "Pinned 303 training and 51 script-disjoint optimizer-check targets, the word-pitch warm start, native lexical replay and both acoustic readouts. The candidate must improve both acoustic axes before the independent generated-speech comparison."
+      "status": "failed",
+      "note": "All 303 updates and 51 held optimizer checks finished. Relative energy MAE improved from 1.6528 to 1.6346 dB. Voiced-fraction MAE rose from 0.17479 to 0.17537 and pitch MAE rose from 1.8478 to 1.8650 semitones. No checkpoint passed the registered screen."
+    },
+    {
+      "id": "delivery-native-phrase-gradient-conflict",
+      "title": "Measure phrase, pitch and lexical gradients on original training examples",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "note": "Measure the four objective gradients in the same Talker conditioning vector on two training examples per style. Use the original warm start, frozen readouts and prior data pins. Keep the generated holdout sealed."
     },
     {
       "id": "delivery-native-phrase-generated",
       "title": "Evaluate a selected phrase checkpoint through original Talker generation",
       "status": "waiting",
-      "note": "Wait for a selected optimizer checkpoint and verified GPU release. Regenerate 181 stock waveforms with the matching capture build, then score 289 candidate waveforms for words, cloned voice, graded delivery and unchanged zero controls."
+      "note": "Wait for a selected optimizer checkpoint and verified GPU release. Render all 181 stock and 289 candidate waveforms in matched style groups. The first complete style can be played before scoring words, cloned voice, graded delivery and unchanged zero controls on the full panel."
     },
     {
       "id": "delivery-retention-eval",

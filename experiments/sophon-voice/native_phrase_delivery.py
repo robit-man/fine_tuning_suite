@@ -15,6 +15,7 @@ from probe_phrase_delivery_gradient import PhraseDeliveryReadout, load_mel
 
 AXES = ("voiced_fraction", "relative_rms_db_spread")
 ERROR_FIELDS = ("phrase_voiced_error", "phrase_energy_error_db")
+AXIS_LOSSES = ("phrase_voiced_loss", "phrase_energy_loss")
 LOSS_WEIGHT = .25
 
 
@@ -163,6 +164,27 @@ def phrase_loss(engine, core, inputs, key, anchor, predicted, *, training):
         delta_mel = torch.cat(proposed, dim=-1)[0] - anchor.gradient_mel
         response = inputs.readout(anchor.original_mel + delta_mel) - anchor.reference_response
         target = response.new_tensor(inputs.targets[key])
-        loss = F.smooth_l1_loss(response / inputs.scales, target / inputs.scales)
+        per_axis = F.smooth_l1_loss(response / inputs.scales, target / inputs.scales, reduction="none")
+        loss = per_axis.mean()
     error = (response - target).abs().detach()
-    return LOSS_WEIGHT * loss, {"phrase_loss": loss, **dict(zip(ERROR_FIELDS, error, strict=True))}
+    return LOSS_WEIGHT * loss, {"phrase_loss": loss, **dict(zip(ERROR_FIELDS, error, strict=True)),
+                               **dict(zip(AXIS_LOSSES, per_axis, strict=True))}
+
+
+def gradient_relationships(terms, condition):
+    losses = (*AXIS_LOSSES, "pitch_loss", "replay_code_loss")
+    gradients = []
+    for index, field in enumerate(losses):
+        vector, = torch.autograd.grad(terms[field], condition, retain_graph=index + 1 < len(losses))
+        if not torch.isfinite(vector).all():
+            raise ValueError(f"Nonfinite native conditioning gradient for {field}")
+        gradients.append(vector)
+    norms = [float(vector.norm()) for vector in gradients]
+    cosines = {}
+    for left, first in enumerate(losses):
+        for right in range(left + 1, len(losses)):
+            denominator = norms[left] * norms[right]
+            value = float(torch.dot(gradients[left], gradients[right])) / denominator if denominator else None
+            cosines[f"{first}/{losses[right]}"] = value
+    return {"losses": {field: float(terms[field].detach()) for field in losses},
+            "gradient_norms": dict(zip(losses, norms, strict=True)), "cosines": cosines}

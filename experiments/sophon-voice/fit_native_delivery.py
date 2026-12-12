@@ -501,6 +501,33 @@ def fit(args):
     def score():
         return score_conditions({"candidate": controls(model)})["candidate"]
 
+    if getattr(args, "phrase_gradient_diagnostic", False):
+        registered = []
+        for style in styles:
+            cases = sorted((key for key in groups["train"] if links[key]["style"] == style and key in pitch_contexts),
+                           key=lambda key: (rows[key]["pair"]["native_frames"] + rows[key]["pair"]["target_frames"], key))
+            selected = set()
+            for quartile in (len(cases) // 4, len(cases) * 3 // 4):
+                neighbors = sorted(range(len(cases)), key=lambda index: (abs(index - quartile), index))
+                key = next((cases[index] for index in neighbors
+                            if cases[index] not in selected and word_pitch_anchor(cases[index]) is not None), None)
+                if key is None:
+                    raise ValueError(f"Missing two training recordings with frame-level pitch supervision for {style}")
+                selected.add(key)
+                registered.append((style, key))
+        diagnostic = []
+        for index, (style, key) in enumerate(registered, 1):
+            condition = controls(model)[by_style[style]].detach().requires_grad_()
+            _, terms = evaluate_case(key, condition, training=True)
+            diagnostic.append({"id": key, "style": style, **acoustic_phrase.gradient_relationships(terms, condition)})
+            print(f"{index}/{len(registered)} {key} measured native phrase and pitch gradients", flush=True)
+        _json(args.out / "phrase-gradient-diagnostic.json", {
+            "scope": "Shared conditioning gradients at the frozen warm start on training scripts with word pitch supervision",
+            "contract": contract, "cases": len(diagnostic), "rows": diagnostic,
+            "peak_cuda_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
+        })
+        return
+
     if progress is None:
         if phrase_fit:
             def case_frames(key):
@@ -602,6 +629,7 @@ if __name__ == "__main__":
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
     cli.add_argument("--phrase-fit-sha256")
+    cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
@@ -619,6 +647,8 @@ if __name__ == "__main__":
     if bool(options.phrase_fit) != bool(options.phrase_fit_sha256) or (
             options.phrase_fit and (options.native_pitch_trajectories or not options.pitch_targets)):
         cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")
+    if options.phrase_gradient_diagnostic and (not options.phrase_fit or options.resume or options.checkpoint_review):
+        cli.error("phrase gradient diagnostics need a fresh directory and pinned phrase registration")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
             options.native_pitch_trajectories or options.phrase_fit):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")

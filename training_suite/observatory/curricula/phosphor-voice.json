@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 85,
+  "revision": 86,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -17,7 +17,7 @@
     {
       "name": "Delivery controls",
       "target": "Retain words and the default clone at graded strengths across six styles",
-      "current": "The six-style lexical replay made 150 edits over 1,660 words versus 135 for stock and ordered 54/108 acoustic steps. The local adaptive replay ordered 31/66 against a 50/66 gate. Both paths still need a qualified candidate."
+      "current": "The pitch-supervised six-style checkpoint made 141 edits over 1,660 words versus 135 for stock and ordered 58/108 acoustic steps, below its 81-step gate. The local adaptive replay ordered 31/66 against a 50-step gate."
     },
     {
       "name": "Deployment",
@@ -348,8 +348,14 @@
     {
       "id": "delivery-word-pitch-independent",
       "title": "Evaluate word pitch and delivery in independent generated speech",
-      "status": "running",
-      "note": "Generate 289 candidate waveforms at the frozen strengths on 181 development prompts. The matched stock controls and the 340-context human pitch panel are sealed. The preceding lexical checkpoint had 268 comparable contexts. This stage measures pitch magnitude, retained words, clone identity and acoustic strength order."
+      "status": "failed",
+      "note": "All 289 candidate WAVs and 181 matching-build stock references scored. The new stock reproduced all archived PCM. Graded order reached 58/108 against 81/108, and the paired word-error upper bound was +2.45 points against +1.00. Median clone cosine changed by -0.01135. The preceding and new checkpoints shared 267 pitch contexts with a paired median change within 0.001 semitones of zero."
+    },
+    {
+      "id": "delivery-free-generation-supervision",
+      "title": "Check pitch supervision on generated training speech",
+      "status": "pending",
+      "note": "Use optimizer-training prompts to measure the gap between teacher-forced pitch and emitted speech while preserving the native word and clone checks. Keep the existing independent and cross-provider panels outside fitting and selection."
     },
     {
       "id": "delivery-style-targets",

@@ -34,7 +34,20 @@ def verify_registration(args):
             raise ValueError("Median-capped influence requires the sealed disjoint training comparison")
     elif aggregation != "raw-average":
         raise ValueError("Unknown registered phrase gradient aggregation")
-    return plan["max_batch_cases"], aggregation
+    pitch_guard = "pitch_guard_check" in plan
+    if pitch_guard:
+        check = plan["pitch_guard_check"]
+        receipt = read_pinned(Path(check["path"]), check["sha256"])
+        probe_registration = read_pinned(Path(check["registration"]["path"]), receipt["registration_sha256"])
+        probe = probe_registration["fresh_probes"]
+        bound = read_pinned(Path(probe["path"]), probe["sha256"])
+        if (not receipt["select_pitch_guard"] or not all(receipt["guards"].values())
+                or len(receipt["rows"]) != 180 or plan["max_batch_cases"] != 8
+                or aggregation != "cap-at-median-norm"
+                or bound["contract"]["phrase_fit_sha256"] != args.phrase_fit_sha256
+                or bound["contract"]["initial_fit_sha256"] != args.initial_fit_sha256):
+            raise ValueError("Pitch protection requires a qualifying disjoint training comparison")
+    return plan["max_batch_cases"], aggregation, pitch_guard
 
 
 def batches(training, links, rows, width, seed):
@@ -64,9 +77,15 @@ def median_capped_average(groups):
     return averaged
 
 
-def direction(groups, aggregation="raw-average"):
+def direction(groups, aggregation="raw-average", *, pitch_guard=False):
     objectives = median_capped_average(groups) if aggregation == "cap-at-median-norm" else average_objectives(groups)
-    return common_direction(torch.stack(list(objectives.values())))
+    directions = list(objectives.values())
+    if pitch_guard and len(groups) > 1:
+        for half in (groups[::2], groups[1::2]):
+            pitch = median_capped_average(half).get("pitch_loss")
+            if pitch is not None:
+                directions.append(pitch)
+    return common_direction(torch.stack(directions))
 
 
 def split_vectors(terms, condition, axes):

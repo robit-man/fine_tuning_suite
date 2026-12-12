@@ -148,3 +148,16 @@ def test_phrase_batches_cover_each_style_and_preserve_both_code_objectives(monke
     ])
     torch.testing.assert_close(pooled["pitch"], torch.tensor([.75, 0.]))
     torch.testing.assert_close(pooled["energy"], torch.tensor([0., 3.]))
+
+    import phrase_batch_descent
+
+    guarded = [
+        {"pitch_loss": torch.tensor([1., 0.]), "native_loss": torch.ones(2)},
+        {"pitch_loss": torch.tensor([0., 2.]), "native_loss": torch.ones(2)},
+        {"pitch_loss": torch.tensor([1., 0.]), "native_loss": torch.ones(2)},
+        {"pitch_loss": torch.tensor([0., 2.]), "native_loss": torch.ones(2)},
+    ]
+    monkeypatch.setattr(phrase_batch_descent, "common_direction", lambda vectors: (vectors, {}))
+    directions, _ = phrase_batch_descent.direction(guarded, "cap-at-median-norm", pitch_guard=True)
+    assert len(directions) == 4
+    torch.testing.assert_close(directions[-2:], torch.tensor([[1., 0.], [0., 2.]]))

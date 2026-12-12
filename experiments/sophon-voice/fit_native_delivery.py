@@ -336,7 +336,7 @@ def fit(args):
     if phrase_batch:
         import phrase_batch_descent as batch_descent
 
-        batch_width, batch_aggregation = batch_descent.verify_registration(args)
+        batch_width, batch_aggregation, batch_pitch_guard = batch_descent.verify_registration(args)
     replay, references = {}, {}
     if args.native_replay:
         with torch.no_grad():
@@ -388,6 +388,8 @@ def fit(args):
             max_phrase_batch_cases=batch_width,
             phrase_batch_utterance_aggregation=batch_aggregation,
         )
+        if batch_pitch_guard:
+            contract["phrase_batch_pitch_protection"] = "both length-interleaved halves"
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
@@ -526,7 +528,7 @@ def fit(args):
             terms["native_loss"] = terms["native_loss"] + regularization
             vectors.append(batch_descent.split_vectors(terms, condition, acoustic_phrase.AXIS_LOSSES))
             losses.append((scale * (loss + regularization)).detach())
-        direction, decision = batch_descent.direction(vectors, batch_aggregation)
+        direction, decision = batch_descent.direction(vectors, batch_aggregation, pitch_guard=batch_pitch_guard)
         if direction is not None:
             gradient = torch.zeros_like(controls.residual)
             gradient[style_index] = direction * (len(keys) * scale * direction.numel() ** .5)
@@ -553,7 +555,7 @@ def fit(args):
         return report
 
     @torch.no_grad()
-    def score_conditions(tables, *, subset=None, phase=None):
+    def score_conditions(tables, *, subset=None, phase=None, validation_pass=None):
         metrics = {name: Counter() for name in tables}
         if subset is None:
             subset = groups["validation"]
@@ -564,7 +566,8 @@ def fit(args):
                 metrics[name].update({field: float(value) for field, value in terms.items()})
                 metrics[name]["loss"] += float(loss)
             if phrase_fit and len(tables) == 1:
-                print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key}), flush=True)
+                print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key,
+                                  "pass": validation_pass}), flush=True)
             if phase:
                 print(json.dumps({"phase": phase, "done": index, "total": len(subset), "key": key,
                                   "arms": len(tables)}), flush=True)
@@ -579,8 +582,8 @@ def fit(args):
         return
 
     @torch.no_grad()
-    def score():
-        return score_conditions({"candidate": controls(model)})["candidate"]
+    def score(validation_pass):
+        return score_conditions({"candidate": controls(model)}, validation_pass=validation_pass)["candidate"]
 
     if phrase_group_diagnostic:
         vectors_path = args.out / "native-component-gradients.safetensors" if args.phrase_group_components else None
@@ -642,7 +645,7 @@ def fit(args):
             print(json.dumps({"phase": "phrase-preflight", "case": longest, **preflight,
                               "validation_case": longest_validation,
                               "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}), flush=True)
-        baseline = score()
+        baseline = score("warm-start")
         progress = {"epoch": 0, "step": 0, "baseline": baseline, "history": [], "best": None}
         save_training_state(checkpoint_path, contract, controls, optimizer, progress)
         print(json.dumps({"baseline": baseline}), flush=True)
@@ -681,7 +684,7 @@ def fit(args):
                 progress.update(epoch=epoch, step=step)
                 save_training_state(checkpoint_path, contract, controls, optimizer, progress)
             print(f"{epoch * by_epoch + step}/{args.epochs * by_epoch} {key} {value.item():.6f}", flush=True)
-        observed = score()
+        observed = score("candidate")
         progress["history"].append(observed)
         print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
         best = progress["best"]

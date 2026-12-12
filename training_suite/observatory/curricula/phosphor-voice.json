@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 288,
+  "revision": 289,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1289,9 +1289,15 @@
     {
       "id": "delivery-native-phrase-pitch-guard",
       "title": "Test a wide phrase batch with separate pitch protection",
+      "status": "done",
+      "note": "Measured 36 fresh script-disjoint training probes. On 180 paired comparisons, joint descent was 22 for four examples, 31 for eight and 37 for eight with separate pitch protection. The guarded direction retained each protected objective. GPU 1 release was verified."
+    },
+    {
+      "id": "delivery-native-phrase-pitch-guard-fit",
+      "title": "Fit native phrase controls with pitch protection across each batch",
       "status": "waiting",
-      "estimate_minutes": 8,
-      "note": "Measure 36 fresh script-disjoint training probes. Compare the four-case, eight-case and pitch-protected directions on identical probes. The protected direction retains the pitch gradient from each half of its wider batch."
+      "estimate_minutes": 40,
+      "note": "Train all 303 original optimizer cases with median-capped eight-utterance groups and both interleaved half-batch pitch gradients. Compare against the unchanged 51-case optimizer gate. A passing checkpoint opens the frozen generated speech and listening panels."
     },
     {
       "id": "delivery-native-phrase-generated",

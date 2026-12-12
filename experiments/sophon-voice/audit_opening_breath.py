@@ -110,10 +110,15 @@ def align(args):
     from torchaudio.functional import resample
     from transformers import AutoModelForCTC, AutoProcessor
 
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
-        raise RuntimeError("alignment requires exactly the broker-scoped CUDA device")
-    cap = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
-    torch.cuda.set_per_process_memory_fraction(cap)
+    if args.device == "cuda":
+        if (not args.gpu or not args.memory_mib or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu
+                or torch.cuda.device_count() != 1):
+            raise RuntimeError("CUDA alignment requires exactly the broker-scoped device and memory budget")
+        cap = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(cap)
+    elif args.gpu or args.memory_mib is not None:
+        raise ValueError("a GPU scope and memory budget only apply to CUDA alignment")
+    device = torch.device(args.device)
     torch.set_num_threads(2)
     inventory = read_pinned(args.aligner, args.aligner_sha256)
     for item in inventory["files"]:
@@ -123,7 +128,7 @@ def align(args):
     source = read_pinned(args.inputs, args.inputs_sha256)
     processor = AutoProcessor.from_pretrained(args.model, local_files_only=True, trust_remote_code=False)
     model = AutoModelForCTC.from_pretrained(args.model, use_safetensors=True, local_files_only=True,
-                                          trust_remote_code=False).eval().cuda()
+                                          trust_remote_code=False).eval().to(device)
     clock = model.config.inputs_to_logits_ratio / processor.feature_extractor.sampling_rate
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
@@ -137,7 +142,7 @@ def align(args):
             audio = audio.mean(axis=-1)
             wav = resample(torch.from_numpy(audio), rate, processor.feature_extractor.sampling_rate).numpy()
             inputs = processor(wav, sampling_rate=processor.feature_extractor.sampling_rate, return_tensors="pt")
-            logits = model(**inputs.to("cuda")).logits[0]
+            logits = model(**inputs.to(device)).logits[0]
             confidence, labels = logits.softmax(-1).max(-1)
             hypothesis = processor.tokenizer.decode(labels.tolist(), output_word_offsets=True)
             expected = words(row["annotation"])
@@ -171,7 +176,8 @@ def align(args):
     write_json(args.out / "summary.json", {
         "scope": "Greedy CTC emission timing with a protected pre-word margin. No human acoustic endpoints.",
         "input_sha256": args.inputs_sha256, "aligner_sha256": args.aligner_sha256,
-        "device": args.gpu, "guard_s": GUARD_S, "frame_s": FRAME_S, "rows": results,
+        "device": args.gpu if args.device == "cuda" else "cpu", "compute_dtype": str(next(model.parameters()).dtype),
+        "guard_s": GUARD_S, "frame_s": FRAME_S, "rows": results,
     })
 
 
@@ -188,9 +194,11 @@ if __name__ == "__main__":
     ctc = sub.add_parser("align")
     for name in ("model", "aligner", "inputs", "out"):
         ctc.add_argument(f"--{name}", required=True, type=Path)
-    for name in ("aligner-sha256", "inputs-sha256", "gpu"):
+    for name in ("aligner-sha256", "inputs-sha256"):
         ctc.add_argument(f"--{name}", required=True)
-    ctc.add_argument("--memory-mib", required=True, type=int)
+    ctc.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    ctc.add_argument("--gpu")
+    ctc.add_argument("--memory-mib", type=int)
     ctc.add_argument("--include-word-offsets", action="store_true")
     ctc.add_argument("--progress", action="store_true")
     ctc.set_defaults(run=align)

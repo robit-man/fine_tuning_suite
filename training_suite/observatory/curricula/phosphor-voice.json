@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 189,
+  "revision": 190,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -893,9 +893,15 @@
     },
     {
       "id": "delivery-native-quoted-role-fit",
-      "title": "Train quoted wording and replacement-turn fidelity",
+      "title": "Train quoted wording and spoken role fidelity",
+      "status": "waiting",
+      "note": "The first fit uses 20 frozen host expert banks and activation checkpointing in a 63,000 MiB GPU 2 scope. The 720-update schedule covers all 18 training role recordings with the 15 tools initially visible on a native audio turn. The sealed validation and holdout contain 61 and 63 targets."
+    },
+    {
+      "id": "delivery-native-quoted-role-gateway-qualification",
+      "title": "Qualify quoted roles, replacement wording and retention on native audio",
       "status": "planned",
-      "note": "The native loader verified 182 training, 61 validation and 63 holdout targets with nine, one and one complete quoted-role pairs. The registered 77,800 MiB scope has no eligible broker window. Qualify on separate continuous requests and preserve the cue and tool retention panels."
+      "note": "Compare parent and fitted candidates on the sealed expression panel and the independent continuous recordings. Score exact performance words, relevant feedback, stale words after interruption, tool retention, cue placement and commit to first client PCM. Preserve every miss and timeout with its input and playback evidence."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

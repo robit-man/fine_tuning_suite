@@ -280,6 +280,7 @@ def fit(args):
     rows, links, groups = read_targets(args)
     lexical_sources = read_lexical_replay(args, rows)
     pitch_targets = getattr(args, "pitch_targets", None)
+    phrase_fit = getattr(args, "phrase_fit", None)
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
@@ -304,6 +305,10 @@ def fit(args):
         model.eval().requires_grad_(False)
         adapter = _load_adapter(args.upstream, args.model / "e2/config.json", args.model / "e2/model.safetensors",
                                 audit, torch.device("cuda"))
+    if phrase_fit:
+        import native_phrase_delivery as acoustic_phrase
+
+        phrase = acoustic_phrase.read_phrase_inputs(args, rows, links, groups, styles, core)
     controls = DeliveryConditions(model, len(styles))
     if args.initial_fit:
         initialize_conditions(controls, args, audit, styles)
@@ -337,9 +342,13 @@ def fit(args):
         contract.update(pitch_targets_sha256=args.pitch_targets_sha256, pitch_contexts=coverage,
                         pitch_source_sha256=sha256(Path(acoustic_pitch.__file__)),
                         pitch_loss_weight=acoustic_pitch.PITCH_LOSS_WEIGHT)
+    if args.initial_fit:
+        contract["initial_fit_sha256"] = args.initial_fit_sha256
     if native_pitch:
-        contract.update(native_pitch_trajectories_sha256=args.native_pitch_trajectories_sha256,
-                        initial_fit_sha256=args.initial_fit_sha256)
+        contract["native_pitch_trajectories_sha256"] = args.native_pitch_trajectories_sha256
+    if phrase_fit:
+        contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
+                        phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
@@ -384,6 +393,30 @@ def fit(args):
                                          dtype=torch.float32)
         return anchor, native_st
 
+    @lru_cache(maxsize=96)
+    def phrase_anchor(reference_id):
+        take, receipt = phrase.anchors[reference_id]
+        key = receipt["paired_targets"][0]
+        native = replay[key][0]
+        with torch.enable_grad():
+            neutral = torch.zeros_like(model.bos, dtype=torch.float32, requires_grad=True)
+            decoded = native_retention(model, model_module, native, sources[key], neutral)
+            reference = projected_frames(model, model_module, decoded, training=True).detach()
+        return acoustic_phrase.prepare_anchor(engine, core, phrase, take["id"], native[0].cuda(), reference)
+
+    def phrase_error(key, condition, predicted, *, training):
+        anchor = phrase_anchor(Path(rows[key]["pair"]["native_latent_file"]).stem)
+        if training:
+            return acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, predicted, training=True)
+        # Validate the same gradient-enabled adapter path used to freeze its neutral reference.
+        with torch.enable_grad():
+            active = condition.detach().requires_grad_()
+            decoded = native_retention(model, model_module, replay[key][0], sources[key], active)
+            projected = projected_frames(model, model_module, decoded, training=True).detach().requires_grad_()
+            del decoded
+            loss, metrics = acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, projected, training=False)
+        return loss.detach(), {name: value.detach() for name, value in metrics.items()}
+
     def evaluate_case(key, condition, *, training):
         anchor = word_pitch_anchor(key)
         pitch = None
@@ -402,6 +435,10 @@ def fit(args):
                 extra, measures = lexical_replay_loss(adapter, predicted, anchor)
                 loss = loss + extra
                 terms.update(measures)
+                if phrase_fit:
+                    extra, measures = phrase_error(key, condition, predicted, training=training)
+                    loss = loss + extra
+                    terms.update(measures)
                 emitted = emitted_pitch_anchor(key)
                 if emitted is not None:
                     pitch_anchor, native_st = emitted
@@ -423,8 +460,10 @@ def fit(args):
         amount_error = metrics.pop("pitch_error_sum_st", None)
         material_error = metrics.pop("pitch_material_error_sum_st", None)
         near_movement = metrics.pop("pitch_near_movement_sum_st", None)
+        phrase_errors = {name: metrics.pop(name) / count for name in acoustic_phrase.ERROR_FIELDS} if phrase_fit else {}
         report = {name: value / count if name.endswith("loss") or name == "cursor_error" else int(value)
                   for name, value in metrics.items()}
+        report.update(phrase_errors)
         if pitch_targets:
             if amount_error is None or not metrics["pitch_contexts"]:
                 raise ValueError("no registered validation contexts reached the frozen pitch estimator")
@@ -446,6 +485,8 @@ def fit(args):
                 loss, terms = evaluate_case(key, vectors[style], training=False)
                 metrics[name].update({field: float(value) for field, value in terms.items()})
                 metrics[name]["loss"] += float(loss)
+            if phrase_fit and len(tables) == 1:
+                print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key}), flush=True)
             if len(tables) > 1:
                 print(f"review {index}/{len(subset)} {key} scored {len(tables)} arms", flush=True)
         return {name: score_summary(values, len(subset)) for name, values in metrics.items()}
@@ -461,6 +502,26 @@ def fit(args):
         return score_conditions({"candidate": controls(model)})["candidate"]
 
     if progress is None:
+        if phrase_fit:
+            def case_frames(key):
+                pair = rows[key]["pair"]
+                return pair["native_frames"] + pair["target_frames"]
+
+            longest = max(groups["train"], key=case_frames)
+            train_case(longest).backward()
+            norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
+            if norm <= 0:
+                raise ValueError("The phrase optimizer preflight requires a real Talker parameter gradient")
+            optimizer.zero_grad(set_to_none=True)
+            longest_validation = max(groups["validation"], key=case_frames)
+            with torch.no_grad():
+                vector = controls(model)[by_style[links[longest_validation]["style"]]]
+                loss, _ = evaluate_case(longest_validation, vector, training=False)
+            if not torch.isfinite(loss):
+                raise ValueError("The longest phrase validation case returned a non-finite loss")
+            print(json.dumps({"phase": "phrase-preflight", "case": longest, "gradient_norm": float(norm),
+                              "validation_case": longest_validation,
+                              "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}), flush=True)
         baseline = score()
         progress = {"epoch": 0, "step": 0, "baseline": baseline, "history": [], "best": None}
         save_training_state(checkpoint_path, contract, controls, optimizer, progress)
@@ -491,7 +552,8 @@ def fit(args):
         if native_pitch:
             improves_pitch = (improves_pitch and observed["pitch_material_mae_st"] < previous["pitch_material_mae_st"]
                               and observed["pitch_near_mean_abs_shift_st"] <= previous["pitch_near_mean_abs_shift_st"])
-        if observed["loss"] < previous["loss"] and improves_pitch:
+        improves_phrase = not phrase_fit or all(observed[name] < previous[name] for name in acoustic_phrase.ERROR_FIELDS)
+        if observed["loss"] < previous["loss"] and improves_pitch and improves_phrase:
             with torch.no_grad():
                 states = controls(model).detach().cpu().contiguous()
             progress["best"] = {"epoch": epoch + 1, "metrics": observed, "states": states}
@@ -538,6 +600,8 @@ if __name__ == "__main__":
     cli.add_argument("--native-pitch-trajectories-sha256")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
+    cli.add_argument("--phrase-fit", type=Path)
+    cli.add_argument("--phrase-fit-sha256")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
     cli.add_argument("--seed", default=20261206, type=int)
@@ -552,8 +616,12 @@ if __name__ == "__main__":
     if bool(options.native_pitch_trajectories) != bool(options.native_pitch_trajectories_sha256) or (
             options.native_pitch_trajectories and not options.pitch_targets):
         cli.error("native pitch trajectories require pinned word pitch supervision")
-    if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(options.native_pitch_trajectories):
-        cli.error("native pitch trajectory training requires a pinned initial fit")
+    if bool(options.phrase_fit) != bool(options.phrase_fit_sha256) or (
+            options.phrase_fit and (options.native_pitch_trajectories or not options.pitch_targets)):
+        cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")
+    if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
+            options.native_pitch_trajectories or options.phrase_fit):
+        cli.error("native pitch trajectory and phrase training require a pinned initial fit")
     if bool(options.checkpoint_review) != bool(options.checkpoint_review_sha256) or (
             options.checkpoint_review and (not options.native_pitch_trajectories or options.resume)):
         cli.error("checkpoint review needs a frozen native pitch registration and a fresh output directory")

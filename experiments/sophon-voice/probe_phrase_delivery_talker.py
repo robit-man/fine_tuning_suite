@@ -15,21 +15,9 @@ from fit_e2_reference_residual import differentiate_chunk
 from fit_native_delivery import native_retention, projected_frames
 from fit_talker_strength_readout import decoder_mels, register_rows
 from native_delivery_pitch import load_engine
+from native_phrase_delivery import adapter_chunks
 from probe_phrase_delivery_gradient import PhraseDeliveryReadout, load_mel
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
-
-
-def adapter_chunks(engine, core, frames, take):
-    render = engine.Render(core, take["language"])
-    for plan in take["native_adapter_plans"]:
-        start, stop, _, _ = plan
-        project = engine.ad_batch(core, [frames[None, start:stop].float()])[0]
-        render.ad_apply(project, plan)
-    count = sum(take["native_decoder_batches"])
-    chunks = [render.take(True, len(frames)) for _ in range(count)]
-    if any(chunk is None for chunk in chunks) or render.take(True, len(frames)) is not None:
-        raise ValueError("The registered native adapter schedule changed")
-    return [chunk[0] for chunk in chunks]
 
 
 def check_case(engine, core, readout, row, mel):

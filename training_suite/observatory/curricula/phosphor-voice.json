@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 256,
+  "revision": 257,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1174,6 +1174,12 @@
       "title": "Train native phrase expression on paired recordings with lexical retention",
       "status": "waiting",
       "note": "Pinned 303 training and 51 script-disjoint optimizer-check targets, the word-pitch warm start, native lexical replay and both acoustic readouts. The candidate must improve both acoustic axes before the independent generated-speech comparison."
+    },
+    {
+      "id": "delivery-native-phrase-generated",
+      "title": "Evaluate a selected phrase checkpoint through original Talker generation",
+      "status": "waiting",
+      "note": "Wait for a selected optimizer checkpoint and verified GPU release. Regenerate 181 stock waveforms with the matching capture build, then score 289 candidate waveforms for words, cloned voice, graded delivery and unchanged zero controls."
     },
     {
       "id": "delivery-retention-eval",

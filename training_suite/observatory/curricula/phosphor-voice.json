@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 204,
+  "revision": 205,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -894,15 +894,14 @@
     {
       "id": "delivery-native-quoted-role-fit",
       "title": "Train quoted wording and spoken role fidelity",
-      "status": "waiting",
-      "estimate_minutes": 195,
-      "note": "The first fit uses 20 frozen host expert banks and activation checkpointing in a 63,000 MiB GPU 2 scope. The 720-update schedule covers all 18 training role recordings with the 15 tools initially visible on a native audio turn. The sealed validation and holdout contain 61 and 63 targets."
+      "status": "done",
+      "note": "Completed all 720 updates and grouped validation. Validation selected update 432 at loss 0.44496. Update 720 finished at 0.46649. The broker confirmed release of the 63,000 MiB GPU 2 fit scope."
     },
     {
       "id": "delivery-native-quoted-role-gateway-qualification",
       "title": "Qualify quoted roles, replacement wording and retention on native audio",
       "status": "waiting",
-      "note": "Checkpoint 144 is sealed and grouped validation loss fell from 0.690 to 0.489. The paired evaluator loaded on a 16,000 MiB shared GPU 1 scope with 38 frozen BF16 expert banks on the host. It compares 63 sealed audio cases and 24 typed tool cases per arm while the fit uses its existing GPU 2 scope. Deployed playback and independent listening gates remain open."
+      "note": "The broker admitted the paired comparison of checkpoint 432 on GPU 2 with 16,000 MiB. It compares 63 sealed native audio cases and 24 typed tool cases per arm. Checkpoint 144 matched none of three exact quotations or acting feedback turns on the reviewed scene. Physical playback and independent listening remain separate gates."
     },
     {
       "id": "delivery-native-quoted-role-corpus-expansion",

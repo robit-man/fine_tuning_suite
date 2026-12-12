@@ -62,3 +62,19 @@ def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatc
     assert selected == "half"
     assert results["strong"]["retention"]["whisper"]["word_edits_delta"] == 0
     assert not results["strong"]["eligible"]
+
+
+def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
+    import torch
+
+    from training_suite.training.sophon_voice.advance import MAX_TILT, controls_digest, tilt_logits
+
+    hidden = torch.tensor([[.1, -.5], [.7, .9]], dtype=torch.bfloat16)
+    logits = torch.tensor([[.2, -.5, 2., -1.], [0., .6, 1., -2.]], dtype=torch.bfloat16)
+    coeff = torch.zeros(3)
+    torch.testing.assert_close(tilt_logits(hidden, logits, coeff), logits.float(), rtol=0, atol=0)
+    coeff[-1] = 100.
+    expected = logits.float() + MAX_TILT * torch.arange(4)
+    torch.testing.assert_close(tilt_logits(hidden, logits, coeff), expected, rtol=0, atol=0)
+    assert controls_digest({"b": coeff, "a": -coeff}) == controls_digest({"a": -coeff, "b": coeff})
+    assert controls_digest({"b": coeff, "a": -coeff}) != controls_digest({"a": coeff, "b": -coeff})

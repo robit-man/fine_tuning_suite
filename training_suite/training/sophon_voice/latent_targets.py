@@ -113,7 +113,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
                     resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
                     leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
-                    delivery_condition=None) -> dict:
+                    delivery_condition=None, advance_controls=None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -128,7 +128,17 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
-    track_cursors = track_cursors or track_text_memory or delivery_condition is not None
+    track_cursors = track_cursors or track_text_memory or delivery_condition is not None or advance_controls is not None
+    if advance_controls is not None:
+        from .advance import controls_digest, tilt_logits
+
+        if (set(advance_controls) != {row[0] for row in panel}
+                or any(value.shape != (engine.S.d + 1,) or not torch.isfinite(value).all()
+                       for value in advance_controls.values())
+                or identity.get("advance_controls_sha256") != controls_digest(advance_controls)):
+            raise ValueError("native advance capture requires pinned finite controls for the full panel")
+        # The graph reads the same device storage after each case updates it.
+        active_advance = torch.zeros(engine.S.d + 1, dtype=torch.float32, device="cuda")
     if delivery_condition is not None:
         delivery_condition = delivery_condition.detach().to(device="cpu", dtype=torch.float32).contiguous()
         actual_digest = hashlib.sha256(delivery_condition.numpy().tobytes()).hexdigest()
@@ -191,6 +201,12 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     rows = []
     total_seconds = 0.
     core = engine.Core()
+    advance_hook = None
+    if advance_controls is not None:
+        def apply_advance(_module, inputs, output):
+            return tilt_logits(inputs[0], output, active_advance)
+
+        advance_hook = core.m.adv.register_forward_hook(apply_advance)
     trace, encoded, text_state = [], [], []
     leading_breath = False
     literal_breath = False
@@ -254,6 +270,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             literal_breath = compare_breath and text.lstrip().startswith("[breath]")
             if track_cursors:
                 torch.manual_seed(seed + index)
+            if advance_controls is not None:
+                active_advance.copy_(advance_controls[identifier])
             session = engine.Session(core, language, None, pcm.extend)
             session.add_text(text)
             session.finish()
@@ -307,6 +325,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             core.stop = True
             core.cv.notify_all()
         core.th.join(timeout=3)
+        if advance_hook is not None:
+            advance_hook.remove()
         engine.Render = original_render
         engine.e2b_all = original_e2b
         engine.FG.prep = original_prep

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 124,
+  "revision": 128,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -524,6 +524,24 @@
       "title": "Fit cadence strength and pause response on training speech",
       "status": "failed",
       "note": "Scored all 2,121 takes from 303 pairs and 65 training scripts. CTC decoded 978 unique waveform and transcript pairs. Every setting that changed cadence exceeded the CTC upper word-error margin. The fitted policy selected stock in all six styles and left all 51 optimizer-validation takes unchanged."
+    },
+    {
+      "id": "delivery-native-cadence-advance-fit",
+      "title": "Fit native cursor advancement from human speech timing",
+      "status": "done",
+      "note": "Completed 1,212 training case updates. On 51 aligned optimizer checks, the selected epoch reduced whole cursor error from 1.953 to 1.900 tokens and local error from 0.680 to 0.648. These teacher-forced observations admit a free-generation check."
+    },
+    {
+      "id": "delivery-native-cadence-advance-generation",
+      "title": "Test advance-only cadence in free native speech",
+      "status": "failed",
+      "note": "All 255 takes scored, and all 51 zero-strength waveforms and cursors matched stock. Median clone identity and Whisper edits tied stock. CTC added five edits over 453 words, with a +3.82-point upper bound. Both timing clocks missed. Nine unit-strength files ran longer, with a median 2.92 seconds added after the final aligned word."
+    },
+    {
+      "id": "delivery-native-cadence-pause-predictor",
+      "title": "Fit pause recognition from causal Talker cursor state",
+      "status": "failed",
+      "note": "On held scripts, the threshold caught 71 of 304 human-aligned pauses and falsely flagged 75 of 569 speech frames. The false-pause rate was 13.2% against the frozen 10% target. The model has no control-path effect."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

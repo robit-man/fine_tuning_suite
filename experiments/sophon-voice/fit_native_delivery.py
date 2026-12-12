@@ -284,10 +284,12 @@ def fit(args):
     pitch_targets = getattr(args, "pitch_targets", None)
     phrase_fit = getattr(args, "phrase_fit", None)
     phrase_balance = getattr(args, "phrase_balance", None)
+    phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
-    sources = {key: load_example(row, args.targets.parent) for key, row in rows.items()}
+    source_keys = groups["train"] if phrase_group_diagnostic else rows
+    sources = {key: load_example(rows[key], args.targets.parent) for key in source_keys}
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     if pitch_targets:
         import native_delivery_pitch as acoustic_pitch
@@ -315,6 +317,10 @@ def fit(args):
     controls = DeliveryConditions(model, len(styles))
     if args.initial_fit:
         initialize_conditions(controls, args, audit, styles)
+    if phrase_group_diagnostic:
+        import phrase_group_gradients as grouped
+
+        grouped.verify_registration(args)
     if phrase_balance:
         import phrase_common_descent as balanced
 
@@ -327,8 +333,8 @@ def fit(args):
     replay, references = {}, {}
     if args.native_replay:
         with torch.no_grad():
-            for key, row in rows.items():
-                pair = row["pair"]
+            for key in source_keys:
+                pair = rows[key]["pair"]
                 capture = pair["native_latent_sha256"]
                 if capture not in references:
                     native = load_native_replay(pair)
@@ -364,6 +370,8 @@ def fit(args):
         contract.update(phrase_balance_sha256=args.phrase_balance_sha256,
                         phrase_solver_sha256=sha256(Path(balanced.__file__)),
                         optimizer="condition-space SGD with a common descent direction")
+    if phrase_group_diagnostic:
+        contract["phrase_group_diagnostic_sha256"] = args.phrase_group_diagnostic_sha256
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
@@ -439,13 +447,13 @@ def fit(args):
             def pitch(predicted):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training)
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
-                                separate_native=bool(phrase_balance))
+                                separate_native=bool(phrase_balance or phrase_group_diagnostic))
         if args.native_replay:
             native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
             extra, measures = retention_loss(model, reference, conditioned)
             loss = loss + extra
-            if phrase_balance:
+            if phrase_balance or phrase_group_diagnostic:
                 terms["native_loss"] = terms["native_loss"] + extra
             terms.update(measures)
             if anchor is not None:
@@ -532,6 +540,16 @@ def fit(args):
     @torch.no_grad()
     def score():
         return score_conditions({"candidate": controls(model)})["candidate"]
+
+    if phrase_group_diagnostic:
+        comparison = grouped.run(styles, rows, links, groups["train"], by_style, model, controls,
+                                 evaluate_case, word_pitch_anchor, acoustic_phrase.AXIS_LOSSES)
+        _json(args.out / "phrase-group-diagnostic.json", {
+            "scope": "Compare common descent across disjoint training groups at the original warm start",
+            "contract": contract, "rows": comparison,
+            "peak_cuda_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
+        })
+        return
 
     if getattr(args, "phrase_gradient_diagnostic", False):
         registered = []
@@ -669,6 +687,8 @@ if __name__ == "__main__":
     cli.add_argument("--phrase-fit-sha256")
     cli.add_argument("--phrase-balance", type=Path)
     cli.add_argument("--phrase-balance-sha256")
+    cli.add_argument("--phrase-group-diagnostic", type=Path)
+    cli.add_argument("--phrase-group-diagnostic-sha256")
     cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
@@ -689,6 +709,10 @@ if __name__ == "__main__":
         cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")
     if options.phrase_gradient_diagnostic and (not options.phrase_fit or options.resume or options.checkpoint_review):
         cli.error("phrase gradient diagnostics need a fresh directory and pinned phrase registration")
+    if bool(options.phrase_group_diagnostic) != bool(options.phrase_group_diagnostic_sha256) or (
+            options.phrase_group_diagnostic and (not options.phrase_fit or options.resume or
+            options.phrase_gradient_diagnostic or options.phrase_balance or options.checkpoint_review)):
+        cli.error("grouped phrase gradients require a fresh directory and pinned grouped registration")
     if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (
             options.phrase_balance and (not options.phrase_fit or options.phrase_gradient_diagnostic or options.checkpoint_review)):
         cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 265,
+  "revision": 266,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1184,8 +1184,14 @@
     {
       "id": "delivery-native-phrase-balanced-fit",
       "title": "Fit native phrase controls with a shared descent direction",
+      "status": "failed",
+      "note": "Completed all 303 training updates and 51 validation cases. Voiced-fraction error fell from 0.17479 to 0.17350. Energy error rose from 1.6528 to 1.6661 dB and pitch error rose from 1.8478 to 1.8499 semitones. The gate selected no checkpoint. The broker verified GPU 1 release."
+    },
+    {
+      "id": "delivery-native-phrase-group-gradient",
+      "title": "Compare grouped phrase gradients across training utterances",
       "status": "running",
-      "note": "Shared GPU 1 lease at 16,460 MiB. The longest-case preflight verified descent for all five objectives at a 12,180 MiB PyTorch reservation peak. The registered retry uses the same warm start, 303 training cases and 51 validation cases. Training updates the style condition only when it finds a common descent direction."
+      "note": "The broker admitted a 16,500 MiB scope on GPU 1. For each of six styles, form a shared direction from four training utterances and compare its objective slopes with summed individual updates on two separate training utterances. The 51 optimizer validation cases and generated speech remain outside the diagnostic."
     },
     {
       "id": "delivery-native-phrase-generated",
@@ -1237,8 +1243,8 @@
     {
       "id": "expression-context-point-cue-boundaries",
       "title": "Align human laughs and sighs with the surrounding words",
-      "status": "planned",
-      "note": "Use pinned NonverbalTTS and original Expresso recordings to check conversational event boundaries and the words around them. Use isolated duration profiles for diagnosis and retain both original-level audio and independent word evidence for the fit."
+      "status": "waiting",
+      "note": "Both clocks scored all 35 original Expresso clips. Eight of 42 anchors yielded a protected listening window. Seven windows, all from the development split, touched a guard edge. Verify event onset, offset and words in original audio before assigning timing targets. The 14 reserved clips remain outside fitting."
     },
     {
       "id": "parity-qualification",

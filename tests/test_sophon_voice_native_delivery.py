@@ -13,8 +13,28 @@ np = pytest.importorskip("numpy")
 pytest.importorskip("soundfile")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from audit_opening_breath import digest
+from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from voice_parity_review import preference, prepare, register, score
+
+
+def test_contextual_cue_measurement_protects_words_on_both_clocks():
+    reference = ["we", "should", "try", "again"]
+    ctc = {0: {"end_s": .2}, 1: {"end_s": .42}, 2: {"start_s": .9}, 3: {"start_s": 1.1}}
+    whisper = {0: {"end_s": .22}, 1: {"end_s": .48}, 2: {"start_s": .94}, 3: {"start_s": 1.12}}
+    gap, status = protected_gap(reference, (ctc, whisper), 2, 1.4)
+    assert status is None
+    assert gap == pytest.approx((.52, .86))
+    audio = np.zeros((1400, 1))
+    audio[340:500] = .8
+    audio[600:720] = .2
+    audio[900:1100] = .8
+    assert acoustic_window(audio, 1000, gap) == {
+        "start_s": .60, "end_s": .72, "active_frames": 6, "reaches_window_edge": False,
+    }
+    assert protected_gap(reference, (ctc, {0: whisper[0], 1: whisper[1]}), 2, 1.4) == (
+        None, "neighbor_words_unavailable",
+    )
 
 
 @pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])

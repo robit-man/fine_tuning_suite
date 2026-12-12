@@ -86,3 +86,19 @@ def test_common_descent_uses_only_a_direction_shared_by_measured_objectives(monk
     no_step, result = common_direction(torch.tensor([[1., 0.], [-1., 0.]]))
     assert no_step is None
     assert result["decision"] == "no_shared_descent"
+def test_grouped_phrase_direction_scores_disjoint_cases_and_observed_pitch(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from phrase_group_gradients import compare_directions
+
+    fit = [
+        {"energy": torch.tensor([2., 0.]), "voicing": torch.tensor([0., 1.]), "pitch_loss": torch.tensor([1., 1.])},
+        {"energy": torch.tensor([0., 2.]), "voicing": torch.tensor([1., 0.])},
+    ]
+    probe = [{"energy": torch.tensor([1., 1.]), "voicing": torch.tensor([-1., -1.])}]
+    result = compare_directions(fit, probe)
+    assert result["grouped_decision"]["decision"] == "apply"
+    assert result["pitch_cases"] == {"fit": 1, "probe": 0}
+    assert result["grouped_fit_cosines"]["energy"] > .99
+    assert result["grouped_probe_cosines"]["voicing"] < -.99

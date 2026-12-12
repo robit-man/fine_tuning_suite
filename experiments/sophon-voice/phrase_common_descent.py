@@ -59,10 +59,13 @@ def common_direction(gradients):
     return direction.reshape_as(gradients[0]).to(gradients), {**stats, "decision": "apply"}
 
 
-def objective_gradients(terms, condition, axes):
+def gradient_vectors(terms, condition, axes):
     labels = ("native_loss", "replay_code_loss", *axes)
     if "pitch_loss" in terms:
         labels += ("pitch_loss",)
-    vectors = [torch.autograd.grad(terms[label], condition, retain_graph=index + 1 < len(labels))[0]
-               for index, label in enumerate(labels)]
-    return common_direction(torch.stack(vectors))
+    return {label: torch.autograd.grad(terms[label], condition, retain_graph=index + 1 < len(labels))[0]
+            for index, label in enumerate(labels)}
+
+
+def objective_gradients(terms, condition, axes):
+    return common_direction(torch.stack(list(gradient_vectors(terms, condition, axes).values())))

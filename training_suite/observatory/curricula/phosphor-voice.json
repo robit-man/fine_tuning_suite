@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 86,
+  "revision": 89,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -354,8 +354,14 @@
     {
       "id": "delivery-free-generation-supervision",
       "title": "Check pitch supervision on generated training speech",
-      "status": "pending",
-      "note": "Use optimizer-training prompts to measure the gap between teacher-forced pitch and emitted speech while preserving the native word and clone checks. Keep the existing independent and cross-provider panels outside fitting and selection."
+      "status": "done",
+      "note": "Scored 180 waveforms and reproduced all 58 voiced stock and unit-strength PCM replays exactly. Across 107 common word contexts, unit strength moved 48 closer under teacher forcing and 47 closer in emitted speech. Emitted median pitch error rose 0.20 semitones. The fit needs a native trajectory objective before another independent run."
+    },
+    {
+      "id": "delivery-generated-trajectory-fit",
+      "title": "Train pitch on emitted native trajectories",
+      "status": "waiting",
+      "note": "Verified 61 exact emitted stock trajectories and bound 543 pitch contexts to training examples and 66 to reserved optimizer checks. The next admission gate tests that pitch changes at the observed native clocks reach the original renderer."
     },
     {
       "id": "delivery-style-targets",

@@ -42,10 +42,11 @@ def read_contexts(path, checksum, rows, links):
     return contexts
 
 
-def load_engine(model_path):
+def load_engine(model_path, *, replay=False):
     os.environ.update(SOPHON_MODEL_DIR=str(model_path), S220_SLOTS="1", S220_NT="2", S220_AHEAD="0",
                       S220_KVC_WARM="0", S220_AD_GRAPH="0", S220_HIFT_GRAPH="0", S220_PREP_WARM="0",
-                      E2V2_CFG="0", E2V2_KVC="0", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+                      E2V2_CFG="0", E2V2_KVC="1" if replay else "0",
+                      HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     engine = importlib.import_module("engine220")
     core = engine.Core()
     with core.cv:
@@ -54,7 +55,8 @@ def load_engine(model_path):
     core.th.join()
     for model in (core.m, core.m2, core.dec, core.aff, core.hift):
         model.eval().requires_grad_(False)
-    core.hift.f0_predictor.to(torch.float64)
+    if not replay:
+        core.hift.f0_predictor.to(torch.float64)
     return engine, core
 
 
@@ -67,6 +69,7 @@ class PitchAnchor:
     word_frames: list
     target_st: torch.Tensor
     reference_st: torch.Tensor
+    word_indices: list[int]
 
 
 def local_pitch(pitch, frames):
@@ -87,15 +90,17 @@ def prepare_pitch(engine, core, example, teacher_reference, contexts):
         raise ValueError("word pitch supervision requires the original 20 ms mel clock")
     stream = engine.Render(core, "en").v2
     stream.use_graph = False
+    # The training mirror follows the eager estimator even when native replay uses KV caching.
+    generate = getattr(stream, "gen0_kvc", stream.gen)
     centers = (torch.arange(conditioning.shape[-1], device=conditioning.device) + .5) * .02
     masks = []
-    target_st = []
+    contexts_with_masks = []
     for row in contexts:
         left, focus, right = [(centers >= lo) & (centers < hi) for lo, hi in row["clocks"]["human_directed"]]
         if not left.any() or not focus.any() or not right.any():
             continue
         masks.append((left, focus, right))
-        target_st.append(row["pitch"]["human_directed"]["relative_semitones"])
+        contexts_with_masks.append(row)
     if not masks:
         return None
     tracked = torch.stack(masks[0]).any(0)
@@ -109,24 +114,26 @@ def prepare_pitch(engine, core, example, teacher_reference, contexts):
             before.chunks = list(stream.chunks)
             mirror = differentiate_chunk(before, chunk, recompute=False)
             streams[index] = before
-        actual = stream.gen(chunk)
+        actual = generate(chunk)
         if index in selected_blocks:
             torch.testing.assert_close(actual, mirror, rtol=1e-5, atol=2e-6)
         mels.append(actual)
     f0 = pitch_prediction(core, torch.cat(mels, dim=-1))
-    word_frames, targets = [], []
+    word_frames, targets, word_indices = [], [], []
     voiced = f0 > 55
-    for (left, focus, right), target in zip(masks, target_st, strict=True):
+    for (left, focus, right), context in zip(masks, contexts_with_masks, strict=True):
         if min(int((side & voiced).sum()) for side in (left, focus, right)) >= 2:
             word_frames.append((focus & voiced, (left | right) & voiced))
-            targets.append(target)
+            targets.append(context["pitch"]["human_directed"]["relative_semitones"])
+            word_indices.append(context["word_index"])
     if not word_frames:
         return None
     target = f0.new_tensor(targets)
-    return PitchAnchor(frames, teacher_reference, mels, streams, word_frames, target, local_pitch(f0, word_frames))
+    return PitchAnchor(frames, teacher_reference, mels, streams, word_frames, target, local_pitch(f0, word_frames),
+                       word_indices)
 
 
-def pitch_loss(core, anchor, predicted, *, training):
+def render_relative_pitch(core, anchor, predicted, *, training):
     _, conditioning, _ = emit(core.m2, anchor.frames + (predicted - anchor.teacher_reference),
                               sum(mel.shape[-1] for mel in anchor.mels) // 2)
     mels = list(anchor.mels)
@@ -135,7 +142,11 @@ def pitch_loss(core, anchor, predicted, *, training):
         start = index * width
         current = conditioning[None, :, start:start + mels[index].shape[-1]]
         mels[index] = differentiate_chunk(before, current, recompute=training)
-    pitch = local_pitch(pitch_prediction(core, torch.cat(mels, dim=-1)), anchor.word_frames)
+    return local_pitch(pitch_prediction(core, torch.cat(mels, dim=-1)), anchor.word_frames)
+
+
+def pitch_loss(core, anchor, predicted, *, training):
+    pitch = render_relative_pitch(core, anchor, predicted, training=training)
     loss = F.smooth_l1_loss(pitch / PITCH_SCALE_ST, anchor.target_st / PITCH_SCALE_ST)
     error = pitch.detach() - anchor.target_st
     wanted = anchor.target_st - anchor.reference_st

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 206,
+  "revision": 207,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -122,6 +122,12 @@
       "title": "Train separate delivery controls on directed human recordings",
       "status": "failed",
       "note": "All 176 word-control renders replayed exactly. At unit strength, word edits tied marked stock at 21, while acoustic order reached 27/66 and relative pitch and energy errors increased. Five plain waveforms differed with the original terminal batch schedules even though all 22 plain latent sequences matched."
+    },
+    {
+      "id": "expression-native-emphasis-calibration",
+      "title": "Qualify intermediate numerical gain on original Talker emphasis",
+      "status": "failed",
+      "note": "The two intermediate gains produced 124 exact new waveforms. Gain 2 reduced CTC edits from 71 to 65 and aligned 58/59 marked contexts. Independent Whisper confirmed fewer edits. It matched 37/59 contexts and 49 first words against stock 40 and 51. Gain 4 and the context-dependent fit also missed. Stock remains selected with the 12 paired development cases reserved."
     },
     {
       "id": "expression-causal-eval",

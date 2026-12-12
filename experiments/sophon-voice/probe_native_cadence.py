@@ -66,7 +66,7 @@ def resize_mel(mel, size):
     return mel if size == mel.shape[-1] else interpolate(mel, size=size, mode="linear", align_corners=False)
 
 
-def panel(args):
+def panel(args, *, cohort="validation"):
     fit = read_pinned(args.fit, args.fit_sha256)
     registration = read_pinned(args.registration, fit["registration_sha256"])
     anchors = read_pinned(args.anchors, fit["anchors_sha256"])
@@ -78,11 +78,12 @@ def panel(args):
     if len(paired) != len(anchors["qualified"]):
         raise ValueError("Cadence reference contains ambiguous same-style reads")
     cases = {}
-    for key in registration["groups"]["validation"]:
+    for key in registration["groups"][cohort]:
         link = registration["links"][key]
         identity = tuple(link[name] for name in ("text_sha256", "style", "speaker_id", "native_reference"))
         pair = paired[identity]
-        if pair["split"] != "train" or identity[0] not in fit["reserved_optimizer_scripts"]:
+        reserved = identity[0] in fit["reserved_optimizer_scripts"]
+        if pair["split"] != "train" or reserved != (cohort == "validation"):
             raise ValueError(f"Cadence reference crossed its frozen optimizer cohort: {key}")
         amounts = {name: axis["parameters"]["medians"][link["style"]] for name, axis in fit["axes"].items()}
         cases[key] = {"script": identity[0], "style": identity[1], "native": identity[3],

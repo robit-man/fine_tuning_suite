@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 121,
+  "revision": 124,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -512,6 +512,18 @@
       "title": "Measure learned word and pause controls on native Talker audio",
       "status": "failed",
       "note": "Scored 306 takes from 51 pairs and ten byte-exact native anchors. Unit local timing made 24 normalized Whisper edits versus 21 stock. The script-bootstrap upper bound was +2.47 percentage points versus the +1.00 margin. The local control improved both axes against uniform pacing at CTC timing, while Whisper word duration worsened slightly. Clone cosine remained within margin. Only 91 of 208 changed words had both boundaries ready in one original decoder burst."
+    },
+    {
+      "id": "delivery-native-cadence-packet-scaling",
+      "title": "Check whether cadence control can preserve the original speech waveform",
+      "status": "failed",
+      "note": "Scored 357 takes from 51 pairs and ten exact stock waveforms. The local arm improved both timing axes at independent CTC but fell 0.0026 behind uniform pacing on Whisper word duration. The normalized Whisper word-error upper bound was +1.87 points versus a +1.00 margin. All three added Whisper edits were in enunciated speech. The pause-only arm added one Whisper edit and removed two CTC edits."
+    },
+    {
+      "id": "delivery-native-cadence-response",
+      "title": "Fit cadence strength and pause response on training speech",
+      "status": "failed",
+      "note": "Scored all 2,121 takes from 303 pairs and 65 training scripts. CTC decoded 978 unique waveform and transcript pairs. Every setting that changed cadence exceeded the CTC upper word-error margin. The fitted policy selected stock in all six styles and left all 51 optimizer-validation takes unchanged."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

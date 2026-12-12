@@ -1,0 +1,150 @@
+"""Evaluate packet-bounded time scaling of original Talker speech."""
+
+import argparse
+from itertools import accumulate
+from pathlib import Path
+import wave
+
+import numpy as np
+
+from audit_opening_breath import digest, read_pinned, write_json
+from probe_native_cadence import HOP, RATE, STRENGTHS, frame_targets, panel, segments
+
+
+DECODER_CHUNK_FRAMES = 16
+WINDOW_SAMPLES = 720
+SEARCH_SAMPLES = 168
+
+
+def packet_boundaries(batches, samples):
+    ready = [min(samples, count * DECODER_CHUNK_FRAMES * HOP) for count in accumulate(batches)]
+    if not ready or ready[-1] != samples or any(a >= b for a, b in zip((0, *ready), ready)):
+        raise ValueError("Archived native decode bursts do not cover the original waveform")
+    return [0, *ready]
+
+
+def overlap_add(source, source_edges, target_edges):
+    """Place phase-matched original samples using only this packet."""
+    if np.array_equal(source_edges, target_edges):
+        return source
+    size = int(target_edges[-1])
+    window = min(WINDOW_SAMPLES, len(source), size)
+    step = max(1, window // 2)
+    positions = sorted(set(range(0, size - window, step)) | {size - window})
+    if len(positions) == 1:
+        # This only occurs on packets shorter than the overlap window.
+        return np.rint(np.interp((np.arange(size) + .5) * len(source) / size - .5,
+                                 np.arange(len(source)), source)).astype("<i2")
+    taper = np.maximum(np.hanning(window), .001)
+    audio = np.zeros(size)
+    weights = np.zeros(size)
+    original = source.astype(np.float64)
+    for frame, output in enumerate(positions):
+        if frame == 0:
+            start = 0
+        elif frame == len(positions) - 1:
+            start = len(source) - window
+        else:
+            center = np.interp(output + window / 2, target_edges, source_edges)
+            guess = int(np.clip(round(center - window / 2), 0, len(source) - window))
+            lo = max(start, guess - SEARCH_SAMPLES)
+            hi = max(lo, min(guess + SEARCH_SAMPLES, len(source) - window))
+            overlap = positions[frame - 1] + window - output
+            past = audio[output:output + overlap] / weights[output:output + overlap]
+            search = original[lo:hi + overlap]
+            energy = np.r_[0., np.cumsum(search ** 2)]
+            similarity = np.correlate(search, past) / np.sqrt(np.maximum(1., energy[overlap:] - energy[:-overlap]))
+            start = (lo + int(np.argmax(similarity - .0001 * np.abs(np.arange(lo, hi + 1) - guess)))
+                     if np.any(past) else guess)
+        audio[output:output + window] += original[start:start + window] * taper
+        weights[output:output + window] += taper
+    return np.rint(audio / weights).clip(-32768, 32767).astype("<i2")
+
+
+def packet_scale(pcm, packet_edges, source_edges, target_edges):
+    """Limit each time-scale search to already available source audio."""
+    if len(pcm) != source_edges[-1] or packet_edges[-1] != len(pcm):
+        raise ValueError("Cadence plan and packet clock differ from original PCM")
+    output = []
+    for start, stop in zip(packet_edges[:-1], packet_edges[1:], strict=True):
+        pieces = np.array([start, *[point for point in source_edges if start < point < stop], stop])
+        mapped = np.rint(np.interp(pieces, source_edges, target_edges)).astype(int)
+        if np.any(np.diff(mapped) <= 0):
+            raise ValueError("A packet cadence interval collapsed at the sample clock")
+        output.append(overlap_add(pcm[start:stop], pieces - start, mapped - mapped[0]))
+    result = np.concatenate(output)
+    if len(result) != target_edges[-1]:
+        raise ValueError("Packet retiming did not realize the registered output duration")
+    return result
+
+
+def archive_pcm(path, record):
+    if not record["native_replay_exact"] or digest(path) != record["waveform_sha256"]:
+        raise ValueError(f"Cadence input differs from the pinned original Talker waveform: {path.name}")
+    with wave.open(str(path), "rb") as stream:
+        if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate(), stream.getnframes()) != (
+                1, 2, RATE, record["replay_samples"]):
+            raise ValueError("Cadence requires the original 24 kHz mono sample clock")
+        return np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+
+
+def run(args):
+    from training_suite.training.sophon_voice.latent_targets import _wav
+
+    cases = panel(args, cohort=args.cohort)
+    stock = read_pinned(args.stock / "summary.json", args.stock_sha256)
+    source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
+    if source["arm"] != "stock" or source["sample_rate_hz"] != RATE:
+        raise ValueError("Cadence must use the original Talker stock capture")
+    captures = {row["id"]: row for row in stock["rows"]}
+    originals, results = {}, {}
+    args.out.mkdir(mode=0o700)
+    for index, (key, case) in enumerate(cases.items(), 1):
+        name = case["native"]
+        row = captures[name]
+        if name not in originals:
+            originals[name] = archive_pcm(args.stock / (name + ".wav"), row)
+        stock_pcm = originals[name]
+        if len(stock_pcm) % HOP:
+            raise ValueError("Native stock waveform is not on the exact mel clock")
+        boundaries = packet_boundaries(row["native_decoder_batches"], len(stock_pcm))
+        pieces, anchors = segments(case["anchors"], len(stock_pcm) // HOP)
+        source_edges = [0, *[stop * HOP for _, stop, _ in pieces]]
+
+        def render_for_amount(amounts, strength):
+            target_edges = [0, *accumulate(length * HOP for length in frame_targets(pieces, amounts, strength))]
+            return packet_scale(stock_pcm, boundaries, source_edges, target_edges)
+
+        audio = {"stock": stock_pcm, "matched": stock_pcm}
+        for arm, strength in STRENGTHS.items():
+            audio[arm] = render_for_amount(case["amounts"], strength)
+        audio["uniform"] = packet_scale(stock_pcm, boundaries, [0, len(stock_pcm)], [0, len(audio["local"])])
+        audio["gap_only"] = render_for_amount({"gap": case["amounts"]["gap"]}, 1.)
+        arms = {}
+        for arm, pcm in audio.items():
+            path = args.out / f"{key}-{arm}.wav"
+            _wav(path, pcm.tobytes())
+            arms[arm] = {"file": path.name, "sha256": digest(path), "samples": len(pcm)}
+        if any(arms[name]["sha256"] != row["waveform_sha256"] for name in ("stock", "matched")):
+            raise ValueError("Cadence zero strength must preserve original Talker WAV bytes")
+        results[key] = {**case, "anchors": list(anchors.values()), "arms": arms,
+                        "text": row["tagged_text"], "language": row["language"]}
+        print(f"progress {index}/{len(cases)} {key}", flush=True)
+    write_json(args.out / "renders.json", {"scope": "Time scaling of original Talker PCM inside archived decoder packets.",
+                                           "source_sha256": digest(Path(__file__)), "fit_sha256": args.fit_sha256,
+                                           "voice_sha256": source["voice_sha256"], "exact_stock": len(originals),
+                                           "stock_sha256": args.stock_sha256, "stock_source_sha256": args.stock_source_sha256,
+                                           "cohort": args.cohort,
+                                           "timing": "Fixed offline stock word boundaries",
+                                           "packet_clock": "Original archived Talker decoder bursts",
+                                           "cases": results})
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    for name in ("registration", "anchors", "fit", "stock", "out"):
+        cli.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("fit", "stock", "stock-source"):
+        cli.add_argument(f"--{name}-sha256", required=True)
+    cli.add_argument("--cohort", choices=("train", "validation"), default="validation")
+    run(cli.parse_args())

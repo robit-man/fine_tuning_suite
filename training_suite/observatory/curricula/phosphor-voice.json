@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 137,
+  "revision": 139,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -596,6 +596,12 @@
       "title": "Select a local cadence loss on disjoint training scripts",
       "status": "failed",
       "note": "Completed 8,484 case updates. Three disjoint training folds selected local loss weight 2. On 51 held pairs, the best whole cursor error fell from 0.6821 to 0.6527 tokens, while local error rose from 0.5242 to 0.5258. No checkpoint qualified for generated audio."
+    },
+    {
+      "id": "delivery-native-cadence-word-interior",
+      "title": "Measure cadence changes with original speech samples around words",
+      "status": "failed",
+      "note": "Scored 1,515 waveforms over 303 training pairs. Unit strength changed 1,014 word interiors and preserved every protected sample. Both word timing scores improved. Whisper pause error increased and the independent CTC upper word-error bound reached +1.11 points against +1.00. Training folds retained stock in every style."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

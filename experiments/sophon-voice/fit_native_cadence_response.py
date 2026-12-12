@@ -57,8 +57,8 @@ def report(rows, arms):
             "relative_timing_error": mean(axis["candidate"] / axis["stock"] for axis in values) if comparable else None}
 
 
-def select(rows):
-    evidence = {arm: report(rows, [arm] * len(rows)) for arm in ARMS}
+def select(rows, arms=ARMS):
+    evidence = {arm: report(rows, [arm] * len(rows)) for arm in arms}
     qualifying = [arm for arm, summary in evidence.items() if summary["eligible"]]
     selected = min(qualifying, key=lambda arm: evidence[arm]["relative_timing_error"]) if qualifying else "stock"
     return selected, evidence
@@ -74,6 +74,7 @@ def fit(args):
             or any(set(source["rows"]) != names or source["renders_sha256" if name == "whisper" else "render_sha256"]
                    != args.renders_sha256 for name, source in (("whisper", whisper), ("ctc", ctc)))):
         raise ValueError("Cadence response fitting requires the complete registered training-only waveforms")
+    arms = ("stock", "half", "local", "strong") if renders.get("word_interiors_only") else ARMS
     validation_scripts = {registration["links"][key]["text_sha256"] for key in registration["groups"]["validation"]}
     by_style = defaultdict(list)
     for key in registration["groups"]["train"]:
@@ -81,7 +82,7 @@ def fit(args):
         script, style = case["script"], case["style"]
         scorers = {name: source["rows"][key] for name, source in (("whisper", whisper), ("ctc", ctc))}
         if (script in validation_scripts or (script, style) != (link["text_sha256"], link["style"])
-                or any(row["style"] != style for row in scorers.values())):
+                or any(row["style"] != style for row in scorers.values()) or not set(arms) <= case["arms"].keys()):
             raise ValueError(f"Cadence response case changed its registered identity: {key}")
         by_style[style].append({"id": key, "script": script, **scorers})
     results = {}
@@ -90,11 +91,11 @@ def fit(args):
         folds = GroupKFold(n_splits=4).split(rows, groups=[row["script"] for row in rows])
         fold_receipts = []
         for train, held in folds:
-            arm, _ = select([rows[index] for index in train])
+            arm, _ = select([rows[index] for index in train], arms)
             for index in held:
                 decisions[index] = arm
             fold_receipts.append({"selected": arm, "check_cases": [rows[index]["id"] for index in held]})
-        selected, candidates = select(rows)
+        selected, candidates = select(rows, arms)
         results[style] = {"selected": selected, "candidates": candidates,
                           "script_fold_evidence": report(rows, decisions), "folds": fold_receipts}
         print(f"progress {len(results)}/{len(by_style)} {style} selected={selected}", flush=True)
@@ -102,7 +103,7 @@ def fit(args):
                           "source_sha256": digest(Path(__file__)), "registration_sha256": args.registration_sha256,
                           "renders_sha256": args.renders_sha256, "whisper_sha256": args.whisper_sha256,
                           "ctc_sha256": args.ctc_sha256, "word_margin_pp": WORD_MARGIN_PP, "minimum_clone_delta": CLONE_MARGIN,
-                          "timing_fit_sha256": renders["fit_sha256"], "styles": results})
+                          "timing_fit_sha256": renders["fit_sha256"], "arms": arms, "styles": results})
 
 
 if __name__ == "__main__":

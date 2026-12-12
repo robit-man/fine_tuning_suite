@@ -14,6 +14,8 @@ from probe_native_cadence import HOP, RATE, STRENGTHS, frame_targets, panel, seg
 DECODER_CHUNK_FRAMES = 16
 WINDOW_SAMPLES = 720
 SEARCH_SAMPLES = 168
+WORD_EDGE_GUARD = RATE // 50
+MIN_WORD_INTERIOR = 2 * WINDOW_SAMPLES
 
 
 def packet_boundaries(batches, samples):
@@ -78,6 +80,35 @@ def packet_scale(pcm, packet_edges, source_edges, target_edges):
     return result
 
 
+def scale_word_interiors(pcm, packet_edges, spans, targets):
+    """Retain word edges and all adjacent speech at their original PCM values."""
+    output, edits, previous, offset = [], [], 0, 0
+    packets = list(zip(packet_edges[:-1], packet_edges[1:], strict=True))
+    for (first, last, kind), length in zip(spans, targets, strict=True):
+        change = (length - (last - first)) * HOP
+        if kind != "word" or not change:
+            continue
+        start = first * HOP + WORD_EDGE_GUARD
+        stop = last * HOP - WORD_EDGE_GUARD
+        left, right = max(((max(start, lo), min(stop, hi)) for lo, hi in packets),
+                          key=lambda edges: edges[1] - edges[0])
+        width = right - left
+        if width < MIN_WORD_INTERIOR:
+            continue
+        limit = width // 4
+        delta = min(limit, max(-limit, change))
+        resized = overlap_add(pcm[left:right], np.array([0, width]), np.array([0, width + delta]))
+        output.extend((pcm[previous:left], resized))
+        edits.append({"source": [left, right], "output": [left + offset, right + offset + delta],
+                      "requested_delta_samples": change, "applied_delta_samples": delta})
+        previous = right
+        offset += delta
+    if not edits:
+        return pcm, edits
+    output.append(pcm[previous:])
+    return np.concatenate(output), edits
+
+
 def archive_pcm(path, record):
     if not record["native_replay_exact"] or digest(path) != record["waveform_sha256"]:
         raise ValueError(f"Cadence input differs from the pinned original Talker waveform: {path.name}")
@@ -116,10 +147,16 @@ def run(args):
             return packet_scale(stock_pcm, boundaries, source_edges, target_edges)
 
         audio = {"stock": stock_pcm, "matched": stock_pcm}
-        for arm, strength in STRENGTHS.items():
-            audio[arm] = render_for_amount(case["amounts"], strength)
-        audio["uniform"] = packet_scale(stock_pcm, boundaries, [0, len(stock_pcm)], [0, len(audio["local"])])
-        audio["gap_only"] = render_for_amount({"gap": case["amounts"]["gap"]}, 1.)
+        edits = {}
+        if args.word_interior:
+            for arm, strength in STRENGTHS.items():
+                targets = frame_targets(pieces, {"word": case["amounts"]["word"]}, strength)
+                audio[arm], edits[arm] = scale_word_interiors(stock_pcm, boundaries, pieces, targets)
+        else:
+            for arm, strength in STRENGTHS.items():
+                audio[arm] = render_for_amount(case["amounts"], strength)
+            audio["uniform"] = packet_scale(stock_pcm, boundaries, [0, len(stock_pcm)], [0, len(audio["local"])])
+            audio["gap_only"] = render_for_amount({"gap": case["amounts"]["gap"]}, 1.)
         arms = {}
         for arm, pcm in audio.items():
             path = args.out / f"{key}-{arm}.wav"
@@ -129,12 +166,15 @@ def run(args):
             raise ValueError("Cadence zero strength must preserve original Talker WAV bytes")
         results[key] = {**case, "anchors": list(anchors.values()), "arms": arms,
                         "text": row["tagged_text"], "language": row["language"]}
+        if edits:
+            results[key]["word_interior_edits"] = edits
         print(f"progress {index}/{len(cases)} {key}", flush=True)
     write_json(args.out / "renders.json", {"scope": "Time scaling of original Talker PCM inside archived decoder packets.",
                                            "source_sha256": digest(Path(__file__)), "fit_sha256": args.fit_sha256,
                                            "voice_sha256": source["voice_sha256"], "exact_stock": len(originals),
                                            "stock_sha256": args.stock_sha256, "stock_source_sha256": args.stock_source_sha256,
                                            "cohort": args.cohort,
+                                           "word_interiors_only": args.word_interior,
                                            "timing": "Fixed offline stock word boundaries",
                                            "packet_clock": "Original archived Talker decoder bursts",
                                            "cases": results})
@@ -147,4 +187,5 @@ if __name__ == "__main__":
     for name in ("fit", "stock", "stock-source"):
         cli.add_argument(f"--{name}-sha256", required=True)
     cli.add_argument("--cohort", choices=("train", "validation"), default="validation")
+    cli.add_argument("--word-interior", action="store_true", help="Protect word edges and all samples between words")
     run(cli.parse_args())

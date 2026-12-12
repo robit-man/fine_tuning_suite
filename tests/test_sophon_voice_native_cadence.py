@@ -42,6 +42,29 @@ def test_packet_cadence_preserves_pitch_and_never_reads_the_next_packet(monkeypa
     np.testing.assert_array_equal(stretched[11200:], samples[8000:])
 
 
+def test_word_interior_cadence_copies_every_protected_sample(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from probe_native_cadence_pcm import HOP, RATE, scale_word_interiors
+
+    samples = np.rint(10000 * np.sin(2 * np.pi * 180 * np.arange(28 * HOP) / RATE)).astype("<i2")
+    spans = [(0, 2, "stock"), (2, 15, "word"), (15, 18, "gap"), (18, 26, "word"), (26, 28, "stock")]
+    packets = [0, 7 * HOP, 17 * HOP, len(samples)]
+    output, changes = scale_word_interiors(samples, packets, spans, [2, 16, 3, 7, 2])
+    assert len(changes) == 2
+    before, after = 0, 0
+    for edit in changes:
+        start, end = edit["source"]
+        left, right = edit["output"]
+        assert any(lo <= start < end <= hi for lo, hi in zip(packets, packets[1:]))
+        np.testing.assert_array_equal(output[after:left], samples[before:start])
+        assert output[left] == samples[start] and output[right - 1] == samples[end - 1]
+        before, after = end, right
+    np.testing.assert_array_equal(output[after:], samples[before:])
+    zero, edits = scale_word_interiors(samples, packets, spans, [2, 13, 3, 8, 2])
+    assert zero is samples and not edits
+
+
 def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

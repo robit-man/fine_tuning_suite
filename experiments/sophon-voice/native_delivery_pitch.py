@@ -12,7 +12,6 @@ from torch.nn import functional as F
 from audit_opening_breath import read_pinned
 from fit_e2_reference_residual import differentiate_chunk
 from fit_talker_code_targets import emit
-from prepare_delivery_word_pitch import MATERIAL_SEMITONES
 
 
 PITCH_SCALE_ST = 3.
@@ -147,9 +146,12 @@ def render_relative_pitch(core, anchor, predicted, *, training, estimator=None):
     return local_pitch(pitch_prediction(core, torch.cat(mels, dim=-1), estimator), anchor.word_frames)
 
 
-def pitch_loss(core, anchor, predicted, *, training):
+def pitch_loss(core, anchor, predicted, *, training, absolute_error=False):
     pitch = render_relative_pitch(core, anchor, predicted, training=training)
-    loss = F.smooth_l1_loss(pitch / PITCH_SCALE_ST, anchor.target_st / PITCH_SCALE_ST)
+    if training and absolute_error:
+        loss = F.l1_loss(pitch, anchor.target_st) / PITCH_SCALE_ST
+    else:
+        loss = F.smooth_l1_loss(pitch / PITCH_SCALE_ST, anchor.target_st / PITCH_SCALE_ST)
     error = pitch.detach() - anchor.target_st
     wanted = anchor.target_st - anchor.reference_st
     moved = pitch.detach() - anchor.reference_st
@@ -166,6 +168,8 @@ def pitch_loss(core, anchor, predicted, *, training):
 
 def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training):
     """Correct material recorded errors and preserve pitch already close to the target."""
+    from prepare_delivery_word_pitch import MATERIAL_SEMITONES
+
     movement = render_relative_pitch(core, anchor, predicted, training=training) - anchor.reference_st
     desired = anchor.target_st - native_st
     material = desired.abs() >= MATERIAL_SEMITONES

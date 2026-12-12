@@ -247,7 +247,7 @@ def load_dialogue_examples(manifest):
     return dialogue_examples(json.loads(manifest.read_text()))
 
 
-def dialogue_examples(values):
+def dialogue_examples(values, *, required_splits=("train", "validation", "holdout")):
     if not isinstance(values, list) or not values:
         raise ValueError("the dialogue curriculum must contain authored groups")
     examples = []
@@ -272,12 +272,12 @@ def dialogue_examples(values):
         prompts.add(request)
         answers.add(answer)
         examples.append(item)
-    if {item.split for item in examples} != {"train", "validation", "holdout"}:
-        raise ValueError("dialogue curriculum requires separate train, validation and holdout groups")
+    if {item.split for item in examples} != set(required_splits):
+        raise ValueError(f"dialogue curriculum requires the registered partitions: {', '.join(required_splits)}")
     return examples
 
 
-def load_role_contrasts(manifest):
+def load_role_contrasts(manifest, *, holdout_only=False):
     scenes = json.loads(manifest.read_text())
     if not isinstance(scenes, list) or not scenes:
         raise ValueError("role contrasts require authored scene pairs")
@@ -303,6 +303,8 @@ def load_role_contrasts(manifest):
             if role == "perform":
                 case.update(focus=scene.get("focus"), cue=scene.get("cue", ""))
             cases.append(case)
+    if holdout_only:
+        return dialogue_examples(cases, required_splits=("holdout",))
     return dialogue_examples(cases)
 
 
@@ -341,7 +343,7 @@ def prepare(worker, output, voice_sha256, examples, levels, requests, *, request
 
 
 def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_worker=None, request_voice_sha256=None,
-                    split_role_scenes=None):
+                    split_role_scenes=None, holdout_role_contrasts=False):
     """Rerender failed instructions and preserve the verified delivery targets byte for byte."""
     raw = manifest.read_bytes()
     evidence = screen.read_bytes()
@@ -352,7 +354,9 @@ def repair_requests(worker, output, voice_sha256, manifest, screen, *, request_w
         raise ValueError("repair requires the same bundled voice and a complete lexical screen")
     quotes = {}
     if split_role_scenes is not None:
-        examples = {example.name: example for example in load_role_contrasts(split_role_scenes)}
+        examples = {example.name: example for example in load_role_contrasts(
+            split_role_scenes, holdout_only=holdout_role_contrasts,
+        )}
         for group in report["groups"]:
             case = examples.get(group["id"])
             if (case is None or case.spoken_prompt != group["spoken_request"] or case.split != group["split"]
@@ -420,6 +424,8 @@ def main():
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
     parser.add_argument("--split-role-scenes", type=Path,
                         help="With --repair-screen, render the exact quotation and adjacent instructions as separate phrases")
+    parser.add_argument("--holdout-role-contrasts", action="store_true",
+                        help="Render or repair a manifest containing only reserved role contrasts")
     parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
     parser.add_argument("--request-worker", help="Optional second original Talker endpoint for the caller voice")
     parser.add_argument("--request-voice-sha256")
@@ -428,6 +434,8 @@ def main():
         parser.error("--repair-screen and --reuse-targets must be provided together")
     if args.split_role_scenes is not None and args.repair_screen is None:
         parser.error("--split-role-scenes requires --repair-screen")
+    if args.holdout_role_contrasts and args.role_contrast_manifest is None and args.split_role_scenes is None:
+        parser.error("--holdout-role-contrasts requires a role contrast manifest")
     if bool(args.request_worker) != bool(args.request_voice_sha256):
         parser.error("the caller Talker needs its matching --request-voice-sha256")
     if args.five_level_dialogue and args.dialogue_manifest is None and args.role_contrast_manifest is None:
@@ -439,7 +447,7 @@ def main():
         if args.case:
             parser.error("--case applies only to initial rendering")
         repair_requests(worker, args.out, args.voice_sha256, args.reuse_targets, args.repair_screen,
-                        split_role_scenes=args.split_role_scenes, **caller)
+                        split_role_scenes=args.split_role_scenes, holdout_role_contrasts=args.holdout_role_contrasts, **caller)
         return
     examples = CONVERSATION if args.conversation else (
         CUE_EXPANSION if args.cue_expansion else EXTRA_HOLDOUT if args.extra_holdout else EXAMPLES
@@ -447,7 +455,7 @@ def main():
     if args.dialogue_manifest is not None:
         examples = load_dialogue_examples(args.dialogue_manifest)
     if args.role_contrast_manifest is not None:
-        examples = load_role_contrasts(args.role_contrast_manifest)
+        examples = load_role_contrasts(args.role_contrast_manifest, holdout_only=args.holdout_role_contrasts)
     if args.case:
         if unknown := set(args.case) - {example.name for example in examples}:
             parser.error(f"unknown cases: {', '.join(sorted(unknown))}")

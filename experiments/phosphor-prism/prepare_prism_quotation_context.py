@@ -76,11 +76,17 @@ def register(args):
         past = json.loads(pinned(Path(filename), pin))["groups"]
         for case in past:
             reserved.update(identity(case[field]) for field in ("spoken_request", "verbatim"))
+    reserved_sources = getattr(args, "exclude_scene_sources", None) or []
+    used_conversations = {row["source_turn"]["conversation_id"] for filename, pin in reserved_sources
+                          for row in json.loads(pinned(Path(filename), pin))["rows"]}
     candidates = collect(conversations, reserved)
     selected, source_rows = [], []
-    used_conversations, used_openings = set(), set()
+    used_openings = set()
     balance = Counter()
-    for fold, count in PER_LAYOUT.items():
+    sample_counts = PER_LAYOUT
+    if holdout_count := getattr(args, "holdout_per_placement", None):
+        sample_counts = {"holdout": holdout_count}
+    for fold, count in sample_counts.items():
         for layout, prompts in LAYOUTS.items():
             for index in range(count):
                 shape = "question" if index % 2 == 0 else "statement"
@@ -104,7 +110,7 @@ def register(args):
     args.out.mkdir(mode=0o700)
     path = args.out / "scenes.json"
     path.write_text(json.dumps(selected, indent=2) + "\n")
-    load_role_contrasts(path)
+    load_role_contrasts(path, holdout_only=holdout_count is not None)
     receipt = {
         "scope": "Research quotation and grounded review from pinned conversational source text",
         "dialogues_sha256": args.dialogues_sha256, "excluded_receipts_sha256": [pin for _, pin in args.exclude],
@@ -112,6 +118,8 @@ def register(args):
         "counts": [{"split": split, "position": layout, "sentence_type": shape, "scenes": count}
                    for (split, layout, shape), count in sorted(balance.items())],
     }
+    if reserved_sources:
+        receipt["excluded_scene_sources_sha256"] = [pin for _, pin in reserved_sources]
     (args.out / "sources.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
@@ -120,5 +128,10 @@ if __name__ == "__main__":
     cli.add_argument("--dialogues", required=True, type=Path)
     cli.add_argument("--dialogues-sha256", required=True)
     cli.add_argument("--exclude", required=True, action="append", nargs=2, metavar=("MANIFEST", "SHA256"))
+    cli.add_argument("--exclude-scene-sources", action="append", nargs=2, metavar=("SOURCES", "SHA256"))
+    cli.add_argument("--holdout-per-placement", type=int, help="Register only fresh held-out scenes, at this count per placement")
     cli.add_argument("--out", required=True, type=Path)
-    register(cli.parse_args())
+    options = cli.parse_args()
+    if options.holdout_per_placement is not None and options.holdout_per_placement < 1:
+        cli.error("held-out scenes per placement must be positive")
+    register(options)

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 283,
+  "revision": 285,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1092,6 +1092,13 @@
       "note": "Freeze the admitted conversation-disjoint scenes before scoring. Open this comparison after the original native gate passes. Report verbatim performance, explicit review labels and excluded recordings by quotation placement."
     },
     {
+      "id": "delivery-native-quoted-role-placement-supplement",
+      "title": "Expand reserved first, middle and last quotation coverage",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "note": "Register and screen 36 additional held-out conversations with no source or quote overlap. Preserve all exclusions. Keep these fixtures outside training, checkpoint selection and the original qualification gate."
+    },
+    {
       "id": "delivery-native-pause-physical-conversation",
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
@@ -1258,9 +1265,14 @@
     {
       "id": "delivery-native-phrase-trained-blend",
       "title": "Learn the phrase blend on training recordings",
-      "status": "waiting",
-      "estimate_minutes": 18,
-      "note": "Fit the blend coefficient on 36 length-stratified recordings from the original training split. Verify the warm start and endpoint controls and score only the training-selected blend on the 51 optimizer checks. Keep all four unchanged requirements and the sealed generated panel."
+      "status": "failed",
+      "note": "All 36 training recordings and nine coefficient candidates completed. No interior blend reduced all four training measures, so the optimizer cases stayed sealed. GPU 1 release verified."
+    },
+    {
+      "id": "delivery-native-phrase-absolute-diagnostic",
+      "title": "Measure transfer of absolute pitch and phrase error gradients",
+      "status": "done",
+      "note": "Measured 36 paired training cases and 90 overlapping transfer partitions. Absolute-error gradients improved voicing descents from 26 to 30 and energy descents from 52 to 54. Pitch held at 53 and joint descent at 4 of 90 for both losses. GPU 1 release verified."
     },
     {
       "id": "delivery-native-phrase-generated",

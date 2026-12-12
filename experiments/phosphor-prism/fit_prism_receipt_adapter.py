@@ -182,12 +182,20 @@ def pack_expression_transcript(backplane, prompt, sample, tools):
     return pack_text_history(backplane, messages, tools, sample.name)
 
 
+def cache_acoustic_target(sample):
+    """Keep each frozen packed example in host memory until it is used."""
+    tensors = ("input_ids", "inputs_embeds", "labels", "position_ids", "rope_delta")
+    return replace(sample, **{name: value.detach().cpu() for name in tensors
+                              if (value := getattr(sample, name)) is not None})
+
+
 def answer_logits(backplane, sample):
     if isinstance(sample, Qwen4AudioInput):
-        expected = sample.labels[0, 1:]
+        device = backplane.model.get_input_embeddings().weight.device
+        expected = sample.labels[0, 1:].to(device)
         positions = expected.ne(-100).nonzero(as_tuple=True)[0]
         labels = expected[positions]
-        inputs = {"inputs_embeds": sample.inputs_embeds, "ple_input_ids": sample.input_ids}
+        inputs = {"inputs_embeds": sample.inputs_embeds.to(device), "ple_input_ids": sample.input_ids.to(device)}
     else:
         ids, positions, labels = sample
         inputs = {"input_ids": ids}
@@ -261,7 +269,7 @@ def capture_transcript_teachers(backplane, profile, train, indices, samples, too
         logits, transcript_labels = answer_logits(backplane, teacher)
         acoustic_labels = item.sample.labels[0, 1:]
         acoustic_labels = acoustic_labels[acoustic_labels.ne(-100)]
-        positions, logp = transcript_teacher_target(logits, transcript_labels, acoustic_labels)
+        positions, logp = transcript_teacher_target(logits, transcript_labels, acoustic_labels.to(transcript_labels.device))
         if positions.numel():
             targets[index] = (positions, logp)
         evidence.append({
@@ -351,8 +359,9 @@ def acoustic_replay(backplane, profile, recipe_path):
     @torch.no_grad()
     def prepare(item, kind):
         frames = item.features.unsqueeze(0).to(device="cuda:0", dtype=torch.float32)
-        return ScheduledTarget(kind, backplane.pack(item.messages, connector(frames), tools=item.tools,
-                                                   audio_index=item.audio_index, response=item.response))
+        sample = backplane.pack(item.messages, connector(frames), tools=item.tools,
+                                audio_index=item.audio_index, response=item.response)
+        return ScheduledTarget(kind, cache_acoustic_target(sample))
 
     train = [prepare(item, "clean_speech") for item in read_speech]
     train.extend(prepare(item, item.target_kind) for item in teacher)
@@ -438,7 +447,7 @@ def pack_read_receipts(backplane, profile, catalog, embed_pcm, rows, admitted):
             if encoded is not None:
                 acoustic = [prompt[0], {**prompt[1], "content": ""}, *prompt[2:]]
                 sample = backplane.pack(acoustic, encoded, tools=tools, audio_index=1, response=target)
-                examples.append(ScheduledTarget(f"{lane}_audio", sample))
+                examples.append(ScheduledTarget(f"{lane}_audio", cache_acoustic_target(sample)))
             if row["split"] == "train":
                 training.extend(examples)
             else:
@@ -638,7 +647,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
     cases = {split: list(make_cases(split)) for split in ("train", "validation", "holdout")}
     recipe = {"schema": SCHEMA, "cases": cases, "seed": args.seed, "depth": args.depth, "rank": args.rank,
               "alpha": args.rank, "profile_sha256": sha(args.profile), "updates": args.updates, "lr": args.learning_rate,
-              "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__)}
+              "routine_sha256": sha(Path(__file__)), "torch": str(torch.__version__),
+              "packed_acoustic_storage": "host"}
     if args.defer_generation_eval or literal_arguments:
         recipe["generation_evaluation"] = receipt["generation_evaluation"] = "pending_deployed_harness"
     if args.checkpoint_adapted_layers:
@@ -757,7 +767,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         train.extend(literal_train)
         validation.update(literal_validation)
     if expression:
-        audio = media_for((sample for items in expression.values() for sample in items), embed_pcm)
+        audio = media_for((sample for items in expression.values() for sample in items), embed_pcm, device="cpu")
         role_alternatives = opposite_role_replies(expression["train"]) if args.expression_role_reply_contrast else {}
 
         @torch.no_grad()
@@ -792,15 +802,19 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 )
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
-            return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
+            if contrast is not None:
+                contrast = tuple(cache_acoustic_target(value) for value in contrast)
+            if instruction_contrast is not None:
+                instruction_contrast = tuple(cache_acoustic_target(value) for value in instruction_contrast)
+            return ScheduledTarget(kind, cache_acoustic_target(packed), contrast, (sample.name, sample.level), sample.input_sha256,
                                    observed_preference=alternative is not None, no_tool_target=tools is not None,
                                    expression_role_pair=sample.role_contrast, instruction_contrast=instruction_contrast,
                                    role_preference=role_alternative is not None)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
-            return backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
-                                  tools=tools, response=sample.response)
+            return cache_acoustic_target(backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
+                                                        tools=tools, response=sample.response))
 
         def reading_tools(sample):
             if args.expression_tool_reading and sample.task == "fixed_reading":

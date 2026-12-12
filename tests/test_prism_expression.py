@@ -24,7 +24,9 @@ from capture_prism_expression_preferences import (  # noqa: E402
 )
 from fit_prism_receipt_adapter import (  # noqa: E402
     ACOUSTIC_CYCLE,
+    answer_logits,
     balanced_expression_cycle,
+    cache_acoustic_target,
     expression_eval,
     expression_sampling_kind,
     group_first_expression_indices,
@@ -291,6 +293,29 @@ def test_transcript_teacher_masks_disagreement_and_rejects_token_drift():
         transcript_teacher_target(logits, labels, labels.flip(0))
     with pytest.raises(ValueError, match="nonfinite"):
         transcript_teacher_target(logits.fill_(float("nan")), labels, labels)
+
+
+def test_host_acoustic_cache_preserves_tokens_embeddings_and_loss_inputs():
+    embeddings = torch.randn(1, 4, 3, requires_grad=True)
+    ids = torch.tensor([[2, 3, 4, 5]])
+    labels = torch.tensor([[-100, -100, 4, 5]])
+    packed = Qwen4AudioInput(ids, embeddings, labels)
+    sample = cache_acoustic_target(packed)
+    torch.testing.assert_close(sample.inputs_embeds, embeddings)
+    assert sample.inputs_embeds.device.type == "cpu" and not sample.inputs_embeds.requires_grad
+
+    class Model:
+        def get_input_embeddings(self):
+            return SimpleNamespace(weight=torch.empty(1))
+
+        def __call__(self, inputs_embeds, ple_input_ids, use_cache, logits_to_keep):
+            torch.testing.assert_close(inputs_embeds, embeddings)
+            torch.testing.assert_close(ple_input_ids, ids)
+            assert not use_cache and logits_to_keep.tolist() == [1, 2]
+            return SimpleNamespace(logits=torch.zeros(1, 2, 6))
+
+    logits, targets = answer_logits(SimpleNamespace(model=Model()), sample)
+    assert logits.shape == (2, 6) and targets.tolist() == [4, 5]
 
 
 def test_conversational_reply_cannot_change_the_fixed_word_gate(tmp_path):

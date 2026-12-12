@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import io
 import json
@@ -149,13 +149,16 @@ def materialize_expression_corpus(inputs, output):
     return splits
 
 
-def media_for(examples, embed_pcm):
+def media_for(examples, embed_pcm, *, device=None):
     media = {}
     for example in examples:
         if example.input_sha256 not in media:
             encoded = embed_pcm(example.pcm, Event())
             if encoded is None:
                 raise RuntimeError(f"native Omni encoder returned no features for {example.name}")
+            if device is not None:
+                encoded = replace(encoded, embeddings=encoded.embeddings.detach().to(device),
+                                  attention_mask=encoded.attention_mask.to(device))
             media[example.input_sha256] = encoded
     return media
 

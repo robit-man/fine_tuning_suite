@@ -286,6 +286,7 @@ def fit(args):
     phrase_balance = getattr(args, "phrase_balance", None)
     phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
     phrase_batch = getattr(args, "phrase_batch", None)
+    phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
@@ -371,6 +372,8 @@ def fit(args):
     if phrase_fit:
         contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
                         phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
+    if phrase_absolute_error:
+        contract["phrase_training_error"] = "scaled absolute voicing, energy and word pitch errors"
     if phrase_balance:
         contract.update(phrase_balance_sha256=args.phrase_balance_sha256,
                         phrase_solver_sha256=sha256(Path(balanced.__file__)),
@@ -442,7 +445,8 @@ def fit(args):
     def phrase_error(key, condition, predicted, *, training):
         anchor = phrase_anchor(Path(rows[key]["pair"]["native_latent_file"]).stem)
         if training:
-            return acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, predicted, training=True)
+            return acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, predicted, training=True,
+                                               absolute_error=phrase_absolute_error)
         # Validate the same gradient-enabled adapter path used to freeze its neutral reference.
         with torch.enable_grad():
             active = condition.detach().requires_grad_()
@@ -457,7 +461,8 @@ def fit(args):
         pitch = None
         if anchor is not None:
             def pitch(predicted):
-                return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training)
+                return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training,
+                                                 absolute_error=phrase_absolute_error)
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
                                 separate_native=bool(phrase_balance or phrase_group_diagnostic))
         if args.native_replay:
@@ -736,6 +741,8 @@ if __name__ == "__main__":
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
     cli.add_argument("--phrase-fit-sha256")
+    cli.add_argument("--phrase-absolute-error", action="store_true",
+                     help="Train on scaled absolute phrase and word pitch errors while keeping validation unchanged")
     cli.add_argument("--phrase-balance", type=Path)
     cli.add_argument("--phrase-balance-sha256")
     cli.add_argument("--phrase-group-diagnostic", type=Path)
@@ -761,6 +768,8 @@ if __name__ == "__main__":
     if bool(options.phrase_fit) != bool(options.phrase_fit_sha256) or (
             options.phrase_fit and (options.native_pitch_trajectories or not options.pitch_targets)):
         cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")
+    if options.phrase_absolute_error and (not options.phrase_fit or options.checkpoint_review):
+        cli.error("absolute-error supervision needs a phrase fit and applies only to training")
     if options.phrase_gradient_diagnostic and (not options.phrase_fit or options.resume or options.checkpoint_review):
         cli.error("phrase gradient diagnostics need a fresh directory and pinned phrase registration")
     if bool(options.phrase_group_diagnostic) != bool(options.phrase_group_diagnostic_sha256) or (

@@ -91,6 +91,24 @@ def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(
         review.run(args, contract, None, lambda _: torch.zeros((1, 2)), fit_and_validate, training_keys=["another-script"])
 
 
+def test_absolute_pitch_supervision_keeps_validation_loss_and_metrics(monkeypatch):
+    torch = pytest.importorskip("torch")
+    import native_delivery_pitch as pitch
+
+    anchor = SimpleNamespace(target_st=torch.tensor([.0, .0]), reference_st=torch.zeros(2))
+    predicted = torch.tensor([.25, -.50], requires_grad=True)
+    monkeypatch.setattr(pitch, "render_relative_pitch", lambda *_args, **_kw: predicted)
+    baseline, original = pitch.pitch_loss(None, anchor, predicted, training=False)
+    measured, validation = pitch.pitch_loss(None, anchor, predicted, training=False, absolute_error=True)
+    training, metrics = pitch.pitch_loss(None, anchor, predicted, training=True, absolute_error=True)
+    torch.testing.assert_close(measured, baseline)
+    torch.testing.assert_close(validation["pitch_error_sum_st"], original["pitch_error_sum_st"])
+    torch.testing.assert_close(metrics["pitch_error_sum_st"], original["pitch_error_sum_st"])
+    torch.testing.assert_close(training, predicted.abs().mean() * pitch.PITCH_LOSS_WEIGHT / pitch.PITCH_SCALE_ST)
+    slope, = torch.autograd.grad(training, predicted)
+    torch.testing.assert_close(slope, predicted.sign() * pitch.PITCH_LOSS_WEIGHT / (2 * pitch.PITCH_SCALE_ST))
+
+
 def test_contextual_cue_measurement_protects_words_on_both_clocks():
     reference = ["we", "should", "try", "again"]
     ctc = {0: {"end_s": .2}, 1: {"end_s": .42}, 2: {"start_s": .9}, 3: {"start_s": 1.1}}

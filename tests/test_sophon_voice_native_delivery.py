@@ -17,6 +17,42 @@ from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from voice_parity_review import preference, prepare, register, score
 
 
+@pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])
+def test_emphasis_readout_uses_no_pcm_after_its_deadline(observation_ms):
+    pytest.importorskip("sklearn")
+    from fit_native_emphasis_residual import SAMPLE_RATE, waveform_prefix_features
+
+    onset = int(.205 * SAMPLE_RATE)
+    deadline = onset + observation_ms * SAMPLE_RATE // 1000
+    original = np.sin(np.arange(SAMPLE_RATE) / 12) * .15
+    changed = original.copy()
+    changed[deadline:] = .99
+    np.testing.assert_array_equal(
+        waveform_prefix_features(original, onset, observation_ms),
+        waveform_prefix_features(changed, onset, observation_ms),
+    )
+
+
+def test_emphasis_expansion_preserves_the_original_check_folds():
+    pytest.importorskip("sklearn")
+    from fit_native_emphasis_residual import EmphasisCase, fit
+
+    base = [
+        EmphasisCase(str(index), f"script-{index}", {"word_seconds": .1, "relative_rms_db": 2.},
+                     {"word_seconds": .02 * index, "relative_rms_db": .3}, {}, [index],
+                     [index + 1], np.asarray([.1, .2]), {})
+        for index in range(6)
+    ]
+    expansion = [EmphasisCase("extra", "fresh", {"word_seconds": .11, "relative_rms_db": 1.},
+                              {"word_seconds": .10, "relative_rms_db": .5}, {}, [2.],
+                              [1.], np.asarray([.1, .3]), {})]
+    original = fit(base)["word_seconds"]["predictions"]
+    updated = fit(base + expansion, check_count=len(base))["word_seconds"]["predictions"]
+    assert [(row["case"], row["fold"]) for row in original] == [(row["case"], row["fold"]) for row in updated]
+    with pytest.raises(ValueError, match="disjoint"):
+        fit(base + base[:1], check_count=len(base))
+
+
 def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
     panel = [["delivery-dev-0001", "en", "Keep the note."], ["delivery-dev-0002", "en", "Try again."]]
     native = tmp_path / "stock" / "happy" / "stock"

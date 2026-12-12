@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 218,
+  "revision": 226,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -176,6 +176,48 @@
       "title": "Compare key-only and value-only control of marked words",
       "status": "failed",
       "note": "All 248 new waveforms replayed exactly. Both treatments retained stock lexical scores at both gains. Key-only ordered 51/118 and value-only 60/118 against 89 required. Even choosing treatments after scoring gives at most 82/118 while retaining words and the prescribed gain directions. The 24-script independent reserve remains unscored."
+    },
+    {
+      "id": "expression-emphasis-residual-fit",
+      "title": "Fit separate duration and level targets for marked words",
+      "status": "failed",
+      "note": "Fitted 58 of 59 registered pairs across 32 scripts. Neither causal fit beat both baselines on error and direction. With exact stock measurements, macro error improved to 57 ms and 3.25 dB. Independent actors and scripts remain reserved."
+    },
+    {
+      "id": "expression-emphasis-prefix-readout",
+      "title": "Measure early waveform evidence for separate emphasis targets",
+      "status": "failed",
+      "note": "None of the 0–120 ms waveform prefixes at a reference onset qualified on the script-disjoint screen. The exact complete stock measurement still improves both axes. The independent reserve remains unscored."
+    },
+    {
+      "id": "expression-emphasis-prefix-pretrain",
+      "title": "Pretrain a stock word readout on ordinary speech",
+      "status": "failed",
+      "note": "All 97 archived stock clips scored on matched CPU CTC. Training used 312 ordinary words per fold from 388 paired observations. Transfer missed every marked duration and level gate at every 0–120 ms budget."
+    },
+    {
+      "id": "expression-emphasis-more-paired-readings",
+      "title": "Expand paired emphasis supervision from unused training recordings",
+      "status": "done",
+      "note": "All 87 original waveforms scored with both recognizers. They admitted 31 of 64 pairs across 18 new scripts, with agreement for 29 duration directions and 26 level directions. The independent reserve remains outside training."
+    },
+    {
+      "id": "expression-emphasis-expanded-stock-pairs",
+      "title": "Capture matching original Talker for the expanded training scripts",
+      "status": "done",
+      "note": "All 49 original Talker waveforms replayed exactly. Both recognizers scored every waveform. They agreed on 18 matched native contrast targets across ten new training scripts."
+    },
+    {
+      "id": "expression-emphasis-expanded-residual-refit",
+      "title": "Refit separate emphasis amounts with expanded paired supervision",
+      "status": "failed",
+      "note": "Added 18 validated pairs across ten scripts. On the original folds, causal level error improved from 4.65 to 4.43 dB and direction accuracy from 24% to 41%. Duration direction accuracy declined. Neither axis passed both screens."
+    },
+    {
+      "id": "expression-emphasis-direction-and-amount",
+      "title": "Train emphasis direction and amount as separate targets",
+      "status": "failed",
+      "note": "The direction-confidence model reached 68% balanced duration direction on the original scripts and 59% on the combined cohort. Neither duration nor level passed both the absolute-error and direction requirements across both script-grouped checks."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

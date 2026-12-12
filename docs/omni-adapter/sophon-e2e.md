@@ -183,6 +183,8 @@ A named variant can also set the original Talker's English segment pacing. The w
 }
 ```
 
+When a completed Qwen4 reply fails native response parsing, the runtime can regenerate once before speech starts. The retry keeps the committed audio and declared tools, and gives the model format feedback. The existing interruption signal cancels the retry. Decode timing traces identify the recovery with `format_retry`.
+
 Select a registered route with `sophon-live-mic --url ws://127.0.0.1:8765/acoustic/guard`. The server declares the selected name in `session.ready.speech_variant` and the client includes it in the diagnostic event log.
 
 After `session.ready`, send binary audio messages as a big-endian 32-bit sequence starting at zero followed by 640 bytes of input PCM. Send `input.speech_stopped` with `through_seq`. Commit the `generation` from `input.staged` using `input.commit`. Output PCM uses a big-endian 64-bit generation and 32-bit sequence header followed by 24 kHz PCM16LE. Text, tool calls, and tool results are separate JSON events. Send `input.speech_started` to interrupt. Drop buffered PCM through the generation named in `response.cancel`. Send `playback.finished` with the generation after playback completes. The client supplies speech boundaries and owns the playback queue. `probe_native_acoustic_websocket.py` runs the fixed Seattle circuit over this protocol and records received PCM and typed events.

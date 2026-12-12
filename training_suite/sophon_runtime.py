@@ -15,7 +15,9 @@ from functools import partial
 from threading import Event
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall, decode_native_turn, validate_visible_turn
+from training_suite.models.native_turn import (
+    NativeAssistantFormatError, NativeAssistantTurn, NativeToolCall, decode_native_turn, validate_visible_turn,
+)
 from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeechError
 
 if TYPE_CHECKING:
@@ -40,6 +42,13 @@ class StructuredIntelligenceBackplane(Protocol):
 
 class SpeechWorker(Protocol):
     def frames(self, text: str, language: str, *, cancelled: Event) -> Iterator[bytes]: ...
+
+
+_FORMAT_REPAIR = (
+    "The previous response to this turn did not match the native response format. Continue the caller's request. "
+    "For a direct answer, provide regular spoken text. If a tool is needed, use its declared schema and valid native "
+    "tool-call syntax."
+)
 
 
 @dataclass(frozen=True)
@@ -413,15 +422,41 @@ class NativeTurnRuntime:
     def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel, *,
                        on_speech_prefix=None, trace_decode=None):
         if isinstance(self.backplane, StructuredIntelligenceBackplane):
-            options = {"on_speech_prefix": on_speech_prefix} if on_speech_prefix is not None else {}
+            prefix_sent = False
+
+            def publish_prefix(sentence):
+                nonlocal prefix_sent
+                prefix_sent = True
+                on_speech_prefix(sentence)
+
+            options = {"on_speech_prefix": publish_prefix} if on_speech_prefix is not None else {}
             if trace_decode is not None:
                 options["trace_decode"] = trace_decode
             if self.system_prefix_cache is not None:
                 options["system_prefix_cache"] = self.system_prefix_cache
-            turn = self.backplane.complete_turn(
-                history, media=media, tools=definitions, audio_index=audio_index,
-                max_new_tokens=max_new_tokens, cancelled=cancel, **options,
-            )
+            try:
+                turn = self.backplane.complete_turn(
+                    history, media=media, tools=definitions, audio_index=audio_index,
+                    max_new_tokens=max_new_tokens, cancelled=cancel, **options,
+                )
+            except NativeAssistantFormatError:
+                if cancel.is_set():
+                    return None
+                if prefix_sent:
+                    raise
+                if history and history[0]["role"] == "system":
+                    system = {**history[0], "content": history[0]["content"] + "\n\n" + _FORMAT_REPAIR}
+                    repair_history = [system, *history[1:]]
+                else:
+                    repair_history = [{"role": "system", "content": _FORMAT_REPAIR}, *history]
+                    if audio_index is not None:
+                        audio_index += 1
+                if trace_decode is not None:
+                    options["trace_decode"] = lambda timing: trace_decode({**timing, "format_retry": True})
+                turn = self.backplane.complete_turn(
+                    repair_history, media=media, tools=definitions, audio_index=audio_index,
+                    max_new_tokens=max_new_tokens, cancelled=cancel, **options,
+                )
             return validate_visible_turn(turn) if turn is not None and not cancel.is_set() else None
 
         import torch

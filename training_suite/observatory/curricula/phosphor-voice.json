@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 188,
+  "revision": 189,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -887,9 +887,15 @@
     {
       "id": "delivery-native-pause-gateway-recovery",
       "title": "Repair native response recovery and repeat the paced comparison",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 15,
-      "note": "Preserve the native tool contract in the isolated replay, trace committed audio and interrupted prefills, and verify exact spoken script retention and replacement playback."
+      "note": "All six tool-enabled replies played. Both interruptions recovered with stale ticket wording, and zero replies matched the requested words exactly. Initial speech took 27.4–74.6 seconds after commit. Format recovery is covered by tests."
+    },
+    {
+      "id": "delivery-native-quoted-role-fit",
+      "title": "Train quoted wording and replacement-turn fidelity",
+      "status": "planned",
+      "note": "The native loader verified 182 training, 61 validation and 63 holdout targets with nine, one and one complete quoted-role pairs. The registered 77,800 MiB scope has no eligible broker window. Qualify on separate continuous requests and preserve the cue and tool retention panels."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

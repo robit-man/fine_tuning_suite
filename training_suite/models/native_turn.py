@@ -11,6 +11,10 @@ from typing import Any
 MAX_ASSISTANT_TEXT_CHARS = 65_536
 
 
+class NativeAssistantFormatError(ValueError):
+    """The model finished a response that its native assistant codec could not read."""
+
+
 @dataclass(frozen=True)
 class NativeToolCall:
     id: str

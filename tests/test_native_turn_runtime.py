@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall, decode_native_turn
+from training_suite.models.native_turn import NativeAssistantFormatError, NativeAssistantTurn, NativeToolCall, decode_native_turn
+from training_suite.sophon_acoustic_session import AcousticCommitGate
 from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 from training_suite.sophon_speech import SophonSpeech
 
@@ -78,6 +79,62 @@ _DEFINITIONS = [{
 }]
 _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
+
+
+def test_native_format_retry_keeps_the_original_request_and_only_releases_repaired_output():
+    attempts, timeline = [], []
+    media = object()
+    history = [{"role": "system", "content": "Help the caller."}, *_USER]
+    final = NativeAssistantTurn("The weather report is unavailable.", ())
+
+    class Backplane:
+        supports_decode_timing = True
+
+        def complete_turn(self, messages, **options):
+            attempts.append((messages, options))
+            options["trace_decode"]({"generated_tokens": 8})
+            if len(attempts) == 1:
+                raise NativeAssistantFormatError("bad native block")
+            return final
+
+    runtime = NativeTurnRuntime(Backplane(), object())
+    replies = list(runtime.run_committed_turn(
+        history, media=media, speak=False,
+        tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("malformed output must never dispatch"),
+        await_commit=AcousticCommitGate(lambda: True, lambda: True, lambda _, timing: timeline.append(timing)),
+    ))
+    assert replies == [final]
+    assert len(attempts) == 2
+    assert all(options["media"] is media for _, options in attempts)
+    assert all(options["tools"] == _DEFINITIONS and options["audio_index"] == 1 for _, options in attempts)
+    assert attempts[1][0][1:] == history[1:]
+    assert attempts[1][0][0]["content"].startswith(history[0]["content"])
+    assert "native response format" in attempts[1][0][0]["content"]
+    assert history[0]["content"] == "Help the caller."
+    assert timeline == [{"generated_tokens": 8}, {"generated_tokens": 8, "format_retry": True}]
+
+
+@pytest.mark.parametrize("already_spoke", [False, True])
+def test_native_format_retry_respects_cancellation_and_committed_prefix(already_spoke):
+    cancel, attempts, prefixes = Event(), [], []
+
+    class Backplane:
+        def complete_turn(self, _messages, *, on_speech_prefix, **_options):
+            attempts.append(True)
+            if already_spoke:
+                on_speech_prefix("A valid first sentence.")
+            else:
+                cancel.set()
+            raise NativeAssistantFormatError("bad final block")
+
+    runtime = NativeTurnRuntime(Backplane(), object())
+    if already_spoke:
+        with pytest.raises(NativeAssistantFormatError):
+            runtime._complete_turn(_USER, None, [], None, 64, cancel, on_speech_prefix=prefixes.append)
+        assert prefixes == ["A valid first sentence."]
+    else:
+        assert runtime._complete_turn(_USER, None, [], None, 64, cancel, on_speech_prefix=prefixes.append) is None
+    assert attempts == [True]
 
 
 @pytest.mark.parametrize("progressive", [False, True])

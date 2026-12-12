@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from training_suite.models import qwen4_video_backplane
+from training_suite.models.native_turn import NativeAssistantFormatError
 from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput, Qwen4SystemPrefixCache
 from training_suite.training.feature_alignment import fit_affine_ridge
 
@@ -75,6 +76,21 @@ def test_progressive_prefix_never_begins_a_second_unfinished_talker_segment(visi
     backplane.tokenizer = object()
     backplane.parse_assistant_ids = lambda *_: {"content": visible, "tool_calls": []}
     assert backplane._speakable_sentence([]) == expected
+
+
+def test_qwen4_classifies_a_completed_invalid_native_block_for_recovery():
+    backplane = object.__new__(Qwen4AudioBackplane)
+    backplane.thinking_budget = backplane.sampling = None
+    backplane.tokenizer = SimpleNamespace(decode=lambda *_args, **_options: "malformed native block")
+    backplane.pack = lambda *_args, **_options: None
+    backplane.generate_token_ids = lambda *_args, **_options: ([9], True)
+
+    def invalid_block(*args):
+        raise ValueError("invalid tool-call function/parameter markup")
+
+    backplane.parse_assistant_ids = invalid_block
+    with pytest.raises(NativeAssistantFormatError):
+        backplane.complete_turn([{"role": "user", "content": "Read this aloud."}], max_new_tokens=8, cancelled=Event())
 
 
 def test_projected_prefill_and_cache_keep_separate_token_and_rotary_positions():

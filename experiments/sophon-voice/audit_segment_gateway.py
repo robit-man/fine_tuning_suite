@@ -19,7 +19,7 @@ from run_prism_intent_replay import events, isolated_replay_sinks
 from training_suite.sophon_speech import MARKUP, POINT_TAGS, SPAN_TAGS, SophonSpeech
 
 
-def contains_words(actual, expected):
+def spoken_words(actual):
     def strip_known_cue(match):
         text = match.group()
         tag = text.removeprefix("<").removeprefix("/").removesuffix(">")
@@ -27,7 +27,11 @@ def contains_words(actual, expected):
             return ""
         return text
 
-    sequence, target = words(MARKUP.sub(strip_known_cue, actual)), words(expected)
+    return words(MARKUP.sub(strip_known_cue, actual))
+
+
+def contains_words(actual, expected):
+    sequence, target = spoken_words(actual), words(expected)
     return bool(target) and any(sequence[k:k+len(target)] == target for k in range(len(sequence) - len(target) + 1))
 
 
@@ -62,6 +66,7 @@ def capture(args):
         pcm[key] = path.read_bytes()
         if sha256(pcm[key]).hexdigest() != info["input_sha256"]:
             raise ValueError(f"The registered spoken input changed: {key}")
+    args.worker_events.touch(exist_ok=True)
     args.out.mkdir(mode=0o700)
     attempts = []
     with isolated_replay_sinks() as (source, sink), (args.out / "attempts.jsonl").open("x") as log:
@@ -94,6 +99,7 @@ def capture(args):
                     events_path = directory / "events.jsonl"
                     item = {"case": case["id"], "mode": mode, "arm": arm, "error": error,
                             "spoken_input_sha256": inputs["audio"][case["id"]]["input_sha256"],
+                            "interruption_injected_ns": injected,
                             "client_events_sha256": digest(events_path) if events_path.is_file() else None,
                             "monitor_sha256": digest(directory / "monitor.wav"),
                             "public_replies": public, "expected_word_sequence_present": contains_words(observed, expected),
@@ -167,7 +173,9 @@ def recognize(args):
         ctc_text, whisper_text = first[key].get("decoded") or "", second[key].get("transcript") or ""
         rows.append({"case": key, "reference": entry["annotation"], "ctc": ctc_text, "whisper": whisper_text,
                      "ctc_contains_reference": contains_words(ctc_text, entry["annotation"]),
-                     "whisper_contains_reference": contains_words(whisper_text, entry["annotation"])})
+                     "whisper_contains_reference": contains_words(whisper_text, entry["annotation"]),
+                     "ctc_exact_reference": spoken_words(ctc_text) == words(entry["annotation"]),
+                     "whisper_exact_reference": spoken_words(whisper_text) == words(entry["annotation"])})
     write_json(args.out, {"registered": review_data["registered"], "clock_receipts": {
         "ctc": args.ctc_sha256, "whisper": args.whisper_sha256}, "rows": rows,
         "capture_sha256": review_data["capture_sha256"], "unavailable": review_data["unavailable"]})
@@ -189,6 +197,7 @@ def presentation(args):
         observed = row["public_replies"].get(str(generation), "")
         target = plan["interrupt"]["expected"] if interrupted else expected[row["case"]]
         row["expected_word_sequence_present"] = contains_words(observed, target)
+        row["exact_requested_words"] = spoken_words(observed) == words(target)
     transcripts = {row["case"]: row for row in speech["rows"]}
     examples = []
     for entry in review_data["review"]:
@@ -198,16 +207,21 @@ def presentation(args):
                                      "path": playback["file"], "sha256": playback["sha256"],
                                      "transcript": transcripts[key]["whisper"], "transcript_source": "Whisper"}]})
     metrics = []
-    for label, metric in (
-        ("Requested words in model's public reply", "expected_word_sequence_present"),
-        ("Requested words at the monitor · CTC", "ctc_contains_reference"),
-        ("Requested words at the monitor · Whisper", "whisper_contains_reference"),
+    for label, metric, exact in (
+        ("Requested words in model's public reply", "expected_word_sequence_present", False),
+        ("Requested words at the monitor · CTC", "ctc_contains_reference", False),
+        ("Requested words at the monitor · Whisper", "whisper_contains_reference", False),
+        ("Exact wording in model's public reply", "exact_requested_words", True),
+        ("Exact wording at the monitor · CTC", "ctc_exact_reference", True),
+        ("Exact wording at the monitor · Whisper", "whisper_exact_reference", True),
     ):
+        detail = ("Full reply matches the registered words in order." if exact
+                  else "The requested word sequence appears in the reply. Extra words are allowed in this diagnostic.")
         item = {"group": "Response and playout", "name": label,
-                "detail": "Exact normalized word sequence from the registered request. Supported speech cues are omitted."}
+                "detail": detail + " Supported speech cues are omitted."}
         for arm, column in (("stock", "baseline"), ("unit", "candidate")):
             keys = [key for key, row in attempts.items() if row["arm"] == arm]
-            source = attempts if metric == "expected_word_sequence_present" else transcripts
+            source = attempts if metric in {"expected_word_sequence_present", "exact_requested_words"} else transcripts
             item[column] = {"value": sum(source.get(key, {}).get(metric, False) for key in keys),
                             "denominator": len(plan["cases"]) + 1}
         metrics.append(item)

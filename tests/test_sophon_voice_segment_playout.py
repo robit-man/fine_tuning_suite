@@ -42,5 +42,6 @@ def test_gateway_script_check_ignores_only_supported_vocal_cues(monkeypatch):
     monkeypatch.syspath_prepend(str(root / "experiments/sophon-voice"))
     audit = importlib.import_module("audit_segment_gateway")
     assert audit.contains_words("The [breath] <strong>lantern</strong> is on.", "The lantern is on.")
+    assert audit.spoken_words("The trip is on. The lantern is <strong>on</strong>.") != audit.spoken_words("The lantern is on.")
     assert not audit.contains_words("The <think>lantern</think> is on.", "The lantern is on.")
     assert not audit.contains_words("The lantern is lit.", "The lantern is on.")

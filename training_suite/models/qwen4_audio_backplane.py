@@ -15,7 +15,7 @@ from time import monotonic_ns
 from typing import Any
 
 from training_suite.models.backplane import BackplaneSignature
-from training_suite.models.native_turn import NativeAssistantTurn, _tool_call
+from training_suite.models.native_turn import NativeAssistantFormatError, NativeAssistantTurn, _tool_call
 
 QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
 # A client-selected reasoning level for the turn being decoded, or None to use the profile's level.
@@ -613,8 +613,11 @@ class Qwen4AudioBackplane:
         live_transcript.training_round(messages, tools=tools, audio_index=audio_index, raw=raw, finished=bool(finished))
         if not finished:
             raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
-        decoded = self.parse_assistant_ids(tokens, self.tokenizer)
-        calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
+        try:
+            decoded = self.parse_assistant_ids(tokens, self.tokenizer)
+            calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
+        except ValueError as exc:
+            raise NativeAssistantFormatError("native assistant reply did not match its response format") from exc
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)
 
     def _speakable_sentence(self, tokens):

@@ -378,3 +378,23 @@ def test_expression_corpus_growth_can_keep_identical_replay_indices():
     with pytest.raises(ValueError, match="different replay lane"):
         pin_non_expression_indices(train, [1, 2, 3],
                                    {"updates": 3, "fixed_non_expression_slots": [[1, 2], [2, 2]]})
+
+
+def test_role_pair_priority_aligns_roles_in_the_first_pass_without_changing_lanes():
+    train = [SimpleNamespace(target_kind="typed", expression_recording=None, expression_role_pair=None)]
+    for bucket, role in (("fear", "perform"), ("controls", "review")):
+        for scene in (None, "one", "two"):
+            train.append(SimpleNamespace(target_kind=f"expression_tools/{bucket}",
+                                         expression_recording=f"{role}-{scene}", expression_role_pair=scene))
+    indices = [0, 1, 4] * 6
+    selected = group_first_expression_indices(train, indices, 4721, role_pairs_first=True)
+    assert selected == group_first_expression_indices(train, indices, 4721, role_pairs_first=True)
+    assert selected[::3] == [0] * 6
+    assert [train[i].target_kind for i in selected] == [train[i].target_kind for i in indices]
+    perform = [train[i].expression_role_pair for i in selected[1::3]]
+    review = [train[i].expression_role_pair for i in selected[2::3]]
+    assert perform[:2] == review[:2]
+    for roles in (perform, review):
+        assert set(roles[:2]) == {"one", "two"}
+        assert roles[2] is None
+        assert set(roles[3:6]) == {"one", "two", None}

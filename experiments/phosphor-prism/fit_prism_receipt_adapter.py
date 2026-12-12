@@ -39,6 +39,7 @@ class ScheduledTarget:
     expression_recording: str | None = None
     observed_preference: bool = False
     no_tool_target: bool = False
+    expression_role_pair: str | None = None
 
 
 ACOUSTIC_CYCLE = (
@@ -87,12 +88,18 @@ def expression_sampling_kind(lane, sample):
     return f"{lane}/{bucket}"
 
 
-def group_first_expression_indices(train, indices, seed):
+def group_first_expression_indices(train, indices, seed, *, role_pairs_first=False):
     """Replace only expression slots, using every recording before revisiting a recording in its bucket."""
     lanes = {}
     for index, item in enumerate(train):
         if item.expression_recording is not None:
             lanes.setdefault(item.target_kind, {}).setdefault(item.expression_recording, []).append(index)
+
+    pair_rank = {}
+    if role_pairs_first:
+        pairs = sorted({item.expression_role_pair for item in train if item.expression_role_pair})
+        random.Random(f"{seed}:expression-role-pairs").shuffle(pairs)
+        pair_rank = {pair: rank for rank, pair in enumerate(pairs)}
 
     def variants(lane, recordings):
         rng = random.Random(f"{seed}:{lane}:expression-recordings")
@@ -101,7 +108,11 @@ def group_first_expression_indices(train, indices, seed):
         while True:
             order = list(recordings)
             rng.shuffle(order)
-            if len(order) > 1 and order[0] == last:
+            if last is None and pair_rank:
+                # Use the same first-pass scene order across performance and review buckets.
+                order.sort(key=lambda recording: pair_rank.get(
+                    train[recordings[recording][0]].expression_role_pair, len(pair_rank)))
+            elif len(order) > 1 and order[0] == last:
                 order[0], order[1] = order[1], order[0]
             for recording in order:
                 available = levels[recording]
@@ -590,7 +601,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if args.expression_balance_cues:
             cycle = balanced_expression_cycle(cycle)
         if args.expression_group_first:
-            recipe["expression_recording_schedule"] = "group_first_v1"
+            recipe["expression_recording_schedule"] = (
+                "role_pairs_first_v1" if args.expression_role_pairs_first else "group_first_v1"
+            )
         if args.expression_replay_schedule:
             recipe["expression_replay_schedule_sha256"] = sha(args.expression_replay_schedule)
         recipe.update(expression_render_sha256=sha(args.expression_renders),
@@ -686,7 +699,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
             return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
-                                   observed_preference=alternative is not None, no_tool_target=tools is not None)
+                                   observed_preference=alternative is not None, no_tool_target=tools is not None,
+                                   expression_role_pair=sample.role_contrast)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -716,7 +730,7 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 if args.expression_balance_cues:
                     kind = expression_sampling_kind(kind, sample)
                 train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level),
-                                             expression_recording=sample.input_sha256))
+                                             expression_recording=sample.input_sha256, expression_role_pair=sample.role_contrast))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume and not args.defer_generation_eval:
@@ -757,7 +771,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             indices = pin_non_expression_indices(train, indices, reference)
         if args.expression_group_first:
             reference_indices = indices
-            indices = group_first_expression_indices(train, reference_indices, args.seed)
+            indices = group_first_expression_indices(
+                train, reference_indices, args.seed, role_pairs_first=args.expression_role_pairs_first,
+            )
             write_json(args.out / "recording-schedule.json", {
                 "recipe_sha256": identity, "updates": len(indices),
                 "fixed_non_expression_slots": [
@@ -963,6 +979,8 @@ def main():
                         help="Allocate explicit fear and anger exposure within the three expression replay lanes")
     parser.add_argument("--expression-group-first", action="store_true",
                         help="Visit each recording before revisiting any delivery level in an expression bucket")
+    parser.add_argument("--expression-role-pairs-first", action="store_true",
+                        help="Order supervised quotation role pairs first in each expression bucket's initial pass")
     parser.add_argument("--expression-replay-schedule", type=Path,
                         help="Pin non-expression replay indices to a previous recording-schedule.json")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
@@ -1011,6 +1029,8 @@ def main():
         parser.error("balanced cue sampling requires tool-context and transcript replay")
     if args.expression_group_first and not args.expression_balance_cues:
         parser.error("recording-first selection requires balanced cue sampling")
+    if args.expression_role_pairs_first and not args.expression_group_first:
+        parser.error("role-pair priority requires recording-first selection")
     if args.pinned_tool_context and not args.expression_tool_context:
         parser.error("pinned tool schemas require expression tool context")
     if args.expression_replay_schedule and not (args.expression_group_first and args.expression_renders):
@@ -1043,6 +1063,8 @@ def main():
         from prism_expression_fit_data import load_examples
 
         expression = load_examples(args.expression_renders, args.expression_screen)
+        if args.expression_role_pairs_first and not any(sample.role_contrast for sample in expression["train"]):
+            parser.error("role-pair priority requires screened paired roles in the training split")
         if args.expression_balance_cues:
             for lane, slots in EXPRESSION_CUE_EXPOSURE.items():
                 available = {expression_sampling_kind(lane, sample) for sample in expression["train"]

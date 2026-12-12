@@ -15,7 +15,7 @@ from prepare_delivery_word_pitch import index
 from register_native_pitch_support import HOP, SAMPLE_RATE, word_frames
 
 
-def observe_pitch(native_batch, calls):
+def observe_pitch(native_batch, calls, *, spectral=False):
     def batch(hift, requests):
         groups = defaultdict(list)
         for render, offset, final in requests:
@@ -28,9 +28,17 @@ def observe_pitch(native_batch, calls):
                 raise ValueError("the original HiFT pitch calls no longer match native batching")
             if not torch.isfinite(pitch).all():
                 raise ValueError("the original HiFT returned nonfinite pitch")
-            for (render, offset), values in zip(group, pitch.tolist(), strict=True):
-                calls.append({"offset_frame": offset, "ready_mel_frames": offset + width, "final": final,
-                              "committed_samples": render.off, "pitch_hz": values})
+            features = None
+            if spectral and pitch.shape[-1]:
+                from native_voicing import spectral_voicing_features
+
+                features = spectral_voicing_features(_arguments[0], pitch.shape[-1]).tolist()
+            for slot, ((render, offset), values) in enumerate(zip(group, pitch.tolist(), strict=True)):
+                row = {"offset_frame": offset, "ready_mel_frames": offset + width, "final": final,
+                       "committed_samples": render.off, "pitch_hz": values}
+                if features is not None:
+                    row["spectral_features"] = features[slot]
+                calls.append(row)
 
         with hift.f0_predictor.register_forward_hook(record):
             audio = native_batch(hift, requests)
@@ -97,7 +105,7 @@ def run(args):
         calls = []
         frames = load_file(path, device="cuda")["frames"]
         pcm = replay_latents(core, engine, capture["language"], frames, capture["native_adapter_plans"],
-                             capture["native_decoder_batches"], vocode=observe_pitch(engine.EN._hift_batch, calls))
+                             capture["native_decoder_batches"], vocode=observe_pitch(engine.EN._hift_batch, calls, spectral=args.spectral))
         if pcm != archived or len(pcm) != 2 * source["samples"] or not calls:
             raise ValueError(f"the original pitch observation changed emitted PCM: {name}")
         result[name] = {"waveform_sha256": source["waveform_sha256"], "calls": calls}
@@ -117,6 +125,7 @@ def run(args):
         "audit_sha256": args.audit_sha256, "voice_sha256": audit["conditioning"]["sha256"], "hop_samples": HOP,
         "sample_rate_hz": SAMPLE_RATE, "voiced_floor_hz": float(core.hift.m_source.l_sin_gen.voiced_threshold),
         "native_pcm_exact": len(result), "counts": counts, "coverage": coverage, "trajectories": result,
+        "spectral_feature_source_sha256": digest(Path(__file__).with_name("native_voicing.py")) if args.spectral else None,
     })
 
 
@@ -127,4 +136,5 @@ if __name__ == "__main__":
     for name in ("audit-sha256", "trajectories-sha256", "gpu"):
         cli.add_argument(f"--{name}", required=True)
     cli.add_argument("--memory-mib", type=int, required=True)
+    cli.add_argument("--spectral", action="store_true")
     run(cli.parse_args())

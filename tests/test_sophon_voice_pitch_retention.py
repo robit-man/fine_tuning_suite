@@ -69,3 +69,21 @@ def test_voiced_pitch_preserves_original_mel_and_excitation_on_inactive_frames()
     torch.testing.assert_close(f0[..., [0, 2]], original[:, 0, [0, 2]].double(), atol=0, rtol=0)
     assert torch.all(mel[..., [1, 3]] < original[..., [1, 3]])
     assert hift.inference is inference
+
+
+def test_spectral_voicing_ignores_mel_frames_beyond_the_ready_pitch_clock():
+    import torch
+
+    from native_voicing import FEATURE_NAMES, SPECTRAL_FEATURE_NAMES, NativeVoicingGate, spectral_voicing_features
+
+    mel = torch.full((1, 80, 5), -2., dtype=torch.float64)
+    mel[..., 0] = 1.
+    mel[..., 3:] = 800.
+    pitch = torch.full((1, 3), 125., dtype=torch.float64)
+    names = FEATURE_NAMES + SPECTRAL_FEATURE_NAMES
+    coef = [0.] * len(names)
+    coef[len(FEATURE_NAMES)] = 1.
+    gate = NativeVoicingGate({"features": names, "mean": [0.] * len(names), "scale": [1.] * len(names),
+                              "coefficients": coef, "intercept": 0., "minimum_probability": .5}, device="cpu")
+    torch.testing.assert_close(spectral_voicing_features(mel, 3), spectral_voicing_features(mel[..., :3], 3))
+    assert gate(pitch, mel).tolist() == [[True, False, False]]

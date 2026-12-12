@@ -1,4 +1,4 @@
-"""Fit a native voicing floor from unchanged stock pitch windows."""
+"""Fit native voicing protection from unchanged stock pitch windows."""
 
 from argparse import ArgumentParser
 from collections import defaultdict
@@ -21,9 +21,9 @@ def observe(task):
     import soundfile
     import torch
 
-    from native_voicing import FEATURE_NAMES, voicing_features
+    from native_voicing import FEATURE_NAMES, SPECTRAL_FEATURE_NAMES, voicing_features
 
-    key, path, waveform_sha, samples, calls, focus = task
+    key, path, waveform_sha, samples, calls, focus, spectral = task
     if digest(path) != waveform_sha or samples % HOP:
         raise ValueError(f"archived stock word waveform changed: {key}")
     pcm, rate = soundfile.read(path, dtype="float32")
@@ -35,7 +35,8 @@ def observe(task):
     if len(emitted_voicing) != count:
         raise ValueError(f"pitch tracker clock differs from the native mel clock: {key}")
     original_f0 = np.full(count, np.nan)
-    features = np.zeros((count, len(FEATURE_NAMES)))
+    names = FEATURE_NAMES + SPECTRAL_FEATURE_NAMES if spectral else FEATURE_NAMES
+    features = np.zeros((count, len(names)))
     for item in calls:
         offset = item["offset_frame"]
         # Only use the first prediction a controller can see before committing the frame.
@@ -47,7 +48,13 @@ def observe(task):
         indices = positions[available]
         unseen = ~np.isfinite(original_f0[indices])
         original_f0[indices[unseen]] = pitch[available][unseen]
-        features[indices[unseen]] = voicing_features(torch.from_numpy(pitch)[None])[0].numpy()[available][unseen]
+        ready_features = voicing_features(torch.from_numpy(pitch)[None])[0].numpy()
+        if spectral:
+            mel_features = np.asarray(item["spectral_features"])
+            if mel_features.shape != (len(pitch), len(SPECTRAL_FEATURE_NAMES)) or not np.isfinite(mel_features).all():
+                raise ValueError(f"spectral features differ from the pitch frame clock: {key}")
+            ready_features = np.column_stack((ready_features, mel_features))
+        features[indices[unseen]] = ready_features[available][unseen]
     centers = (np.arange(count) + .5) * HOP / RATE
     windows = focus["windows_s"]
     in_context = np.logical_or.reduce([(centers >= start) & (centers < stop) for start, stop in windows])
@@ -67,19 +74,17 @@ def metrics(voiced, truth, scored):
             "balanced_accuracy": (voiced_retained / true_voiced + suppressed_unvoiced / true_unvoiced) / 2}
 
 
-def fit_classifier(readings, minimum_recall, floor):
+def fit_classifier(readings, minimum_recall, floor, names):
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import GroupKFold
     from sklearn.preprocessing import StandardScaler
-
-    from native_voicing import FEATURE_NAMES
 
     data = {}
     for split in ("train", "validation"):
         blocks = readings[split, "focus"]
         f0, labels, features = (np.concatenate([values[index] for values in blocks]) for index in range(3))
         groups = np.concatenate([np.full(len(block[0]), i) for i, block in enumerate(blocks)])
-        data[split] = f0, labels, features, groups
+        data[split] = f0, labels, features[:, :len(names)], groups
     f0, labels, features, groups = data["train"]
     script_weight = 1 / np.bincount(groups)[groups]
 
@@ -106,18 +111,24 @@ def fit_classifier(readings, minimum_recall, floor):
     reserve_f0, reserve_labels, reserve_features, _ = data["validation"]
     predicted = model.predict_proba(scaler.transform(reserve_features))[:, 1]
     reserved = metrics((reserve_f0 > floor) & (predicted >= cutoff), reserve_labels, np.isfinite(reserve_f0))
-    return {"features": FEATURE_NAMES, "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
+    return {"features": names, "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
             "coefficients": model.coef_[0].tolist(), "intercept": float(model.intercept_[0]),
             "minimum_probability": float(cutoff), "out_of_fold": training, "reserved": reserved}
 
 
 def run(args):
+    from native_voicing import FEATURE_NAMES, SPECTRAL_FEATURE_NAMES
+
     directives = read_pinned(args.directives, args.directives_sha256)
     plan = read_pinned(args.trajectories, directives["trajectories_sha256"])
     ready = read_pinned(args.ready, args.ready_sha256)
     if (ready["trajectories_sha256"] != directives["trajectories_sha256"] or ready["sample_rate_hz"] != RATE
             or ready["hop_samples"] != HOP or ready["native_pcm_exact"] != len(plan["trajectories"])):
         raise ValueError("voicing calibration requires the same exact original Talker replays")
+    feature_sha = digest(Path(__file__).with_name("native_voicing.py"))
+    spectral_sha = ready.get("spectral_feature_source_sha256")
+    if spectral_sha and spectral_sha != feature_sha:
+        raise ValueError("captured spectral features must use the frozen runtime extraction")
     floor = float(ready["voiced_floor_hz"])
     choices = sorted({floor, *(value for value in FLOORS_HZ if value >= floor)})
     cases = {key: value for key, value in directives["cases"].items() if value["focus"]}
@@ -127,7 +138,7 @@ def run(args):
         if native["waveform_sha256"] != item["waveform_sha256"] or item["waveform_sha256"] != row["stock_sha256"]:
             raise ValueError(f"stock voicing source mismatch on {key}")
         tasks.append((key, Path(item["path"]).with_suffix(".wav"), item["waveform_sha256"], item["samples"],
-                      native["calls"], row["focus"]))
+                      native["calls"], row["focus"], bool(spectral_sha)))
     readings = defaultdict(list)
     with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
         for i, (key, features) in enumerate(pool.map(observe, tasks, chunksize=2), 1):
@@ -144,16 +155,20 @@ def run(args):
     recall = min(.95, training[str(floor)]["voiced_recall"])
     eligible = [value for value in choices if training[str(value)]["voiced_recall"] >= recall]
     selected = max(eligible, key=lambda value: (training[str(value)]["balanced_accuracy"], -value))
-    classifier = fit_classifier(readings, recall, floor)
-    selected_mode = "floor"
-    if classifier and classifier["out_of_fold"]["balanced_accuracy"] > training[str(selected)]["balanced_accuracy"]:
-        selected_mode = "classifier"
+    classifiers = {"pitch": fit_classifier(readings, recall, floor, FEATURE_NAMES)}
+    if spectral_sha:
+        classifiers["pitch_and_mel"] = fit_classifier(readings, recall, floor, FEATURE_NAMES + SPECTRAL_FEATURE_NAMES)
+    valid = {name: model for name, model in classifiers.items() if model}
+    selected_features = max(valid, key=lambda name: valid[name]["out_of_fold"]["balanced_accuracy"], default=None)
+    classifier = valid.get(selected_features)
+    selected_mode = ("classifier" if classifier and classifier["out_of_fold"]["balanced_accuracy"] > training[str(selected)]["balanced_accuracy"]
+                     else "floor")
     write_json(args.out, {"scope": "Original HiFT pre-commit pitch against pYIN voicing on unchanged stock waveforms.",
                           "source_sha256": digest(Path(__file__)), "directive_sha256": args.directives_sha256,
                           "ready_sha256": args.ready_sha256, "native_floor_hz": floor, "selected_floor_hz": selected,
                           "minimum_training_voiced_recall": recall, "cases": len(cases), "cohorts": cohorts,
-                          "selected_mode": selected_mode, "classifier": classifier,
-                          "feature_source_sha256": digest(Path(__file__).with_name("native_voicing.py"))})
+                          "selected_mode": selected_mode, "classifier": classifier, "selected_features": selected_features,
+                          "classifier_variants": classifiers, "feature_source_sha256": feature_sha})
 
 
 if __name__ == "__main__":

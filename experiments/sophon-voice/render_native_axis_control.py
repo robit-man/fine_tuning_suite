@@ -29,13 +29,13 @@ FRAME_SECONDS = .020
 RAMP_SECONDS = .040
 
 
-def voiced_pitch_mask(f0, weight, floor_hz, classifier=None):
+def voiced_pitch_mask(f0, weight, floor_hz, classifier=None, stock_mel=None):
     if f0.ndim != 2 or f0.shape[0] != weight.shape[0] or f0.shape[-1] > weight.shape[-1]:
         raise ValueError("Original HiFT pitch has a different frame clock from its mel window")
     active = torch.zeros_like(weight, dtype=torch.bool)
     observed = (f0 > floor_hz) & (weight[:, :f0.shape[-1]] > 0)
     if classifier is not None:
-        observed &= classifier(f0)
+        observed &= classifier(f0, stock_mel)
     active[:, :f0.shape[-1]] = observed
     return active
 
@@ -80,7 +80,8 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
             if voiced_pitch_floor_hz is not None:
                 predictor.to(dtype=torch.float64)
                 original_f0 = original_pitch(speech_feat.to(dtype=torch.float64), finalize=finalize)
-                active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz), voicing_classifier)
+                active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz),
+                                           voicing_classifier, speech_feat)
                 weight = weight * active
             spectral_mel = mel_pitch(speech_feat, weight * pitch_semitones) if mel_pitch else speech_feat
             if original_f0 is not None:

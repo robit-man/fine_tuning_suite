@@ -1,0 +1,126 @@
+{
+  "schema": "phosphor-native-pause-support-v1",
+  "language": "en",
+  "families": {
+    "sentence": {
+      "train": [
+        "I left the porch light on. The electrician said he might arrive after dark, and the house numbers are hard to see from the road.",
+        "The first batch went straight into the display case. We let the second one cool all the way before packing it for the school.",
+        "Nobody took the empty seat beside Mira. Her brother had promised to show up, so she kept her coat across it through the opening song.",
+        "The ferry turned around halfway across the channel. On shore, a small crowd sheltered in the ticket office and waited for the next announcement.",
+        "I thought the cupboard was bare. A jar of lentils had rolled behind the big mixing bowl, where we never look on a weeknight.",
+        "All three lamps came on at once. That told us the power was back before the building manager had a chance to call.",
+        "A wooden footbridge used to stand here. The old map still shows it, which explains why cyclists keep ending up at the riverbank.",
+        "Someone filled the birdbath again. By breakfast it was full of sparrows, splashing so hard that barely any water stayed in the basin.",
+        "Priya kept the damaged print. Once it dried she saw that the stain made the lower corner look like part of the original painting.",
+        "We took the long way down the hill. The short path was steep enough that our borrowed cart might have carried us straight into traffic.",
+        "The parcel had the wrong street number. I recognized the surname from the sign above the repair shop beside our bus stop.",
+        "Jules put his shoes by the heater. In the morning, one lace was still damp, but the leather had softened enough to wear.",
+        "We opened the skylight a few inches. An hour later, the smell of scorched toast had finally drifted out of the apartment.",
+        "The last witness sat down. Before the chair called for questions, she asked the clerk to turn the microphone back toward the public seats.",
+        "Their dog never barks at the postman. He waits by the gate because the postman usually has a biscuit in one coat pocket.",
+        "There was enough fabric for another pocket. We added it inside the lining, where a key could sit without scratching the phone."
+      ],
+      "holdout": [
+        "The elevator stopped at the fourth floor. We could hear it moving again before anybody had worked out which service number to call.",
+        "A little brass bell rang behind the counter. By the time I turned around, the shopkeeper had already taken the bread out of the oven.",
+        "The museum sent a second envelope. This one contained an old photograph of the person whose name was written faintly on the back.",
+        "Only one bulb survived the winter. In April it sent up two leaves, both pressed flat against the cold surface of the glass.",
+        "It took three attempts to start the mower. The neighbor heard us from her kitchen and brought over a can of fresh fuel.",
+        "The floor was dry before noon. We moved the piano back first so the carriers could get it through the doorway while the hall was clear.",
+        "The rain reached the campsite before us. Under the shelter we found notebooks, a pair of gloves, and the remains of somebody else's fire.",
+        "The visitors had missed the morning tour. Robin showed them the model boats while the guide finished lunch and gathered the keys."
+      ]
+    },
+    "clause": {
+      "train": [
+        "When the ticket scanner finally restarted, the attendant waved the family through so the children would have time to find their seats.",
+        "Although Gareth had practiced on a smaller instrument, he managed the bellows without losing the quiet opening notes of the tune.",
+        "Before the bakery unlocked its doors, we shifted the chalkboard under the awning to keep the specials legible in the morning drizzle.",
+        "If the path past the stone gate is clear, you can reach the market without crossing either of the main roads.",
+        "While the neighbor looked for a wrench, I held the pipe steady with a towel so it would stop rattling against the wall.",
+        "Once the orchestra had warmed up, a few people in the front row could hear the viola part they remembered from rehearsal.",
+        "Since the old key still turns in the lock, Lena plans to leave the front door exactly as her grandfather installed it.",
+        "After the feeding truck crossed the bridge, a cluster of sheep came down from the field nearest the farmer's house.",
+        "The garden is usually open on Sundays, but the caretaker asked us to use the side entrance during the building work.",
+        "I offered to wipe down the tables, because the book club was due to arrive before the cafe had reopened to customers.",
+        "By the time the plumber drove away, somebody had located the upstairs shutoff and labeled it with the correct apartment number.",
+        "Unless the hardware store has another shipment, we'll use the left hinge for now and order a matching one in the morning.",
+        "Though the glass was cloudy on the outside, I could make out the slow movement of a fish below the waterline.",
+        "While the paint on the bench was still wet, Elif stretched a ribbon across the path to keep the dogs away.",
+        "Whenever the class goes outside to draw, Marcus brings a few spare pencils for the people who only packed pens.",
+        "Before anyone put their bags down, the steward asked us to clear the aisle so a passenger could turn her wheelchair."
+      ],
+      "holdout": [
+        "Once the crew brought the projector into focus, a row of tiny signatures appeared along the bottom edge of the photograph.",
+        "When I took the tray out of the oven, the kitchen window fogged up even though it had been open all morning.",
+        "Because the pharmacy closes at noon, David stopped for the prescription before he drove his mother to the train station.",
+        "Although we live only two blocks apart, I hardly ever pass Nadia unless we're both waiting for a delivery at the same time.",
+        "While the barista changed the filter, we put our wet umbrellas in the bucket the cleaner had left near the stairs.",
+        "After she moved the lamp onto the desk, the whole room looked warmer and she could read comfortably from the old rocking chair.",
+        "If the seam keeps spreading along the shoulder, patch the fabric from the inside before you try to sew on a new strap.",
+        "Though the trails were dry by afternoon, the guide waited for a phone call from the ranger before leading us past the gate."
+      ]
+    },
+    "list": {
+      "train": [
+        "On the cloakroom shelf we found a knitted cap, a broken watch, a set of house keys, and a paperback with no cover.",
+        "You can serve the soup with rye bread, soft butter, sliced apples, or whatever is left over from yesterday's lunch.",
+        "The repair call took most of the afternoon: first the switch, then the loose wire, and finally the bracket that held the motor.",
+        "At the farm shop, choose something for tonight, something for the freezer, and a small bag of fruit for the ride home.",
+        "Her volunteer shift covers the meeting room, the bins behind the arts center, and the flower boxes along the front steps.",
+        "Jo packed marbles, rubber bands, playing cards, and a flashlight to keep the children busy during the power cut.",
+        "For this puzzle you need patience, a wide flat table, and a lamp bright enough to distinguish the darkest blue pieces.",
+        "The room has an iron radiator, wooden shutters, a sloping ceiling, and three evenly spaced hooks beside the door.",
+        "Before you bring the drinks out, check the tray for clean glasses, enough napkins, and one of the wide bowls for ice.",
+        "Our first stop was the library, our second was the print shop, and our last was the cafe where Lena left her notebook.",
+        "Remember to lock the back gate, move the bike out of the rain, and slide the latch across the downstairs window.",
+        "For a quicker start, open the curtains, pull the bed away from the wall, and set the vacuum to its lowest speed.",
+        "The carpenter brought two clamps, a small square, several offcuts, and the narrow saw we had lent him the previous week.",
+        "That recipe uses green beans, white onions, cooked barley, and a handful of the dill growing on the windowsill.",
+        "The poster needs the address, the afternoon start time, the room number, and a telephone number for questions about access.",
+        "At the very bottom of the box there were receipts, photographs, a brass button, and the first letter she ever sent him."
+      ],
+      "holdout": [
+        "To mark the trail, we brought a measuring tape, yellow ribbon, wooden stakes, and two pencils wrapped in a waterproof bag.",
+        "The community pantry needs rice, cooking oil, canned tomatoes, and a few jars of jam for the school holiday boxes.",
+        "In the first drawer I kept spare fuses, paper clips, a stubby screwdriver, and the battery that came with the clock.",
+        "The morning crew can paint the handrail, sweep the loading bay, or repair the loose step near the staff entrance.",
+        "On the picnic blanket were peaches, a tub of yogurt, two cheese rolls, and the tall flask we had borrowed for the hike.",
+        "Use one folder for bills, another for school letters, and a third for anything you need to bring to the meeting.",
+        "We could see the bus shelter, the faded sign for the old cinema, and a low wall built with gray river stones.",
+        "Please sign beside your name, put the badge in the tray, and ask the guard to buzz you through the lobby doors."
+      ]
+    },
+    "continuous": {
+      "train": [
+        "An early barge was moving so slowly up the canal that its reflection stayed beside our table for almost the whole breakfast.",
+        "Alice picked the heavier spoon from the drawer and started stirring the thick custard before the bottom of the pan could burn.",
+        "The mechanic kept a photograph of his old delivery van on the shelf above the register where customers left their keys.",
+        "I watched the bicycle courier roll down the empty street with a wrapped bouquet balanced between the top of his bag and his shoulder.",
+        "Milo wanted to read the first page aloud because the story started with the same dog he had seen in the park.",
+        "One of the wicker baskets on the top shelf is exactly the right width for all the sheets we use in winter.",
+        "Emma found a space behind the front row where her grandmother could see both the conductor and the big screen above the stage.",
+        "The hill behind the swimming pool makes the shortest road home surprisingly difficult when you are carrying a bag of wet clothes.",
+        "A narrow beam runs behind the lower kitchen cabinets and supports the part of the countertop where we put the heavy mixer.",
+        "That silver shape floating near the edge of the pond turned out to be the lid of a tin full of fishing line.",
+        "My father made a small shelf from a broken chair and kept it above his desk for the rest of his working life.",
+        "Everyone in the queue stepped under the nearest awning and made a dry space in the middle for the stroller.",
+        "The loaf smelled just like the ones my aunt baked in the little kitchen at the back of the house.",
+        "Nina remembers walking down this road in her school shoes and having to change them before going out into the muddy yard.",
+        "The cracked flowerpot from the doorstep is holding down the corner of the tarp we stretched over the unfinished ramp.",
+        "The newest keeper at the animal shelter lets the younger dogs sleep in the quiet room on the other side of reception."
+      ],
+      "holdout": [
+        "The delivery rider sat on the low stone wall beside the entrance and used the cafe menu to fan himself in the heat.",
+        "Harry stacked the shallow pans behind the large mixing bowl so nobody would have to lift the heavy casserole dish to reach them.",
+        "We used to spend the whole walk home looking for a dry patch along the shore where we could skip stones across the water.",
+        "A soft wind brought the smell of woodsmoke through the open window at the end of the dining room.",
+        "I noticed a small patch of moss beneath the bench where the park crew had left a board over the uneven paving.",
+        "The spare cover for the armchair fits much better after Ruth trims the loose edge under the wooden frame.",
+        "Most of the cardboard from yesterday's deliveries will fit in the clear space between the shelf and the back door.",
+        "The cafe keeps a folded map on the counter for travelers who lose the path around the old reservoir."
+      ]
+    }
+  }
+}

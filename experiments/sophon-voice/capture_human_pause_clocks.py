@@ -1,4 +1,4 @@
-"""Collect a second clock on archived human delivery training recordings."""
+"""Collect a second clock on registered delivery recordings."""
 
 from argparse import ArgumentParser
 from pathlib import Path
@@ -64,6 +64,7 @@ def capture(args):
         raise ValueError("The human capture plan pins a different CTC clock")
     ctc = read_pinned(args.ctc, args.ctc_sha256)
     existing = {row["parent"]: row for row in ctc["rows"]}
+    origin = plan.get("audio_origin", "human training")
     scorer = WaveformScorer(args)
     args.out.mkdir(mode=0o700)
     results = []
@@ -72,7 +73,7 @@ def capture(args):
         path, checksum = Path(row["path"]), row["playback"]["sha256"]
         reference = words(row["annotation"])
         if checksum != existing[key]["hash"] or digest(path) != checksum:
-            raise ValueError(f"Human pause waveform changed: {key}")
+            raise ValueError(f"Registered pause waveform changed: {key}")
         try:
             reading = scorer.score(path, checksum, row["annotation"], len(reference), "en", row["seconds"], timestamps=True)
         except (RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
@@ -86,7 +87,7 @@ def capture(args):
             (args.out / "ready").touch(exist_ok=True)
         results.append({"parent": key, "sha256": checksum, "style": row["review_stratum"], **result})
         print(f"progress {index}/{len(plan['rows'])} {result['status']} {key}", flush=True)
-    write_json(args.out / "summary.json", {"scope": "Independent Whisper timings on original human training PCM",
+    write_json(args.out / "summary.json", {"scope": f"Independent Whisper timings on original {origin} PCM",
                                            "plan_sha256": args.plan_sha256, "ctc_sha256": args.ctc_sha256,
                                            "asr_sha256": args.asr_sha256, "compute_type": scorer.compute_type,
                                            "source_sha256": digest(Path(__file__)), "rows": results})

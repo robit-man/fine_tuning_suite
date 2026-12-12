@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 164,
+  "revision": 167,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -705,9 +705,37 @@
     {
       "id": "delivery-native-pause-support-panel",
       "title": "Register broader generated pause training and qualification panels",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 15,
-      "note": "Freeze separate new natural scripts for sentence, clause and word boundaries. Capture the original Talker packet schedule and independent timing, then measure coverage before fitting placement or opening the qualification panel."
+      "note": "Froze 64 training and 32 qualification scripts across four natural phrasing families after checking 659 prior text signatures. Registered minimum usable gap coverage before generation."
+    },
+    {
+      "id": "delivery-native-pause-support-capture",
+      "title": "Capture original audio for the new pause training scripts",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Captured all 64 training prompts on the pinned Talker voice and verified exact native replay. The 32 qualification scripts remain unopened."
+    },
+    {
+      "id": "delivery-native-pause-support-clocks",
+      "title": "Measure usable pause placement on the new training audio",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Both clocks scored all 64 training waveforms. Found 77 usable consensus sites against 60 required. Sentence, clause and list counts passed their individual minima."
+    },
+    {
+      "id": "delivery-native-pause-support-fit",
+      "title": "Train pause placement on the broader generated corpus",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Packet audio detected 6/77 usable out-of-fold pauses. Adding native synthesis clock features detected 8/77 against 20 required and cut protected event starts from 26 to 17. The 32 qualification clips stay sealed."
+    },
+    {
+      "id": "delivery-native-pause-lexical-context",
+      "title": "Train pause placement with available native text boundary context",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Test general boundary and stop signals from the Talker token stream alongside same-packet audio. Calibrate only on the 64 training scripts and keep the same false-action budgets. Open qualification only after locking an eligible fit and playback controls."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 285,
+  "revision": 288,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1099,6 +1099,12 @@
       "note": "Register and screen 36 additional held-out conversations with no source or quote overlap. Preserve all exclusions. Keep these fixtures outside training, checkpoint selection and the original qualification gate."
     },
     {
+      "id": "delivery-native-quoted-role-supplement-qualification",
+      "title": "Evaluate the newly reserved quotation conversations",
+      "status": "waiting",
+      "note": "Freeze all admitted fresh held-out cases before viewing candidate replies. Wait for the original native gate and the first placement evaluation to release their GPU scopes. Report complete arm counts and review labels across placements."
+    },
+    {
       "id": "delivery-native-pause-physical-conversation",
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
@@ -1273,6 +1279,19 @@
       "title": "Measure transfer of absolute pitch and phrase error gradients",
       "status": "done",
       "note": "Measured 36 paired training cases and 90 overlapping transfer partitions. Absolute-error gradients improved voicing descents from 26 to 30 and energy descents from 52 to 54. Pitch held at 53 and joint descent at 4 of 90 for both losses. GPU 1 release verified."
+    },
+    {
+      "id": "delivery-native-phrase-batch-width",
+      "title": "Compare four- and eight-utterance phrase directions",
+      "status": "done",
+      "note": "Scored 180 paired training comparisons. Widening improved joint descent from 12 to 18 and both phrase axes. Pitch descents fell from 99 to 89, so the unchanged protected-objective rule left the wider fit unselected."
+    },
+    {
+      "id": "delivery-native-phrase-pitch-guard",
+      "title": "Test a wide phrase batch with separate pitch protection",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "note": "Measure 36 fresh script-disjoint training probes. Compare the four-case, eight-case and pitch-protected directions on identical probes. The protected direction retains the pitch gradient from each half of its wider batch."
     },
     {
       "id": "delivery-native-phrase-generated",

@@ -287,6 +287,7 @@ def fit(args):
     phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
     phrase_batch = getattr(args, "phrase_batch", None)
     phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
+    phrase_error_options = {"absolute_error": True} if phrase_absolute_error else {}
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
@@ -322,7 +323,7 @@ def fit(args):
     if phrase_group_diagnostic:
         import phrase_group_gradients as grouped
 
-        grouped_baseline, grouped_exclusions = grouped.verify_registration(args)
+        grouped_baseline, grouped_exclusions = grouped.verify_registration(args, links=links)
     if phrase_balance:
         import phrase_common_descent as balanced
 
@@ -446,7 +447,7 @@ def fit(args):
         anchor = phrase_anchor(Path(rows[key]["pair"]["native_latent_file"]).stem)
         if training:
             return acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, predicted, training=True,
-                                               absolute_error=phrase_absolute_error)
+                                               **phrase_error_options)
         # Validate the same gradient-enabled adapter path used to freeze its neutral reference.
         with torch.enable_grad():
             active = condition.detach().requires_grad_()
@@ -462,7 +463,7 @@ def fit(args):
         if anchor is not None:
             def pitch(predicted):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training,
-                                                 absolute_error=phrase_absolute_error)
+                                                 **phrase_error_options)
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
                                 separate_native=bool(phrase_balance or phrase_group_diagnostic))
         if args.native_replay:

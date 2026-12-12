@@ -188,6 +188,18 @@ def test_fresh_phrase_component_registration_leaves_original_training_probes_out
     args = SimpleNamespace(**contract, phrase_group_diagnostic=plan, phrase_group_diagnostic_sha256=digest(plan),
                            phrase_group_components=True)
     assert verify_registration(args) == (None, set(range(36)))
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"contract": contract, "rows": [{"fit_cases": list(range(i, i + 4)),
+                                                                  "probe_cases": [i + 4, i + 5]}
+                                                                 for i in range(36, 72, 6)]}))
+    registration = json.loads(plan.read_text())
+    registration.update(additional_excluded_training_gradients=[{"path": str(other), "sha256": digest(other)}],
+                        exclude_training_script_overlap=True)
+    plan.write_text(json.dumps(registration))
+    args.phrase_group_diagnostic_sha256 = digest(plan)
+    links = {i: {"text_sha256": str(i)} for i in range(74)}
+    links[72]["text_sha256"] = links[4]["text_sha256"]
+    assert verify_registration(args, links=links) == (None, set(range(73)))
 
 
 @pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])

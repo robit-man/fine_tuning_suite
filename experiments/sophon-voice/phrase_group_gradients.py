@@ -21,7 +21,7 @@ NATIVE_PARTS = {
 }
 
 
-def verify_registration(args):
+def verify_registration(args, *, links=None):
     registration = read_pinned(args.phrase_group_diagnostic, args.phrase_group_diagnostic_sha256)
     item = registration["missed_fit"]
     prior = read_pinned(Path(item["path"]), item["sha256"])
@@ -30,14 +30,23 @@ def verify_registration(args):
             prior["groups"] != {"train": 303, "validation": 51} or
             prior["common_descent_decisions"] != {"apply": 303}):
         raise ValueError("The grouped check requires the registered original warm start and missed common-descent fit")
-    exclusions = set()
+    exclusions, archives = set(), []
     if item := registration.get("exclude_training_gradients"):
+        archives.append(item)
+    archives.extend(registration.get("additional_excluded_training_gradients", ()))
+    for item in archives:
         archived = read_pinned(Path(item["path"]), item["sha256"])
         contract = archived["contract"]
-        exclusions = {case for row in archived["rows"] for field in ("fit_cases", "probe_cases") for case in row[field]}
-        if (len(exclusions) != 36 or contract["phrase_fit_sha256"] != args.phrase_fit_sha256
+        cases = {case for row in archived["rows"] for field in ("fit_cases", "probe_cases") for case in row[field]}
+        if (len(cases) != 36 or cases & exclusions or contract["phrase_fit_sha256"] != args.phrase_fit_sha256
                 or contract["initial_fit_sha256"] != args.initial_fit_sha256 or "grouped_result" in registration):
             raise ValueError("Fresh gradient measurement requires a disjoint cohort and the same archived warm start")
+        exclusions.update(cases)
+    if registration.get("exclude_training_script_overlap"):
+        if links is None or not exclusions:
+            raise ValueError("Script disjointness requires the optimizer links and archived cases")
+        scripts = {links[key]["text_sha256"] for key in exclusions}
+        exclusions.update(key for key, row in links.items() if row["text_sha256"] in scripts)
     if getattr(args, "phrase_group_components", False) and not exclusions:
         item = registration["grouped_result"]
         baseline = read_pinned(Path(item["path"]), item["sha256"])

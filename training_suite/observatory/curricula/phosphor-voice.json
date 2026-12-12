@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 114,
+  "revision": 116,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -486,8 +486,14 @@
     {
       "id": "delivery-native-pitch-spectral-voicing",
       "title": "Fit voicing from native mel spectra and ready pitch",
-      "status": "planned",
-      "note": "Measure stock spectral features already present in each native vocoder call. Fit speaker-appropriate voicing from fixed original audio labels, preserve the acoustic amount target and rerun both transcription gates before opening the additional reserve."
+      "status": "failed",
+      "note": "All 301 takes scored with 61 exact stock anchors. The guard reduced adjacent pitch movement on all three held word clocks. Whisper-clock amount error improved from 1.084 to 1.040 semitones, while fixed and CTC errors remained above raw and normalized Whisper edits increased from 16 to 18. The independent reserve stays sealed."
+    },
+    {
+      "id": "delivery-native-pitch-spectral-amount",
+      "title": "Calibrate pitch amount on emitted speech with the spectral guard",
+      "status": "failed",
+      "note": "The fixed response predicted reserved emitted pitch more accurately, reducing mean error from 1.040 to 0.932 semitones. All eight nonzero corrections violated at least one estimated word or adjacent-pitch constraint on training speech. The fit retained zero correction in both directions."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -25,7 +25,7 @@ def curve_anchors(fit, score, audit, resolution):
     prediction_rows = {row["case"]: row for row in score["rows"]}
     for row in training:
         name = row["case"]
-        arms = audit["cases"]["calibration"][name]["arms"]
+        arms = audit[name]["arms"]
         pitch = prediction_rows[name]["recognized_absolute"]
         predicted = row["predictions_st"][fit["selected"]]
         if any(arms[arm]["sha256"] != score["speech"][name][arm]["waveform_sha256"] for arm in ("stock", first, second)):
@@ -81,11 +81,12 @@ def run(args):
     fit = read_pinned(args.fit, args.fit_sha256)
     score = read_pinned(args.score, fit["score_sha256"])
     audit = read_pinned(args.audit, args.audit_sha256)
+    audited_cases = audit["cases"][args.audit_dataset]
     if score["directive_pitch_probe"].get("review_fit_sha256"):
         raise ValueError("the retention fit requires the measured command grid from training")
     weights, reports = {}, {}
     for step, (key, sign) in enumerate((("down", -1), ("up", 1)), 1):
-        weights[key], reports[key] = select_side(fit, score, audit, key, sign)
+        weights[key], reports[key] = select_side(fit, score, audited_cases, key, sign)
         print(f"progress {step}/2 {key}", flush=True)
     review = {}
     for key, requests in fit["reserved_interpolation"].items():
@@ -98,6 +99,7 @@ def run(args):
     write_json(args.out, {"scope": "Training-only interpolation of actual spoken retention and acoustic response. Estimates require waveform confirmation.",
                           "source_sha256": digest(Path(__file__)), "response_fit_sha256": args.fit_sha256,
                           "retention_audit_sha256": args.audit_sha256,
+                          "retention_audit_dataset": args.audit_dataset,
                           "registration_sha256": fit["registration_sha256"], "weights": weights, "reports": reports,
                           "reserved_interpolation": review})
 
@@ -108,4 +110,6 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
     for name in ("fit", "audit"):
         cli.add_argument(f"--{name}-sha256", required=True)
+    cli.add_argument("--audit-dataset", default="calibration",
+                     help="Dataset key in the pinned transcript audit (default: calibration)")
     run(cli.parse_args())

@@ -80,6 +80,9 @@ class Store:
                     workflow[key] = float(event[key])
             if event.get("increment"):
                 workflow["done"] = workflow.get("done", 0) + float(event["increment"])
+            if (attached and previous_status == "pending" and event.get("status") is None
+                    and not event.get("backfill") and workflow.get("done", 0) > (previous_done or 0)):
+                workflow["status"] = "running"
             for key, value in (event.get("metrics") or {}).items():
                 if isinstance(value, (int, float)):
                     series = workflow["metrics"].setdefault(key, [])

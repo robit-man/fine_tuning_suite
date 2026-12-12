@@ -56,6 +56,28 @@ def test_backfill_and_new_phase_start_fresh_eta_samples(tmp_path):
     assert store.report({"workflow": "eval", "done": 2, "time": 150})["eta_seconds"] == 290
 
 
+def test_live_case_output_starts_a_pending_workflow(tmp_path):
+    path = tmp_path / "typed.jsonl"
+    path.write_text('{"id": "archived", "passed": true}\n')
+    store = Store()
+    store.report({"workflow": "typed", "status": "pending", "done": 0, "total": 3})
+    feed = Source({"id": "typed:jsonl", "workflow": "typed", "type": "jsonl", "path": str(path),
+                   "require": "id", "pass_field": "passed"})
+    backfill = store.report(feed.poll())
+    assert (backfill["status"], backfill["done"]) == ("pending", 1)
+
+    with path.open("a") as stream:
+        stream.write('{"id": "next", "passed": true}\n')
+    live = store.report(feed.poll())
+    assert (live["status"], live["done"], live["passed"]) == ("running", 2, 2)
+    assert live["history"][-1][0] == live["rate_since"]
+
+    with path.open("a") as stream:
+        stream.write('{"id": "last", "passed": false}\n')
+    completed = store.report(feed.poll())
+    assert (completed["status"], completed["done"], completed["failed"]) == ("done", 3, 1)
+
+
 def test_report_merges_progress_metrics_and_dedupes_log():
     store = Store()
     store.report({"workflow": "fit", "done": 1, "total": 4, "metrics": {"loss": 0.9}, "message": "go", "time": 10})
@@ -555,3 +577,26 @@ def test_a_running_process_source_refreshes_without_adding_progress(monkeypatch)
     running = False
     store.report(source.poll())
     assert store.view()["workflows"]["service"]["status"] == "done"
+
+
+def test_a_file_feed_stays_active_between_phases_when_its_process_is_live(tmp_path, monkeypatch):
+    from training_suite.observatory import sources
+
+    clock = 10_000
+    monkeypatch.setattr(sources.time, "time", lambda: clock)
+    monkeypatch.setattr(sources.time, "monotonic", lambda: clock)
+    monkeypatch.setattr(sources, "alive", lambda _pattern: True)
+    path = tmp_path / "audio.jsonl"
+    path.write_text('{"id": "heard"}\n')
+    source = Source({"id": "audio:jsonl", "workflow": "audio", "type": "jsonl", "path": str(path),
+                     "require": "id", "process": "evaluating", "total": 2, "complete_on_total": False})
+    store = Store()
+    first = store.report(source.poll())
+    clock += 10
+    assert source.poll() is None
+    clock += 900
+    live = store.report(source.poll())
+
+    assert (live["status"], live["updated"], live["done"]) == ("running", clock, 1)
+    assert live["history"] == first["history"]
+    assert live["eta_samples"] == first["eta_samples"] == 0

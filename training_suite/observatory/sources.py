@@ -104,7 +104,7 @@ class Source:
                 status = spec.get("on_exit", "done")
             if status != getattr(self, "status", None):
                 self.status, changed = status, True
-            if spec["type"] == "process" and running:
+            if running:
                 now = time.monotonic()
                 if self.process_reported_at is None or changed or now - self.process_reported_at >= PROCESS_HEARTBEAT_SECONDS:
                     self.process_reported_at = now

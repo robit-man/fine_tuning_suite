@@ -30,7 +30,9 @@ There are three ways, and none needs a restart:
    - `process`: follows liveness only. A matching process refreshes its status once a minute. Progress feeds still age from their last reported progress.
 
    Set `"complete_on_total": false` when validation or finalization follows the last counted step. The runner should
-   report the terminal status after the checks finish. A source with a process pattern still reports its configured exit status.
+   report the terminal status after the checks finish. A matching process keeps the workflow active between file updates.
+   When the process exits the source reports its configured exit status.
+   New count increments from a file source start a pending workflow. Attaching to existing rows backfills the count.
    Give each retry its own workflow ID and log path. When a runner explicitly reports `done` or `failed`, include
    its final counts and resources. The terminal report takes precedence over attached inputs even if a log is later
    reused. A runner resuming that workflow can explicitly report a nonterminal status to accept new source updates.

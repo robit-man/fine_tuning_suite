@@ -52,3 +52,18 @@ def test_mel_readout_requires_exact_waveform_identity(monkeypatch, tmp_path):
     mel["pcm_samples"] = 959
     with pytest.raises(ValueError, match="Invalid decoder mel replay identity"):
         decoder_mels(options("changed.json"), rows, {}, {})
+
+
+def test_gradient_diagnostic_preserves_unvoiced_examples(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from native_phrase_delivery import gradient_relationships
+
+    condition = torch.tensor([1., 2.], requires_grad=True)
+    measured = gradient_relationships({"phrase_voiced_loss": condition[0], "phrase_energy_loss": -condition[0],
+                                       "replay_code_loss": condition[1]}, condition)
+    assert not measured["word_pitch_observed"]
+    assert measured["cosines"]["phrase_voiced_loss/phrase_energy_loss"] == -1.
+    assert measured["cosines"]["phrase_voiced_loss/replay_code_loss"] == 0.
+    assert all("pitch" not in field for field in measured["gradient_norms"])

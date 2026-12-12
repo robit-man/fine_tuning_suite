@@ -504,15 +504,15 @@ def fit(args):
     if getattr(args, "phrase_gradient_diagnostic", False):
         registered = []
         for style in styles:
-            cases = sorted((key for key in groups["train"] if links[key]["style"] == style and key in pitch_contexts),
+            cases = sorted((key for key in groups["train"] if links[key]["style"] == style),
                            key=lambda key: (rows[key]["pair"]["native_frames"] + rows[key]["pair"]["target_frames"], key))
+            if len(cases) < 2:
+                raise ValueError(f"Missing two training recordings for {style}")
             selected = set()
             for quartile in (len(cases) // 4, len(cases) * 3 // 4):
                 neighbors = sorted(range(len(cases)), key=lambda index: (abs(index - quartile), index))
-                key = next((cases[index] for index in neighbors
-                            if cases[index] not in selected and word_pitch_anchor(cases[index]) is not None), None)
-                if key is None:
-                    raise ValueError(f"Missing two training recordings with frame-level pitch supervision for {style}")
+                remaining = [cases[index] for index in neighbors if cases[index] not in selected]
+                key = next((case for case in remaining if word_pitch_anchor(case) is not None), remaining[0])
                 selected.add(key)
                 registered.append((style, key))
         diagnostic = []
@@ -522,7 +522,7 @@ def fit(args):
             diagnostic.append({"id": key, "style": style, **acoustic_phrase.gradient_relationships(terms, condition)})
             print(f"{index}/{len(registered)} {key} measured native phrase and pitch gradients", flush=True)
         _json(args.out / "phrase-gradient-diagnostic.json", {
-            "scope": "Shared conditioning gradients at the frozen warm start on training scripts with word pitch supervision",
+            "scope": "Shared conditioning gradients at the frozen warm start on training scripts, with word pitch where measurable",
             "contract": contract, "cases": len(diagnostic), "rows": diagnostic,
             "peak_cuda_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
         })

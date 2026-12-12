@@ -172,7 +172,8 @@ def phrase_loss(engine, core, inputs, key, anchor, predicted, *, training):
 
 
 def gradient_relationships(terms, condition):
-    losses = (*AXIS_LOSSES, "pitch_loss", "replay_code_loss")
+    required = (*AXIS_LOSSES, "replay_code_loss")
+    losses = (*required, "pitch_loss") if "pitch_loss" in terms else required
     gradients = []
     for index, field in enumerate(losses):
         vector, = torch.autograd.grad(terms[field], condition, retain_graph=index + 1 < len(losses))
@@ -187,4 +188,5 @@ def gradient_relationships(terms, condition):
             value = float(torch.dot(gradients[left], gradients[right])) / denominator if denominator else None
             cosines[f"{first}/{losses[right]}"] = value
     return {"losses": {field: float(terms[field].detach()) for field in losses},
+            "word_pitch_observed": "pitch_loss" in terms,
             "gradient_norms": dict(zip(losses, norms, strict=True)), "cosines": cosines}

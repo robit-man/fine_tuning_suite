@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 210,
+  "revision": 211,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -138,9 +138,14 @@
     {
       "id": "expression-causal-emphasis-replay",
       "title": "Retest local emphasis with a common decoder schedule",
-      "status": "pending",
-      "estimate_minutes": 6,
-      "note": "All 186 native replays preserved sample counts and all three neutral controls. CTC matched 58 marked contexts at stock, 57 at scoped gain 2 and 53 at scoped gain 4. Both gains missed the stock coverage floor. Independent Whisper checks run on the same PCM."
+      "status": "failed",
+      "note": "Both recognizers scored all 186 waveforms. All sample counts and three neutral controls matched. CTC matched 58 marked contexts at stock, 57 at scoped gain 2 and 53 at scoped gain 4. Whisper counted 77, 71 and 85 word edits over 474 words. Gain 2 lost one first word. Stock stays selected."
+    },
+    {
+      "id": "expression-cursor-emphasis-canary",
+      "title": "Check when scoped emphasis enters the native decoder",
+      "status": "done",
+      "note": "All 28 native waveforms replayed exactly. All 11 marked takes preserved the pre-marker latents and changed after activation. Three neutral PCM controls and eight timed first-word windows matched. CTC recovered one local context and one first word, with 17 versus 16 edits over 105 words. Broader lexical and expression gates remain open."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

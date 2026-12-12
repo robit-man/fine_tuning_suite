@@ -35,7 +35,8 @@ def test_scoped_pitch_preserves_pcm_outside_word_and_avoids_integer_wrap():
     assert stock[600] == 32767
 
 
-def test_voiced_pitch_preserves_original_mel_and_excitation_on_inactive_frames():
+@pytest.mark.parametrize("pitch_synchronous", [False, True])
+def test_voiced_pitch_preserves_original_mel_and_excitation_on_inactive_frames(pitch_synchronous):
     from types import SimpleNamespace
 
     import torch
@@ -59,16 +60,31 @@ def test_voiced_pitch_preserves_original_mel_and_excitation_on_inactive_frames()
     def native_batch(vocoder, requests):
         return vocoder.inference(speech_feat=requests[0][0].mel_cum, finalize=False)
 
-    def change(inputs, amount):
+    def change(inputs, amount, *, pitch_hz=None):
+        if pitch_synchronous:
+            torch.testing.assert_close(pitch_hz, original[:, 0, :-1].double())
+            assert inputs.shape[-1] == 4
         return inputs + amount[:, None] + 1.
 
     guarded = signed_vocoder(native_batch, (0., .100), 0., -3., mel_pitch=change, shift_excitation=False,
-                            voiced_pitch_floor_hz=80.)
+                            voiced_pitch_floor_hz=80., pitch_synchronous=pitch_synchronous)
     mel, f0 = guarded(hift, [(render, 0, False)])
     torch.testing.assert_close(mel[..., [0, 2, 4]], original[..., [0, 2, 4]], atol=0, rtol=0)
     torch.testing.assert_close(f0[..., [0, 2]], original[:, 0, [0, 2]].double(), atol=0, rtol=0)
     assert torch.all(mel[..., [1, 3]] < original[..., [1, 3]])
     assert hift.inference is inference
+
+
+def test_periodic_lifter_keeps_only_ready_pitch_periods():
+    import torch
+
+    from native_mel_pitch import periodic_lifter
+
+    quefrency = torch.tensor([0., 60., 108., 120., 144., 240., 360., 480.])
+    pitch = torch.tensor([[200., 0., float("nan")]])
+    weights = periodic_lifter(quefrency, pitch, 24000)
+    torch.testing.assert_close(weights[0, :, 0], torch.tensor([0., 0., .5, 1., 0., 1., 1., 0.]), atol=1e-6, rtol=0)
+    torch.testing.assert_close(weights[..., 1:], torch.zeros_like(weights[..., 1:]), atol=0, rtol=0)
 
 
 def test_spectral_voicing_ignores_mel_frames_beyond_the_ready_pitch_clock():

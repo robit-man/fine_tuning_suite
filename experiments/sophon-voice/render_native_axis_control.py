@@ -41,7 +41,8 @@ def voiced_pitch_mask(f0, weight, floor_hz, classifier=None, stock_mel=None):
 
 
 def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True,
-                   voiced_pitch_floor_hz=None, voicing_classifier=None, protect_stock_excitation=True):
+                   voiced_pitch_floor_hz=None, voicing_classifier=None, protect_stock_excitation=True,
+                   pitch_synchronous=False):
     """Keep native batching and phase history while conditioning each absolute frame."""
     if not energy_db and not pitch_semitones:
         return native_batch
@@ -51,8 +52,8 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
     if voiced_pitch_floor_hz is not None and (not math.isfinite(voiced_pitch_floor_hz) or voiced_pitch_floor_hz < 0
                                               or shift_excitation or energy_db or mel_pitch is None):
         raise ValueError("Voiced-frame protection requires a valid floor and a mel-only signed pitch command")
-    if voicing_classifier is not None and voiced_pitch_floor_hz is None:
-        raise ValueError("Voiced-frame classification requires the original excitation floor")
+    if (voicing_classifier is not None or pitch_synchronous) and voiced_pitch_floor_hz is None:
+        raise ValueError("Voicing classification and pitch-synchronous mel require the original excitation floor")
     ramp = min(RAMP_SECONDS, (stop - start) / 2)
 
     def batch(hift, requests):
@@ -83,7 +84,13 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
                 active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz),
                                            voicing_classifier, speech_feat)
                 weight = weight * active
-            spectral_mel = mel_pitch(speech_feat, weight * pitch_semitones) if mel_pitch else speech_feat
+            semitones = weight * pitch_semitones
+            if pitch_synchronous:
+                ready = original_f0.shape[-1]
+                transformed = mel_pitch(speech_feat[..., :ready], semitones[..., :ready], pitch_hz=original_f0)
+                spectral_mel = torch.cat((transformed, speech_feat[..., ready:]), dim=-1)
+            else:
+                spectral_mel = mel_pitch(speech_feat, semitones) if mel_pitch else speech_feat
             if original_f0 is not None:
                 spectral_mel = torch.where(active[:, None], spectral_mel, speech_feat)
             controlled_mel = spectral_mel

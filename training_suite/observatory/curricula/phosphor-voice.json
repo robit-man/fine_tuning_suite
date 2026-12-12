@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 116,
+  "revision": 119,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -494,6 +494,18 @@
       "title": "Calibrate pitch amount on emitted speech with the spectral guard",
       "status": "failed",
       "note": "The fixed response predicted reserved emitted pitch more accurately, reducing mean error from 1.040 to 0.932 semitones. All eight nonzero corrections violated at least one estimated word or adjacent-pitch constraint on training speech. The fit retained zero correction in both directions."
+    },
+    {
+      "id": "delivery-native-pitch-synchronous-mel",
+      "title": "Test a harmonic mel shift tied to the original pitch",
+      "status": "failed",
+      "note": "All 301 takes scored with 61 exact stock anchors. Mean pitch error increased on all three clocks. On 32 Whisper-timed common pairs it rose from 1.101 raw to 1.295 semitones. Whisper normalized edits increased from 16 to 19, while CTC edits fell from 38 to 36. The independent reserve remains sealed."
+    },
+    {
+      "id": "delivery-native-cadence-target-fit",
+      "title": "Fit independent targets for word duration and pause length",
+      "status": "done",
+      "note": "Used 2,497 duration and 1,910 gap examples across 65 optimizer-training scripts and excluded all ten optimizer-validation scripts. Style medians reduced held-training prediction error from 0.209 to 0.154 for duration and from 0.387 to 0.289 for gaps. Rendered cadence and word retention remain open."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

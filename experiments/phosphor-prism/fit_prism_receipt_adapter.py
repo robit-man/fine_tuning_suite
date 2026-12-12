@@ -881,7 +881,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             if math.isfinite(heldout_loss) and (heldout_loss < best or not artifact.exists()):
                 best = heldout_loss
                 temporary = artifact.with_suffix(".tmp")
-                save_file({name: p.detach().cpu() for name, p in parameters.items()}, temporary, metadata)
+                save_file({name: p.detach().cpu() for name, p in parameters.items()}, temporary,
+                          {**metadata, "checkpoint_update": str(step + 1)})
                 temporary.replace(artifact)
             validation_log.append(row)
         if (step + 1) % (args.state_every or args.save_every) == 0 or step + 1 == args.updates:

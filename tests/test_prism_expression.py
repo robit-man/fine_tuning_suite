@@ -122,6 +122,42 @@ def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_thr
     assert summary["frozen"]["exact_words"] == 0 and summary["adapted"]["exact_words"] == 1
 
 
+def test_first_checkpoint_snapshot_requires_completed_validation_and_preserves_its_bytes(tmp_path):
+    from safetensors.numpy import save_file
+    import numpy as np
+    from snapshot_prism_checkpoint import digest, snapshot
+
+    fit = tmp_path / "fit"
+    fit.mkdir()
+    recipe = fit / "recipe.json"
+    recipe.write_text(json.dumps({"updates": 12, "profile_sha256": "parent"}))
+    artifact = fit / "attention.safetensors"
+    weights = {"adapter": np.ones(1, dtype=np.float32)}
+    metadata = {"recipe_sha256": digest(recipe)}
+    save_file(weights, artifact, metadata=metadata)
+    steps = fit / "steps.jsonl"
+    steps.write_text('{"step": 3}\n{"step": 4')
+    first = tmp_path / "first"
+    assert snapshot(fit, first, 4) is None
+    assert not first.exists()
+    steps.write_text('{"step": 3}\n{"step": 4, "validation_loss": 0.3, "validation_groups": {"typed": 0.3}}\n')
+    receipt = snapshot(fit, first, 4)
+    assert receipt["update"] == 4 and receipt["parent_profile_sha256"] == "parent"
+    assert receipt["adapter_sha256"] == digest(first / artifact.name)
+
+    save_file(weights, artifact, metadata={**metadata, "checkpoint_update": "8"})
+    assert digest(first / artifact.name) != digest(artifact)
+    with pytest.raises(ValueError, match="different validation update"):
+        snapshot(fit, tmp_path / "wrong-update", 4)
+    save_file(weights, artifact, metadata=metadata)
+    with steps.open("a") as stream:
+        stream.write('{"step": 7}\n')
+    with pytest.raises(ValueError, match="could already have replaced"):
+        snapshot(fit, tmp_path / "too-late", 4)
+    save_file(weights, artifact, metadata={**metadata, "checkpoint_update": "4"})
+    assert snapshot(fit, tmp_path / "explicit-update", 4)["update"] == 4
+
+
 def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
     examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
     scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}

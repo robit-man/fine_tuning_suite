@@ -78,7 +78,7 @@ def load_attention_adapter(model, model_dir: Path, path: Path, digest: str, *, r
             raise ValueError("Qwen4 adapter target tensors differ from the configured depth")
         if type(rank) is not int or not 0 < rank <= 256:
             raise ValueError("invalid Qwen4 low-rank adapter")
-        if type(alpha) is not int or not 0 < alpha <= 512:
+        if type(alpha) not in (int, float) or not 0 < alpha <= 512:
             raise ValueError("invalid Qwen4 low-rank adapter scale")
         tensors = {name: weights.get_tensor(name) for name in weights.keys()}
     adapters = {}

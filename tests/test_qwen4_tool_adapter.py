@@ -36,7 +36,7 @@ def test_qwen4_low_rank_checkpoint_preserves_base_and_loads_exact_update(tmp_pat
     base_index.write_bytes(b"index")
     base_config.write_bytes(b"config")
     artifact = tmp_path / "attention.safetensors"
-    metadata = {"schema": SCHEMA, "depth": "1", "rank": "1", "alpha": "1",
+    metadata = {"schema": SCHEMA, "depth": "1", "rank": "1", "alpha": "1.0",
                 "base_index_sha256": hashlib.sha256(b"index").hexdigest(),
                 "base_config_sha256": hashlib.sha256(b"config").hexdigest()}
     save_file({f"{name}.down": adapter.down, f"{name}.up": adapter.up}, artifact, metadata)
@@ -56,7 +56,7 @@ def test_qwen4_low_rank_checkpoint_preserves_base_and_loads_exact_update(tmp_pat
         load_attention_adapter(restored, tmp_path, artifact, digest, replace_targets=[name])
     torch.testing.assert_close(parent_layer(value), torch.tensor([[7.0, 8.0]]))
 
-    save_file(tensors, artifact, metadata)
+    save_file(tensors, artifact, {**metadata, "alpha": "1"})
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
     assert load_attention_adapter(restored, tmp_path, artifact, digest, replace_targets=[name]) == [name]
     assert restored.get_submodule(name) is parent_layer

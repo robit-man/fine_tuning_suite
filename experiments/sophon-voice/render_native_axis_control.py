@@ -41,7 +41,7 @@ def voiced_pitch_mask(f0, weight, floor_hz, classifier=None):
 
 
 def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True,
-                   voiced_pitch_floor_hz=None, voicing_classifier=None):
+                   voiced_pitch_floor_hz=None, voicing_classifier=None, protect_stock_excitation=True):
     """Keep native batching and phase history while conditioning each absolute frame."""
     if not energy_db and not pitch_semitones:
         return native_batch
@@ -88,7 +88,7 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
             controlled_mel = spectral_mel
             if energy_db:
                 controlled_mel = controlled_mel + weight[:, None] * (energy_db * math.log(10) / 20)
-            if original_f0 is None and not shift_excitation and not energy_db:
+            if not shift_excitation and not energy_db and (original_f0 is None or not protect_stock_excitation):
                 return original_inference(speech_feat=controlled_mel, finalize=finalize)
 
             def pitch_forward(features, finalize):

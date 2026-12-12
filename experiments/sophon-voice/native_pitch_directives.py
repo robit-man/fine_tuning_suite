@@ -183,7 +183,7 @@ def render(args):
                 if amount not in cache:
                     vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch,
                                            shift_excitation=False, voiced_pitch_floor_hz=voiced_pitch_floor_hz,
-                                           voicing_classifier=voicing_classifier)
+                                           voicing_classifier=voicing_classifier, protect_stock_excitation=not args.voicing_mel_only)
                     cache[amount] = replay(vocode)
                 arms[name] = cache[amount]
         files = {}
@@ -209,6 +209,7 @@ def render(args):
                                                                     "voicing_fit_sha256": args.voicing_sha256,
                                                                     "voiced_pitch_floor_hz": voiced_pitch_floor_hz,
                                                                     "voicing_mode": voicing_mode,
+                                                                    "protect_stock_excitation": bool(args.voicing and not args.voicing_mel_only),
                                                                     "mel_filter_sha256": mel_pitch.filter_sha256}})
 
 
@@ -233,10 +234,13 @@ if __name__ == "__main__":
             sub.add_argument("--review-sha256")
             sub.add_argument("--voicing", type=Path)
             sub.add_argument("--voicing-sha256")
+            sub.add_argument("--voicing-mel-only", action="store_true")
             sub.add_argument("--memory-mib", type=int, required=True)
     args = cli.parse_args()
     if args.command is render and bool(args.review) != bool(args.review_sha256):
         cli.error("held level review requires the fitted amount digest")
     if args.command is render and bool(args.voicing) != bool(args.voicing_sha256):
         cli.error("voiced-frame protection requires the fitted voicing digest")
+    if args.command is render and args.voicing_mel_only and not args.voicing:
+        cli.error("mel-only protection requires the fitted voicing gate")
     args.command(args)

@@ -5,10 +5,25 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
+import numpy as np
 from transformers.models.whisper.english_normalizer import EnglishTextNormalizer
 
 from audit_native_pitch_retention import ctc_absolute_rows, evidence_sources, normalized_counts
 from audit_opening_breath import digest, read_pinned, write_json
+
+
+def paired_interval(rows, field):
+    by_script = defaultdict(list)
+    for row in rows:
+        by_script[row["case"]].append(row["scoped"][field] - row["unscoped"][field])
+    groups = list(by_script.values())
+    if len(groups) < 2:
+        return None
+    rng = np.random.default_rng(20261211)
+    weights = rng.multinomial(len(groups), np.full(len(groups), 1 / len(groups)), size=2000)
+    deltas = (weights @ [sum(group) for group in groups]) / (weights @ [len(group) for group in groups])
+    return {"mean_difference_st": mean(value for group in groups for value in group), "measured_scripts": len(groups),
+            "script_bootstrap_95_st": np.quantile(deltas, (.025, .975)).tolist()}
 
 
 def compare_arms(raw, scoped, commands, clock):
@@ -25,7 +40,9 @@ def compare_arms(raw, scoped, commands, clock):
                              "maximum_neighbor_shift_st": max(abs(difference[0]), abs(difference[2])),
                              "correct_direction": difference[1] * amount > 0 and abs(difference[1]) >= .1}
             paired.append(row)
-    result = {"registered": len(raw) * len(commands), "measured": len(paired), "pairs": paired}
+    result = {"registered": len(raw) * len(commands), "measured": len(paired), "pairs": paired,
+              "paired_amount_difference": paired_interval(paired, "absolute_error_st"),
+              "paired_neighbor_difference": paired_interval(paired, "maximum_neighbor_shift_st")}
     for mode in ("unscoped", "scoped"):
         result[mode] = {"mean_abs_amount_error_st": mean(row[mode]["absolute_error_st"] for row in paired) if paired else None,
                         "median_max_neighbor_shift_st": median(row[mode]["maximum_neighbor_shift_st"] for row in paired) if paired else None,

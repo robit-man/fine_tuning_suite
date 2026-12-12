@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 112,
+  "revision": 113,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -474,14 +474,20 @@
     {
       "id": "delivery-native-pitch-voiced-protection",
       "title": "Preserve unvoiced phones during native pitch conditioning",
+      "status": "failed",
+      "note": "Scored all 301 original Talker waveform pairs. On optimizer scripts, voiced protection raised mean pitch amount error at all three clocks. Normalized Whisper edits rose from 16 to 19 while independent CTC fell from 38 to 36."
+    },
+    {
+      "id": "delivery-native-pitch-voiced-source-isolation",
+      "title": "Separate the native mel voicing mask from excitation preservation",
       "status": "planned",
-      "note": "The training folds selected a native pitch stability classifier with 97% voiced recall and 36 of 77 unvoiced frames suppressed. Compare guarded audio with stock-clock and independent recognition measurements before advancing the candidate."
+      "note": "Replay the same commands with the trained mel mask and original HiFT excitation computation. Compare the guarded components on the original training and optimizer scripts before opening the separate reserve."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",
       "title": "Register additional scripts outside the pitch fitting panel",
-      "status": "planned",
-      "note": "Reuse verified original stock waveforms outside all 61 fitted or checked scripts. Exclude protected broad delivery and local emphasis panels. Keep the reserve unopened until a candidate qualifies."
+      "status": "done",
+      "note": "Registered 36 unused optimizer scripts among 97 stock sources, with 22 eligible word windows and 14 stock-only scripts. Both protected speech panels stay excluded. No reserve treatment has been rendered."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

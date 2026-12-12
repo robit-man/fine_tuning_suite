@@ -1,0 +1,94 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const lab = fs.readFileSync(path.join(__dirname, "../experiments/sophon-voice/presentation/lab.js"), "utf8");
+
+function browser() {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) {
+      elements.set(id, {addEventListener() {}, prepend() {}, children: [], textContent: ""});
+    }
+    return elements.get(id);
+  }
+  const buffers = [];
+  const clock = {
+    currentTime: 0,
+    createBuffer: (_, samples, rate) => ({
+      duration: samples / rate,
+      getChannelData: () => new Float32Array(samples)
+    }),
+    createBufferSource() {
+      const source = {
+        connect() {},
+        start(time) { this.startAt = time; },
+        stop() { this.stopped = true; }
+      };
+      buffers.push(source);
+      return source;
+    }
+  };
+  const scope = vm.createContext({
+    document: {getElementById: element, createElement: () => ({})},
+    performance: {now: () => clock.currentTime * 1000}, clock,
+    fetch: () => new Promise(() => {})
+  });
+  vm.runInContext(lab, scope);
+  vm.runInContext("audio = clock", scope);
+  const run = script => vm.runInContext(script, scope);
+  const message = body => run("conversationMessage({data: " + JSON.stringify(JSON.stringify(body)) + "})");
+  return {run, clock, buffers, message, element};
+}
+
+test("low buffered lead preserves PCM continuity until a real underrun", () => {
+  const {run, clock, buffers} = browser();
+  run('newOutput("direct", element("speech-status"), "Generation complete.")');
+  run("play(new Uint8Array(1920))");
+  clock.currentTime = .060;
+  run("play(new Uint8Array(1920))");
+  clock.currentTime = .105;
+  run("play(new Uint8Array(1920))");
+  assert.deepEqual(buffers.map(source => Math.round(source.startAt * 1000)), [35, 75, 115]);
+  assert.equal(run('logs.filter(row => row.type === "playback.underrun").length'), 0);
+
+  clock.currentTime = .170;
+  run("play(new Uint8Array(1920))");
+  assert.equal(Math.round(buffers.at(-1).startAt * 1000), 205);
+  assert.equal(run('logs.find(row => row.type === "playback.underrun").gap_ms'), 50);
+});
+
+test("stream completion waits for every scheduled buffer to drain", () => {
+  const {run, clock, buffers, message, element} = browser();
+  message({type: "input.committed", generation: 1, queued: 0});
+  run("play(new Uint8Array(1920)); play(new Uint8Array(1920))");
+  message({type: "response.done", generation: 1});
+  assert.equal(element("conversation-status").textContent, "Playing…");
+  buffers[0].onended();
+  assert.equal(run('logs.filter(row => row.type === "playback.drained").length'), 0);
+  clock.currentTime = .115;
+  buffers[1].onended();
+  assert.equal(element("conversation-status").textContent, "Reply complete.");
+  assert.equal(run('logs.find(row => row.type === "playback.drained").scheduled_samples'), 1920);
+});
+
+test("late cancellation cannot stop direct playback or count a stopped reply as drained", () => {
+  const {run, buffers, message, element} = browser();
+  message({type: "input.committed", generation: 1, queued: 0});
+  run("play(new Uint8Array(1920))");
+  message({type: "response.done", generation: 1});
+  run('silence(); newOutput("direct", element("speech-status"), "Generation complete."); play(new Uint8Array(1920))');
+  message({type: "response.cancel", generation: 1});
+  buffers[0].onended();
+  assert.equal(buffers[0].stopped, true);
+  assert.equal(buffers[1].stopped, undefined);
+  assert.equal(run('logs.filter(row => row.type === "playback.drained").length'), 0);
+  run("finishOutput(currentOutput)");
+  buffers[1].onended();
+  assert.equal(element("speech-status").textContent, "Generation complete.");
+  assert.equal(run('logs.find(row => row.type === "playback.drained").source'), "direct");
+});

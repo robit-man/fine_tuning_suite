@@ -552,8 +552,8 @@ def app(config):
     async def training(request):
         return web.Response(text=training_page(), content_type="text/html", headers={"Cache-Control": "no-store"})
 
-    async def dashboard_script(request):
-        return web.FileResponse(ROOT / "dashboard.js", headers={"Cache-Control": "no-store"})
+    async def live_asset(request):
+        return web.FileResponse(ROOT / request.match_info["asset"], headers={"Cache-Control": "no-store"})
 
     async def observatory_asset(request):
         source = OBSERVATORY_ASSETS[request.match_info["asset"]]
@@ -561,7 +561,8 @@ def app(config):
 
     server.router.add_get("/", index)
     server.router.add_get("/training.html", training)
-    server.router.add_get("/dashboard.js", dashboard_script)
+    live_assets = ("dashboard.js", "lab.html", "lab.js", "capture-worklet.js")
+    server.router.add_get("/{asset:" + "|".join(map(re.escape, live_assets)) + "}", live_asset)
     server.router.add_get("/{asset:" + "|".join(map(re.escape, OBSERVATORY_ASSETS)) + "}", observatory_asset)
     server.router.add_static("/", config.report, follow_symlinks=False)
     return server

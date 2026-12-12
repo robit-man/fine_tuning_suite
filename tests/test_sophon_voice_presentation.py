@@ -80,6 +80,7 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
     (report / "results.json").write_text('{"examples": []}')
     (report / "training.html").write_text("Old training export")
     (report / "observatory-app.js").write_text("Old Observatory script")
+    (report / "lab.js").write_text("Old lab script")
     key_file = tmp_path / "key"
     key = "test-preview-share-key-with-url-safe-characters"
     key_file.write_text(key)
@@ -123,6 +124,10 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
             async with client.get("/observatory-app.js", headers=headers) as response:
                 assert response.status == 200
                 assert await response.read() == (module.OBSERVATORY_STATIC / "app.js").read_bytes()
+            async with client.get("/lab.js", headers=headers) as response:
+                assert response.status == 200
+                assert await response.read() == (module.ROOT / "lab.js").read_bytes()
+                assert response.headers["Cache-Control"] == "private, no-store"
             async with client.get("/api/preview-share", headers=headers) as response:
                 assert await response.json() == {"available": True}
             async with client.post("/api/preview-share", headers={**headers, "Origin": "https://other.example.com"}) as response:

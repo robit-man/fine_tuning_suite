@@ -2,10 +2,10 @@
 
 const element = id => document.getElementById(id);
 const logs = [];
-const played = new Set();
+const played = new Map();
 const registered = new Map();
-let config, audio, microphone, socket, outputRequest, referenceFrames;
-let scheduleAt = 0, fence = 0, latest = [], generation = 0;
+let config, audio, microphone, socket, outputRequest, referenceFrames, currentOutput;
+let scheduleAt = 0, fence = 0, latest = [], generation = 0, outputSequence = 0;
 
 function record(type, details = {}) {
   const event = { type, browser_elapsed_ms: Math.round(performance.now()), ...details };
@@ -52,14 +52,54 @@ async function unlock() {
   return audio;
 }
 
-function silence() {
-  for (const source of played) source.stop();
-  played.clear();
-  scheduleAt = 0;
+function playbackEvent(type, output, fields = {}) {
+  record(type, {source: output.kind, output: output.id, generation: output.generation, ...fields});
+}
+
+function silence(kind, through = Infinity) {
+  const matches = output => output && (!kind || output.kind === kind) && (output.generation ?? 0) <= through;
+  const stopped = new Set();
+  if (matches(currentOutput)) stopped.add(currentOutput);
+  for (const [source, output] of played) {
+    if (!matches(output)) continue;
+    played.delete(source);
+    stopped.add(output);
+    source.stop();
+  }
+  for (const output of stopped) {
+    if (output.cancelled || output.drained) continue;
+    output.cancelled = true;
+    playbackEvent("playback.cancelled", output, {scheduled_samples: output.samples, pending_buffers: output.pending});
+    output.pending = 0;
+  }
+  if (!played.size) scheduleAt = 0;
+}
+
+function outputDrained(output) {
+  if (output.cancelled || output.drained || !output.complete || output.pending) return;
+  output.drained = true;
+  if (output.samples) {
+    playbackEvent("playback.drained", output, {
+      scheduled_samples: output.samples, context_end_ms: Math.round(output.endAt * 1000)
+    });
+  }
+  if (currentOutput === output) output.feedback.textContent = output.doneText;
+}
+
+function finishOutput(output) {
+  if (output.cancelled) return;
+  output.complete = true;
+  if (currentOutput === output && output.pending) output.feedback.textContent = "Playing…";
+  outputDrained(output);
 }
 
 function play(pcm) {
-  if (!pcm.byteLength) return;
+  const output = currentOutput;
+  if (!pcm.byteLength || !output || output.cancelled || output.complete) return;
+  if (pcm.byteLength % 2) {
+    playbackEvent("playback.invalid_pcm", output, {bytes: pcm.byteLength});
+    return;
+  }
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   const track = audio.createBuffer(1, pcm.byteLength / 2, 24000);
   const buffer = track.getChannelData(0);
@@ -67,18 +107,37 @@ function play(pcm) {
   const source = audio.createBufferSource();
   source.buffer = track;
   source.connect(audio.destination);
-  const start = Math.max(scheduleAt, audio.currentTime + .035);
+  const now = audio.currentTime;
+  const start = scheduleAt > now ? scheduleAt : now + .035;
+  if (!output.samples) {
+    playbackEvent("playback.first_scheduled", output, {
+      context_start_ms: Math.round(start * 1000), scheduled_ahead_ms: Math.round((start - now) * 1000)
+    });
+  } else if (start > scheduleAt) {
+    playbackEvent("playback.underrun", output, {
+      gap_ms: Math.round((start - scheduleAt) * 1000), received_samples: output.samples
+    });
+  }
   source.start(start);
   scheduleAt = start + track.duration;
-  played.add(source);
-  source.onended = () => played.delete(source);
+  output.endAt = scheduleAt;
+  output.pending++;
+  output.samples += buffer.length;
+  played.set(source, output);
+  source.onended = () => {
+    if (!played.delete(source)) return;
+    output.pending--;
+    outputDrained(output);
+  };
   latest.push(pcm);
   element("save-audio").disabled = false;
 }
 
-function newOutput() {
+function newOutput(kind, feedback, doneText, turn) {
   latest = [];
   element("save-audio").disabled = true;
+  currentOutput = {kind, feedback, doneText, generation: turn, id: ++outputSequence, pending: 0, samples: 0};
+  return currentOutput;
 }
 
 async function responseOrError(result) {
@@ -175,11 +234,11 @@ element("speech").addEventListener("submit", async event => {
   const controller = new AbortController();
   outputRequest = controller;
   silence();
-  newOutput();
   const began = performance.now();
   let firstSpeech = true;
   element("stop-speech").disabled = false;
   const feedback = element("speech-status");
+  const output = newOutput("direct", feedback, "Generation complete.");
   feedback.textContent = "Generating…";
   const segment_pacing = selectedPacing();
   const word = element("pronunciation-text").value.trim();
@@ -209,14 +268,18 @@ element("speech").addEventListener("submit", async event => {
       play(joined.slice(0, end));
       pending = joined.slice(end);
     }
-    if (outputRequest === controller) feedback.textContent = "Generation complete.";
+    if (outputRequest === controller) finishOutput(output);
   } catch (error) {
     if (outputRequest === controller) feedback.textContent = error.name === "AbortError" ? "Stopped." : error.message;
   } finally {
     if (outputRequest === controller) outputRequest = undefined;
   }
 });
-element("stop-speech").addEventListener("click", () => { outputRequest?.abort(); silence(); });
+element("stop-speech").addEventListener("click", () => {
+  outputRequest?.abort();
+  silence("direct");
+  element("speech-status").textContent = "Stopped.";
+});
 
 async function beginMic() {
   if (microphone) return;
@@ -303,7 +366,10 @@ function conversationMessage(message) {
   if (message.data instanceof ArrayBuffer) {
     if (message.data.byteLength < 10) return;
     const view = new DataView(message.data);
-    if (view.getUint32(0) === generation && generation > fence && !outputRequest) play(new Uint8Array(message.data, 8));
+    if (view.getUint32(0) === generation && generation > fence &&
+        currentOutput?.kind === "conversation" && currentOutput.generation === generation) {
+      play(new Uint8Array(message.data, 8));
+    }
     return;
   }
   const event = JSON.parse(message.data);
@@ -315,13 +381,24 @@ function conversationMessage(message) {
       if (config.segment_pacing_styles?.length) updatePacing();
       break;
     case "input.speech_started":
-    case "response.cancel": fence = Math.max(fence, event.generation || generation); silence(); break;
-    case "input.committed": generation = event.generation; newOutput(); feedback.textContent = "Processing turn…";
+    case "response.cancel": {
+      const through = event.generation ?? generation;
+      fence = Math.max(fence, through);
+      silence("conversation", through);
+      break;
+    }
+    case "input.committed": generation = event.generation;
+      if (!outputRequest) newOutput("conversation", feedback, "Reply complete.", generation);
+      feedback.textContent = "Processing turn…";
       element("queue-count").textContent = `${event.queued} waiting`; element("result").textContent = ""; break;
     case "input.text": element("input").textContent = event.text; break;
     case "response.delta": if (event.generation > fence) element("result").textContent += event.text; break;
     case "response.text": element("result").textContent = event.text; break;
-    case "response.done": feedback.textContent = "Reply complete."; break;
+    case "response.done":
+      if (currentOutput?.kind === "conversation" && currentOutput.generation === event.generation) {
+        finishOutput(currentOutput);
+      }
+      break;
     case "queue.updated": element("queue-count").textContent = `${event.count} waiting`; break;
     case "input.rejected":
     case "response.error": feedback.textContent = event.reason; break;
@@ -340,12 +417,16 @@ element("connect").addEventListener("click", async () => {
   connection.onmessage = conversationMessage;
   connection.onclose = () => {
     socket = undefined;
-    endMic(); silence(); liveButtons(false);
+    endMic(); silence("conversation"); liveButtons(false);
     element("conversation-status").textContent = "Disconnected";
   };
   connection.onerror = () => record("session.connection_error");
 });
-element("stop").addEventListener("click", () => { fence = Math.max(fence, generation); silence(); send("response.stop"); });
+element("stop").addEventListener("click", () => {
+  fence = Math.max(fence, generation);
+  silence("conversation");
+  send("response.stop");
+});
 element("queue-text-form").addEventListener("submit", event => {
   event.preventDefault();
   const input = element("queue-text");

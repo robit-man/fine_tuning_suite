@@ -72,6 +72,8 @@ Open `http://127.0.0.1:20870/lab.html`. Generate a stock take, then optionally e
 
 The browser and lab record timing and input provenance. Server traces omit original user speech content. The browser's downloaded event receipt includes displayed text. Review exported receipts and audio before sharing them.
 
+Browser receipts include `playback.first_scheduled`, `playback.underrun`, `playback.cancelled` and `playback.drained`. The server's `response.done` marks the end of transmission. The browser marks the reply complete after its scheduled audio buffers end. Compare events within their own clock domains. The browser clock covers receiver scheduling and drain. Physical microphone and speaker timing requires a separate measurement. Live lab pages load the current lab HTML, script and microphone worklet together. Portable reports retain their bundled versions.
+
 In **Direct generation**, open **Pronunciation** to supply a word or phrase and how the Talker should say it. If the phrase repeats, select its occurrence from the start of the utterance. The original text stays in the editor and the supplied spelling goes to the Talker for that occurrence. The lab's `POST /api/speech` and the English `/synthesize` and `/synthesize/stream` routes accept `pronunciations`, a list of objects with `text`, `spoken_as` and optional one-based `occurrence`. For an evaluation, freeze the written prompt and requested pronunciation, then compare stock and directed audio. Use listener judgments for the target sounds and automatic transcripts for the surrounding words.
 
 ### Prerecorded caller fixtures

@@ -169,11 +169,18 @@ def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training):
     movement = render_relative_pitch(core, anchor, predicted, training=training) - anchor.reference_st
     desired = anchor.target_st - native_st
     material = desired.abs() >= MATERIAL_SEMITONES
-    shift = torch.where(material, desired, 0.)
-    loss = F.smooth_l1_loss(movement / PITCH_SCALE_ST, shift / PITCH_SCALE_ST)
+    near = ~material
+    material_count, near_count = material.sum(), near.sum()
+    correction = F.smooth_l1_loss(movement[material] / PITCH_SCALE_ST, desired[material] / PITCH_SCALE_ST, reduction="sum")
+    correction = correction / material_count.clamp_min(1)
+    near_movement = movement[near].abs().sum()
+    preservation = near_movement / (MATERIAL_SEMITONES * near_count.clamp_min(1))
+    groups = (material_count > 0).float() + (near_count > 0).float()
+    loss = (correction + preservation) / groups
     error = (movement.detach() - desired).abs()
     return PITCH_LOSS_WEIGHT * loss, {
         "pitch_loss": loss, "pitch_contexts": error.numel(), "pitch_error_sum_st": error.sum(),
-        "pitch_material_contexts": material.sum(), "pitch_material_error_sum_st": error[material].sum(),
-        "pitch_near_contexts": (~material).sum(), "pitch_near_movement_sum_st": movement.detach()[~material].abs().sum(),
+        "pitch_correction_loss": correction, "pitch_preservation_loss": preservation,
+        "pitch_material_contexts": material_count, "pitch_material_error_sum_st": error[material].sum(),
+        "pitch_near_contexts": near_count, "pitch_near_movement_sum_st": near_movement.detach(),
     }

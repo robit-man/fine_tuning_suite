@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 90,
+  "revision": 91,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -361,7 +361,7 @@
       "id": "delivery-generated-trajectory-fit",
       "title": "Train pitch on emitted native trajectories",
       "status": "waiting",
-      "note": "The 116-render probe found a median pitch-error reduction of 0.15 semitones on material contrasts and an increase of 0.30 near the target. The 303-update warm-start fit trains native pitch preservation alongside correction."
+      "note": "The first 303-update warm-start fit reduced material error from 4.236 to 4.095 semitones. Near-target movement rose from 0.133 to 0.160 and the checkpoint missed admission. The retry balances the two groups and uses absolute movement to protect near-target pitch."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

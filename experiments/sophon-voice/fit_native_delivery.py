@@ -535,7 +535,7 @@ def fit(args):
             controls.residual.grad = gradient
         return torch.stack(losses).mean(), decision
 
-    def score_summary(metrics, count):
+    def score_summary(metrics, count, *, pitch_optional=False):
         amount_error = metrics.pop("pitch_error_sum_st", None)
         material_error = metrics.pop("pitch_material_error_sum_st", None)
         near_movement = metrics.pop("pitch_near_movement_sum_st", None)
@@ -544,9 +544,12 @@ def fit(args):
                   for name, value in metrics.items()}
         report.update(phrase_errors)
         if pitch_targets:
-            if amount_error is None or not metrics["pitch_contexts"]:
+            if amount_error is not None and metrics["pitch_contexts"]:
+                report["pitch_mae_st"] = amount_error / metrics["pitch_contexts"]
+            elif pitch_optional:
+                report["pitch_contexts"] = 0
+            else:
                 raise ValueError("no registered validation contexts reached the frozen pitch estimator")
-            report["pitch_mae_st"] = amount_error / metrics["pitch_contexts"]
         if native_pitch:
             if not (metrics["pitch_material_contexts"] and metrics["pitch_near_contexts"]):
                 raise ValueError("both material and near-target pitch contexts must reach the reserved optimizer check")
@@ -555,8 +558,13 @@ def fit(args):
         return report
 
     @torch.no_grad()
-    def score_conditions(tables, *, subset=None, phase=None, validation_pass=None):
+    def score_conditions(tables, *, subset=None, phase=None, validation_pass=None, allow_unmeasured_pitch=False):
         metrics = {name: Counter() for name in tables}
+        pitch_optional = False
+        if allow_unmeasured_pitch:
+            if not subset or not set(subset) <= set(groups["train"]):
+                raise ValueError("Only a scoped training comparison can report a missing pitch metric")
+            pitch_optional = all(word_pitch_anchor(key) is None for key in subset)
         if subset is None:
             subset = groups["validation"]
         for index, key in enumerate(subset, 1):
@@ -573,7 +581,7 @@ def fit(args):
                                   "arms": len(tables)}), flush=True)
             elif len(tables) > 1:
                 print(f"review {index}/{len(subset)} {key} scored {len(tables)} arms", flush=True)
-        return {name: score_summary(values, len(subset)) for name, values in metrics.items()}
+        return {name: score_summary(values, len(subset), pitch_optional=pitch_optional) for name, values in metrics.items()}
 
     if args.checkpoint_review:
         from review_native_pitch_checkpoints import run as review_checkpoints

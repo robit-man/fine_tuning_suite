@@ -73,8 +73,8 @@ def verify_phrase_controls(scores, arms, progress):
             raise ValueError(f"{name} does not reproduce its archived phrase loss and error measurements")
 
 
-def phrase_improves(candidate, parent):
-    return all(candidate[key] < parent[key] for key in PHRASE_FIELDS)
+def phrase_improves(candidate, parent, fields=PHRASE_FIELDS):
+    return all(candidate[key] < parent[key] for key in fields)
 
 
 def fit_phrase_fraction(cases, arms, candidates, score):
@@ -115,11 +115,16 @@ def review_style_conditions(args, registration, contract, model, controls, score
     fitted = parent.clone()
     selections = {}
     for index, style in enumerate(styles):
-        scores = score(all_arms, subset=fitting[style], phase="phrase-style-selection")
-        choices = [name for name in candidates if phrase_improves(scores[name], scores["parent"])]
+        scores = score(all_arms, subset=fitting[style], phase="phrase-style-selection", allow_unmeasured_pitch=True)
+        pitch_measured = "pitch_mae_st" in scores["parent"]
+        if any(("pitch_mae_st" in measured) != pitch_measured for measured in scores.values()):
+            raise ValueError("The style mixture arms must have identical pitch availability")
+        fields = PHRASE_FIELDS if pitch_measured else tuple(key for key in PHRASE_FIELDS if key != "pitch_mae_st")
+        choices = [name for name in candidates if phrase_improves(scores[name], scores["parent"], fields)]
         chosen = min(choices, key=lambda name: scores[name]["loss"], default="parent")
         fitted[index] = all_arms[chosen][index]
-        selections[style] = {"arm": chosen, "weights": grid.get(chosen, (0., 0.)), "scores": scores}
+        selections[style] = {"arm": chosen, "weights": grid.get(chosen, (0., 0.)), "fields": fields, "scores": scores}
+        _json(args.out / "style-selection-progress.json", selections)
         print(f"phrase-style-selected {index + 1}/{len(styles)} {style} {chosen}", flush=True)
 
     report = {**contract, "epochs": [], "review": [], "best": None, "style_selection": selections,

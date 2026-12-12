@@ -114,8 +114,9 @@ def test_phrase_style_mixture_probes_combined_rows_before_optimizer(tmp_path, mo
     target = torch.tensor([[2., 0.], [0., 2.]])
     phases = []
 
-    def score(tables, *, subset=None, phase):
+    def score(tables, *, subset=None, phase, allow_unmeasured_pitch=False):
         phases.append(phase)
+        assert allow_unmeasured_pitch is (phase == "phrase-style-selection")
         if phase == "phrase-style-selection":
             assert len(subset) == 1 and subset[0].startswith("fit-")
             indices = [styles.index(links[subset[0]]["style"])]
@@ -128,6 +129,9 @@ def test_phrase_style_mixture_probes_combined_rows_before_optimizer(tmp_path, mo
                 assert phase == "phrase-style-validation" and subset is None and transfer_passes
         metrics = {name: dict.fromkeys(review.PHRASE_FIELDS, 1.0 + float((table[indices] - target[indices]).square().mean()))
                    for name, table in tables.items()}
+        if subset == ["fit-sad"]:
+            for measured in metrics.values():
+                measured.pop("pitch_mae_st")
         if phase == "phrase-style-transfer" and not transfer_passes:
             metrics["fitted"]["phrase_energy_error_db"] = metrics["parent"]["phrase_energy_error_db"]
         return metrics
@@ -139,6 +143,7 @@ def test_phrase_style_mixture_probes_combined_rows_before_optimizer(tmp_path, mo
     result = json.loads((tmp_path / "summary.json").read_text())
     assert result["style_selection"]["happy"]["weights"] == [1., 0.]
     assert result["style_selection"]["sad"]["weights"] == [0., 1.]
+    assert "pitch_mae_st" not in result["style_selection"]["sad"]["fields"]
     assert result["training_transfer"]["admitted"] is transfer_passes
     assert ("phrase-style-validation" in phases) is transfer_passes
     assert (result["best"] is not None) is transfer_passes

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 192,
+  "revision": 194,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -895,7 +895,7 @@
       "id": "delivery-native-quoted-role-fit",
       "title": "Train quoted wording and spoken role fidelity",
       "status": "waiting",
-      "estimate_minutes": 185,
+      "estimate_minutes": 195,
       "note": "The first fit uses 20 frozen host expert banks and activation checkpointing in a 63,000 MiB GPU 2 scope. The 720-update schedule covers all 18 training role recordings with the 15 tools initially visible on a native audio turn. The sealed validation and holdout contain 61 and 63 targets."
     },
     {
@@ -982,6 +982,12 @@
       "id": "train",
       "title": "Train and review checkpointed voice segments",
       "status": "planned"
+    },
+    {
+      "id": "delivery-native-parity-reference",
+      "title": "Capture the stock voice control for the registered listening panel",
+      "status": "done",
+      "note": "Captured and scored 120/120 fixed lines through the original Talker with the pinned default clone. Independent Whisper matched 72 complete lines and 89 first words. The report includes 40 verified original-level clips with all 20 pronunciation cases."
     },
     {
       "id": "parity-qualification",

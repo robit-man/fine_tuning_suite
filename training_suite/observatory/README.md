@@ -63,6 +63,8 @@ the stage returns to waiting when its workflows finish until a stage report reco
 
 Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
 
+When the first optimizer step follows a long initial validation, record the startup and validation time and start the update clock when steps begin. If a fit already shows the initialization in its update rate, reporting its optimizer unit as `updates` starts a fresh rate while preserving the logged history and update count. Use a workflow-scoped remaining estimate when periodic full validation adds time beyond the measured step rate.
+
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 
 On December 10, 2026, the completed Prism computer-use curriculum appeared above active Phosphor voice training. The first fix put the active run first and left the completed block visible. Run pagination now gives each campaign its own page.

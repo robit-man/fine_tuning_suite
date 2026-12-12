@@ -14,7 +14,9 @@ pytest.importorskip("soundfile")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from audit_opening_breath import digest
 from capture_point_cue_rehearsal import insert_cue
+from fit_point_cue_detector import alarm_cutoff, features
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
+from review_point_cue_boundaries import adjudicate
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
@@ -48,6 +50,31 @@ def test_native_point_cue_preserves_contractions_and_rejects_ambiguous_boundarie
     assert boundary_interval(["we'll", "try", "again"], clock, 1, 1.2) == 400
     assert boundary_interval(["we'll", "try", "again"], {0: clock[0], 1: clock[1]}, 1, 1.2) is None
     assert boundary_interval(["we'll", "try", "again", "we'll"], clock, 1, 1.2) is None
+
+
+def test_cue_detector_keeps_the_trailing_window_and_honors_tied_alarm_cutoffs():
+    values = np.r_[np.zeros(17), np.repeat(.8, 3)]
+    cut = alarm_cutoff(values, .1)
+    assert cut > .8 and np.count_nonzero(values >= cut) == 0
+    distinct = np.linspace(0, 1, 20)
+    assert np.count_nonzero(distinct >= alarm_cutoff(distinct, .1)) == 2
+    vector = np.sin(np.arange(16_000) / 12) * .1
+    observation, intervals, peak = features(vector, 16_000)
+    assert len(observation) == len(intervals) == len(peak)
+    assert intervals[-1][1] >= .99
+    assert np.isfinite(observation).all()
+
+
+def test_cue_boundary_targets_require_two_agreed_nonoverlapping_judgments():
+    case = {"expected_cue": "sigh"}
+    first = {"event": "sigh", "overlap": "no", "interval_s": [.62, 1.11]}
+    second = {"event": "sigh", "overlap": "no", "interval_s": [.65, 1.14]}
+    result = adjudicate(case, [first, second], .1)
+    assert result["status"] == "agreed_nonoverlapping_interval"
+    assert result["duration_s"] == pytest.approx(.49)
+    assert adjudicate(case, [first, None], .1)["status"] == "pending_independent_judgments"
+    assert adjudicate(case, [first, {**second, "overlap": "yes"}], .1)["status"] == "review_identity_overlap_or_extent"
+    assert adjudicate(case, [first, {**second, "interval_s": [.8, 1.14]}], .1)["status"] == "review_boundary_disagreement"
 
 
 @pytest.mark.parametrize("observation_ms", [0, 40, 80, 120])

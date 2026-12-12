@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 270,
+  "revision": 271,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1262,13 +1262,19 @@
       "id": "expression-context-vox-cues",
       "title": "Expand human phrase cue timing with additional conversational speech",
       "status": "waiting",
-      "note": "Both word clocks scored all 221 clips and 226 markers. Energy-supported listening windows were available on 20/178 development markers and 6/48 speaker-disjoint development-check markers. All 20 development windows touch a word guard edge. Human review of the intact recordings is needed before these windows can supply cue-duration targets."
+      "note": "Both word clocks scored all 221 clips and 226 markers. The 20/178 development and 6/48 development-check proposals have separate intact-audio worksheets. Chromium verified all 26 original WAVs, timestamp controls and packet-bound CSV exports. All 20 development windows touch a word guard edge. Independent judgments still need to establish cue identity and extent."
     },
     {
       "id": "expression-native-cue-rehearsal",
       "title": "Measure original Talker cue placement on matched conversational texts",
       "status": "done",
       "note": "Both clocks scored all 45 original-level default-clone waveforms across 21 development texts. Exact words agreed on 4/19 laugh and 0/5 sigh requests, compared with 4/19 and 1/5 paired plain recordings. Ten laugh pairs had usable word timing on both clocks, with median gap increases of 860 ms on Whisper and 1,110 ms on CTC. None of five sigh pairs qualified for a timing comparison. All nine marked energy windows touched a guard edge. Chromium verified all 12 report tracks."
+    },
+    {
+      "id": "expression-point-cue-detector",
+      "title": "Train and independently check an acoustic laugh and sigh detector",
+      "status": "failed",
+      "note": "Extracted 5,774/5,777 registered clips. At frozen thresholds, the independent check found 57/120 isolated laughs and 58/120 sighs. Other isolated events triggered 34/600 and 39/600, and 0/100 read speech controls triggered either class. The detector flagged 0/16 usable contextual human windows and 1/24 marked native readings. Keep it out of cue timing supervision."
     },
     {
       "id": "parity-qualification",

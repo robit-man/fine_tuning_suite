@@ -2,6 +2,7 @@
 
 import argparse
 from itertools import accumulate
+from math import exp
 from pathlib import Path
 import wave
 
@@ -84,13 +85,18 @@ def packet_scale(pcm, packet_edges, source_edges, target_edges):
     return result
 
 
-def pitch_period_splice(pcm, delta):
+def pitch_period_splice(pcm, delta, *, ordered=False):
     """Add or remove a similar-phase interval with one crossfade."""
     if not delta:
         return None
     width = len(pcm)
     limit = width // 4
-    shifts = np.arange(max(RATE // 500, abs(delta) - JOIN_SLACK), min(limit, abs(delta) + JOIN_SLACK) + 1)
+    requested = abs(delta)
+    floor = RATE // 500
+    if ordered:
+        shifts = np.arange(floor, limit + 1)
+    else:
+        shifts = np.arange(max(floor, requested - JOIN_SLACK), min(limit, requested + JOIN_SLACK) + 1)
     if not len(shifts):
         return None
     direction = 1 if delta > 0 else -1
@@ -115,9 +121,17 @@ def pitch_period_splice(pcm, delta):
         similarity = (centered @ reference) / np.maximum(1., norms * reference_norm)
         ratio = norms / reference_norm
         usable = (similarity >= MIN_JOIN_CORRELATION) & (ratio >= .65) & (ratio <= 1.55)
+        distance = np.abs(shifts - requested)
+        if ordered:
+            # Fixed candidates give stronger requests a chance to keep a valid
+            # smaller join. Zero remains preferable to an excessive stretch.
+            usable &= (distance < requested) & (shifts <= requested + JOIN_SLACK)
+            preference = .5 * similarity - distance
+        else:
+            preference = similarity - .1 * distance / JOIN_SLACK
         if not usable.any():
             continue
-        ranks = np.where(usable, similarity - .1 * np.abs(shifts - abs(delta)) / JOIN_SLACK, -np.inf)
+        ranks = np.where(usable, preference, -np.inf)
         selected = ranks.argmax()
         if best is None or ranks[selected] > best[0]:
             best = ranks[selected], pivot, following[selected], similarity[selected]
@@ -129,12 +143,12 @@ def pitch_period_splice(pcm, delta):
     return np.concatenate((pcm[:pivot], joined, pcm[following + JOIN_WINDOW:])), float(similarity)
 
 
-def scale_word_interiors(pcm, packet_edges, spans, targets, *, pitch_period_join=False):
+def scale_word_interiors(pcm, packet_edges, spans, target_samples, *, pitch_period_join=False, ordered=False):
     """Retain word edges and all adjacent speech at their original PCM values."""
     output, edits, previous, offset = [], [], 0, 0
     packets = list(zip(packet_edges[:-1], packet_edges[1:], strict=True))
-    for (first, last, kind), length in zip(spans, targets, strict=True):
-        change = (length - (last - first)) * HOP
+    for (first, last, kind), length in zip(spans, target_samples, strict=True):
+        change = length - (last - first) * HOP
         if kind != "word" or not change:
             continue
         start = first * HOP + WORD_EDGE_GUARD
@@ -148,7 +162,7 @@ def scale_word_interiors(pcm, packet_edges, spans, targets, *, pitch_period_join
         delta = min(limit, max(-limit, change))
         match = None
         if pitch_period_join:
-            warped = pitch_period_splice(pcm[left:right], delta)
+            warped = pitch_period_splice(pcm[left:right], delta, ordered=ordered)
             if warped is None:
                 continue
             resized, match = warped
@@ -208,10 +222,17 @@ def run(args):
         audio = {"stock": stock_pcm, "matched": stock_pcm}
         edits = {}
         if args.word_interior:
+            word_amount = case["amounts"]["word"]
             for arm, strength in STRENGTHS.items():
-                targets = frame_targets(pieces, {"word": case["amounts"]["word"]}, strength)
+                if args.ordered_pitch_join:
+                    factor = exp(strength * word_amount)
+                    targets = [round((last - first) * HOP * (factor if kind == "word" else 1.))
+                               for first, last, kind in pieces]
+                else:
+                    targets = [length * HOP for length in frame_targets(pieces, {"word": word_amount}, strength)]
                 audio[arm], edits[arm] = scale_word_interiors(stock_pcm, boundaries, pieces, targets,
-                                                             pitch_period_join=args.pitch_period_join)
+                                                             pitch_period_join=args.pitch_period_join,
+                                                             ordered=args.ordered_pitch_join)
         else:
             for arm, strength in STRENGTHS.items():
                 audio[arm] = render_for_amount(case["amounts"], strength)
@@ -236,6 +257,7 @@ def run(args):
                                            "cohort": args.cohort,
                                            "word_interiors_only": args.word_interior,
                                            "pitch_period_join": args.pitch_period_join,
+                                           "ordered_pitch_join": args.ordered_pitch_join,
                                            "timing": "Fixed offline stock word boundaries",
                                            "packet_clock": "Original archived Talker decoder bursts",
                                            "cases": results})
@@ -250,7 +272,10 @@ if __name__ == "__main__":
     cli.add_argument("--cohort", choices=("train", "validation"), default="validation")
     cli.add_argument("--word-interior", action="store_true", help="Protect word edges and all samples between words")
     cli.add_argument("--pitch-period-join", action="store_true", help="Join similar-phase samples with one crossfade")
+    cli.add_argument("--ordered-pitch-join", action="store_true", help="Choose from a fixed set of pitch-matched joins")
     args = cli.parse_args()
     if args.pitch_period_join and not args.word_interior:
         cli.error("--pitch-period-join requires --word-interior")
+    if args.ordered_pitch_join and not args.pitch_period_join:
+        cli.error("--ordered-pitch-join requires --pitch-period-join")
     run(args)

@@ -50,7 +50,7 @@ def test_word_interior_cadence_copies_every_protected_sample(monkeypatch):
     samples = np.rint(10000 * np.sin(2 * np.pi * 180 * np.arange(28 * HOP) / RATE)).astype("<i2")
     spans = [(0, 2, "stock"), (2, 15, "word"), (15, 18, "gap"), (18, 26, "word"), (26, 28, "stock")]
     packets = [0, 7 * HOP, 17 * HOP, len(samples)]
-    output, changes = scale_word_interiors(samples, packets, spans, [2, 16, 3, 7, 2])
+    output, changes = scale_word_interiors(samples, packets, spans, [length * HOP for length in (2, 16, 3, 7, 2)])
     assert len(changes) == 2
     before, after = 0, 0
     for edit in changes:
@@ -61,7 +61,7 @@ def test_word_interior_cadence_copies_every_protected_sample(monkeypatch):
         assert output[left] == samples[start] and output[right - 1] == samples[end - 1]
         before, after = end, right
     np.testing.assert_array_equal(output[after:], samples[before:])
-    zero, edits = scale_word_interiors(samples, packets, spans, [2, 13, 3, 8, 2])
+    zero, edits = scale_word_interiors(samples, packets, spans, [length * HOP for length in (2, 13, 3, 8, 2)])
     assert zero is samples and not edits
 
 
@@ -82,6 +82,14 @@ def test_pitch_period_splice_keeps_pitch_and_skips_aperiodic_audio(monkeypatch):
     noise = np.random.default_rng(42).integers(-12000, 12000, len(source), dtype=np.int16)
     assert pitch_period_splice(noise, 225) is None
     assert pitch_period_splice(source, 0) is None
+
+    for direction in (-1, 1):
+        amounts = []
+        for request in range(50, 700, 50):
+            result = pitch_period_splice(source, direction * request, ordered=True)
+            amounts.append(direction * (len(result[0]) - len(source)) if result is not None else 0)
+        assert all(left <= right for left, right in zip(amounts, amounts[1:]))
+        assert amounts[-1] > amounts[0]
 
 
 def test_cadence_response_requires_both_recognizers_to_preserve_words(monkeypatch):

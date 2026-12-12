@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 226,
+  "revision": 228,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -218,6 +218,12 @@
       "title": "Train emphasis direction and amount as separate targets",
       "status": "failed",
       "note": "The direction-confidence model reached 68% balanced duration direction on the original scripts and 59% on the combined cohort. Neither duration nor level passed both the absolute-error and direction requirements across both script-grouped checks."
+    },
+    {
+      "id": "expression-pronunciation-phonetic-audit",
+      "title": "Check requested pronunciation against independent phone evidence",
+      "status": "waiting",
+      "note": "Scored 40 archived original-level clips. Both word clocks ranked the requested phones first in 7 of 20 stock readings and 10 of 20 overrides. Stress remains unverified. The 20 verified blind listening pairs await ratings."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

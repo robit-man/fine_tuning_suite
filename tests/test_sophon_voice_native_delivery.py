@@ -53,6 +53,35 @@ def test_emphasis_expansion_preserves_the_original_check_folds():
         fit(base + base[:1], check_count=len(base))
 
 
+def test_pronunciation_evidence_compares_phone_hypotheses():
+    from audit_pronunciation_phones import score_sequence
+
+    vocab = {0: "<pad>", 1: "n", 2: "i", 3: "v", 4: "aɪ"}
+    posterior = np.full((5, len(vocab)), .005)
+    posterior[np.arange(5), [0, 1, 2, 3, 0]] = .98
+    target = score_sequence(posterior, vocab, 0, ["N", "IY", "V"])
+    other = score_sequence(posterior, vocab, 0, ["N", "AY", "V"])
+    assert target["log_likelihood"] > other["log_likelihood"]
+    assert target["phone_frames"] == [[1, 1], [2, 2], [3, 3]]
+    assert score_sequence(posterior[:2], vocab, 0, ["N", "N"]) is None
+
+
+def test_pronunciation_window_uses_neighbor_words_without_requiring_the_target():
+    from audit_pronunciation_phones import anchors
+
+    decoded = ["please", "leave", "another", "pronunciation", "ticket", "with", "matt"]
+    spans = [{"word": word, "start_s": index / 5, "end_s": index / 5 + .15}
+             for index, word in enumerate(decoded)]
+    assert anchors(spans, ["please", "leave"], ["ticket", "with"]) == (.35, .8, 2)
+
+
+def test_pronunciation_vowel_neighborhoods_do_not_overlap():
+    from audit_pronunciation_phones import vowel_neighborhoods
+
+    earlier, later = vowel_neighborhoods([.11, .15], .10, .16)
+    assert .10 <= earlier[0] < earlier[1] < later[0] < later[1] <= .16
+
+
 def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
     panel = [["delivery-dev-0001", "en", "Keep the note."], ["delivery-dev-0002", "en", "Try again."]]
     native = tmp_path / "stock" / "happy" / "stock"

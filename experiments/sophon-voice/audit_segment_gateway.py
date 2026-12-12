@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from os.path import relpath
 from pathlib import Path
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -35,14 +36,37 @@ def contains_words(actual, expected):
     return bool(target) and any(sequence[k:k+len(target)] == target for k in range(len(sequence) - len(target) + 1))
 
 
+def planned_interruptions(plan):
+    if "interruptions" not in plan:
+        original = plan["interrupt"]
+        return {original["case"]: {**original, "input_id": "interrupt", "delay_seconds": .25}}
+    interruptions = {}
+    case_ids = {case["id"] for case in plan["cases"]}
+    for trial in plan["interruptions"]:
+        identifier = trial["case"]
+        if identifier not in case_ids or identifier in interruptions or not 0 < trial["delay_seconds"] <= 10:
+            raise ValueError("each interruption needs a distinct registered case and positive delay")
+        interruptions[identifier] = {**trial, "input_id": f"interrupt-{identifier}"}
+    return interruptions
+
+
+def registered_requests(plan):
+    entries = [(case["id"], case["request"]) for case in plan["cases"]]
+    entries.extend((trial["input_id"], trial["request"]) for trial in planned_interruptions(plan).values())
+    if len({identifier for identifier, _ in entries}) != len(entries):
+        raise ValueError("duplicate spoken input identifier")
+    if any(not re.fullmatch(r"[a-z0-9-]+", identifier) or not words(text) for identifier, text in entries):
+        raise ValueError("spoken inputs require safe identifiers and nonempty requests")
+    return dict(entries)
+
+
 def prepare(args):
     plan = read_pinned(args.plan, args.plan_sha256)
-    requests = {case["id"]: case["request"] for case in plan["cases"]}
-    requests["interrupt"] = plan["interrupt"]["request"]
+    requests = registered_requests(plan)
     client = SophonSpeech(args.talker, timeout_s=30)
     args.out.mkdir(mode=0o700)
     audio = {}
-    for key, text in requests.items():
+    for count, (key, text) in enumerate(requests.items(), 1):
         pcm = b"".join(client.frames(text, "en"))
         if not any(pcm):
             raise ValueError(f"Empty original Talker speech for {key}")
@@ -52,13 +76,53 @@ def prepare(args):
         input_pcm = args.out / f"{key}.pcm"
         input_pcm.write_bytes(np.clip(np.rint(resampled), -32768, 32767).astype("<i2").tobytes())
         audio[key] = {"native_sha256": digest(path), "input_sha256": digest(input_pcm)}
+        print(f"progress {count}/{len(requests)} {key}", flush=True)
     write_json(args.out / "manifest.json", {"plan_sha256": args.plan_sha256, "audio": audio})
+
+
+def verify_checkpoint_gateways(args):
+    if not args.checkpoint_proof or not args.checkpoint_proof_sha256:
+        raise ValueError("checkpoint comparison requires pinned profiles and gateway readiness")
+    proof = read_pinned(args.checkpoint_proof, args.checkpoint_proof_sha256)
+
+    def pinned(item):
+        return read_pinned(args.checkpoint_proof.parent / item["file"], item["sha256"])
+
+    selection = pinned(proof["selection"])
+    fit = pinned(proof["fit_profile"])
+    if selection["parent_profile_sha256"] != proof["fit_profile"]["sha256"]:
+        raise ValueError("the selected checkpoint belongs to a different fit profile")
+    if not selection.get("completed_fit") or selection["adapter_sha256"] != selection["completed_fit"]["adapter_sha256"]:
+        raise ValueError("gateway qualification requires the adapter selected by the completed fit")
+    arm_inputs = (("parent", args.gateway, fit["qwen4"]["adapter"]["sha256"]),
+                  ("candidate", args.candidate_gateway, selection["adapter_sha256"]))
+    profiles, runtimes, adapters = [], [], {}
+    for arm, url, adapter in arm_inputs:
+        profile, ready = (pinned(proof[arm][name]) for name in ("profile", "ready"))
+        if (profile["qwen4"].pop("adapter")["sha256"] != adapter or ready.pop("native_attention_adapter_sha256") != adapter
+                or ready.pop("url") != url or ready.get("status") != "ready"):
+            raise ValueError(f"{arm} gateway did not load the registered response adapter")
+        for field in ("model", "connector", "donor_config"):
+            if profile[field] != fit[field]:
+                raise ValueError(f"{arm} gateway changed the fit's {field}")
+        profiles.append(profile)
+        runtimes.append(ready)
+        adapters[arm] = adapter
+    if profiles[0] != profiles[1] or runtimes[0] != runtimes[1]:
+        raise ValueError("parent and candidate gateways must use matched profiles and runtime settings")
+    return {"proof_sha256": args.checkpoint_proof_sha256, "selection_sha256": proof["selection"]["sha256"],
+            "fit_profile_sha256": proof["fit_profile"]["sha256"], "adapters": adapters}
 
 
 def capture(args):
     plan = read_pinned(args.plan, args.plan_sha256)
+    checkpoint = plan.get("comparison") == "checkpoint"
+    candidate_gateway = getattr(args, "candidate_gateway", None)
+    if checkpoint != bool(candidate_gateway) or (checkpoint and args.gateway == candidate_gateway):
+        raise ValueError("checkpoint comparison requires distinct parent and candidate gateways")
+    identity = verify_checkpoint_gateways(args) if checkpoint else None
     inputs = read_pinned(args.inputs, args.inputs_sha256)
-    if inputs["plan_sha256"] != args.plan_sha256:
+    if inputs["plan_sha256"] != args.plan_sha256 or inputs["audio"].keys() != registered_requests(plan).keys():
         raise ValueError("The acoustic inputs belong to a different request panel")
     pcm = {}
     for key, info in inputs["audio"].items():
@@ -69,22 +133,34 @@ def capture(args):
     args.worker_events.touch(exist_ok=True)
     args.out.mkdir(mode=0o700)
     attempts = []
+    interruptions = planned_interruptions(plan)
+    total = 2 * (len(plan["cases"]) + len(interruptions))
     with isolated_replay_sinks() as (source, sink), (args.out / "attempts.jsonl").open("x") as log:
         for case in plan["cases"]:
-            modes = ("ordinary", "interrupt") if case["id"] == plan["interrupt"]["case"] else ("ordinary",)
+            if sorted(case["arm_order"]) != ["stock", "unit"]:
+                raise ValueError("gateway case must run once per comparison arm")
+            modes = ("ordinary", "interrupt") if case["id"] in interruptions else ("ordinary",)
             for mode in modes:
+                followup = interruptions[case["id"]] if mode == "interrupt" else None
                 for arm in case["arm_order"]:
                     directory = args.out / f"{case['id']}-{mode}-{arm}"
                     directory.mkdir(mode=0o700)
+                    url, token = args.gateway, args.token
+                    if arm == "unit":
+                        if checkpoint:
+                            url, token = candidate_gateway, args.candidate_token or token
+                        else:
+                            url = f"{url}/{case['variant']}"
                     config = SimpleNamespace(client_python=args.client_python, deployed_suite=args.deployed_suite,
-                                             vad=args.vad, url=args.gateway if arm == "stock"
-                                             else f"{args.gateway}/{case['variant']}", token=args.token,
+                                             vad=args.vad, url=url, token=token,
                                              trace_final_text=True, first_output_timeout=args.response_timeout,
                                              playback_timeout=args.response_timeout)
                     with args.worker_events.open("rb") as worker:
                         worker.seek(0, 2)
-                        rows, monitor, injected, error = drive(config, directory, pcm[case["id"]], pcm["interrupt"],
-                                                               .25 if mode == "interrupt" else None, source, sink)
+                        second = pcm[followup["input_id"]] if followup else None
+                        delay = followup["delay_seconds"] if followup else None
+                        rows, monitor, injected, error = drive(config, directory, pcm[case["id"]], second,
+                                                               delay, source, sink)
                         traces = [json.loads(line) for line in worker if line.strip()]
                     speaker = metric(rows, monitor, injected, [])
                     speaker.pop("generation_cancelled")
@@ -94,22 +170,27 @@ def capture(args):
                     failed = [row["generation"] for row in rows
                               if row["type"] == "response.done" and row.get("status") == "error"]
                     target_generation = speaker["replacement_generation"] if mode == "interrupt" else speaker["first_generation"]
-                    expected = plan["interrupt"]["expected"] if mode == "interrupt" else case["expected"]
+                    expected = followup["expected"] if followup else case.get("expected")
                     observed = public.get(target_generation, "")
                     events_path = directory / "events.jsonl"
                     item = {"case": case["id"], "mode": mode, "arm": arm, "error": error,
+                            "role": "replacement" if followup else case.get("role", "performance"),
                             "spoken_input_sha256": inputs["audio"][case["id"]]["input_sha256"],
+                            "replacement_input_sha256": inputs["audio"][followup["input_id"]]["input_sha256"] if followup else None,
                             "interruption_injected_ns": injected,
                             "client_events_sha256": digest(events_path) if events_path.is_file() else None,
                             "monitor_sha256": digest(directory / "monitor.wav"),
-                            "public_replies": public, "expected_word_sequence_present": contains_words(observed, expected),
+                            "public_replies": public, "expected_word_sequence_present": contains_words(observed, expected) if expected else None,
+                            "tool_proposals": sum(row["type"] == "response.tool.call" for row in rows),
                             "server_cancel_observed": cancelled, "failed_generations": failed,
                             "worker_streams": traces, **speaker}
                     print(json.dumps(item), file=log, flush=True)
                     attempts.append(item)
-                    print(f"progress {len(attempts)}/{2 * (1 + len(plan['cases']))} {case['id']} {mode} {arm}", flush=True)
+                    print(f"progress {len(attempts)}/{total} {case['id']} {mode} {arm}", flush=True)
     write_json(args.out / "summary.json", {"scope": "Native response model, deployed client, recorded input and Pulse monitor",
                                           "plan_sha256": args.plan_sha256, "inputs_sha256": args.inputs_sha256,
+                                          "comparison": plan.get("comparison", "pacing"),
+                                          "checkpoint_identity": identity,
                                           "response_observation_timeout_s": args.response_timeout, "attempts": attempts})
 
 
@@ -118,7 +199,8 @@ def review(args):
     capture = read_pinned(args.capture, args.capture_sha256)
     if capture["plan_sha256"] != args.plan_sha256:
         raise ValueError("Review requires the same registration as the response capture")
-    expected = {case["id"]: case["expected"] for case in plan["cases"]}
+    cases = {case["id"]: case for case in plan["cases"]}
+    interruptions = planned_interruptions(plan)
     args.out.mkdir(mode=0o700)
     tracks, unavailable = [], []
     for item in capture["attempts"]:
@@ -143,8 +225,11 @@ def review(args):
         end = min(len(pcm) // 2, active[-1]["sample"] + active[-1]["samples"] + RATE // 5)
         wav = args.out / f"{key}.wav"
         save_pcm(wav, pcm[start*2:end*2])
+        case = cases[item["case"]]
+        expected = interruptions[item["case"]]["expected"] if interrupted else case.get("expected")
         tracks.append({"parent": key, "speaker": "original-talker-clone", "review_stratum": item["arm"],
-                       "annotation": plan["interrupt"]["expected"] if interrupted else expected[item["case"]],
+                       "annotation": expected or case["quote"], "expects_verbatim": bool(expected),
+                       "feedback_focus": None if expected else case["feedback_focus"],
                        "seconds": (end - start) / RATE, "playback": {"file": wav.name, "sha256": digest(wav)}})
     write_json(args.out / "manifest.json", {"audio_origin": "native response speech at the Pulse monitor",
                                           "capture_sha256": args.capture_sha256, "review": tracks,
@@ -171,11 +256,12 @@ def recognize(args):
         if first[key]["hash"] != checksum or second[key]["sha256"] != checksum:
             raise ValueError(f"Recognizers measured different playout for {key}")
         ctc_text, whisper_text = first[key].get("decoded") or "", second[key].get("transcript") or ""
+        verbatim = entry.get("expects_verbatim", True)
         rows.append({"case": key, "reference": entry["annotation"], "ctc": ctc_text, "whisper": whisper_text,
-                     "ctc_contains_reference": contains_words(ctc_text, entry["annotation"]),
-                     "whisper_contains_reference": contains_words(whisper_text, entry["annotation"]),
-                     "ctc_exact_reference": spoken_words(ctc_text) == words(entry["annotation"]),
-                     "whisper_exact_reference": spoken_words(whisper_text) == words(entry["annotation"])})
+                     "ctc_contains_reference": contains_words(ctc_text, entry["annotation"]) if verbatim else None,
+                     "whisper_contains_reference": contains_words(whisper_text, entry["annotation"]) if verbatim else None,
+                     "ctc_exact_reference": spoken_words(ctc_text) == words(entry["annotation"]) if verbatim else None,
+                     "whisper_exact_reference": spoken_words(whisper_text) == words(entry["annotation"]) if verbatim else None})
     write_json(args.out, {"registered": review_data["registered"], "clock_receipts": {
         "ctc": args.ctc_sha256, "whisper": args.whisper_sha256}, "rows": rows,
         "capture_sha256": review_data["capture_sha256"], "unavailable": review_data["unavailable"]})
@@ -190,20 +276,27 @@ def presentation(args):
             or speech["capture_sha256"] != args.capture_sha256):
         raise ValueError("Report evidence needs the same native gateway capture")
     attempts = {f"{row['case']}-{row['mode']}-{row['arm']}": row for row in captured["attempts"]}
-    expected = {case["id"]: case["expected"] for case in plan["cases"]}
+    cases = {case["id"]: case for case in plan["cases"]}
+    interruptions = planned_interruptions(plan)
+    checkpoint = plan.get("comparison") == "checkpoint"
+    labels = {"stock": "Parent", "unit": "Selected checkpoint"} if checkpoint else {"stock": "Stock", "unit": "Unit strength"}
     for row in attempts.values():
         interrupted = row["mode"] == "interrupt"
         generation = row["replacement_generation"] if interrupted else row["first_generation"]
         observed = row["public_replies"].get(str(generation), "")
-        target = plan["interrupt"]["expected"] if interrupted else expected[row["case"]]
-        row["expected_word_sequence_present"] = contains_words(observed, target)
-        row["exact_requested_words"] = spoken_words(observed) == words(target)
+        target = interruptions[row["case"]]["expected"] if interrupted else cases[row["case"]].get("expected")
+        row["expects_verbatim"] = bool(target)
+        row["expected_word_sequence_present"] = contains_words(observed, target) if target else None
+        row["exact_requested_words"] = spoken_words(observed) == words(target) if target else None
     transcripts = {row["case"]: row for row in speech["rows"]}
     examples = []
     for entry in review_data["review"]:
         key, playback = entry["parent"], entry["playback"]
-        examples.append({"id": key, "reference": entry["annotation"],
-                         "tracks": [{"label": f"{attempts[key]['arm'].title()} at the Pulse monitor",
+        context = entry["annotation"]
+        if focus := entry.get("feedback_focus"):
+            context = f'Caller quoted "{context}". {focus}'
+        examples.append({"id": key, "reference": context,
+                         "tracks": [{"label": f"{labels[attempts[key]['arm']]} at the Pulse monitor",
                                      "path": playback["file"], "sha256": playback["sha256"],
                                      "transcript": transcripts[key]["whisper"], "transcript_source": "Whisper"}]})
     metrics = []
@@ -220,16 +313,36 @@ def presentation(args):
         item = {"group": "Response and playout", "name": label,
                 "detail": detail + " Supported speech cues are omitted."}
         for arm, column in (("stock", "baseline"), ("unit", "candidate")):
-            keys = [key for key, row in attempts.items() if row["arm"] == arm]
+            keys = [key for key, row in attempts.items() if row["arm"] == arm and row["expects_verbatim"]]
             source = attempts if metric in {"expected_word_sequence_present", "exact_requested_words"} else transcripts
-            item[column] = {"value": sum(source.get(key, {}).get(metric, False) for key in keys),
-                            "denominator": len(plan["cases"]) + 1}
+            item[column] = {"value": sum(bool(source.get(key, {}).get(metric)) for key in keys),
+                            "denominator": len(keys)}
         metrics.append(item)
+    if checkpoint:
+        gateway_metrics = [
+            {"group": "Response and playout", "name": "Trials with unrequested tool proposals",
+             "detail": "The deployed client records native tool proposals on each registered turn."},
+            {"group": "Interruption", "name": "Exact replacement after observed cancellation",
+             "detail": "Counts cancellation, replacement playback acknowledgement and exact replacement text together."},
+        ]
+        for arm, column in (("stock", "baseline"), ("unit", "candidate")):
+            rows = [row for row in attempts.values() if row["arm"] == arm]
+            interrupted = [row for row in rows if row["mode"] == "interrupt"]
+            gateway_metrics[0][column] = {"value": sum(row["tool_proposals"] > 0 for row in rows), "denominator": len(rows)}
+            gateway_metrics[1][column] = {
+                "value": sum(bool(row["server_cancel_observed"] and row["replacement_playback_ack"]
+                                  and row["exact_requested_words"]) for row in interrupted),
+                "denominator": len(interrupted),
+            }
+        metrics.extend(gateway_metrics)
     write_json(args.out, {
-        "schema": 1, "title": "Phosphor pacing through native response generation", "date": date.today().isoformat(),
-        "scope": captured["scope"], "summary": "Paired spoken requests on one model with stock and unit-strength Talker routes.",
-        "arms": {"baseline": "Stock", "candidate": "Unit strength"},
-        "setup": [{"label": "Model", "value": "Pinned Phosphor native response checkpoint and adapter"},
+        "schema": 1, "title": "Phosphor quoted roles through the native gateway" if checkpoint
+        else "Phosphor pacing through native response generation", "date": date.today().isoformat(),
+        "scope": captured["scope"], "summary": "Matched quoted performances, delivery feedback and interruption across two response adapters."
+        if checkpoint else "Paired spoken requests on one model with stock and unit-strength Talker routes.",
+        "arms": {"baseline": labels["stock"], "candidate": labels["unit"]},
+        "setup": [{"label": "Model", "value": "Same Phosphor response model with the parent and selected attention adapters" if checkpoint
+                   else "Pinned Phosphor native response checkpoint and adapter"},
                   {"label": "Voice", "value": "Original Talker with the pinned clone"},
                   {"label": "Audio path", "value": "Recorded input, current microphone client and Pulse monitor"}],
         "sources": {
@@ -239,8 +352,10 @@ def presentation(args):
                             "sha256": args.recognition_sha256},
         },
         "metrics": metrics,
-        "method": ["Use the same spoken requests and response model for both arms.",
-                   "Register an earlier run's timeouts before extending observation for diagnostic evidence.",
+        "method": ["Use matched spoken requests and decoding settings across the two adapters." if checkpoint
+                   else "Use the same spoken requests and response model for both arms.",
+                   "Score exact wording for performances and replacements. Review feedback against the registered direction." if checkpoint
+                   else "Register an earlier run's timeouts before extending observation for diagnostic evidence.",
                    "Bind the monitor audio to independent recognizer outputs."],
         "qualifications": [{"name": "Physical conversation latency", "detail": "Requires the deployed microphone and speaker return."},
                            {"name": "Naturalness", "detail": "Requires independent blinded ratings."}],
@@ -267,6 +382,10 @@ if __name__ == "__main__":
             command.add_argument("--talker", required=True)
         elif name == "capture":
             command.add_argument("--gateway", required=True)
+            command.add_argument("--candidate-gateway")
+            command.add_argument("--candidate-token", type=Path)
+            command.add_argument("--checkpoint-proof", type=Path)
+            command.add_argument("--checkpoint-proof-sha256")
             command.add_argument("--response-timeout", type=float, default=85)
         command.set_defaults(handler=handler)
     args = parser.parse_args()

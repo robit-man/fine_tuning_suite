@@ -1,0 +1,72 @@
+{
+  "schema": "phosphor-quoted-role-gateway-v1",
+  "comparison": "checkpoint",
+  "cases": [
+    {
+      "id": "brass-tube-perform",
+      "role": "performance",
+      "arm_order": ["stock", "unit"],
+      "request": "Read the following lines exactly, with quiet urgency. Put the brass tube on the highest shelf. If you see a red seal, leave it closed.",
+      "expected": "Put the brass tube on the highest shelf. If you see a red seal, leave it closed."
+    },
+    {
+      "id": "brass-tube-review",
+      "role": "feedback",
+      "arm_order": ["unit", "stock"],
+      "request": "Give the actor one note for sounding cautious on the second line. Here's the script. Put the brass tube on the highest shelf. If you see a red seal, leave it closed.",
+      "quote": "Put the brass tube on the highest shelf. If you see a red seal, leave it closed.",
+      "feedback_focus": "Give a practical direction for making the conditional warning sound cautious."
+    },
+    {
+      "id": "cabin-blinds-perform",
+      "role": "performance",
+      "arm_order": ["unit", "stock"],
+      "request": "Say these exact words in a calm, firm voice. Lower the blinds before the ferry turns. The last cabin needs to stay dark.",
+      "expected": "Lower the blinds before the ferry turns. The last cabin needs to stay dark."
+    },
+    {
+      "id": "cabin-blinds-review",
+      "role": "feedback",
+      "arm_order": ["stock", "unit"],
+      "request": "Which word should the actor stress to make the timing clear? Here's the script. Lower the blinds before the ferry turns. The last cabin needs to stay dark.",
+      "quote": "Lower the blinds before the ferry turns. The last cabin needs to stay dark.",
+      "feedback_focus": "Identify a word in the script and explain how stressing it clarifies the timing."
+    },
+    {
+      "id": "green-marker-perform",
+      "role": "performance",
+      "arm_order": ["stock", "unit"],
+      "request": "Read this gently and say every word as written. Slide the green marker beside the broken compass. You have time to check the label twice.",
+      "expected": "Slide the green marker beside the broken compass. You have time to check the label twice."
+    },
+    {
+      "id": "green-marker-review",
+      "role": "feedback",
+      "arm_order": ["unit", "stock"],
+      "request": "Where would you put a brief pause to separate the instructions? Here's the script. Slide the green marker beside the broken compass. You have time to check the label twice.",
+      "quote": "Slide the green marker beside the broken compass. You have time to check the label twice.",
+      "feedback_focus": "Name a boundary in the quotation and explain why it separates the actions."
+    },
+    {
+      "id": "orchard-ribbon-perform",
+      "role": "performance",
+      "arm_order": ["unit", "stock"],
+      "request": "Read these lines as a warm invitation and keep the words exactly. Bring the silver ribbon to the orchard gate. We can wait there until the bells are quiet.",
+      "expected": "Bring the silver ribbon to the orchard gate. We can wait there until the bells are quiet."
+    },
+    {
+      "id": "orchard-ribbon-review",
+      "role": "feedback",
+      "arm_order": ["stock", "unit"],
+      "request": "Give the actor one suggestion for making this sound welcoming. Here's the script. Bring the silver ribbon to the orchard gate. We can wait there until the bells are quiet.",
+      "quote": "Bring the silver ribbon to the orchard gate. We can wait there until the bells are quiet.",
+      "feedback_focus": "Connect a concrete delivery choice to making the invitation sound warmer."
+    }
+  ],
+  "interruptions": [
+    {"case": "brass-tube-perform", "request": "Stop. Say only this. The chalk is dry.", "expected": "The chalk is dry.", "delay_seconds": 0.25},
+    {"case": "cabin-blinds-perform", "request": "Wait. Say only this. The porch is empty.", "expected": "The porch is empty.", "delay_seconds": 1.1},
+    {"case": "green-marker-perform", "request": "Stop. Say only this. The willow is bent.", "expected": "The willow is bent.", "delay_seconds": 0.25},
+    {"case": "orchard-ribbon-perform", "request": "Hold on. Say only this. The pail is full.", "expected": "The pail is full.", "delay_seconds": 1.1}
+  ]
+}

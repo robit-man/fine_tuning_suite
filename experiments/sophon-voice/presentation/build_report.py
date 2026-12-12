@@ -20,7 +20,7 @@ OBSERVATORY_STATIC = ASSETS.parents[2] / "training_suite/observatory/static"
 OBSERVATORY_ASSETS = {"observatory.css": "style.css", **{
     f"observatory-{name}": name for name in ("util.js", "curriculum.js", "resources.js", "app.js")
 }}
-COMPARISONS = {">=": operator.ge, "<=": operator.le, "=": operator.eq}
+COMPARISONS = {">=": operator.ge, "<=": operator.le, "<": operator.lt, "=": operator.eq}
 
 
 def pinned(path, checksum):

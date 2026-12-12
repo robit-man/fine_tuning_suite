@@ -28,6 +28,7 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     expression_eval,
     expression_sampling_kind,
     group_first_expression_indices,
+    instruction_echo_contrast,
     pin_non_expression_indices,
     reply_contrast,
     transcript_teacher_target,
@@ -284,6 +285,30 @@ def test_reply_contrast_keeps_only_the_earliest_divergent_tokens():
     assert direct.input_ids is positive_ids
     with pytest.raises(ValueError, match="different prefixes"):
         reply_contrast(positive, replace(negative, input_ids=negative_ids + 1), tokens=2)
+
+
+def test_instruction_echo_contrast_uses_the_identical_acoustic_and_tool_prefix():
+    messages = [
+        {"role": "system", "content": "Answer the caller clearly.\n\nFollow the requested speaking style."},
+        {"role": "user", "content": ""},
+    ]
+    media, schemas = object(), object()
+
+    def packed(target):
+        ids = torch.tensor([[2, 3, 4, *target]])
+        return Qwen4AudioInput(ids, ids[..., None].float(), labels=torch.tensor([[-100, -100, -100, *target]]))
+
+    def pack(prompt, audio, *, tools, response):
+        assert prompt is messages and audio is media and tools is schemas
+        assert response == "Follow the requested speaking style."
+        return packed([8, 9, 10, 11, 12])
+
+    direct, echo = instruction_echo_contrast(SimpleNamespace(pack=pack), messages, media,
+                                            packed([5, 6, 7]), schemas, section=1, tokens=2)
+    assert direct.input_ids.tolist() == [[2, 3, 4, 5, 6]]
+    assert echo.input_ids.tolist() == [[2, 3, 4, 8, 9]]
+    assert echo.labels.tolist() == [[-100, -100, -100, 8, 9]]
+    assert torch.equal(direct.inputs_embeds[:, :3], echo.inputs_embeds[:, :3])
 
 
 def test_preference_capture_only_admits_the_pinned_acoustic_train_slots():

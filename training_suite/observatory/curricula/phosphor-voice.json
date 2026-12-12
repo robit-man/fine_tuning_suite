@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 211,
+  "revision": 214,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -146,6 +146,18 @@
       "title": "Check when scoped emphasis enters the native decoder",
       "status": "done",
       "note": "All 28 native waveforms replayed exactly. All 11 marked takes preserved the pre-marker latents and changed after activation. Three neutral PCM controls and eight timed first-word windows matched. CTC recovered one local context and one first word, with 17 versus 16 edits over 105 words. Broader lexical and expression gates remain open."
+    },
+    {
+      "id": "expression-cursor-emphasis-training-panel",
+      "title": "Verify cursor-gated emphasis across the full training panel",
+      "status": "done",
+      "note": "All 186 captures replayed exactly. Gain 4 retained marked contexts and opening words and reduced CTC edits from 73 to 64 and Whisper edits from 77 to 69 over 474 words. Recorded contrast loss fell from 2.49 to 2.24 on 57 comparable takes. The graded diagnostic ordered 63 of 118 registered steps. Gain 4 advances to the reserved comparison."
+    },
+    {
+      "id": "expression-cursor-emphasis-held-out",
+      "title": "Qualify the selected emphasis control on reserved actors and scripts",
+      "status": "failed",
+      "note": "Both recognizers scored all 48 waveforms. All 12 neutral controls matched exactly. Acoustic loss fell from 1.726 to 1.562 on 11 comparable pairs. CTC added one word edit over 117 words, and both recognizers lost the same marked neighborhood. The reserved gate retains stock."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",
@@ -931,7 +943,13 @@
       "id": "delivery-native-quoted-role-gateway-qualification",
       "title": "Qualify quoted roles, replacement wording and retention on native audio",
       "status": "waiting",
-      "note": "The broker admitted the paired comparison of checkpoint 432 on GPU 2 with 16,000 MiB. It compares 63 sealed native audio cases and 24 typed tool cases per arm. Checkpoint 144 matched none of three exact quotations or acting feedback turns on the reviewed scene. Physical playback and independent listening remain separate gates."
+      "note": "Checkpoint 432 completed both 63-case native audio arms. Exact quoted performances reached zero of three for the adapted checkpoint and one of three for frozen. Speakable delivery feedback reached three of three adapted and one of three frozen. The final 24 adapted typed tool checks are running on the existing 16,000 MiB GPU 2 lease."
+    },
+    {
+      "id": "delivery-native-instruction-echo",
+      "title": "Train conversational replies to preserve the system instruction boundary",
+      "status": "waiting",
+      "note": "In an interim paired snapshot, four of 25 adapted conversational responses copied at least 24 contiguous instruction words. The frozen arm copied none. CPU preflight verified identical native prefixes and divergent assistant labels on 356 tool and tool-free training pairs. The optimizer and independent behavior comparisons remain open."
     },
     {
       "id": "delivery-native-quoted-role-corpus-expansion",
@@ -954,7 +972,7 @@
     {
       "id": "delivery-native-pause-physical-conversation",
       "title": "Qualify pacing and interruption through the physical conversation route",
-      "status": "planned",
+      "status": "waiting",
       "estimate_minutes": 15,
       "note": "The workstation currently reports both physical mic ports unavailable. Once a physical route is available, use the deployed response model, pinned Talker and speaker. Verify interruption, recovery, first audible response and natural timing."
     },

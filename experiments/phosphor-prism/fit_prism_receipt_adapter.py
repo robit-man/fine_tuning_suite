@@ -40,6 +40,7 @@ class ScheduledTarget:
     observed_preference: bool = False
     no_tool_target: bool = False
     expression_role_pair: str | None = None
+    instruction_contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
 
 
 ACOUSTIC_CYCLE = (
@@ -289,6 +290,26 @@ def reply_contrast(direct, echoed, *, tokens=4):
         return replace(packed, labels=masked)
 
     return retain_span(direct, direct_targets), retain_span(echoed, echoed_targets)
+
+
+def instruction_echo_contrast(backplane, messages, audio, preferred, tools, *, section=0, tokens=4):
+    system = messages[0]
+    instructions = system.get("content")
+    if system.get("role") != "system" or not isinstance(instructions, str) or not instructions.strip():
+        raise ValueError("Instruction echo contrast requires the original nonempty system text")
+    blocks = [block.strip() for block in re.split(r"\n\s*\n", instructions) if block.strip()]
+    rejected = backplane.pack(messages, audio, tools=tools, response=blocks[section % len(blocks)])
+    direct, echo = reply_contrast(preferred, rejected, tokens=tokens)
+
+    def trim_tail(sample):
+        end = int(sample.labels[0].ne(-100).nonzero(as_tuple=True)[0][-1]) + 1
+        return replace(
+            sample, input_ids=sample.input_ids[:, :end].clone(), labels=sample.labels[:, :end].clone(),
+            inputs_embeds=sample.inputs_embeds[:, :end].clone() if sample.inputs_embeds is not None else None,
+            position_ids=sample.position_ids[..., :end].clone() if sample.position_ids is not None else None,
+        )
+
+    return trim_tail(direct), trim_tail(echo)
 
 
 def acoustic_replay(backplane, profile, recipe_path):
@@ -613,9 +634,13 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
                       expression_counts={split: len(items) for split, items in expression.items()})
+        if args.expression_echo_contrast or args.expression_instruction_echo_contrast:
+            recipe.update(expression_echo_tokens=4, expression_echo_margin=0.5)
         if args.expression_echo_contrast:
-            recipe.update(expression_echo_contrast=args.expression_echo_contrast, expression_echo_tokens=4,
-                          expression_echo_margin=0.5)
+            recipe["expression_echo_contrast"] = args.expression_echo_contrast
+        if args.expression_instruction_echo_contrast:
+            recipe["expression_instruction_echo_contrast"] = args.expression_instruction_echo_contrast
+            recipe["expression_instruction_echo_source"] = "system_paragraph_by_recording_and_tool_context"
         if args.expression_transcript_distill_weight:
             recipe.update(expression_transcript_distill_weight=args.expression_transcript_distill_weight,
                           expression_transcript_teacher="initial_adapter_authored_argmax_agreement")
@@ -690,20 +715,30 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             encoded = audio[sample.input_sha256]
             packed = backplane.pack(messages, encoded, tools=tools, response=sample.response)
             contrast = None
+            instruction_contrast = None
             alternative = reviewed_preferences.get((sample.name, sample.level, sample.input_sha256, tools is not None))
+            request_echo = alternative is None and args.expression_echo_contrast and sample.task in echo_tasks
+            instruction_echo = args.expression_instruction_echo_contrast and sample.task == "conversational_reply"
+            if request_echo or instruction_echo:
+                # Keep expression tags in the main target and compare lexical reply starts separately.
+                preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
             if alternative is not None:
                 rejected = backplane.pack(messages, encoded, tools=tools, response=alternative)
                 contrast = reply_contrast(packed, rejected, tokens=recipe["expression_echo_tokens"])
-            elif args.expression_echo_contrast and sample.task in echo_tasks:
-                # Keep expression tags in the main target. The separate preference concerns the words.
-                preferred = backplane.pack(messages, encoded, tools=tools, response=sample.verbatim)
+            elif request_echo:
                 echoed = backplane.pack(messages, encoded, tools=tools, response=sample.request)
                 contrast = reply_contrast(preferred, echoed, tokens=recipe["expression_echo_tokens"])
+            if instruction_echo:
+                instruction_contrast = instruction_echo_contrast(
+                    backplane, messages, encoded, preferred, tools,
+                    section=int(sample.input_sha256[:8], 16) + int(tools is not None),
+                    tokens=recipe["expression_echo_tokens"],
+                )
             if args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
             return ScheduledTarget(kind, packed, contrast, (sample.name, sample.level), sample.input_sha256,
                                    observed_preference=alternative is not None, no_tool_target=tools is not None,
-                                   expression_role_pair=sample.role_contrast)
+                                   expression_role_pair=sample.role_contrast, instruction_contrast=instruction_contrast)
 
         @torch.no_grad()
         def pack_expression_validation(sample, tools=None):
@@ -887,14 +922,26 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                                        + recipe["expression_echo_margin"])
             value = value + args.expression_echo_contrast * contrast_loss
         value.backward()
+        reported_loss = float(value.detach())
+        instruction_loss = None
+        if item.instruction_contrast is not None:
+            direct, rejected = item.instruction_contrast
+            instruction_loss = F.softplus(loss(backplane, direct) - loss(backplane, rejected)
+                                          + recipe["expression_echo_margin"])
+            # Release the main objective's saved activations before the extra pair.
+            weighted_instruction = args.expression_instruction_echo_contrast * instruction_loss
+            weighted_instruction.backward()
+            reported_loss += float(weighted_instruction.detach())
         gradient = float(torch.nn.utils.clip_grad_norm_(parameters.values(), 1.0, error_if_nonfinite=True))
         optimizer.step()
-        row = {"step": step + 1, "target_kind": item.target_kind, "training_loss": float(value.detach()), "grad_norm": gradient}
+        row = {"step": step + 1, "target_kind": item.target_kind, "training_loss": reported_loss, "grad_norm": gradient}
         if item.expression_case is not None:
             row["expression_case"], row["expression_level"] = item.expression_case
         if contrast_loss is not None:
             key = "observed_preference_loss" if item.observed_preference else "echo_contrast_loss"
             row[key] = float(contrast_loss.detach())
+        if instruction_loss is not None:
+            row["instruction_echo_loss"] = float(instruction_loss.detach())
         if transcript_kl is not None:
             row["expression_transcript_kl"] = float(transcript_kl.detach())
         if unwanted_tool is not None:
@@ -996,6 +1043,8 @@ def main():
                         help="Pin non-expression replay indices to a previous recording-schedule.json")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
+    parser.add_argument("--expression-instruction-echo-contrast", type=float, default=0.0,
+                        help="Weight a paired native preference for a conversational reply over reciting the active system instructions")
     parser.add_argument("--expression-reading-echo-contrast", action="store_true",
                         help="Also contrast the requested line with echoes of its delivery instruction during fitting")
     parser.add_argument("--expression-review", type=Path,
@@ -1018,6 +1067,8 @@ def main():
         parser.error("the optimizer state interval must be positive")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:
         parser.error("expression echo contrast requires a finite nonnegative weight")
+    if not math.isfinite(args.expression_instruction_echo_contrast) or args.expression_instruction_echo_contrast < 0:
+        parser.error("instruction echo contrast requires a finite nonnegative weight")
     if not 0 <= args.expression_transcript_distill_weight <= 1:
         parser.error("expression transcript distillation weight must be between zero and one")
     if args.expression_transcript_distill_weight and not args.expression_text_replay:
@@ -1070,7 +1121,7 @@ def main():
     expression = None
     expression_tools = None
     if (args.expression_renders or args.expression_screen or args.expression_text_replay
-            or args.expression_echo_contrast or args.expression_tool_context):
+            or args.expression_echo_contrast or args.expression_instruction_echo_contrast or args.expression_tool_context):
         if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
             raise ValueError("expression fitting requires both receipts and acoustic retention replay")
         from prism_expression_fit_data import load_examples
@@ -1084,7 +1135,8 @@ def main():
                              if lane != "expression_tools" or sample.task == "conversational_reply"}
                 if missing := {f"{lane}/{slot}" for slot in slots} - available:
                     parser.error(f"balanced cue sampling lacks valid training samples for {', '.join(sorted(missing))}")
-        if args.expression_echo_contrast and not any(sample.task == "conversational_reply" for sample in expression["train"]):
+        if (args.expression_echo_contrast or args.expression_instruction_echo_contrast) and not any(
+                sample.task == "conversational_reply" for sample in expression["train"]):
             parser.error("expression echo contrast requires conversational training pairs")
         if args.expression_reading_echo_contrast and not any(sample.task == "fixed_reading" for sample in expression["train"]):
             parser.error("reading echo contrast requires fixed-reading training pairs")

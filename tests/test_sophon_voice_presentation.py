@@ -43,7 +43,10 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
             "metrics": [{"group": "Registered checks", "name": "Graded ordering", "detail": "Split fixed in advance",
                          "candidate": {"value": {"source": "score", "pointer": "/correct"},
                                        "denominator": {"source": "score", "pointer": "/registered"}},
-                         "gate": {"operator": ">=", "target": .75, "display": "At least 75%"}}],
+                         "gate": {"operator": ">=", "target": .75, "display": "At least 75%"}},
+                        {"group": "Registered checks", "name": "Acoustic loss", "detail": "Strict improvement",
+                         "candidate": {"value": 1},
+                         "gate": {"operator": "<", "target": 1, "display": "Below stock"}}],
             "audio": {"selection": "Frozen examples", "examples": [{"id": "test", "reference": "<sample>",
                       "tracks": [{"path": sample.name, "label": "Stock", "sha256": digest(sample)}]}]}}
     manifest = tmp_path / "manifest.json"
@@ -54,6 +57,7 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     html = (result / "index.html").read_text()
     published = (result / "results.json").read_text()
     assert "28/66" in html and "&lt;sample&gt;" in html and "Component gate missed" in html
+    assert [row["status"] for row in json.loads(published)["metrics"]] == ["miss", "miss"]
     assert "unpublished receipt material" not in html + published
     assert sample.name not in html + published and score.name not in html + published
     assert 'data-observatory-state="api/training-state"' in (result / "training.html").read_text()

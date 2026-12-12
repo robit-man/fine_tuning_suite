@@ -36,15 +36,35 @@ def test_qwen4_low_rank_checkpoint_preserves_base_and_loads_exact_update(tmp_pat
     base_index.write_bytes(b"index")
     base_config.write_bytes(b"config")
     artifact = tmp_path / "attention.safetensors"
-    save_file({f"{name}.down": adapter.down, f"{name}.up": adapter.up}, artifact,
-              {"schema": SCHEMA, "depth": "1", "rank": "1", "alpha": "1",
-               "base_index_sha256": hashlib.sha256(b"index").hexdigest(),
-               "base_config_sha256": hashlib.sha256(b"config").hexdigest()})
+    metadata = {"schema": SCHEMA, "depth": "1", "rank": "1", "alpha": "1",
+                "base_index_sha256": hashlib.sha256(b"index").hexdigest(),
+                "base_config_sha256": hashlib.sha256(b"config").hexdigest()}
+    save_file({f"{name}.down": adapter.down, f"{name}.up": adapter.up}, artifact, metadata)
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
     restored = frozen_model()
     assert load_attention_adapter(restored, tmp_path, artifact, digest) == [name]
     torch.testing.assert_close(restored.get_submodule(name)(value), torch.tensor([[7.0, 8.0]]))
     assert all(not parameter.requires_grad for parameter in restored.parameters())
+
+    parent_layer = restored.get_submodule(name)
+    with pytest.raises(ValueError, match="exactly the loaded targets"):
+        load_attention_adapter(restored, tmp_path, artifact, digest, replace_targets=[])
+    tensors = {f"{name}.down": adapter.down, f"{name}.up": -torch.ones_like(adapter.up)}
+    save_file(tensors, artifact, {**metadata, "alpha": "2"})
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="enabled rank and scale"):
+        load_attention_adapter(restored, tmp_path, artifact, digest, replace_targets=[name])
+    torch.testing.assert_close(parent_layer(value), torch.tensor([[7.0, 8.0]]))
+
+    save_file(tensors, artifact, metadata)
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    assert load_attention_adapter(restored, tmp_path, artifact, digest, replace_targets=[name]) == [name]
+    assert restored.get_submodule(name) is parent_layer
+    torch.testing.assert_close(parent_layer(value), torch.tensor([[-2.0, -1.0]]))
+    fresh = frozen_model()
+    load_attention_adapter(fresh, tmp_path, artifact, digest)
+    torch.testing.assert_close(parent_layer(value), fresh.get_submodule(name)(value))
+
     base_config.write_bytes(b"different config")
     with pytest.raises(ValueError, match="SHA-256"):
         load_attention_adapter(frozen_model(), tmp_path, artifact, digest)

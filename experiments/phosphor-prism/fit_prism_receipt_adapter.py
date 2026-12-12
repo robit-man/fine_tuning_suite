@@ -476,7 +476,7 @@ def save_state(path, identity, step, parameters, optimizer, *, best_loss):
     temp.replace(path)
 
 
-def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None, tools=None):
+def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None, tools=None, on_case=None):
     from training_suite.evals.transcription import word_error_rate
     from training_suite.sophon_speech import MARKUP, validate_speech_text
 
@@ -516,6 +516,8 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
                         if example.role_contrast else {}),
                      "cue_sequence_exact": valid_cues and expected == observed,
                      "exact_words_and_cue_positions": exact_placement})
+        if on_case is not None:
+            on_case(rows[-1])
     fixed = [row for row in rows if row["task"] == "fixed_reading"]
     result = {"cases": len(rows), "fixed_word_cases": len(fixed), "conversational_cases": len(rows) - len(fixed),
               "exact_words": sum(row["wer"] == 0 for row in fixed),

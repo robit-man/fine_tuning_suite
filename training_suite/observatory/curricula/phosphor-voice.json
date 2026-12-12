@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 191,
+  "revision": 192,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -901,8 +901,8 @@
     {
       "id": "delivery-native-quoted-role-gateway-qualification",
       "title": "Qualify quoted roles, replacement wording and retention on native audio",
-      "status": "planned",
-      "note": "Compare parent and fitted candidates on the sealed expression panel and the independent continuous recordings. Score exact performance words, relevant feedback, stale words after interruption, tool retention, cue placement and commit to first client PCM. Preserve every miss and timeout with its input and playback evidence."
+      "status": "waiting",
+      "note": "The paired evaluator holds the audio features and the 15 initially visible schemas fixed while swapping from the verified training parent to the candidate. Use all 63 sealed targets and keep the independent gateway replay. Score exact words, feedback relevance, stale words after interruption, cue placement, tool retention and first PCM."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

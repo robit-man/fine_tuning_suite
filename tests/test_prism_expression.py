@@ -58,6 +58,70 @@ def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path,
         curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
 
 
+def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_through_candidate(tmp_path, monkeypatch):
+    import eval_prism_expression_adapter as evaluate
+    from training_suite import sophon_harness_session
+
+    case = ExpressionExample("test-reading", "holdout", "neutral", 0, "input", b"pcm",
+                             "Read this aloud. The latch clicked.", "The latch clicked.", "The latch clicked.")
+    tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+    tool_context = tmp_path / "tool-context.json"
+    tool_context.write_text(json.dumps({"expression_tool_definitions": tools}))
+    candidate = tmp_path / "adapter"
+    candidate.write_bytes(b"candidate")
+    candidate_digest = sha256(candidate.read_bytes()).hexdigest()
+    profile = {"model": tmp_path, "qwen4": {"adapter": {"sha256": "parent-sha"}},
+               "phosphor_harness": {}, "system_prompt": "Read aloud.", "max_new_tokens": 20}
+    out = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", [
+        "eval_prism_expression_adapter.py", "--profile", str(tool_context), "--adapter", str(candidate),
+        "--adapter-sha256", candidate_digest, "--base-renders", str(tool_context), "--base-screen", str(tool_context),
+        "--pinned-tool-context", str(tool_context), "--cuda-memory-limit-mib", "10", "--exact-transcript-control",
+        "--out", str(out),
+    ])
+    monkeypatch.setattr(evaluate, "read_profile", lambda _: profile)
+    monkeypatch.setattr(evaluate, "paired_corpus", lambda _: [case])
+    monkeypatch.setattr(sophon_harness_session, "phosphor_live_prompt", lambda text: f"Voice session. {text}")
+
+    response_model = object()
+    state = "parent"
+    calls = []
+    projected_audio = object()
+
+    def complete_turn(messages, *, media, tools, **_):
+        calls.append((state, messages[0]["content"], messages[-1]["content"], media, tools))
+        answer = "Have you heard the latch?" if state == "parent" else case.response
+        return SimpleNamespace(text=answer, calls=())
+
+    def load_profile(settings, memory):
+        assert settings["qwen4"]["adapter"]["sha256"] == "parent-sha"
+        metadata = {"native_attention_adapter_targets": ["layer"], "native_attention_adapter_sha256": "parent-sha"}
+        return SimpleNamespace(model=response_model, complete_turn=complete_turn), lambda pcm, event: projected_audio, metadata
+
+    def replace(model, root, path, digest, *, replace_targets):
+        nonlocal state
+        assert model is response_model
+        assert digest == candidate_digest and replace_targets == ["layer"]
+        state = "candidate"
+
+    monkeypatch.setattr(evaluate, "load_acoustic_stack", load_profile)
+    monkeypatch.setattr(evaluate, "load_attention_adapter", replace)
+    evaluate.main()
+
+    assert [arm for arm, *_ in calls] == ["parent", "parent", "candidate", "candidate"]
+    assert calls[0][1:] == calls[2][1:] and calls[1][1:] == calls[3][1:]
+    assert calls[0][3] is projected_audio and calls[0][4] == tools
+    assert calls[1][2] == case.request and calls[1][3] is None
+    summary = json.loads((out / "summary.json").read_text())
+    journal = [json.loads(line) for line in (out / "expression-attempts.jsonl").read_text().splitlines()]
+    assert [(row["arm"], row["lane"]) for row in journal] == [
+        ("frozen", "audio"), ("frozen", "transcript"), ("adapted", "audio"), ("adapted", "transcript"),
+    ]
+    assert summary["conditions"]["expression_attempts"] == len(journal)
+    assert summary["conditions"]["sha256"]["parent_adapter"] == "parent-sha"
+    assert summary["frozen"]["exact_words"] == 0 and summary["adapted"]["exact_words"] == 1
+
+
 def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
     examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
     scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}

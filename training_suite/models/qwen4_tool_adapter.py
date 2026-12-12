@@ -59,8 +59,8 @@ def adapter_parameters(adapters):
     return {f"{name}.{part}": getattr(layer, part) for name, layer in adapters.items() for part in ("down", "up")}
 
 
-def load_attention_adapter(model, model_dir: Path, path: Path, digest: str):
-    """Validate the base identity and exact update tensors before installing them."""
+def load_attention_adapter(model, model_dir: Path, path: Path, digest: str, *, replace_targets=None):
+    """Load a verified adapter or replace the tensors of a matching loaded adapter."""
     from safetensors import safe_open
 
     check_digest(path, digest, artifact="Qwen4 adapter")
@@ -72,19 +72,33 @@ def load_attention_adapter(model, model_dir: Path, path: Path, digest: str):
         check_digest(model_dir / "config.json", metadata["base_config_sha256"], artifact="Qwen4 base config")
         depth, rank, alpha = (json.loads(metadata[field]) for field in ("depth", "rank", "alpha"))
         targets = attention_output_targets(model, depth)
+        if replace_targets is not None and list(replace_targets) != targets:
+            raise ValueError("replacement adapter must cover exactly the loaded targets")
         if set(weights.keys()) != {f"{name}.{part}" for name in targets for part in ("down", "up")}:
             raise ValueError("Qwen4 adapter target tensors differ from the configured depth")
         if type(rank) is not int or not 0 < rank <= 256:
             raise ValueError("invalid Qwen4 low-rank adapter")
+        if type(alpha) is not int or not 0 < alpha <= 512:
+            raise ValueError("invalid Qwen4 low-rank adapter scale")
         tensors = {name: weights.get_tensor(name) for name in weights.keys()}
+    adapters = {}
     for name in targets:
         layer = model.get_submodule(name)
+        if replace_targets is not None:
+            if (type(layer) is not Qwen4LowRankLinear or layer.down.shape[0] != rank
+                    or layer.gain != alpha / rank or not layer.enabled):
+                raise ValueError(f"replacement adapter must match the enabled rank and scale at {name}")
+            adapters[name] = layer
+            layer = layer.base
+        if type(layer) is not nn.Linear or layer.weight.requires_grad:
+            raise ValueError("the Qwen4 adapter requires the original frozen linear outputs")
         expected = {"down": (rank, layer.in_features), "up": (layer.out_features, rank)}
         for part, shape in expected.items():
             value = tensors[f"{name}.{part}"]
             if value.dtype != torch.float32 or value.shape != shape or not torch.isfinite(value).all():
                 raise ValueError(f"invalid Qwen4 adapter tensor: {name}.{part}")
-    adapters = install_adapter(model, depth, rank, alpha)
+    if replace_targets is None:
+        adapters = install_adapter(model, depth, rank, alpha)
     with torch.no_grad():
         for name, parameter in adapter_parameters(adapters).items():
             parameter.copy_(tensors[name])

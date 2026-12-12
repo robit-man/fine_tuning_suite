@@ -1,4 +1,4 @@
-"""Compare an expression adapter against frozen Prism on disjoint native audio."""
+"""Compare an expression adapter against a pinned Prism profile on disjoint native audio."""
 
 from __future__ import annotations
 
@@ -11,14 +11,17 @@ from fit_prism_receipt_adapter import cue_locations, expression_eval, independen
 from prism_expression_fit_data import materialize_expression_corpus, media_for
 from prism_receipt_tasks import make_cases
 from training_suite.models.qwen4_tool_adapter import load_attention_adapter
+from training_suite.models.qwen4_video_backplane import check_digest
 from training_suite.sophon_native_server import load_acoustic_stack, read_profile
 
 
 def paired_corpus(args):
-    groups = json.loads(args.heldout_renders.read_text())["groups"]
-    if any(group["split"] != "holdout" for group in groups):
-        raise ValueError("additional evaluation recordings must all belong to the held-out split")
-    inputs = ((args.base_renders, args.base_screen), (args.heldout_renders, args.heldout_screen))
+    inputs = [(args.base_renders, args.base_screen)]
+    if args.heldout_renders:
+        groups = json.loads(args.heldout_renders.read_text())["groups"]
+        if any(group["split"] != "holdout" for group in groups):
+            raise ValueError("additional evaluation recordings must all belong to the held-out split")
+        inputs.append((args.heldout_renders, args.heldout_screen))
     return materialize_expression_corpus(inputs, args.out / "verified-inputs")["holdout"]
 
 
@@ -35,50 +38,82 @@ def cue_positions(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("profile", "adapter", "base-renders", "base-screen", "heldout-renders", "heldout-screen", "out"):
+    for arg in ("profile", "adapter", "base-renders", "base-screen", "out"):
         parser.add_argument("--" + arg, type=Path, required=True)
+    parser.add_argument("--heldout-renders", type=Path, help="Optional independent holdout recordings")
+    parser.add_argument("--heldout-screen", type=Path, help="Lexical screen for the additional holdout")
     parser.add_argument("--adapter-sha256", required=True)
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--typed-holdout", action="store_true", help="Also compare the frozen typed tool cases")
+    parser.add_argument("--pinned-tool-context", type=Path, help="Show the same verified tool schemas on both audio arms")
     parser.add_argument("--exact-transcript-control", action="store_true",
                         help="Run the same expression instructions as text to isolate acoustic recognition")
     args = parser.parse_args()
+    if bool(args.heldout_renders) != bool(args.heldout_screen):
+        parser.error("additional holdout recordings require their lexical screen")
+    check_digest(args.adapter, args.adapter_sha256, artifact="Qwen4 adapter")
     profile = read_profile(args.profile)
-    if "qwen4" not in profile or "adapter" in profile["qwen4"] or "prism_video" in profile:
-        raise ValueError("this experiment starts with the unadapted native acoustic Qwen4 profile")
+    if "qwen4" not in profile or "prism_video" in profile:
+        raise ValueError("this experiment requires a native acoustic Qwen4 profile")
+    parent = profile["qwen4"].get("adapter")
+    expression_tools = None
+    if args.pinned_tool_context:
+        if "phosphor_harness" not in profile:
+            parser.error("the pinned tool context requires a Phosphor Harness profile")
+        from training_suite.sophon_harness_session import phosphor_live_prompt
+        from training_suite.sophon_runtime import _tool_validators
+
+        expression_tools = json.loads(args.pinned_tool_context.read_text())["expression_tool_definitions"]
+        _tool_validators(expression_tools)
+        profile["system_prompt"] = phosphor_live_prompt(profile["system_prompt"])
     args.out.mkdir(mode=0o700)
     cases = paired_corpus(args)
-    transcripts = None
-    if args.exact_transcript_control:
-        groups = json.loads((args.out / "verified-inputs" / "renders.json").read_text())["groups"]
-        transcripts = {group["id"]: group["spoken_request"] for group in groups}
+    transcripts = {case.name: case.request for case in cases} if args.exact_transcript_control else None
     styles = dict(Counter(sample.style for sample in cases))
     identity = {name: sha(getattr(args, name)) for name in
-                ("profile", "base_renders", "base_screen", "heldout_renders", "heldout_screen")}
+                ("profile", "base_renders", "base_screen", "heldout_renders", "heldout_screen", "pinned_tool_context")
+                if getattr(args, name) is not None}
+    if parent is not None:
+        identity["parent_adapter"] = parent["sha256"]
     identity["adapter"] = args.adapter_sha256
-    write_json(args.out / "preflight.json", {"cases_by_style": styles, "sha256": identity})
+    conditions = {"cases_by_style": styles, "initial_visible_tools": len(expression_tools or []),
+                  "expression_attempts": len(cases) * (4 if transcripts is not None else 2),
+                  "reference": "profile_adapter" if parent is not None else "base_weights", "sha256": identity}
+    write_json(args.out / "preflight.json", conditions)
     backplane, embed, metadata = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
+    replace_targets = None
+    if parent is not None:
+        if metadata.get("native_attention_adapter_sha256") != parent["sha256"]:
+            raise ValueError("the native stack did not load the pinned parent adapter")
+        replace_targets = metadata["native_attention_adapter_targets"]
     audio = media_for(cases, embed)
-    write_json(args.out / "ready.json", {"cases_by_style": styles, "runtime": metadata})
-    reference = expression_eval(backplane, profile, cases, audio, args.out / "frozen.json")
+    write_json(args.out / "ready.json", {**conditions, "runtime": metadata})
+    def run_expression(arm, *, transcript=False):
+        lane = "transcript" if transcript else "audio"
+        filename = f"{arm}-oracle.json" if transcript else f"{arm}.json"
+        with (args.out / "expression-attempts.jsonl").open("a", encoding="utf-8", buffering=1) as journal:
+            def record(row):
+                journal.write(json.dumps({"arm": arm, "lane": lane, **row}) + "\n")
+
+            return expression_eval(backplane, profile, cases, None if transcript else audio, args.out / filename,
+                                   transcripts=transcripts if transcript else None, tools=expression_tools, on_case=record)
+
+    reference = run_expression("frozen")
     exact_text = {}
     if transcripts is not None:
-        exact_text["frozen"] = expression_eval(
-            backplane, profile, cases, None, args.out / "frozen-oracle.json", transcripts=transcripts,
-        )
+        exact_text["frozen"] = run_expression("frozen", transcript=True)
     tools = {}
     if args.typed_holdout:
         typed = list(make_cases("holdout"))
         tools["frozen"] = independent_eval(backplane, typed, args.out / "typed-frozen.jsonl", profile["max_new_tokens"])
-    load_attention_adapter(backplane.model, profile["model"], args.adapter, args.adapter_sha256)
-    candidate = expression_eval(backplane, profile, cases, audio, args.out / "adapted.json")
+    load_attention_adapter(backplane.model, profile["model"], args.adapter, args.adapter_sha256,
+                           replace_targets=replace_targets)
+    candidate = run_expression("adapted")
     if transcripts is not None:
-        exact_text["adapted"] = expression_eval(
-            backplane, profile, cases, None, args.out / "adapted-oracle.json", transcripts=transcripts,
-        )
+        exact_text["adapted"] = run_expression("adapted", transcript=True)
     if args.typed_holdout:
         tools["adapted"] = independent_eval(backplane, typed, args.out / "typed-adapted.jsonl", profile["max_new_tokens"])
-    write_json(args.out / "summary.json", {"scope": "native audio, generated words and cue grammar",
+    write_json(args.out / "summary.json", {"scope": "native audio, generated words and cue grammar", "conditions": conditions,
                                           "cases_by_style": styles, "inputs": identity, "typed_holdout": tools,
                                           "exact_transcript_control": exact_text,
                                           "frozen": reference, "adapted": candidate,

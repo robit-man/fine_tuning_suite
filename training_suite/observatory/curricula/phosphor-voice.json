@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 260,
+  "revision": 261,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1178,9 +1178,14 @@
     {
       "id": "delivery-native-phrase-gradient-conflict",
       "title": "Measure phrase, pitch and lexical gradients on original training examples",
+      "status": "done",
+      "note": "All 12 diagnostics finished and GPU 1 released. Voicing and energy gradients opposed on nine examples. Pitch was measurable on ten. A common descent direction existed for all measured objectives on all 12 examples."
+    },
+    {
+      "id": "delivery-native-phrase-balanced-fit",
+      "title": "Fit native phrase controls with a shared descent direction",
       "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Measure the four objective gradients in the same Talker conditioning vector on two training examples per style. Use the original warm start, frozen readouts and prior data pins. Keep the generated holdout sealed."
+      "note": "Registered a retry using the same warm start and 303 training and 51 optimizer-check cases. Include the original native, lexical, voicing, energy and measurable pitch gradients. Keep the original optimizer and generated-speech gates."
     },
     {
       "id": "delivery-native-phrase-generated",

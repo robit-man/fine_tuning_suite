@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 196,
+  "revision": 198,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -902,7 +902,7 @@
       "id": "delivery-native-quoted-role-gateway-qualification",
       "title": "Qualify quoted roles, replacement wording and retention on native audio",
       "status": "waiting",
-      "note": "The paired evaluator holds the audio features and the 15 initially visible schemas fixed while swapping from the verified training parent to the candidate. Use all 63 sealed targets and keep the independent gateway replay. Score exact words, feedback relevance, stale words after interruption, cue placement, tool retention and first PCM."
+      "note": "Checkpoint 144 is sealed and loaded with the verified parent on CPU. Grouped validation loss fell from 0.690 to 0.489. The repaired evaluator is queued for a shared GPU slot to compare 63 audio cases and 24 typed tool cases per arm. Independent gateway playback and listener checks remain open."
     },
     {
       "id": "delivery-native-pause-physical-conversation",
@@ -1012,6 +1012,12 @@
       "title": "Verify style and pacing strength in the voice lab",
       "status": "done",
       "note": "The isolated lab measured 120, 178, 236 and 294 ms gaps at strengths 0, 0.5, 1 and 1.5 with both the pinned and enrolled voices. Chromium exposed six styles and played a half-strength response. The remaining live microphone and listener gates are separate."
+    },
+    {
+      "id": "delivery-native-pause-render-order",
+      "title": "Check voiced PCM stability across pacing settings and render order",
+      "status": "done",
+      "note": "The paired 64-request runs found two voiced variants per group with a render opportunity every two steps and one per group with every-step rendering. All 128 boundary sample checks matched. Whisper and CTC matched 6/12 and 9/12 representative variants, with disagreement on the ferry line."
     },
     {
       "id": "deploy",

@@ -2,7 +2,9 @@ import asyncio
 from hashlib import sha256
 from importlib import util
 import json
+import os
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import wave
 
@@ -195,6 +197,44 @@ def test_live_pacing_is_forwarded_and_each_queued_turn_keeps_its_selection(tmp_p
         ]
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("override,expected", [(None, "1"), ("2", "2")])
+def test_paced_clone_worker_selects_a_repeatable_render_cadence(tmp_path, monkeypatch, override, expected):
+    pytest.importorskip("torch")
+    script = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation/clone_worker.py"
+    spec = util.spec_from_file_location("paced_clone_worker", script)
+    worker = util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    if override is None:
+        monkeypatch.delenv("S220_RENDER_EVERY", raising=False)
+    else:
+        monkeypatch.setenv("S220_RENDER_EVERY", override)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-unit")
+    monkeypatch.setattr(worker.torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(worker.torch.cuda, "get_device_properties", lambda _: SimpleNamespace(total_memory=2**31))
+    monkeypatch.setattr(worker.torch.cuda, "set_per_process_memory_fraction", lambda _: None)
+    monkeypatch.setattr(worker, "_verified_sources", lambda *_: {})
+    monkeypatch.setattr(worker, "verify_speech_assets", lambda *_: None)
+    profiles = tmp_path / "profiles"
+    profiles.mkdir(mode=0o700)
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps({"source_revision": "test", "upstream_sources": {}}))
+    pacing = tmp_path / "pacing.json"
+    pacing.write_text(json.dumps({"selected_on_training_folds": "context", "passed_target_gate": True, "parameters": {}}))
+    launches = []
+    def launch(*args, run_server):
+        launches.append((os.environ["T32_SPLIT"], os.environ["S220_RENDER_EVERY"], run_server is not None))
+    monkeypatch.setattr(worker, "_launch", launch)
+    monkeypatch.setattr(sys, "argv", [
+        str(script), "--upstream", str(tmp_path), "--model", str(tmp_path), "--profiles", str(profiles),
+        "--audit", str(audit), "--audit-sha256", sha256(audit.read_bytes()).hexdigest(),
+        "--port", "8120", "--gpu", "GPU-unit", "--memory-mib", "1024",
+        "--segment-pacing-fit", str(pacing), "--segment-pacing-fit-sha256", sha256(pacing.read_bytes()).hexdigest(),
+    ])
+    worker.main()
+    assert launches == [("1", expected, True)]
 
 
 def test_shared_training_state_preserves_progress_without_exposing_local_jobs(monkeypatch):

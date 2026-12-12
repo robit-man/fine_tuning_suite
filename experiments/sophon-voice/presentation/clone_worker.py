@@ -69,6 +69,7 @@ def main():
 
         run_server = partial(run_worker, weights=load_pacing_fit(args.segment_pacing_fit, args.segment_pacing_fit_sha256))
         os.environ["T32_SPLIT"] = "1"
+        os.environ.setdefault("S220_RENDER_EVERY", "1")
     os.environ.update(S220_SLOTS="1", S220_NT="2", S220_KVC_WARM="0", S220_AD_GRAPH="0",
                       S220_HIFT_GRAPH="0", S220_PREP_WARM="0", S220_AHEAD="0", E2V2_KVC="1",
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")

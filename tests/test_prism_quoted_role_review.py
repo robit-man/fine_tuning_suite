@@ -29,3 +29,18 @@ def test_quoted_role_review_checks_completeness_and_recomputes_words_and_cues(mo
     row["exact_words_and_cue_positions"] = False
     with pytest.raises(ValueError, match="Saved cue placement"):
         verify_acoustic(registration, summary, [row])
+
+
+def test_quotation_input_control_pairs_the_same_role_and_strength(monkeypatch):
+    prism = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(prism))
+    from review_prism_quoted_role import paired_input_stats
+
+    audio = {"id": "panel-perform", "level": 2, "role": "perform", "style": "neutral", "task": "conversational_reply",
+             "expected": "Close the door.", "answer": "Close the window.", "valid_cues": True,
+             "wer": 1 / 3, "error": None, "unrequested_tools": []}
+    text = {**audio, "answer": audio["expected"], "wer": 0.}
+    report = paired_input_stats([audio], [text])
+    assert report["exact_by_lane"] == {"both": 0, "audio_only": 0, "transcript_only": 1, "neither": 0}
+    with pytest.raises(ValueError, match="same role and strength"):
+        paired_input_stats([audio], [{**text, "level": 4}])

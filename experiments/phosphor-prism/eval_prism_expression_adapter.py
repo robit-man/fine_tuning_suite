@@ -46,8 +46,13 @@ def main():
     parser.add_argument("--cuda-memory-limit-mib", type=int, required=True)
     parser.add_argument("--typed-holdout", action="store_true", help="Also compare the frozen typed tool cases")
     parser.add_argument("--pinned-tool-context", type=Path, help="Show the same verified tool schemas on both audio arms")
-    parser.add_argument("--exact-transcript-control", action="store_true",
-                        help="Run the same expression instructions as text to isolate acoustic recognition")
+    lanes = parser.add_mutually_exclusive_group()
+    lanes.add_argument("--exact-transcript-control", action="store_true",
+                       help="Run audio and exact caller text with the same expression controls")
+    lanes.add_argument("--transcript-only", action="store_true",
+                       help="Run only the registered caller text for comparison with a sealed audio evaluation")
+    parser.add_argument("--role-contrast-only", action="store_true",
+                        help="Use the registered performance-and-review pairs for diagnosis")
     args = parser.parse_args()
     if bool(args.heldout_renders) != bool(args.heldout_screen):
         parser.error("additional holdout recordings require their lexical screen")
@@ -68,7 +73,13 @@ def main():
         profile["system_prompt"] = phosphor_live_prompt(profile["system_prompt"])
     args.out.mkdir(mode=0o700)
     cases = paired_corpus(args)
-    transcripts = {case.name: case.request for case in cases} if args.exact_transcript_control else None
+    if args.role_contrast_only:
+        cases = [case for case in cases if case.role_contrast]
+        if not cases:
+            raise ValueError("The registered holdout has no matched performance-and-review cases")
+    run_audio = not args.transcript_only
+    run_text = args.exact_transcript_control or args.transcript_only
+    transcripts = {case.name: case.request for case in cases} if run_text else None
     styles = dict(Counter(sample.style for sample in cases))
     identity = {name: sha(getattr(args, name)) for name in
                 ("profile", "base_renders", "base_screen", "heldout_renders", "heldout_screen", "pinned_tool_context")
@@ -77,8 +88,10 @@ def main():
         identity["parent_adapter"] = parent["sha256"]
     identity["adapter"] = args.adapter_sha256
     conditions = {"cases_by_style": styles, "initial_visible_tools": len(expression_tools or []),
-                  "expression_attempts": len(cases) * (4 if transcripts is not None else 2),
+                  "expression_attempts": 2 * len(cases) * (int(run_audio) + int(run_text)),
                   "reference": "profile_adapter" if parent is not None else "base_weights", "sha256": identity}
+    if args.role_contrast_only:
+        conditions["cohort"] = "role_contrasts"
     write_json(args.out / "preflight.json", conditions)
     backplane, embed, metadata = load_acoustic_stack(profile, args.cuda_memory_limit_mib)
     replace_targets = None
@@ -86,7 +99,7 @@ def main():
         if metadata.get("native_attention_adapter_sha256") != parent["sha256"]:
             raise ValueError("the native stack did not load the pinned parent adapter")
         replace_targets = metadata["native_attention_adapter_targets"]
-    audio = media_for(cases, embed)
+    audio = media_for(cases, embed) if run_audio else None
     write_json(args.out / "ready.json", {**conditions, "runtime": metadata})
     def run_expression(arm, *, transcript=False):
         lane = "transcript" if transcript else "audio"
@@ -98,7 +111,7 @@ def main():
             return expression_eval(backplane, profile, cases, None if transcript else audio, args.out / filename,
                                    transcripts=transcripts if transcript else None, tools=expression_tools, on_case=record)
 
-    reference = run_expression("frozen")
+    reference = run_expression("frozen") if run_audio else None
     exact_text = {}
     if transcripts is not None:
         exact_text["frozen"] = run_expression("frozen", transcript=True)
@@ -108,16 +121,18 @@ def main():
         tools["frozen"] = independent_eval(backplane, typed, args.out / "typed-frozen.jsonl", profile["max_new_tokens"])
     load_attention_adapter(backplane.model, profile["model"], args.adapter, args.adapter_sha256,
                            replace_targets=replace_targets)
-    candidate = run_expression("adapted")
+    candidate = run_expression("adapted") if run_audio else None
     if transcripts is not None:
         exact_text["adapted"] = run_expression("adapted", transcript=True)
     if args.typed_holdout:
         tools["adapted"] = independent_eval(backplane, typed, args.out / "typed-adapted.jsonl", profile["max_new_tokens"])
-    write_json(args.out / "summary.json", {"scope": "native audio, generated words and cue grammar", "conditions": conditions,
+    scope = "exact registered caller text, generated words and cue grammar" if args.transcript_only else "native audio, generated words and cue grammar"
+    write_json(args.out / "summary.json", {"scope": scope, "conditions": conditions,
                                           "cases_by_style": styles, "inputs": identity, "typed_holdout": tools,
                                           "exact_transcript_control": exact_text,
                                           "frozen": reference, "adapted": candidate,
-                                          "cue_positions": {"frozen": cue_positions(reference), "adapted": cue_positions(candidate)}})
+                                          "cue_positions": ({"frozen": cue_positions(reference), "adapted": cue_positions(candidate)}
+                                                            if run_audio else {})})
 
 
 if __name__ == "__main__":

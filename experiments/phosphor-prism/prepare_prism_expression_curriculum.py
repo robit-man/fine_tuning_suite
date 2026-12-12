@@ -229,10 +229,12 @@ def authored_target(example, level, *, full_dial=False):
 def write_request(worker, request, path, *, quote=None):
     segments = [request]
     if quote is not None:
-        prefix = request.removesuffix(quote).rstrip()
-        if not quote or not prefix or f"{prefix} {quote}" != request:
-            raise ValueError("the caller request must end with the exact scene quote")
-        segments = [prefix, quote]
+        if not quote or request.count(quote) != 1:
+            raise ValueError("the caller request must contain the exact scene quote once")
+        before, _, after = request.partition(quote)
+        segments = [part.strip() for part in (before, quote, after) if part.strip()]
+        if len(segments) < 2 or " ".join(segments) != request:
+            raise ValueError("the caller request needs space-separated quotation and instruction phrases")
     boundary_silence = bytes(2 * 1_280)  # 80 ms of mono PCM16 at 16 kHz.
     signal = boundary_silence.join(render_sophon_pcm16(worker, text, "en", sample_rate=16_000) for text in segments)
     with wave.open(str(path), "wb") as wav:
@@ -417,7 +419,7 @@ def main():
     modes.add_argument("--repair-screen", type=Path, help="Rerender requests that failed this lexical screen")
     parser.add_argument("--reuse-targets", type=Path, help="Original summary.json for --repair-screen")
     parser.add_argument("--split-role-scenes", type=Path,
-                        help="With --repair-screen, render the instruction and exact quotation as two phrases")
+                        help="With --repair-screen, render the exact quotation and adjacent instructions as separate phrases")
     parser.add_argument("--case", action="append", help="Render only the named case. Repeat to select several.")
     parser.add_argument("--request-worker", help="Optional second original Talker endpoint for the caller voice")
     parser.add_argument("--request-voice-sha256")

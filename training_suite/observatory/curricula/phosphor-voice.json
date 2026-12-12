@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 274,
+  "revision": 276,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1058,6 +1058,18 @@
       "title": "Review held-out quoted-role, cue and typed retention results",
       "status": "failed",
       "note": "Both checkpoints produced 0/6 verbatim quotations, and both scored 20/24 typed cases. Fixed exact words and cue positions rose from 12 to 13. The verbatim quotation gate missed and no playback qualification advances."
+    },
+    {
+      "id": "delivery-native-quoted-role-input-control",
+      "title": "Compare quotation responses from frozen audio and exact caller text",
+      "status": "running",
+      "note": "Run the two sealed checkpoints on the exact registered transcripts for the quotation and review pairs. Keep the decoder settings, intensity and pinned tools fixed. Compare to the sealed acoustic responses to locate the failure before the Talker."
+    },
+    {
+      "id": "delivery-native-quotation-context-corpus",
+      "title": "Expand quotation coaching with conversation-disjoint source material",
+      "status": "running",
+      "note": "Register shared quotation and grounded review scenes from pinned conversational text. Vary placement of the quoted words within the caller request and keep training, validation and held-out conversations disjoint. Check a pilot with the original Talker and frozen recognizer before rendering the full registration."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

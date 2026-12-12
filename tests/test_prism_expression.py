@@ -39,7 +39,8 @@ from training_suite.models.qwen4_audio_backplane import Qwen4AudioInput  # noqa:
 
 
 def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path, monkeypatch):
-    words = {"Read this with unease.": b"\x01\x00", "Someone is behind the gate.": b"\x02\x00"}
+    words = {"Read this with unease.": b"\x01\x00", "Someone is behind the gate.": b"\x02\x00",
+             "Give feedback.": b"\x03\x00"}
     heard = []
 
     def render(_worker, text, language, *, sample_rate):
@@ -51,12 +52,21 @@ def test_split_caller_render_preserves_every_word_and_a_fixed_boundary(tmp_path,
     path = tmp_path / "request.wav"
     quote = "Someone is behind the gate."
     digest = curriculum.write_request(None, f"Read this with unease. {quote}", path, quote=quote)
-    assert heard == list(words)
+    assert heard == ["Read this with unease.", quote]
     assert digest == sha256(path.read_bytes()).hexdigest()
     with wave.open(str(path), "rb") as audio:
         assert audio.readframes(audio.getnframes()) == b"\x01\x00" + bytes(2 * 1280) + b"\x02\x00"
-    with pytest.raises(ValueError, match="end with the exact scene quote"):
-        curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
+    heard.clear()
+    curriculum.write_request(None, f"Read this with unease. {quote} Give feedback.", path, quote=quote)
+    assert heard == ["Read this with unease.", quote, "Give feedback."]
+    with wave.open(str(path), "rb") as audio:
+        pause = bytes(2 * 1280)
+        assert audio.readframes(audio.getnframes()) == pause.join(words[text] for text in heard)
+    heard.clear()
+    curriculum.write_request(None, f"{quote} Give feedback.", path, quote=quote)
+    assert heard == [quote, "Give feedback."]
+    with pytest.raises(ValueError, match="exact scene quote once"):
+        curriculum.write_request(None, f"{quote} Give feedback. {quote}", path, quote=quote)
 
 
 def test_grouped_validation_reports_samples_on_its_own_clock(monkeypatch, capsys):
@@ -70,12 +80,15 @@ def test_grouped_validation_reports_samples_on_its_own_clock(monkeypatch, capsys
     assert events == [{"phase": "validation", "update": 144, "done": done, "total": 10} for done in (0, 8, 10)]
 
 
-def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_through_candidate(tmp_path, monkeypatch):
+@pytest.mark.parametrize("text_diagnostic", [False, True])
+def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_through_candidate(tmp_path, monkeypatch,
+                                                                                            text_diagnostic):
     import eval_prism_expression_adapter as evaluate
     from training_suite import sophon_harness_session
 
     case = ExpressionExample("test-reading", "holdout", "neutral", 0, "input", b"pcm",
                              "Read this aloud. The latch clicked.", "The latch clicked.", "The latch clicked.")
+    role_case = replace(case, name="test-quotation-perform", task="conversational_reply", role_contrast="test-quotation")
     tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
     tool_context = tmp_path / "tool-context.json"
     tool_context.write_text(json.dumps({"expression_tool_definitions": tools}))
@@ -88,11 +101,12 @@ def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_thr
     monkeypatch.setattr(sys, "argv", [
         "eval_prism_expression_adapter.py", "--profile", str(tool_context), "--adapter", str(candidate),
         "--adapter-sha256", candidate_digest, "--base-renders", str(tool_context), "--base-screen", str(tool_context),
-        "--pinned-tool-context", str(tool_context), "--cuda-memory-limit-mib", "10", "--exact-transcript-control",
+        "--pinned-tool-context", str(tool_context), "--cuda-memory-limit-mib", "10",
+        *(["--transcript-only", "--role-contrast-only"] if text_diagnostic else ["--exact-transcript-control"]),
         "--out", str(out),
     ])
     monkeypatch.setattr(evaluate, "read_profile", lambda _: profile)
-    monkeypatch.setattr(evaluate, "paired_corpus", lambda _: [case])
+    monkeypatch.setattr(evaluate, "paired_corpus", lambda _: [case, role_case] if text_diagnostic else [case])
     monkeypatch.setattr(sophon_harness_session, "phosphor_live_prompt", lambda text: f"Voice session. {text}")
 
     response_model = object()
@@ -110,27 +124,35 @@ def test_paired_native_evaluation_uses_the_same_inputs_and_tools_from_parent_thr
         metadata = {"native_attention_adapter_targets": ["layer"], "native_attention_adapter_sha256": "parent-sha"}
         return SimpleNamespace(model=response_model, complete_turn=complete_turn), lambda pcm, event: projected_audio, metadata
 
-    def replace(model, root, path, digest, *, replace_targets):
+    def install_candidate(model, root, path, digest, *, replace_targets):
         nonlocal state
         assert model is response_model
         assert digest == candidate_digest and replace_targets == ["layer"]
         state = "candidate"
 
     monkeypatch.setattr(evaluate, "load_acoustic_stack", load_profile)
-    monkeypatch.setattr(evaluate, "load_attention_adapter", replace)
+    monkeypatch.setattr(evaluate, "load_attention_adapter", install_candidate)
     evaluate.main()
 
+    summary = json.loads((out / "summary.json").read_text())
+    journal = [json.loads(line) for line in (out / "expression-attempts.jsonl").read_text().splitlines()]
+    assert summary["conditions"]["expression_attempts"] == len(journal)
+    assert summary["conditions"]["sha256"]["parent_adapter"] == "parent-sha"
+    if text_diagnostic:
+        assert [arm for arm, *_ in calls] == ["parent", "candidate"]
+        assert all(content == role_case.request and media is None and definitions == tools
+                   for _, _, content, media, definitions in calls)
+        assert [(item["id"], item["lane"]) for item in journal] == [(role_case.name, "transcript")] * 2
+        assert summary["frozen"] is None and summary["adapted"] is None
+        assert summary["exact_transcript_control"]["adapted"]["role_contrast"]["verbatim_performances"] == 1
+        return
     assert [arm for arm, *_ in calls] == ["parent", "parent", "candidate", "candidate"]
     assert calls[0][1:] == calls[2][1:] and calls[1][1:] == calls[3][1:]
     assert calls[0][3] is projected_audio and calls[0][4] == tools
     assert calls[1][2] == case.request and calls[1][3] is None
-    summary = json.loads((out / "summary.json").read_text())
-    journal = [json.loads(line) for line in (out / "expression-attempts.jsonl").read_text().splitlines()]
     assert [(row["arm"], row["lane"]) for row in journal] == [
         ("frozen", "audio"), ("frozen", "transcript"), ("adapted", "audio"), ("adapted", "transcript"),
     ]
-    assert summary["conditions"]["expression_attempts"] == len(journal)
-    assert summary["conditions"]["sha256"]["parent_adapter"] == "parent-sha"
     assert summary["frozen"]["exact_words"] == 0 and summary["adapted"]["exact_words"] == 1
 
 

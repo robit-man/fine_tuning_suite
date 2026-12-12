@@ -189,20 +189,93 @@ def review(args):
             "screen": "gateway_replay" if all(gates.values()) else "miss", "gates": gates}
 
 
+def paired_input_stats(audio, transcript):
+    spoken, typed = unique(audio, key), unique(transcript, key)
+    if spoken.keys() != typed.keys():
+        raise ValueError("Audio and transcript controls require the same role and strength cases")
+    counts = {"both": 0, "audio_only": 0, "transcript_only": 0, "neither": 0}
+    pairs = []
+    for case, first in spoken.items():
+        second = typed[case]
+        if any(first[field] != second[field] for field in ("role", "expected", "task", "style")):
+            raise ValueError(f"The diagnostic changed the registered case {case}")
+        if first["role"] == "perform":
+            audio_pass, text_pass = (item["valid_cues"] and item["wer"] == 0 for item in (first, second))
+            label = {(True, True): "both", (True, False): "audio_only", (False, True): "transcript_only",
+                     (False, False): "neither"}[audio_pass, text_pass]
+            counts[label] += 1
+        pairs.append({"id": case[0], "level": case[1], "role": first["role"],
+                      **{name: {field: item[field] for field in ("answer", "wer", "valid_cues", "error", "unrequested_tools")}
+                         for name, item in (("audio", first), ("transcript", second))}})
+    return {"perform_pairs": sum(counts.values()), "exact_by_lane": counts, "cases": pairs}
+
+
+def compare_inputs(args):
+    registration = read(args.registration)
+    decision = read(args.audio_decision)
+    audio_log = args.audio_report.with_name("expression-attempts.jsonl")
+    pins = {name: pin(path)["sha256"] for name, path in (("registration", args.registration),
+           ("report", args.audio_report), ("audio_log", audio_log))}
+    if pins != {name: decision[f"{name}_sha256"] for name in pins}:
+        raise ValueError("Use the sealed original audio decision and its complete receipt set")
+    audio = read(args.audio_report)
+    text = read(args.transcript_report)
+    roles = [row for row in registration["holdout_audio"] if row["role_contrast"]]
+    conditions = text["conditions"]
+    if (not roles or conditions.get("cohort") != "role_contrasts" or text["frozen"] is not None or text["adapted"] is not None
+            or conditions["expression_attempts"] != len(ARMS) * len(roles)
+            or conditions["sha256"] != audio["conditions"]["sha256"] or text["inputs"] != audio["inputs"]
+            or conditions["initial_visible_tools"] != audio["conditions"]["initial_visible_tools"]
+            or conditions["reference"] != audio["conditions"]["reference"]):
+        raise ValueError("The exact-text control differs from the frozen audio profile, tools or cohort")
+    runtime_fields = ("native_decoding", "native_host_expert_layers", "native_attention_adapter_sha256",
+                      "native_attention_adapter_targets", "native_reasoning_effort")
+    ready = {lane: path.with_name("ready.json") for lane, path in (("audio", args.audio_report),
+                                                                 ("transcript", args.transcript_report))}
+    runtime = {lane: read(path)["runtime"] for lane, path in ready.items()}
+    if any(runtime["audio"][field] != runtime["transcript"][field] for field in runtime_fields):
+        raise ValueError("Native runtime initialization differs between audio and exact text")
+
+    def journal(path, lane):
+        arms = {arm: [] for arm in ARMS}
+        for row in read_jsonl(path):
+            arm = row.pop("arm")
+            if row.pop("lane") != lane or arm not in arms:
+                raise ValueError("The paired input journal must contain only the declared arm and lane")
+            arms[arm].append(row)
+        return arms
+
+    transcript_log = args.transcript_report.with_name("expression-attempts.jsonl")
+    journals = {"audio": journal(audio_log, "audio"), "transcript": journal(transcript_log, "transcript")}
+    arms = {}
+    for arm in ARMS:
+        verify_acoustic(registration["holdout_audio"], audio[arm], journals["audio"][arm])
+        transcript = text["exact_transcript_control"][arm]
+        verify_acoustic(roles, transcript, journals["transcript"][arm])
+        arms[arm] = paired_input_stats([row for row in audio[arm]["rows"] if row.get("role_contrast")], transcript["rows"])
+    return {"scope": "Diagnostic comparison of audio and exact caller text before speech synthesis",
+            "audio_sha256": pins, "audio_decision_sha256": pin(args.audio_decision)["sha256"],
+            "runtime_receipt_sha256": {lane: pin(path)["sha256"] for lane, path in ready.items()},
+            "transcript_report_sha256": pin(args.transcript_report)["sha256"],
+            "transcript_log_sha256": pin(transcript_log)["sha256"], "arms": arms}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     freeze = commands.add_parser("register")
     qualify = commands.add_parser("review")
+    inputs = commands.add_parser("compare-inputs")
     for command, paths in ((freeze, ("profile", "base-renders", "base-screen", "pinned-tool-context")),
-                           (qualify, ("registration", "checkpoint", "evaluation-profile", "report"))):
+                           (qualify, ("registration", "checkpoint", "evaluation-profile", "report")),
+                           (inputs, ("registration", "audio-report", "audio-decision", "transcript-report"))):
         for name in (*paths, "out"):
             command.add_argument(f"--{name}", required=True, type=Path)
     freeze.add_argument("--host-expert-layers", required=True, type=int)
     freeze.add_argument("--updates", required=True, type=int)
     qualify.add_argument("--registration-sha256", required=True)
     args = parser.parse_args()
-    result = register(args) if args.command == "register" else review(args)
+    result = {"register": register, "review": review, "compare-inputs": compare_inputs}[args.command](args)
     write(args.out, result)
 
 

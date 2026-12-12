@@ -115,7 +115,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                     leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
                     delivery_condition=None, advance_controls=None, advance_lookahead: int | None = None,
                     independent_render_phase: bool = False, track_advance: bool = False,
-                    restore_advance_phase: bool = False) -> dict:
+                    restore_advance_phase: bool = False, pause_fit=None, pause_tilts=None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -135,8 +135,11 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         raise ValueError("advance ending protection requires the native lookahead")
     if restore_advance_phase and advance_lookahead is None:
         raise ValueError("fractional restoration requires native ending protection")
+    if (pause_fit is None) != (pause_tilts is None) or (pause_fit is not None and
+                                                       (advance_controls is None or advance_lookahead is None)):
+        raise ValueError("pause advance requires a pinned classifier, tilts and native ending protection")
     if advance_controls is not None:
-        from .advance import controls_digest, terminal_advance_scale, tilt_logits
+        from .advance import MAX_TILT, controls_digest, terminal_advance_scale, tilt_logits
 
         if (set(advance_controls) != {row[0] for row in panel}
                 or any(value.shape != (engine.S.d + 1,) or not torch.isfinite(value).all()
@@ -145,6 +148,17 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             raise ValueError("native advance capture requires pinned finite controls for the full panel")
         # The graph reads the same device storage after each case updates it.
         active_advance = torch.zeros(engine.S.d + 1, dtype=torch.float32, device="cuda")
+    if pause_fit is not None:
+        from tokenizers import Tokenizer
+        from .pause_advance import PreviousFramePauseGate, pause_tilts_digest
+
+        tokenizer_path = model_dir / "talker220/tokenizer.json"
+        if (sha256(tokenizer_path) != pause_fit["tokenizer_sha256"]
+                or set(pause_tilts) != set(advance_controls)
+                or any(not -MAX_TILT <= value <= MAX_TILT for value in pause_tilts.values())
+                or identity.get("pause_tilts_sha256") != pause_tilts_digest(pause_tilts)):
+            raise ValueError("native pause advance requires the verified tokenizer and bounded per-case tilts")
+        pause_tokenizer = Tokenizer.from_file(str(tokenizer_path))
     if delivery_condition is not None:
         delivery_condition = delivery_condition.detach().to(device="cpu", dtype=torch.float32).contiguous()
         actual_digest = hashlib.sha256(delivery_condition.numpy().tobytes()).hexdigest()
@@ -216,6 +230,12 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     total_seconds = 0.
     core = engine.Core()
     advance_hook = None
+    pause_gate = None
+    if pause_fit is not None:
+        pause_gate = PreviousFramePauseGate(core.eng, pause_fit, pause_tokenizer)
+        active_pause_tilt = torch.zeros((), dtype=torch.float32, device="cuda")
+        pause_steps = torch.arange(engine.S.NADV, dtype=torch.float32, device="cuda")
+        applied_pause = torch.zeros_like(core.eng.cur, dtype=torch.bool)
     if advance_controls is not None:
         if restore_advance_phase:
             from .advance import expected_advance, terminal_fractional_progress
@@ -227,6 +247,11 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             scale = (terminal_advance_scale(core.eng.cur, core.eng.n, advance_lookahead)
                      if advance_lookahead is not None else 1.)
             controlled = tilt_logits(inputs[0], output, active_advance, scale=scale)
+            if pause_gate is not None:
+                permit = pause_gate()
+                shift = permit.float() * scale * active_pause_tilt
+                controlled = controlled + shift[:, None] * pause_steps
+                applied_pause.copy_(shift != 0)
             if restore_advance_phase:
                 progress = core.eng.cf
                 # A native stall-forced advance replaces fractional progress with an integer.
@@ -240,7 +265,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             return controlled
 
         advance_hook = core.m.adv.register_forward_hook(apply_advance)
-    trace, advance_trace, encoded, text_state = [], [], [], []
+    trace, advance_trace, pause_trace, encoded, text_state = [], [], [], [], []
     stop_hook = None
     if track_advance:
         stop_logit = torch.empty(1, dtype=torch.float32, device="cuda")
@@ -261,6 +286,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 prior_advance = torch.stack((state.pos, state.cur, state.cf, state.stall), dim=1)
             original_step()
             trace.append(torch.cat((before, (~state.done).long()[:, None]), dim=1)[0])
+            if pause_gate is not None:
+                pause_trace.append(torch.stack((pause_gate.last_gate & ~state.done, applied_pause & ~state.done), dim=1)[0])
             if track_advance:
                 after_advance = torch.stack((state.cur, state.cf, state.stall, stop_logit), dim=1)
                 advance_trace.append(torch.cat((prior_advance, after_advance), dim=1)[0])
@@ -276,7 +303,10 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             for index, text in enumerate(texts):
                 options = (conds or [None] * len(texts))[index] or {}
                 ids = options.get("ids")
-                encoded.append(list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM])
+                tokens = list(ids) if ids is not None else tokenizer(text, add_special_tokens=False).input_ids + [core.IM]
+                encoded.append(tokens)
+                if pause_gate is not None:
+                    pause_gate.load_tokens(tokens)
             if track_text_memory:
                 text_state.extend(result)
             return result
@@ -311,6 +341,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             pcm = bytearray()
             trace.clear()
             advance_trace.clear()
+            pause_trace.clear()
             encoded.clear()
             text_state.clear()
             leading_breath = False
@@ -322,6 +353,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 core._tick = 0
             if advance_controls is not None:
                 active_advance.copy_(advance_controls[identifier])
+            if pause_gate is not None:
+                active_pause_tilt.fill_(pause_tilts[identifier])
             session = engine.Session(core, language, None, pcm.extend)
             session.add_text(text)
             session.finish()
@@ -363,6 +396,10 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 row["text_alignment"] = captured_cursor_rows(step_trace, encoded, len(frames))
             if track_advance:
                 row["advance_dynamics"] = torch.stack(advance_trace).cpu().tolist()
+            if pause_gate is not None:
+                events = torch.stack(pause_trace).cpu().tolist()
+                row["pause_detected_frames"] = [n for n, (seen, _) in enumerate(events) if seen]
+                row["pause_applied_frames"] = [n for n, (_, applied) in enumerate(events) if applied]
             if leading_breath_frames is not None:
                 row["leading_breath_limit_applied"] = leading_breath
             if leading_breath_percent is not None:

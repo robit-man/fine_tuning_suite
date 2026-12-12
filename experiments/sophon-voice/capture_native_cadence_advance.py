@@ -11,6 +11,7 @@ from probe_native_cadence import STRENGTHS, panel
 from training_suite.training.sophon_voice.advance import MAX_TILT, controls_digest
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import capture_targets
+from training_suite.training.sophon_voice.pause_advance import pause_tilts_digest
 
 
 ARMS = {"stock": 0., "matched": 0., **STRENGTHS}
@@ -51,18 +52,32 @@ def render(args):
     verify_speech_assets(args.model, audit)
     controls = ({key: weights[case["style"]] * ARMS[args.arm] for key, case in cases.items()}
                 if args.arm != "stock" else None)
+    pause_fit = None
+    pause_tilts = None
+    if args.pause_fit and controls is not None:
+        pause_fit = read_pinned(args.pause_fit, args.pause_fit_sha256)
+        if pause_fit["registration_sha256"] != learned["registration_sha256"]:
+            raise ValueError("Pause classifier does not use the registered cadence training split")
+        pause_tilts = {key: min(MAX_TILT, max(-MAX_TILT, -ARMS[args.arm] * case["amounts"]["gap"]))
+                       for key, case in cases.items()}
+        # Isolate the pause response from the previously scored lexical control.
+        for weight in controls.values():
+            weight.zero_()
     lookahead = learned.get("terminal_lookahead")
     identity = {"arm": args.arm, "strength": ARMS[args.arm], "scope": "Free native cadence generation",
                 "checkpoint_sha256": learned["selected"]["sha256"], "voice_sha256": learned["voice_sha256"],
                 "audit_sha256": args.audit_sha256, "advance_fit_sha256": args.advance_fit_sha256,
                 "advance_controls_sha256": controls_digest(controls) if controls is not None else None}
+    if args.pause_fit:
+        identity["pause_fit_sha256"] = args.pause_fit_sha256
+        identity["pause_tilts_sha256"] = pause_tilts_digest(pause_tilts) if pause_tilts is not None else None
     os.environ.update(E2V2_OUT_GAIN="0.5", S220_EVTOK="1", E2V2_KVC="1", S220_E2B_ALL="1", S220_HIFT_FOLD="1")
     panel_rows = [[key, case["language"], case["text"]] for key, case in cases.items()]
     capture_targets(upstream=args.upstream, model_dir=args.model, output=args.out / args.arm, panel=panel_rows,
                     seed=SEED, lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity,
                     max_audio_hours=2., track_cursors=True, advance_controls=controls, advance_lookahead=lookahead,
                     independent_render_phase=lookahead is not None, track_advance=args.trace_advance,
-                    restore_advance_phase=args.restore_advance_phase)
+                    restore_advance_phase=args.restore_advance_phase, pause_fit=pause_fit, pause_tilts=pause_tilts)
 
 
 def merge(args):
@@ -80,6 +95,7 @@ def merge(args):
                 or capture.get("terminal_lookahead") != learned.get("terminal_lookahead")
                 or capture.get("independent_render_phase", False) != (learned.get("terminal_lookahead") is not None)
                 or capture.get("restore_advance_phase", False) != args.restore_advance_phase
+                or capture.get("pause_fit_sha256") != args.pause_fit_sha256
                 or capture["checkpoint_sha256"] != learned["selected"]["sha256"]):
             raise ValueError(f"Missing or changed free-generation evidence: {arm}")
         rows = {row["id"]: row for row in summary["rows"]}
@@ -93,6 +109,8 @@ def merge(args):
                 raise ValueError("Advance render changed its original text or waveform binding")
             case.setdefault("arms", {})[arm] = {"file": name, "sha256": row["waveform_sha256"],
                                                 "samples": row["replay_samples"]}
+            if args.pause_fit:
+                case["arms"][arm]["pause_applied_frames"] = len(row.get("pause_applied_frames", ()))
         receipts[arm] = {"summary_sha256": manifest_pin, "source_sha256": source_pin}
     exact_zero = sum(case["arms"]["stock"]["sha256"] == case["arms"]["matched"]["sha256"] for case in cases.values())
     if exact_zero != len(cases):
@@ -102,6 +120,7 @@ def merge(args):
                                            "voice_sha256": learned["voice_sha256"], "exact_zero": exact_zero,
                                            "terminal_lookahead": learned.get("terminal_lookahead"),
                                            "restore_advance_phase": args.restore_advance_phase,
+                                           "pause_fit_sha256": args.pause_fit_sha256,
                                            "capture_receipts": receipts, "cases": cases})
 
 
@@ -117,6 +136,8 @@ if __name__ == "__main__":
             sub.add_argument(f"--{source}-sha256", required=True)
         sub.add_argument("--one-case-per-script", action="store_true")
         sub.add_argument("--restore-advance-phase", action="store_true")
+        sub.add_argument("--pause-fit", type=Path, help="Fit on original native previous-frame pause supervision")
+        sub.add_argument("--pause-fit-sha256")
         if name == "render":
             for source in ("model", "upstream", "audit"):
                 sub.add_argument(f"--{source}", type=Path, required=True)
@@ -125,4 +146,6 @@ if __name__ == "__main__":
             sub.add_argument("--memory-mib", required=True, type=int)
             sub.add_argument("--trace-advance", action="store_true")
     args = cli.parse_args()
+    if bool(args.pause_fit) != bool(args.pause_fit_sha256) or (args.pause_fit and not args.restore_advance_phase):
+        cli.error("Pause isolation requires a classifier digest and native ending protection")
     args.handler(args)

@@ -16,18 +16,13 @@ from tokenizers import Tokenizer
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_cadence_targets import MIN_POSTERIOR
 from prepare_talker_codec_alignment import emitted_codes
+from training_suite.training.sophon_voice.pause_advance import (
+    PREVIOUS_FRAME_RANK, PROJECTION_SEED, pause_token_features, previous_frame_projection,
+)
 
 
 SECONDS_PER_CODE = .040
 BOUNDARY_PAD = .020
-PAUSE_CUE = frozenset(",.?!;:—…")
-PREVIOUS_FRAME_RANK = 96
-PROJECTION_SEED = 20261211
-
-
-def previous_frame_projection(width):
-    random = np.random.default_rng(PROJECTION_SEED)
-    return random.standard_normal((width, PREVIOUS_FRAME_RANK), dtype=np.float32) / np.float32(width ** .5)
 
 
 def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, previous_frame, timing_features=None):
@@ -47,7 +42,7 @@ def labeled_contexts(cursors, token_ids, code_count, spans, tokenizer, cache, pr
         tid = token_ids[cursor]
         if tid not in cache:
             token = tokenizer.decode([tid], skip_special_tokens=False)
-            cache[tid] = (float(bool(PAUSE_CUE.intersection(token))), float(token.startswith(" ")), log1p(len(token.strip())))
+            cache[tid] = pause_token_features(token)
         punctuation, starts_word, token_length = cache[tid]
         row = {"punctuation": punctuation, "starts_word": starts_word, "word_chars": token_length,
                "position": log1p(cursor), "dwell": log1p(dwell), "frame": log1p(frame),

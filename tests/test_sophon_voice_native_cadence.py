@@ -147,6 +147,32 @@ def test_fractional_training_clock_retains_subtoken_progress(monkeypatch):
     np.testing.assert_array_equal(fractional_clock(row), [0., .81, 1.27, 1.82])
 
 
+def test_pause_gate_reads_previous_emitted_frame_and_protects_terminal_token():
+    from types import SimpleNamespace
+
+    import torch
+
+    from training_suite.training.sophon_voice.pause_advance import (
+        CLOCK_FEATURES, PREVIOUS_FRAME_RANK, PROJECTION_SEED, TOKEN_FEATURES,
+        PreviousFramePauseGate, previous_frame_projection,
+    )
+
+    names = [*TOKEN_FEATURES, *CLOCK_FEATURES, *(f"previous_frame_{n:02d}" for n in range(PREVIOUS_FRAME_RANK))]
+    fit = {"previous_frame_projection": {"rank": PREVIOUS_FRAME_RANK, "seed": PROJECTION_SEED},
+           "models": {"previous_frame": {"features": names, "coefficients": [float(name == "previous_frame_00") for name in names],
+                                         "threshold": .5, "intercept": -1.}}}
+    previous = torch.as_tensor(previous_frame_projection(8)[:, 0].copy())[None] * 100
+    state = SimpleNamespace(pos=torch.tensor([0]), cur=torch.tensor([0]), n=torch.tensor([3]), fprev=previous, Smax=8)
+    tokenizer = SimpleNamespace(decode=lambda ids, skip_special_tokens: " word")
+    gate = PreviousFramePauseGate(state, fit, tokenizer)
+    gate.load_tokens([0, 1, 2])
+    assert not gate().item()
+    state.pos.fill_(1)
+    assert gate().item()
+    state.cur.fill_(2)
+    assert not gate().item()
+
+
 def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
     import torch
 

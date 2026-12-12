@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 152,
+  "revision": 154,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -650,6 +650,12 @@
       "title": "Train pause recognition on original generated Talker states",
       "status": "done",
       "note": "The classifier using the previous generated frame caught 17/43 held pauses with 4/90 false flags, against 3/43 and 2/90 for cursor-only. Adding the fractional features tied those counts. The learned detector has no live control effect yet."
+    },
+    {
+      "id": "delivery-native-cadence-gated-pause-pilot",
+      "title": "Test learned pause timing in original Talker generation",
+      "status": "failed",
+      "note": "All 50 renders scored. Unit strength applied the pause control on 27 frames and changed two utterances. Both word counts, clone similarity and endings passed. The two timing gates missed. The CPU reconstruction matched every pause decision observed inside the native graph."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -1,0 +1,54 @@
+from argparse import Namespace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+
+def test_frame_readout_checks_paired_improvement_on_the_held_script_folds(monkeypatch):
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from fit_talker_strength_readout import cross_validate, held_error, model
+
+    # Match the same controls across scripts while the emitted frame evidence changes.
+    folds = np.repeat(np.arange(4), 8)
+    scripts = np.repeat(np.array(["a", "b", "c", "d"]), 8)
+    control = np.ones((32, 1))
+    different_delivery = np.tile(np.linspace(-1, 1, 8), 4)
+    frame_features = np.c_[control, different_delivery]
+    target = np.c_[.2 * different_delivery, 3 * different_delivery]
+
+    baseline, _ = cross_validate(control, target, folds)
+    predictions, choices = cross_validate(frame_features, target, folds)
+    metrics = held_error(target, baseline, predictions, scripts)
+
+    assert [item["held_observations"] for item in choices] == [8] * 4
+    assert all(row["paired_difference_ci95"][1] < 0 for row in metrics.values())
+    scaler, fitted = model(frame_features, target, 1.)
+    np.testing.assert_array_equal(fitted.predict(scaler.transform([[0., 0.]])), [[0., 0.]])
+
+
+def test_mel_readout_requires_exact_waveform_identity(monkeypatch, tmp_path):
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from audit_opening_breath import digest, write_json
+    from fit_talker_strength_readout import decoder_mels
+
+    waveform = tmp_path / "stock.wav"
+    rows = [{"id": "case", "arms": {"stock": {
+        "waveform": waveform, "waveform_sha256": "wave", "replay_samples": 960,
+    }}}]
+    mel = {"id": "case", "arm": "stock", "waveform_sha256": "wave", "pcm_samples": 960, "mel": "001.npy"}
+    receipt = {"preflight": False, "calibration_sha256": "cal", "direction_sha256": "dir", "voice_sha256": "voice",
+               "native_settings": {}, "capture_receipts": {}, "waveforms": 1, "rows": [mel]}
+
+    def options(name):
+        path = tmp_path / name
+        write_json(path, receipt)
+        return Namespace(native_mels=path, native_mels_sha256=digest(path),
+                         calibration_sha256="cal", direction_sha256="dir", voice_sha256="voice")
+
+    assert decoder_mels(options("exact.json"), rows, {}, {}) == {waveform: (tmp_path / mel["mel"], mel)}
+    mel["pcm_samples"] = 959
+    with pytest.raises(ValueError, match="Invalid decoder mel replay identity"):
+        decoder_mels(options("changed.json"), rows, {}, {})

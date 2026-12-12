@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 247,
+  "revision": 250,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1130,9 +1130,20 @@
     {
       "id": "delivery-native-strength-direction",
       "title": "Compare learned delivery directions at equal strength magnitudes",
-      "status": "planned",
-      "estimate_minutes": 30,
-      "note": "Render the original shared and lexical-replay directions at equal per-style vector norms, same scripts, pinned default clone and fixed strengths. Use their existing stock anchors to compare words, clone identity and acoustic ordering."
+      "status": "done",
+      "note": "All 144 captures replayed exactly and 168 waveforms were scored with stock. Shared ordered 39/72 steps with two fewer middle-strength word edits. Lexical ordered 41/72 and added 14 edits. Both missed the screen for independent confirmation."
+    },
+    {
+      "id": "delivery-native-strength-readout",
+      "title": "Train a readout for voicing and relative energy from original Talker frames",
+      "status": "failed",
+      "note": "The readout reduced held-script voicing error from 0.0796 to 0.0744 and energy spread error from 1.237 to 1.225 dB on 288 nonzero comparisons. Both paired intervals included zero. No learned loss was admitted."
+    },
+    {
+      "id": "delivery-native-strength-mel",
+      "title": "Verify original acoustic decoder mels and fit a held-script readout",
+      "status": "failed",
+      "note": "All 312 decoder observations reproduced archived PCM. Held energy spread error improved from 1.237 to 1.092 dB with a negative paired interval. The voiced-fraction interval still included zero. No decoder loss was admitted and the independent panel stays sealed."
     },
     {
       "id": "delivery-retention-eval",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 276,
+  "revision": 277,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1062,14 +1062,14 @@
     {
       "id": "delivery-native-quoted-role-input-control",
       "title": "Compare quotation responses from frozen audio and exact caller text",
-      "status": "running",
-      "note": "Run the two sealed checkpoints on the exact registered transcripts for the quotation and review pairs. Keep the decoder settings, intensity and pinned tools fixed. Compare to the sealed acoustic responses to locate the failure before the Talker."
+      "status": "done",
+      "note": "Both checkpoints produced 1/6 exact quotations from text and 0/6 from audio at the same six role and style settings. Five failures per checkpoint persisted on both inputs. Speakable reviews went from 6/6 on audio to 3/6 on text. All 24 caller-text attempts are sealed and GPU 2 released. The original audio gate remains failed."
     },
     {
       "id": "delivery-native-quotation-context-corpus",
       "title": "Expand quotation coaching with conversation-disjoint source material",
       "status": "running",
-      "note": "Register shared quotation and grounded review scenes from pinned conversational text. Vary placement of the quoted words within the caller request and keep training, validation and held-out conversations disjoint. Check a pilot with the original Talker and frozen recognizer before rendering the full registration."
+      "note": "Registered 54 source conversations across three quotation placements and three disjoint splits. The six-pair original Talker pilot admitted both quote-last pairs and neither quote-first nor quote-middle pair. The full remaining capture is running. Preserve every first-pass miss and compare split repair of failed caller recordings while retaining response WAVs."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

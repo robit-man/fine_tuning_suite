@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 242,
+  "revision": 243,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1054,6 +1054,12 @@
       "note": "The sealed checkpoint 432 quotation miss admitted the continuation. A 63,000 MiB GPU 2 scope became active at 06:50 PST. The 720-update schedule uses the screened expanded corpus, paired-scene priority and pinned typed and acoustic replay positions."
     },
     {
+      "id": "delivery-native-quoted-role-continuation-screen",
+      "title": "Review held-out quoted-role, cue and typed retention results",
+      "status": "waiting",
+      "note": "Freeze 69 held-out acoustic cases and 24 typed cases before the continuation finishes. Verify both arms against the sealed checkpoint, exact evaluation profile and per-attempt logs. A passing screen advances to independent recorded playback checks."
+    },
+    {
       "id": "delivery-native-pause-physical-conversation",
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
@@ -1191,7 +1197,7 @@
       "id": "voice-evaluation-model-timing",
       "title": "Separate model request timing from speech synthesis",
       "status": "done",
-      "note": "Four resident-model requests took 2.33–14.92 seconds to first text and reported 0.78–1.10 seconds of Ollama work. The next request timed out after 50 seconds before headers. A one-shot admission control waits for an unqueued spare slot on the same runner. Chromium verified the browser's model wait and generation states."
+      "note": "Four resident-model requests took 2.33–14.92 seconds to first text and reported 0.78–1.10 seconds of Ollama work. The next request timed out after 50 seconds before headers. One spare-slot control took 1.40 seconds to first text and reported 165 ms of broker admission wait. Chromium verified the model wait and generation states."
     },
     {
       "id": "delivery-native-pause-lab-controls",

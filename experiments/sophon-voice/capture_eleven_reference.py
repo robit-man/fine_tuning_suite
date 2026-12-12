@@ -1,6 +1,7 @@
 """Prepare and capture the registered ElevenLabs listening references."""
 
 import argparse
+from base64 import b64decode
 from datetime import datetime, timezone
 import fcntl
 from hashlib import sha256
@@ -11,14 +12,20 @@ from pathlib import Path
 import re
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import wave
 
 from training_suite.observatory.client import report
 
 
-ROUTES = {"synthesis": ("eleven_v4", ""), "real_time_speech": ("eleven_v4_turbo", "/stream")}
+ROUTES = {
+    "synthesis": ("eleven_v4", "http", "https://api.elevenlabs.io/v1/text-to-dialogue"),
+    "real_time_speech": ("eleven_v4_turbo", "websocket", "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"),
+}
 OUTPUT_FORMAT = "pcm_24000"
+CAPTURE_TIMEOUT = 90
+STOP_STATUSES = {401, 402, 403, 404, 429}
 
 
 def prepare(path, expected, route):
@@ -26,7 +33,7 @@ def prepare(path, expected, route):
     if sha256(data).hexdigest() != expected:
         raise ValueError("reference request registration digest mismatch")
     registration = json.loads(data)
-    model, suffix = ROUTES[route]
+    model, transport, endpoint = ROUTES[route]
     if (registration["schema"] != "phosphor-voice-parity-registration-v1"
             or registration["reference_models"][route] != model or len(registration["cases"]) < 120):
         raise ValueError("reference captures require the registered panel and model")
@@ -45,7 +52,7 @@ def prepare(path, expected, route):
                          "payload": {"text": f"[{direction}] {case['text']}", "model_id": model,
                                      "language_code": registration["language"]}})
     return {"registration_sha256": expected, "route": route, "model_id": model,
-            "output_format": OUTPUT_FORMAT, "endpoint_suffix": suffix, "requests": requests}
+            "output_format": OUTPUT_FORMAT, "transport": transport, "endpoint": endpoint, "requests": requests}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -53,22 +60,84 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def capture_pcm(opener, voice, suffix, key, payload):
-    request = Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}{suffix}?output_format={OUTPUT_FORMAT}",
-                      data=json.dumps(payload).encode(), method="POST",
+class ReferenceCaptureError(ValueError):
+    def __init__(self, message, *, stop=False):
+        super().__init__(message)
+        self.stop = stop
+
+
+def capture_http(opener, endpoint, key, settings, inputs, started):
+    request = Request(f"{endpoint}?{urlencode({'output_format': OUTPUT_FORMAT})}",
+                      data=json.dumps({**settings, "inputs": inputs}).encode(), method="POST",
                       headers={"xi-api-key": key, "Content-Type": "application/json"})
-    started = time.monotonic()
-    with opener.open(request, timeout=90) as response:
+    with opener.open(request, timeout=CAPTURE_TIMEOUT) as response:
         content_type = response.headers.get_content_type()
         if content_type != "application/octet-stream" and not content_type.startswith("audio/"):
-            raise ValueError(f"unexpected reference media type {content_type}")
+            raise ReferenceCaptureError(f"unexpected reference media type {content_type}")
         first = response.read1(4096)
         first_ms = round((time.monotonic() - started) * 1000) if first else None
         pcm = first + response.read()
-        request_id = response.headers.get("request-id")
+        last_ms = round((time.monotonic() - started) * 1000)
+        return pcm, first_ms, last_ms, response.headers.get("request-id")
+
+
+def capture_websocket(endpoint, voice, key, settings, inputs, started):
+    from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
+    from websockets.sync.client import connect
+
+    url = f"{endpoint}?{urlencode({**settings, 'output_format': OUTPUT_FORMAT})}"
+    pcm = bytearray()
+    first_ms = last_ms = None
+    try:
+        with connect(url, additional_headers={"xi-api-key": key}, open_timeout=15, close_timeout=5) as connection:
+            connection.send(json.dumps({"voices": [voice]}))
+            connection.send(json.dumps({"inputs": inputs}))
+            connection.send(json.dumps({"close_socket": True}))
+            while (remaining := started + CAPTURE_TIMEOUT - time.monotonic()) > 0:
+                frame = json.loads(connection.recv(timeout=remaining))
+                if not isinstance(frame, dict):
+                    raise ReferenceCaptureError("unexpected dialogue response frame")
+                if frame.get("error"):
+                    status = frame.get("code")
+                    known = isinstance(status, int) and status in STOP_STATUSES
+                    detail = f" ({status})" if known else ""
+                    raise ReferenceCaptureError(f"provider reported a dialogue error{detail}", stop=known)
+                if audio := frame.get("audio"):
+                    if not isinstance(audio, str):
+                        raise ReferenceCaptureError("unexpected dialogue audio encoding")
+                    pcm.extend(b64decode(audio, validate=True))
+                    last_ms = round((time.monotonic() - started) * 1000)
+                    if first_ms is None:
+                        first_ms = last_ms
+                if frame.get("is_final") is True:
+                    return bytes(pcm), first_ms, last_ms, connection.response.headers.get("request-id")
+            raise ReferenceCaptureError("dialogue socket timed out before its final frame")
+    except InvalidStatus as error:
+        status = error.response.status_code
+        raise ReferenceCaptureError(f"reference WebSocket HTTP {status}", stop=status in STOP_STATUSES) from error
+    except ConnectionClosed as error:
+        code = error.rcvd.code if error.rcvd else None
+        detail = f" (close code {code})" if code is not None else ""
+        raise ReferenceCaptureError(f"dialogue socket ended before its final frame{detail}",
+                                    stop=code in {1008, 4401, 4403, 4429}) from error
+    except TimeoutError as error:
+        raise ReferenceCaptureError("dialogue socket timed out before its final frame") from error
+    except WebSocketException as error:
+        raise ReferenceCaptureError(f"dialogue socket protocol failed ({type(error).__name__})") from error
+
+
+def capture_pcm(opener, voice, plan, key, payload):
+    settings = {"model_id": payload["model_id"], "language_code": payload["language_code"]}
+    inputs = [{"text": payload["text"], "voice_id": voice}]
+    started = time.monotonic()
+    if plan["transport"] == "websocket":
+        result = capture_websocket(plan["endpoint"], voice, key, settings, inputs, started)
+    else:
+        result = capture_http(opener, plan["endpoint"], key, settings, inputs, started)
+    pcm = result[0]
     if not pcm or len(pcm) % 2 or pcm.startswith((b"RIFF", b"ID3", b"OggS")):
-        raise ValueError("reference API returned empty or incomplete PCM16")
-    return pcm, first_ms, round((time.monotonic() - started) * 1000), request_id
+        raise ReferenceCaptureError("reference API returned empty or incomplete PCM16")
+    return result
 
 
 def write_index(path, index):
@@ -100,7 +169,7 @@ def capture_locked(plan, voice, out, key, resume):
         (out / "audio").mkdir()
         write_index(plan_path, plan)
     total = len(plan["requests"])
-    index = {field: plan[field] for field in ("registration_sha256", "route", "model_id", "output_format")}
+    index = {field: plan[field] for field in ("registration_sha256", "route", "model_id", "output_format", "transport", "endpoint")}
     index.update(voice_id=voice, request_plan_sha256=sha256(plan_path.read_bytes()).hexdigest(),
                  expected_attempts=total)
     requests = {row["case"]: row for row in plan["requests"]}
@@ -153,12 +222,14 @@ def capture_locked(plan, voice, out, key, resume):
             write_index(path, index)
             stop = False
             try:
-                pcm, first_ms, total_ms, request_id = capture_pcm(opener, voice, plan["endpoint_suffix"],
-                                                                 key, item["payload"])
+                pcm, first_ms, total_ms, request_id = capture_pcm(opener, voice, plan, key, item["payload"])
             except HTTPError as error:
                 row["error"] = f"reference API HTTP {error.code}"
-                stop = error.code in (401, 402, 403, 404, 429)
+                stop = error.code in STOP_STATUSES
                 error.close()
+            except ReferenceCaptureError as error:
+                row["error"] = str(error)
+                stop = error.stop
             except (URLError, OSError, ValueError, http.client.HTTPException) as error:
                 row["error"] = f"reference capture failed ({type(error).__name__})"
             else:

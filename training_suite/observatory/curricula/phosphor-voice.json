@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 199,
+  "revision": 200,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -993,7 +993,7 @@
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Prepared the fixed 120-prompt request manifests for Eleven v4 and v4 Turbo. Reference audio capture waits for a provider credential and selected voice ID. Independent blind votes and the physical conversation checks follow."
+      "note": "Verified identical text and directions across 120 requests each for Eleven v4 on Text to Dialogue HTTP and v4 Turbo on the dialogue WebSocket. Transport tests passed locally. Provider capture requires the account API key and selected reference voice. Independent blind ratings and the physical conversation checks remain open."
     },
     {
       "id": "voice-evaluation-presentation",

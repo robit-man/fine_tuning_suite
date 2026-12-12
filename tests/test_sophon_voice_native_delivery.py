@@ -2,7 +2,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import sys
-from threading import current_thread
+from threading import Thread, current_thread
 from types import SimpleNamespace
 
 import pytest
@@ -67,10 +67,11 @@ def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_pat
 
     requests = [{"case": name, "text": name, "payload": {"text": name}} for name in ("first", "second", "third")]
     plan = {"registration_sha256": "panel", "route": "synthesis", "model_id": "eleven_v4",
-            "output_format": "pcm_24000", "endpoint_suffix": "", "requests": requests}
+            "output_format": "pcm_24000", "transport": "http", "endpoint": "https://api.elevenlabs.io/v1/text-to-dialogue",
+            "requests": requests}
     calls = []
 
-    def capture_pcm(opener, voice, suffix, key, payload):
+    def capture_pcm(opener, voice, plan, key, payload):
         calls.append(payload["text"])
         if calls == ["first", "second"]:
             raise HTTPError("https://api.elevenlabs.io", 429, "rate limit", None, BytesIO())
@@ -90,6 +91,85 @@ def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_pat
     assert [row["case"] for row in attempts] == ["first", "second", "third"]
     assert attempts[1]["previous_attempts"][0]["error"] == "reference API HTTP 429"
     assert all("error" not in row for row in attempts)
+
+
+def test_reference_v4_sends_a_dialogue_post():
+    from email.message import Message
+    from io import BytesIO
+    from urllib.parse import urlsplit
+
+    import capture_eleven_reference as reference
+
+    model, transport, endpoint = reference.ROUTES["synthesis"]
+    original_pcm = b"\x17\x00" * 60
+
+    def open_request(request, *, timeout):
+        url = urlsplit(request.full_url)
+        assert url.path == "/v1/text-to-dialogue"
+        assert url.query == "output_format=pcm_24000"
+        assert request.get_method() == "POST"
+        assert request.get_header("Xi-api-key") == "fixture-key"
+        assert json.loads(request.data) == {"model_id": "eleven_v4", "language_code": "en",
+                                            "inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]}
+        response = BytesIO(original_pcm)
+        response.headers = Message()
+        response.headers["Content-Type"] = "application/octet-stream"
+        response.headers["request-id"] = "dialogue-request"
+        return response
+
+    pcm, first_ms, last_ms, request_id = reference.capture_pcm(
+        SimpleNamespace(open=open_request), "voice", {"endpoint": endpoint, "transport": transport}, "fixture-key",
+        {"model_id": model, "language_code": "en", "text": "[quietly] Keep this."})
+    assert pcm == original_pcm
+    assert 0 <= first_ms <= last_ms
+    assert request_id == "dialogue-request"
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_reference_v4_turbo_dialogue_socket_requires_final_frame(finished):
+    from base64 import b64encode
+    from urllib.parse import parse_qs, urlsplit
+
+    from websockets.sync.server import serve
+
+    import capture_eleven_reference as reference
+
+    model, transport, endpoint = reference.ROUTES["real_time_speech"]
+    chunks = [b"\x17\x00" * 10, b"\x00\xf9" * 20]
+    requests = []
+
+    def dialogue(connection):
+        requests.append((connection.request.path, connection.request.headers["xi-api-key"],
+                         [json.loads(connection.recv(timeout=3)) for _ in range(3)]))
+        for chunk in chunks:
+            connection.send(json.dumps({"audio": b64encode(chunk).decode()}))
+        connection.send(json.dumps({"is_final_audio_for_turn": True}))
+        if finished:
+            connection.send(json.dumps({"is_final": True}))
+
+    with serve(dialogue, "127.0.0.1", 0) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.socket.getsockname()[1]
+        plan = {"endpoint": f"ws://127.0.0.1:{port}{urlsplit(endpoint).path}", "transport": transport}
+        payload = {"model_id": model, "language_code": "en", "text": "[quietly] Keep this."}
+        if finished:
+            pcm, first_ms, last_ms, _ = reference.capture_pcm(None, "voice", plan, "fixture-key", payload)
+            assert pcm == b"".join(chunks)
+            assert 0 <= first_ms <= last_ms
+        else:
+            with pytest.raises(reference.ReferenceCaptureError, match="before its final frame"):
+                reference.capture_pcm(None, "voice", plan, "fixture-key", payload)
+        server.shutdown()
+        thread.join(timeout=3)
+
+    (path, key, frames), = requests
+    url = urlsplit(path)
+    assert url.path == "/v1/text-to-dialogue/stream-input"
+    assert parse_qs(url.query) == {"model_id": ["eleven_v4_turbo"], "language_code": ["en"], "output_format": ["pcm_24000"]}
+    assert key == "fixture-key"
+    assert frames == [{"voices": ["voice"]}, {"inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]},
+                      {"close_socket": True}]
 
 
 def test_word_control_changes_only_compiled_marked_memory_positions():

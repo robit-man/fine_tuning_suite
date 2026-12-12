@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 178,
+  "revision": 180,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -824,9 +824,23 @@
     {
       "id": "delivery-native-pause-phonetic-protection",
       "title": "Distinguish phonetic closures from inter-word pauses",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "note": "Verified offline phone evidence on 129 training clips. Direct features detected 19/77. The packet-only student tied 21/77 but increased uncertain cuts from two to three."
+    },
+    {
+      "id": "delivery-native-pause-phone-alignment",
+      "title": "Learn word-final protection from transcript-aligned phones",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "113 of 129 clips aligned to 6,141 phones. Offline and distilled fits found 18/77 with one uncertain cut each, compared with baseline 21/77 and two uncertain cuts. No candidate selected."
+    },
+    {
+      "id": "delivery-native-pause-boundary-duration",
+      "title": "Train timing at confirmed native stream boundaries",
       "status": "planned",
       "estimate_minutes": 12,
-      "note": "Develop a separate subword timing check on training audio. Sustained low energy alone did not protect quiet word endings. Keep both independent panels out of training and plan a new qualification split for any selected fit."
+      "note": "Use the existing native stream's confirmed segment boundaries and human pacing targets to train duration control. Keep the within-utterance pause gate and both independent panels in the curriculum."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

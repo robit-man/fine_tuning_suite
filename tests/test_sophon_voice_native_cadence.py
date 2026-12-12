@@ -231,6 +231,39 @@ def test_supplemental_pause_training_keeps_primary_frame_denominators(monkeypatc
     assert result["frame_at_trigger_threshold"]["categories"]["gap"]["frames"] == 2
 
 
+def test_phone_teacher_uses_the_acoustic_receptive_field_center(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from capture_native_pause_phones import convolution_clock
+    from fit_native_pause_phone_student import PHONE_HORIZON, phone_statistics
+
+    stride, field = convolution_clock([10, 3, 3, 3, 3, 2, 2], [5, 2, 2, 2, 2, 2, 2])
+    assert (stride, field) == (320, 400)
+    posterior = np.array([[.95, .05], [.20, .80], [.95, .05]])
+    point = np.array([.030])
+    summary = phone_statistics(posterior, point, 16000, stride, field, 0, [1])[0]
+    np.testing.assert_allclose(summary[[0, 1, 3]], [.8, .8, .8])
+    assert summary[4] == 1.
+    assert np.isclose(summary[5], ((320 + (400 - 1) / 2) / 16000 - .030) / PHONE_HORIZON)
+
+
+def test_phone_alignment_requires_a_blank_between_repeated_phones(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from align_native_pause_phones import best_phone_path, word_boundaries
+
+    blank = np.array([.03, .98, .03])
+    phones = np.array([[.97, .97], [.02, .02], [.97, .97]])
+    np.testing.assert_array_equal(best_phone_path(blank, phones, ("S", "S")), [1, 2, 3])
+    assert best_phone_path(blank[[0, 2]], phones[[0, 2]], ("S", "S")) is None
+    longer = best_phone_path(np.full(70, .01), np.eye(70) * .99, ("S", "T") * 35)
+    np.testing.assert_array_equal(longer, np.arange(1, 140, 2))
+
+    spans, receipt = word_boundaries(np.ones((3, 1)), "unknown", {}, {"0": "<pad>"}, 0, 320, 400, 16000)
+    assert spans == []
+    assert receipt == {"missing": ["unknown"], "status": "unmapped"}
+
+
 def test_acoustic_pause_features_follow_the_emitted_frame_clock(monkeypatch, tmp_path):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

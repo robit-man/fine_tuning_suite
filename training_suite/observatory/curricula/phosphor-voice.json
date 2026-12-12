@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 245,
+  "revision": 246,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1118,15 +1118,14 @@
     {
       "id": "delivery-native-strength-calibration",
       "title": "Calibrate graded whole-utterance delivery on training scripts",
-      "status": "planned",
-      "estimate_minutes": 24,
-      "note": "Compare the original Talker, a zero-strength control and six nonzero strength settings across six styles. Select strength schedules only if grouped training checks preserve words and improve ordering. Reserve independent generation for qualification."
+      "status": "failed",
+      "note": "All 192 waveforms replayed byte for byte. Held training folds ordered 49/72 steps versus 50/72 at the prior schedule, added five edits over 249 words and exceeded the +1 point word-error ceiling. All 24 zero-strength paths matched stock. The independent panel stays sealed."
     },
     {
       "id": "delivery-native-strength-confirmation",
       "title": "Confirm graded delivery on fresh scripts and held-out readers",
       "status": "waiting",
-      "note": "Register new matched human neutral and directed takes across six styles. Verify source audio and keep optimizer, calibration, and prior qualification scripts out of this panel. A candidate must pass training admission before its generated audio is compared here."
+      "note": "48 new pairs and 96 recorded WAVs are sealed across six styles and both held-out readers. The global-gain calibration missed its training screen. The next eligible candidate uses this independent panel."
     },
     {
       "id": "delivery-native-strength-direction",

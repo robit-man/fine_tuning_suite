@@ -151,16 +151,21 @@ class Store:
         with self.lock:
             for stage in self.curricula[curriculum_id]["stages"]:
                 if stage["id"] == stage_id:
+                    estimate_note = fields.pop("note", None) if remaining_workflow else None
                     stage.update({k: v for k, v in fields.items() if v is not None})
                     if remaining_minutes:
                         stage["estimated_end"] = time.time() + remaining_minutes * 60
+                        stage.pop("estimated_note", None)
                         if remaining_workflow is not None:
                             stage["estimated_workflow"] = remaining_workflow
+                            if estimate_note is not None:
+                                stage["estimated_note"] = estimate_note
                         else:
                             stage.pop("estimated_workflow", None)
                     elif remaining_minutes == 0 or fields.get("status") in ("done", "skipped", "failed"):
                         stage.pop("estimated_end", None)
                         stage.pop("estimated_workflow", None)
+                        stage.pop("estimated_note", None)
                     self._bump()
                     break
             else:
@@ -215,6 +220,7 @@ class Store:
             stage["workflows"] = ids
             estimate_owner = stage.get("estimated_workflow")
             estimated_end = stage.get("estimated_end")
+            estimate_note = stage.pop("estimated_note", None)
             active_estimate = estimated_end is not None and (
                 estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
             )
@@ -259,6 +265,8 @@ class Store:
                 stage["eta_kind"] = "revised-estimate"
                 stage["eta_is_estimate"] = True
                 stage["left_seconds"] = round(max(left, 0))
+                if estimate_note is not None:
+                    stage["note"] = estimate_note
                 stage_planned = max(left, 0)
                 covers_other_work = estimate_owner is None or not any(
                     w["id"] != estimate_owner and w["status"] in ("pending", "running", "waiting", "stale")

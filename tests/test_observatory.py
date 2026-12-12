@@ -154,7 +154,21 @@ def test_curriculum_revision_preserves_the_active_validation_estimate(tmp_path, 
     assert stage["estimated_workflow"] == "train"
     assert stage["left_seconds"] == 165
 
+    observatory.store.stage("voice", "fit", remaining_minutes=2, remaining_workflow="train",
+                            note="Thirty voice clips remain")
     definition["revision"] = 3
+    definition["stages"][0]["note"] = "Qualification waits for the selected checkpoint"
+    path.write_text(json.dumps(definition))
+    observatory.load_curricula()
+    [stage] = observatory.store.view()["curricula"][0]["stages"]
+    assert stage["note"] == "Thirty voice clips remain"
+    assert stage["left_seconds"] == 120
+
+    observatory.store.report({"workflow": "train", "status": "done"})
+    [stage] = observatory.store.view()["curricula"][0]["stages"]
+    assert stage["note"] == "Qualification waits for the selected checkpoint"
+
+    definition["revision"] = 4
     definition["stages"][0]["status"] = "done"
     path.write_text(json.dumps(definition))
     observatory.load_curricula()

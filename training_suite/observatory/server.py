@@ -51,7 +51,7 @@ class Observatory:
                             previous = previous_stages.get(stage["id"], {})
                             if stage.get("status") in ("done", "skipped", "failed") or "estimated_end" in stage:
                                 continue
-                            for field in ("estimated_end", "estimated_workflow"):
+                            for field in ("estimated_end", "estimated_workflow", "estimated_note"):
                                 if field in previous:
                                     stage[field] = previous[field]
                         self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})

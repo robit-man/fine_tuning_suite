@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 94,
+  "revision": 97,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -378,8 +378,20 @@
     {
       "id": "delivery-native-emitted-pitch-calibration",
       "title": "Measure near-target retention and correction at smaller emitted pitch updates",
+      "status": "done",
+      "note": "All 203 native waveforms scored and 29 stock replays were exact. At common recognized clocks, the half update reduced median material error 0.022 semitones; the full update reduced it 0.150 but increased near-target error 0.300. The smaller updates still moved near-target pitch."
+    },
+    {
+      "id": "delivery-native-local-pitch-support",
+      "title": "Test local pitch changes with near-target words protected",
+      "status": "done",
+      "note": "All 145 local-probe waveforms scored. Near-target median error change stayed zero at all three clocks. On 39 available material contexts, localization moved median error by -0.110 semitones at registered clocks and +0.050 at per-waveform recognition clocks. The text-memory eligibility fit missed protected contexts on reserved scripts."
+    },
+    {
+      "id": "delivery-native-local-pitch-observed-clock",
+      "title": "Align local pitch changes to recognized stock word timing",
       "status": "waiting",
-      "note": "Render the native-clock gradient at three additional update sizes on the existing 29 optimizer-training prompts. Compare material correction and near-target movement on common original and recognized word clocks."
+      "note": "Use recognized stock word boundaries for material correction and protect the union of registered and recognized near-target neighborhoods. Compare the same emitted update with the original registration on training-only prompts."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

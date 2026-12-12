@@ -105,3 +105,21 @@ def test_terminal_phase_restoration_stays_within_the_current_token():
     result = terminal_fractional_progress(progress, cursor, torch.tensor([-.2318, -.7, -.1, .25]),
                                           torch.tensor([0., 0., .4, 0.]))
     torch.testing.assert_close(result, torch.tensor([9.3485, 9.55, 5.2, 12.0]))
+
+
+def test_native_cursor_target_preserves_zero_and_changes_in_requested_direction(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    from fit_native_cadence_advance import retimed_native_cursor
+
+    native = [0, 0, 1, 2, 2, 3, 4]
+    anchor = {"word_index": 0, "native": {"start_s": .16, "end_s": .64, "posterior_mean": .99}}
+    case = {"anchors": [anchor], "amounts": {}}
+    np.testing.assert_array_equal(retimed_native_cursor(native, case), native[1:])
+    case["amounts"]["word"] = log(1.5)
+    slower = retimed_native_cursor(native, case)
+    assert slower[0] == native[1]
+    assert np.all(np.diff(slower) >= 0) and slower[2] < native[3]
+    case["amounts"]["word"] = log(.75)
+    faster = retimed_native_cursor(native, case)
+    assert faster[3] > native[4] and faster[-1] == native[-1]

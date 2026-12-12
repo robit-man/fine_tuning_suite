@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 134,
+  "revision": 137,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -576,9 +576,26 @@
     {
       "id": "delivery-native-cadence-phase-qualification",
       "title": "Qualify fractional restoration on the full native cadence panel",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Generate all three strengths with the tested fractional restoration inside the protected ending. Verify zero identity and compare native endings, cadence, words and the pinned cloned voice on both recognizers."
+      "status": "failed",
+      "note": "All 255 speech renders scored. Zero strength matched stock on 51 of 51 cases. All three strengths removed the added tails. At unit strength both recognizers tied stock word errors over 453 words and median clone similarity tied. Speech timing missed both gates."
+    },
+    {
+      "id": "delivery-native-cadence-quiet-gap-capacity",
+      "title": "Measure possible pause changes inside quiet original audio packets",
+      "status": "done",
+      "note": "Across 303 original Talker training pairs, only 18 of 1,910 aligned gaps could change by more than 1 ms under the tested quiet and packet limits. This capacity check generated no new audio."
+    },
+    {
+      "id": "delivery-native-cadence-generated-target-fit",
+      "title": "Fit cadence changes against the original Talker's generated timing",
+      "status": "failed",
+      "note": "All 1,212 updates completed. The first epoch lowered whole cursor error from 0.6821 to 0.6528 on 51 held pairs while local error rose from 0.5242 to 0.5261. All four epochs missed the local criterion."
+    },
+    {
+      "id": "delivery-native-cadence-weight-screen",
+      "title": "Select a local cadence loss on disjoint training scripts",
+      "status": "failed",
+      "note": "Completed 8,484 case updates. Three disjoint training folds selected local loss weight 2. On 51 held pairs, the best whole cursor error fell from 0.6821 to 0.6527 tokens, while local error rose from 0.5242 to 0.5258. No checkpoint qualified for generated audio."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

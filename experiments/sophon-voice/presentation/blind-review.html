@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Voice listening review</title>
+  <title>$title</title>
   <link rel="stylesheet" href="observatory.css">
   <link rel="stylesheet" href="report.css">
   <script src="blind-review.js" defer></script>
@@ -24,21 +24,21 @@
     }
   </style>
 </head>
-<body data-review-id="$review_id">
+<body data-review-id="$review_id" data-rating-criteria="$criteria" data-rating-item="$item">
   <header class="bar">
     <div class="brand"><span class="mark" aria-hidden="true"></span>Voice evaluation</div>
     <div class="bar-tools"><button type="button" class="control" id="download-ratings" hidden>Download ratings CSV</button></div>
   </header>
   <main class="review-main">
     <section class="card" aria-labelledby="review-title">
-      <h1 class="cur-title" id="review-title">Voice listening review</h1>
-      <p>Play both takes at the same volume. Choose the more natural take and the take that better follows the direction. Leave a rating blank if you cannot judge it.</p>
-      <noscript><p><a href="ratings.csv" download>Download the blank ratings CSV</a> to record A, B, or tie.</p></noscript>
+      <h1 class="cur-title" id="review-title">$title</h1>
+      <p>$instructions</p>
+      <noscript><p><a href="ratings.csv" download>Download the blank ratings CSV</a> to record your choices.</p></noscript>
       <p id="review-progress" role="status" hidden></p>
     </section>
-    <nav class="card" id="review-navigation" aria-label="Listening pairs" hidden>
+    <nav class="card" id="review-navigation" aria-label="Listening $items" hidden>
       <button type="button" class="control" id="previous-pair">Previous</button>
-      <select id="select-pair" aria-label="Listening pair"></select>
+      <select id="select-pair" aria-label="Listening $item"></select>
       <button type="button" class="control" id="next-pair">Next</button>
     </nav>
     $pairs

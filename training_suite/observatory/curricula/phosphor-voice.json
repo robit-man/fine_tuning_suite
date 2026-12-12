@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 230,
+  "revision": 232,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -230,6 +230,18 @@
       "title": "Test capitalization and hyphens on pronunciation development cases",
       "status": "done",
       "note": "Scored 200 exact native replays over two render schedules. Identical-input PCM controls improved from 7/8 to 8/8 with one render opportunity per step. Both schedules ranked the requested phones first in 10/20 lowercase takes and 6/20 original respellings. Lowercase had fewer exact surrounding-word transcripts. Pronunciation qualification remains open."
+    },
+    {
+      "id": "expression-human-lexical-stress",
+      "title": "Check word stress on original human recordings",
+      "status": "done",
+      "note": "Evaluated 60 original human recordings with distinct calibration and held words and speakers. On 29 held recordings relative level agreed with dictionary stress 16 times, pitch 12 and the fitted comparison 14. The fit was unavailable on ten held recordings. Audible stress qualification remains open."
+    },
+    {
+      "id": "expression-human-lexical-stress-listening",
+      "title": "Collect blind judgments of audible word stress",
+      "status": "waiting",
+      "note": "A blinded worksheet contains 29 original human readings and 20 original Talker recordings. Original audio is preserved. Listener choices distinguish the first syllable, second syllable, even stress and unclear speech."
     },
     {
       "id": "delivery-native-causal-terminal-runtime",

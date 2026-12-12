@@ -1,6 +1,7 @@
 const pairs = Array.from(document.querySelectorAll(".review-pair"));
 const reviewId = document.body.dataset.reviewId;
-const criteria = ["naturalness", "instruction_adherence"];
+const criteria = (document.body.dataset.ratingCriteria || "naturalness instruction_adherence").split(" ");
+const itemName = document.body.dataset.ratingItem || "pair";
 const storageKey = `phosphor-blind-review-${reviewId}`;
 const chooser = document.querySelector("#select-pair");
 const previous = document.querySelector("#previous-pair");
@@ -51,13 +52,13 @@ function restore() {
       const selected = Array.from(field.querySelectorAll("input")).find(input => input.value === saved[index]);
       if (selected) selected.checked = true;
     });
-    if (typeof saved[2] === "string") notes.value = saved[2];
+    if (typeof saved[criteria.length] === "string") notes.value = saved[criteria.length];
   }
 }
 
 function updateProgress() {
   const complete = pairs.filter(pair => readPair(pair).slice(0, criteria.length).every(Boolean)).length;
-  progress.textContent = `${complete} of ${pairs.length} pairs rated`;
+  progress.textContent = `${complete} of ${pairs.length} ${itemName}s rated`;
 }
 
 function show(index, moveFocus = false) {
@@ -80,9 +81,10 @@ function csvCell(text) {
 function exportRatings() {
   const rows = [["case", ...criteria, "notes", "review_id"]];
   for (const pair of pairs) {
-    const [naturalness, adherence, notes] = readPair(pair);
+    const ratings = readPair(pair);
+    const notes = ratings.pop();
     const safeNotes = /^[\s]*[=+@-]/.test(notes) ? `'${notes}` : notes;
-    rows.push([pair.dataset.case, naturalness, adherence, safeNotes, reviewId]);
+    rows.push([pair.dataset.case, ...ratings, safeNotes, reviewId]);
   }
   const contents = rows.map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
   const url = URL.createObjectURL(new Blob([contents], { type: "text/csv;charset=utf-8" }));
@@ -101,7 +103,7 @@ function navigate(index) {
 }
 
 pairs.forEach((pair, index) => {
-  chooser.add(new Option(`Pair ${index + 1} of ${pairs.length}`, String(index)));
+  chooser.add(new Option(`${itemName[0].toUpperCase()}${itemName.slice(1)} ${index + 1} of ${pairs.length}`, String(index)));
   pair.addEventListener("input", () => {
     save();
     updateProgress();

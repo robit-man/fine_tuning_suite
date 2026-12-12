@@ -54,9 +54,14 @@ def review_pair(case, item, clips):
             f'<label class="review-note">Notes (optional)<textarea name="notes" rows="2"></textarea></label></article>')
 
 
-def write_review_page(out, review_id, pairs):
+def write_review_page(out, review_id, pairs, *, title="Voice listening review", criteria=CRITERIA, item="pair",
+                      instructions="Play both takes at the same volume. Choose the more natural take and the "
+                                   "take that better follows the direction. Leave a rating blank if you cannot judge it."):
     page = Template((ASSETS / "blind-review.html").read_text(encoding="utf-8"))
-    (out / "index.html").write_text(page.substitute(review_id=review_id, pairs="\n".join(pairs)), encoding="utf-8")
+    (out / "index.html").write_text(page.substitute(review_id=escape(review_id), pairs="\n".join(pairs),
+                                                  title=escape(title), criteria=escape(" ".join(criteria)),
+                                                  item=escape(item), items=escape(item + "s"),
+                                                  instructions=escape(instructions)), encoding="utf-8")
     for name in ("blind-review.js", "report.css"):
         copyfile(ASSETS / name, out / name)
     copyfile(ASSETS.parents[2] / "training_suite/observatory/static/style.css", out / "observatory.css")

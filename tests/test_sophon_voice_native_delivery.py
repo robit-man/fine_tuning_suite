@@ -102,6 +102,39 @@ def test_pronunciation_comparison_requires_every_registered_arm(tmp_path):
         read_inputs(registration(["stock", "directed", "directed"]))
 
 
+def test_word_stress_review_seals_labels_and_retains_unrated_clips(tmp_path):
+    from word_stress_review import COLUMNS, prepare, score
+
+    audio = tmp_path / "recording.wav"
+    with wave.open(str(audio), "wb") as handle:
+        handle.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        handle.writeframes(bytes(480))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"cases": [
+        {"id": identity, "text": "The longer word is here.", "word": "longer", "file": audio.name,
+         "sha256": digest(audio), "expected": "FIRST", "group": "private-source"}
+        for identity in ("one", "two")
+    ]}))
+    out, key = tmp_path / "review", tmp_path / "private.json"
+    prepare(manifest, digest(manifest), out, key)
+    assert key.stat().st_mode & 0o777 == 0o600
+    page = (out / "index.html").read_text()
+    assert "private-source" not in page and audio.name not in page
+    assert page.count('data-criterion="stress"') == 2
+    organizer = json.loads(key.read_text())
+    assert all(digest(out / case["review_file"]) == digest(audio) for case in organizer["cases"].values())
+    ratings = tmp_path / "responses.csv"
+    case = next(iter(organizer["cases"]))
+    with ratings.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(COLUMNS)
+        writer.writerow((case, "FIRST", "", organizer["review_id"]))
+    scored = score(key, digest(key), [ratings])
+    assert scored["reviewers"][0]["groups"]["private-source"] == {
+        "registered": 2, "matches_expected": 1, "unrated": 1,
+    }
+
+
 def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
     panel = [["delivery-dev-0001", "en", "Keep the note."], ["delivery-dev-0002", "en", "Try again."]]
     native = tmp_path / "stock" / "happy" / "stock"

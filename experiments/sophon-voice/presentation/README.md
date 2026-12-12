@@ -33,6 +33,12 @@ Run `voice_parity_review.py prepare` with the pinned registration and both compl
 
 Run `voice_parity_review.py score` with the original packet, the pinned organizer key and one CSV per reviewer. Each new CSV carries its packet ID, so keep that column intact if entering ratings manually. Preserve unavailable takes and unrated pairs in the study denominator. Keep fixture browser ratings and exploratory within-model comparisons separate from independent provider qualification evidence.
 
+### Listen for word stress
+
+Use `word_stress_review.py prepare` with a pinned manifest containing a `cases` array. Each entry gives `id`, `text`, `word`, `file`, `sha256`, `group` and `expected`. Set `expected` to `FIRST` or `SECOND` from the chosen reference before opening the worksheet. Record whether that reference comes from a dictionary, a generated direction, or an independent annotation. Include original 24 kHz mono PCM16 recordings with the target word in context.
+
+`prepare` takes `--manifest`, `--manifest-sha256`, `--out` and `--key`. Keep the key outside the reviewer directory. Reviewers listen at a fixed system volume and choose the stronger syllable, even stress, or unclear speech. Have each person return their own packet-bound CSV. Run `word_stress_review.py score` with `--key`, `--key-sha256`, `--ratings` and `--out`. The result gives complete denominators by registered source group and keeps even, unclear, and unrated recordings distinct. Treat dictionary and prompt expectations as comparison labels. Human stress agreement and voice naturalness require their own listener evidence.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

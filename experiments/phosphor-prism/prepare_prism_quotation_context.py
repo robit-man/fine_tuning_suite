@@ -33,6 +33,11 @@ def identity(text):
     return tuple(re.findall(r"\w+", text.casefold()))
 
 
+def review_response(shape, text):
+    evidence = " ".join(text.split()[:4]).lower().rstrip(",")
+    return f"It is a {shape}. The line begins with {evidence}."
+
+
 def order_seed(name, value):
     return sha256(f"prism-quotation-context-20261212/{name}/{value}".encode()).digest()
 
@@ -93,20 +98,21 @@ def register(args):
                 match = next((sample for sample in candidates if sample[1] == fold and sample[3] == shape
                               and sample[5]["conversation_id"] not in used_conversations
                               and identity(sample[4]) not in reserved
+                              and identity(review_response(shape, sample[4])) not in reserved
                               and identity(sample[4])[:4] not in used_openings), None)
                 if match is None:
                     raise ValueError(f"Insufficient fresh {fold} {shape} conversation turns")
                 _, _, name, _, text, turn = match
-                evidence = " ".join(text.split()[:4]).lower().rstrip(",")
+                feedback = review_response(shape, text)
                 name = "context-" + name
                 selected.append({"name": name, "split": fold, "emotion": "neutral", "line": text,
-                                 "feedback": f"It is a {shape}. The line begins with {evidence}.",
+                                 "feedback": feedback,
                                  "perform_prompt": prompts[0], "review_prompt": prompts[1]})
                 source_rows.append({"scene": name, "split": fold, "position": layout, "sentence_type": shape, "source_turn": turn})
                 balance[fold, layout, shape] += 1
                 used_conversations.add(turn["conversation_id"])
                 used_openings.add(identity(text)[:4])
-                reserved.add(identity(text))
+                reserved.update((identity(text), identity(feedback)))
     args.out.mkdir(mode=0o700)
     path = args.out / "scenes.json"
     path.write_text(json.dumps(selected, indent=2) + "\n")

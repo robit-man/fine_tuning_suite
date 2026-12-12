@@ -6,6 +6,8 @@ from math import isfinite
 from pathlib import Path
 
 import numpy as np
+from scipy.optimize import minimize
+from sklearn.feature_extraction import DictVectorizer
 from sklearn.model_selection import GroupKFold
 
 from audit_opening_breath import digest, read_pinned, words, write_json
@@ -119,6 +121,78 @@ def error(rows, predictions):
             for name, values in predictions.items()}
 
 
+def fit_worst_clock(rows):
+    """Fit a shared offset that minimizes the larger script-macro clock error."""
+    scripts = Counter(row["script_sha256"] for row in rows)
+    weights = np.array([1. / (len(scripts) * scripts[row["script_sha256"]]) for row in rows])
+    fitter = DictVectorizer(sparse=False)
+    matrix = fitter.fit_transform([row["features"] for row in rows])
+    design = np.column_stack((matrix, np.ones(len(rows))))
+    target = np.array([[row["target"][clock]["delta_s"] for clock in CLOCKS] for row in rows])
+    fixed = np.maximum(weights @ abs(target), 1e-6)
+    # Scale the contextual ridge coefficient to the script and error scales.
+    penalty = 4. / (len(scripts) * float(fixed.mean())**2)
+
+    def clock_risk(params):
+        residual = (design @ params[:-1])[:, None] - target
+        smooth = np.sqrt(residual**2 + .01**2)
+        error = (weights @ smooth) / fixed
+        slope = ((weights[:, None] * residual / smooth).T @ design) / fixed[:, None]
+        return params[-1] - error, np.column_stack((-slope, np.ones(len(CLOCKS))))
+
+    def regularized(params):
+        coefficients = params[:-2]
+        return params[-1] + penalty * float(coefficients @ coefficients)
+
+    def regularized_gradient(params):
+        return np.r_[2 * penalty * params[:-2], 0., 1.]
+
+    initial = np.r_[np.zeros(design.shape[1]), max(weights @ np.sqrt(target**2 + .01**2) / fixed)]
+    solution = minimize(regularized, initial, jac=regularized_gradient, method="SLSQP",
+                        constraints=[{"type": "ineq", "fun": lambda x: clock_risk(x)[0],
+                                      "jac": lambda x: clock_risk(x)[1]},
+                                     {"type": "ineq", "fun": lambda x: design @ x[:-1] + STOCK_GAP_S,
+                                      "jac": lambda _: np.column_stack((design, np.zeros(len(rows))))}],
+                        options={"maxiter": 250, "ftol": 1e-10})
+    if not solution.success or not np.isfinite(solution.x).all() or min(clock_risk(solution.x)[0]) < -1e-6:
+        raise ValueError(f"The two-clock pacing fit did not converge: {solution.message}")
+    return {"features": fitter.get_feature_names_out().tolist(), "coefficients": solution.x[:-2].tolist(),
+            "intercept": float(solution.x[-2])}
+
+
+def compare_robust(args):
+    reference = read_pinned(args.frozen_fit, args.frozen_fit_sha256)
+    if reference["selected_on_training_folds"] != "context" or not reference["passed_target_gate"]:
+        raise ValueError("The robust comparison needs the qualified contextual baseline")
+    train, optimizer = ([row for row in reference["rows"] if row["split"] == split] for split in ("train", "dev"))
+    scripts = [row["script_sha256"] for row in train]
+    if (len(set(scripts)) < 4 or not optimizer
+            or set(scripts) & {row["script_sha256"] for row in optimizer}
+            or {row["speaker"] for row in train} & {row["speaker"] for row in optimizer}):
+        raise ValueError("Robust fitting requires separate optimizer scripts and readers")
+    out_of_fold = np.empty(len(train))
+    for left, right in GroupKFold(n_splits=4).split(train, groups=scripts):
+        weights = fit_worst_clock([train[index] for index in left])
+        out_of_fold[right] = [context_offset(train[index]["features"], weights) for index in right]
+    training_score = error(train, {"robust": out_of_fold})["robust"]
+    before = reference["train_oof_mae_s"]["context"]
+    passed_training = all(training_score[clock] < before[clock] for clock in CLOCKS)
+    result = {"scope": "Training-only, script-grouped comparison against the contextual segment pacing fit",
+              "frozen_fit_sha256": args.frozen_fit_sha256, "source_sha256": digest(Path(__file__)),
+              "train_rows": len(train), "train_scripts": len(set(scripts)),
+              "training_oof_mae_s": {"context": before, "robust": training_score},
+              "training_oof_predictions": out_of_fold.tolist(),
+              "passed_training": passed_training, "passed_optimizer": False}
+    if passed_training:
+        weights = fit_worst_clock(train)
+        predicted = np.array([context_offset(row["features"], weights) for row in optimizer])
+        score = error(optimizer, {"robust": predicted})["robust"]
+        before = reference["dev_mae_s"]["context"]
+        result.update(optimizer_rows=len(optimizer), optimizer_mae_s={"context": before, "robust": score},
+                      passed_optimizer=all(score[clock] < before[clock] for clock in CLOCKS), parameters=weights)
+    write_json(args.out, result)
+
+
 def load_measurements(args):
     corpus = read_pinned(args.manifest, args.manifest_sha256)
     ctc = read_pinned(args.ctc, args.ctc_sha256)
@@ -218,6 +292,7 @@ if __name__ == "__main__":
     commands = cli.add_subparsers(required=True)
     for name, handler, sources in (("whisper-plan", bind_whisper, ("manifest", "ctc")),
                                   ("fit", fit, ("manifest", "ctc", "whisper", "whisper-plan")),
+                                  ("compare-robust", compare_robust, ("frozen-fit",)),
                                   ("qualify", qualify, ("manifest", "ctc", "whisper", "whisper-plan", "frozen-fit"))):
         command = commands.add_parser(name)
         for source in sources:

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 289,
+  "revision": 292,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -976,6 +976,12 @@
       "note": "Rendered 14 comparisons with six original Talker pieces. All 14 zero-strength files matched stock, all 42 adjacent strength steps moved in the intended direction, and all 140 voiced segment copies matched the source PCM."
     },
     {
+      "id": "delivery-native-pause-boundary-two-clock-fit",
+      "title": "Fit cadence against both word clocks",
+      "status": "failed",
+      "note": "Scored all 60 original training boundaries across 16 grouped scripts. Timing MAE increased from 170 to 189 ms on CTC and from 206 to 227 ms on Whisper. Optimizer and independent panels remained sealed."
+    },
+    {
       "id": "delivery-native-pause-boundary-generated-score",
       "title": "Score recognized words and timing in the generated segment comparison",
       "status": "done",
@@ -1094,15 +1100,14 @@
     {
       "id": "delivery-native-quoted-role-placement-supplement",
       "title": "Expand reserved first, middle and last quotation coverage",
-      "status": "waiting",
-      "estimate_minutes": 20,
-      "note": "Register and screen 36 additional held-out conversations with no source or quote overlap. Preserve all exclusions. Keep these fixtures outside training, checkpoint selection and the original qualification gate."
+      "status": "done",
+      "note": "Both lexical passes finished for 36 held-out conversations. The first, middle and last placements admitted 6, 3 and 9 scenes. The receipt records 17 lexical misses and one reply overlap. All 36 remain outside training and checkpoint selection."
     },
     {
       "id": "delivery-native-quoted-role-supplement-qualification",
       "title": "Evaluate the newly reserved quotation conversations",
       "status": "waiting",
-      "note": "Freeze all admitted fresh held-out cases before viewing candidate replies. Wait for the original native gate and the first placement evaluation to release their GPU scopes. Report complete arm counts and review labels across placements."
+      "note": "The sealed 216-attempt comparison binds all 36 source reservations and the 18 admitted scenes. It waits for the original native gate and first placement evaluation to release their GPU scopes. Report complete arm counts and review labels across placements."
     },
     {
       "id": "delivery-native-pause-physical-conversation",

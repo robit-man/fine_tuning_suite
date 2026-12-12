@@ -289,6 +289,21 @@ def test_segment_pause_targets_require_two_clocks_at_the_same_boundary(monkeypat
     assert np.isclose(kept[0]["target"]["whisper"]["delta_s"], .24)
 
 
+def test_robust_pacing_keeps_offsets_inside_the_editable_gap(monkeypatch):
+    import pytest
+
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from fit_native_segment_pause import fit_worst_clock
+    from training_suite.sophon_segment_pacing import STOCK_GAP_S, context_offset
+
+    features = {"style": "whisper", "boundary_kind": "sentence", "prior_segment_words": 3.}
+    rows = [{"features": features, "script_sha256": str(index),
+             "target": {"ctc": {"delta_s": -.22}, "whisper": {"delta_s": -.33}}} for index in range(4)]
+    model = fit_worst_clock(rows)
+    assert context_offset(features, model) == pytest.approx(-STOCK_GAP_S)
+
+
 def test_segment_pause_render_changes_only_confirmed_gap_samples(monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

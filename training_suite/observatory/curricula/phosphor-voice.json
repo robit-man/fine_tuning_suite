@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 281,
+  "revision": 282,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1246,9 +1246,15 @@
     {
       "id": "delivery-native-phrase-checkpoint-blend",
       "title": "Test whether learned voicing and energy conditions transfer together",
+      "status": "failed",
+      "note": "All 51 cases and six arms completed. Warm and terminal controls reproduced. The quarter blend improved combined loss, voicing and energy, and its pitch MAE rose from 1.84778 to 1.84865 semitones. No blend qualified. GPU 1 release verified."
+    },
+    {
+      "id": "delivery-native-phrase-trained-blend",
+      "title": "Learn the phrase blend on training recordings",
       "status": "waiting",
-      "estimate_minutes": 12,
-      "note": "Replay the warm start and both learned endpoints on all 51 registered optimizer cases. Evaluate three frozen convex blends with the same strict loss, pitch, voicing and energy screen. Require the endpoint controls to reproduce their original measurements before selecting an arm."
+      "estimate_minutes": 18,
+      "note": "Fit the blend coefficient on 36 length-stratified recordings from the original training split. Verify the warm start and endpoint controls and score only the training-selected blend on the 51 optimizer checks. Keep all four unchanged requirements and the sealed generated panel."
     },
     {
       "id": "delivery-native-phrase-generated",

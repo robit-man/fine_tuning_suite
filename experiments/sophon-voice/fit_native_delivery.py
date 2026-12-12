@@ -547,9 +547,10 @@ def fit(args):
         return report
 
     @torch.no_grad()
-    def score_conditions(tables):
+    def score_conditions(tables, *, subset=None, phase=None):
         metrics = {name: Counter() for name in tables}
-        subset = groups["validation"]
+        if subset is None:
+            subset = groups["validation"]
         for index, key in enumerate(subset, 1):
             style = by_style[links[key]["style"]]
             for name, vectors in tables.items():
@@ -558,14 +559,17 @@ def fit(args):
                 metrics[name]["loss"] += float(loss)
             if phrase_fit and len(tables) == 1:
                 print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key}), flush=True)
-            if len(tables) > 1:
+            if phase:
+                print(json.dumps({"phase": phase, "done": index, "total": len(subset), "key": key,
+                                  "arms": len(tables)}), flush=True)
+            elif len(tables) > 1:
                 print(f"review {index}/{len(subset)} {key} scored {len(tables)} arms", flush=True)
         return {name: score_summary(values, len(subset)) for name, values in metrics.items()}
 
     if args.checkpoint_review:
         from review_native_pitch_checkpoints import run as review_checkpoints
 
-        review_checkpoints(args, contract, model, controls, score_conditions)
+        review_checkpoints(args, contract, model, controls, score_conditions, training_keys=groups["train"])
         return
 
     @torch.no_grad()

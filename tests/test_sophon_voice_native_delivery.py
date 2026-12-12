@@ -39,10 +39,11 @@ def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(
         "energy": (torch.tensor([[0.0, 4.0]]), {"baseline": parent, "history": [energy_fit]}),
     }
     monkeypatch.setattr(review, "endpoint_conditions", lambda item, *_: endpoints[item["name"]])
-    monkeypatch.setattr(review, "read_pinned", lambda *_: {
+    registration = {
         "scope": "reserved phrase optimizer validation", "endpoints": [left, right],
         "fractions": [.125, .25], "parent_fit_sha256": "parent",
-    })
+    }
+    monkeypatch.setattr(review, "read_pinned", lambda *_: registration)
     contract = {"initial_fit_sha256": "parent", "phrase_fit_sha256": "phrase"}
     args = SimpleNamespace(checkpoint_review=None, checkpoint_review_sha256=None, out=tmp_path)
 
@@ -67,6 +68,27 @@ def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(
 
     with pytest.raises(ValueError, match="does not reproduce"):
         review.run(args, contract, None, lambda _: torch.zeros((1, 2)), mismatched_scores)
+
+    registration.update(scope="fit phrase blend on registered training scripts", training_cases=["train-script"])
+    fitted = tmp_path / "trained"
+    fitted.mkdir()
+    args.out = fitted
+
+    def fit_and_validate(tables, *, subset=None, phase):
+        if phase == "phrase-blend-training":
+            assert subset == ["train-script"]
+            return {**scores(tables), "arm-2": dict.fromkeys(parent, 1.0)}
+        assert phase == "phrase-blend-validation"
+        assert subset is None and list(tables) == ["parent", "arm-1", "arm-2", "arm-4"]
+        return {"parent": parent, "arm-1": voice_fit, "arm-2": parent, "arm-4": energy_fit}
+
+    review.run(args, contract, None, lambda _: torch.zeros((1, 2)), fit_and_validate, training_keys=["train-script"])
+    summary = json.loads((fitted / "summary.json").read_text())
+    assert summary["training"]["selection"]["fraction"] == .125
+    assert [arm["fraction"] for arm in summary["review"]] == [0, .125, 1]
+    assert summary["best"] is None
+    with pytest.raises(ValueError, match="original training split"):
+        review.run(args, contract, None, lambda _: torch.zeros((1, 2)), fit_and_validate, training_keys=["another-script"])
 
 
 def test_contextual_cue_measurement_protects_words_on_both_clocks():

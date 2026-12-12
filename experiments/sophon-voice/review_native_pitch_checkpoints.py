@@ -72,14 +72,34 @@ def verify_phrase_controls(scores, arms, progress):
             raise ValueError(f"{name} does not reproduce its archived phrase loss and error measurements")
 
 
+def phrase_improves(candidate, parent):
+    return all(candidate[key] < parent[key] for key in PHRASE_FIELDS)
+
+
+def fit_phrase_fraction(cases, arms, candidates, score):
+    scores = score(candidates, subset=cases, phase="phrase-blend-training")
+    parent = scores["parent"]
+    fitted = [{**arm, "metrics": scores[arm["arm"]], "admitted": phrase_improves(scores[arm["arm"]], parent)}
+              for arm in arms]
+    selection = min((arm for arm in fitted[1:-1] if arm["admitted"]),
+                    key=lambda arm: arm["metrics"]["loss"], default=None)
+    return {"baseline": parent, "arms": fitted, "selection": selection}
+
+
 @torch.no_grad()
-def run(args, contract, model, controls, score):
+def run(args, contract, model, controls, score, *, training_keys=()):
     registration = read_pinned(args.checkpoint_review, args.checkpoint_review_sha256)
     endpoints = registration["endpoints"]
     fractions = registration["fractions"]
     names = [item["name"] for item in endpoints]
     phrase = "phrase_fit_sha256" in contract
+    training_cases = registration.get("training_cases")
     scope = "reserved phrase optimizer validation" if phrase else "reserved optimizer validation"
+    if training_cases is not None:
+        scope = "fit phrase blend on registered training scripts"
+        if (not phrase or not training_cases or len(training_cases) != len(set(training_cases))
+                or not set(training_cases).issubset(training_keys)):
+            raise ValueError("phrase fraction fitting requires distinct cases in the original training split")
     if (registration["scope"] != scope or not names or len(set(names)) != len(names)
             or not fractions or fractions != sorted(set(fractions)) or not 0 < fractions[0] <= fractions[-1] <= 1
             or (phrase and (len(endpoints) != 2 or fractions[-1] >= 1
@@ -101,19 +121,35 @@ def run(args, contract, model, controls, score):
                 candidates[arm] = torch.lerp(parent, vectors, fraction)
                 arms.append({"arm": arm, "endpoint": item["name"], "endpoint_sha256": item["sha256"],
                              "fraction": fraction})
-    scores = score(candidates)
+    training = None
+    if training_cases is not None:
+        training = fit_phrase_fraction(training_cases, arms, candidates, score)
+        if training["selection"] is None:
+            _json(args.out / "summary.json", {**contract, "epochs": [], "review": [], "best": None,
+                                            "review_source_sha256": sha256(Path(__file__)), "training": training})
+            return
+        choice = training["selection"]["arm"]
+        arms = [arms[0], next(arm for arm in arms if arm["arm"] == choice), arms[-1]]
+        candidates = {name: candidates[name] for name in ("parent", *(arm["arm"] for arm in arms))}
+        scores = score(candidates, phase="phrase-blend-validation")
+    else:
+        scores = score(candidates)
     baseline = scores["parent"]
     if phrase:
         verify_phrase_controls(scores, arms, progress)
     for arm in arms:
         arm["metrics"] = scores[arm["arm"]]
-        arm["admitted"] = (all(arm["metrics"][key] < baseline[key] for key in PHRASE_FIELDS) if phrase
+        arm["admitted"] = (phrase_improves(arm["metrics"], baseline) if phrase
                            else qualifies(arm["metrics"], baseline))
-    selected = min((arm for arm in arms if arm["admitted"]), key=lambda arm: arm["metrics"]["loss"], default=None)
+    eligible = arms if training is None else arms[1:-1]
+    selected = min((arm for arm in eligible if arm["admitted"]), key=lambda arm: arm["metrics"]["loss"], default=None)
     if selected is not None:
         path = args.out / "conditions.safetensors"
         _atomic(path, lambda file: file.write(save({"global_condition": candidates[selected["arm"]].cpu().contiguous()})))
         selected = {**selected, "condition_sha256": sha256(path)}
         _json(args.out / "best.json", selected)
-    _json(args.out / "summary.json", {**contract, "baseline": baseline, "epochs": [], "review": arms,
-                                    "review_source_sha256": sha256(Path(__file__)), "best": selected})
+    summary = {**contract, "baseline": baseline, "epochs": [], "review": arms,
+               "review_source_sha256": sha256(Path(__file__)), "best": selected}
+    if training is not None:
+        summary["training"] = training
+    _json(args.out / "summary.json", summary)

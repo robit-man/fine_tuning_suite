@@ -32,7 +32,10 @@ def cohort(path, per_label):
     return [(group, audio[group]) for group in groups]
 
 
-def load_decoder(path):
+def load_decoder(path, *, device="cuda"):
+    if device == "cpu":
+        model = WhisperModel(str(path), device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+        return model, None
     gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not gpu.startswith("GPU-") or "," in gpu or ctranslate2.get_cuda_device_count() != 1:
         raise RuntimeError("the transcription pilot requires one broker-scoped CUDA device")

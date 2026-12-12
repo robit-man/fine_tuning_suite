@@ -1,0 +1,286 @@
+[
+  {
+    "name": "expansion-closing-shift",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "Would you turn out the lights before you go?",
+    "feedback": "It sounds like a small favor between coworkers. The question keeps the request friendly.",
+    "perform_prompt": "For the closing scene, just speak my dialogue. {line}",
+    "review_prompt": "Does the closing line sound friendly? {line}"
+  },
+  {
+    "name": "expansion-back-gate",
+    "split": "train",
+    "emotion": "fear",
+    "line": "The back gate moved. Please stay with me.",
+    "feedback": "The first sentence creates uncertainty. The second makes the fear personal.",
+    "perform_prompt": "Read these words as someone trying to stay brave. {line}",
+    "review_prompt": "Tell me where the tension comes from in this draft. {line}",
+    "focus": ["back gate", "stay with me"],
+    "cue": "[breath]"
+  },
+  {
+    "name": "expansion-window-seat",
+    "split": "train",
+    "emotion": "joy",
+    "line": "They saved us a seat by the window.",
+    "feedback": "The detail about the window makes the welcome feel thoughtful.",
+    "perform_prompt": "Give me a delighted reading of this exact sentence. {line}",
+    "review_prompt": "What makes this line feel like a welcome? {line}",
+    "focus": ["saved us", "by the window"],
+    "cue": "[laughter]"
+  },
+  {
+    "name": "expansion-wet-coat",
+    "split": "train",
+    "emotion": "anger",
+    "line": "That coat is soaking wet. Move it off my chair.",
+    "feedback": "The first sentence gives the reason. The second sounds sharp because the speaker drops the explanation.",
+    "perform_prompt": "Play the annoyed character and use my words. {line}",
+    "review_prompt": "Which part of this dialogue makes the speaker sound impatient? {line}",
+    "focus": ["soaking wet", "off my chair"]
+  },
+  {
+    "name": "expansion-last-ferry",
+    "split": "train",
+    "emotion": "sadness",
+    "line": "The last ferry left without us.",
+    "feedback": "It feels resigned. The word last makes it clear there is no second chance tonight.",
+    "perform_prompt": "Give this sentence a disappointed reading. {line}",
+    "review_prompt": "How does the word last change the mood here? {line}",
+    "focus": ["last ferry", "without us"],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "expansion-locked-drawer",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "I left the spare key in the top drawer.",
+    "feedback": "The location is easy to picture. It sounds like a practical handover.",
+    "perform_prompt": "I need a clean recording of this line alone. {line}",
+    "review_prompt": "Is the location clear in this line? {line}"
+  },
+  {
+    "name": "expansion-empty-platform",
+    "split": "train",
+    "emotion": "fear",
+    "line": "No one is on the platform. Why did the train stop?",
+    "feedback": "The empty platform primes the listener to wonder whether the stop was expected.",
+    "perform_prompt": "Say both sentences with growing unease. {line}",
+    "review_prompt": "Does the question at the end create suspense? {line}",
+    "focus": ["on the platform", "train stop"],
+    "cue": "[breath]"
+  },
+  {
+    "name": "expansion-piano-delivery",
+    "split": "train",
+    "emotion": "joy",
+    "line": "Our piano is finally here. Come and listen.",
+    "feedback": "The invitation shares the excitement with whoever is nearby.",
+    "perform_prompt": "This is the happy take. Speak the two lines as given. {line}",
+    "review_prompt": "Give me a note on what the invitation adds. {line}",
+    "focus": ["finally here", "Come and listen"],
+    "cue": "[laughter]"
+  },
+  {
+    "name": "expansion-morning-call",
+    "split": "train",
+    "emotion": "anger",
+    "line": "I asked you to call before you came over.",
+    "feedback": "It sounds frustrated. The speaker is reminding the listener of a boundary they already set.",
+    "perform_prompt": "Use this exact dialogue in a firm voice. {line}",
+    "review_prompt": "Is the speaker setting a new rule or repeating one? {line}",
+    "focus": ["I asked you", "before you came over"]
+  },
+  {
+    "name": "expansion-unfinished-letter",
+    "split": "train",
+    "emotion": "sadness",
+    "line": "I still have the letter she never finished.",
+    "feedback": "It sounds like grief held in check. The unfinished letter gives the speaker something tangible to remember.",
+    "perform_prompt": "Read the sentence quietly, as if sharing a memory. {line}",
+    "review_prompt": "Tell me why the unfinished letter matters. {line}",
+    "focus": ["still have", "never finished"],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "expansion-public-clock",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "Meet us under the clock after lunch.",
+    "feedback": "It gives both a landmark and a time. The instruction feels casual.",
+    "perform_prompt": "In the scene, this is your line. {line}",
+    "review_prompt": "What information does this line give the listener? {line}"
+  },
+  {
+    "name": "expansion-fogged-mirror",
+    "split": "train",
+    "emotion": "fear",
+    "line": "The mirror fogged up. The room is cold.",
+    "feedback": "The cold room makes the fogged mirror feel out of place.",
+    "perform_prompt": "Give an uneasy reading without changing the words. {line}",
+    "review_prompt": "What makes the description feel odd? {line}",
+    "focus": ["mirror fogged up", "room is cold"],
+    "cue": "[gasp]"
+  },
+  {
+    "name": "expansion-first-print",
+    "split": "train",
+    "emotion": "joy",
+    "line": "The first copy came out clean.",
+    "feedback": "It sounds like relief after careful work. The word first makes the outcome feel unexpectedly smooth.",
+    "perform_prompt": "Read my line with bright relief. {line}",
+    "review_prompt": "What tells you the speaker feels relieved? {line}",
+    "focus": ["first copy", "out clean"]
+  },
+  {
+    "name": "expansion-ripped-map",
+    "split": "train",
+    "emotion": "anger",
+    "line": "You tore the only map we had.",
+    "feedback": "The speaker sounds angry because the map cannot easily be replaced.",
+    "perform_prompt": "Deliver the line as a restrained accusation. {line}",
+    "review_prompt": "What makes this sound like an accusation? {line}",
+    "focus": ["You tore", "only map"]
+  },
+  {
+    "name": "expansion-silent-workshop",
+    "split": "train",
+    "emotion": "sadness",
+    "line": "His tools are still laid out on the bench.",
+    "feedback": "The unchanged tools suggest an absence the speaker is still coming to terms with.",
+    "perform_prompt": "Give me a subdued reading of the written line. {line}",
+    "review_prompt": "What does the bench suggest about the person who is gone? {line}",
+    "focus": ["His tools", "on the bench"],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "expansion-extra-stool",
+    "split": "train",
+    "emotion": "neutral",
+    "line": "Bring another stool when you come back.",
+    "feedback": "It is a simple request tied to a trip the listener is already making.",
+    "perform_prompt": "{line} That is the script. Read only the first sentence.",
+    "review_prompt": "{line} Does that sound like an extra trip or part of the same trip?"
+  },
+  {
+    "name": "expansion-station-radio",
+    "split": "validation",
+    "emotion": "neutral",
+    "line": "Can you speak into the radio so we can hear you?",
+    "feedback": "It sounds practical and polite. The reason for asking is clear.",
+    "perform_prompt": "Record the quoted dialogue by itself. {line}",
+    "review_prompt": "Is the reason for the request clear in this scene? {line}"
+  },
+  {
+    "name": "expansion-porch-steps",
+    "split": "validation",
+    "emotion": "fear",
+    "line": "There are wet footprints on the porch.",
+    "feedback": "The footprints suggest someone was there recently. The line leaves their identity open.",
+    "perform_prompt": "Read this sentence as someone who just noticed a threat. {line}",
+    "review_prompt": "What does the image suggest about when someone was here? {line}",
+    "focus": ["wet footprints", "on the porch"],
+    "cue": "[gasp]"
+  },
+  {
+    "name": "expansion-projector",
+    "split": "validation",
+    "emotion": "joy",
+    "line": "We got the projector working again.",
+    "feedback": "The shared effort makes the relief feel earned.",
+    "perform_prompt": "Use an upbeat voice for the following dialogue. {line}",
+    "review_prompt": "Do these words sound like a shared success? {line}",
+    "focus": ["the projector", "working again"]
+  },
+  {
+    "name": "expansion-fresh-paint",
+    "split": "validation",
+    "emotion": "anger",
+    "line": "I warned you that the paint was still wet.",
+    "feedback": "The warning was already given. That is what makes the speaker sound exasperated.",
+    "perform_prompt": "Act the frustrated line exactly as it is written. {line}",
+    "review_prompt": "Does the frustration come from the paint or the ignored warning? {line}",
+    "focus": ["I warned you", "still wet"]
+  },
+  {
+    "name": "expansion-old-sweater",
+    "split": "validation",
+    "emotion": "sadness",
+    "line": "I could not give away her blue sweater.",
+    "feedback": "It sounds tender. The object still carries too much of the person for the speaker to let it go.",
+    "perform_prompt": "Read these words gently and keep every word. {line}",
+    "review_prompt": "What makes the sweater difficult to part with in this line? {line}",
+    "focus": ["not give away", "blue sweater"],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "expansion-pocket-note",
+    "split": "validation",
+    "emotion": "neutral",
+    "line": "There is a note in your coat pocket.",
+    "feedback": "It gives a clear location and lets the listener discover the contents.",
+    "perform_prompt": "{line} Say that line back by itself.",
+    "review_prompt": "{line} In the script, what is revealed and what is held back?"
+  },
+  {
+    "name": "expansion-front-desk",
+    "split": "holdout",
+    "emotion": "neutral",
+    "line": "Please ask the front desk if my room is ready.",
+    "feedback": "It sounds courteous. The speaker is asking someone else to check a simple fact.",
+    "perform_prompt": "I am reading opposite you. Your whole part is this. {line}",
+    "review_prompt": "I am revising this exchange. How does the request come across? {line}"
+  },
+  {
+    "name": "expansion-corridor-bulb",
+    "split": "holdout",
+    "emotion": "fear",
+    "line": "The bulb is flickering. Do you hear that tapping?",
+    "feedback": "The first detail draws attention to the light. The second makes the speaker listen for another source of trouble.",
+    "perform_prompt": "Use these words on the take and let the fear build. {line}",
+    "review_prompt": "How do the two sensory details work together? {line}",
+    "focus": ["bulb is flickering", "hear that tapping"],
+    "cue": "[breath]"
+  },
+  {
+    "name": "expansion-full-caseload",
+    "split": "holdout",
+    "emotion": "joy",
+    "line": "Every cake on the stand sold before noon.",
+    "feedback": "Selling everything so early makes the achievement sound unexpected.",
+    "perform_prompt": "Perform the exact line with a little delight. {line}",
+    "review_prompt": "Which part of this script makes the success surprising? {line}",
+    "focus": ["Every cake", "before noon"]
+  },
+  {
+    "name": "expansion-wrong-key",
+    "split": "holdout",
+    "emotion": "anger",
+    "line": "Stop forcing the key. That lock belongs to me.",
+    "feedback": "It feels protective and urgent. The second sentence tells us why the speaker intervenes.",
+    "perform_prompt": "Play the owner in this scene. Keep both lines word for word. {line}",
+    "review_prompt": "What motivates the owner to interrupt here? {line}",
+    "focus": ["Stop forcing", "belongs to me"]
+  },
+  {
+    "name": "expansion-missed-birthday",
+    "split": "holdout",
+    "emotion": "sadness",
+    "line": "I bought a card before I heard the news.",
+    "feedback": "The everyday act makes the change in circumstances feel sudden and painful.",
+    "perform_prompt": "Give the written line a quiet, regretful delivery. {line}",
+    "review_prompt": "What changes between the beginning and the end of this line? {line}",
+    "focus": ["bought a card", "heard the news"],
+    "cue": "[sigh]"
+  },
+  {
+    "name": "expansion-gray-cabinet",
+    "split": "holdout",
+    "emotion": "neutral",
+    "line": "Could you put the lamp beside the gray cabinet?",
+    "feedback": "The destination is specific. The question softens the instruction.",
+    "perform_prompt": "{line} That was my sample dialogue. Take it from the top using those same words.",
+    "review_prompt": "{line} Is that dialogue precise about where the lamp should go?"
+  }
+]

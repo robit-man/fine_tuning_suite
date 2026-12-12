@@ -28,6 +28,18 @@ def pause_tilts_digest(tilts):
     return sha256(json.dumps(tilts, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def scale_pause_progress(logits, log_rate):
+    """Rescale expected progress by transferring probability to or from the zero step."""
+    moving = logits.float().softmax(-1)[..., 1:]
+    tiny = torch.finfo(moving.dtype).tiny
+    available = moving.sum(dim=-1, keepdim=True).clamp_min(tiny)
+    rate = torch.minimum(log_rate.exp()[..., None], (1. - 1e-6) / available)
+    moving = moving * rate
+    stalled = 1. - moving.sum(dim=-1, keepdim=True)
+    scaled = torch.cat((stalled, moving), dim=-1).clamp_min(tiny).log()
+    return torch.where(log_rate[..., None] == 0, logits, scaled)
+
+
 class PreviousFramePauseGate:
     """A frozen, single-slot classifier that runs inside the native frame graph."""
 

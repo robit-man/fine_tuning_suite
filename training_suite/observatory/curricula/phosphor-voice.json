@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 154,
+  "revision": 156,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -656,6 +656,12 @@
       "title": "Test learned pause timing in original Talker generation",
       "status": "failed",
       "note": "All 50 renders scored. Unit strength applied the pause control on 27 frames and changed two utterances. Both word counts, clone similarity and endings passed. The two timing gates missed. The CPU reconstruction matched every pause decision observed inside the native graph."
+    },
+    {
+      "id": "delivery-native-cadence-pause-progress-pilot",
+      "title": "Check direct progress scaling at detected native pauses",
+      "status": "failed",
+      "note": "All 50 renders scored. Direct progress scaling changed five unit-strength takes and passed both word, clone and ending gates. Both timing clocks worsened at unit strength. CTC pause error rose from 0.4575 to 0.4947 across 62 gaps. All ten zero-strength takes matched stock."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

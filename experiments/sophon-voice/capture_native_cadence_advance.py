@@ -71,6 +71,7 @@ def render(args):
     if args.pause_fit:
         identity["pause_fit_sha256"] = args.pause_fit_sha256
         identity["pause_tilts_sha256"] = pause_tilts_digest(pause_tilts) if pause_tilts is not None else None
+        identity["pause_response"] = args.pause_response
     os.environ.update(E2V2_OUT_GAIN="0.5", S220_EVTOK="1", E2V2_KVC="1", S220_E2B_ALL="1", S220_HIFT_FOLD="1")
     panel_rows = [[key, case["language"], case["text"]] for key, case in cases.items()]
     capture_targets(upstream=args.upstream, model_dir=args.model, output=args.out / args.arm, panel=panel_rows,
@@ -96,6 +97,7 @@ def merge(args):
                 or capture.get("independent_render_phase", False) != (learned.get("terminal_lookahead") is not None)
                 or capture.get("restore_advance_phase", False) != args.restore_advance_phase
                 or capture.get("pause_fit_sha256") != args.pause_fit_sha256
+                or (args.pause_fit and capture.get("pause_response", "tilt") != args.pause_response)
                 or capture["checkpoint_sha256"] != learned["selected"]["sha256"]):
             raise ValueError(f"Missing or changed free-generation evidence: {arm}")
         rows = {row["id"]: row for row in summary["rows"]}
@@ -121,6 +123,7 @@ def merge(args):
                                            "terminal_lookahead": learned.get("terminal_lookahead"),
                                            "restore_advance_phase": args.restore_advance_phase,
                                            "pause_fit_sha256": args.pause_fit_sha256,
+                                           "pause_response": args.pause_response if args.pause_fit else None,
                                            "capture_receipts": receipts, "cases": cases})
 
 
@@ -138,6 +141,7 @@ if __name__ == "__main__":
         sub.add_argument("--restore-advance-phase", action="store_true")
         sub.add_argument("--pause-fit", type=Path, help="Fit on original native previous-frame pause supervision")
         sub.add_argument("--pause-fit-sha256")
+        sub.add_argument("--pause-response", choices=("tilt", "progress"), default="tilt")
         if name == "render":
             for source in ("model", "upstream", "audit"):
                 sub.add_argument(f"--{source}", type=Path, required=True)
@@ -148,4 +152,6 @@ if __name__ == "__main__":
     args = cli.parse_args()
     if bool(args.pause_fit) != bool(args.pause_fit_sha256) or (args.pause_fit and not args.restore_advance_phase):
         cli.error("Pause isolation requires a classifier digest and native ending protection")
+    if args.pause_response != "tilt" and not args.pause_fit:
+        cli.error("Progress scaling requires the frozen pause classifier")
     args.handler(args)

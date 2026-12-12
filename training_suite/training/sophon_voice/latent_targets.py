@@ -150,12 +150,13 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         active_advance = torch.zeros(engine.S.d + 1, dtype=torch.float32, device="cuda")
     if pause_fit is not None:
         from tokenizers import Tokenizer
-        from .pause_advance import PreviousFramePauseGate, pause_tilts_digest
+        from .pause_advance import PreviousFramePauseGate, pause_tilts_digest, scale_pause_progress
 
         tokenizer_path = model_dir / "talker220/tokenizer.json"
         if (sha256(tokenizer_path) != pause_fit["tokenizer_sha256"]
                 or set(pause_tilts) != set(advance_controls)
                 or any(not -MAX_TILT <= value <= MAX_TILT for value in pause_tilts.values())
+                or identity.get("pause_response", "tilt") not in ("tilt", "progress")
                 or identity.get("pause_tilts_sha256") != pause_tilts_digest(pause_tilts)):
             raise ValueError("native pause advance requires the verified tokenizer and bounded per-case tilts")
         pause_tokenizer = Tokenizer.from_file(str(tokenizer_path))
@@ -233,6 +234,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     pause_gate = None
     if pause_fit is not None:
         pause_gate = PreviousFramePauseGate(core.eng, pause_fit, pause_tokenizer)
+        scale_pause = identity.get("pause_response") == "progress"
         active_pause_tilt = torch.zeros((), dtype=torch.float32, device="cuda")
         pause_steps = torch.arange(engine.S.NADV, dtype=torch.float32, device="cuda")
         applied_pause = torch.zeros_like(core.eng.cur, dtype=torch.bool)
@@ -250,7 +252,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             if pause_gate is not None:
                 permit = pause_gate()
                 shift = permit.float() * scale * active_pause_tilt
-                controlled = controlled + shift[:, None] * pause_steps
+                controlled = (scale_pause_progress(controlled, shift) if scale_pause else
+                              controlled + shift[:, None] * pause_steps)
                 applied_pause.copy_(shift != 0)
             if restore_advance_phase:
                 progress = core.eng.cf

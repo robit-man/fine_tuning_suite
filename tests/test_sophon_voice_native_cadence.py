@@ -173,6 +173,19 @@ def test_pause_gate_reads_previous_emitted_frame_and_protects_terminal_token():
     assert not gate().item()
 
 
+def test_pause_progress_scaling_changes_expected_advance_even_at_high_confidence():
+    import torch
+
+    from training_suite.training.sophon_voice.advance import expected_advance
+    from training_suite.training.sophon_voice.pause_advance import scale_pause_progress
+
+    logits = torch.tensor([[-8., 5., -8.], [-8., 5., -8.]])
+    levels = torch.tensor([0., log(.7)])
+    modified = scale_pause_progress(logits, levels)
+    torch.testing.assert_close(modified[0], logits[0], atol=0, rtol=0)
+    torch.testing.assert_close(expected_advance(modified), expected_advance(logits) * levels.exp())
+
+
 def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
     import torch
 

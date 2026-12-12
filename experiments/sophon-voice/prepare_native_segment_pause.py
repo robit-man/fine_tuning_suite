@@ -88,6 +88,60 @@ def boundary_positions(segments):
     return found
 
 
+def add_ears(args, split, excluded, used_audio, reviewed, pairs, counts, missing):
+    path, pin = args.ears
+    manifest_path = Path(path)
+    source = read_pinned(manifest_path, pin)
+    variants = defaultdict(dict)
+    for row in source["samples"]:
+        style = row["style"]
+        if style not in ("regular", "whisper"):
+            continue
+        text = row["text_verbatim"].strip()
+        try:
+            validate_speech_text(text)
+            script = transcript_digest(text)
+        except ValueError:
+            missing["ears_text_outside_native_domain"] += 1
+            continue
+        if script not in excluded:
+            variants[row["speaker_id"], script].setdefault(style, row)
+    for (speaker, script), styles in sorted(variants.items()):
+        if styles.keys() != {"regular", "whisper"}:
+            missing["ears_missing_style"] += 1
+            continue
+        neutral, directed = (styles[style] for style in ("regular", "whisper"))
+        cuts = boundary_positions(split(neutral["text_verbatim"].strip()))
+        if not cuts:
+            missing["ears_no_native_boundary"] += 1
+            continue
+        if cuts != boundary_positions(split(directed["text_verbatim"].strip())):
+            missing["ears_router_boundary_mismatch"] += 1
+            continue
+        takes, pcm_hashes = [], set()
+        for row in (neutral, directed):
+            audio = row["audio"]
+            path = (manifest_path.parent / audio["path"]).resolve()
+            if digest(path) != audio["sha256"]:
+                raise ValueError(f"EARS evaluation audio changed: {path}")
+            frames, pcm = inspect_model_audio(path)
+            if (frames, pcm) != (audio["frames"], audio["pcm_sha256"]):
+                raise ValueError(f"EARS decoded PCM changed: {path}")
+            pcm_hashes.add(pcm)
+            takes.append({"parent": row["id"], "speaker": speaker, "review_stratum": row["style"],
+                          "annotation": row["text_verbatim"].strip(), "seconds": frames / 24000,
+                          "playback": {"file": str(path), "sha256": audio["sha256"]}})
+        if len(pcm_hashes) != 2 or not pcm_hashes.isdisjoint(used_audio):
+            missing["ears_duplicate_audio"] += 1
+            continue
+        used_audio.update(pcm_hashes)
+        reviewed.extend(takes)
+        pairs.append({"neutral": neutral["id"], "directed": directed["id"], "style": "whisper",
+                      "script_sha256": script, "speaker": speaker, "split": "dev",
+                      "evaluation_corpus": "ears", "boundaries": cuts})
+        counts["dev"] += len(cuts)
+
+
 def prepare(args):
     read_corpus = read_pinned(args.corpus, args.corpus_sha256)
     old = read_pinned(args.holdouts, args.holdouts_sha256)
@@ -95,7 +149,15 @@ def prepare(args):
     for registered_path, pin in args.exclude:
         prior = read_pinned(Path(registered_path), pin)
         excluded.update(case["text_sha256"] for case in prior["cases"].values())
-    excluded.update(transcript_digest(sample["text_verbatim"]) for sample in read_corpus["samples"] if sample["split"] != "train")
+    prior = None
+    prior_pin = None
+    if args.independent_of:
+        path, prior_pin = args.independent_of
+        prior_path = Path(path)
+        prior = read_pinned(prior_path, prior_pin)
+        excluded.update(transcript_digest(row["annotation"]) for row in prior["review"])
+    excluded.update(transcript_digest(sample["text_verbatim"]) for sample in read_corpus["samples"]
+                    if prior is not None or sample["split"] != "train")
     artifacts = read_corpus["sources"]["expresso-read"]["artifacts"]
     shards = {}
     for entry in artifacts:
@@ -117,7 +179,7 @@ def prepare(args):
                 script = transcript_digest(text)
             except ValueError:
                 continue
-            fold = "dev" if int(script[:8], 16) % 4 == 0 else "train"
+            fold = "dev" if prior is not None or int(script[:8], 16) % 4 == 0 else "train"
             if script in excluded or SPEAKER_FOLDS[speaker] != fold:
                 continue
             cuts = boundary_positions(split(text))
@@ -136,6 +198,12 @@ def prepare(args):
     reviewed, pairs = [], []
     missing, counts = Counter(), Counter()
     used_audio = set(old["pcm_sha256"])
+    if prior is not None:
+        for row in prior["review"]:
+            audio = prior_path.parent / row["playback"]["file"]
+            if digest(audio) != row["playback"]["sha256"]:
+                raise ValueError(f"Previous boundary recording changed: {audio}")
+            used_audio.add(inspect_model_audio(audio)[1])
     for speaker, script, styles in groups:
         neutral_name = styles["default"][2]["id"]
         boundary = shifts[neutral_name]
@@ -175,17 +243,25 @@ def prepare(args):
             if style != "default":
                 pairs.append({"neutral": takes["default"]["parent"], "directed": row["parent"],
                               "style": style, "script_sha256": script, "split": SPEAKER_FOLDS[speaker],
-                              "speaker": speaker, "boundaries": boundary})
+                              "speaker": speaker, "boundaries": boundary,
+                              **({"evaluation_corpus": "expresso"} if prior is not None else {})})
                 counts[SPEAKER_FOLDS[speaker]] += len(boundary)
 
-    if not counts["train"] or not counts["dev"]:
+    if args.ears:
+        ears_excluded = excluded | {row["script_sha256"] for row in pairs}
+        add_ears(args, split, ears_excluded, used_audio, reviewed, pairs, counts, missing)
+    if not counts["dev"] or (prior is None and not counts["train"]):
         raise ValueError("Need independent script and speaker folds for segment duration fits")
+    scope = ("Independent human pacing contrasts at confirmed Talker segment boundaries" if prior is not None
+             else "Expresso paired human recordings at confirmed Talker segment text boundaries")
     write_json(args.out / "manifest.json", {
-        "scope": "Expresso paired human recordings at confirmed Talker segment text boundaries",
+        "scope": scope,
         "review": reviewed, "pairs": pairs, "candidate_boundaries_by_split": counts, "omissions": missing,
         "corpus_sha256": args.corpus_sha256, "holdouts_sha256": args.holdouts_sha256,
         "server_sha256": digest(args.server), "exclusions": [pin for _, pin in args.exclude],
         "source_sha256": digest(Path(__file__)),
+        **({"independent_of_sha256": prior_pin, "ears_sha256": args.ears[1] if args.ears else None}
+           if prior is not None else {}),
     })
 
 
@@ -196,5 +272,12 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
         cli.add_argument(f"--{name}-sha256", required=True)
     cli.add_argument("--exclude", action="append", nargs=2, default=[], metavar=("REGISTRATION", "SHA256"))
+    cli.add_argument("--independent-of", nargs=2, metavar=("PREVIOUS_MANIFEST", "SHA256"),
+                     help="Prepare only fresh scripts and held readers for the frozen model.")
+    cli.add_argument("--ears", nargs=2, metavar=("EARS_MANIFEST", "SHA256"),
+                     help="Add untouched EARS regular–whisper pairs to independent evaluation.")
     cli.add_argument("--out", type=Path, required=True)
-    prepare(cli.parse_args())
+    args = cli.parse_args()
+    if args.ears and not args.independent_of:
+        cli.error("EARS is available only for independent evaluation")
+    prepare(args)

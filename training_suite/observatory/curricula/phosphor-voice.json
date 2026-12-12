@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 183,
+  "revision": 184,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -858,10 +858,17 @@
     },
     {
       "id": "delivery-native-pause-boundary-independent",
-      "title": "Qualify segment timing on additional held scripts and readers",
+      "title": "Measure segment timing and word retention on held scripts and readers",
+      "status": "done",
+      "estimate_minutes": 12,
+      "note": "Human clocks confirmed 99 of 148 boundaries across 24 scripts and four readers. Generated Expresso timing improved on both clocks. CTC edits increased 117 to 122 across 915 words and Whisper edits fell 108 to 90. EARS whisper timing was mixed."
+    },
+    {
+      "id": "delivery-native-pause-boundary-streaming",
+      "title": "Verify natural timing and word retention on incremental Talker streaming",
       "status": "planned",
       "estimate_minutes": 12,
-      "note": "Expand coverage beyond three development scripts and one held reader. Check timing, listener naturalness and recognition consistency before qualifying the streaming path."
+      "note": "Measure the real sequence of incremental text, first audio, the boundary gap and cancellation on the original Talker. Review the recognizer disagreement and keep listener naturalness and microphone-to-speaker evidence visible."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

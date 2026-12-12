@@ -44,10 +44,28 @@ def stage(args):
                       "arms": keys, "right_word": human["boundary"]["right_word"],
                       "targets_s": {clock: human["target"][clock]["delta_s"] for clock in CLOCKS},
                       "insert_delta_s": (rendered["renders"]["unit"]["gap_samples"]
-                                         - rendered["renders"]["stock"]["gap_samples"]) / RATE})
+                                         - rendered["renders"]["stock"]["gap_samples"]) / RATE,
+                      **({"evaluation_corpus": human["evaluation_corpus"], "reader": human["speaker"]}
+                         if "evaluation_corpus" in human else {})})
     write_json(args.out, {"scope": "Frozen stock and unit strength original Talker replay",
                           "audio_origin": "original Talker narration",
                           "timing_sha256": args.timing_sha256, "review": review, "pairs": pairs})
+
+
+def summarize_clock(rows, clock):
+    grouped = defaultdict(list)
+    for pair in rows:
+        if pair["delta_s"] is not None:
+            grouped[pair["script_sha256"]].append((pair["delta_s"], pair["targets_s"][clock]))
+    errors = {arm: (mean(mean(abs((delta if arm == "unit" else 0.) - target)
+                              for delta, target in items) for items in grouped.values()) if grouped else None)
+              for arm in ARMS}
+    return {"measured_pairs": sum(map(len, grouped.values())), "registered_pairs": len(rows),
+            "measured_scripts": len(grouped), "script_macro_mae_s": errors,
+            "word_edits": {arm: sum(pair["word_edits"][arm] for pair in rows) for arm in ARMS},
+            "missing_transcripts": {arm: sum(pair["missing_transcripts"][arm] for pair in rows) for arm in ARMS},
+            "worsened_transcripts": sum(pair["word_edits"]["unit"] > pair["word_edits"]["stock"] for pair in rows),
+            "reference_words": sum(pair["reference_words"] for pair in rows)}
 
 
 def score(args):
@@ -61,42 +79,31 @@ def score(args):
         raise ValueError("Both clocks must bind the frozen generated audio")
     spans = keyed_word_spans(corpus, ctc, whisper)
     references = {row["parent"]: words(row["annotation"]) for row in corpus["review"]}
-    summary, measurements = {}, []
+    summary, measurements, cohorts = {}, [], defaultdict(dict)
     for clock, receipt, transcript in (("ctc", ctc, "decoded"), ("whisper", whisper, "transcript")):
         decoded = {row["parent"]: row.get(transcript) for row in receipt["rows"]}
-        grouped = defaultdict(list)
-        edits = dict.fromkeys(ARMS, 0)
-        missing_transcripts = dict.fromkeys(ARMS, 0)
-        worsened = measured = 0
+        readings = []
         for pair in corpus["pairs"]:
-            gaps, pair_edits = {}, {}
+            gaps, pair_edits, missing_transcripts = {}, {}, {}
             for arm, key in pair["arms"].items():
                 gaps[arm] = gap_at(spans[key][clock], pair["right_word"])
                 reference = references[key]
                 result = decoded[key]
-                missing_transcripts[arm] += result is None
+                missing_transcripts[arm] = result is None
                 pair_edits[arm] = round(len(reference) * word_error_rate(" ".join(reference),
                                                                          " ".join(words(result or ""))))
-                edits[arm] += pair_edits[arm]
-            worsened += pair_edits["unit"] > pair_edits["stock"]
-            delta = None
-            if all(value is not None for value in gaps.values()):
-                delta = gaps["unit"] - gaps["stock"]
-                grouped[pair["script_sha256"]].append((delta, pair["targets_s"][clock]))
-                measured += 1
-            measurements.append({**pair, "clock": clock, "gap_s": gaps, "delta_s": delta, "word_edits": pair_edits})
-        errors = {arm: (mean(mean(abs((delta if arm == "unit" else 0.) - target)
-                                  for delta, target in items) for items in grouped.values()) if grouped else None)
-                  for arm in ARMS}
-        summary[clock] = {"measured_pairs": measured, "registered_pairs": len(corpus["pairs"]),
-                          "measured_scripts": len(grouped), "script_macro_mae_s": errors,
-                          "word_edits": edits, "missing_transcripts": missing_transcripts,
-                          "worsened_transcripts": worsened,
-                          "reference_words": sum(len(references[pair["arms"]["stock"]]) for pair in corpus["pairs"])}
+            delta = gaps["unit"] - gaps["stock"] if all(value is not None for value in gaps.values()) else None
+            readings.append({**pair, "clock": clock, "gap_s": gaps, "delta_s": delta, "word_edits": pair_edits,
+                             "missing_transcripts": missing_transcripts,
+                             "reference_words": len(references[pair["arms"]["stock"]])})
+        summary[clock] = summarize_clock(readings, clock)
+        for source in sorted({reading["evaluation_corpus"] for reading in readings if "evaluation_corpus" in reading}):
+            cohorts[source][clock] = summarize_clock([row for row in readings if row["evaluation_corpus"] == source], clock)
+        measurements.extend(readings)
     write_json(args.out, {"scope": "Generated-seam comparison on offline clocks",
                           "manifest_sha256": args.manifest_sha256, "ctc_sha256": args.ctc_sha256,
                           "whisper_sha256": args.whisper_sha256, "timing_sha256": corpus["timing_sha256"],
-                          "clocks": summary, "rows": measurements})
+                          "clocks": summary, "cohorts": cohorts, "rows": measurements})
 
 
 def presentation(args):
@@ -110,25 +117,28 @@ def presentation(args):
         "sha256": args.score_sha256,
     }
     report["arms"]["candidate"] = "Unit strength"
-    for clock, label in (("ctc", "CTC"), ("whisper", "Whisper")):
-        root = f"/clocks/{clock}"
-        results = scored["clocks"][clock]
-        for name, field, denominator, detail, unit in (
-            ("Observed gap timing error", "script_macro_mae_s", None,
-             f"Mean absolute error against the human timing change, averaged by script. "
-             f"Measured {results['measured_pairs']}/{results['registered_pairs']} pairs "
-             f"across {results['measured_scripts']} scripts.", "s"),
-            ("Transcript word edits", "word_edits", "reference_words",
-             f"{results['worsened_transcripts']} unit-strength transcripts had more edits than stock.", ""),
-        ):
-            metric = {"group": f"{label} diagnostic", "name": name, "unit": unit, "detail": detail}
-            for arm, key in zip(ARMS, ("baseline", "candidate"), strict=True):
-                if results[field][arm] is None:
-                    continue
-                metric[key] = {"value": {"source": "recognition", "pointer": f"{root}/{field}/{arm}"}}
-                if denominator:
-                    metric[key]["denominator"] = {"source": "recognition", "pointer": f"{root}/{denominator}"}
-            report["metrics"].append(metric)
+    cohort_labels = {"ears": "EARS whisper", "expresso": "Expresso"}
+    scopes = [(f"/cohorts/{key}", cohort_labels[key], data) for key, data in scored.get("cohorts", {}).items()]
+    for prefix, cohort, clocks in scopes or [("/clocks", "", scored["clocks"])]:
+        for clock, label in (("ctc", "CTC"), ("whisper", "Whisper")):
+            root = f"{prefix}/{clock}"
+            results = clocks[clock]
+            for name, field, denominator, detail, unit in (
+                ("Observed gap timing error", "script_macro_mae_s", None,
+                 f"Mean absolute error against the human timing change, averaged by script. "
+                 f"Measured {results['measured_pairs']}/{results['registered_pairs']} pairs "
+                 f"across {results['measured_scripts']} scripts.", "s"),
+                ("Transcript word edits", "word_edits", "reference_words",
+                 f"{results['worsened_transcripts']} unit-strength transcripts had more edits than stock.", ""),
+            ):
+                metric = {"group": f"{cohort} {label} diagnostic".strip(), "name": name, "unit": unit, "detail": detail}
+                for arm, key in zip(ARMS, ("baseline", "candidate"), strict=True):
+                    if results[field][arm] is None:
+                        continue
+                    metric[key] = {"value": {"source": "recognition", "pointer": f"{root}/{field}/{arm}"}}
+                    if denominator:
+                        metric[key]["denominator"] = {"source": "recognition", "pointer": f"{root}/{denominator}"}
+                report["metrics"].append(metric)
     write_json(args.out, report)
 
 

@@ -80,6 +80,8 @@ def observed_targets(corpus, clocks):
                 if neutral is not None and directed is not None:
                     target[clock] = {"neutral_s": neutral, "directed_s": directed, "delta_s": directed - neutral}
             identity = {key: pair[key] for key in ("neutral", "directed", "style", "script_sha256", "speaker", "split")}
+            if "evaluation_corpus" in pair:
+                identity["evaluation_corpus"] = pair["evaluation_corpus"]
             if target.keys() != set(CLOCKS):
                 omitted.append({**identity, "boundary": cut, "available_clocks": sorted(target)})
                 continue
@@ -118,7 +120,15 @@ def error(rows, predictions):
             for name, values in predictions.items()}
 
 
-def fit(args):
+def context_offset(features, weights):
+    values = []
+    for key in weights["features"]:
+        name, sep, value = key.partition("=")
+        values.append(float(features.get(name) == value) if sep else float(features.get(name, 0.)))
+    return max(-STOCK_GAP_S, float(np.dot(values, weights["coefficients"])) + weights["intercept"])
+
+
+def load_measurements(args):
     corpus = read_pinned(args.manifest, args.manifest_sha256)
     ctc = read_pinned(args.ctc, args.ctc_sha256)
     whisper = read_pinned(args.whisper, args.whisper_sha256)
@@ -127,6 +137,57 @@ def fit(args):
             or whisper["plan_sha256"] != args.whisper_plan_sha256 or whisper["ctc_sha256"] != args.ctc_sha256):
         raise ValueError("The clocks do not bind the frozen pacing corpus")
     rows, omitted = observed_targets(corpus, keyed_word_spans(corpus, ctc, whisper))
+    return corpus, rows, omitted
+
+
+def qualify(args):
+    """Evaluate a locked model without fitting parameters or changing the candidate."""
+    corpus, rows, omitted = load_measurements(args)
+    frozen = read_pinned(args.frozen_fit, args.frozen_fit_sha256)
+    if (corpus["independent_of_sha256"] != frozen["manifest_sha256"]
+            or frozen["selected_on_training_folds"] != "context" or not frozen["passed_target_gate"]):
+        raise ValueError("Qualification must use the registered frozen contextual model")
+    scripts = {row["script_sha256"] for row in corpus["pairs"]}
+    speakers = {row["speaker"] for row in corpus["pairs"]}
+    if (scripts & {row["script_sha256"] for row in frozen["rows"]}
+            or speakers & {row["speaker"] for row in frozen["rows"] if row["split"] == "train"}
+            or {pair["split"] for pair in corpus["pairs"]} != {"dev"}):
+        raise ValueError("Qualification must use fresh scripts and readers outside fitting")
+    weights = frozen["parameters"]
+    cohorts = defaultdict(list)
+    for row in rows:
+        offset = context_offset(row["features"], weights)
+        row["speaker_script_disjoint"] = {"context": offset}
+        cohorts[row["evaluation_corpus"]].append(row)
+    metrics = {}
+    for name in sorted({pair["evaluation_corpus"] for pair in corpus["pairs"]}):
+        retained = cohorts[name]
+        pairs = [pair for pair in corpus["pairs"] if pair["evaluation_corpus"] == name]
+        estimates = np.asarray([row["speaker_script_disjoint"]["context"] for row in retained])
+        mae = error(retained, {"fixed": np.zeros(len(retained)), "context": estimates}) if retained else None
+        metrics[name] = {
+            "candidate_boundaries": sum(len(pair["boundaries"]) for pair in pairs),
+            "measured_boundaries": len(retained),
+            "registered_speakers": sorted({pair["speaker"] for pair in pairs}),
+            "measured_speakers": sorted({row["speaker"] for row in retained}),
+            "measured_scripts": len({row["script_sha256"] for row in retained}),
+            "script_macro_mae_s": mae,
+        }
+    primary = metrics.get("expresso", {}).get("script_macro_mae_s")
+    write_json(args.out, {
+        "scope": "Independent human target evaluation of the frozen native gap-duration model",
+        "evaluation_only": True, "frozen_fit_sha256": args.frozen_fit_sha256,
+        "source_sha256": digest(Path(__file__)), "manifest_sha256": args.manifest_sha256,
+        "ctc_sha256": args.ctc_sha256, "whisper_sha256": args.whisper_sha256,
+        "stock_insert_s": STOCK_GAP_S, "selected_on_training_folds": "context", "parameters": weights,
+        "dev_rows": len(rows), "dev_scripts": len({row["script_sha256"] for row in rows}),
+        "passed_target_gate": bool(primary and all(primary["context"][name] < primary["fixed"][name] for name in CLOCKS)),
+        "cohorts": metrics, "rows": rows, "omitted_boundaries": omitted,
+    })
+
+
+def fit(args):
+    _, rows, omitted = load_measurements(args)
     train, dev = (np.asarray([i for i, row in enumerate(rows) if row["split"] == split]) for split in ("train", "dev"))
     scripts = np.asarray([row["script_sha256"] for row in rows])
     speakers = np.asarray([row["speaker"] for row in rows])
@@ -165,7 +226,8 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(required=True)
     for name, handler, sources in (("whisper-plan", bind_whisper, ("manifest", "ctc")),
-                                  ("fit", fit, ("manifest", "ctc", "whisper", "whisper-plan"))):
+                                  ("fit", fit, ("manifest", "ctc", "whisper", "whisper-plan")),
+                                  ("qualify", qualify, ("manifest", "ctc", "whisper", "whisper-plan", "frozen-fit"))):
         command = commands.add_parser(name)
         for source in sources:
             command.add_argument(f"--{source}", type=Path, required=True)

@@ -8,7 +8,7 @@ import wave
 import numpy as np
 
 from audit_opening_breath import digest, read_pinned, write_json
-from fit_native_segment_pause import STOCK_GAP_S
+from fit_native_segment_pause import STOCK_GAP_S, context_offset
 from prepare_native_segment_pause import boundary_positions, stock_router
 
 
@@ -20,7 +20,8 @@ VOICE = "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1"
 def reserve(args):
     fit = read_pinned(args.fit, args.fit_sha256)
     inputs = read_pinned(args.manifest, args.manifest_sha256)
-    if (fit["manifest_sha256"] != args.manifest_sha256 or not fit["passed_target_gate"]
+    if (fit["manifest_sha256"] != args.manifest_sha256
+            or not (fit["passed_target_gate"] or fit.get("evaluation_only"))
             or fit["selected_on_training_folds"] != "context" or digest(args.server) != inputs["server_sha256"]):
         raise ValueError("Expected a qualifying contextual fit on the same native router")
     split = stock_router(args.server)
@@ -31,33 +32,32 @@ def reserve(args):
         if row["split"] != "dev":
             continue
         text = texts[row["neutral"]]
-        if row["script_sha256"] not in scripts:
+        script_key = (row["script_sha256"], text)
+        if script_key not in scripts:
             parts = split(text)
             ids = [f"segment-{len(scripts)+1:02d}-{index+1:02d}" for index in range(len(parts))]
             segments.extend([key, "en", part] for key, part in zip(ids, parts, strict=True))
-            scripts[row["script_sha256"]] = (parts, ids)
-        parts, ids = scripts[row["script_sha256"]]
+            scripts[script_key] = (parts, ids)
+        parts, ids = scripts[script_key]
         if "".join(parts) != text or row["boundary"] not in boundary_positions(parts):
             raise ValueError("One registered developmental boundary no longer matches the pinned Talker")
-        features = row["features"]
-        values = []
-        for key in weights["features"]:
-            name, sep, value = key.partition("=")
-            values.append(float(features.get(name) == value) if sep else float(features.get(name, 0.)))
-        calculated = max(-STOCK_GAP_S, float(np.dot(values, weights["coefficients"])) + weights["intercept"])
+        calculated = context_offset(row["features"], weights)
         if not np.isclose(calculated, row["speaker_script_disjoint"]["context"], rtol=0, atol=1e-12):
             raise ValueError("Frozen model does not reproduce a registered duration adjustment")
         examples.append({"id": f"comparison-{len(examples)+1:02d}", "style": row["style"],
                          "boundary": row["boundary"]["number"], "script_sha256": row["script_sha256"],
-                         "segments": ids, "text": text, "offset_s": calculated})
-    if len(examples) != fit["dev_rows"] or len(scripts) != fit["dev_scripts"]:
-        raise ValueError("Listening panel must include the entire measured developmental cohort")
+                         "segments": ids, "text": text, "offset_s": calculated,
+                         **({"evaluation_corpus": row["evaluation_corpus"], "reader": row["speaker"]}
+                            if fit.get("evaluation_only") else {})})
+    if len(examples) != fit["dev_rows"] or len({key for key, _ in scripts}) != fit["dev_scripts"]:
+        raise ValueError("Listening panel must include the entire measured cohort")
     args.out.mkdir(mode=0o700)
     panel = args.out / "panel.json"
     write_json(panel, segments)
     write_json(args.out / "plan.json", {"scope": "Original posed text segments with learned seam timing",
                                        "fit_sha256": args.fit_sha256, "panel_sha256": digest(panel),
                                        "router_sha256": inputs["server_sha256"], "arms": ARMS,
+                                       **({"frozen_fit_sha256": fit["frozen_fit_sha256"]} if fit.get("evaluation_only") else {}),
                                        "stock_gap_s": STOCK_GAP_S, "examples": examples})
 
 
@@ -149,6 +149,7 @@ def render(args):
         playback.append({"id": example["id"], "reference": f"{example['style'].capitalize()} timing. {example['text']}",
                          "tracks": tracks})
     count = len(outcomes)
+    cohort = "independent" if plan.get("frozen_fit_sha256") else "development"
     report = {"cases": count, "renders": count * len(ARMS), "segments_verified": unchanged_segments,
               "exact_zero": exact_zero, "ordered_steps": ordered_steps, "strict_steps": strict_steps,
               "registered_steps": count * (len(ARMS) - 2), "plan_sha256": args.plan_sha256,
@@ -176,11 +177,11 @@ def render(args):
         "summary": "Each comparison uses the same voiced segments and varies the inserted silence at the original Talker junction.",
         "arms": {"baseline": "Stock", "candidate": "Learned timing"},
         "setup": [{"label": "Voice", "value": "Pinned original Talker baked clone"},
-                  {"label": "Cohort", "value": f"{count} comparisons on {len({x['script_sha256'] for x in outcomes})} measured development scripts"},
+                  {"label": "Cohort", "value": f"{count} comparisons on {len({x['script_sha256'] for x in outcomes})} measured {cohort} scripts"},
                   {"label": "Clock", "value": "24 kHz PCM at the confirmed segment gap"}],
         "sources": {"timing": {"label": "Verified original-level render receipt", "path": "timing.json",
                                "sha256": digest(result_file)}},
-        "metrics": metrics, "audio": {"selection": "All measured development comparisons at original PCM level.",
+        "metrics": metrics, "audio": {"selection": f"All measured {cohort} comparisons at original PCM level.",
                                       "examples": playback},
         "method": ["The model learned each pause adjustment from same-speaker human readings.",
                    "The verified original Talker router identified the text segment junctions.",

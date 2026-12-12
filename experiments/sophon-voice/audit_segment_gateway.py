@@ -3,11 +3,15 @@
 from argparse import ArgumentParser
 from datetime import date
 from hashlib import sha256
+from io import BytesIO
 import json
+from math import gcd
 from os.path import relpath
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import wave
 
 import numpy as np
 from scipy.signal import resample_poly
@@ -60,6 +64,15 @@ def registered_requests(plan):
     return dict(entries)
 
 
+def gateway_pcm(pcm, sample_rate):
+    if sample_rate == 16000:
+        return pcm
+    scale = gcd(sample_rate, 16000)
+    samples = np.frombuffer(pcm, dtype="<i2").astype(np.float64)
+    converted = resample_poly(samples, 16000 // scale, sample_rate // scale)
+    return np.clip(np.rint(converted), -32768, 32767).astype("<i2").tobytes()
+
+
 def prepare(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     requests = registered_requests(plan)
@@ -72,13 +85,62 @@ def prepare(args):
             raise ValueError(f"Empty original Talker speech for {key}")
         path = args.out / f"{key}.wav"
         save_pcm(path, pcm)
-        resampled = resample_poly(np.frombuffer(pcm, dtype="<i2").astype(np.float64), 2, 3)
         input_pcm = args.out / f"{key}.pcm"
-        input_pcm.write_bytes(np.clip(np.rint(resampled), -32768, 32767).astype("<i2").tobytes())
+        input_pcm.write_bytes(gateway_pcm(pcm, RATE))
         audio[key] = {"native_sha256": digest(path), "input_sha256": digest(input_pcm)}
         print(f"progress {count}/{len(requests)} {key}", flush=True)
     write_json(args.out / "manifest.json", {"plan_sha256": args.plan_sha256, "caller_voice": args.caller_voice,
                                             "audio": audio})
+
+
+def import_caller(args):
+    """Stage pinned recorded requests for the existing lexical screen."""
+    requests = registered_requests(read_pinned(args.plan, args.plan_sha256))
+    source = read_pinned(args.recordings, args.recordings_sha256)
+    if not isinstance(source, dict):
+        raise ValueError("caller recordings must be a JSON object")
+    caller = source.get("caller_voice")
+    recordings = source.get("recordings")
+    if not isinstance(caller, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", caller):
+        raise ValueError("recordings require a stable caller identifier")
+    if not isinstance(recordings, dict) or not recordings or not recordings.keys() <= requests.keys():
+        raise ValueError("recordings must cover one or more registered caller requests")
+    if args.out.exists():
+        raise FileExistsError(args.out)
+
+    with TemporaryDirectory(prefix=".caller-import-", dir=args.out.parent) as scratch:
+        output = Path(scratch) / "caller"
+        output.mkdir(mode=0o700)
+        audio = {}
+        for key, item in recordings.items():
+            filename = item.get("file") if isinstance(item, dict) else None
+            if not isinstance(filename, str) or not filename.endswith(".wav") or Path(filename).name != filename:
+                raise ValueError(f"caller WAV must be adjacent to the source manifest for {key}")
+            raw = (args.recordings.parent / filename).read_bytes()
+            fingerprint = sha256(raw).hexdigest()
+            if fingerprint != item.get("sha256"):
+                raise ValueError(f"caller WAV digest changed for {key}")
+            with wave.open(BytesIO(raw), "rb") as wav:
+                rate, frames = wav.getframerate(), wav.getnframes()
+                if not (16000 <= rate <= 48000 and 0 < frames <= 25 * rate
+                        and wav.getnchannels() == 1 and wav.getsampwidth() == 2):
+                    raise ValueError(f"Use mono PCM16 WAV at 16–48 kHz, up to 25 seconds, for {key}")
+                pcm = wav.readframes(frames)
+            if len(pcm) != frames * 2 or not any(pcm):
+                raise ValueError(f"caller WAV is incomplete or silent for {key}")
+            (output / f"{key}.wav").write_bytes(raw)
+            converted = gateway_pcm(pcm, rate)
+            (output / f"{key}.pcm").write_bytes(converted)
+            audio[key] = {"native_sha256": fingerprint, "input_sha256": sha256(converted).hexdigest(),
+                          "source_sample_rate_hz": rate}
+
+        plan = output / "input-plan.json"
+        write_json(plan, {"original_plan_sha256": args.plan_sha256, "interruptions": [],
+                          "cases": [{"id": key, "request": requests[key]} for key in audio]})
+        write_json(output / "manifest.json", {"plan_sha256": digest(plan), "original_plan_sha256": args.plan_sha256,
+                                              "source_manifest_sha256": args.recordings_sha256,
+                                              "route": "recorded caller WAV", "caller_voice": caller, "audio": audio})
+        output.rename(args.out)
 
 
 def read_inputs(args, requests):
@@ -420,6 +482,7 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(required=True)
     for name, handler, paths, pinned in (
         ("prepare", prepare, (), ("plan",)),
+        ("import-caller", import_caller, (), ("plan", "recordings")),
         ("screen", screen_inputs, ("asr",), ("plan", "inputs")),
         ("capture", capture, ("worker-events", "client-python", "deployed-suite", "vad", "token"), ("plan", "inputs")),
         ("review", review, (), ("plan", "capture")),

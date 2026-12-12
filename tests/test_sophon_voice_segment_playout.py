@@ -3,6 +3,7 @@ import json
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
+import wave
 
 import pytest
 
@@ -50,6 +51,49 @@ def test_gateway_script_check_ignores_only_supported_vocal_cues(monkeypatch):
     assert audit.spoken_words("The trip is on. The lantern is <strong>on</strong>.") != audit.spoken_words("The lantern is on.")
     assert not audit.contains_words("The <think>lantern</think> is on.", "The lantern is on.")
     assert not audit.contains_words("The lantern is lit.", "The lantern is on.")
+
+
+def test_import_caller_preserves_original_media_and_registered_subset(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(root / "experiments/phosphor-prism"))
+    monkeypatch.syspath_prepend(str(root / "experiments/sophon-voice"))
+    audit = importlib.import_module("audit_segment_gateway")
+    plan = root / "experiments/sophon-voice/quoted_role_gateway_panel.json"
+    registered = audit.registered_requests(json.loads(plan.read_text()))
+    first, second = "green-marker-perform", "interrupt-green-marker-perform"
+    sources = {}
+    for key, rate in ((first, 48000), (second, 16000)):
+        path = tmp_path / f"{key}.wav"
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+            wav.writeframes(b"\x10\x01" * rate)
+        sources[key] = {"file": path.name, "sha256": audit.digest(path)}
+    manifest = tmp_path / "source.json"
+    audit.write_json(manifest, {"caller_voice": "caller-01", "recordings": sources})
+    output = tmp_path / "imported"
+    args = SimpleNamespace(plan=plan, plan_sha256=audit.digest(plan), recordings=manifest,
+                           recordings_sha256=audit.digest(manifest), out=output)
+    audit.import_caller(args)
+    subset = output / "input-plan.json"
+    assert audit.registered_requests(json.loads(subset.read_text())) == {
+        key: registered[key] for key in (first, second)
+    }
+    manifest = output / "manifest.json"
+    caller, pcm = audit.read_inputs(SimpleNamespace(inputs=manifest, inputs_sha256=audit.digest(manifest),
+                                                    plan_sha256=audit.digest(subset)),
+                                    {key: registered[key] for key in (first, second)})
+    assert caller["caller_voice"] == "caller-01"
+    assert caller["original_plan_sha256"] == args.plan_sha256
+    for key in (first, second):
+        assert (output / f"{key}.wav").read_bytes() == (tmp_path / f"{key}.wav").read_bytes()
+        assert len(pcm[key]) == 32000
+    assert pcm[second] == b"\x10\x01" * 16000
+
+    (tmp_path / f"{second}.wav").write_bytes(b"tampered")
+    failed = tmp_path / "failed"
+    with pytest.raises(ValueError, match="caller WAV digest changed"):
+        audit.import_caller(SimpleNamespace(**(vars(args) | {"out": failed})))
+    assert not failed.exists()
 
 
 def test_checkpoint_gateway_pairs_inputs_and_keeps_feedback_out_of_word_scores(tmp_path, monkeypatch):

@@ -158,6 +158,46 @@ def test_first_checkpoint_snapshot_requires_completed_validation_and_preserves_i
     assert snapshot(fit, tmp_path / "explicit-update", 4)["update"] == 4
 
 
+def test_finished_snapshot_seals_the_selected_update_and_checks_its_digest(tmp_path):
+    import numpy as np
+    from safetensors.numpy import save_file
+
+    from snapshot_prism_checkpoint import digest, snapshot_best
+
+    fit = tmp_path / "fit"
+    fit.mkdir()
+    recipe = fit / "recipe.json"
+    recipe.write_text(json.dumps({"updates": 12, "profile_sha256": "parent"}))
+    validations = [{"step": step, "validation_loss": loss, "validation_groups": {"typed": loss}}
+                   for step, loss in ((4, .4), (8, .2), (12, .3))]
+    (fit / "steps.jsonl").write_text("".join(json.dumps(row) + "\n" for row in validations))
+    artifact = fit / "attention.safetensors"
+    weights = {"adapter": np.ones(1, dtype=np.float32)}
+    metadata = {"recipe_sha256": digest(recipe), "checkpoint_update": "8"}
+    save_file(weights, artifact, metadata=metadata)
+    selected = tmp_path / "selected"
+    assert snapshot_best(fit, selected) is None
+
+    summary = fit / "summary.json"
+    completed = {"completed_updates": 12, "recipe_sha256": digest(recipe), "best_validation_loss": .2,
+                 "adapter_sha256": digest(artifact)}
+    summary.write_text(json.dumps({**completed, "completed_updates": 8}))
+    with pytest.raises(ValueError, match="completed fit"):
+        snapshot_best(fit, selected)
+    summary.write_text(json.dumps(completed))
+    receipt = snapshot_best(fit, selected)
+    assert receipt["update"] == 8
+    assert receipt["validation"] == validations[1]
+    assert receipt["adapter_sha256"] == digest(selected / artifact.name)
+    assert receipt["completed_fit"] == {"updates": 12, "summary_sha256": digest(summary),
+                                        "adapter_sha256": digest(artifact)}
+
+    save_file({"adapter": weights["adapter"] + 1}, artifact, metadata=metadata)
+    with pytest.raises(ValueError, match="digest differs"):
+        snapshot_best(fit, tmp_path / "changed")
+    assert not (tmp_path / "changed").exists()
+
+
 def test_role_contrast_admission_preserves_both_roles_and_their_split(tmp_path, monkeypatch):
     examples = curriculum.load_role_contrasts(ROOT / "experiments/phosphor-prism/quotation_role_scenes.json")
     scene_ids = {"quote-low-tide", "quote-bakery-kettle", "quote-loose-bicycle-chain", "quote-square-lights"}

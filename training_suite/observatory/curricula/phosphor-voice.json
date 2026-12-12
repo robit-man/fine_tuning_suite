@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 99,
+  "revision": 104,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -402,8 +402,38 @@
     {
       "id": "delivery-native-signed-mel-policy",
       "title": "Fit and check signed control amounts and reachable word windows",
+      "status": "failed",
+      "note": "Fit on 543 contexts and held 66 from disjoint scripts. The selected text and stock model reduced modeled material error from 4.145 to 3.697 semitones. Neutral pitch reached 3.654. The model proposed commands for 5 of 20 protected contexts, above the 10% limit."
+    },
+    {
+      "id": "delivery-native-signed-paired-contrast",
+      "title": "Train signed amounts from matched neutral and directed speech",
+      "status": "failed",
+      "note": "A blend of actor-paired change and native correction reached 3.458 semitones modeled material error against 3.654 for neutral pitch. It proposed actions on 7 of 20 protected contexts and failed preservation."
+    },
+    {
+      "id": "delivery-native-signed-eligibility-guard",
+      "title": "Check signed pitch with a script-calibrated protection threshold",
+      "status": "failed",
+      "note": "Script-resampled protection calibration reduced the reserved protected actions from 7 to 6 of 20. It retained modeled material error of 3.624 semitones against the original neutral baseline of 3.654. The stock eligibility score did not improve the training selection, and the protection gate remained open."
+    },
+    {
+      "id": "delivery-native-causal-pitch-observation",
+      "title": "Capture pitch features available before the original vocoder commits speech",
+      "status": "done",
+      "note": "All 61 stock replays were byte-identical. At the first call where the focus could be changed, the full pitch focus was available for 259 of 543 training words and 26 of 66 reserved words. The remaining words had partial coverage."
+    },
+    {
+      "id": "delivery-native-ready-pitch-protection",
+      "title": "Test word protection using original vocoder pitch observations",
+      "status": "failed",
+      "note": "Voiced focus and neighbor features were available on 60 of 66 reserved words. Eligibility ROC AUC was 0.608 on reserved scripts and 0.468 out of fold in training. The selected policy still proposed changes on 6 of 20 protected reserved contexts."
+    },
+    {
+      "id": "delivery-native-pitch-directive-supervision",
+      "title": "Measure supervision for explicitly requested pitch direction and word scope",
       "status": "planned",
-      "note": "Use the verified emitted pitch response and the whole-delivery training contrasts. Retain both directions, record coverage for protected and unmeasured contexts, and review amount and placement on unseen scripts before independent generated speech."
+      "note": "Distinguish explicit word-level direction and timing from contour differences in broad style readings. Register direction, amount and protected neighbors from matched training recordings, keeping the independent and provider panels reserved."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

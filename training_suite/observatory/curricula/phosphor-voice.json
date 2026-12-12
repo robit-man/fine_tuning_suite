@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 128,
+  "revision": 134,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -542,6 +542,43 @@
       "title": "Fit pause recognition from causal Talker cursor state",
       "status": "failed",
       "note": "On held scripts, the threshold caught 71 of 304 human-aligned pauses and falsely flagged 75 of 569 speech frames. The false-pause rate was 13.2% against the frozen 10% target. The model has no control-path effect."
+    },
+    {
+      "id": "delivery-native-cadence-terminal-fit",
+      "title": "Train cadence with the native terminal transition protected",
+      "status": "done",
+      "note": "Completed four epochs on 303 training pairs. A three-token terminal lookahead reduced held teacher-forced cursor error from 1.953 to 1.896 and local error from 0.680 to 0.650."
+    },
+    {
+      "id": "delivery-native-cadence-terminal-generation",
+      "title": "Check protected endings, pronunciation and timing in free speech",
+      "status": "failed",
+      "note": "All 255 takes scored and zero remained exact on all 51. The unit-strength arm reduced long endings from nine to five but added five CTC edits over 453 words and missed both timing clocks. The extended endings now come from one script with five styles."
+    },
+    {
+      "id": "delivery-native-cadence-acoustic-pause",
+      "title": "Fit pause recognition with the previous native speech frame",
+      "status": "done",
+      "note": "The previous-frame classifier caught 131/304 teacher-state pauses with 48/569 false speech flags. On native free speech across ten held scripts, the frozen threshold caught 13/43 pauses and falsely flagged 6/90 speech frames. The generated-audio check is small, and speech-control qualification remains open."
+    },
+    {
+      "id": "delivery-native-cadence-fractional-trace",
+      "title": "Measure fractional cursor drift and stop decisions directly",
+      "status": "done",
+      "note": "All 20 traced files matched full-panel PCM, latents and cursor traces. The remaining failure arose from 0.232 tokens of carried progress loss before the protected step. The step advanced by the same 1.662 tokens and had the same stop logit in both arms."
+    },
+    {
+      "id": "delivery-native-cadence-fractional-restoration",
+      "title": "Test native fractional progress restoration at endings",
+      "status": "done",
+      "note": "All ten zero-strength waveforms match stock. Restoring the earlier fractional progress removed the remaining 2.92-second tail on the traced failure and reproduced stock bytes. The other nine unit-strength waveforms matched the earlier fade-only run."
+    },
+    {
+      "id": "delivery-native-cadence-phase-qualification",
+      "title": "Qualify fractional restoration on the full native cadence panel",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Generate all three strengths with the tested fractional restoration inside the protected ending. Verify zero identity and compare native endings, cadence, words and the pinned cloned voice on both recognizers."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

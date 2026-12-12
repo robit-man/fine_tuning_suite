@@ -14,12 +14,12 @@ from torch.nn import functional as F
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_delivery import decode, load_example, read_targets
-from training_suite.training.sophon_voice.advance import MAX_TILT, tilt_logits
+from training_suite.training.sophon_voice.advance import MAX_TILT, terminal_advance_scale, tilt_logits
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 
 
-def cursor_objective(hidden, logits, expected, coefficient):
-    controlled = tilt_logits(hidden, logits, coefficient).log_softmax(-1)
+def cursor_objective(hidden, logits, expected, scale, coefficient):
+    controlled = tilt_logits(hidden, logits, coefficient, scale=scale).log_softmax(-1)
     original = logits.log_softmax(-1)
     increments = torch.arange(logits.shape[-1], device=logits.device, dtype=torch.float32)
     progress = (controlled.exp() @ increments).cumsum(0).clamp(max=expected[-1])
@@ -49,6 +49,7 @@ def fit(args):
     spec = importlib.import_module("talker220_model")
     model, _ = spec.load(str(args.model), "cuda")
     model.eval().requires_grad_(False)
+    terminal_lookahead = spec.LA if args.preserve_terminal else None
 
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
@@ -64,7 +65,9 @@ def fit(args):
             expected = cursor[1:].float()
             if len(expected) <= 4 or (expected[1:] < expected[:-1]).any():
                 raise ValueError(f"Nonmonotone or incomplete speech cursor in {key}")
-            encoded[key] = (output.hidden[0, :-1].float(), output.advance_logits[0, :-1], expected)
+            scale = (terminal_advance_scale(cursor[:-1], len(clock["token_ids"]), terminal_lookahead)
+                     if terminal_lookahead is not None else 1.)
+            encoded[key] = (output.hidden[0, :-1].float(), output.advance_logits[0, :-1], expected, scale)
             print(f"encode {done}/{len(rows)} {key}", flush=True)
     dim = next(iter(encoded.values()))[0].shape[-1] + 1
 
@@ -116,7 +119,8 @@ def fit(args):
         "source_sha256": digest(Path(__file__)), "registration_sha256": args.registration_sha256,
         "targets_sha256": args.targets_sha256, "audit_sha256": args.audit_sha256, "voice_sha256": audit["conditioning"]["sha256"],
         "train_cases": len(train), "validation_cases": len(validation), "styles": styles,
-        "max_tilt": MAX_TILT, "stock": stock, "history": history, "selected": selected,
+        "max_tilt": MAX_TILT, "terminal_lookahead": terminal_lookahead,
+        "stock": stock, "history": history, "selected": selected,
     })
 
 
@@ -127,6 +131,7 @@ if __name__ == "__main__":
     for name in ("registration", "targets", "audit"):
         cli.add_argument(f"--{name}-sha256", required=True)
     cli.add_argument("--epochs", type=int, default=4, choices=range(1, 17))
+    cli.add_argument("--preserve-terminal", action="store_true")
     cli.add_argument("--gpu", required=True)
     cli.add_argument("--memory-mib", type=int, required=True)
     fit(cli.parse_args())

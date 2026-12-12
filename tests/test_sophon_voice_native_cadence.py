@@ -78,3 +78,30 @@ def test_native_advance_tilt_keeps_zero_exact_and_bounds_the_control():
     torch.testing.assert_close(tilt_logits(hidden, logits, coeff), expected, rtol=0, atol=0)
     assert controls_digest({"b": coeff, "a": -coeff}) == controls_digest({"a": -coeff, "b": coeff})
     assert controls_digest({"b": coeff, "a": -coeff}) != controls_digest({"a": coeff, "b": -coeff})
+
+
+def test_advance_cadence_fades_before_the_terminal_lookahead():
+    import torch
+
+    from training_suite.training.sophon_voice.advance import terminal_advance_scale, tilt_logits
+
+    cursor = torch.tensor([3, 4, 5, 6, 8, 9, 10])
+    scale = terminal_advance_scale(cursor, torch.tensor(11), 3)
+    torch.testing.assert_close(scale, torch.tensor([1., 1., 2. / 3, 1. / 3, 0., 0., 0.]))
+    torch.testing.assert_close(terminal_advance_scale(cursor, torch.tensor(1_000_011), 3), torch.ones(7))
+    previous = torch.zeros((7, 4))
+    result = tilt_logits(torch.ones((7, 2)), previous, torch.tensor([0., 0., .45]), scale=scale)
+    torch.testing.assert_close(result[-3:], previous[-3:], rtol=0, atol=0)
+    assert result[:4, -1].min() > 0
+
+
+def test_terminal_phase_restoration_stays_within_the_current_token():
+    import torch
+
+    from training_suite.training.sophon_voice.advance import terminal_fractional_progress
+
+    progress = torch.tensor([9.1167, 9.55, 5.2, 12.0])
+    cursor = torch.tensor([9, 9, 5, 12])
+    result = terminal_fractional_progress(progress, cursor, torch.tensor([-.2318, -.7, -.1, .25]),
+                                          torch.tensor([0., 0., .4, 0.]))
+    torch.testing.assert_close(result, torch.tensor([9.3485, 9.55, 5.2, 12.0]))

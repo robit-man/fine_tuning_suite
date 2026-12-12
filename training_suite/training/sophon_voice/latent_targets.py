@@ -113,7 +113,9 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
                     resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
                     leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
-                    delivery_condition=None, advance_controls=None) -> dict:
+                    delivery_condition=None, advance_controls=None, advance_lookahead: int | None = None,
+                    independent_render_phase: bool = False, track_advance: bool = False,
+                    restore_advance_phase: bool = False) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -128,9 +130,13 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
-    track_cursors = track_cursors or track_text_memory or delivery_condition is not None or advance_controls is not None
+    track_cursors = track_cursors or track_text_memory or track_advance or delivery_condition is not None or advance_controls is not None
+    if advance_lookahead is not None and advance_lookahead != engine.S.LA:
+        raise ValueError("advance ending protection requires the native lookahead")
+    if restore_advance_phase and advance_lookahead is None:
+        raise ValueError("fractional restoration requires native ending protection")
     if advance_controls is not None:
-        from .advance import controls_digest, tilt_logits
+        from .advance import controls_digest, terminal_advance_scale, tilt_logits
 
         if (set(advance_controls) != {row[0] for row in panel}
                 or any(value.shape != (engine.S.d + 1,) or not torch.isfinite(value).all()
@@ -186,6 +192,14 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     if track_cursors:
         contract["cursors"] = "pre_step_native_cursor_for_each_emitted_frame"
         contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
+    if advance_lookahead is not None:
+        contract["terminal_lookahead"] = advance_lookahead
+    if independent_render_phase:
+        contract["independent_render_phase"] = True
+    if restore_advance_phase:
+        contract["restore_advance_phase"] = True
+    if track_advance:
+        contract["advance_trace"] = "position,cursor,progress,stall,next_cursor,next_progress,next_stall,stop_logit"
     if track_text_memory:
         contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
     if leading_breath_frames is not None:
@@ -203,11 +217,38 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     core = engine.Core()
     advance_hook = None
     if advance_controls is not None:
+        if restore_advance_phase:
+            from .advance import expected_advance, terminal_fractional_progress
+
+            carried = torch.zeros_like(core.eng.cf)
+            prior_prediction = torch.zeros_like(core.eng.cf)
+
         def apply_advance(_module, inputs, output):
-            return tilt_logits(inputs[0], output, active_advance)
+            scale = (terminal_advance_scale(core.eng.cur, core.eng.n, advance_lookahead)
+                     if advance_lookahead is not None else 1.)
+            controlled = tilt_logits(inputs[0], output, active_advance, scale=scale)
+            if restore_advance_phase:
+                progress = core.eng.cf
+                # A native stall-forced advance replaces fractional progress with an integer.
+                continuous = (core.eng.first == 0) & ((progress - prior_prediction).abs() < 1e-4)
+                offset = torch.where(continuous, carried, 0.)
+                updated = terminal_fractional_progress(progress, core.eng.cur, offset, scale)
+                native_advance, controlled_advance = expected_advance(output), expected_advance(controlled)
+                progress.copy_(updated)
+                prior_prediction.copy_(updated + controlled_advance)
+                carried.copy_(torch.where(scale > 0, offset + controlled_advance - native_advance, 0.))
+            return controlled
 
         advance_hook = core.m.adv.register_forward_hook(apply_advance)
-    trace, encoded, text_state = [], [], []
+    trace, advance_trace, encoded, text_state = [], [], [], []
+    stop_hook = None
+    if track_advance:
+        stop_logit = torch.empty(1, dtype=torch.float32, device="cuda")
+
+        def capture_stop(_module, _inputs, output):
+            stop_logit.copy_(output[:, 0])
+
+        stop_hook = core.m.stop.register_forward_hook(capture_stop)
     leading_breath = False
     literal_breath = False
     if track_cursors:
@@ -216,8 +257,13 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         def measured_step():
             state = core.eng
             before = torch.stack((state.pos, state.cur, state.n, state.off, state.reg), dim=1)
+            if track_advance:
+                prior_advance = torch.stack((state.pos, state.cur, state.cf, state.stall), dim=1)
             original_step()
             trace.append(torch.cat((before, (~state.done).long()[:, None]), dim=1)[0])
+            if track_advance:
+                after_advance = torch.stack((state.cur, state.cf, state.stall, stop_logit), dim=1)
+                advance_trace.append(torch.cat((prior_advance, after_advance), dim=1)[0])
 
         def measured_prep(model, tokenizer, texts, langs, conds=None):
             nonlocal leading_breath
@@ -264,12 +310,16 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 break
             pcm = bytearray()
             trace.clear()
+            advance_trace.clear()
             encoded.clear()
             text_state.clear()
             leading_breath = False
             literal_breath = compare_breath and text.lstrip().startswith("[breath]")
             if track_cursors:
                 torch.manual_seed(seed + index)
+            if independent_render_phase:
+                # Isolate native packet scheduling from the length of the prior case.
+                core._tick = 0
             if advance_controls is not None:
                 active_advance.copy_(advance_controls[identifier])
             session = engine.Session(core, language, None, pcm.extend)
@@ -311,6 +361,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             if track_cursors:
                 step_trace = torch.stack(trace).cpu().tolist() if trace else []
                 row["text_alignment"] = captured_cursor_rows(step_trace, encoded, len(frames))
+            if track_advance:
+                row["advance_dynamics"] = torch.stack(advance_trace).cpu().tolist()
             if leading_breath_frames is not None:
                 row["leading_breath_limit_applied"] = leading_breath
             if leading_breath_percent is not None:
@@ -327,6 +379,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         core.th.join(timeout=3)
         if advance_hook is not None:
             advance_hook.remove()
+        if stop_hook is not None:
+            stop_hook.remove()
         engine.Render = original_render
         engine.e2b_all = original_e2b
         engine.FG.prep = original_prep

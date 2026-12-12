@@ -19,6 +19,11 @@ SEED = 20261211
 
 def read_cases(args):
     cases = panel(args)
+    if args.one_case_per_script:
+        seen = {}
+        for key, case in cases.items():
+            seen.setdefault(case["script"], key)
+        cases = {key: cases[key] for key in seen.values()}
     learned = read_pinned(args.advance_fit, args.advance_fit_sha256)
     timing = read_pinned(args.fit, args.fit_sha256)
     stock = read_pinned(args.stock, args.stock_sha256)
@@ -46,6 +51,7 @@ def render(args):
     verify_speech_assets(args.model, audit)
     controls = ({key: weights[case["style"]] * ARMS[args.arm] for key, case in cases.items()}
                 if args.arm != "stock" else None)
+    lookahead = learned.get("terminal_lookahead")
     identity = {"arm": args.arm, "strength": ARMS[args.arm], "scope": "Free native cadence generation",
                 "checkpoint_sha256": learned["selected"]["sha256"], "voice_sha256": learned["voice_sha256"],
                 "audit_sha256": args.audit_sha256, "advance_fit_sha256": args.advance_fit_sha256,
@@ -54,7 +60,9 @@ def render(args):
     panel_rows = [[key, case["language"], case["text"]] for key, case in cases.items()]
     capture_targets(upstream=args.upstream, model_dir=args.model, output=args.out / args.arm, panel=panel_rows,
                     seed=SEED, lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity,
-                    max_audio_hours=2., track_cursors=True, advance_controls=controls)
+                    max_audio_hours=2., track_cursors=True, advance_controls=controls, advance_lookahead=lookahead,
+                    independent_render_phase=lookahead is not None, track_advance=args.trace_advance,
+                    restore_advance_phase=args.restore_advance_phase)
 
 
 def merge(args):
@@ -69,6 +77,9 @@ def merge(args):
                 or capture["seed"] != SEED or capture["arm"] != arm or capture["strength"] != strength
                 or capture["advance_fit_sha256"] != args.advance_fit_sha256
                 or capture["voice_sha256"] != learned["voice_sha256"]
+                or capture.get("terminal_lookahead") != learned.get("terminal_lookahead")
+                or capture.get("independent_render_phase", False) != (learned.get("terminal_lookahead") is not None)
+                or capture.get("restore_advance_phase", False) != args.restore_advance_phase
                 or capture["checkpoint_sha256"] != learned["selected"]["sha256"]):
             raise ValueError(f"Missing or changed free-generation evidence: {arm}")
         rows = {row["id"]: row for row in summary["rows"]}
@@ -89,6 +100,8 @@ def merge(args):
     write_json(args.out / "renders.json", {"scope": "Free original Talker generation with native advance-only cadence.",
                                            "source_sha256": digest(Path(__file__)), "advance_fit_sha256": args.advance_fit_sha256,
                                            "voice_sha256": learned["voice_sha256"], "exact_zero": exact_zero,
+                                           "terminal_lookahead": learned.get("terminal_lookahead"),
+                                           "restore_advance_phase": args.restore_advance_phase,
                                            "capture_receipts": receipts, "cases": cases})
 
 
@@ -102,11 +115,14 @@ if __name__ == "__main__":
             sub.add_argument(f"--{source}", type=Path, required=True)
         for source in ("advance-fit", "fit", "stock", "audit"):
             sub.add_argument(f"--{source}-sha256", required=True)
+        sub.add_argument("--one-case-per-script", action="store_true")
+        sub.add_argument("--restore-advance-phase", action="store_true")
         if name == "render":
             for source in ("model", "upstream", "audit"):
                 sub.add_argument(f"--{source}", type=Path, required=True)
             sub.add_argument("--arm", required=True, choices=ARMS)
             sub.add_argument("--gpu", required=True)
             sub.add_argument("--memory-mib", required=True, type=int)
+            sub.add_argument("--trace-advance", action="store_true")
     args = cli.parse_args()
     args.handler(args)

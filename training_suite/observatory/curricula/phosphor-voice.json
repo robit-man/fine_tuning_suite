@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 299,
+  "revision": 300,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1320,6 +1320,13 @@
       "title": "Test joint energy and pitch protection on disjoint training probes",
       "status": "failed",
       "note": "Reproduced the three archived arms on all 180 training-probe partitions. Adding energy guards reduced energy descents from 157 to 155 and joint descents from 37 to 36. Voicing descents fell from 132 to 121 and pitch tied at 123. The new direction did not advance to training."
+    },
+    {
+      "id": "delivery-native-phrase-style-blend",
+      "title": "Fit separate energy and pitch mixtures for each delivery style",
+      "status": "waiting",
+      "estimate_minutes": 28,
+      "note": "Fit style-level mixtures of two completed conditions on distinct original training scripts. Check the assembled condition on another training cohort before attempting the unchanged 51-case optimizer evaluation."
     },
     {
       "id": "delivery-native-phrase-generated",

@@ -91,6 +91,59 @@ def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(
         review.run(args, contract, None, lambda _: torch.zeros((1, 2)), fit_and_validate, training_keys=["another-script"])
 
 
+@pytest.mark.parametrize("transfer_passes", [True, False])
+def test_phrase_style_mixture_probes_combined_rows_before_optimizer(tmp_path, monkeypatch, transfer_passes):
+    torch = pytest.importorskip("torch")
+    import review_native_pitch_checkpoints as review
+
+    styles = ["happy", "sad"]
+    registration = {
+        "scope": "fit separate phrase mixtures by style", "parent_fit_sha256": "parent",
+        "endpoints": [{"name": "energy", "sha256": "a"}, {"name": "pitch", "sha256": "b"}],
+        "fit_by_style": {style: [f"fit-{style}"] for style in styles},
+        "probe_by_style": {style: [f"probe-{style}"] for style in styles},
+    }
+    links = {f"{split}-{style}": {"style": style, "text_sha256": f"{split}-{style}"}
+             for split in ("fit", "probe") for style in styles}
+    monkeypatch.setattr(review, "read_pinned", lambda path, *_: registration if path == "plan" else {"links": links})
+    warm = torch.zeros(2, 2)
+    endpoint_tables = {"energy": torch.tensor([[2., 0.], [2., 0.]]),
+                       "pitch": torch.tensor([[0., 2.], [0., 2.]])}
+    monkeypatch.setattr(review, "endpoint_conditions", lambda item, *_: (endpoint_tables[item["name"]], {}))
+    monkeypatch.setattr(review, "verify_phrase_controls", lambda *_: None)
+    target = torch.tensor([[2., 0.], [0., 2.]])
+    phases = []
+
+    def score(tables, *, subset=None, phase):
+        phases.append(phase)
+        if phase == "phrase-style-selection":
+            assert len(subset) == 1 and subset[0].startswith("fit-")
+            indices = [styles.index(links[subset[0]]["style"])]
+        else:
+            torch.testing.assert_close(tables["fitted"], target)
+            indices = [0, 1]
+            if phase == "phrase-style-transfer":
+                assert subset == ["probe-happy", "probe-sad"]
+            else:
+                assert phase == "phrase-style-validation" and subset is None and transfer_passes
+        metrics = {name: dict.fromkeys(review.PHRASE_FIELDS, 1.0 + float((table[indices] - target[indices]).square().mean()))
+                   for name, table in tables.items()}
+        if phase == "phrase-style-transfer" and not transfer_passes:
+            metrics["fitted"]["phrase_energy_error_db"] = metrics["parent"]["phrase_energy_error_db"]
+        return metrics
+
+    contract = {"styles": styles, "initial_fit_sha256": "parent", "phrase_fit_sha256": "phrase",
+                "registration_sha256": "pairs"}
+    args = SimpleNamespace(checkpoint_review="plan", checkpoint_review_sha256="pin", registration="pairs", out=tmp_path)
+    review.run(args, contract, None, lambda _: warm, score, training_keys=links)
+    result = json.loads((tmp_path / "summary.json").read_text())
+    assert result["style_selection"]["happy"]["weights"] == [1., 0.]
+    assert result["style_selection"]["sad"]["weights"] == [0., 1.]
+    assert result["training_transfer"]["admitted"] is transfer_passes
+    assert ("phrase-style-validation" in phases) is transfer_passes
+    assert (result["best"] is not None) is transfer_passes
+
+
 def test_absolute_pitch_supervision_keeps_validation_loss_and_metrics(monkeypatch):
     torch = pytest.importorskip("torch")
     import native_delivery_pitch as pitch

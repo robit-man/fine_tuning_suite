@@ -20,6 +20,7 @@ PHRASE_CONTRACT_FIELDS = (
     "phrase_fit_sha256", "phrase_loss_weight", "pitch_source_sha256", "pitch_loss_weight",
     "torch_version", "cuda_capability",
 )
+STYLE_MIXES = ((.25, 0.), (.5, 0.), (1., 0.), (0., .25), (0., .5), (0., 1.), (.25, .25), (.5, .5))
 
 
 def qualifies(candidate, parent):
@@ -86,9 +87,68 @@ def fit_phrase_fraction(cases, arms, candidates, score):
     return {"baseline": parent, "arms": fitted, "selection": selection}
 
 
+def review_style_conditions(args, registration, contract, model, controls, score, training_keys):
+    """Fit a condition mixture per existing style, then qualify the assembled table once."""
+    styles = contract["styles"]
+    fitting, probes = (registration[key] for key in ("fit_by_style", "probe_by_style"))
+    data = read_pinned(args.registration, contract["registration_sha256"])
+    links = data["links"]
+    endpoints = registration["endpoints"]
+    if ("phrase_fit_sha256" not in contract or registration["parent_fit_sha256"] != contract["initial_fit_sha256"]
+            or len(endpoints) != 2 or len({item["sha256"] for item in endpoints}) != 2
+            or len({item["name"] for item in endpoints}) != 2
+            or any(set(by_style) != set(styles) or any(not cases for cases in by_style.values())
+                   for by_style in (fitting, probes))):
+        raise ValueError("Style mixture fitting needs the original native phrase contract and two learned endpoints")
+    grouped = [(style, cases) for by_style in (fitting, probes) for style, cases in by_style.items()]
+    cases = [key for _, cases in grouped for key in cases]
+    if (not set(cases) <= set(training_keys) or len(cases) != len({links[key]["text_sha256"] for key in cases})
+            or any(links[key]["style"] != style for style, cases in grouped for key in cases)):
+        raise ValueError("Mixture fitting and transfer probes must use distinct original training scripts in their native style")
+
+    parent = controls(model)
+    loaded = [endpoint_conditions(item, contract, model, controls, PHRASE_CONTRACT_FIELDS) for item in endpoints]
+    (left, left_progress), (right, right_progress) = loaded
+    grid = {f"mix-{index}": weights for index, weights in enumerate(STYLE_MIXES, 1)}
+    candidates = {name: parent + a * (left - parent) + b * (right - parent) for name, (a, b) in grid.items()}
+    all_arms = {"parent": parent, **candidates}
+    fitted = parent.clone()
+    selections = {}
+    for index, style in enumerate(styles):
+        scores = score(all_arms, subset=fitting[style], phase="phrase-style-selection")
+        choices = [name for name in candidates if phrase_improves(scores[name], scores["parent"])]
+        chosen = min(choices, key=lambda name: scores[name]["loss"], default="parent")
+        fitted[index] = all_arms[chosen][index]
+        selections[style] = {"arm": chosen, "weights": grid.get(chosen, (0., 0.)), "scores": scores}
+        print(f"phrase-style-selected {index + 1}/{len(styles)} {style} {chosen}", flush=True)
+
+    report = {**contract, "epochs": [], "review": [], "best": None, "style_selection": selections,
+              "review_source_sha256": sha256(Path(__file__))}
+    if any(choice["arm"] != "parent" for choice in selections.values()):
+        transfer = score({"parent": parent, "fitted": fitted}, subset=[key for keys in probes.values() for key in keys],
+                         phase="phrase-style-transfer")
+        transferred = phrase_improves(transfer["fitted"], transfer["parent"])
+        report["training_transfer"] = {"scores": transfer, "admitted": transferred}
+        if transferred:
+            scores = score({"parent": parent, "left": left, "right": right, "fitted": fitted},
+                           phase="phrase-style-validation")
+            verify_phrase_controls(scores, [{"arm": "left"}, {"arm": "right"}], (left_progress, right_progress))
+            report["baseline"] = scores["parent"]
+            report["review"] = [{"arm": name, "metrics": metrics, "admitted": phrase_improves(metrics, scores["parent"])}
+                                for name, metrics in scores.items() if name != "parent"]
+            if phrase_improves(scores["fitted"], scores["parent"]):
+                path = args.out / "conditions.safetensors"
+                _atomic(path, lambda file: file.write(save({"global_condition": fitted.cpu().contiguous()})))
+                report["best"] = {"metrics": scores["fitted"], "condition_sha256": sha256(path)}
+                _json(args.out / "best.json", report["best"])
+    _json(args.out / "summary.json", report)
+
+
 @torch.no_grad()
 def run(args, contract, model, controls, score, *, training_keys=()):
     registration = read_pinned(args.checkpoint_review, args.checkpoint_review_sha256)
+    if registration["scope"] == "fit separate phrase mixtures by style":
+        return review_style_conditions(args, registration, contract, model, controls, score, training_keys)
     endpoints = registration["endpoints"]
     fractions = registration["fractions"]
     names = [item["name"] for item in endpoints]

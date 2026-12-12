@@ -285,6 +285,7 @@ def fit(args):
     phrase_fit = getattr(args, "phrase_fit", None)
     phrase_balance = getattr(args, "phrase_balance", None)
     phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
+    phrase_batch = getattr(args, "phrase_batch", None)
     native_pitch = None
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
@@ -330,6 +331,10 @@ def fit(args):
         optimizer = torch.optim.SGD([controls.residual], lr=args.rate, foreach=False)
     else:
         optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
+    if phrase_batch:
+        import phrase_batch_descent as batch_descent
+
+        batch_width = batch_descent.verify_registration(args)
     replay, references = {}, {}
     if args.native_replay:
         with torch.no_grad():
@@ -372,6 +377,12 @@ def fit(args):
                         optimizer="condition-space SGD with a common descent direction")
     if phrase_group_diagnostic:
         contract["phrase_group_diagnostic_sha256"] = args.phrase_group_diagnostic_sha256
+    if phrase_batch:
+        contract.update(
+            phrase_batch_sha256=args.phrase_batch_sha256,
+            phrase_batch_source_sha256=sha256(Path(batch_descent.__file__)),
+            max_phrase_batch_cases=batch_width,
+        )
     if args.checkpoint_review:
         contract["checkpoint_review_sha256"] = args.checkpoint_review_sha256
     contract_path = args.out / "contract.json"
@@ -496,6 +507,25 @@ def fit(args):
             controls.residual.grad = gradient
         return value.detach(), decision
 
+    def train_batch(keys):
+        style = links[keys[0]]["style"]
+        style_index = by_style[style]
+        scale = len(groups["train"]) / (len(styles) * weights[style])
+        vectors, losses = [], []
+        for key in keys:
+            condition = controls(model)[style_index].detach().requires_grad_()
+            loss, terms = evaluate_case(key, condition, training=True)
+            regularization = .02 * condition.square().mean()
+            terms["native_loss"] = terms["native_loss"] + regularization
+            vectors.append(batch_descent.split_vectors(terms, condition, acoustic_phrase.AXIS_LOSSES))
+            losses.append((scale * (loss + regularization)).detach())
+        direction, decision = batch_descent.direction(vectors)
+        if direction is not None:
+            gradient = torch.zeros_like(controls.residual)
+            gradient[style_index] = direction * (len(keys) * scale * direction.numel() ** .5)
+            controls.residual.grad = gradient
+        return torch.stack(losses).mean(), decision
+
     def score_summary(metrics, count):
         amount_error = metrics.pop("pitch_error_sum_st", None)
         material_error = metrics.pop("pitch_material_error_sum_st", None)
@@ -588,7 +618,7 @@ def fit(args):
                 return pair["native_frames"] + pair["target_frames"]
 
             longest = max(groups["train"], key=case_frames)
-            _, preflight = train_case(longest)
+            _, preflight = train_batch([longest]) if phrase_batch else train_case(longest)
             if not phrase_balance and preflight["gradient_norm"] <= 0:
                 raise ValueError("The phrase optimizer preflight requires a real Talker parameter gradient")
             optimizer.zero_grad(set_to_none=True)
@@ -610,20 +640,33 @@ def fit(args):
     by_epoch = len(groups["train"])
     start_epoch = progress["epoch"]
     for epoch in range(start_epoch, args.epochs):
-        order = Random(args.seed + epoch).sample(groups["train"], by_epoch)
+        if phrase_batch:
+            order = batch_descent.batches(groups["train"], links, rows, batch_width, args.seed + epoch)
+        else:
+            order = ([key] for key in Random(args.seed + epoch).sample(groups["train"], by_epoch))
         completed = progress["step"] if epoch == start_epoch else 0
-        for step, key in enumerate(order[completed:], completed + 1):
+        step = 0
+        for keys in order:
+            before = step
+            step += len(keys)
+            if step <= completed:
+                continue
+            if before < completed:
+                raise ValueError("The resume checkpoint falls within a registered training batch")
+            key = keys[0]
             optimizer.zero_grad(set_to_none=True)
-            value, decision = train_case(key)
+            value, decision = train_batch(keys) if phrase_batch else train_case(key)
             if decision["decision"] == "apply":
                 optimizer.step()
             if phrase_balance:
                 counts = progress.setdefault("common_descent_decisions", {})
                 outcome = decision["decision"]
                 counts[outcome] = counts.get(outcome, 0) + 1
-                print(json.dumps({"phase": "phrase-common-descent", "step": epoch * by_epoch + step,
-                                  "case": key, **decision}), flush=True)
-            if step % args.checkpoint_every == 0:
+                event = {"phase": "phrase-common-descent", "step": epoch * by_epoch + step, "case": key, **decision}
+                if phrase_batch:
+                    event["batch_cases"] = keys
+                print(json.dumps(event), flush=True)
+            if step // args.checkpoint_every != before // args.checkpoint_every:
                 progress.update(epoch=epoch, step=step)
                 save_training_state(checkpoint_path, contract, controls, optimizer, progress)
             print(f"{epoch * by_epoch + step}/{args.epochs * by_epoch} {key} {value.item():.6f}", flush=True)
@@ -693,6 +736,8 @@ if __name__ == "__main__":
     cli.add_argument("--phrase-group-diagnostic", type=Path)
     cli.add_argument("--phrase-group-diagnostic-sha256")
     cli.add_argument("--phrase-group-components", action="store_true")
+    cli.add_argument("--phrase-batch", type=Path)
+    cli.add_argument("--phrase-batch-sha256")
     cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
     cli.add_argument("--checkpoint-review", type=Path)
     cli.add_argument("--checkpoint-review-sha256")
@@ -719,6 +764,8 @@ if __name__ == "__main__":
         cli.error("grouped phrase gradients require a fresh directory and pinned grouped registration")
     if options.phrase_group_components and not options.phrase_group_diagnostic:
         cli.error("native loss components require the registered grouped diagnostic")
+    if bool(options.phrase_batch) != bool(options.phrase_batch_sha256) or (options.phrase_batch and not options.phrase_balance):
+        cli.error("batched phrase training needs a pinned recipe and the original common-descent registration")
     if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (
             options.phrase_balance and (not options.phrase_fit or options.phrase_gradient_diagnostic or options.checkpoint_review)):
         cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")

@@ -118,3 +118,25 @@ def test_native_component_projection_preserves_signed_contributions(monkeypatch)
     assert measured["total_native_slope"] == -1.
     assert measured["component_slopes"]["code_loss"] == -3.
     assert measured["component_slopes"]["replay_cursor_loss"] == 2.
+
+
+def test_phrase_batches_cover_each_style_and_preserve_both_code_objectives(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from phrase_batch_descent import batches, split_vectors
+
+    ids = [str(index) for index in range(14)]
+    links = {key: {"style": "happy" if int(key) < 9 else "sad"} for key in ids}
+    rows = {key: {"pair": {"native_frames": int(key) + 1, "target_frames": 4}} for key in ids}
+    ordered = batches(ids, links, rows, 4, 17)
+    assert sorted(key for batch in ordered for key in batch) == sorted(ids)
+    assert all(len(batch) <= 4 and len({links[key]["style"] for key in batch}) == 1 for batch in ordered)
+
+    condition = torch.tensor([1., 1.], requires_grad=True)
+    teacher = 2. * condition[0]
+    terms = {"native_loss": .15 * teacher + condition[1], "code_loss": teacher, "replay_code_loss": condition.sum()}
+    measured = split_vectors(terms, condition, ())
+    torch.testing.assert_close(measured["teacher_code_loss"], torch.tensor([.3, 0.]))
+    torch.testing.assert_close(measured["native_loss"], torch.tensor([0., 1.]))
+    torch.testing.assert_close(measured["replay_code_loss"], torch.tensor([1., 1.]))

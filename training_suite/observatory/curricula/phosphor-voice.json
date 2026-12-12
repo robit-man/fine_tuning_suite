@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 268,
+  "revision": 269,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1196,8 +1196,14 @@
     {
       "id": "delivery-native-phrase-group-components",
       "title": "Measure native loss contributions across phrase training utterances",
+      "status": "done",
+      "note": "Reproduced all six grouped directions on the 36 training cases. Teacher code opposed descent on every registered probe style and was the largest adverse term for three of five adverse native slopes. Separating teacher code yielded two of six jointly favorable registered probe directions and 12 of 90 overlapping training partitions. GPU 1 release is verified."
+    },
+    {
+      "id": "delivery-native-phrase-batch-fit",
+      "title": "Train grouped phrase controls with separate teacher code retention",
       "status": "running",
-      "note": "Repeat the same 36 training cases under the shared GPU 1 lease. Attribute each reproduced native slope to latent, code, cursor, ending, replay and residual terms. Score alternative groupings on CPU from the sealed gradient archive."
+      "note": "Start from the original warm checkpoint and cover all 303 training cases in length-stratified batches of up to four. Find shared descent with teacher code and native replay code measured independently. Apply the original 51-case checkpoint screen before generated-speech evaluation."
     },
     {
       "id": "delivery-native-phrase-generated",

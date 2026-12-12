@@ -11,11 +11,8 @@ import torch
 from safetensors.torch import load_file
 
 from audit_opening_breath import digest, read_pinned, write_json
-from native_delivery_pitch import load_engine
 from prepare_delivery_word_pitch import index
 from register_native_pitch_support import HOP, SAMPLE_RATE, word_frames
-from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
-from training_suite.training.sophon_voice.latent_targets import replay_latents
 
 
 def observe_pitch(native_batch, calls):
@@ -63,6 +60,10 @@ def group_coverage(windows, frames, calls):
 
 
 def run(args):
+    from native_delivery_pitch import load_engine
+    from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
+    from training_suite.training.sophon_voice.latent_targets import replay_latents
+
     audit = read_pinned(args.audit, args.audit_sha256)
     plan = read_pinned(args.trajectories, args.trajectories_sha256)
     stock = read_pinned(args.stock, plan["sources"]["stock"])

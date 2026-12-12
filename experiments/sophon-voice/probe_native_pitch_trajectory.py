@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from copy import deepcopy
+from math import log2
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ import sys
 import wave
 
 from audit_opening_breath import digest, read_pinned, words, write_json
-from prepare_delivery_word_pitch import MATERIAL_SEMITONES, index, word_pitch
+from prepare_delivery_word_pitch import MATERIAL_SEMITONES, MIN_VOICED_FRAMES, index, word_pitch
 from prepare_talker_word_alignment import anchors_on_reference
 from score_delivery_word_pitch import measure, spans_for
 
@@ -314,6 +315,18 @@ def summarize_signed_response(rows, field, commands):
     return response
 
 
+def summarize_directive_response(rows, field, arm, requested):
+    observed = [row[field] for row in rows if {"stock", arm} <= row[field].keys()]
+    shifts = [[after - before for before, after in zip(row["stock"], row[arm], strict=True)] for row in observed]
+    center = [change[1] for change in shifts]
+    neighborhood = [max(abs(change[0]), abs(change[2])) for change in shifts]
+    return {"registered": len(rows), "measured": len(shifts), "command_st": requested,
+            "correct_direction": sum(value * requested > 0 and abs(value) >= MIN_MOVEMENT_ST for value in center),
+            "median_focus_shift_st": median(center) if shifts else None,
+            "median_abs_amount_error_st": median(abs(value - requested) for value in center) if shifts else None,
+            "median_max_neighbor_movement_st": median(neighborhood) if shifts else None}
+
+
 def score(args):
     from score_shared_talker import WaveformScorer
 
@@ -321,6 +334,7 @@ def score(args):
     if renders["voice_sha256"] != args.voice_sha256:
         raise ValueError("clone comparison requires the original pinned conditioning voice")
     signed_probe = renders.get("signed_mel_probe")
+    directive_probe = renders.get("directive_pitch_probe")
     scorer = WaveformScorer(args)
     args.out.with_suffix(".ready").touch(exist_ok=False)
     recordings, intervals = {}, defaultdict(set)
@@ -353,7 +367,11 @@ def score(args):
     for identifier, case in renders["cases"].items():
         for position, context in case["contexts"].items():
             row = {"case": identifier, "style": case["style"], "word_index": int(position),
-                   "target_st": context["target_st"], "fixed_clock": {}, "recognized_clock": {}}
+                   "fixed_clock": {}, "recognized_clock": {}}
+            if directive_probe:
+                row.update(cohort=case["cohort"], fixed_absolute={}, recognized_absolute={})
+            else:
+                row["target_st"] = context["target_st"]
             if "local_support" in case:
                 row["local_support"] = case["local_support"]["contexts"][position]
             if signed_probe:
@@ -363,15 +381,21 @@ def score(args):
                 key = identifier, arm
                 for field, clocks in (("fixed_clock", frozen), ("recognized_clock", observed)):
                     clock = clocks.get((key, position))
-                    pitch = word_pitch([signal[key][span] for span in clock]) if clock is not None else None
+                    windows = [signal[key][span] for span in clock] if clock is not None else None
+                    pitch = word_pitch(windows) if windows is not None else None
                     if pitch is not None:
                         row[field][arm] = pitch["relative_semitones"]
+                    if directive_probe and windows and all(len(window["pitch_hz"]) >= MIN_VOICED_FRAMES for window in windows):
+                        row[field.replace("_clock", "_absolute")][arm] = [12 * log2(median(window["pitch_hz"])) for window in windows]
             rows.append(row)
-    arms = dict.fromkeys(("stock", *signed_probe["commands_st"])) if signed_probe else dict.fromkeys(
+    signed = signed_probe or directive_probe
+    arms = dict.fromkeys(("stock", *signed["commands_st"])) if signed else dict.fromkeys(
         (*ARMS, *renders.get("gradient_update_strengths", ())))
-    comparisons = {arm: {field: summarize(rows, field, arm) for field in ("fixed_clock", "recognized_clock")}
-                   for arm in arms if arm != "stock"}
-    if len(arms) > len(ARMS):
+    comparisons = {arm: {} for arm in arms if arm != "stock"}
+    if not directive_probe:
+        for arm in comparisons:
+            comparisons[arm].update({field: summarize(rows, field, arm) for field in ("fixed_clock", "recognized_clock")})
+    if not directive_probe and len(arms) > len(ARMS):
         common = {field: [row for row in rows if arms.keys() <= row[field].keys()]
                   for field in ("fixed_clock", "recognized_clock")}
         for arm in comparisons:
@@ -399,13 +423,20 @@ def score(args):
     if signed_probe:
         signed_probe["response"] = {field: summarize_signed_response(rows, field, signed_probe["commands_st"])
                                     for field in ("fixed_clock", "recognized_clock")}
+    if directive_probe:
+        for cohort in ("train", "validation"):
+            distinct = [row for row in rows if row["cohort"] == cohort]
+            directive_probe[cohort] = {
+                field: {arm: summarize_directive_response(distinct, field, arm, amount)
+                        for arm, amount in directive_probe["commands_st"].items()}
+                for field in ("fixed_absolute", "recognized_absolute")}
     write_json(args.out, {"scope": renders["scope"], "renders_sha256": args.renders_sha256, "source_sha256": digest(Path(__file__)),
                           "asr_sha256": args.asr_sha256, "asr_device": args.asr_device, "asr_type": scorer.compute_type,
                           "speaker_model_sha256": args.speaker_model_sha256, "registered_contexts": len(rows),
                           "native_pcm_matches": sum(case["native_pcm_exact"] for case in renders["cases"].values()),
                           "gradient_update_strengths": renders.get("gradient_update_strengths"),
                           "localization": localization, "signed_mel_probe": signed_probe,
-                          "comparisons": comparisons, "rows": rows, "speech": speech})
+                          "directive_pitch_probe": directive_probe, "comparisons": comparisons, "rows": rows, "speech": speech})
 
 
 if __name__ == "__main__":

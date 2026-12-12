@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 104,
+  "revision": 105,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -433,7 +433,13 @@
       "id": "delivery-native-pitch-directive-supervision",
       "title": "Measure supervision for explicitly requested pitch direction and word scope",
       "status": "planned",
-      "note": "Distinguish explicit word-level direction and timing from contour differences in broad style readings. Register direction, amount and protected neighbors from matched training recordings, keeping the independent and provider panels reserved."
+      "note": "Register a single word span per script using only verified stock alignment. Render both explicit pitch directions and two signed amounts on 51 training scripts and 9 reserved optimizer scripts. Preserve the remaining stock-only script."
+    },
+    {
+      "id": "delivery-native-pitch-directive-amount-fit",
+      "title": "Fit pitch amounts from measured speech and reserve unseen requested levels",
+      "status": "planned",
+      "note": "Fit monotone response curves from independently measured pitch changes on training scripts. Compare fixed correction with a response conditioned on ready native vocoder pitch, and precompute review commands at untrained target levels."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

@@ -66,10 +66,9 @@ def normalized_counts(reference, output, normalizer):
             "reference_words": len(reference)}
 
 
-def ctc_pitch(rows, clocks, input_rows):
+def ctc_absolute_rows(rows, clocks, input_rows):
     from math import log2
 
-    from compare_native_pitch_directive_review import compare
     from prepare_delivery_word_pitch import MIN_VOICED_FRAMES
     from prepare_talker_word_alignment import anchors_on_reference
     from score_delivery_word_pitch import measure, spans_for
@@ -97,7 +96,7 @@ def ctc_pitch(rows, clocks, input_rows):
             if min(map(len, pitch)) >= MIN_VOICED_FRAMES:
                 absolute[arm] = [12 * log2(median(region)) for region in pitch]
         result.append({"case": key, "ctc_absolute": absolute})
-    return compare(result, "ctc_absolute")
+    return result
 
 
 def score(args):
@@ -146,7 +145,11 @@ def score(args):
         outputs[name] = cases
         print(f"audited {name} {len(cases)} cases", flush=True)
 
-    pitch = ctc_pitch(outputs["interpolation"], clocks, input_rows) if "interpolation" in outputs else None
+    pitch = None
+    if "interpolation" in outputs:
+        from compare_native_pitch_directive_review import compare
+
+        pitch = compare(ctc_absolute_rows(outputs["interpolation"], clocks, input_rows), "ctc_absolute")
     write_json(args.out, {"scope": "Literal Whisper results and standard normalized English transcript comparison on the same pinned audio.",
                           "binding_sha256": args.binding_sha256, "ctc_sha256": args.ctc_sha256,
                           "normalizer": {"method": "Whisper EnglishTextNormalizer with an empty spelling map",

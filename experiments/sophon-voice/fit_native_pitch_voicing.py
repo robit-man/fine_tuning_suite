@@ -19,6 +19,9 @@ FLOORS_HZ = (10., 20., 35., 50., 65., 80.)
 def observe(task):
     import librosa
     import soundfile
+    import torch
+
+    from native_voicing import FEATURE_NAMES, voicing_features
 
     key, path, waveform_sha, samples, calls, focus = task
     if digest(path) != waveform_sha or samples % HOP:
@@ -32,26 +35,28 @@ def observe(task):
     if len(emitted_voicing) != count:
         raise ValueError(f"pitch tracker clock differs from the native mel clock: {key}")
     original_f0 = np.full(count, np.nan)
+    features = np.zeros((count, len(FEATURE_NAMES)))
     for item in calls:
         offset = item["offset_frame"]
         # Only use the first prediction a controller can see before committing the frame.
         pitch = np.asarray(item["pitch_hz"])
+        if not pitch.size:
+            continue
         positions = offset + np.arange(len(pitch))
         available = (positions < count) & (positions * HOP + HOP // 2 >= item["committed_samples"])
         indices = positions[available]
         unseen = ~np.isfinite(original_f0[indices])
         original_f0[indices[unseen]] = pitch[available][unseen]
+        features[indices[unseen]] = voicing_features(torch.from_numpy(pitch)[None])[0].numpy()[available][unseen]
     centers = (np.arange(count) + .5) * HOP / RATE
     windows = focus["windows_s"]
     in_context = np.logical_or.reduce([(centers >= start) & (centers < stop) for start, stop in windows])
     in_focus = (np.arange(count) >= focus["start_frame"]) & (np.arange(count) < focus["stop_frame"])
-    return key, {"focus": (original_f0[in_focus], emitted_voicing[in_focus]),
-                 "neighborhood": (original_f0[in_context & ~in_focus], emitted_voicing[in_context & ~in_focus])}
+    return key, {region: (original_f0[mask], emitted_voicing[mask], features[mask])
+                 for region, mask in (("focus", in_focus), ("neighborhood", in_context & ~in_focus))}
 
 
-def metrics(predicted, truth, threshold):
-    scored = np.isfinite(predicted)
-    voiced = scored & (predicted > threshold)
+def metrics(voiced, truth, scored):
     true_voiced = int(truth.sum())
     true_unvoiced = int((~truth).sum())
     voiced_retained = int((voiced & truth).sum())
@@ -60,6 +65,50 @@ def metrics(predicted, truth, threshold):
             "reference_unvoiced": true_unvoiced, "voiced_retained": voiced_retained,
             "unvoiced_suppressed": suppressed_unvoiced, "voiced_recall": voiced_retained / true_voiced,
             "balanced_accuracy": (voiced_retained / true_voiced + suppressed_unvoiced / true_unvoiced) / 2}
+
+
+def fit_classifier(readings, minimum_recall, floor):
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import GroupKFold
+    from sklearn.preprocessing import StandardScaler
+
+    from native_voicing import FEATURE_NAMES
+
+    data = {}
+    for split in ("train", "validation"):
+        blocks = readings[split, "focus"]
+        f0, labels, features = (np.concatenate([values[index] for values in blocks]) for index in range(3))
+        groups = np.concatenate([np.full(len(block[0]), i) for i, block in enumerate(blocks)])
+        data[split] = f0, labels, features, groups
+    f0, labels, features, groups = data["train"]
+    script_weight = 1 / np.bincount(groups)[groups]
+
+    def train(indices):
+        scaler = StandardScaler().fit(features[indices], sample_weight=script_weight[indices])
+        model = LogisticRegression(C=.5, max_iter=200).fit(scaler.transform(features[indices]), labels[indices],
+                                                          sample_weight=script_weight[indices] / script_weight[indices].mean())
+        return scaler, model
+
+    probabilities = np.empty(len(features))
+    for learn, test in GroupKFold(n_splits=4).split(features, labels, groups=groups):
+        scaler, model = train(learn)
+        probabilities[test] = model.predict_proba(scaler.transform(features[test]))[:, 1]
+    allowed = np.isfinite(f0) & (f0 > floor)
+    candidates = []
+    for cutoff in np.unique(probabilities[allowed]):
+        result = metrics(allowed & (probabilities >= cutoff), labels, np.isfinite(f0))
+        if result["voiced_recall"] >= minimum_recall:
+            candidates.append((cutoff, result))
+    if not candidates:
+        return None
+    cutoff, training = max(candidates, key=lambda row: (row[1]["balanced_accuracy"], row[0]))
+    scaler, model = train(np.arange(len(features)))
+    reserve_f0, reserve_labels, reserve_features, _ = data["validation"]
+    predicted = model.predict_proba(scaler.transform(reserve_features))[:, 1]
+    reserved = metrics((reserve_f0 > floor) & (predicted >= cutoff), reserve_labels, np.isfinite(reserve_f0))
+    return {"features": FEATURE_NAMES, "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
+            "coefficients": model.coef_[0].tolist(), "intercept": float(model.intercept_[0]),
+            "minimum_probability": float(cutoff), "out_of_fold": training, "reserved": reserved}
 
 
 def run(args):
@@ -89,15 +138,22 @@ def run(args):
     for (cohort, region), blocks in readings.items():
         predicted = np.concatenate([item[0] for item in blocks])
         truth = np.concatenate([item[1] for item in blocks])
-        cohorts.setdefault(cohort, {})[region] = {str(value): metrics(predicted, truth, value) for value in choices}
+        scored = np.isfinite(predicted)
+        cohorts.setdefault(cohort, {})[region] = {str(value): metrics(predicted > value, truth, scored) for value in choices}
     training = cohorts["train"]["focus"]
     recall = min(.95, training[str(floor)]["voiced_recall"])
     eligible = [value for value in choices if training[str(value)]["voiced_recall"] >= recall]
     selected = max(eligible, key=lambda value: (training[str(value)]["balanced_accuracy"], -value))
+    classifier = fit_classifier(readings, recall, floor)
+    selected_mode = "floor"
+    if classifier and classifier["out_of_fold"]["balanced_accuracy"] > training[str(selected)]["balanced_accuracy"]:
+        selected_mode = "classifier"
     write_json(args.out, {"scope": "Original HiFT pre-commit pitch against pYIN voicing on unchanged stock waveforms.",
                           "source_sha256": digest(Path(__file__)), "directive_sha256": args.directives_sha256,
                           "ready_sha256": args.ready_sha256, "native_floor_hz": floor, "selected_floor_hz": selected,
-                          "minimum_training_voiced_recall": recall, "cases": len(cases), "cohorts": cohorts})
+                          "minimum_training_voiced_recall": recall, "cases": len(cases), "cohorts": cohorts,
+                          "selected_mode": selected_mode, "classifier": classifier,
+                          "feature_source_sha256": digest(Path(__file__).with_name("native_voicing.py"))})
 
 
 if __name__ == "__main__":

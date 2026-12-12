@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 111,
+  "revision": 112,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -475,7 +475,13 @@
       "id": "delivery-native-pitch-voiced-protection",
       "title": "Preserve unvoiced phones during native pitch conditioning",
       "status": "planned",
-      "note": "Measure the original vocoder voicing and preserve unvoiced speech at its native inputs during the signed shift. Compare utterance content with both recognizers and pitch using common independently measured windows."
+      "note": "The training folds selected a native pitch stability classifier with 97% voiced recall and 36 of 77 unvoiced frames suppressed. Compare guarded audio with stock-clock and independent recognition measurements before advancing the candidate."
+    },
+    {
+      "id": "delivery-native-pitch-fresh-directive-reserve",
+      "title": "Register additional scripts outside the pitch fitting panel",
+      "status": "planned",
+      "note": "Reuse verified original stock waveforms outside all 61 fitted or checked scripts. Exclude protected broad delivery and local emphasis panels. Keep the reserve unopened until a candidate qualifies."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

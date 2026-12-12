@@ -29,16 +29,19 @@ FRAME_SECONDS = .020
 RAMP_SECONDS = .040
 
 
-def voiced_pitch_mask(f0, weight, floor_hz):
+def voiced_pitch_mask(f0, weight, floor_hz, classifier=None):
     if f0.ndim != 2 or f0.shape[0] != weight.shape[0] or f0.shape[-1] > weight.shape[-1]:
         raise ValueError("Original HiFT pitch has a different frame clock from its mel window")
     active = torch.zeros_like(weight, dtype=torch.bool)
-    active[:, :f0.shape[-1]] = (f0 > floor_hz) & (weight[:, :f0.shape[-1]] > 0)
+    observed = (f0 > floor_hz) & (weight[:, :f0.shape[-1]] > 0)
+    if classifier is not None:
+        observed &= classifier(f0)
+    active[:, :f0.shape[-1]] = observed
     return active
 
 
 def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitch=None, shift_excitation=True,
-                   voiced_pitch_floor_hz=None):
+                   voiced_pitch_floor_hz=None, voicing_classifier=None):
     """Keep native batching and phase history while conditioning each absolute frame."""
     if not energy_db and not pitch_semitones:
         return native_batch
@@ -48,6 +51,8 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
     if voiced_pitch_floor_hz is not None and (not math.isfinite(voiced_pitch_floor_hz) or voiced_pitch_floor_hz < 0
                                               or shift_excitation or energy_db or mel_pitch is None):
         raise ValueError("Voiced-frame protection requires a valid floor and a mel-only signed pitch command")
+    if voicing_classifier is not None and voiced_pitch_floor_hz is None:
+        raise ValueError("Voiced-frame classification requires the original excitation floor")
     ramp = min(RAMP_SECONDS, (stop - start) / 2)
 
     def batch(hift, requests):
@@ -75,7 +80,7 @@ def signed_vocoder(native_batch, window, energy_db, pitch_semitones, *, mel_pitc
             if voiced_pitch_floor_hz is not None:
                 predictor.to(dtype=torch.float64)
                 original_f0 = original_pitch(speech_feat.to(dtype=torch.float64), finalize=finalize)
-                active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz))
+                active = voiced_pitch_mask(original_f0, weight, max(voiced_floor, voiced_pitch_floor_hz), voicing_classifier)
                 weight = weight * active
             spectral_mel = mel_pitch(speech_feat, weight * pitch_semitones) if mel_pitch else speech_feat
             if original_f0 is not None:

@@ -104,6 +104,7 @@ def render(args):
 
     from native_delivery_pitch import load_engine
     from native_mel_pitch import MelPitch
+    from native_voicing import NativeVoicingGate
     from render_native_axis_control import signed_vocoder
     from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
     from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
@@ -119,11 +120,21 @@ def render(args):
         raise ValueError("explicit pitch requires the frozen original streams, words and commands")
     verify_speech_assets(args.model, audit)
     voiced_pitch_floor_hz = None
+    voicing_mode, voicing_parameters = None, None
     if args.voicing:
         voicing = read_pinned(args.voicing, args.voicing_sha256)
         if voicing["directive_sha256"] != args.directives_sha256:
             raise ValueError("voicing protection must use the fitted stock and directive panel")
-        voiced_pitch_floor_hz = voicing["selected_floor_hz"]
+        voicing_mode = voicing.get("selected_mode", "floor")
+        if voicing_mode == "classifier":
+            if voicing["feature_source_sha256"] != digest(Path(__file__).with_name("native_voicing.py")):
+                raise ValueError("runtime voicing features must match the calibrated model")
+            voiced_pitch_floor_hz = voicing["native_floor_hz"]
+            voicing_parameters = voicing["classifier"]
+        elif voicing_mode == "floor":
+            voiced_pitch_floor_hz = voicing["selected_floor_hz"]
+        else:
+            raise ValueError("unrecognized voicing protection mode")
     if args.review:
         fit = read_pinned(args.review, args.review_sha256)
         selection, desired, commands = directive_review(dataset, fit, args.directives_sha256)
@@ -138,6 +149,7 @@ def render(args):
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
     mel_pitch = MelPitch("cuda")
+    voicing_classifier = NativeVoicingGate(voicing_parameters, device="cuda") if voicing_parameters else None
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
     captures = index(stock["rows"], "id")
@@ -170,7 +182,8 @@ def render(args):
             for name, amount in commands[key].items():
                 if amount not in cache:
                     vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch,
-                                           shift_excitation=False, voiced_pitch_floor_hz=voiced_pitch_floor_hz)
+                                           shift_excitation=False, voiced_pitch_floor_hz=voiced_pitch_floor_hz,
+                                           voicing_classifier=voicing_classifier)
                     cache[amount] = replay(vocode)
                 arms[name] = cache[amount]
         files = {}
@@ -195,6 +208,7 @@ def render(args):
                                                                     "review_fit_sha256": args.review_sha256,
                                                                     "voicing_fit_sha256": args.voicing_sha256,
                                                                     "voiced_pitch_floor_hz": voiced_pitch_floor_hz,
+                                                                    "voicing_mode": voicing_mode,
                                                                     "mel_filter_sha256": mel_pitch.filter_sha256}})
 
 

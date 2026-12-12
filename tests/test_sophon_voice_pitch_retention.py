@@ -33,3 +33,39 @@ def test_scoped_pitch_preserves_pcm_outside_word_and_avoids_integer_wrap():
     assert scoped[120] > 32000
     assert scoped[600] == -32768
     assert stock[600] == 32767
+
+
+def test_voiced_pitch_preserves_original_mel_and_excitation_on_inactive_frames():
+    from types import SimpleNamespace
+
+    import torch
+
+    from render_native_axis_control import signed_vocoder
+
+    class Pitch(torch.nn.Module):
+        def forward(self, features, finalize):
+            return features[:, 0, :-1]
+
+    predictor = Pitch()
+    original = torch.tensor([[[30., 120., 40., 130., 140.]]])
+
+    def inference(speech_feat, finalize):
+        return speech_feat, predictor(speech_feat.to(torch.float64), finalize=finalize)
+
+    hift = SimpleNamespace(f0_predictor=predictor, inference=inference,
+                           m_source=SimpleNamespace(l_sin_gen=SimpleNamespace(voiced_threshold=10.)))
+    render = SimpleNamespace(mel_cum=original)
+
+    def native_batch(vocoder, requests):
+        return vocoder.inference(speech_feat=requests[0][0].mel_cum, finalize=False)
+
+    def change(inputs, amount):
+        return inputs + amount[:, None] + 1.
+
+    guarded = signed_vocoder(native_batch, (0., .100), 0., -3., mel_pitch=change, shift_excitation=False,
+                            voiced_pitch_floor_hz=80.)
+    mel, f0 = guarded(hift, [(render, 0, False)])
+    torch.testing.assert_close(mel[..., [0, 2, 4]], original[..., [0, 2, 4]], atol=0, rtol=0)
+    torch.testing.assert_close(f0[..., [0, 2]], original[:, 0, [0, 2]].double(), atol=0, rtol=0)
+    assert torch.all(mel[..., [1, 3]] < original[..., [1, 3]])
+    assert hift.inference is inference

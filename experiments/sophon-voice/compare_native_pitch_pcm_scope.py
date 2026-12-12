@@ -1,4 +1,4 @@
-"""Measure paired accuracy and neighboring speech with exact-outside-word PCM."""
+"""Measure paired accuracy and neighboring speech with localized pitch protection."""
 
 from argparse import ArgumentParser
 from collections import defaultdict
@@ -7,7 +7,7 @@ from statistics import mean, median
 
 from transformers.models.whisper.english_normalizer import EnglishTextNormalizer
 
-from audit_native_pitch_retention import evidence_sources, normalized_counts
+from audit_native_pitch_retention import ctc_absolute_rows, evidence_sources, normalized_counts
 from audit_opening_breath import digest, read_pinned, write_json
 
 
@@ -33,16 +33,31 @@ def compare_arms(raw, scoped, commands, clock):
     return result
 
 
+def ctc_reserve(path, sha256, dataset):
+    audit = read_pinned(path, sha256)
+    binding = read_pinned(path.parent / "binding.json", audit["binding_sha256"])
+    manifest = read_pinned(path.parent / "ctc-input.json", binding["ctc_input_sha256"])
+    decoded = read_pinned(path.parent / "ctc" / "summary.json", audit["ctc_sha256"])
+    clock = {row["parent"]: row for row in decoded["rows"]}
+    inputs = {row["parent"]: row for row in manifest["review"]}
+    selected = {key: row for key, row in audit["cases"][dataset].items() if row["cohort"] == "validation" and row["focus"]}
+    results = {row["case"]: row for row in ctc_absolute_rows(selected, clock, inputs)}
+    return results, binding
+
+
 def run(args):
     runs = {name: (score, renders) for name, score, renders, _ in evidence_sources((
         ("unscoped", str(args.raw), args.raw_sha256), ("scoped", str(args.scoped), args.scoped_sha256)))}
     raw, original = runs["unscoped"]
     scoped, bounded = runs["scoped"]
     commands = raw["directive_pitch_probe"]["commands_st"]
-    if (bounded["pcm_scope"]["source_renders_sha256"] != raw["renders_sha256"]
+    pcm_scope = bounded.get("pcm_scope")
+    voicing = bounded["directive_pitch_probe"].get("voicing_fit_sha256")
+    if (bool(pcm_scope) == bool(voicing) or (pcm_scope and pcm_scope["source_renders_sha256"] != raw["renders_sha256"])
             or original["voice_sha256"] != bounded["voice_sha256"] or commands != scoped["directive_pitch_probe"]["commands_st"]
+            or original["directive_pitch_probe"]["registration_sha256"] != bounded["directive_pitch_probe"]["registration_sha256"]
             or original["cases"].keys() != bounded["cases"].keys()):
-        raise ValueError("the sample-bounded comparison requires the exact same pairings and original source")
+        raise ValueError("pitch protection comparison requires the same stock, commands and original word registration")
     normalizer = EnglishTextNormalizer({})
     speech = defaultdict(lambda: defaultdict(lambda: {"edits": 0, "words": 0, "normalized_edits": 0,
                                                        "normalized_words": 0, "clone_deltas": []}))
@@ -50,13 +65,17 @@ def run(args):
     for key, case in original["cases"].items():
         target = bounded["cases"][key]
         if (case["text"] != target["text"] or case["focus"] != target["focus"] or case["cohort"] != target["cohort"]
-                or case["arms"]["stock"] != target["arms"]["stock"] or case["arms"].keys() != target["arms"].keys()):
-            raise ValueError(f"stock or registered word changed in sample-bounded replay: {key}")
+                or case["arms"]["stock"]["waveform_sha256"] != target["arms"]["stock"]["waveform_sha256"]
+                or case["arms"].keys() != target["arms"].keys()):
+            raise ValueError(f"stock or registered word changed in protected replay: {key}")
         for arm, asset in target["arms"].items():
             if arm == "stock":
                 continue
-            if (not asset["stock_exact_outside_focus"] or asset["unscoped_waveform_sha256"] != case["arms"][arm]["waveform_sha256"]):
+            if pcm_scope and (not asset["stock_exact_outside_focus"]
+                              or asset["unscoped_waveform_sha256"] != case["arms"][arm]["waveform_sha256"]):
                 raise ValueError(f"the sample-bounded control lost its exact source binding: {key}/{arm}")
+            if voicing and (asset["applied_command_st"] != commands[arm] or asset["samples"] != case["arms"][arm]["samples"]):
+                raise ValueError(f"the voiced protection replay changed the signed command or sample clock: {key}/{arm}")
             exact += 1
             for name, (score, renders) in runs.items():
                 observed = score["speech"][key][arm]
@@ -70,7 +89,7 @@ def run(args):
                 bucket["normalized_edits"] += normalized["word_edits"]
                 bucket["normalized_words"] += normalized["reference_words"]
                 bucket["clone_deltas"].append(observed["baked_voice_cosine"] - stock["baked_voice_cosine"])
-    if exact != bounded["pcm_scope"]["exact_outside_focus"]:
+    if pcm_scope and exact != pcm_scope["exact_outside_focus"]:
         raise ValueError("the sample-bounded comparison lost waveform pairs")
     result = {}
     for cohort in ("train", "validation"):
@@ -82,9 +101,25 @@ def run(args):
         for values in speech[cohort].values():
             values["median_clone_delta"] = median(values.pop("clone_deltas"))
         result[cohort]["speech"] = dict(speech[cohort])
-    write_json(args.out, {"scope": "Paired original Talker waveform response with identical stock samples outside registered word windows.",
+    independent = None
+    if args.ctc is not None:
+        rows = []
+        for index, measured in enumerate(args.ctc):
+            path, sha, dataset = measured
+            selected, binding = ctc_reserve(Path(path), sha, dataset)
+            pin = (args.raw_sha256, args.scoped_sha256)[index]
+            if not any(name == dataset and score_pin == pin for name, _, score_pin in binding["evidence"]):
+                raise ValueError("CTC clock does not bind to the corresponding archived score")
+            rows.append(selected)
+        if rows[0].keys() != rows[1].keys():
+            raise ValueError("CTC comparison requires one complete matching reserved cohort")
+        independent = compare_arms(*rows, commands, "ctc_absolute")
+    scope = ("Paired original Talker waveform response with identical stock samples outside registered word windows."
+             if pcm_scope else "Paired original Talker waveform response with learned voiced-frame protection at native HiFT inputs.")
+    write_json(args.out, {"scope": scope,
                           "source_sha256": digest(Path(__file__)), "raw_sha256": args.raw_sha256,
-                          "scoped_sha256": args.scoped_sha256, "exact_outside_focus": exact, "cohorts": result})
+                          "scoped_sha256": args.scoped_sha256, "exact_outside_focus": exact if pcm_scope else None,
+                          "voicing_fit_sha256": voicing, "cohorts": result, "independent_ctc_reserve": independent})
 
 
 if __name__ == "__main__":
@@ -93,4 +128,8 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
     for name in ("raw", "scoped"):
         cli.add_argument(f"--{name}-sha256", required=True)
-    run(cli.parse_args())
+    cli.add_argument("--ctc", action="append", nargs=3, metavar=("AUDIT", "SHA256", "DATASET"))
+    args = cli.parse_args()
+    if args.ctc is not None and len(args.ctc) != 2:
+        cli.error("pass the baseline and candidate CTC audit receipts in that order")
+    run(args)

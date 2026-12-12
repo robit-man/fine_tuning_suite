@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice listening review</title>
+  <link rel="stylesheet" href="observatory.css">
+  <link rel="stylesheet" href="report.css">
+  <script src="blind-review.js" defer></script>
+  <style>
+    .review-main { width: min(54rem, calc(100% - 2rem)); margin: 1rem auto; display: grid; gap: 1rem; }
+    .review-main nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    .review-takes, .review-ratings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .review-takes audio, .review-note textarea { width: 100%; }
+    .review-ratings { padding: 0; border: 0; margin: 1rem 0; }
+    .review-ratings fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 8px; }
+    .review-choices { display: flex; flex-wrap: wrap; gap: .75rem; }
+    .review-choices label { white-space: nowrap; }
+    .review-note { display: grid; gap: .5rem; }
+    .review-main select, .review-note textarea { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; }
+    .review-main select { max-width: 100%; }
+    @media (max-width: 36rem) {
+      .review-takes, .review-ratings { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-review-id="$review_id">
+  <header class="bar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Voice evaluation</div>
+    <div class="bar-tools"><button type="button" class="control" id="download-ratings" hidden>Download ratings CSV</button></div>
+  </header>
+  <main class="review-main">
+    <section class="card" aria-labelledby="review-title">
+      <h1 class="cur-title" id="review-title">Voice listening review</h1>
+      <p>Play both takes at the same volume. Choose the more natural take and the take that better follows the direction. Leave a rating blank if you cannot judge it.</p>
+      <noscript><p><a href="ratings.csv" download>Download the blank ratings CSV</a> to record A, B, or tie.</p></noscript>
+      <p id="review-progress" role="status" hidden></p>
+    </section>
+    <nav class="card" id="review-navigation" aria-label="Listening pairs" hidden>
+      <button type="button" class="control" id="previous-pair">Previous</button>
+      <select id="select-pair" aria-label="Listening pair"></select>
+      <button type="button" class="control" id="next-pair">Next</button>
+    </nav>
+    $pairs
+    <p id="review-feedback" role="status" hidden></p>
+  </main>
+</body>
+</html>

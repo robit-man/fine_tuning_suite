@@ -1,9 +1,11 @@
 from collections import defaultdict
+import csv
 import json
 from pathlib import Path
 import sys
 from threading import Thread, current_thread
 from types import SimpleNamespace
+import wave
 
 import pytest
 
@@ -12,7 +14,7 @@ pytest.importorskip("soundfile")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from audit_opening_breath import digest
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
-from voice_parity_review import preference, register
+from voice_parity_review import preference, prepare, register, score
 
 
 def test_native_stock_keeps_exact_panel_and_seed_order(tmp_path):
@@ -255,3 +257,66 @@ def test_preference_does_not_pass_with_missing_case():
     missing = preference(rows, votes)
     assert missing["rated_cases"] == 119
     assert not missing["meets_registered_threshold"]
+
+
+def test_blind_ratings_bind_to_their_review_packet(tmp_path):
+    audio = tmp_path / "fixture.wav"
+    with wave.open(str(audio), "wb") as stream:
+        stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        stream.writeframes(bytes(4800))
+
+    registration = tmp_path / "registration.json"
+    item = {"text": "Say <hello>.", "direction": "Speak naturally.", "family": "a", "slice": "read"}
+    cases = {"complete": item, "missing": item}
+    registration.write_text(json.dumps({"cases": cases, "reference_models": {"synthesis": "private-reference"}}))
+    registration_sha256 = digest(registration)
+    args = SimpleNamespace(route="synthesis", seed=9, registration=registration, registration_sha256=registration_sha256,
+                           out=tmp_path / "listen", key=tmp_path / "key.json")
+    for arm in ("phosphor", "reference"):
+        index = tmp_path / f"{arm}.json"
+        attempts = []
+        for case in cases:
+            take = {"file": audio.name, "sha256": digest(audio)}
+            if arm == "reference" and case == "missing":
+                take = {"error": "fixture capture failed"}
+            attempts.append({"case": case, "text": item["text"], "captured_at": "frozen fixture",
+                             "controls": {}, **take})
+        index.write_text(json.dumps({"registration_sha256": registration_sha256, "model_id": f"private-{arm}",
+                                     "voice_id": "private-voice", "attempts": attempts}))
+        setattr(args, arm, index)
+        setattr(args, f"{arm}_sha256", digest(index))
+    prepare(args)
+
+    html = (args.out / "index.html").read_text()
+    assert "Say &lt;hello&gt;." in html
+    assert "private-reference" not in html
+    assert "private-voice" not in html
+    assert "unavailable" in html
+    assert sorted(path.name for path in args.out.iterdir()) == [
+        "audio", "blind-review.js", "index.html", "observatory.css", "ratings.csv", "report.css",
+    ]
+    key = json.loads(args.key.read_text())
+    with (args.out / "ratings.csv").open(newline="") as stream:
+        reader = csv.DictReader(stream)
+        columns, rows = reader.fieldnames, list(reader)
+    assert {row["review_id"] for row in rows} == {key["review_id"]}
+    rated = next(row for row in rows if key["cases"][row["case"]]["original_case"] == "complete")
+    rated.update(naturalness="A", instruction_adherence="TIE", notes='Pause, "then speak".')
+
+    ratings = tmp_path / "filled.csv"
+    scoring = SimpleNamespace(key=args.key, key_sha256=digest(args.key), listening=args.out, ratings=[ratings],
+                              out=tmp_path / "score.json")
+    with ratings.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, columns)
+        writer.writeheader()
+        writer.writerows(rows)
+    score(scoring)
+    results = json.loads(scoring.out.read_text())
+    assert results["criteria"]["naturalness"]["rated_cases"] == 1
+    assert not results["criteria"]["instruction_adherence"]["meets_registered_threshold"]
+
+    other = SimpleNamespace(**{**vars(args), "out": tmp_path / "other", "key": tmp_path / "other-key.json"})
+    prepare(other)
+    scoring.key, scoring.key_sha256, scoring.listening = other.key, digest(other.key), other.out
+    with pytest.raises(ValueError, match="different blind review packet"):
+        score(scoring)

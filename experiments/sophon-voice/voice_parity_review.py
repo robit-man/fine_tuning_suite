@@ -7,7 +7,9 @@ from html import escape
 import json
 from pathlib import Path
 from random import Random
+from secrets import token_hex
 from shutil import copyfile
+from string import Template
 import wave
 
 import numpy as np
@@ -19,6 +21,45 @@ from training_suite.training.sophon_voice.data import transcript_digest
 CRITERIA = ("naturalness", "instruction_adherence")
 ARMS = ("phosphor", "reference")
 POINTS = {"phosphor": 1., "reference": 0.}
+ASSETS = Path(__file__).with_name("presentation")
+RATINGS_COLUMNS = ("case", *CRITERIA, "notes", "review_id")
+
+
+def review_pair(case, item, clips):
+    audio, unavailable = [], any("file" not in take for take in clips.values())
+    for label, take in clips.items():
+        if "file" not in take:
+            audio.append(f"<p>Take {label} is unavailable.</p>")
+            continue
+        src = escape(take["file"], quote=True)
+        audio.append(f'<div><h3>Take {label}</h3><audio aria-label="Take {label}" controls preload="none" src="{src}"></audio></div>')
+    fields = []
+    for criterion, label in zip(CRITERIA, ("Naturalness", "Instruction adherence"), strict=True):
+        choices = []
+        for value, name in (("A", "Take A"), ("B", "Take B"), ("TIE", "Tie"), ("", "Unrated")):
+            checked = "" if value else " checked"
+            choices.append(
+                f'<label><input type="radio" name="{case}-{criterion}" value="{value}"{checked}> {name}</label>'
+            )
+        fields.append(f'<fieldset data-criterion="{criterion}"><legend>{label}</legend>'
+                      f'<div class="review-choices">{"".join(choices)}</div></fieldset>')
+    details = "".join(f"<p>{label} {escape(item[key])}</p>" for key, label in (
+        ("focus", "Target span"), ("target_pronunciation", "Requested pronunciation"),
+    ) if item.get(key))
+    return (f'<article class="card review-pair" data-case="{case}" tabindex="-1">'
+            f'<h2>{case.replace("-", " ").capitalize()}</h2><p>{escape(item["direction"])}</p>{details}'
+            f'<p class="utterance">{escape(item["text"])}</p><div class="review-takes">{"".join(audio)}</div>'
+            f'<fieldset class="review-ratings" aria-label="Ratings" {"disabled" if unavailable else ""}>'
+            f'{"".join(fields)}</fieldset>'
+            f'<label class="review-note">Notes (optional)<textarea name="notes" rows="2"></textarea></label></article>')
+
+
+def write_review_page(out, review_id, pairs):
+    page = Template((ASSETS / "blind-review.html").read_text(encoding="utf-8"))
+    (out / "index.html").write_text(page.substitute(review_id=review_id, pairs="\n".join(pairs)), encoding="utf-8")
+    for name in ("blind-review.js", "report.css"):
+        copyfile(ASSETS / name, out / name)
+    copyfile(ASSETS.parents[2] / "training_suite/observatory/static/style.css", out / "observatory.css")
 
 
 def register(panel_path, exclusions):
@@ -87,49 +128,40 @@ def prepare(args):
                                                args.registration_sha256, reference)
     if args.key.resolve().is_relative_to(args.out.resolve()):
         raise ValueError("keep the key outside the reviewer directory")
+    if args.key.exists():
+        raise FileExistsError(args.key)
     args.out.mkdir(mode=0o700)
     (args.out / "audio").mkdir()
     rng = Random(args.seed)
+    review_id = token_hex(16)
     cases = list(panel["cases"])
     rng.shuffle(cases)
     rows = {}
-    html = ['<!doctype html><meta charset="utf-8"><title>Voice comparison</title>',
-            '<style>body{max-width:48rem;margin:2rem auto;font:1rem system-ui;padding:1rem}'
-            'audio{display:block;width:100%;margin:.3rem 0 1rem}article{margin:2rem 0}</style>',
-            '<h1>Voice comparison</h1><p>Keep the player volume fixed. For each row in the '
-            '<a href="ratings.csv">ratings file</a>, enter A, B, or tie for naturalness and instruction adherence. '
-            'Leave a rating blank if you could not judge that comparison.</p>']
+    html = []
     with (args.out / "ratings.csv").open("x", newline="") as file:
         writer = csv.writer(file)
-        writer.writerow(("case", *CRITERIA, "notes"))
+        writer.writerow(RATINGS_COLUMNS)
         for number, key in enumerate(cases, 1):
             opaque = f"pair-{number:03d}"
             order = list(ARMS)
             rng.shuffle(order)
             item = panel["cases"][key]
-            html.append(f'<article><h2>{opaque}</h2><p>{escape(item["direction"])}</p>')
-            if item.get("focus"):
-                html.append(f'<p>Target span {escape(item["focus"])}</p>')
-            if item.get("target_pronunciation"):
-                html.append(f'<p>Requested pronunciation {escape(item["target_pronunciation"])}</p>')
-            html.append(f'<p>{escape(item["text"])}</p>')
             rows[opaque] = {"original_case": key, "family": item["family"], "slice": item["slice"], "audio": {}}
             for label, arm in zip("AB", order, strict=True):
                 row = candidate[key] if arm == "phosphor" else other[key]
                 audio = rows[opaque]["audio"]
                 audio[label] = {"arm": arm}
                 if "error" in row:
-                    html.append(f'<p>Take {label} is unavailable.</p>')
                     audio[label]["error"] = row["error"]
                     continue
                 relative = f"audio/{opaque}-{label}.wav"
                 copyfile(row["path"], args.out / relative)
                 audio[label].update(file=relative, sha256=row["sha256"])
-                html.append(f'<label>Take {label}<audio controls preload="none" src="{relative}"></audio></label>')
-            writer.writerow([opaque, "", "", ""])
-            html.append("</article>")
-    (args.out / "index.html").write_text("\n".join(html) + "\n", encoding="utf-8")
-    write_json(args.key, {"scope": "cross-provider blind preference at original playback gain",
+            writer.writerow([opaque, "", "", "", review_id])
+            html.append(review_pair(opaque, item, rows[opaque]["audio"]))
+    write_review_page(args.out, review_id, html)
+    write_json(args.key, {"scope": panel.get("scope", "cross-provider blind preference at original playback gain"),
+                          "review_id": review_id,
                           "route": args.route, "registration_sha256": args.registration_sha256,
                           "phosphor_index_sha256": args.phosphor_sha256,
                           "reference_index_sha256": args.reference_sha256,
@@ -166,6 +198,7 @@ def score(args):
             if "file" in audio and digest(args.listening / audio["file"]) != audio["sha256"]:
                 raise ValueError("listener playback file differs from the blind key")
     values = {criterion: defaultdict(list) for criterion in CRITERIA}
+    review_id = key.get("review_id")
     for path in args.ratings:
         seen = set()
         with path.open(newline="") as stream:
@@ -173,6 +206,8 @@ def score(args):
                 case = row["case"]
                 if case not in rows or case in seen:
                     raise ValueError(f"unknown or duplicate case in {path}: {case}")
+                if review_id is not None and row.get("review_id") != review_id:
+                    raise ValueError(f"rating is from a different blind review packet in {path}: {case}")
                 seen.add(case)
                 audio = rows[case]["audio"]
                 for criterion in CRITERIA:
@@ -184,6 +219,7 @@ def score(args):
                     points = .5 if vote == "TIE" else POINTS[audio[vote]["arm"]]
                     values[criterion][case].append(points)
     write_json(args.out, {"scope": "blinded voice preference; independent release gates remain separate",
+                          "comparison_scope": key.get("scope"),
                           "key_sha256": args.key_sha256, "rating_sha256": [digest(path) for path in args.ratings],
                           "route": key["route"], "reference_model_id": key["reference_model_id"],
                           "criteria": {name: preference(rows, values[name]) for name in CRITERIA}})

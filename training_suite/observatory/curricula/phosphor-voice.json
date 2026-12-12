@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 202,
+  "revision": 203,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1011,7 +1011,7 @@
       "id": "voice-evaluation-presentation",
       "title": "Prepare reproducible voice evaluation reports for colleagues",
       "status": "done",
-      "note": "Built the frozen 264-render word-control report with verified metric sources, twelve original-level WAVs and downloadable results. The ordering miss remains 28/66 against the 75% gate."
+      "note": "Built the frozen 264-render word-control report with verified metric sources, twelve original-level WAVs and downloadable results. The ordering miss remains 28/66 against the 75% gate. Verified the blind listening page and packet-bound rating export in Chromium. The local cadence panel has 99 pairs and 198 byte-verified WAVs. Independent ratings are pending."
     },
     {
       "id": "voice-evaluation-live-lab",

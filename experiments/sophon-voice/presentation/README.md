@@ -27,6 +27,12 @@ The report and lab use the Observatory stylesheet from the checkout. Both have t
 6. Use each live receipt for the path it measures. Record browser, server and hardware timing separately. A queued file is recorded-input evidence. A browser audio schedule gives browser playout timing. The physical gate requires the actual microphone, model, selected voice and speaker, with turn completion and interruption measured on that route.
 7. Review the generated page and `results.json` against the sealed receipts before sharing. Open all examples in a browser, check their duration and played level, verify the evidence digests, and confirm the output contains only the exemplars and metadata intended for the audience.
 
+## Collect blind listening ratings
+
+Run `voice_parity_review.py prepare` with the pinned registration and both complete capture indexes. Keep the organizer key in a private directory and share only the generated reviewer directory. Reviewers open `index.html`, listen at a fixed volume and rate both criteria for each pair they can judge. The page saves drafts in the current browser when local storage is available. Reviewers select **Download ratings CSV** and return that file. The packet also includes a blank CSV for browsers with JavaScript disabled.
+
+Run `voice_parity_review.py score` with the original packet, the pinned organizer key and one CSV per reviewer. Each new CSV carries its packet ID, so keep that column intact if entering ratings manually. Preserve unavailable takes and unrated pairs in the study denominator. Keep fixture browser ratings and exploratory within-model comparisons separate from independent provider qualification evidence.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

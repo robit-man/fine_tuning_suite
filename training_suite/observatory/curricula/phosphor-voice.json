@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 263,
+  "revision": 264,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1229,10 +1229,16 @@
       "note": "Captured and scored 120/120 fixed lines through the original Talker with the pinned default clone. Independent Whisper matched 72 complete lines and 89 first words. The report includes 40 verified original-level clips with all 20 pronunciation cases."
     },
     {
+      "id": "expression-point-cue-timing",
+      "title": "Measure original human laughter and sigh timing",
+      "status": "planned",
+      "note": "Registered 7,008 isolated VocalSound events with a contributor-disjoint diagnostic split and verified NonverbalTTS annotation coverage. Next measure isolated durations, then verify aligned contextual event boundaries and adjacent words before fitting."
+    },
+    {
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Verified all 240 matched directed requests. All six isolated lab fixtures preserved the requested reply words, used the expected native cue formatting and returned verified original WAVs. Client request start to first PCM ranged from 704 to 1,170 ms. Provider capture still requires an API key and reference voice ID. Independent ratings and physical conversation remain open."
+      "note": "Verified 240 matched requests and 14 original WAVs from lab and neutral fixtures. Both independent recognizers matched 2/6 updated readings exactly. CTC placed the first word 940 ms later for sigh and 2,080 ms later for laughter against paired neutral speech. Provider capture still requires an API key and reference voice ID. Independent ratings and physical conversation remain open."
     },
     {
       "id": "voice-evaluation-presentation",

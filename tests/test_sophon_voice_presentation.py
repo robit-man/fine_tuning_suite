@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from hashlib import sha256
 from importlib import util
 import json
@@ -227,11 +228,12 @@ def test_lab_reads_pcm_while_a_committed_model_reply_is_still_streaming(tmp_path
     async def check():
         finished = asyncio.Event()
 
-        async def answer(_http, _messages):
+        async def answer(_http, _messages, *, on_timing):
             yield prefix + " "
             if progressive:
                 await finished.wait()
             yield tail
+            await on_timing({"request_to_done_ms": 1.0})
 
         class Talker:
             def __init__(self, *args, **kwargs):
@@ -262,6 +264,7 @@ def test_lab_reads_pcm_while_a_committed_model_reply_is_still_streaming(tmp_path
         assert conversation.history[-1]["content"] == prefix + " " + tail
 
     asyncio.run(check())
+    assert events.count("response.model_timing") == 1
     if progressive:
         assert started == [(prefix, "en"), (tail, "en")]
         assert [event for event in events if isinstance(event, tuple)] == [(1, 0), (1, 1), (1, 2)]
@@ -283,7 +286,7 @@ def test_cancelling_progressive_lab_speech_closes_the_decoder_and_talker(tmp_pat
         closed = []
         events = []
 
-        async def answer(_http, _messages):
+        async def answer(_http, _messages, *, on_timing):
             try:
                 yield "The first train will leave at noon. "
                 await asyncio.Future()
@@ -318,6 +321,50 @@ def test_cancelling_progressive_lab_speech_closes_the_decoder_and_talker(tmp_pat
         assert sorted(closed) == ["decoder", "talker"]
         assert "response.cancel" in events and "response.done" not in events
         assert not conversation.history
+
+    asyncio.run(check())
+
+
+def test_ollama_timing_preserves_the_public_text_stream(tmp_path, monkeypatch):
+    module = live_lab(monkeypatch)
+    (tmp_path / "results.json").write_text('{"examples": []}')
+    timestamps = iter((1.0, 1.01, 1.25, 1.6))
+    monkeypatch.setattr(module, "monotonic", lambda: next(timestamps))
+
+    class Response:
+        headers = {"X-Ollama-Unify-Queue-Ms": "9.25"}
+
+        async def content(self):
+            yield b'{"message":{"thinking":"private","content":"Hello."}}\n'
+            yield (b'{"done":true,"load_duration":40000000,"prompt_eval_duration":205000000,'
+                   b'"eval_duration":100000000,"prompt_eval_count":8,"eval_count":2,'
+                   b'"prompt_eval_cached_count":false}\n')
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        @asynccontextmanager
+        async def post(self, url, json):
+            assert json["stream"] and not json["think"]
+            response = Response()
+            response.content = response.content()
+            yield response
+
+    async def check():
+        lab = module.Lab(SimpleNamespace(report=tmp_path, model="lab", ollama="http://127.0.0.1:11434"))
+        timing = []
+
+        async def record(fields):
+            timing.append(fields)
+
+        assert [text async for text in lab.answer(Session(), [], on_timing=record)] == ["Hello."]
+        assert timing == [{
+            "request_to_headers_ms": 10.0, "request_to_first_text_ms": 250.0, "request_to_done_ms": 600.0,
+            "broker_queue_ms": 9.25,
+            "ollama_load_duration_ms": 40.0, "ollama_prompt_eval_duration_ms": 205.0,
+            "ollama_eval_duration_ms": 100.0, "ollama_prompt_eval_count": 8, "ollama_eval_count": 2,
+        }]
 
     asyncio.run(check())
 

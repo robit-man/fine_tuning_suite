@@ -391,8 +391,19 @@ function conversationMessage(message) {
       if (!outputRequest) newOutput("conversation", feedback, "Reply complete.", generation);
       feedback.textContent = "Processing turn…";
       element("queue-count").textContent = `${event.queued} waiting`; element("result").textContent = ""; break;
-    case "input.text": element("input").textContent = event.text; break;
-    case "response.delta": if (event.generation > fence) element("result").textContent += event.text; break;
+    case "input.text":
+      if (event.generation === generation && generation > fence) {
+        element("input").textContent = event.text;
+        feedback.textContent = "Waiting for the model…";
+      }
+      break;
+    case "response.delta":
+      if (event.generation === generation && generation > fence) {
+        const result = element("result");
+        if (!result.textContent.trim() && event.text.trim()) feedback.textContent = "Generating reply…";
+        result.textContent += event.text;
+      }
+      break;
     case "response.text":
       if (event.generation === generation && generation > fence) element("result").textContent = event.text;
       break;

@@ -105,3 +105,17 @@ test("a failed streamed turn discards its queued audio and retains the error", (
   assert.equal(element("conversation-status").textContent, "Model disconnected");
   assert.equal(run('logs.filter(row => row.type === "playback.drained").length'), 0);
 });
+
+test("the lab distinguishes model wait from visible generation and ignores stale text", () => {
+  const {message, element} = browser();
+  message({type: "input.committed", generation: 2, queued: 0});
+  assert.equal(element("conversation-status").textContent, "Processing turn…");
+  message({type: "input.text", generation: 2, text: "Current request"});
+  assert.equal(element("conversation-status").textContent, "Waiting for the model…");
+  message({type: "response.delta", generation: 1, text: "Prior reply"});
+  message({type: "response.delta", generation: 2, text: " "});
+  assert.equal(element("conversation-status").textContent, "Waiting for the model…");
+  message({type: "response.delta", generation: 2, text: "Current reply"});
+  assert.equal(element("conversation-status").textContent, "Generating reply…");
+  assert.equal(element("result").textContent.trim(), "Current reply");
+});

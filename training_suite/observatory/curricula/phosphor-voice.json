@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 238,
+  "revision": 240,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1173,6 +1173,12 @@
       "title": "Overlap browser reply decoding and original Talker synthesis",
       "status": "failed",
       "note": "Early finalized sentences cut median first client PCM by 1,510 ms with a controlled 1.5-second text pause. Five of six pairs held comparable word scores. The weather reply grew by 8.9 seconds and added words. A live finalized typed turn took 13.35 seconds to first PCM, with 12.35 seconds before first visible text. The shared lab uses finalized replies."
+    },
+    {
+      "id": "voice-evaluation-model-timing",
+      "title": "Separate model request timing from speech synthesis",
+      "status": "done",
+      "note": "Four resident-model requests took 2.33–14.92 seconds to first text and reported 0.78–1.10 seconds of Ollama work. The next request timed out after 50 seconds before headers. A one-shot admission control waits for an unqueued spare slot on the same runner. Chromium verified the browser's model wait and generation states."
     },
     {
       "id": "delivery-native-pause-lab-controls",

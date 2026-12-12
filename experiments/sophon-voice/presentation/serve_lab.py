@@ -9,6 +9,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import io
 import json
+from math import isfinite
 import os
 from pathlib import Path
 import re
@@ -40,6 +41,8 @@ SESSION = web.AppKey("sessions", dict)
 LAB = web.AppKey("lab", object)
 HEADER = Struct("!II")
 STOCK_BOUNDARY_PCM = bytes(round(STOCK_GAP_S * SAMPLE_RATE) * 2)
+OLLAMA_DURATIONS = ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
+OLLAMA_TOKEN_COUNTS = ("prompt_eval_count", "prompt_eval_cached_count", "eval_count")
 SYSTEM = "You are a voice assistant in a speech evaluation. Reply conversationally and concisely. Speak in plain language."
 SHARE_PAGES = {"/", "/index.html", "/lab.html", "/training.html"}
 PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
@@ -169,19 +172,47 @@ class Lab:
                                                     condition_on_previous_text=False)
             return " ".join(segment.text.strip() for segment in segments).strip()
 
-    async def answer(self, session, messages):
+    async def answer(self, session, messages, *, on_timing=None):
         body = {"model": self.config.model, "messages": messages, "stream": True, "think": False,
                 "options": {"num_predict": 100, "num_ctx": 4096}}
+        started = monotonic()
+        first_text = None
         async with session.post(self.config.ollama + "/api/chat", json=body) as response:
             response.raise_for_status()
+            received_headers = monotonic()
+            queue_ms = None
+            if header := response.headers.get("X-Ollama-Unify-Queue-Ms"):
+                with suppress(ValueError):
+                    candidate = float(header)
+                    if isfinite(candidate) and candidate >= 0:
+                        queue_ms = round(candidate, 3)
             async for line in response.content:
                 if not line.strip():
                     continue
                 event = json.loads(line)
                 if event.get("error"):
                     raise RuntimeError("The local model returned an error")
+                received = monotonic()
                 if text := event.get("message", {}).get("content"):
+                    if first_text is None:
+                        first_text = received
                     yield text
+                if event.get("done") is True and on_timing is not None:
+                    timing = {
+                        "request_to_headers_ms": round((received_headers - started) * 1000, 3),
+                        "request_to_done_ms": round((received - started) * 1000, 3),
+                    }
+                    if first_text is not None:
+                        timing["request_to_first_text_ms"] = round((first_text - started) * 1000, 3)
+                    if queue_ms is not None:
+                        timing["broker_queue_ms"] = queue_ms
+                    for field in OLLAMA_DURATIONS:
+                        if type(value := event.get(field)) is int and value >= 0:
+                            timing[f"ollama_{field}_ms"] = round(value / 1_000_000, 3)
+                    for field in OLLAMA_TOKEN_COUNTS:
+                        if type(value := event.get(field)) is int and value >= 0:
+                            timing[f"ollama_{field}"] = value
+                    await on_timing(timing)
 
 
 class Conversation:
@@ -250,8 +281,11 @@ class Conversation:
         await self.pump()
 
     async def decode_reply(self, generation, messages, prefix):
+        async def record_timing(fields):
+            await self.event("response.model_timing", generation=generation, **fields)
+
         tokens = []
-        async with aclosing(self.lab.answer(self.http, messages)) as parts:
+        async with aclosing(self.lab.answer(self.http, messages, on_timing=record_timing)) as parts:
             async for part in parts:
                 tokens.append(part)
                 await self.event("response.delta", generation=generation, text=part)

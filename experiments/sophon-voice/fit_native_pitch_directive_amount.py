@@ -136,7 +136,7 @@ def run(args):
             curve = fitted[selected][i, int(amount > 0)]
             requested[arm] = {"desired_st": amount,
                               "calibrated_command_st": float(np.sign(amount) * np.interp(abs(amount), curve, KNOTS)),
-                              "saturated": abs(amount) > curve[-1]}
+                              "saturated": bool(abs(amount) > curve[-1])}
         review[cases[i]["case"]] = requested
     write_json(args.out, {"scope": "Fit measured explicit pitch response on optimizer scripts, with script-isolated amount review.",
                           "source_sha256": digest(Path(__file__)), "score_sha256": args.score_sha256,

@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import Counter
 from hashlib import sha256
+from math import isfinite
 import os
 from pathlib import Path
 import sys
@@ -17,6 +18,7 @@ from training_suite.training.sophon_voice.data import transcript_digest
 
 
 COMMANDS = {"down-3": -3., "down-1.5": -1.5, "up-1.5": 1.5, "up-3": 3.}
+REVIEW_AMOUNTS = {"down-2.25": -2.25, "down-0.75": -.75, "up-0.75": .75, "up-2.25": 2.25}
 MIN_CONTROL_FRAMES = 4
 
 
@@ -77,6 +79,25 @@ def register(args):
                           "commands_st": COMMANDS, "hop_samples": HOP, "sample_rate_hz": SAMPLE_RATE, "cases": cases})
 
 
+def directive_review(dataset, fit, registration):
+    cases = {key: case for key, case in dataset["cases"].items() if case["cohort"] == "validation" and case["focus"]}
+    if fit["registration_sha256"] != registration or fit["reserved_interpolation"].keys() != cases.keys():
+        raise ValueError("requested levels must cover every eligible reserved stock word")
+    desired = {f"{mode}-{name}": value for mode in ("raw", "calibrated") for name, value in REVIEW_AMOUNTS.items()}
+    applied = {}
+    for key, requests in fit["reserved_interpolation"].items():
+        if {name: amount["desired_st"] for name, amount in requests.items()} != REVIEW_AMOUNTS:
+            raise ValueError(f"held directive amounts changed: {key}")
+        commands = {f"raw-{name}": amount for name, amount in REVIEW_AMOUNTS.items()}
+        for name, record in requests.items():
+            command = record["calibrated_command_st"]
+            if not isfinite(command) or abs(command) > 3. or command * REVIEW_AMOUNTS[name] <= 0:
+                raise ValueError(f"calibrated pitch command exceeds its signed range: {key}/{name}")
+            commands[f"calibrated-{name}"] = command
+        applied[key] = commands
+    return cases, desired, applied
+
+
 def render(args):
     import torch
     from safetensors.torch import load_file
@@ -97,6 +118,12 @@ def render(args):
             or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
         raise ValueError("explicit pitch requires the frozen original streams, words and commands")
     verify_speech_assets(args.model, audit)
+    if args.review:
+        fit = read_pinned(args.review, args.review_sha256)
+        selection, desired, commands = directive_review(dataset, fit, args.directives_sha256)
+    else:
+        selection, desired = dataset["cases"], COMMANDS
+        commands = dict.fromkeys(selection, COMMANDS)
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-") or torch.cuda.device_count() != 1:
         raise ValueError("directive replay requires its exact CUDA scope")
     torch.set_num_threads(2)
@@ -109,7 +136,7 @@ def render(args):
     (args.out / "ready").touch()
     captures = index(stock["rows"], "id")
     cases = {}
-    for completed, (key, case) in enumerate(dataset["cases"].items(), 1):
+    for completed, (key, case) in enumerate(selection.items(), 1):
         source, capture = plan["trajectories"][key], captures[key]
         path = Path(source["path"])
         audio = path.with_suffix(".wav")
@@ -133,22 +160,32 @@ def render(args):
         if focus := case["focus"]:
             contexts[str(focus["word_index"])] = {name: focus[name] for name in ("words", "windows_s")}
             window = tuple(focus[name] * HOP / SAMPLE_RATE for name in ("start_frame", "stop_frame"))
-            for name, amount in COMMANDS.items():
-                vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch, shift_excitation=False)
-                arms[name] = replay(vocode)
+            cache = {0.: baseline}
+            for name, amount in commands[key].items():
+                if amount not in cache:
+                    vocode = signed_vocoder(engine.EN._hift_batch, window, 0., amount, mel_pitch=mel_pitch, shift_excitation=False)
+                    cache[amount] = replay(vocode)
+                arms[name] = cache[amount]
         files = {}
         for name, pcm in arms.items():
             if len(pcm) != len(baseline):
                 raise ValueError(f"explicit signed pitch changed the output clock: {key}/{name}")
             wav = args.out / f"{key}-{name}.wav"
             _wav(wav, pcm)
-            files[name] = {"file": wav.name, "waveform_sha256": digest(wav), "samples": source["samples"]}
+            files[name] = {"file": wav.name, "waveform_sha256": digest(wav), "samples": source["samples"],
+                           "applied_command_st": commands[key].get(name, 0.)}
         cases[key] = {**case, "style": "explicit_pitch", "contexts": contexts, "arms": files, "native_pcm_exact": True}
-        print(f"progress {completed}/{len(dataset['cases'])} {key} exact=True arms={len(arms)}", flush=True)
-    write_json(args.out / "renders.json", {"scope": dataset["scope"], "source_sha256": digest(Path(__file__)),
+        print(f"progress {completed}/{len(selection)} {key} exact=True arms={len(arms)}", flush=True)
+    scope = ("Original Talker held-script interpolation with explicit pitch amounts outside the fitted command grid."
+             if args.review else dataset["scope"])
+    counts = {name: {"qualifies": sum(case["cohort"] == name and bool(case["focus"]) for case in selection.values()),
+                     "stock_only": sum(case["cohort"] == name and not case["focus"] for case in selection.values())}
+              for name in dataset["counts"]}
+    write_json(args.out / "renders.json", {"scope": scope, "source_sha256": digest(Path(__file__)),
                                           "voice_sha256": audit["conditioning"]["sha256"], "cases": cases,
                                           "directive_pitch_probe": {"registration_sha256": args.directives_sha256,
-                                                                    "commands_st": COMMANDS, "counts": dataset["counts"],
+                                                                    "commands_st": desired, "counts": counts,
+                                                                    "review_fit_sha256": args.review_sha256,
                                                                     "mel_filter_sha256": mel_pitch.filter_sha256}})
 
 
@@ -169,6 +206,10 @@ if __name__ == "__main__":
                 sub.add_argument(f"--{path}", type=Path, required=True)
             for option in ("audit-sha256", "directives-sha256", "gpu"):
                 sub.add_argument(f"--{option}", required=True)
+            sub.add_argument("--review", type=Path)
+            sub.add_argument("--review-sha256")
             sub.add_argument("--memory-mib", type=int, required=True)
     args = cli.parse_args()
+    if args.command is render and bool(args.review) != bool(args.review_sha256):
+        cli.error("held level review requires the fitted amount digest")
     args.command(args)

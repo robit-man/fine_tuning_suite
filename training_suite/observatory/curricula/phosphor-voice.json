@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 105,
+  "revision": 107,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -432,14 +432,26 @@
     {
       "id": "delivery-native-pitch-directive-supervision",
       "title": "Measure supervision for explicitly requested pitch direction and word scope",
-      "status": "planned",
-      "note": "Register a single word span per script using only verified stock alignment. Render both explicit pitch directions and two signed amounts on 51 training scripts and 9 reserved optimizer scripts. Preserve the remaining stock-only script."
+      "status": "done",
+      "note": "All 301 waveforms scored, with 61 byte-identical stock replays. Independent word clocks supplied pitch in 173 of 204 training contrasts and 33 of 36 reserved contrasts. Kept every missing observation."
     },
     {
       "id": "delivery-native-pitch-directive-amount-fit",
       "title": "Fit pitch amounts from measured speech and reserve unseen requested levels",
+      "status": "done",
+      "note": "Training-only folds selected the fixed response model. On 33 scorable reserved contrasts mean prediction error was 0.974 semitones versus 1.084 for identity. The ready-pitch model reached 1.570."
+    },
+    {
+      "id": "delivery-native-pitch-directive-interpolation",
+      "title": "Verify new pitch requests on emitted original Talker speech",
+      "status": "failed",
+      "note": "All 81 waveforms and 9 exact stock controls scored. On 34 common independently recognized words mean amount error fell from 0.762 to 0.704 semitones. Fixed-clock error rose from 0.347 to 0.380 on 22 pairs, and Whisper word edits rose from 46 to 50 over 360 words. The fitted curve stays out of independent qualification."
+    },
+    {
+      "id": "delivery-native-pitch-directive-retention",
+      "title": "Train explicit pitch control with word and waveform retention",
       "status": "planned",
-      "note": "Fit monotone response curves from independently measured pitch changes on training scripts. Compare fixed correction with a response conditioned on ready native vocoder pitch, and precompute review commands at untrained target levels."
+      "note": "Use the measured response and lexical costs from training directives. Verify where the emitted waveform changes outside the requested word, and review pitch and word preservation jointly on untouched scripts before independent release gates."
     },
     {
       "id": "delivery-native-pitch-preservation-independent",

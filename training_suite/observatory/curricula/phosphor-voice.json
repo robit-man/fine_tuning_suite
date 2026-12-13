@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 527,
+  "revision": 528,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2525,14 +2525,14 @@
     {
       "id": "parity-native-whisper-phone-targets",
       "title": "Capture phonetic retention targets for the admitted whisper training set",
-      "status": "running",
-      "note": "Run the validated two-strength phone gradient on all 26 admitted native training mels. Save a proposed correction only when the numerical and protected-frame checks pass. Preserve the original residual for every case without an admitted phone update."
+      "status": "done",
+      "note": "Sealed all 26 admitted native training mels. Twenty-five qualified for a phone-guided update at both strengths. One kept its original residual. The full training set stayed in the distillation comparison."
     },
     {
       "id": "parity-native-whisper-phone-distillation",
       "title": "Fit the causal whisper head on checked phonetic corrections",
-      "status": "waiting",
-      "note": "Wait for all original training targets. Compare ridge strengths using disjoint training scripts and the exact native activity and voicing guard. Advance a checkpoint only when it predicts the checked updates better than the parent on those training folds. The independent pilot stays outside fitting."
+      "status": "failed",
+      "note": "All four training-script checks completed with the original guard. The best distilled residual scored 0.003263 target error versus 0.003244 for the parent. Extra causal context also missed. The fit retained the parent, so the conditional GPU replay was skipped."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 409,
+  "revision": 412,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -446,6 +446,18 @@
       "title": "Measure the 12 new native pronunciations at both word clocks",
       "status": "done",
       "note": "Original native PCM supported nine of 12 readings and both roles in content and desert. Two readings had confirmed competing phones and measured candidate vowel edits. One reading lacked verified consensus and remains outside candidate edits."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-vowel-replay",
+      "title": "Compare the expanded cohort's registered vowel corrections",
+      "status": "failed",
+      "note": "Scored all 36 exact replays. Stock, word alignment and phone alignment supported 9, 11 and 10 of 12 readings respectively. Word alignment increased CTC and Whisper errors by one each. Phone alignment increased CTC errors by two and lost one exact nearby reading. Both arms missed lexical retention. Chromium verified all 36 report tracks."
+    },
+    {
+      "id": "expression-human-contextual-stress-temporal-locality",
+      "title": "Train and test causal pronunciation locality on the expanded families",
+      "status": "running",
+      "note": "The three prior readouts and the causal history arm finished their eight family folds. The verified hard-negative worker is still completing the final feature set. Two families contribute only unedited controls."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

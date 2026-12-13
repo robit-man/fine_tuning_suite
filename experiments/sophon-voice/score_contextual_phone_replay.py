@@ -2,6 +2,7 @@
 
 import re
 from argparse import ArgumentParser
+from collections import defaultdict
 from pathlib import Path
 
 from audit_opening_breath import digest, write_json
@@ -46,7 +47,25 @@ def prepare(work, native_clocks=None):
          "speaker": clip["speaker"], "playback": {"file": clip["file"], "sha256": clip["sha256"]}} for clip in cases]})
 
 
-def summarize(replay):
+def family_results(cases):
+    groups = defaultdict(list)
+    for row in cases:
+        groups[row["focus"]].append(row)
+    results = []
+    for focus, rows in sorted(groups.items()):
+        roles = {name: [row for row in rows if row["role"] == name] for name in ("noun", "verb")}
+        if (not all(roles.values()) or sum(map(len, roles.values())) != len(rows)
+                or len({row["reader"] for row in rows}) != len(rows)):
+            raise ValueError(f"Expected independently sourced readings of both roles for {focus}")
+        supported = {name: sum(row["consensus"] == "target" for row in members) for name, members in roles.items()}
+        results.append({"focus": focus, "arm": rows[0]["arm"], "cases": [row["id"] for row in rows],
+                        "registered": {name: len(members) for name, members in roles.items()},
+                        "supported": supported, "both_roles_supported": all(supported.values()),
+                        "all_readings_supported": sum(supported.values()) == len(rows)})
+    return results
+
+
+def summarize(replay, independent_readers=False):
     catalog = replay / "catalog"
     inputs = catalog / "acoustic-capture.sha256"
     clips = pinned(catalog / "registration.json", inputs)["cases"]
@@ -77,30 +96,48 @@ def summarize(replay):
             lexical[name] = {"word_edits": round(word_error_rate(reference, row[field]) * count),
                              "exact_local_words": local_recognition(clip, row[field])["exact_local_words"]}
         records.append({"id": key, "anchor_case": clip["anchor_case"], "arm": clip["arm"], "role": clip["role"],
+                        "reader": clip["speaker_id"],
                         "focus": clip["focus"], "consensus": condition["consensus"], "words": count, "lexical": lexical})
     outcomes = {}
+    families = []
     for arm in ARMS:
         cases = [row for row in records if row["arm"] == arm]
-        pairs = [row for row in acoustic["pair_results"] if row["arm"] == arm]
-        if (not cases or len(cases) * len(ARMS) != len(records)
-                or len(cases) != len(pairs) * 2 or any(len(pair["cases"]) != 2 for pair in pairs)):
+        if not cases or len(cases) * len(ARMS) != len(records):
             raise ValueError(f"Incomplete native contrast for {arm}")
-        outcomes[arm] = {"recordings": len(cases), "pairs": len(pairs), "reference_words": sum(row["words"] for row in cases),
-                         "complete_pairs": sum(row["both_roles_supported"] for row in pairs),
+        if independent_readers:
+            arm_families = family_results(cases)
+            families.extend(arm_families)
+            coverage = {"families": len(arm_families), "complete_families": sum(row["both_roles_supported"] for row in arm_families),
+                        "supported_readings": sum(row["consensus"] == "target" for row in cases)}
+        else:
+            pairs = [row for row in acoustic["pair_results"] if row["arm"] == arm]
+            covered = [key for pair in pairs for key in pair["cases"]]
+            if (len(covered) != len(cases) or set(covered) != {row["id"] for row in cases}
+                    or any(len(pair["cases"]) != 2 for pair in pairs)):
+                raise ValueError(f"Incomplete native pronunciation pairs for {arm}")
+            coverage = {"pairs": len(pairs), "complete_pairs": sum(row["both_roles_supported"] for row in pairs)}
+        outcomes[arm] = {"recordings": len(cases), "reference_words": sum(row["words"] for row in cases), **coverage,
                          "lexical": {clock: {field: sum(row["lexical"][clock][field] for row in cases)
                                              for field in ("word_edits", "exact_local_words")} for clock in clocks}}
     baseline = outcomes["stock"]
+    stock_supported = {row["anchor_case"] for row in records if row["arm"] == "stock" and row["consensus"] == "target"}
     checks = {}
     for arm in ARMS[1:]:
         candidate = outcomes[arm]
-        checks[arm] = {"improved_complete_pairs": candidate["complete_pairs"] > baseline["complete_pairs"],
-                       "preserved_total_words": all(candidate["lexical"][clock]["word_edits"] <=
+        checks[arm] = {"preserved_total_words": all(candidate["lexical"][clock]["word_edits"] <=
                                                     baseline["lexical"][clock]["word_edits"] for clock in clocks),
                        "preserved_local_words": all(candidate["lexical"][clock]["exact_local_words"] >=
                                                     baseline["lexical"][clock]["exact_local_words"] for clock in clocks)}
+        if independent_readers:
+            supported = {row["anchor_case"] for row in records if row["arm"] == arm and row["consensus"] == "target"}
+            checks[arm]["improved_readings"] = bool(supported - stock_supported)
+            checks[arm]["preserved_supported_readings"] = stock_supported <= supported
+        else:
+            checks[arm]["improved_complete_pairs"] = candidate["complete_pairs"] > baseline["complete_pairs"]
+    groups = {"family_results": families} if independent_readers else {"pair_results": acoustic["pair_results"]}
     write_json(replay / "comparison.json", {"scope": "Training-only matched original-voice vowel code comparisons",
                                             "checks": checks, "admitted": [arm for arm, trial in checks.items() if all(trial.values())],
-                                            "outcomes": outcomes, "rows": records, "pair_results": acoustic["pair_results"],
+                                            "outcomes": outcomes, "rows": records, **groups,
                                             "measurements_sha256": digest(replay / "acoustic-results.sha256")})
 
 
@@ -109,8 +146,9 @@ if __name__ == "__main__":
     cli.add_argument("phase", choices=("prepare", "summarize"))
     cli.add_argument("work", type=Path)
     cli.add_argument("--native-clocks", type=Path)
+    cli.add_argument("--independent-readers", action="store_true")
     args = cli.parse_args()
     if args.phase == "prepare":
         prepare(args.work.resolve(), args.native_clocks)
     else:
-        summarize(args.work.resolve())
+        summarize(args.work.resolve(), args.independent_readers)

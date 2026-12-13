@@ -8,11 +8,14 @@ const vm = require("node:vm");
 
 const lab = fs.readFileSync(path.join(__dirname, "../experiments/sophon-voice/presentation/lab.js"), "utf8");
 
-function browser() {
+function browser(globals = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) {
-      elements.set(id, {addEventListener() {}, prepend() {}, children: [], textContent: ""});
+      elements.set(id, {addEventListener() {}, prepend() {}, replaceChildren(...options) {
+        this.options = options;
+        this.value = options[0]?.value;
+      }, children: [], textContent: ""});
     }
     return elements.get(id);
   }
@@ -36,7 +39,7 @@ function browser() {
   const scope = vm.createContext({
     document: {getElementById: element, createElement: () => ({})},
     performance: {now: () => clock.currentTime * 1000}, clock,
-    fetch: () => new Promise(() => {})
+    fetch: () => new Promise(() => {}), WebSocket: {OPEN: 1}, ...globals
   });
   vm.runInContext(lab, scope);
   vm.runInContext("audio = clock", scope);
@@ -74,6 +77,16 @@ test("stream completion waits for every scheduled buffer to drain", () => {
   buffers[1].onended();
   assert.equal(element("conversation-status").textContent, "Reply complete.");
   assert.equal(run('logs.find(row => row.type === "playback.drained").scheduled_samples'), 1920);
+});
+
+test("speech onset stops scheduled conversation buffers after model completion", () => {
+  const {run, buffers, message} = browser();
+  message({type: "input.committed", generation: 1, queued: 0});
+  run("play(new Uint8Array(1920)); play(new Uint8Array(1920))");
+  message({type: "response.done", generation: 1});
+  message({type: "input.speech_started"});
+  assert.equal(buffers.every(buffer => buffer.stopped), true);
+  assert.equal(run('logs.filter(row => row.type === "playback.cancelled").length'), 1);
 });
 
 test("late cancellation cannot stop direct playback or count a stopped reply as drained", () => {
@@ -118,4 +131,39 @@ test("the lab distinguishes model wait from visible generation and ignores stale
   message({type: "response.delta", generation: 2, text: "Current reply"});
   assert.equal(element("conversation-status").textContent, "Generating reply…");
   assert.equal(element("result").textContent.trim(), "Current reply");
+});
+
+test("microphone selection opens the exact device and records settings without its identifier", async () => {
+  const track = {stop() { this.stopped = true; }, addEventListener() {}, getSettings() {
+    return {sampleRate: 48000, channelCount: 1, echoCancellation: true, deviceId: "usb-private"};
+  }};
+  const stream = {getTracks: () => [track], getAudioTracks: () => [track]};
+  let request;
+  const {run, clock, element} = browser({
+    navigator: {mediaDevices: {
+      async enumerateDevices() {
+        return [{kind: "audioinput", deviceId: "default"},
+          {kind: "audioinput", deviceId: "usb-private", label: "USB mic"},
+          {kind: "audiooutput", deviceId: "speaker", label: "Speaker"}];
+      },
+      async getUserMedia(constraints) { request = constraints; return stream; }
+    }},
+    Option: class { constructor(text, value) { this.text = text; this.value = value; } },
+    AudioWorkletNode: class { port = {close() {}}; connect() {} disconnect() {} }
+  });
+  clock.resume = async () => {};
+  clock.audioWorklet = {async addModule() {}};
+  clock.createMediaStreamSource = () => ({connect() {}, disconnect() {}});
+  await run("updateMicrophones()");
+  const select = element("mic-source");
+  assert.deepEqual(select.options.map(option => option.text), ["System default", "USB mic"]);
+  select.value = "usb-private";
+  await run("beginMic()");
+  assert.equal(request.audio.deviceId.exact, "usb-private");
+  assert.equal(select.disabled, true);
+  assert.equal(run('logs.find(row => row.type === "microphone.started").sample_rate_hz'), 48000);
+  assert.doesNotMatch(run("JSON.stringify(logs)"), /usb-private/);
+  run("endMic()");
+  assert.equal(select.disabled, false);
+  assert.equal(track.stopped, true);
 });

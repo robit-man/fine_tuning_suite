@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 503,
+  "revision": 506,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1788,7 +1788,14 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "Egg verified the raw microphone and digital playback reference. Three clock trials matched all nine landmarks with 113 to 132 ms observation intervals. The native conversation gates still need tighter capture-clock calibration and synchronized client evidence. The laptop relay could not connect."
+      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a separate raw recording confirms its audible reply. The second caller caused no speech onset or cancellation. A repeat with explicit browser microphone selection verified the USB binding and drained a reply. Both listeners serve the updated microphone menu. The deployed-client and calibrated barge-in gate remains open."
+    },
+    {
+      "id": "delivery-native-pause-physical-playback-clock",
+      "title": "Align Egg playback estimates with raw physical microphone landmarks",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Prequeued playback completed three trials without underruns. All nine registered landmarks matched independently. Raw microphone audio arrived 31–57 ms after the Pulse estimate. Zero raw or digital landmarks fell inside the 24.7 ms median query bracket. Record audible endpoints from the microphone."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

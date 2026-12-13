@@ -10,9 +10,15 @@ configuration_sha256, sessions, and attempts. Each session names a recording
 and calibration reference. The calibration maps WAV sample zero to
 CLOCK_MONOTONIC and records its maximum alignment error in nanoseconds. The
 route identifies the physical input, output, and acoustic observer devices.
+Use the observer's boot identifier and, where applicable, time namespace as
+clock_id in calibration. Record client_clock_id from the process that produced
+the client events.
+Earlier single-host captures may leave both fields unset.
 
 Each attempt names its case, session, generation, client_events reference,
-and optional server_events reference. Its observation_end_sample bounds
+and optional server_events reference. The server_clock_id identifies the
+monotonic domain that generated server events. A client-to-server duration requires matching
+client, server and observer clock IDs. Its observation_end_sample bounds
 the acoustic_samples landmarks in the sealed WAV. Response landmarks are
 caller_speech_end and reply_first_audible. Interruption landmarks are
 caller_interruption_onset, prior_speaker_audible_before_interruption, and
@@ -22,14 +28,13 @@ outcome. Leave the end landmark absent for a deadline.
 """
 
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import wave
+from collections import Counter
+from pathlib import Path
 
 from score_capability_retention import file_digest, verify_ref
 from tool_horizon_recording import write_json
-
 
 NS_PER_MS = 1_000_000
 NS_PER_SECOND = 1_000_000_000
@@ -58,6 +63,12 @@ def nonnegative_integer(value, label):
     return value
 
 
+def clock_id(value):
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise ValueError("a monotonic clock ID must identify a boot and time namespace")
+    return value
+
+
 def load_session(row, root):
     calibration = read_json(read_sealed(row["calibration"], root))
     recording = read_sealed(row["recording"], root)
@@ -77,6 +88,7 @@ def load_session(row, root):
     return {
         "route": route,
         "clock": calibration["clock"],
+        "clock_id": clock_id(calibration.get("clock_id")),
         "zero_ns": nonnegative_integer(calibration["sample_zero_monotonic_ns"], "acoustic sample zero"),
         "max_error_ns": nonnegative_integer(calibration["max_alignment_error_ns"], "clock error"),
         "rate": rate,
@@ -109,7 +121,10 @@ def read_events(path):
     return json.loads(text) if path.suffix == ".json" else [json.loads(line) for line in text.splitlines() if line]
 
 
-def client_timing(row, root, model):
+def client_timing(row, root, model, session_clock_id=None):
+    client_clock_id = clock_id(row.get("client_clock_id"))
+    if client_clock_id != session_clock_id:
+        raise ValueError("client events and acoustic samples must share a monotonic clock ID")
     trace = read_events(read_sealed(row["client_events"], root))
     kind_key, clock_key, scale, commit_name, pcm_name, call_name, result_name = EVENTS[model]
     generation = nonnegative_integer(row["generation"], "client generation")
@@ -136,7 +151,11 @@ def client_timing(row, root, model):
                if event.get("generation") == generation and event.get("type") == "trace.turn.timing"
                and event.get("phase") == "first_nonzero_pcm"]
         if pcm:
-            stages["commit_to_first_server_pcm_ns"] = min(pcm) - commit
+            server_clock_id = clock_id(row.get("server_clock_id"))
+            if client_clock_id and server_clock_id == client_clock_id:
+                stages["commit_to_first_server_pcm_ns"] = min(pcm) - commit
+            else:
+                stages["server_pcm_clock"] = ("separate" if server_clock_id and client_clock_id else "unverified")
     return commit, stages
 
 
@@ -146,7 +165,7 @@ def observe(kind, row, session, root, model):
         return {"outcome": "capture_error", "latency_ns": (0, None)}
     if row["outcome"] not in {"observed", "deadline"}:
         raise ValueError("unknown physical capture outcome")
-    commit, stages = client_timing(row, root, model)
+    commit, stages = client_timing(row, root, model, session.get("clock_id"))
     if commit is None or (kind == "warm_no_tool" and stages.get("native_dispatch_events")):
         outcome = "missing_unique_commit" if commit is None else "unexpected_tool_dispatch"
         return {"outcome": outcome, "latency_ns": (0, None), **stages}

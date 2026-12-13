@@ -2,6 +2,23 @@ from importlib import util
 from pathlib import Path
 
 
+def test_playback_bracket_requires_fresh_samples_in_one_uninterrupted_period(monkeypatch):
+    path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(path))
+    from score_acoustic_playback_timing import playback_bracket
+
+    queries = [
+        {"playback_usec": 100, "request_ns": 1000, "observed_ns": 1300, "playing": 1, "underflows": 0},
+        {"playback_usec": 200, "request_ns": 1500, "observed_ns": 1800, "playing": 1, "underflows": 0},
+    ]
+    result = playback_bracket(queries, 150)
+    assert result["query_bracket_ns"] == [1000, 1800]
+    assert result["estimate_ns"] == 1400
+    assert playback_bracket(queries, 250) is None
+    queries[1]["underflows"] = 1
+    assert playback_bracket(queries, 150) is None
+
+
 def test_voice_route_requires_a_hardware_endpoint_and_the_requested_client_link():
     path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/check_physical_voice_route.py"
     spec = util.spec_from_file_location("physical_voice_route", path)

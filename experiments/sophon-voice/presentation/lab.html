@@ -28,6 +28,7 @@
       <details class="panel" open><summary>Conversation</summary>
         <section class="card lab-card" aria-label="Conversation controls">
           <div class="actions"><button id="connect" class="primary" disabled>Connect</button><button id="mic" disabled>Start microphone</button><button id="stop" disabled>Stop response</button></div>
+          <label for="mic-source">Microphone input</label><select id="mic-source"><option value="">System default</option></select>
           <p id="conversation-status" class="feedback" role="status">Disconnected</p>
           <div class="lab-grid conversation-grid">
             <div class="transcript"><h3>Latest turn</h3><p id="input" aria-live="polite"></p><p id="result" aria-live="polite"></p></div>

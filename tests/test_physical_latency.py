@@ -1,10 +1,9 @@
-from hashlib import sha256
 import json
-from pathlib import Path
 import wave
+from hashlib import sha256
+from pathlib import Path
 
 import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1] / "experiments" / "phosphor-prism"
 
@@ -108,4 +107,32 @@ def test_physical_latency_propagates_calibration_and_rejects_reused_evidence(phy
     calibration["route"]["kind"] = "virtual"
     capture["sessions"]["run"]["calibration"] = write_json(calibration_path, calibration)
     with pytest.raises(ValueError, match="physical audio"):
+        run()
+
+
+def test_physical_latency_uses_relative_server_time_only_with_a_shared_clock(physical_fixture):
+    run, capture, calibration, calibration_path = physical_fixture
+    attempt = capture["attempts"][0]
+    attempt["server_events"] = write_json(calibration_path.with_name("server.json"), [
+        {"generation": 0, "type": "trace.turn.timing", "phase": "first_nonzero_pcm", "monotonic_ns": 130_000_000},
+    ])
+    legacy = run()["rows"][0]
+    assert legacy["server_pcm_clock"] == "unverified"
+    assert "commit_to_first_server_pcm_ns" not in legacy
+    calibration["clock_id"] = "egg-boot"
+    capture["sessions"]["run"]["calibration"] = write_json(calibration_path, calibration)
+    for row in capture["attempts"]:
+        row["client_clock_id"] = "egg-boot"
+
+    attempt["server_clock_id"] = "workstation-boot"
+    remote = run()["rows"][0]
+    assert remote["server_pcm_clock"] == "separate"
+    assert "commit_to_first_server_pcm_ns" not in remote
+    assert remote["latency_ns"] == legacy["latency_ns"]
+
+    attempt["server_clock_id"] = "egg-boot"
+    assert run()["rows"][0]["commit_to_first_server_pcm_ns"] == 30_000_000
+
+    attempt["client_clock_id"] = "workstation-boot"
+    with pytest.raises(ValueError, match="share a monotonic clock ID"):
         run()

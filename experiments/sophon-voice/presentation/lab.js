@@ -6,6 +6,7 @@ const played = new Map();
 const registered = new Map();
 let config, audio, microphone, socket, outputRequest, referenceFrames, currentOutput;
 let scheduleAt = 0, fence = 0, latest = [], generation = 0, outputSequence = 0;
+let micOpening, micRevision = 0;
 
 function record(type, details = {}) {
   const event = { type, browser_elapsed_ms: Math.round(performance.now()), ...details };
@@ -281,14 +282,46 @@ element("stop-speech").addEventListener("click", () => {
   element("speech-status").textContent = "Stopped.";
 });
 
-async function beginMic() {
-  if (microphone) return;
+async function updateMicrophones() {
+  try {
+    const devices = await globalThis.navigator?.mediaDevices?.enumerateDevices();
+    if (!devices) return;
+    const select = element("mic-source");
+    const selected = select.value;
+    const inputs = devices.filter(device => device.kind === "audioinput" && device.deviceId &&
+      !["default", "communications"].includes(device.deviceId));
+    select.replaceChildren(new Option("System default", ""), ...inputs.map((device, index) =>
+      new Option(device.label || `Microphone ${index + 1}`, device.deviceId)));
+    if (inputs.some(device => device.deviceId === selected)) select.value = selected;
+  } catch {
+    // The system default remains available when enumeration is restricted.
+  }
+}
+
+function beginMic() {
+  if (microphone) return Promise.resolve();
+  micOpening ??= openMicrophone(micRevision).finally(() => {
+    micOpening = undefined;
+    element("mic-source").disabled = Boolean(microphone);
+  });
+  return micOpening;
+}
+
+async function openMicrophone(revision) {
+  const select = element("mic-source");
+  const selected = select.value;
+  select.disabled = true;
   const context = await unlock();
-  const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true}});
+  const constraints = {channelCount: 1, echoCancellation: true};
+  if (selected) constraints.deviceId = {exact: selected};
+  const stream = await navigator.mediaDevices.getUserMedia({audio: constraints});
   try {
     await context.audioWorklet.addModule("capture-worklet.js");
+    if (revision !== micRevision) throw new Error("Microphone request was stopped.");
     const source = context.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(context, "voice-frames");
+    const [track] = stream.getAudioTracks();
+    if (!track || track.readyState === "ended") throw new Error("The selected microphone is unavailable.");
     node.port.onmessage = event => {
       if (referenceFrames) {
         if (referenceFrames.length < 1200) referenceFrames.push(event.data);
@@ -302,9 +335,19 @@ async function beginMic() {
     };
     source.connect(node);
     node.connect(context.destination);
-    microphone = {stream, node, source};
+    microphone = {stream, node, source, track};
+    track.addEventListener("ended", () => {
+      if (microphone?.track !== track) return;
+      endMic();
+      element("conversation-status").textContent = "Microphone disconnected. Choose an input and start it again.";
+      record("microphone.device_lost");
+    }, {once: true});
     element("mic").textContent = "Stop microphone";
-    record("microphone.started");
+    const settings = track.getSettings();
+    record("microphone.started", {input: selected ? "selected" : "system_default", sample_rate_hz: settings.sampleRate,
+      channels: settings.channelCount, echo_cancellation: settings.echoCancellation, noise_suppression: settings.noiseSuppression,
+      auto_gain_control: settings.autoGainControl});
+    void updateMicrophones();
   } catch (error) {
     stream.getTracks().forEach(track => track.stop());
     throw error;
@@ -312,12 +355,14 @@ async function beginMic() {
 }
 
 function endMic() {
+  micRevision++;
   if (!microphone) return;
   microphone.stream.getTracks().forEach(track => track.stop());
   microphone.source.disconnect();
   microphone.node.disconnect();
   microphone.node.port.close();
   microphone = undefined;
+  element("mic-source").disabled = Boolean(micOpening);
   element("mic").textContent = "Start microphone";
   send("mic.stopped");
   record("microphone.stopped");
@@ -491,3 +536,5 @@ element("save-receipt").addEventListener("click", () => download("voice-lab-rece
   new Blob([JSON.stringify({scope: config?.route || "Browser only", exported_at: new Date().toISOString(), events: logs}, null, 2)], {type: "application/json"})));
 element("save-audio").addEventListener("click", () => download("voice-lab-output.wav", wav(latest, 24000)));
 initialize();
+void updateMicrophones();
+globalThis.navigator?.mediaDevices?.addEventListener?.("devicechange", updateMicrophones);

@@ -115,6 +115,101 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     assert not (tmp_path / "corrupt").exists()
 
 
+def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_path, monkeypatch):
+    presentation = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation"
+    monkeypatch.syspath_prepend(str(presentation))
+    from contextual_shared_report import prepare
+
+    run = tmp_path / "native"
+    voice = "b" * 64
+
+    def write(relative, data):
+        path = run / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data))
+        return path
+
+    def digest(path):
+        return sha256(path.read_bytes()).hexdigest()
+
+    def pins(relative, *paths):
+        (run / relative).write_text("".join(f"{digest(path)}  {path}\n" for path in paths))
+
+    levels = [("neutral", "plain"), ("directed", "marked"), ("strong", "more-marked")]
+    words = ["noun", "verb"]
+    ids = ["narration", *words, *(case for case, _ in levels)]
+    panel = write("panel/panel.json", [[case, "en", "Read this passage."] for case in ids])
+    cohorts = write("panel/cohorts.json", {"arms": ["stock", "candidate"], "panel_sha256": digest(panel),
+                    "development_lexical_ids": ["narration"], "fixed_word_playback_ids": [key for key, _ in levels],
+                    "delivery_controls": {"cadence": [{"id": key, "level": level} for key, level in levels]},
+                    "listener_cues": {"cadence": "Pause before the final clause."},
+                    "contextual_holdouts": {role: {"focus": "read", "role": role} for role in words}})
+    audit = write("audit.json", {"conditioning": {"sha256": voice}})
+    registered_fit = write("registered-fit.json", {"inputs": {"audit": {"path": str(audit), "sha256": digest(audit)}}})
+    fit = write("fit.json", {"voice_sha256": voice})
+    overlay = write("overlay/overlay.json", {"voice_sha256": voice, "fit_summary_sha256": digest(fit),
+                    "delta_sha256": "a" * 64, "arm": "trained"})
+    registration = write("panel/registration.json", {"fit_registration": {"path": str(registered_fit),
+                         "sha256": digest(registered_fit)}, "panel_sha256": digest(panel), "seed": 42})
+    pins("registration.sha256", panel, cohorts, registration)
+    rows = {case: {"id": case, "reference": "Read this passage.", "arms": {}} for case in ids}
+    report = {}
+    summaries = []
+    for arm, token in (("stock", b"\0\1"), ("candidate", b"\0\2")):
+        source = {"model": "original", "upstream_commit": "test", "seed": 42, "decoder_steps": 2,
+                  "waveform_seed": "fixed", "sample_rate_hz": 24000, "arm": arm, "voice_sha256": voice,
+                  "panel_sha256": digest(panel), "audit_sha256": digest(audit), "capture_code_sha256": "test",
+                  "dtype": "test", "cursors": True, "text_memory": True, "overlay_sha256": None,
+                  "training_arm": "stock", "projection_sha256": None}
+        if arm == "candidate":
+            source.update(overlay_sha256=digest(overlay), training_arm="trained", projection_sha256="a" * 64)
+        source_path = write(f"comparison/{arm}/source.json", source)
+        captured = []
+        for case in ids:
+            audio = source_path.with_name(f"{case}.wav")
+            with wave.open(str(audio), "wb") as pcm:
+                pcm.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                pcm.writeframes(token * 480)
+            rows[case]["arms"][arm] = {"waveform_sha256": digest(audio), "transcript": "Read this passage."}
+            captured.append({"id": case, "language": "en", "tagged_text": "Read this passage.",
+                             "native_replay_exact": True, "replay_samples": 480, "waveform_sha256": digest(audio)})
+        summaries.append(write(f"comparison/{arm}/summary.json", {"completed": len(ids), "replay_exact": len(ids), "rows": captured}))
+        report[arm] = {"levels": {level: rows[key]["arms"][arm] for key, level in levels},
+                       "changes_from_plain": {level: {"duration_delta_s": 0., "voiced_rms_delta_db": None}
+                                              for _, level in levels[1:]}}
+    broad = {group: {arm: {"word_edits": 0, "reference_words": 3, "median_baked_voice_cosine": .9}
+                    for arm in report} for group in ("development_lexical_ids", "fixed_word_playback_ids")}
+    scores = write("scores/summary.json", {"voice_sha256": voice, "panel_sha256": digest(panel), "rows": list(rows.values()), "cohorts": broad})
+    delivery_data = {"voice_sha256": voice, "panel_sha256": digest(panel), "cohorts_sha256": digest(cohorts),
+                     "delivery_controls": {"cadence": report}}
+    delivery = write("delivery.json", delivery_data)
+    decision_data = {"passed": False, "checks": {"improve_held_pairs": False}, "broad_cohorts": broad,
+                     "held_supported_pairs": {arm: [] for arm in report}, "terminal_stalls": {arm: 0 for arm in report},
+                     "held_readings": {arm: {key: {"lexical": {clock: {"exact_local_words": True}
+                                       for clock in ("ctc", "whisper")}} for key in words} for arm in report},
+                     "broad_scores_sha256": digest(scores), "delivery_sha256": digest(delivery)}
+    decision = write("comparison-result.json", decision_data)
+    pins("comparison.sha256", decision, *summaries)
+    out = tmp_path / "review"
+
+    prepare(SimpleNamespace(run=run, fit=fit, root=tmp_path, out=out, seed=42))
+
+    key = json.loads((out / "organizer-key.json").read_text())
+    assert len(key["cases"]) == len(ids)
+    assert {row["original_case"] for row in key["cases"].values()} == set(ids)
+    assert len(list((out / "reviewers/audio").glob("*.wav"))) == 2 * len(ids)
+    assert not (out / "report/listening").exists()
+    assert not list((out / "report").rglob("organizer-key.json"))
+    assert "Missed gates include improve held pairs" in (out / "report/index.html").read_text()
+    report["stock"]["levels"]["plain"]["waveform_sha256"] = "0" * 64
+    write("delivery.json", delivery_data)
+    decision_data["delivery_sha256"] = digest(delivery)
+    write("comparison-result.json", decision_data)
+    pins("comparison.sha256", decision, *summaries)
+    with pytest.raises(ValueError, match="Delivery curve PCM differs"):
+        prepare(SimpleNamespace(run=run, fit=fit, root=tmp_path, out=tmp_path / "bad-review", seed=42))
+
+
 def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_path, monkeypatch):
     test_utils = pytest.importorskip("aiohttp.test_utils")
     module = live_lab(monkeypatch)

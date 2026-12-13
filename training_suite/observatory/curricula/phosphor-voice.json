@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 390,
+  "revision": 391,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -354,9 +354,8 @@
     {
       "id": "expression-human-contextual-stress-paired-shared-fit",
       "title": "Train contextual pronunciation with verified native acoustic targets",
-      "status": "waiting",
-      "estimate_minutes": 25,
-      "note": "Train a single shared projection with 14 admitted readings, the existing broad corpus and both native rehearsal pools. Keep the calibration speakers and frozen evaluation out of training."
+      "status": "done",
+      "note": "Sealed epoch two using all 14 admitted readings, the broad corpus and both native rehearsal pools. Teacher-forced broad validation codec loss moved from 7.873 to 7.427, with 142 of 3,118 exact codes in both arms. The fit lease released and native generation started."
     },
     {
       "id": "expression-human-contextual-stress-paired-shared-evaluation",
@@ -364,6 +363,12 @@
       "status": "waiting",
       "estimate_minutes": 25,
       "note": "Generate the original 91-case panel with the default cloned voice and identical settings in both arms. Score unseen pronunciations, exact words, clone similarity, terminal stalls and the independent delivery controls."
+    },
+    {
+      "id": "expression-human-contextual-stress-paired-listening",
+      "title": "Collect blind listening evidence on the two native speech arms",
+      "status": "waiting",
+      "note": "Build the report after all paired audio and independent scores are sealed. Blind the presentation order for all 91 prompts. Track independent ratings and keep the separate provider and physical qualification gates open."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

@@ -148,6 +148,40 @@ def read_audio_index(path, pin, registration, registration_pin, route, *, refere
     return index, rows
 
 
+def write_preference_packet(out, items, takes, seed, *, title="Voice listening review"):
+    out.mkdir(mode=0o700)
+    (out / "audio").mkdir()
+    rng = Random(seed)
+    review_id = token_hex(16)
+    cases = list(items)
+    rng.shuffle(cases)
+    rows = {}
+    html = []
+    with (out / "ratings.csv").open("x", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(RATINGS_COLUMNS)
+        for number, key in enumerate(cases, 1):
+            opaque = f"pair-{number:03d}"
+            order = list(ARMS)
+            rng.shuffle(order)
+            item = items[key]
+            rows[opaque] = {"original_case": key, "family": item["family"], "slice": item["slice"], "audio": {}}
+            for label, arm in zip("AB", order, strict=True):
+                row = takes[arm][key]
+                audio = rows[opaque]["audio"]
+                audio[label] = {"arm": arm}
+                if "error" in row:
+                    audio[label]["error"] = row["error"]
+                    continue
+                relative = f"audio/{opaque}-{label}.wav"
+                copyfile(row["path"], out / relative)
+                audio[label].update(file=relative, sha256=row["sha256"])
+            writer.writerow([opaque, "", "", "", review_id])
+            html.append(review_pair(opaque, item, rows[opaque]["audio"]))
+    write_review_page(out, review_id, html, title=title)
+    return review_id, rows
+
+
 def prepare(args):
     panel = read_pinned(args.registration, args.registration_sha256)
     candidate_index, candidate = read_audio_index(args.phosphor, args.phosphor_sha256, panel,
@@ -158,36 +192,8 @@ def prepare(args):
         raise ValueError("keep the key outside the reviewer directory")
     if args.key.exists():
         raise FileExistsError(args.key)
-    args.out.mkdir(mode=0o700)
-    (args.out / "audio").mkdir()
-    rng = Random(args.seed)
-    review_id = token_hex(16)
-    cases = list(panel["cases"])
-    rng.shuffle(cases)
-    rows = {}
-    html = []
-    with (args.out / "ratings.csv").open("x", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow(RATINGS_COLUMNS)
-        for number, key in enumerate(cases, 1):
-            opaque = f"pair-{number:03d}"
-            order = list(ARMS)
-            rng.shuffle(order)
-            item = panel["cases"][key]
-            rows[opaque] = {"original_case": key, "family": item["family"], "slice": item["slice"], "audio": {}}
-            for label, arm in zip("AB", order, strict=True):
-                row = candidate[key] if arm == "phosphor" else other[key]
-                audio = rows[opaque]["audio"]
-                audio[label] = {"arm": arm}
-                if "error" in row:
-                    audio[label]["error"] = row["error"]
-                    continue
-                relative = f"audio/{opaque}-{label}.wav"
-                copyfile(row["path"], args.out / relative)
-                audio[label].update(file=relative, sha256=row["sha256"])
-            writer.writerow([opaque, "", "", "", review_id])
-            html.append(review_pair(opaque, item, rows[opaque]["audio"]))
-    write_review_page(args.out, review_id, html)
+    review_id, rows = write_preference_packet(args.out, panel["cases"], {"phosphor": candidate, "reference": other},
+                                              args.seed)
     write_json(args.key, {"scope": panel.get("scope", "cross-provider blind preference at original playback gain"),
                           "review_id": review_id,
                           "route": args.route, "registration_sha256": args.registration_sha256,

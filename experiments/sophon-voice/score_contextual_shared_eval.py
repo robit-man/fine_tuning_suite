@@ -60,7 +60,8 @@ def comparison_runs(work, panel, cohorts):
     if (registration["panel_sha256"] != digest(panel)
             or any(source["audit_sha256"] != audit["sha256"] or source["seed"] != registration["seed"]
                    or not source["cursors"] for source, _ in arms.values())
-            or any(stock[key] != candidate[key] for key in ("capture_code_sha256", "dtype", "text_memory"))
+            or any(stock[key] != candidate[key] for key in ("capture_code_sha256", "dtype"))
+            or stock.get("text_memory") != candidate.get("text_memory")
             or stock["training_arm"] != "stock" or candidate["training_arm"] != overlay["arm"]
             or candidate["projection_sha256"] != overlay["delta_sha256"]):
         raise ValueError("Native render provenance differs from the registered comparison")

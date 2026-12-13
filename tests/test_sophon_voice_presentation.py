@@ -159,7 +159,7 @@ def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_p
         source = {"model": "original", "upstream_commit": "test", "seed": 42, "decoder_steps": 2,
                   "waveform_seed": "fixed", "sample_rate_hz": 24000, "arm": arm, "voice_sha256": voice,
                   "panel_sha256": digest(panel), "audit_sha256": digest(audit), "capture_code_sha256": "test",
-                  "dtype": "test", "cursors": True, "text_memory": True, "overlay_sha256": None,
+                  "dtype": "test", "cursors": True, "overlay_sha256": None,
                   "training_arm": "stock", "projection_sha256": None}
         if arm == "candidate":
             source.update(overlay_sha256=digest(overlay), training_arm="trained", projection_sha256="a" * 64)
@@ -201,6 +201,11 @@ def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_p
     assert not (out / "report/listening").exists()
     assert not list((out / "report").rglob("organizer-key.json"))
     assert "Missed gates include improve held pairs" in (out / "report/index.html").read_text()
+    original_source = source_path.read_bytes()
+    write("comparison/candidate/source.json", {**source, "text_memory": "native_text_memory"})
+    with pytest.raises(ValueError, match="Native render provenance differs"):
+        prepare(SimpleNamespace(run=run, fit=fit, root=tmp_path, out=tmp_path / "unmatched-review", seed=42))
+    source_path.write_bytes(original_source)
     report["stock"]["levels"]["plain"]["waveform_sha256"] = "0" * 64
     write("delivery.json", delivery_data)
     decision_data["delivery_sha256"] = digest(delivery)

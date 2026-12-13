@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 307,
+  "revision": 310,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1355,11 +1355,32 @@
       "note": "All 24 original stock mels passed the fixed-excitation derivative and original waveform measurement checks. Maximum RMS-spread difference was 0.00000125 dB. The worst per-case derivative error at the better registered step was 1.34%."
     },
     {
+      "id": "delivery-native-phrase-energy-vocoder-directions",
+      "title": "Compare phrase energy gradients on original Talker changes",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "All 58 equal-clock contrasts on 14 training scripts scored. At 1%, fixed-excitation sign matches were 46 for vocoder and 26 for mel. Both matched 29 with recomputed excitation. The vocoder slope had higher error at 5% and 20%. Check full waveform responses when testing energy updates."
+    },
+    {
       "id": "delivery-native-phrase-energy-vocoder-fresh",
       "title": "Confirm whole-vocoder energy predictions on fresh native speech",
       "status": "waiting",
       "estimate_minutes": 2,
       "note": "Freeze the archive-qualified whole HiFT estimator and compare it against all three original mel baselines on the 72 registered waveforms. Wait for byte-exact replay and the complete baseline receipt before measuring 48 forward contrasts."
+    },
+    {
+      "id": "delivery-native-phrase-energy-vocoder-cotangents",
+      "title": "Seal waveform-based energy derivatives at native mel anchors",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Sealed derivative files on six original Talker anchors with source digests. Their mel gradient norms are 7.60 to 22.66 times the older optimizer's norms."
+    },
+    {
+      "id": "delivery-native-phrase-energy-vocoder-condition",
+      "title": "Verify vocoder energy gradients through native Talker conditioning",
+      "status": "waiting",
+      "estimate_minutes": 5,
+      "note": "After fresh waveform forward qualification, run the original teacher-forced Talker and eager E2 on the six pinned stock clocks. Apply the CPU gradients at the exact original mel anchors and verify finite nonzero derivatives at the Talker condition."
     },
     {
       "id": "delivery-native-phrase-generated",

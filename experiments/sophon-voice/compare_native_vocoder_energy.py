@@ -216,14 +216,8 @@ def confirm(cli, plan):
                          "fresh_baseline_sha256": cli.fresh_comparison_sha256, "samples": samples, **result})
 
 
-def run(cli):
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
-        raise RuntimeError("This comparison is scoped to CPU")
-    torch.set_num_threads(cli.threads)
-    plan = read_pinned(cli.plan, cli.plan_sha256)
-    if cli.fresh_mels_sha256:
-        return confirm(cli, plan)
-    args = Namespace(out=cli.out, **plan["capture_inputs"])
+def load_archive(plan, output):
+    args = Namespace(out=output, **plan["capture_inputs"])
     for name in ("calibration", "direction", "native_mels", "stock", "capture"):
         setattr(args, name, Path(getattr(args, name)))
     calibration = read_pinned(args.calibration, args.calibration_sha256)
@@ -236,6 +230,17 @@ def run(cli):
         raise ValueError("The archived mel and held-script readout receipts disagree")
     rows, settings, capture_receipts = register_rows(args, calibration, direction)
     sources = decoder_mels(args, rows, settings, capture_receipts)
+    return rows, sources, audit, previous
+
+
+def run(cli):
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+        raise RuntimeError("This comparison is scoped to CPU")
+    torch.set_num_threads(cli.threads)
+    plan = read_pinned(cli.plan, cli.plan_sha256)
+    if cli.fresh_mels_sha256:
+        return confirm(cli, plan)
+    rows, sources, audit, previous = load_archive(plan, cli.out)
     model, source = load_model(Path(plan["upstream"]), audit, Path(plan["weights"]), plan["phase_seed"])
     takes = [(row["id"], arm, take) for row in rows for arm, take in row["arms"].items()]
     expected = 312

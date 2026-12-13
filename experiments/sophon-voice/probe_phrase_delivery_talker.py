@@ -20,7 +20,7 @@ from probe_phrase_delivery_gradient import PhraseDeliveryReadout, load_mel
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 
 
-def check_case(engine, core, readout, row, mel):
+def condition_mel_response(engine, core, row, mel):
     take = row["arms"]["stock"]
     path = take["waveform"].with_suffix(".safetensors")
     if digest(path) != take["latent_sha256"]:
@@ -76,7 +76,22 @@ def check_case(engine, core, readout, row, mel):
     frozen_mels = torch.cat(saved_in_context, dim=-1)[0]
     trained_mels = torch.cat(changed_in_context, dim=-1)[0]
     torch.testing.assert_close(trained_mels, frozen_mels, rtol=0, atol=0)
-    revised = eager + (trained_mels - frozen_mels)
+    delta = trained_mels - frozen_mels
+    diagnostics = {
+        "mel_frames": eager.shape[-1],
+        "original_inference_training_frame_mae": float((inference_reference - reference).abs().mean()),
+        "original_inference_training_adapter_mae": float(torch.cat([
+            torch.flatten((a - b).abs()) for a, b in zip(eager_chunks, training_chunks, strict=True)
+        ]).mean()),
+        "original_inference_training_e2_mae": float((eager - frozen_mels).abs().mean()),
+        "eager_archive_mel_mae": float((eager - archived).abs().mean()),
+    }
+    return condition, archived, eager, delta, diagnostics
+
+
+def check_case(engine, core, readout, row, mel):
+    condition, _, eager, delta, diagnostics = condition_mel_response(engine, core, row, mel)
+    revised = eager + delta
     torch.testing.assert_close(revised, eager, rtol=1e-5, atol=2e-6)
     values = readout(revised)
     norms = []
@@ -86,12 +101,8 @@ def check_case(engine, core, readout, row, mel):
         if not torch.isfinite(gradient).all() or norm <= 0:
             raise ValueError(f"Native condition lost the gradient for {row['id']} axis {axis}")
         norms.append(float(norm))
-    return {"id": row["id"], "style": row["style"], "mel_frames": eager.shape[-1], "condition_gradients": norms,
-            "original_inference_training_frame_mae": float((inference_reference - reference).abs().mean()),
-            "original_inference_training_adapter_mae": float(torch.cat([torch.flatten((a - b).abs())
-                                                                         for a, b in zip(eager_chunks, training_chunks, strict=True)]).mean()),
-            "original_inference_training_e2_mae": float((eager - frozen_mels).abs().mean()),
-            "eager_archive_mel_mae": float((eager - archived).abs().mean()), "response": values.detach().tolist()}
+    return {"id": row["id"], "style": row["style"], **diagnostics, "condition_gradients": norms,
+            "response": values.detach().tolist()}
 
 
 def run(args):

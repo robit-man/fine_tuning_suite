@@ -726,9 +726,9 @@
     {
       "id": "expression-human-contextual-stress-balanced-reader-fit",
       "title": "Train native flow on pronunciation corrections and preservation examples",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 9,
-      "note": "The 116-update corpus and frozen exclusions passed preflight. The broker has no shared scope at the 8,000 MiB floor. The queued fit will retry without displacing the quotation evaluation or peer allocations."
+      "note": "Completed all 116 updates, 44 pronunciation targets, and both 63-case validation passes. The broker released the 10,500 MiB GPU 2 training scope before the frozen comparison began."
     },
     {
       "id": "expression-human-contextual-stress-balanced-reader-eval",

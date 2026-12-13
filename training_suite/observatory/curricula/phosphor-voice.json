@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 412,
+  "revision": 417,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -456,8 +456,32 @@
     {
       "id": "expression-human-contextual-stress-temporal-locality",
       "title": "Train and test causal pronunciation locality on the expanded families",
-      "status": "running",
-      "note": "The three prior readouts and the causal history arm finished their eight family folds. The verified hard-negative worker is still completing the final feature set. Two families contribute only unedited controls."
+      "status": "failed",
+      "note": "All five readouts recovered zero of 39 candidate slots over 8,929 emissions. The history and hard-negative readouts each fired once outside the candidate slots. Preserve complete family folds and try whole-utterance phone supervision."
+    },
+    {
+      "id": "expression-human-contextual-stress-dense-phone-readout",
+      "title": "Fit a dense phone readout from original native speech frames",
+      "status": "done",
+      "note": "The 38-recording readout improved cross-entropy over the phone prior in all eight excluded-family folds across 10,012 positions. On teacher nonblank positions its unconditional hard prediction matched zero of 1,496, and conditional ranking matched 736."
+    },
+    {
+      "id": "expression-human-contextual-stress-conditional-phone-readout",
+      "title": "Train a conditional phone loss for the original Talker frames",
+      "status": "failed",
+      "note": "The conditional entropy fit beat the phone prior in every development fold. It matched 685 of 1,496 speech positions, below the 736 matches from the dense linear readout. The checkpoint gate missed."
+    },
+    {
+      "id": "expression-human-contextual-stress-weighted-phone-readout",
+      "title": "Fit a phone loss weighted by the original speaker's acoustic evidence",
+      "status": "failed",
+      "note": "Weighted squared error improved conditional phone ranking to 747 of 1,496 positions. Its probability mapping missed the prior cross-entropy threshold in all eight folds. Preserve that result separately from the fitting-only calibration."
+    },
+    {
+      "id": "expression-human-contextual-stress-calibrated-phone-readout",
+      "title": "Calibrate the weighted phone readout without the scored family",
+      "status": "done",
+      "note": "Fitting-only temperature calibration beat the phone prior in all eight families and retained 747 of 1,496 speech-position matches versus 736 from the original readout. The sealed auxiliary loss has a verified finite gradient on original frames. Native generation and end-to-end qualification remain open."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

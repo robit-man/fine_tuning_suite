@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 def test_quoted_role_review_checks_completeness_and_recomputes_words_and_cues(monkeypatch):
     prism = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
     monkeypatch.syspath_prepend(str(prism))
+    from audit_native_instruction_copy import audit
     from review_prism_quoted_role import verify_acoustic
 
     registration = [{"id": "panel-perform", "style": "neutral", "level": 0, "task": "fixed_reading",
@@ -20,6 +22,17 @@ def test_quoted_role_review_checks_completeness_and_recomputes_words_and_cues(mo
     assert verify_acoustic(registration, summary, [row])["verbatim_performances"] == 1
     with pytest.raises(ValueError, match="every registered case"):
         verify_acoustic(registration, summary, [])
+
+    journal = b"".join(json.dumps({**row, "lane": "audio", "arm": arm}).encode() + b"\n"
+                       for arm in ("frozen", "adapted"))
+    native_report = {"frozen": summary, "adapted": summary}
+    report = audit({"holdout_audio": registration}, journal, "Speak clearly.", report=native_report)
+    assert report["matched_pairs"] == 1 and report["compiled_instruction_sha256"]["0"]
+    with pytest.raises(ValueError, match="requires its sealed native report"):
+        audit({"holdout_audio": registration}, journal, "Speak clearly.")
+    changed_journal = journal.replace(b'"answer": "Close the door."', b'"answer": "Close the window."', 1)
+    with pytest.raises(ValueError, match="every registered case"):
+        audit({"holdout_audio": registration}, changed_journal, "Speak clearly.", report=native_report)
 
     row["answer"] = "Close the window."
     with pytest.raises(ValueError, match="Saved word score"):

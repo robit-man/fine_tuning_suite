@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 518,
+  "revision": 519,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1713,6 +1713,12 @@
       "status": "waiting",
       "estimate_minutes": 200,
       "note": "Plan about 200 minutes after the 16,000 MiB GPU scope is admitted. The last matched run took about 170 minutes from worker readiness to the evaluation report. The frozen panel keeps 69 native audio and 24 typed attempts per arm and starts after training coverage and scope release are verified."
+    },
+    {
+      "id": "delivery-native-spoken-intent-preferences",
+      "title": "Prepare and fit matched spoken requests to speak or act",
+      "status": "running",
+      "note": "Keep the native tool catalog in both arms. Screen both recordings in each development pair before fitting native acoustic targets alongside typed tool rehearsal. Preserve the independent spoken and typed qualification panels."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

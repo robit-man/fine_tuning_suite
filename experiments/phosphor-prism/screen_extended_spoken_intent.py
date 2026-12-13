@@ -100,6 +100,9 @@ def scan(args):
     from faster_whisper import WhisperModel
     import numpy as np
 
+    manifest = args.audio / "manifest.json"
+    if not manifest.is_file() and args.render_pid is None:
+        raise ValueError("screening an unfinished caller render requires its live renderer PID file")
     if file_sha(args.model / "model.bin") != args.model_sha256:
         raise ValueError("the independent recognizer weights changed")
     cases = json.loads(args.cases.read_text())
@@ -127,7 +130,6 @@ def scan(args):
         if len(seen) != len(history) or not set(seen) <= by_prompt.keys():
             raise ValueError("the recognition receipt contains duplicated or foreign inputs")
         model = WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=2, local_files_only=True)
-        manifest = args.audio / "manifest.json"
         with log.open("a", buffering=1) as stream:
             while True:
                 sealed = manifest.is_file()
@@ -164,6 +166,8 @@ def scan(args):
                                                           "observations_sha256": file_sha(log), "attempted": len(seen)})
                     return
                 if not manifest.is_file():
+                    if args.render_pid is None:
+                        raise ValueError("the sealed caller audio manifest disappeared during screening")
                     try:
                         os.kill(int(args.render_pid.read_text()), 0)
                     except ProcessLookupError:
@@ -218,8 +222,9 @@ if __name__ == "__main__":
     actions = parser.add_subparsers(required=True)
     scanner = actions.add_parser("scan")
     scanner.set_defaults(run=scan)
-    for name in ("cases", "audio", "model", "out", "render-pid"):
+    for name in ("cases", "audio", "model", "out"):
         scanner.add_argument(f"--{name}", type=Path, required=True)
+    scanner.add_argument("--render-pid", type=Path, help="Required when caller audio is still being rendered")
     scanner.add_argument("--model-sha256", required=True)
     scanner.add_argument("--lexical-only", action="store_true")
     join = actions.add_parser("summarize")

@@ -84,7 +84,10 @@ def packed_preferences(encoder, tokenizer, codec, options, rows, catalog, held_o
             yield {"id": preferred["id"], "group": group, "split": preferred["split"],
                    "preferred_intent": preferred["kind"], "synthetic_prior_history": preferred["has_synthetic_history"],
                    "visible_tools": sorted(visible_names), "typed_prefix_ids": typed, "acoustic_prefix_ids": acoustic,
-                   "acoustic_placeholder_index": acoustic.index(marker), "chosen": outputs[0], "rejected": outputs[1]}
+                   "acoustic_placeholder_index": acoustic.index(marker), "caller_request": history[-1]["content"],
+                   "acoustic_history": spoken_history[:-1] + [{"role": "user", "content": ""}],
+                   "tools": visible, "chosen": {**outputs[0], "message": target[0]},
+                   "rejected": {**outputs[1], "message": target[1]}}
 
 
 def main():
@@ -122,6 +125,10 @@ def main():
     with packed.open("x", encoding="utf-8") as stream:
         for pair in pairs:
             stream.write(json.dumps(pair, separators=(",", ":")) + "\n")
+    callers = args.out / "caller-prompts.json"
+    write_json(callers, [{"id": pair["id"], "turns": [pair["caller_request"]]} for pair in pairs])
+    screen = args.out / "caller-screen-cases.json"
+    write_json(screen, [{"id": pair["id"], "turns": [{"prompt": pair["caller_request"]}]} for pair in pairs])
     sources = (args.profile, args.catalog, args.ready, *args.contrasts, *args.holdout)
     write_json(args.out / "manifest.json", {
         "scope": "Authored development preferences with typed and acoustic-placeholder Qwen4 prefixes and public labels",
@@ -133,6 +140,7 @@ def main():
                             for split in ("train", "validation")},
         "choice_counts": Counter(pair["preferred_intent"] for pair in pairs),
         "synthetic_history_pairs": sum(pair["synthetic_prior_history"] for pair in pairs), "packed_sha256": file_sha(packed),
+        "caller_prompts_sha256": file_sha(callers), "caller_screen_cases_sha256": file_sha(screen),
     })
 
 

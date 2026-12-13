@@ -29,12 +29,13 @@ def combine_target(prefix, ids, labels, identity):
     return {"id": identity, "input_ids": [*prefix, *ids[:last + 1]], "assistant_target_start": len(prefix) + first}
 
 
-def expand_preference(pair, side):
+def expand_preference(pair, side, *, acoustic=False):
     answer = pair[side]
     identity = pair["id"] + ("/rejected" if side == "rejected" else "")
     if not answer["public_labels"] or answer["public_labels"][0] != -100:
         raise ValueError(f"unmasked native thinking boundary: {identity}")
-    return {**combine_target(pair["typed_prefix_ids"], answer["suffix_ids"], answer["public_labels"], identity),
+    prefix = pair["acoustic_prefix_ids"] if acoustic else pair["typed_prefix_ids"]
+    return {**combine_target(prefix, answer["suffix_ids"], answer["public_labels"], identity),
             "group": pair["group"], "split": pair["split"], "kind": pair["preferred_intent"]}
 
 
@@ -71,7 +72,12 @@ def plan(args):
     pairs = read_rows(args.packed / "preference-targets.jsonl", manifest["packed_sha256"])
     if Counter(row["split"] for row in pairs) != manifest["pairs_by_split"]:
         raise ValueError("preference targets differ from the registered split")
-    targets = {row["id"]: tuple(expand_preference(row, side) for side in OUTPUTS) for row in pairs}
+    acoustic = args.audio is not None
+    if acoustic:
+        from prism_spoken_intent_fit_data import admit_callers
+
+        pairs, audio_receipt = admit_callers(pairs, manifest, args.audio, args.caller_screen)
+    targets = {row["id"]: tuple(expand_preference(row, side, acoustic=acoustic) for side in OUTPUTS) for row in pairs}
     for chosen, rejected in targets.values():
         start = chosen["assistant_target_start"]
         if (start != rejected["assistant_target_start"] or chosen["input_ids"][:start] != rejected["input_ids"][:start]
@@ -100,10 +106,13 @@ def plan(args):
         "updates": [[row["id"] for row in batch] for batch in updates],
         "validation": [item["id"] for row in validation for item in targets[row["id"]]],
     }
-    return recipe, targets, updates
+    if acoustic:
+        recipe["acoustic_preferences"] = audio_receipt
+        recipe["source_sha256"]["prism_spoken_intent_fit_data.py"] = file_sha(root / "prism_spoken_intent_fit_data.py")
+    return recipe, targets, updates, pairs
 
 
-def score_training(args, recipe, targets, updates):
+def score_training(args, recipe, targets, updates, pairs):
     import torch
     from safetensors.torch import save_file
     from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
@@ -114,6 +123,19 @@ def score_training(args, recipe, targets, updates):
     configure_scoped_cuda(args.allocator_mib)
     profile = read_profile(args.profile)
     backplane, runtime = _load_backplane(profile, None)
+    acoustic = {}
+    if args.audio is not None:
+        from fit_prism_receipt_adapter import loss as acoustic_loss
+        from prism_spoken_intent_fit_data import acoustic_targets
+        from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
+        from training_suite.sophon_native_server import _DEFAULT_INPUT_FRAMES, load_native_acoustic_embedder
+
+        embed, donor = load_native_acoustic_embedder(profile, backplane.signature.hidden_width)
+        max_samples = profile.get("max_input_frames", _DEFAULT_INPUT_FRAMES) * INPUT_FRAME_BYTES // 2
+        acoustic = acoustic_targets(backplane, embed, args.audio, pairs, targets, max_samples)
+        runtime.update(donor)
+        runtime["acoustic_preference_targets"] = len(acoustic)
+        del embed
     names = runtime["native_attention_adapter_targets"]
     adapters = {name: backplane.model.get_submodule(name) for name in names}
     checkpoint_adapted_layers(backplane.model, len(adapters))
@@ -128,6 +150,8 @@ def score_training(args, recipe, targets, updates):
                 value.copy_(tensors[name])
 
     def loss(row):
+        if row["id"] in acoustic:
+            return acoustic_loss(backplane, acoustic[row["id"]])
         ids = torch.tensor([row["input_ids"]], dtype=torch.long, device="cuda:0")
         if ids.shape[1] > backplane.signature.context_limit:
             raise ValueError(f"intent target exceeds the native context: {row['id']}")
@@ -148,7 +172,10 @@ def score_training(args, recipe, targets, updates):
             if saved_gpu != gpu or abs(reference[candidate["id"]] - control) > 1e-5:
                 raise ValueError("reference scores changed on the reserved decoder")
         else:
-            reference = {name: loss(row).item() for name, row in row_map.items()}
+            reference = {}
+            for done, (name, row) in enumerate(row_map.items(), 1):
+                reference[name] = loss(row).item()
+                print(json.dumps({"phase": "reference", "done": done, "total": len(row_map)}), flush=True)
             if not all(isfinite(value) for value in reference.values()):
                 raise ValueError("native reference scores must be finite")
             write_json(reference_path, {"recipe_sha256": recipe_sha, "gpu_uuid": gpu, "nll": reference})
@@ -208,7 +235,11 @@ def score_training(args, recipe, targets, updates):
             print(json.dumps({"arm": arm, **record}), flush=True)
         validation_ids = recipe["validation"]
         with torch.inference_mode():
-            final = {name: loss(row_map[name]).item() for name in validation_ids}
+            final = {}
+            for done, name in enumerate(validation_ids, 1):
+                final[name] = loss(row_map[name]).item()
+                print(json.dumps({"phase": "validation", "arm": arm, "done": done,
+                                  "total": len(validation_ids)}), flush=True)
         temp_adapter = artifact.with_suffix(".tmp")
         save_file({name: value.detach().cpu() for name, value in parameters.items()}, temp_adapter,
                   metadata={**parent_metadata, "preference_arm": arm})
@@ -227,6 +258,8 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--gpu")
     parser.add_argument("--ready-file", type=Path)
+    parser.add_argument("--audio", type=Path, help="Original Talker caller render directory")
+    parser.add_argument("--caller-screen", type=Path, help="Sealed lexical caller audio screen directory")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--seed", type=int, default=505)
     parser.add_argument("--learning-rate", type=float, default=0.00012)
@@ -239,7 +272,9 @@ def main():
         parser.error("training hyperparameters must be positive and finite")
     if args.mode == "fit" and (not args.gpu or not args.ready_file):
         parser.error("fit requires a fixed broker GPU and an attempt-specific readiness record")
-    recipe, targets, updates = plan(args)
+    if (args.audio is None) != (args.caller_screen is None):
+        parser.error("native acoustic training requires both --audio and --caller-screen")
+    recipe, targets, updates, pairs = plan(args)
     with recording_directory(args.out, {"recipe_sha256": sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()}, resume=True):
         path = args.out / "recipe.json"
         if path.is_file() and json.loads(path.read_text()) != recipe:
@@ -247,7 +282,7 @@ def main():
         if not path.is_file():
             write_json(path, recipe)
         if args.mode == "fit":
-            score_training(args, recipe, targets, updates)
+            score_training(args, recipe, targets, updates, pairs)
 
 
 if __name__ == "__main__":

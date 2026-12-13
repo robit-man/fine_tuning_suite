@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 392,
+  "revision": 395,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -360,22 +360,33 @@
     {
       "id": "expression-human-contextual-stress-paired-shared-evaluation",
       "title": "Evaluate the paired-target fit on the frozen native panel",
-      "status": "waiting",
-      "estimate_minutes": 25,
-      "note": "Generate the original 91-case panel with the default cloned voice and identical settings in both arms. Score unseen pronunciations, exact words, clone similarity, terminal stalls and the independent delivery controls."
+      "status": "failed",
+      "note": "All 182 exact replays and the independent scores are sealed. Stock and candidate both supported 0 of 2 held contrasts. Candidate narration word edits rose from 57 to 81 and fixed-word edits from 9 to 12. Clone similarity held and terminal stalls fell from 16 to 6. The pronunciation and word-retention gates missed."
     },
     {
       "id": "expression-human-contextual-stress-family-expansion",
       "title": "Find same-reader pronunciation contrasts in additional word families",
+      "status": "done",
+      "note": "Scanned 205,035 transcripts from 103 pinned training shards. The grammatical shortlist suggested 17 same-reader contrasts across eight families. Transcript review identified eight usable role pairs across five families, including pairs outside the automatic shortlist."
+    },
+    {
+      "id": "expression-human-contextual-stress-family-audio",
+      "title": "Qualify original human pronunciations from five new word families",
+      "status": "done",
+      "note": "Verified and measured all 16 original recordings. Two of eight complete contrasts cleared the existing phone and word-clock gate, covering contest and contract. Six misses remain in the source receipt."
+    },
+    {
+      "id": "expression-human-contextual-stress-family-native-capture",
+      "title": "Capture original Talker frames for the admitted new pronunciation families",
       "status": "waiting",
-      "estimate_minutes": 8,
-      "note": "The first shared fit still supported zero complete held contrasts. Scan the additional pinned training split for distinct word families before selecting new audio. Exclude previously used speakers and transcripts, both trained word families and the opened holdout words."
+      "estimate_minutes": 5,
+      "note": "Reproduce the original clone speech for all four admitted recordings. Save exact PCM replays, cursor traces and compiled text memory for training-target construction."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",
       "title": "Collect blind listening evidence on the two native speech arms",
       "status": "waiting",
-      "note": "Build the report after all paired audio and independent scores are sealed. Blind the presentation order for all 91 prompts. Track independent ratings and keep the separate provider and physical qualification gates open."
+      "note": "The scored engineering report and separate blind packet are sealed, with random take assignment for all 91 prompts. Await independent listener returns and keep the provider and physical qualification gates open."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 346,
+  "revision": 347,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1099,9 +1099,16 @@
     {
       "id": "delivery-native-quoted-role-context-evaluation",
       "title": "Qualify the matched-role checkpoint on the original native gate",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 120,
-      "note": "Compare the sealed update 144 against the frozen adapter across 69 acoustic and 24 typed cases per arm. Use the identical 15 initially visible tools and the original quotation and retention criteria. Track both typed lanes alongside the acoustic journal. The combined estimate includes the sequential typed checks. Recorded-input and physical playback require a qualifying native result."
+      "note": "Completed all 138 acoustic and 48 typed attempts. Matched-role update 144 tied typed retention at 20 of 24 and passed word and cue retention. Both arms produced zero of six verbatim performances. Native qualification missed and GPU 2 released."
+    },
+    {
+      "id": "delivery-native-quoted-role-context-exact-text",
+      "title": "Isolate the input path in the missed quotation performances",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "note": "Use exact registered caller text on the same 24 performance and review attempts, with identical native initialization, tool context and frozen checkpoint. Keep the original failed spoken gate visible."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",

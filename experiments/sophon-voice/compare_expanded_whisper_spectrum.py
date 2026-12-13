@@ -11,7 +11,7 @@ import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_native_vocoder_energy import load_model
-from fit_native_whisper_spectrum import apply_adapter, fit_adapter, input_file, source_mel
+from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter, fit_adapter, input_file, source_mel
 from probe_native_whisper_excitation import active_voicing, read_audio, render_original, wav
 from training_suite.evals.transcription import word_error_rate
 
@@ -68,7 +68,8 @@ def render(args, plan):
                              for role in ("neutral", "directed")]
             mel = torch.from_numpy(source_mel(source["file"], source["sha256"]).T.copy())
             variants = {arm: apply_adapter(mel, values, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
-                                           strength=plan["strength"], causal_floor=plan["activity_floor_log_mel"])
+                                           strength=plan["strength"], causal_floor=plan["activity_floor_log_mel"],
+                                           state=SpectralStreamState() if args.deterministic_packets else None)
                         for arm, values in (("full", weights), ("smooth", smooth))}
             versions = {"neutral": mel, **variants}
             for arm in ARMS:
@@ -88,7 +89,8 @@ def render(args, plan):
     write_json(args.out / "ctc.json", {"review": ctc})
     write_json(args.out / "whisper.json", {"cases": whisper})
     write_json(args.out / "capture.json", {"plan_sha256": args.plan_sha256, "fit_sha256": args.fit_sha256,
-                                          "transfer_sha256": args.cohort_sha256, "rows": rows})
+                                          "transfer_sha256": args.cohort_sha256, "rows": rows,
+                                          "packet_projection": "deterministic" if args.deterministic_packets else "full-matrix"})
 
 
 def score(args, plan):
@@ -119,8 +121,9 @@ def score(args, plan):
     passed = [arm for arm in ARMS[1:] if summary[arm]["mean_voicing_error"] < stock["mean_voicing_error"]
               and all(summary[arm][field] - stock[field] <= plan["max_word_error_increase"] * stock["reference_words"]
                       for field in ("ctc_edits", "whisper_edits"))]
-    write_json(args.out, {"scope": "Held human neutral mel through original CPU HiFT. No free Talker generation.",
-                          "capture_sha256": args.capture_sha256, "arms": summary, "passed": passed, "rows": capture["rows"]})
+    write_json(args.out, {"scope": "Original CPU HiFT resynthesis from held human neutral mel frames",
+                          "capture_sha256": args.capture_sha256, "arms": summary, "passed": passed, "rows": capture["rows"],
+                          "packet_projection": capture.get("packet_projection", "full-matrix")})
 
 
 if __name__ == "__main__":
@@ -129,6 +132,7 @@ if __name__ == "__main__":
     fit_command = sub.add_parser("fit")
     render_command = sub.add_parser("render")
     score_command = sub.add_parser("score")
+    render_command.add_argument("--deterministic-packets", action="store_true")
     for command in (fit_command, render_command, score_command):
         command.add_argument("--plan", type=Path, required=True)
         command.add_argument("--plan-sha256", required=True)

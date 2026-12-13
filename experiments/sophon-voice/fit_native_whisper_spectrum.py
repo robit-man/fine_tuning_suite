@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 import re
 
@@ -15,9 +16,15 @@ from probe_native_whisper_excitation import RATE, active_voicing, read_audio, re
 from training_suite.evals.transcription import word_error_rate
 
 
-def frame_context(mel):
+@dataclass
+class SpectralStreamState:
+    previous_shape: np.ndarray | None = None
+    peak_level: float = -float("inf")
+
+
+def frame_context(mel, previous_shape=None):
     shape = mel - mel.mean(axis=1, keepdims=True)
-    previous = np.vstack([shape[:1], shape[:-1]])
+    previous = np.vstack([shape[:1] if previous_shape is None else previous_shape, shape[:-1]])
     return np.column_stack((shape, shape - previous))
 
 
@@ -79,14 +86,32 @@ def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
     }
 
 
-def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None):
+def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None):
+    if state is not None and causal_floor is None:
+        raise ValueError("Streaming state requires the causal activity floor")
     original = mel.T.numpy()
-    change = frame_context(original) @ weights["coef"].T + weights["bias"]
+    if not len(original):
+        return mel
+    if state is not None:
+        original = np.ascontiguousarray(original)
+    features = frame_context(original, state.previous_shape if state is not None else None)
+    if state is None:
+        change = features @ weights["coef"].T + weights["bias"]
+    else:
+        # The reduction order must be independent of the number of frames in a packet.
+        change = np.einsum("fi,bi->fb", features, weights["coef"], dtype=np.float64) + weights["bias"]
     change -= change.mean(axis=1, keepdims=True)
     change *= limit / np.maximum(limit, np.abs(change).max(axis=1, keepdims=True))
     level = original.mean(axis=1)
-    cutoff = (level.max() - inactive_margin if causal_floor is None
-              else np.maximum(np.maximum.accumulate(level) - inactive_margin, causal_floor))
+    if causal_floor is None:
+        cutoff = level.max() - inactive_margin
+    else:
+        peak = np.maximum.accumulate(level)
+        if state is not None:
+            np.maximum(peak, state.peak_level, out=peak)
+            state.peak_level = float(peak[-1])
+            state.previous_shape = features[-1, :original.shape[1]].copy()
+        cutoff = np.maximum(peak - inactive_margin, causal_floor)
     change[level < cutoff] = 0.
     return torch.from_numpy((original + strength * change).T.astype(np.float32))
 

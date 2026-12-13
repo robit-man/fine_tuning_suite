@@ -530,6 +530,73 @@ def test_causal_spectral_residual_preserves_quiet_frames_and_frame_power_offset(
     assert torch.equal(original, apply_adapter(original, weights, .8, 5., strength=0., causal_floor=-9.5))
 
 
+def test_whisper_streaming_state_keeps_history_through_zero_strength_and_empty_packets():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter
+
+    original = torch.tensor([[1., 2., -6., 4.], [3., 5., -6., 2.], [2., 3., -6., 3.]])
+    rng = np.random.default_rng(5)
+    weights = {"coef": rng.normal(size=(3, 6)), "bias": rng.normal(size=3)}
+    base = apply_adapter(original, weights, .8, 5., causal_floor=-9.5, state=SpectralStreamState())
+    state = SpectralStreamState()
+    first = apply_adapter(original[:, :2], weights, .8, 5., strength=0., causal_floor=-9.5, state=state)
+    empty = apply_adapter(original[:, :0], weights, .8, 5., causal_floor=-9.5, state=state)
+    second = apply_adapter(original[:, 2:], weights, .8, 5., causal_floor=-9.5, state=state)
+
+    assert torch.equal(first, original[:, :2])
+    assert empty.shape == (3, 0)
+    assert torch.equal(second, base[:, 2:])
+    assert torch.equal(second[:, :1], original[:, 2:3])
+
+
+def test_whisper_spectral_projection_matches_single_frame_and_batched_packets():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter
+
+    rng = np.random.default_rng(12)
+    original = torch.from_numpy(rng.normal(size=(80, 20)).astype(np.float32))
+    weights = {"coef": rng.normal(size=(80, 160)).astype(np.float32), "bias": rng.normal(size=80).astype(np.float32)}
+    expected = apply_adapter(original, weights, 2., 5., causal_floor=-9.5, state=SpectralStreamState())
+    state = SpectralStreamState()
+    streamed = torch.cat([apply_adapter(frame, weights, 2., 5., causal_floor=-9.5, state=state)
+                          for frame in original.split(1, dim=1)], dim=1)
+
+    assert torch.equal(streamed, expected)
+
+
+def test_native_whisper_vocoder_applies_only_new_frames_and_restores_original_mels():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter
+    from render_native_whisper_packets import whisper_vocoder
+
+    plan = {"max_log_mel_delta": .8, "inactive_log_mel_margin": 5., "activity_floor_log_mel": -9.5}
+    original = torch.tensor([[[1., 2., -6., 4.], [3., 5., -6., 2.], [2., 3., -6., 3.]]])
+    rng = np.random.default_rng(8)
+    weights = {"coef": rng.normal(size=(3, 6)), "bias": rng.normal(size=3)}
+    sampled = []
+
+    def native(_hift, windows):
+        sampled.append([renderer.mel_cum[:, :, offset:].clone() for renderer, offset, _ in windows])
+        return [None] * len(windows)
+
+    emit = whisper_vocoder(native, weights, .75, plan)
+    renderer = SimpleNamespace(mel_cum=original[:, :, :2])
+    emit(None, [(renderer, 0, False)])
+    assert torch.equal(renderer.mel_cum, original[:, :, :2])
+    renderer.mel_cum = original
+    emit(None, [(renderer, 0, False), (renderer, 2, True)])
+    expected = apply_adapter(original[0], weights, .8, 5., strength=.75, causal_floor=-9.5,
+                             state=SpectralStreamState()).unsqueeze(0)
+
+    assert renderer.mel_cum is original
+    assert torch.equal(sampled[0][0], expected[:, :, :2])
+    assert torch.equal(sampled[1][0], expected)
+    assert torch.equal(sampled[1][1], expected[:, :, 2:])
+
+
 def test_fresh_phrase_component_registration_leaves_original_training_probes_out(tmp_path):
     contract = {"phrase_fit_sha256": "phrase", "initial_fit_sha256": "warm-start"}
     prior = tmp_path / "prior.json"

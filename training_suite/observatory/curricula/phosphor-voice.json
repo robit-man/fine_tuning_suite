@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 362,
+  "revision": 363,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1124,16 +1124,15 @@
     {
       "id": "delivery-native-quoted-role-covered-context-fit",
       "title": "Fit all admitted quotation pairs in audio and text",
-      "status": "waiting",
-      "estimate_minutes": 145,
-      "note": "The repaired supervisor admitted 63000 MiB on GPU 2. The worker loaded the pinned model, verified 56 role exposures across 14 training scenes, preserved the 288 non-expression updates and began the 432 updates. Retained validation runs after the endpoint."
+      "status": "done",
+      "note": "Sealed update 432 after all 317 validation checks. The execution audit verified all 56 role exposures and 288 fixed replay slots. Combined retained loss fell from 0.49276 to 0.48634, while typed loss rose from 0.16234 to 0.19975. The broker verified GPU 2 release."
     },
     {
       "id": "delivery-native-quoted-role-covered-context-evaluation",
       "title": "Apply the original native gates to the coverage-trained checkpoint",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 120,
-      "note": "After fit and its GPU release, compare 138 acoustic and 48 typed attempts under the original tool schemas and thresholds. Keep the independent placement panels reserved until this native comparison passes."
+      "note": "The model loaded under its separate 16,000 MiB GPU 2 lease. The ready receipt binds update 432, the frozen parent and the original 15 tool schemas. Run 138 acoustic and 48 typed attempts. The independent placement panels remain reserved."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",
@@ -1457,9 +1456,8 @@
     {
       "id": "delivery-native-phrase-energy-additional-directions",
       "title": "Test lexical-retention and strength-calibrated delivery directions",
-      "status": "planned",
-      "estimate_minutes": 18,
-      "note": "The lexical-retention and strength-calibrated checkpoints contain changes outside the previously measured directions. Test two small fractions on the same 40 proposal scripts with the original per-actor protection checks. Transfer and optimizer scripts stay sealed."
+      "status": "failed",
+      "note": "All 40 proposal scripts completed. Five of 24 trials improved energy for both actors and none preserved every protected measure. A CPU check found no feasible combination of the four measured directions at both fractions. GPU 1 released. Transfer and optimizer scripts stayed sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

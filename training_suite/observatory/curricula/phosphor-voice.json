@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 535,
+  "revision": 536,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1722,9 +1722,15 @@
     {
       "id": "delivery-native-spoken-intent-branch-audit",
       "title": "Measure the first public reply or tool choice from the acoustic fit",
-      "status": "running",
-      "estimate_minutes": 7,
-      "note": "After the fit seals, replay the same six optimizer validation recordings with the pinned parent and all three adapters. Measure the first public token from matched prefixes. Preserve the independent native generation gate."
+      "status": "done",
+      "note": "Completed 24 first-token observations on six recordings. The parent ranked the tool opener first on 3/3 conversational recordings and each trained arm on 2/3. All four favored the authored action on 3/3 action pairs and the authored reply on 0/3 conversational pairs. GPU 2 released."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-objective",
+      "title": "Train the spoken reply or tool decision with full reply rehearsal",
+      "status": "pending",
+      "estimate_minutes": 37,
+      "note": "Fit one public-token tool objective from the same original parent, with the complete acoustic replies and typed tool rehearsal unchanged. Measure first-token scores on the six existing validation recordings. Qualify generation, typed actions and live conversation on the independent panels."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -2556,9 +2562,8 @@
     {
       "id": "parity-native-whisper-phone-native-search",
       "title": "Search bounded whisper updates through the original vocoder",
-      "status": "running",
-      "estimate_minutes": 8,
-      "note": "Score both positive strengths for twelve bounded band updates with original HiFT excitation on all 26 admitted training mels. Select in four script-disjoint folds. Require both phone objectives and the original 2% norm tolerance before the unchanged native replay and word gates."
+      "status": "failed",
+      "note": "The fit met both phonetic loss and norm checks. Native replay ordered 19/21 strengths versus 18/21 for the guard, kept 21/21 neutral exact and added five full-strength CTC edits over 154 words. The guarded checkpoint remains. Chromium verified all 105 paired clips and the broker confirmed GPU release."
     },
     {
       "id": "parity-native-whisper-training-window-clock",
@@ -2569,9 +2574,8 @@
     {
       "id": "parity-native-whisper-phone-packet-search",
       "title": "Fit whisper controls through the recorded native packet clock",
-      "status": "running",
-      "estimate_minutes": 8,
-      "note": "All 26 neutral training anchors matched the original packet PCM. The qualifying search selected the exact same checkpoint bytes as the whole-vocoder arm. Both GPU replays matched all 63 output WAV digests and released their scopes. Await the paired word clocks on those identical outputs."
+      "status": "failed",
+      "note": "All 26 neutral training anchors matched original packet PCM. Both independent searches selected identical weights and GPU 1 and GPU 2 matched all 63 output WAVs. The shared word decision missed full-strength CTC retention and the guarded checkpoint remains. Both replay scopes released."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -109,12 +109,23 @@ def plan(args):
     if acoustic:
         recipe["acoustic_preferences"] = audio_receipt
         recipe["source_sha256"]["prism_spoken_intent_fit_data.py"] = file_sha(root / "prism_spoken_intent_fit_data.py")
+    if getattr(args, "branch_weight", None) is not None:
+        recipe["branch_weight"] = args.branch_weight
     return recipe, targets, updates, pairs
+
+
+def public_tool_log_odds(logits, tool_token):
+    """Compare the tool opener with the other vocabulary tokens."""
+    import torch
+
+    other = torch.cat((logits[:tool_token], logits[tool_token + 1:]))
+    return logits[tool_token] - other.logsumexp(dim=0)
 
 
 def score_training(args, recipe, targets, updates, pairs):
     import torch
     from safetensors.torch import save_file
+    from torch.nn import functional as F
     from training_suite.sophon_native_server import _load_backplane, configure_scoped_cuda, read_profile
 
     gpu = os.environ["CUDA_VISIBLE_DEVICES"]
@@ -125,7 +136,7 @@ def score_training(args, recipe, targets, updates, pairs):
     backplane, runtime = _load_backplane(profile, None)
     acoustic = {}
     if args.audio is not None:
-        from fit_prism_receipt_adapter import loss as acoustic_loss
+        from fit_prism_receipt_adapter import answer_logits, loss as acoustic_loss
         from prism_spoken_intent_fit_data import acoustic_targets
         from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
         from training_suite.sophon_native_server import _DEFAULT_INPUT_FRAMES, load_native_acoustic_embedder
@@ -157,25 +168,62 @@ def score_training(args, recipe, targets, updates, pairs):
             raise ValueError(f"intent target exceeds the native context: {row['id']}")
         return assistant_target_loss(backplane.model, ids, row["assistant_target_start"], target_logits_only=True)
 
+    branch_fit = "branch_weight" in recipe
+    if branch_fit:
+        tool_token, = backplane.tokenizer.tokenize_segment("<tool_call>", allow_special=True)
+        for pair in targets.values():
+            chosen, rejected = pair
+            opening = tuple(row["input_ids"][row["assistant_target_start"]] == tool_token for row in pair)
+            if opening != (chosen["kind"] == "action", rejected["kind"] == "non_action"):
+                raise ValueError(f"the public action labels differ from the original tool codec: {chosen['id']}")
+
+    def branch_logits(row):
+        logits, labels = answer_logits(backplane, acoustic[row["id"]])
+        action = row["kind"] == "action"
+        if (labels[0].item() == tool_token) != action:
+            raise ValueError(f"acoustic packing changed the public intent label: {row['id']}")
+        return logits, labels, action
+
+    def branch_loss(row):
+        logits, labels, action = branch_logits(row)
+        odds = public_tool_log_odds(logits[0], tool_token)
+        return F.cross_entropy(logits, labels), F.softplus(-odds if action else odds)
+
+    def readout():
+        result = {}
+        for name in reference_targets:
+            logits, labels, action = branch_logits(row_map[name])
+            first = logits[0]
+            preferred = labels[0].item()
+            alternate = reference_targets[name][1]
+            alternate_id = alternate["input_ids"][alternate["assistant_target_start"]]
+            result[name] = {"intent": row_map[name]["kind"], "tool_log_odds": public_tool_log_odds(first, tool_token).item(),
+                            "tool_rank": 1 + (first > first[tool_token]).sum().item(),
+                            "preferred_minus_alternate_logit": (first[preferred] - first[alternate_id]).item()}
+        return result
+
     recipe_sha = file_sha(args.out / "recipe.json")
     reference_path = args.out / "reference.json"
-    _, candidate = next(iter(targets.values()))
     row_map = {row["id"]: row for pair in targets.values() for row in pair}
+    reference_targets = ({name: pair for name, pair in targets.items() if name in recipe["validation"]}
+                         if branch_fit else targets)
+    _, candidate = next(iter(reference_targets.values()))
     with torch.inference_mode():
         control = loss(candidate).item()
         if not isfinite(control):
             raise ValueError("initial native reference score is nonfinite")
         write_json(args.ready_file, {"gpu_uuid": gpu, "recipe_sha256": recipe_sha, "runtime": runtime})
         if reference_path.is_file():
-            reference = read_reference(reference_path, recipe_sha, targets)
+            reference = read_reference(reference_path, recipe_sha, reference_targets)
             saved_gpu = json.loads(reference_path.read_text())["gpu_uuid"]
             if saved_gpu != gpu or abs(reference[candidate["id"]] - control) > 1e-5:
                 raise ValueError("reference scores changed on the reserved decoder")
         else:
             reference = {}
-            for done, (name, row) in enumerate(row_map.items(), 1):
+            reference_rows = {name: row_map[name] for name in recipe["validation"]} if branch_fit else row_map
+            for done, (name, row) in enumerate(reference_rows.items(), 1):
                 reference[name] = loss(row).item()
-                print(json.dumps({"phase": "reference", "done": done, "total": len(row_map)}), flush=True)
+                print(json.dumps({"phase": "reference", "done": done, "total": len(reference_rows)}), flush=True)
             if not all(isfinite(value) for value in reference.values()):
                 raise ValueError("native reference scores must be finite")
             write_json(reference_path, {"recipe_sha256": recipe_sha, "gpu_uuid": gpu, "nll": reference})
@@ -186,7 +234,11 @@ def score_training(args, recipe, targets, updates, pairs):
     parent_metadata["alpha"] = str(next(iter(adapters.values())).gain * int(parent_metadata["rank"]))
     for value in parameters.values():
         value.requires_grad_(True)
-    for arm in ARMS:
+    branch_before = {}
+    if branch_fit:
+        with torch.inference_mode():
+            branch_before = readout()
+    for arm in (("public-branch",) if branch_fit else ARMS):
         directory = args.out / arm
         directory.mkdir(mode=0o700, exist_ok=True)
         state_path = directory / "optimizer.pt"
@@ -210,13 +262,19 @@ def score_training(args, recipe, targets, updates, pairs):
             torch.set_rng_state(saved["rng_cpu"])
             torch.cuda.set_rng_state(saved["rng_cuda"])
             records = saved["records"]
-        backward = (None if arm == "sft" else preference_backward(targets, reference, recipe["beta"][arm],
-                                                                   args.preference_weight, normalize=arm == "dpo-ln"))
+        backward = (None if arm in ("sft", "public-branch") else
+                    preference_backward(targets, reference, recipe["beta"][arm], args.preference_weight,
+                                        normalize=arm == "dpo-ln"))
         for number, batch in enumerate(updates[len(records):], start=len(records) + 1):
             optimizer.zero_grad(set_to_none=True)
             losses, preferences = {}, {}
             for row in batch:
-                if backward is None:
+                if branch_fit and row["id"] in acoustic:
+                    value, decision = branch_loss(row)
+                    ((value + args.branch_weight * decision) / len(batch)).backward()
+                    losses[row["id"]] = value.item()
+                    preferences[row["id"]] = decision.item()
+                elif backward is None:
                     value = loss(row)
                     (value / len(batch)).backward()
                     losses[row["id"]] = value.item()
@@ -240,15 +298,21 @@ def score_training(args, recipe, targets, updates, pairs):
                 final[name] = loss(row_map[name]).item()
                 print(json.dumps({"phase": "validation", "arm": arm, "done": done,
                                   "total": len(validation_ids)}), flush=True)
+            branch_after = readout() if branch_fit else None
         temp_adapter = artifact.with_suffix(".tmp")
         save_file({name: value.detach().cpu() for name, value in parameters.items()}, temp_adapter,
                   metadata={**parent_metadata, "preference_arm": arm})
         temp_adapter.replace(artifact)
-        write_json(summary, {"recipe_sha256": recipe_sha, "arm": arm, "gpu": gpu, "updates": len(records),
-                             "adapter_sha256": file_sha(artifact), "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),
-                             "validation_loss_before": {name: reference[name] for name in validation_ids},
-                             "validation_loss_after": final})
-    summarize(args, targets, recipe_sha)
+        result = {"recipe_sha256": recipe_sha, "arm": arm, "gpu": gpu, "updates": len(records),
+                  "adapter_sha256": file_sha(artifact), "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),
+                  "validation_loss_before": {name: reference[name] for name in validation_ids},
+                  "validation_loss_after": final}
+        if branch_fit:
+            result["validation_public_branch_before"] = branch_before
+            result["validation_public_branch_after"] = branch_after
+        write_json(summary, result)
+    if not branch_fit:
+        summarize(args, targets, recipe_sha)
 
 
 def main():
@@ -266,6 +330,7 @@ def main():
     parser.add_argument("--beta", type=float, default=0.1)
     parser.add_argument("--preference-weight", type=float, default=0.5)
     parser.add_argument("--allocator-mib", type=int, default=53250)
+    parser.add_argument("--branch-weight", type=float, help="Fit one acoustic public-action branch arm at this weight")
     args = parser.parse_args()
     if args.epochs < 1 or any(not isfinite(value) or value <= 0
                              for value in (args.learning_rate, args.beta, args.preference_weight, args.allocator_mib)):
@@ -274,6 +339,8 @@ def main():
         parser.error("fit requires a fixed broker GPU and an attempt-specific readiness record")
     if (args.audio is None) != (args.caller_screen is None):
         parser.error("native acoustic training requires both --audio and --caller-screen")
+    if args.branch_weight is not None and (args.audio is None or not isfinite(args.branch_weight) or args.branch_weight <= 0):
+        parser.error("public branch training requires native acoustic targets and a finite positive weight")
     recipe, targets, updates, pairs = plan(args)
     with recording_directory(args.out, {"recipe_sha256": sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()}, resume=True):
         path = args.out / "recipe.json"

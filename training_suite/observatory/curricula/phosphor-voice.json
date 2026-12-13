@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 310,
+  "revision": 311,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1338,7 +1338,7 @@
       "title": "Confirm the frozen energy readouts on fresh original Talker speech",
       "status": "waiting",
       "estimate_minutes": 18,
-      "note": "Compare three frozen readouts on 24 different original training scripts outside calibration and optimizer validation. Render stock and two learned strengths, replay exact PCM and score relative energy against the observed audio."
+      "note": "Compare the frozen readouts on 24 different original Talker scripts. GPU 0 is preferred. An available shared GPU 2 scope can run the complete paired panel after the quotation evaluator receives its scope. Seal all 72 waveforms and replay the decoder mels byte-exact."
     },
     {
       "id": "delivery-native-phrase-energy-vocoder",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 345,
+  "revision": 346,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1412,9 +1412,16 @@
     {
       "id": "delivery-native-phrase-energy-phase-average-native-proof",
       "title": "Verify phase-averaged directions through native Talker conditioning",
+      "status": "failed",
+      "estimate_minutes": 18,
+      "note": "Scored 37 native scripts with 111 effective phase shifts. At the smaller step, direction agreement improved from 18 to 22, but error rose from 0.2637 to 0.2647 dB. The paired interval crossed zero and the fit criterion missed. The single original proof scope released."
+    },
+    {
+      "id": "delivery-native-phrase-energy-forward-direction-search",
+      "title": "Measure actual waveform responses along pinned checkpoint directions",
       "status": "waiting",
       "estimate_minutes": 18,
-      "note": "Use 37 unchanged warm references across six styles and a direction pinned from the earlier lexical fit. Compare fixed and phase-averaged derivatives with actual small conditioning changes at the original mel clock. Apply no candidate updates or deployable checkpoint changes."
+      "note": "Measure two original learned directions at two fixed small fractions on the 40 proposal scripts. Require the existing per-actor waveform and protection checks and keep all transfer and reserved scripts outside this development search."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

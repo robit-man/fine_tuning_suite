@@ -87,7 +87,8 @@ def read_registration(args, rows, links, groups, styles):
         if not fitting_styles or plan.get("fitting_styles", styles) != fitting_styles:
             raise ValueError("Per-actor fitting styles must match the complete registered actor coverage")
     return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection,
-            "fitting_styles": fitting_styles, "phase_direction_audit": plan.get("phase_direction_audit")}
+            "fitting_styles": fitting_styles, "phase_direction_audit": plan.get("phase_direction_audit"),
+            "forward_search": plan.get("forward_search")}
 
 
 class WaveformMeasure:
@@ -153,6 +154,14 @@ def paired_change(baseline, candidate):
     contexts = sum(row["pitch_contexts"] for row in baseline.values())
     return {"mean_change": difference, "cases": len(baseline), "pitch_contexts": int(contexts),
             "passed": difference["waveform_energy_error_db"] < 0 and all(difference[name] <= 0 for name in PROTECTED)}
+
+
+def compare_actors(baseline, candidate, actors):
+    comparison = paired_change(baseline, candidate)
+    by_actor = {actor: paired_change({key: baseline[key] for key in cases}, {key: candidate[key] for key in cases})
+                for actor, cases in actors.items()}
+    comparison["passed"] &= all(row["passed"] for row in by_actor.values())
+    return {**comparison, "by_actor": by_actor}
 
 
 def proposal_gradients(keys, condition, evaluate, waveform):
@@ -240,10 +249,67 @@ def confirm_condition_directions(args, contract, registration, styles, warm, eva
                                         and primary["sign_matches"][names[1]] > primary["sign_matches"][names[0]])})
 
 
+def search_measured_directions(args, contract, registration, styles, warm, evaluate, waveform):
+    study = registration["forward_search"]
+    if registration["proposal_protection"] != "per_actor" or not study["endpoints"]:
+        raise ValueError("Measured direction search requires a pinned actor-balanced proposal cohort")
+    directions = {}
+    for name, endpoint in study["endpoints"].items():
+        item, vector_pin = endpoint["summary"], endpoint["conditions"]
+        source = read_pinned(Path(item["path"]), item["sha256"])
+        if (any(source[key] != contract[key] for key in ("styles", "audit_sha256", "voice_sha256"))
+                or source["best"]["condition_sha256"] != vector_pin["sha256"]
+                or digest(Path(vector_pin["path"])) != vector_pin["sha256"]):
+            raise ValueError(f"The earlier native endpoint changed: {name}")
+        target = load_file(vector_pin["path"])["global_condition"].to(warm)
+        if target.shape != warm.shape or not torch.isfinite(target).all():
+            raise ValueError(f"The earlier endpoint changed native condition geometry: {name}")
+        vector = target - warm
+        norm = vector.norm(dim=1, keepdim=True)
+        if (norm <= 0).any():
+            raise ValueError(f"The earlier endpoint lacks a direction for some styles: {name}")
+        directions[name] = vector / norm * args.rate * warm.shape[1] ** .5
+    deltas = torch.zeros_like(warm)
+    results, done = {}, 0
+    fractions = STEP_SCALES[:2]
+    for index, style in enumerate(styles):
+        keys = [key for key, row in registration["proposal"].items() if row["style"] == style]
+        actors = {}
+        for key in keys:
+            actors.setdefault(registration["proposal"][key]["speaker_id"], []).append(key)
+        baseline = {key: score(key, warm[index], evaluate, waveform) for key in keys}
+        trials = []
+        if style in registration["fitting_styles"]:
+            for name, direction in directions.items():
+                for fraction in fractions:
+                    condition = warm[index] + direction[index] * fraction
+                    candidate = {key: score(key, condition, evaluate, waveform) for key in keys}
+                    trials.append({"direction": name, "fraction": fraction, "observed": candidate,
+                                   **compare_actors(baseline, candidate, actors)})
+        selected = min((row for row in trials if row["passed"]), default=None,
+                       key=lambda row: row["mean_change"]["waveform_energy_error_db"])
+        if selected is not None:
+            deltas[index] = directions[selected["direction"]][index] * selected["fraction"]
+        results[style] = {"baseline": baseline, "trials": trials,
+                          "selected": ({key: selected[key] for key in ("direction", "fraction")}
+                                       if selected is not None else None)}
+        done += len(keys)
+        print(json.dumps({"phase": "forward-search", "done": done, "total": len(registration["proposal"]),
+                          "style": style, "selected": results[style]["selected"]}), flush=True)
+    vectors = args.out / "proposal-deltas.safetensors"
+    save_file({"delta": deltas.cpu()}, vectors)
+    _json(args.out / "summary.json", {"scope": "Development-only measured native direction selection",
+          "contract": contract, "measured": done, "fractions": fractions, "rows": results,
+          "styles_proposed": sum(row["selected"] is not None for row in results.values()),
+          "proposal_deltas_sha256": digest(vectors)})
+
+
 def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
     waveform = WaveformMeasure(args, audit, registration)
     if registration.get("phase_direction_audit"):
         return confirm_condition_directions(args, contract, registration, styles, warm, evaluate, waveform, prepare_transfer)
+    if registration.get("forward_search"):
+        return search_measured_directions(args, contract, registration, styles, warm, evaluate, waveform)
     deltas = torch.zeros_like(warm)
     proposals = {}
     done = 0
@@ -270,12 +336,7 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
             step = -args.rate * (condition.numel() ** .5) * direction
             for scale in STEP_SCALES:
                 candidate = {key: score(key, condition + scale * step, evaluate, waveform) for key in keys}
-                comparison = paired_change(baseline, candidate)
-                by_actor = {actor: paired_change({key: baseline[key] for key in cases},
-                                                 {key: candidate[key] for key in cases})
-                            for actor, cases in actors.items()}
-                comparison["passed"] &= all(row["passed"] for row in by_actor.values())
-                trials.append({"scale": scale, "observed": candidate, "by_actor": by_actor, **comparison})
+                trials.append({"scale": scale, "observed": candidate, **compare_actors(baseline, candidate, actors)})
             selected = min((trial for trial in trials if trial["passed"]), default=None,
                            key=lambda trial: trial["mean_change"]["waveform_energy_error_db"])
             if selected is not None:

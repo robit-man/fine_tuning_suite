@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 541,
+  "revision": 542,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1741,7 +1741,7 @@
       "id": "delivery-native-spoken-intent-public-qualification",
       "title": "Qualify the trained reply or tool decision on independent spoken requests",
       "status": "waiting",
-      "note": "All 420 original caller PCM inputs and source separation verified. The paired original decoder and trained candidate use the 300 conversational controls, 120 explicit actions, exact tool effects and grounded speaker playback. The fit passed the preliminary rank-improvement screen. Deployed physical validation remains separate."
+      "note": "The parent triggered the frozen zero-call gate on one conversational control. Twelve parent trials are sealed. The candidate takes the next decoder slot before parent replay resumes. Both arms retain 300 conversational controls, 120 explicit actions, original caller PCM, exact tool effects and grounded playback criteria. Deployed physical validation remains separate."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

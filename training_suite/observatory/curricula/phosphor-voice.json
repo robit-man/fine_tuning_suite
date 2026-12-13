@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 474,
+  "revision": 476,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1628,8 +1628,15 @@
     {
       "id": "delivery-native-quotation-context-corpus",
       "title": "Expand quotation coaching with conversation-disjoint source material",
-      "status": "running",
-      "note": "Registered 54 source conversations across three quotation placements and three disjoint splits. The six-pair original Talker pilot admitted both quote-last pairs and neither quote-first nor quote-middle pair. The full remaining capture is running. Preserve every first-pass miss and compare split repair of failed caller recordings while retaining response WAVs."
+      "status": "done",
+      "note": "Captured all 54 registered source conversations across three quotation placements and disjoint splits. After split caller repair, 14 training scenes, three validation scenes and one held scene passed paired lexical admission. The original waveforms and all exclusions remain sealed."
+    },
+    {
+      "id": "delivery-native-quotation-conversation-pairs",
+      "title": "Prepare authentic contrast pairs for read-aloud and conversational responses",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "note": "Register genuine adjacent dialogue turns to pair verbatim reading with a natural reply. Preserve the original quotation and tool qualification gates."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -1678,9 +1685,9 @@
     {
       "id": "delivery-native-quoted-role-transcript-contrast-evaluation",
       "title": "Qualify the quotation fit with both contrastive training lanes",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 200,
-      "note": "After fit and broker release, rerun all 138 native audio and 48 paired typed attempts. Keep the quotation, fixed-reading and tool-retention gates and the registered input and runtime unchanged."
+      "note": "Completed 138 audio and 48 typed attempts. Both arms read 0 of 6 quotations verbatim and preserved 12 of 27 exact fixed readings with matching cues. Typed retention rose from 20 to 21 of 24. The quotation gate missed and the broker confirmed release."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",

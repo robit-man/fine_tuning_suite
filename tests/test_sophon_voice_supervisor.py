@@ -335,6 +335,43 @@ def test_shared_talker_focus_loss_targets_word_and_preserves_native_background(m
     assert changed_background > background
 
 
+def test_frame_feedback_refreshes_detached_predictions_with_equal_rehearsal_weights(monkeypatch):
+    import torch
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    import fit_shared_talker as fit
+
+    zero = torch.zeros(2, 1)
+    labels = torch.zeros(2, dtype=torch.long)
+    original = torch.full_like(zero, .1)
+    projection = torch.nn.Linear(1, 1, bias=False)
+    with torch.no_grad():
+        projection.weight.fill_(.25)
+    optimizer = torch.optim.SGD(projection.parameters(), lr=1)
+    inputs = []
+
+    def decode(prediction):
+        assert not prediction.requires_grad
+        inputs.append(prediction.clone())
+        return 3 * prediction, zero, None
+
+    replay = fit.Utterance(torch.ones_like(zero), zero, zero, labels,
+                            feedback=fit.RehearsalFeedback(decode, original))
+    utterance = fit.Utterance(zero, zero, zero, labels)
+    monkeypatch.setattr(fit, "predict", lambda projection, frames, scale, tail: projection(frames.hidden))
+
+    def objective(adapter, prediction, reference, labels, scale, **settings):
+        return (prediction - reference).square().mean()
+
+    monkeypatch.setattr(fit, "rehearsal_objective", objective)
+    fit.update_projection(projection, optimizer, utterance, None, torch.ones(1), None,
+                          codec_weight=0., replay=replay, rehearsal_weight=.2, rehearsal_loss="distill")
+
+    assert len(inputs) == 1
+    torch.testing.assert_close(inputs[0], torch.full_like(zero, .25))
+    assert projection.weight.item() == pytest.approx(.186875)
+
+
 def test_native_flow_projection_trains_generated_coordinates_only(monkeypatch):
     import torch
     from torch import nn

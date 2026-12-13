@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 import importlib
 import json
 import math
@@ -44,11 +46,18 @@ FLOW_TENSOR = "fm.out.weight"
 
 
 @dataclass(frozen=True)
+class RehearsalFeedback:
+    decode: Callable[[Tensor], tuple[Tensor, Tensor, Tensor]]
+    original: Tensor
+
+
+@dataclass(frozen=True)
 class NativeFrames:
     hidden: Tensor
     stock: Tensor
     fitted: Tensor
     flow_tail: Tensor | None = field(default=None, kw_only=True)
+    feedback: RehearsalFeedback | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -246,7 +255,8 @@ def read_rehearsal(path, expected, audit, human_split):
 
 
 @torch.no_grad()
-def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *, keep_flow_tail=False):
+def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *, keep_flow_tail=False,
+                     frame_feedback=False):
     examples = []
     for row in rows:
         identifier = row["id"]
@@ -260,12 +270,17 @@ def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *
         memory = data.get("text_memory")
         if memory is None and (not neutral or any(mark in row["tagged_text"] for mark in "[<>]")):
             raise ValueError("tagged rehearsal requires the captured native text memory")
-        hidden, stock, base_tail = decode_native(
-            frames, clock, clock["pre_step_cursors"], spec, compiler, model, tokenizer,
-            text_memory=memory, condition=data.get("text_condition"),
+        decode = partial(
+            decode_native, clock=clock, cursors=clock["pre_step_cursors"], spec=spec, compiler=compiler,
+            model=model, tokenizer=tokenizer, text_memory=memory, condition=data.get("text_condition"),
         )
+        hidden, stock, base_tail = decode(frames)
         flow_tail = base_tail.contiguous() if keep_flow_tail else None
-        examples.append(NativeFrames(hidden, stock, frames, flow_tail=flow_tail))
+        feedback = None
+        if frame_feedback:
+            _, original, _ = decode(stock)
+            feedback = RehearsalFeedback(decode, original)
+        examples.append(NativeFrames(hidden, stock, frames, flow_tail=flow_tail, feedback=feedback))
     return examples
 
 
@@ -277,7 +292,7 @@ def label_rehearsal(rows, adapter):
     for row in rows:
         frames = row.fitted
         codes = emit(adapter, frames, emitted_codes(len(frames)))[0].argmax(dim=-1)
-        result.append(Utterance(row.hidden, row.stock, frames, codes, flow_tail=row.flow_tail))
+        result.append(Utterance(row.hidden, row.stock, frames, codes, flow_tail=row.flow_tail, feedback=row.feedback))
     return result
 
 
@@ -418,6 +433,37 @@ def replay_schedule(counts, steps, seed):
     return order
 
 
+def rehearsal_objective(adapter, prediction, reference, labels, scale, *, mode, acoustic_weight, speaker_probe):
+    preserve = F.smooth_l1_loss(prediction / scale, reference / scale)
+    logits, mel_condition, residual = emit(adapter, prediction, len(labels))
+    if mode != "codes":
+        # The native output remains the target distribution, including uncertain codec positions.
+        with torch.no_grad():
+            target_logits, target_mel, target_residual = emit(adapter, reference, len(labels))
+        codec = F.kl_div(logits.float().log_softmax(dim=-1), target_logits.float().log_softmax(dim=-1),
+                         reduction="batchmean", log_target=True)
+    else:
+        codec = F.cross_entropy(logits, labels)
+    preserve += CODEC_WEIGHT["latent-and-codec"] * codec
+    if mode in ACOUSTIC_REHEARSAL_LOSSES:
+        for value, target in ((mel_condition, target_mel), (residual, target_residual)):
+            target = target.float()
+            level = target.square().mean().sqrt().clamp_min(.1)
+            preserve += acoustic_weight * F.smooth_l1_loss(value.float() / level, target / level)
+    if mode == "spectral":
+        observed = acoustic_summary(mel_condition.T[None].float()).reshape(3, -1)
+        expected = acoustic_summary(target_mel.T[None].float()).reshape_as(observed)
+        summary_level = expected.square().mean(dim=1, keepdim=True).sqrt().clamp_min(.1)
+        preserve += acoustic_weight * F.smooth_l1_loss(observed / summary_level,
+                                                                 expected / summary_level)
+    if speaker_probe is not None:
+        with torch.no_grad():
+            target_identity = predict_speaker(target_mel.T[None].float(), speaker_probe)
+        identity = predict_speaker(mel_condition.T[None].float(), speaker_probe)
+        preserve += .25 * (1. - F.cosine_similarity(identity, target_identity).mean())
+    return preserve
+
+
 def update_projection(projection, optimizer, utterance, adapter, scale, tail, *, codec_weight, replay=None,
                       rehearsal_weight=REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.,
                       rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT, speaker_probe=None, phone_readout=None):
@@ -456,34 +502,18 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
     loss.backward()
     if replay is not None:
         prediction = predict(projection, replay, scale, tail)
-        preserve = F.smooth_l1_loss(prediction / scale, replay.fitted / scale)
-        logits, mel_condition, residual = emit(adapter, prediction, len(replay.labels))
-        if rehearsal_loss != "codes":
-            # The native output remains the target distribution, including uncertain codec positions.
-            with torch.no_grad():
-                target_logits, target_mel, target_residual = emit(adapter, replay.fitted, len(replay.labels))
-            codec = F.kl_div(logits.float().log_softmax(dim=-1), target_logits.float().log_softmax(dim=-1),
-                             reduction="batchmean", log_target=True)
-        else:
-            codec = F.cross_entropy(logits, replay.labels)
-        preserve += CODEC_WEIGHT["latent-and-codec"] * codec
-        if rehearsal_loss in ACOUSTIC_REHEARSAL_LOSSES:
-            for value, target in ((mel_condition, target_mel), (residual, target_residual)):
-                target = target.float()
-                level = target.square().mean().sqrt().clamp_min(.1)
-                preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(value.float() / level, target / level)
-        if rehearsal_loss == "spectral":
-            observed = acoustic_summary(mel_condition.T[None].float()).reshape(3, -1)
-            expected = acoustic_summary(target_mel.T[None].float()).reshape_as(observed)
-            summary_level = expected.square().mean(dim=1, keepdim=True).sqrt().clamp_min(.1)
-            preserve += rehearsal_acoustic_weight * F.smooth_l1_loss(observed / summary_level,
-                                                                     expected / summary_level)
-        if speaker_probe is not None:
-            with torch.no_grad():
-                target_identity = predict_speaker(target_mel.T[None].float(), speaker_probe)
-            identity = predict_speaker(mel_condition.T[None].float(), speaker_probe)
-            preserve += .25 * (1. - F.cosine_similarity(identity, target_identity).mean())
-        (rehearsal_weight * preserve).backward()
+        weight = rehearsal_weight if replay.feedback is None else rehearsal_weight / 2
+        settings = {"mode": rehearsal_loss, "acoustic_weight": rehearsal_acoustic_weight, "speaker_probe": speaker_probe}
+        preserve = rehearsal_objective(adapter, prediction, replay.fitted, replay.labels, scale, **settings)
+        (weight * preserve).backward()
+        if replay.feedback is not None:
+            # Refresh the previous-frame inputs once on the registered text clock.
+            hidden, stock, flow_tail = replay.feedback.decode(prediction.detach())
+            original = replay.feedback.original
+            feedback = NativeFrames(hidden, stock, original, flow_tail=flow_tail)
+            preserve = rehearsal_objective(adapter, predict(projection, feedback, scale, tail),
+                                           original, replay.labels, scale, **settings)
+            (weight * preserve).backward()
     torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
     optimizer.step()
     return None if phone_loss is None else float(phone_loss.detach())
@@ -512,6 +542,17 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
         if not math.isfinite(error) or error > 1e-5:
             raise ValueError(f"Zero flow update differs from the original native trajectory by {error}")
         print(json.dumps({"flow_forward_max_error": error}), flush=True)
+    if args.rehearsal_frame_feedback:
+        replay = next(iter(rehearsal.values()))["train"][0]
+        with torch.no_grad():
+            prediction = predict(projection, replay, scale, tail)
+            hidden, stock, flow_tail = replay.feedback.decode(prediction)
+            original = replay.feedback.original
+            refreshed = NativeFrames(hidden, stock, original, flow_tail=flow_tail)
+            error = (predict(projection, refreshed, scale, tail) - original).abs().max().item()
+        if not math.isfinite(error) or error > 1e-5:
+            raise ValueError(f"Zero flow update differs from the original refreshed trajectory by {error}")
+        print(json.dumps({"feedback_forward_max_error": error}), flush=True)
     initial_phones = (measure_training_phones(None, datasets["train"], phone_readout, scale, tail)
                       if flow is not None and phone_readout is not None else [])
     optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
@@ -792,6 +833,8 @@ def train(args):
                         rehearsal_loss=args.rehearsal_loss,
                         rehearsal_pools={name: {part: len(rows) for part, rows in pool["groups"].items()}
                                          for name, pool in rehearsal_sources.items()})
+        if args.rehearsal_frame_feedback:
+            contract["rehearsal_frame_feedback"] = "one_refresh_at_registered_text_cursor"
         if args.rehearsal_pool_weights:
             contract["rehearsal_pool_weights"] = args.rehearsal_pool_weights
         if args.rehearsal_loss in ACOUSTIC_REHEARSAL_LOSSES:
@@ -821,7 +864,8 @@ def train(args):
     dimensions = model.out.in_features, model.out.out_features
     encoded_rehearsal = {
         name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer,
-                                      keep_flow_tail=flow is not None)
+                                      keep_flow_tail=flow is not None,
+                                      frame_feedback=args.rehearsal_frame_feedback and part == "train")
                for part, rows in pool["groups"].items()} for name, pool in (rehearsal_sources or {}).items()
     }
     encoding_peak_mib = torch.cuda.max_memory_reserved() / 1024**2
@@ -973,6 +1017,8 @@ def main():
     fit.add_argument("--rehearsal-sha256")
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
     fit.add_argument("--rehearsal-loss", choices=("codes", "distill", *ACOUSTIC_REHEARSAL_LOSSES), default="codes")
+    fit.add_argument("--rehearsal-frame-feedback", action="store_true",
+                     help="Rehearse once more with predicted previous frames on the registered text clock")
     fit.add_argument("--rehearsal-acoustic-weight", default=REHEARSAL_ACOUSTIC_WEIGHT, type=float)
     fit.add_argument("--rehearsal-pool-weight", action="append", default=[], metavar="NAME=MULTIPLIER")
     fit.add_argument("--rehearsal-speaker-probe", type=Path)
@@ -1016,6 +1062,9 @@ def main():
             parser.error("choose either a diagnostic or a supervised arm")
         if args.native_flow and args.supervised_arm:
             parser.error("native flow updates require an independently qualified diagnostic run")
+        if args.rehearsal_frame_feedback and (not args.native_flow or not args.rehearsal
+                                             or args.diagnostic_arm != REHEARSAL_ARM or args.rehearsal_loss == "codes"):
+            parser.error("frame-feedback rehearsal requires the native flow rehearsal diagnostic and a distribution loss")
         if ((args.diagnostic_arm == REHEARSAL_ARM or args.rehearsal_loss != "codes"
              or args.rehearsal_weight != REHEARSAL_WEIGHT) and not args.rehearsal):
             parser.error("rehearsal controls require a registered replay plan")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 460,
+  "revision": 465,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -12,7 +12,7 @@
     {
       "name": "Voice pilot",
       "target": "Three passing pilot seeds with pinned data, targets and scoring",
-      "current": "The wider 72/24 fit reduced narration to 15 edits against 19 stock and held cue wording. The later all-pool speaker-preservation fit reached 27 narration edits. Cue identity remains below stock."
+      "current": "The expanded 97-update flow fit passed three of seven frozen checks on 91 exact speech pairs. Narration tied stock, fixed-script edits rose from nine to 18, and both held pronunciation contrasts remained below the gate."
     },
     {
       "name": "Delivery controls",
@@ -21,8 +21,8 @@
     },
     {
       "name": "Deployment",
-      "target": "Pass blind listening and live microphone-to-speaker evaluation",
-      "current": "Awaiting a qualified voice checkpoint"
+      "target": "Pass blind listening, the matched ElevenLabs comparison, and live microphone-to-speaker evaluation",
+      "current": "The release checkpoint, matched provider listening, and full deployed microphone-to-speaker qualification are pending."
     }
   ],
   "stages": [
@@ -662,6 +662,31 @@
       "title": "Measure generated speech retention and held pronunciation after the reader expansion",
       "status": "failed",
       "note": "Three of seven gates passed on 91 exact matches. Narration tied at 57 edits, fixed-script edits rose nine to 18, held edits rose three to five, and both held pronunciation contrasts missed. Both clone medians improved and terminal stalls fell 16 to nine. Candidate GPU scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-training-speech",
+      "title": "Check whether the expanded fit improved spoken pronunciation on its supervised prompts",
+      "status": "done",
+      "note": "All 50 replays matched. The fit supported four of 25 supervised pronunciations against zero for stock. CTC edits fell from 37 to 35 and Whisper edits from 26 to 21. Both GPU scopes released."
+    },
+    {
+      "id": "expression-human-contextual-stress-frame-feedback-fit",
+      "title": "Train acoustic retention using the Talker's predicted frame history",
+      "status": "done",
+      "note": "Both zero-update checks matched exactly. All 97 updates and both 63-utterance validation passes completed. Exact rehearsal reached 5,366 of 5,569, compared with 5,360 on the preceding expanded fit. The fit scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-frame-feedback-eval",
+      "title": "Verify free-generated cue and word retention after frame feedback rehearsal",
+      "status": "running",
+      "estimate_minutes": 17,
+      "note": "The preflight verified all 91 pinned stock takes and exclusions. Render the candidate through the original Talker and check the same held pronunciation, words, clone similarity and cursor gates."
+    },
+    {
+      "id": "expression-human-contextual-stress-emphasis-locality",
+      "title": "Measure whether emphasis changes the requested words in the generated audio",
+      "status": "done",
+      "note": "Measured local duration and power on 19 of 21 explicit spans. Two single-word takes lacked unmarked neighbors. Relative pitch was measurable on 18 paired spans, with a median paired change of +0.60 semitones in the expanded fit. The acoustic analysis is separate from listener preferences."
     },
     {
       "id": "expression-human-contextual-stress-new-families-audio",

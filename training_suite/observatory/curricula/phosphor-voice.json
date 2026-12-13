@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 372,
+  "revision": 373,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -271,8 +271,8 @@
     {
       "id": "expression-human-contextual-stress-native-baseline",
       "title": "Measure frozen native pronunciation against the reviewed human contexts",
-      "status": "running",
-      "note": "Render the 52 reviewed training utterances through the resident original Talker, pinned default voice and original PCM. Score the same phone hypotheses and surrounding words. The serial renders share the existing evaluation worker, and the word clocks and comparisons use CPU."
+      "status": "done",
+      "note": "Captured and scored all 52 original Talker waveforms. Both word clocks and the shared phone teacher supported 16 of 32 individual pronunciations and none of the 16 complete contrasts verified in human speech. On 13 of the 16 pronunciation misses, both recognizers kept the exact local transcript."
     },
     {
       "id": "expression-human-lexical-stress-listening",

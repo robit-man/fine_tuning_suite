@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 510,
+  "revision": 514,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2383,9 +2383,9 @@
     },
     {
       "id": "parity-qualification",
-      "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
+      "title": "Qualify controls across speakers and compare with Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Local queued text produced all 120 original Talker replies. Both word clocks matched 48 of 120 registered lines and recognized three written stage descriptions as spoken words. Chromium verified 24 original examples and the exact directed queue payload. The cue-format revision tied the stock contract on 13 of 18 natural directions and lost two exact replies. ElevenLabs capture awaits the voice ID and API credential source. Independent ratings and physical conversation remain open."
+      "note": "The original queued-text study produced all 120 Talker replies, with 48 exact on both word clocks. Chromium verified all 36 direct control clips on the default voice and two different enrollments. Both clocks matched 11 of 18 baseline and 12 of 18 controlled clips exactly. Both measured longer gaps for each of the two punctuation changes in all three voices. Provider capture, cue and likeness ratings and physical conversation remain open."
     },
     {
       "id": "parity-local-delivery",
@@ -2467,9 +2467,16 @@
     {
       "id": "parity-native-whisper-anchor-development",
       "title": "Compare both anchored fits through the original Talker packet schedule",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Render both fitted feature views at stock, half and full strength on the previously scored 21-prompt development panel. Verify all stock bytes and score the frozen word and voicing rules. Release requires a new disjoint comparison and the physical and listener gates."
+      "note": "Both arms kept all 21 neutral clips exact. Native input met the reopened development gate with 17 of 21 ordered controls and no added edits on either word clock at either strength. Human input missed with 12 of 21 ordered. Release requires a source-disjoint comparison and the physical and listener gates."
+    },
+    {
+      "id": "parity-native-whisper-voicing-guard",
+      "title": "Learn which original speech frames to protect during whisper control",
+      "status": "done",
+      "estimate_minutes": 10,
+      "note": "Both guarded fits passed the opened 21-script development gate. The native-input fit improved from 17 to 18 strictly ordered cases and the human-input fit from 12 to 16. All 42 neutral clips were exact. Chromium verified all 105 paired native-input audio clips. Source-disjoint validation and independent listening remain open. GPU 2 released."
     },
     {
       "id": "voice-evaluation-presentation",

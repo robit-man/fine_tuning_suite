@@ -12,13 +12,13 @@ import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
-from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter, input_file
+from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file
 from native_delivery_pitch import load_engine
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, _wav, replay_latents
 
 
-def whisper_vocoder(native, weights, strength, plan):
+def whisper_vocoder(native, weights, strength, plan, guard=None):
     """Transform each newly emitted mel frame once, before the original overlapping vocoder windows."""
     state = SpectralStreamState()
     transformed = None
@@ -34,7 +34,7 @@ def whisper_vocoder(native, weights, strength, plan):
             raise RuntimeError("The native mel prefix narrowed during incremental rendering")
         new = original[0, :, seen:].detach().float().cpu()
         block = apply_adapter(new, weights, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
-                              strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state)
+                              strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state, guard=guard)
         block = block.to(original.device, dtype=original.dtype).unsqueeze(0)
         transformed = block if transformed is None else torch.cat((transformed, block), dim=-1)
         render.mel_cum = transformed
@@ -51,6 +51,8 @@ def render(args, registration):
     source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
     fit = input_file(registration["expanded_fit"])
     plan = input_file(registration["spectral_plan"])
+    guard_source = registration.get("voicing_guard")
+    guard = WhisperVoicingGuard(input_file(guard_source)) if guard_source is not None else None
     audit = input_file(registration["native_audit"])
     assets = Path(registration["expanded_fit"]["path"]).parent / "spectral-residual.npz"
     if (source["panel_sha256"] != registration["panel_sha256"] or stock["completed"] != stock["replay_exact"]
@@ -87,7 +89,7 @@ def render(args, registration):
         with wave.open(str(reference), "rb") as archived:
             original = archived.readframes(archived.getnframes())
         for arm, strength in registration["strengths"].items():
-            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan) if strength else None
+            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan, guard) if strength else None
             pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
                                  take["native_decoder_batches"], vocode=handler)
             if len(pcm) != len(original) or (not strength and pcm != original):

@@ -217,6 +217,36 @@ def test_typed_quotation_observer_keeps_parent_active_between_acoustic_arms(tmp_
     assert "frozen typed holdout" in reported["quotation-evaluation"]["log"]
 
 
+def test_quotation_forecast_counts_measured_acoustic_and_planned_typed_time(tmp_path, monkeypatch):
+    from os import utime
+
+    import observe_quotation_typed as observer
+
+    evaluation = tmp_path / "evaluation"
+    evaluation.mkdir()
+    receipts = {
+        "ready.json": ("{}", 1000),
+        "frozen.json": ("{}", 1120),
+        "typed-frozen.jsonl": ('{"id":"one","passed":true}\n{"id":"two","passed":false}\n', 1360),
+        "expression-attempts.jsonl": ('{"arm":"frozen"}\n{"arm":"frozen"}\n{"arm":"adapted"}\n', 1440),
+    }
+    for name, (data, timestamp) in receipts.items():
+        path = evaluation / name
+        path.write_text(data)
+        utime(path, (timestamp, timestamp))
+    updates = []
+    statuses = iter((0, 1))
+    monkeypatch.setattr(observer.client, "report", lambda *args, **kwargs: {})
+    monkeypatch.setattr(observer.client, "call", lambda _, fields: updates.append(fields))
+    monkeypatch.setattr(observer.subprocess, "run", lambda *args: SimpleNamespace(returncode=next(statuses)))
+    monkeypatch.setattr(observer.time, "sleep", lambda _: None)
+    observer.observe(SimpleNamespace(run=tmp_path, unit="live-evaluation", stage="quoted-role-stage",
+                                     owner="quotation-evaluation", gpu=2, typical_typed_minutes=23,
+                                     cases_per_arm=2, acoustic_cases=4))
+    assert updates[0]["measured_remaining_seconds"] == pytest.approx(200 / 3)
+    assert updates[0]["remaining_minutes"] == 25
+
+
 @pytest.mark.parametrize("admitted", [False, True])
 def test_waveform_review_opens_reserved_cases_only_after_transfer(tmp_path, admitted):
     torch = pytest.importorskip("torch")

@@ -65,12 +65,13 @@ def observe(args):
                 lane = ", ".join(typed_running)
                 client.report(args.owner, status="running", done=len(acoustic), total=args.acoustic_cases,
                               log=f"The {lane} typed holdout is running between the acoustic comparisons.")
-            # Acoustic journals stop during the intervening frozen typed lane. Use its estimated
-            # duration only after the adapted acoustic journal has begun.
+            # Exclude the completed frozen typed lane from the measured acoustic rate.
             began = (evaluation / "ready.json").stat().st_mtime
             elapsed = acoustic_path.stat().st_mtime - began
             if any(row["arm"] == "adapted" for row in acoustic):
-                elapsed -= min(elapsed, 60 * args.typical_typed_minutes)
+                typed_began = (evaluation / "frozen.json").stat().st_mtime
+                typed_finished = files["frozen"].stat().st_mtime
+                elapsed -= max(0., typed_finished - typed_began)
             acoustic_left = max(0, args.acoustic_cases - len(acoustic))
             acoustic_seconds = max(0., elapsed) * acoustic_left / len(acoustic)
             baseline = getattr(args, "typed_baseline", "the prior matched evaluation's pace")
@@ -80,7 +81,8 @@ def observe(args):
                     f"at this run's pace and {ceil(typed_seconds / 60)} min of typed checks "
                     f"based on {baseline}.")
             client.call("/api/stage", {"curriculum": curriculum, "stage": stage,
-                                       "remaining_minutes": minutes, "remaining_workflow": args.owner, "note": note})
+                                       "remaining_minutes": minutes, "remaining_workflow": args.owner,
+                                       "measured_remaining_seconds": acoustic_seconds, "note": note})
         time.sleep(30)
 
 

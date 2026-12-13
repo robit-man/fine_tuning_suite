@@ -28,6 +28,24 @@ class SpectralStreamState:
     peak_level: float = -float("inf")
 
 
+class WhisperVoicingGuard:
+    def __init__(self, receipt):
+        if receipt["feature"] != "stock-mel-shape-and-previous-change":
+            raise ValueError("Whisper guard requires original causal mel features")
+        gate = receipt["gate"]
+        self.coef = np.asarray(gate["coef"], dtype=np.float64)
+        self.intercept = float(gate["intercept"])
+        self.threshold = float(gate["threshold"])
+        if self.coef.shape != (160,) or not all(
+            np.isfinite(value).all() for value in (self.coef, self.intercept, self.threshold)
+        ):
+            raise ValueError("Invalid fitted whisper guard")
+
+    def __call__(self, features):
+        scores = np.einsum("fi,i->f", features, self.coef, dtype=np.float64) + self.intercept
+        return scores >= self.threshold
+
+
 def frame_context(mel, previous_shape=None):
     shape = mel - mel.mean(axis=1, keepdims=True)
     previous = np.vstack([shape[:1] if previous_shape is None else previous_shape, shape[:-1]])
@@ -98,7 +116,7 @@ def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
     return fit_residual(examples, alpha, balance_actors=balance_actors)
 
 
-def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None):
+def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None, guard=None):
     if state is not None and causal_floor is None:
         raise ValueError("Streaming state requires the causal activity floor")
     original = mel.T.numpy()
@@ -125,6 +143,8 @@ def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_f
             state.previous_shape = features[-1, :original.shape[1]].copy()
         cutoff = np.maximum(peak - inactive_margin, causal_floor)
     change[level < cutoff] = 0.
+    if guard is not None:
+        change[~guard(features)] = 0.
     return torch.from_numpy((original + strength * change).T.astype(np.float32))
 
 

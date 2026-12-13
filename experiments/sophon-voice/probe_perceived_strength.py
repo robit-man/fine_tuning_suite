@@ -25,7 +25,7 @@ ACOUSTIC_HOP = 160
 ACOUSTIC_WINDOW = 1024
 
 
-def speech_frames(signal, rate):
+def rms_frames(signal, rate):
     if rate != ACOUSTIC_RATE:
         signal = librosa.resample(signal, orig_sr=rate, target_sr=ACOUSTIC_RATE)
     if signal.ndim != 1 or not np.isfinite(signal).all() or len(signal) < ACOUSTIC_WINDOW:
@@ -37,6 +37,16 @@ def speech_frames(signal, rate):
     if peak <= 1e-6:
         raise ValueError("the admitted strength clip is effectively silent")
     active = rms / peak >= .1
+    return signal, rms, peak, active
+
+
+def relative_rms_spread(rms, peak, active):
+    quiet, strong = np.quantile(20 * np.log10(rms[active] / peak), [.1, .9])
+    return strong - quiet
+
+
+def speech_frames(signal, rate):
+    signal, rms, peak, active = rms_frames(signal, rate)
     normalized = signal / peak
     pitch, voiced, _ = librosa.pyin(normalized, sr=ACOUSTIC_RATE, fmin=65, fmax=475,
                                     frame_length=ACOUSTIC_WINDOW, hop_length=ACOUSTIC_HOP)
@@ -50,9 +60,8 @@ def features(signal, rate):
     centroid = librosa.feature.spectral_centroid(y=normalized, sr=ACOUSTIC_RATE, n_fft=ACOUSTIC_WINDOW,
                                                  hop_length=ACOUSTIC_HOP)[0]
     low, mid, high = (np.quantile(np.log2(pitch[periodic]), [.1, .5, .9]) if periodic.any() else (0., 0., 0.))
-    quiet, strong = np.quantile(20 * np.log10(rms[active] / peak), [.1, .9])
     return np.asarray([active.sum() * ACOUSTIC_HOP / ACOUSTIC_RATE, periodic.sum() / active.sum(), mid, high - low,
-                       float(np.median(centroid[active])), strong - quiet]), loudness
+                       float(np.median(centroid[active])), relative_rms_spread(rms, peak, active)]), loudness
 
 
 def fit(pairs, feature_map, include_level):

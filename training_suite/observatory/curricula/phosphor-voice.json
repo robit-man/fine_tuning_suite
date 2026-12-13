@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 301,
+  "revision": 303,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1326,6 +1326,19 @@
       "title": "Fit separate energy and pitch mixtures for each delivery style",
       "status": "failed",
       "note": "All six style rows and the 18 separate training probes completed. The confused and whisper selections changed. Transfer energy MAE increased from 1.73083 to 1.74653 dB and pitch MAE from 2.51878 to 2.52034 semitones. The 51 optimizer cases stayed sealed. GPU 1 released."
+    },
+    {
+      "id": "delivery-native-phrase-energy-readout-transfer",
+      "title": "Measure the energy readout used inside the Talker loss",
+      "status": "done",
+      "note": "Reproduced all 288 held-script waveform comparisons. Energy MAE was 1.034 dB for deployed mel terms, 0.947 dB for a plain mel-only refit and 0.892 dB with active-frame features. The paired interval against the plain refit included zero. The three readouts are frozen for fresh confirmation."
+    },
+    {
+      "id": "delivery-native-phrase-energy-confirmation",
+      "title": "Confirm the frozen energy readouts on fresh original Talker speech",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Compare three frozen readouts on 24 different original training scripts outside calibration and optimizer validation. Render stock and two learned strengths, replay exact PCM and score relative energy against the observed audio."
     },
     {
       "id": "delivery-native-phrase-generated",

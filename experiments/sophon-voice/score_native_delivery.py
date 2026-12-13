@@ -21,14 +21,17 @@ ARMS = {"stock": ("stock",), "candidate": ("100", "0", "50", "150")}
 LEVELS = ("0", "50", "100", "150")
 
 
-def capture_rows(root, registration, phase, voice_sha256, fit_pin=None, condition_pin=None):
+def capture_rows(root, registration, phase, voice_sha256, fit_pin=None, condition_pin=None, *, arms=None):
     records, pins, setting_sets = {}, {}, []
+    selected = ARMS[phase] if arms is None else tuple(arms)
+    if not selected or len(set(selected)) != len(selected) or not set(selected) <= set(ARMS[phase]):
+        raise ValueError("Specify distinct native capture strengths for the requested phase")
     for style, item in registration["by_style"].items():
         panel = read_pinned(root / item["panel"], item["sha256"])
         subset = read_pinned(root / item["level_panel"], item["level_sha256"])
         if subset != panel[:item["level_count"]] or len(panel) != item["count"]:
             raise ValueError(f"strength samples must keep the full panel's seed order: {style}")
-        for arm in ARMS[phase]:
+        for arm in selected:
             full = arm in ("stock", "100")
             expected = panel if full else subset
             directory = root / phase / style / arm

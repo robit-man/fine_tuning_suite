@@ -54,6 +54,24 @@ def test_mel_readout_requires_exact_waveform_identity(monkeypatch, tmp_path):
         decoder_mels(options("changed.json"), rows, {}, {})
 
 
+def test_active_energy_ranges_ignore_overall_gain_and_keep_a_gradient(monkeypatch):
+    torch = pytest.importorskip("torch")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from compare_phrase_energy_readouts import active_energy_summary
+
+    frame_levels = torch.linspace(-5., 1., 32, dtype=torch.float64)
+    mel = frame_levels.repeat(80, 1).requires_grad_()
+    spans = active_energy_summary(mel)
+
+    assert spans.shape == (10,)
+    torch.testing.assert_close(spans, active_energy_summary(mel + 2.))
+    gradient, = torch.autograd.grad(spans.square().sum(), mel)
+    assert torch.isfinite(gradient).all()
+    assert gradient.norm() > 0
+    torch.testing.assert_close(gradient.sum(), gradient.new_zeros(()))
+
+
 def test_gradient_diagnostic_preserves_unvoiced_examples(monkeypatch):
     torch = pytest.importorskip("torch")
     scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"

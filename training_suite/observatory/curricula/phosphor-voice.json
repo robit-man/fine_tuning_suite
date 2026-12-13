@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 328,
+  "revision": 331,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1454,9 +1454,65 @@
     {
       "id": "delivery-native-phrase-energy-expanded-guard",
       "title": "Train guarded condition updates on fresh delivery scripts",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 15,
-      "note": "Reuse the frozen four-step waveform and preservation rule with 19 new proposal scripts, then test the sealed updates on 18 new transfer scripts. The 51 reserved optimizer cases and generated-speech panels remain closed."
+      "note": "Scored all 19 proposal and 18 transfer scripts. Selected laughing, sad and whisper on proposal. Their transfer energy errors rose by 0.050, 0.217 and 0.115 dB and all missed voicing protection. Zero updates advanced and GPU 2 released. The 51 reserved optimizer cases and generated-speech panels remain closed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-source",
+      "title": "Prepare a larger actor-balanced source panel for guarded voice training",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Sealed 96 new disjoint pairs and 192 original-level recordings. Kept 48 proposal and 48 transfer scripts balanced across two actors, six styles and two text length strata. The first attempt needed more unique reserve candidates than the corpus could supply. All primary slots passed the unchanged source checks."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-native",
+      "title": "Capture native references and align the actor-balanced panel",
+      "status": "waiting",
+      "estimate_minutes": 10,
+      "note": "Capture and replay 96 native neutral anchors. Use a separate broker scope to register CTC word intervals on all 288 human and native recordings."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-targets",
+      "title": "Register actor-balanced word and acoustic targets",
+      "status": "waiting",
+      "estimate_minutes": 3,
+      "note": "Keep exact PCM provenance and original common-word thresholds. Hold the proposal and transfer scripts in separate target files and retain all exclusions."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-codec",
+      "title": "Extract native codes for admitted actor-balanced takes",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Wait for word admission, then use the original pinned CPU frontend. Retain every codec-clock exclusion and the fixed proposal and transfer assignment."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-recovery",
+      "title": "Recover actor-balanced native frame targets",
+      "status": "waiting",
+      "estimate_minutes": 10,
+      "note": "Fit per-utterance native frames with the original 36-step codec inversion and unchanged shared weights. Request the GPU only after the separate source scopes release."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-mels",
+      "title": "Replay the actor-balanced decoder mel anchors",
+      "status": "waiting",
+      "estimate_minutes": 5,
+      "note": "Require byte-exact original PCM at the native decoder clock for each admitted reference."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-pitch",
+      "title": "Measure word pitch for both training actors",
+      "status": "waiting",
+      "estimate_minutes": 5,
+      "note": "Preserve the original voiced-frame and CTC confidence thresholds. Keep proposal and transfer receipts separately pinned."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-guard",
+      "title": "Train guarded style updates with protection for each actor",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "note": "Require a whole-vocoder energy improvement and native protection on both actors' proposal scripts before freezing a style update. Transfer uses disjoint scripts and the existing gates."
     },
     {
       "id": "delivery-native-phrase-generated",

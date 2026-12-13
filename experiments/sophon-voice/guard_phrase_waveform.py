@@ -33,6 +33,9 @@ def read_registration(args, rows, links, groups, styles):
     fresh, native = evidence["fresh_waveform_confirmation"], evidence["native_condition_proof"]
     if not fresh["confirm_forward_accuracy"] or fresh["waveforms"] != 72 or native["checks"] != len(styles):
         raise ValueError("Waveform guard requires the qualifying forward and native-gradient evidence")
+    protection = plan.get("proposal_protection", "pooled")
+    if protection not in ("pooled", "per_actor"):
+        raise ValueError("Unknown waveform proposal protection policy")
     splits, texts, strata = {"proposal": {}, "transfer": {}}, set(), Counter()
     if "prior_guard" in plan:
         item = plan["prior_guard"]
@@ -54,6 +57,7 @@ def read_registration(args, rows, links, groups, styles):
         text = probe["text_sha256"]
         if (split not in splits or key not in cohort[split] or key in splits[split] or text in texts
                 or style != links[key]["style"] or text != links[key]["text_sha256"]
+                or probe["speaker_id"] != links[key]["speaker_id"]
                 or probe["acoustic_target"] != links[key]["acoustic_target"]
                 or probe["native_reference"] != Path(rows[key]["pair"]["native_latent_file"]).stem):
             raise ValueError(f"Waveform guard probe changed or overlaps: {key}")
@@ -71,7 +75,12 @@ def read_registration(args, rows, links, groups, styles):
                            for length in ("shorter", "longer"))
         if strata != expected or set(splits["proposal"]).intersection(splits["transfer"]):
             raise ValueError("Waveform guard requires one disjoint script for each split, style and length")
-    return {**splits, "phase_seed": fresh["phase_seed"]}
+    if protection == "per_actor":
+        actor_counts = Counter((row["style"], row["speaker_id"]) for row in splits["proposal"].values())
+        actors = {actor for _, actor in actor_counts}
+        if len(actors) < 2 or any(actor_counts[style, actor] < 2 for style in styles for actor in actors):
+            raise ValueError("Per-actor proposal protection requires two scripts per style and actor")
+    return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection}
 
 
 class WaveformMeasure:
@@ -131,7 +140,7 @@ def paired_change(baseline, candidate):
             "passed": difference["waveform_energy_error_db"] < 0 and all(difference[name] <= 0 for name in PROTECTED)}
 
 
-def propose(keys, condition, evaluate, waveform):
+def proposal_gradients(keys, condition, evaluate, waveform):
     totals, counts = {}, Counter()
     for key in keys:
         active = condition.detach().requires_grad_()
@@ -141,7 +150,7 @@ def propose(keys, condition, evaluate, waveform):
         for name, gradient in gradients.items():
             totals[name] = totals[name] + gradient if name in totals else gradient
             counts[name] += 1
-    return common_direction(torch.stack([value / counts[name] for name, value in totals.items()]))
+    return [value / counts[name] for name, value in totals.items()]
 
 
 def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
@@ -154,7 +163,15 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
         keys = [key for key, row in registration["proposal"].items() if row["style"] == style]
         condition = warm[index]
         baseline = {key: score(key, condition, evaluate, waveform) for key in keys}
-        direction, geometry = propose(keys, condition, evaluate, waveform)
+        actors = {}
+        if registration["proposal_protection"] == "per_actor":
+            for key in keys:
+                actor = registration["proposal"][key]["speaker_id"]
+                actors.setdefault(actor, []).append(key)
+        gradient_groups = actors.values() if actors else (keys,)
+        gradients = [vector for cases in gradient_groups
+                     for vector in proposal_gradients(cases, condition, evaluate, waveform)]
+        direction, geometry = common_direction(torch.stack(gradients))
         trials = []
         selected = None
         if direction is not None:
@@ -162,7 +179,11 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
             for scale in STEP_SCALES:
                 candidate = {key: score(key, condition + scale * step, evaluate, waveform) for key in keys}
                 comparison = paired_change(baseline, candidate)
-                trials.append({"scale": scale, "observed": candidate, **comparison})
+                by_actor = {actor: paired_change({key: baseline[key] for key in cases},
+                                                 {key: candidate[key] for key in cases})
+                            for actor, cases in actors.items()}
+                comparison["passed"] &= all(row["passed"] for row in by_actor.values())
+                trials.append({"scale": scale, "observed": candidate, "by_actor": by_actor, **comparison})
             selected = min((trial for trial in trials if trial["passed"]), default=None,
                            key=lambda trial: trial["mean_change"]["waveform_energy_error_db"])
             if selected is not None:
@@ -175,6 +196,7 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
     vectors = args.out / "proposal-deltas.safetensors"
     save_file({"delta": deltas.cpu()}, vectors)
     _json(args.out / "proposal.json", {"contract": contract, "step_scales": STEP_SCALES, "rows": proposals,
+                                      "protection": registration["proposal_protection"],
                                       "proposal_deltas_sha256": digest(vectors)})
 
     prepare_transfer(registration["transfer"])

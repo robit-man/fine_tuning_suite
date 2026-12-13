@@ -1,0 +1,203 @@
+"""Train one shared native spectral update against the phonetic loss at both strengths."""
+
+from argparse import ArgumentParser
+from collections import Counter
+from dataclasses import dataclass
+import os
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+from sklearn.model_selection import GroupKFold
+import torch
+
+from audit_opening_breath import digest, read_pinned, write_json
+from compare_expanded_whisper_spectrum import smooth_spectral_weights
+from compare_native_vocoder_energy import load_model, vocode
+from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, frame_context, input_file
+from probe_whisper_phone_retention import common_descent, phone_teacher, phonetic_loss
+
+
+RADII = (0.01, 0.02, 0.04)
+MAX_NORM_SHIFT = 0.02
+
+
+@dataclass
+class Example:
+    identity: str
+    actor: str
+    script: str
+    residual_norm: float
+    losses: Callable[[torch.Tensor], torch.Tensor]
+    residual: Callable[[torch.Tensor], torch.Tensor]
+    baseline: torch.Tensor
+    gradient: torch.Tensor
+    norm_gradient: torch.Tensor
+
+
+def band_basis(bands=80, controls=6):
+    locations = np.linspace(0, controls - 1, bands)
+    return torch.from_numpy(np.maximum(0, 1 - np.abs(locations[:, None] - np.arange(controls))))
+
+
+def spectral_update(original, weights, plan, guard, basis, smoothing):
+    """Use the same causal support and spectral bound as scheduled native replay."""
+    smoothed = smooth_spectral_weights(weights, plan["smoothing_mel_bins"])
+    guarded = apply_adapter(original, smoothed, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
+                            causal_floor=plan["activity_floor_log_mel"], state=SpectralStreamState(), guard=guard)
+    baseline = guarded - original
+    support = baseline.ne(0).any(dim=0)
+    features = frame_context(np.ascontiguousarray(original.T.numpy()))
+    raw = torch.from_numpy(np.einsum("fi,bi->bf", features, weights["coef"], dtype=np.float64) + weights["bias"][:, None])
+    cap = plan["max_log_mel_delta"]
+
+    def residual(parameters):
+        gains = 1 + basis @ parameters
+        changed = smoothing @ (raw * gains[:, None])
+        changed = changed - changed.mean(dim=0, keepdim=True)
+        changed = changed * (cap / changed.abs().amax(dim=0, keepdim=True).clamp_min(cap))
+        return (changed * support).to(original.dtype)
+
+    start = residual(torch.zeros(basis.shape[1], dtype=basis.dtype))
+    torch.testing.assert_close(start, baseline, atol=1e-6, rtol=1e-5)
+    if not start.norm() > 0:
+        raise ValueError("The native training case has no active whisper correction")
+    return residual
+
+
+def collect_examples(args, plan, spectral, weights, basis):
+    audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
+    training = read_pinned(args.training_plan, args.training_plan_sha256)
+    if (mels["registration_sha256"] != args.training_plan_sha256 or guard["mels_sha256"] != plan["mels"]["sha256"]
+            or mels["mel_hop_samples"] != 480 or mels["sample_rate_hz"] != 24000):
+        raise ValueError("Use the original registered native training sample clock")
+    by_id = {row["id"]: row for row in mels["rows"]}
+    scripts = {row["id"]: row["text_sha256"] for row in training["pairs"]}
+    eligible = [row for row in admission["rows"] if row["admitted"]]
+    if len({row["actor"] for row in eligible}) != 2 or len({row["id"] for row in eligible}) != len(eligible):
+        raise ValueError("Keep both training actors and one exposure per admitted recording")
+    teacher = phone_teacher(Path(plan["teacher"]["path"]), input_file(plan["teacher"]))
+    hift, source = load_model(args.upstream, audit, args.weights, seed=20261213)
+    protect = WhisperVoicingGuard(guard)
+    smoothing = torch.from_numpy(smooth_spectral_weights({"eye": np.eye(basis.shape[0])}, spectral["smoothing_mel_bins"])["eye"])
+
+    def example(row):
+        identity = row["id"]
+        entry = by_id[identity]
+        path = Path(plan["mels"]["path"]).parent / entry["file"]
+        if digest(path) != entry["sha256"]:
+            raise ValueError(f"A native training mel changed: {identity}")
+        original = torch.from_numpy(np.load(path, allow_pickle=False)).float()
+        with torch.no_grad():
+            stock, excitation = vocode(hift, source, original)
+
+        def render(mel):
+            return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
+
+        with torch.no_grad():
+            torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
+        residual = spectral_update(original, weights, spectral, protect, basis, smoothing)
+        phonetics = phonetic_loss(teacher, render, original, stock, plan["strengths"])
+
+        def losses(params):
+            return phonetics(residual(params))
+
+        zero = torch.zeros(basis.shape[1], dtype=basis.dtype, requires_grad=True)
+        baseline = losses(zero)
+        gradient = torch.stack([torch.autograd.grad(value, zero, retain_graph=index == 0)[0]
+                                for index, value in enumerate(baseline)])
+        norm = residual(zero).norm()
+        norm_gradient, = torch.autograd.grad(norm.log(), zero)
+        if not all(torch.isfinite(value).all() for value in (baseline, gradient, norm_gradient)):
+            raise ValueError(f"A phonetic derivative was nonfinite: {identity}")
+        return Example(identity, row["actor"], scripts[identity], norm.item(), losses, residual,
+                       baseline.detach(), gradient, norm_gradient)
+
+    examples = []
+    for done, row in enumerate(eligible, 1):
+        examples.append(example(row))
+        print(f"gradients {done}/{len(eligible)}", flush=True)
+    return examples
+
+
+def actor_weights(examples):
+    count = Counter(row.actor for row in examples)
+    return [1.0 / (len(count) * count[row.actor]) for row in examples]
+
+
+def fit_direction(examples):
+    weights = actor_weights(examples)
+    gradient = sum(row.gradient * weight for row, weight in zip(examples, weights, strict=True))
+    norm = sum(row.norm_gradient * weight for row, weight in zip(examples, weights, strict=True))
+    tangent = gradient - ((gradient @ norm) / norm.square().sum().clamp_min(1e-16))[:, None] * norm
+    direction = common_descent(*tangent)
+    if not (tangent @ direction > 0).all():
+        return torch.zeros_like(direction)
+    return -direction / direction.abs().max()
+
+
+@torch.no_grad()
+def assess(examples, direction, radius):
+    update = direction * radius
+    weights = actor_weights(examples)
+    parent = sum(row.baseline * weight for row, weight in zip(examples, weights, strict=True))
+    result = sum(row.losses(update) * weight for row, weight in zip(examples, weights, strict=True))
+    shifts = [abs(row.residual(update).norm().item() / row.residual_norm - 1) for row in examples]
+    return {"parent": parent.tolist(), "candidate": result.tolist(), "max_norm_shift": max(shifts)}
+
+
+def fit(args):
+    if os.environ.get("CUDA_VISIBLE_DEVICES", "") != "":
+        raise ValueError("Use CPU for the direct acoustic objective")
+    torch.set_num_threads(3)
+    plan = read_pinned(args.registration, args.registration_sha256)
+    if len(plan["strengths"]) != 2 or not 0 < plan["strengths"][0] < plan["strengths"][1]:
+        raise ValueError("Use the two registered positive strengths")
+    adapter, spectral = (input_file(plan[key]) for key in ("adapter", "spectral"))
+    checkpoint = Path(plan["adapter"]["path"]).parent / "spectral-residual.npz"
+    if (digest(checkpoint) != adapter["weights_sha256"] or adapter["admission_sha256"] != plan["admission"]["sha256"]
+            or adapter["plan_sha256"] != plan["spectral"]["sha256"]):
+        raise ValueError("Keep the registered guarded spectral baseline")
+    with np.load(checkpoint, allow_pickle=False) as weights:
+        weights = {key: weights[key] for key in ("coef", "bias")}
+    basis = band_basis()
+    examples = collect_examples(args, plan, spectral, weights, basis)
+    groups = [row.script for row in examples]
+    folds = []
+    for index, (learn, check) in enumerate(GroupKFold(n_splits=4).split(examples, groups=groups), 1):
+        fitting, checking = [examples[i] for i in learn], [examples[i] for i in check]
+        direction = fit_direction(fitting)
+        scores = [{"radius": radius, **assess(checking, direction, radius)} for radius in RADII]
+        folds.append({"held_scripts": [row.identity for row in checking], "scores": scores})
+        print(f"fold {index}/4", flush=True)
+    pooled = []
+    for radius in RADII:
+        rows = [row for fold in folds for row in fold["scores"] if row["radius"] == radius]
+        parent = np.mean([row["parent"] for row in rows], axis=0)
+        candidate = np.mean([row["candidate"] for row in rows], axis=0)
+        max_shift = max(row["max_norm_shift"] for row in rows)
+        pooled.append({"radius": radius, "parent": parent.tolist(), "candidate": candidate.tolist(),
+                       "mean_ratio": float(np.mean(candidate / parent)), "max_norm_shift": max_shift,
+                       "eligible": bool(np.all(candidate < parent) and max_shift <= MAX_NORM_SHIFT)})
+    best = min((row for row in pooled if row["eligible"]), key=lambda row: row["mean_ratio"], default=None)
+    args.out.mkdir(mode=0o700)
+    receipt = {"inputs": "native-input", "scope": "Shared phonetic loss update with four held training-script folds and fixed HiFT excitation",
+               "registration_sha256": args.registration_sha256, "training_plan_sha256": args.training_plan_sha256,
+               "plan_sha256": plan["spectral"]["sha256"], "parent_weights_sha256": digest(checkpoint),
+               "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT, "folds": folds, "pooled": pooled,
+               "selected_radius": best["radius"] if best else None}
+    if best:
+        gains = (1 + basis @ (fit_direction(examples) * best["radius"])).numpy()
+        path = args.out / "spectral-residual.npz"
+        np.savez(path, coef=weights["coef"] * gains[:, None], bias=weights["bias"] * gains)
+        receipt.update(band_gains=gains.tolist(), weights_sha256=digest(path))
+    write_json(args.out / "fit.json", receipt)
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("registration", "training-plan", "upstream", "weights", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("registration", "training-plan"):
+        parser.add_argument(f"--{name}-sha256", required=True)
+    fit(parser.parse_args())

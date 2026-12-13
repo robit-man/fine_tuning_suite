@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 528,
+  "revision": 529,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2533,6 +2533,12 @@
       "title": "Fit the causal whisper head on checked phonetic corrections",
       "status": "failed",
       "note": "All four training-script checks completed with the original guard. The best distilled residual scored 0.003263 target error versus 0.003244 for the parent. Extra causal context also missed. The fit retained the parent, so the conditional GPU replay was skipped."
+    },
+    {
+      "id": "parity-native-whisper-direct-phone-loss",
+      "title": "Train a shared whisper update against both phonetic losses",
+      "status": "running",
+      "note": "Fit a shared six-band spectral update directly through fixed-excitation original HiFT and the independent phone model. Use both registered positive strengths and four training-script folds. Advance only if both phone losses improve and every held training script retains its correction norm within 2%. Keep the separate word clocks and native packet replay as waveform gates."
     },
     {
       "id": "voice-evaluation-presentation",

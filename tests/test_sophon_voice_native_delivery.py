@@ -116,6 +116,29 @@ def test_whisper_phone_distillation_learns_offsets_on_guarded_frames():
     np.testing.assert_allclose(features[active] @ fit["coef"].T + fit["bias"], offset, atol=1e-8)
 
 
+def test_shared_phone_objective_matches_the_exported_native_residual():
+    torch = pytest.importorskip("torch")
+    from compare_expanded_whisper_spectrum import smooth_spectral_weights
+    from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter
+    from fit_whisper_phone_objective import band_basis, spectral_update
+
+    rng = np.random.default_rng(19)
+    mel = torch.from_numpy(rng.normal(size=(80, 8)).astype(np.float32))
+    mel[:, 3] = -15.
+    weights = {"coef": rng.normal(size=(80, 160)) * .01, "bias": rng.normal(size=80) * .01}
+    plan = {"smoothing_mel_bins": 2., "max_log_mel_delta": .8, "inactive_log_mel_margin": 5., "activity_floor_log_mel": -9.5}
+    basis = band_basis()
+    smoothing = torch.from_numpy(smooth_spectral_weights({"identity":np.eye(80)}, 2.)["identity"])
+    parameters = torch.linspace(-.03, .04, 6, dtype=basis.dtype)
+    differentiable = spectral_update(mel, weights, plan, None, basis, smoothing)(parameters)
+    gains = (1 + basis @ parameters).numpy()
+    exported = smooth_spectral_weights({"coef": weights["coef"] * gains[:, None], "bias": weights["bias"] * gains}, 2.)
+    expected = apply_adapter(mel, exported, .8, 5., causal_floor=-9.5, state=SpectralStreamState()) - mel
+
+    torch.testing.assert_close(differentiable, expected, atol=1e-6, rtol=1e-5)
+    assert torch.count_nonzero(differentiable[:, 3]) == 0
+
+
 @pytest.mark.parametrize(("source", "seconds"), [
     ('{\n  "earlier_validation_seconds": 2664\n}\n', 2664),
     ('{"earlier_validation_seconds": 2000}\n\n{"earlier_validation_seconds": 3000}\n', 2500),

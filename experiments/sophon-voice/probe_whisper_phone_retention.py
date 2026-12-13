@@ -48,9 +48,7 @@ def common_descent(first, second):
     return second + first_weight * difference
 
 
-def probe(model, decoder, original, stock, residual, strengths):
-    if len(strengths) != 2 or not 0 < strengths[0] < strengths[1] or not residual.norm() > 0:
-        raise ValueError("Use one nonzero frozen residual and two increasing positive strengths")
+def phonetic_loss(model, decoder, original, stock, strengths):
     with torch.no_grad():
         target_log = posterior(model, stock)
         target_probability = target_log.exp()
@@ -65,6 +63,13 @@ def probe(model, decoder, original, stock, residual, strengths):
             result.append(frame_loss @ active)
         return torch.stack(result)
 
+    return losses
+
+
+def probe(model, decoder, original, stock, residual, strengths):
+    if len(strengths) != 2 or not 0 < strengths[0] < strengths[1] or not residual.norm() > 0:
+        raise ValueError("Use one nonzero frozen residual and two increasing positive strengths")
+    losses = phonetic_loss(model, decoder, original, stock, strengths)
     candidate = residual.clone().requires_grad_(True)
     before = losses(candidate)
     # Keep the fitted frame support and its mean spectral level. Move along the

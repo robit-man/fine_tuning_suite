@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 433,
+  "revision": 435,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -536,6 +536,24 @@
       "title": "Calibrate phonetic supervision on the expanded training cohort",
       "status": "done",
       "note": "Calibrated on 50 training recordings with 12,268 native positions. All 12 omitted-family checks improved cross-entropy over the prior. Conditional matches improved 916 to 917 of 1,853 nonblank positions. The component gradient check passed. Frozen generated-speech evaluation remains separate."
+    },
+    {
+      "id": "expression-human-contextual-retention-phone-assembly",
+      "title": "Assemble new phone targets with the original validation and rehearsal partitions",
+      "status": "done",
+      "note": "Sealed 17 independent phonetic targets. Verified no target script appears in the 91-case frozen comparison or contains either reserved pronunciation word. Original broad and native rehearsal partitions are unchanged."
+    },
+    {
+      "id": "expression-human-contextual-retention-phone-fit",
+      "title": "Fit the expanded pronunciation targets with stronger native retention",
+      "status": "done",
+      "note": "Completed all 89 updates and both 63-utterance validation passes. Exact rehearsal codes reached 5,201 of 5,569, against 4,662 in the earlier fit and 5,462 in stock. The broker verified fit scope release."
+    },
+    {
+      "id": "expression-human-contextual-retention-phone-eval",
+      "title": "Test the retention fit on unchanged generated pronunciation and delivery gates",
+      "status": "running",
+      "note": "Fit scope released. The preflight retry validated all original stock waveform and partition pins. Render the 91-candidate arm and measure the registered recognition, voice, continuity, delivery and pronunciation metrics."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

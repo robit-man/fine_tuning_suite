@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 562,
+  "revision": 563,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2681,14 +2681,20 @@
     {
       "id": "parity-native-whisper-capture-expanded-anchors",
       "title": "Capture original Talker packets for newly screened whisper training pairs",
-      "status": "waiting",
-      "note": "Registered 96 jointly screened scripts. Render and replay the pinned neutral Talker PCM, save native mel frames and HiFT windows, and verify word offsets on both clocks. The runner is waiting for a shared scope of at least 7,600 MiB from the broker."
+      "status": "done",
+      "note": "Replayed all 96 original Talker waveforms byte for byte with native mel and HiFT window receipts. Both word clocks checked the same original WAVs. The original Talker capture scope is released."
     },
     {
       "id": "parity-native-whisper-expanded-anchor-fit",
       "title": "Fit matched human and native spectrograms on newly screened whisper scripts",
+      "status": "done",
+      "note": "Both spectral feature views completed the CPU fit. The original joint native word-coverage thresholds admitted 77 of 96 scripts. Both checkpoints, the 19 exclusions and the frozen source bindings are sealed. The new generations still face their acoustic and lexical checks."
+    },
+    {
+      "id": "parity-native-whisper-expanded-anchor-development",
+      "title": "Render expanded whisper candidates against the previous guarded checkpoint",
       "status": "waiting",
-      "note": "After byte-exact original Talker replay and both native word clocks, fit the original word-anchored spectral objective on the new training-only pairs. Keep the same script coverage thresholds, actor weights and reserved evaluation panels."
+      "note": "Use the same original Talker, guarded neutral replays, 21 opened development scripts and three strengths. Compare both trained feature views with the previous guarded checkpoint on matching PCM and both word clocks. The release panel remains reserved."
     },
     {
       "id": "voice-evaluation-presentation",

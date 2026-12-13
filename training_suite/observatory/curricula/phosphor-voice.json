@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 367,
+  "revision": 369,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -248,6 +248,12 @@
       "title": "Measure pronunciation contrasts from the same human reader",
       "status": "done",
       "note": "Reviewed 68 repeated reader and word groups from 33,232 training transcripts. Both word clocks supported the expected phones on 14 of 18 selected recordings, preferred the other hypothesis on three and disagreed on one. Both roles were supported in five of nine reader pairs across object and present. Audible stress and deployment gates remain open."
+    },
+    {
+      "id": "expression-human-contextual-stress-expanded",
+      "title": "Broaden same-reader pronunciation supervision on unused training speech",
+      "status": "running",
+      "note": "All 62 pinned training shards and 116,426 transcripts were scanned. Reviewed 26 contrasts across eight words, excluding previous held and pilot readers. Retrieved 52 original WAVs; the independent clocks and pronunciation scorer are running on CPU before training admission."
     },
     {
       "id": "expression-human-lexical-stress-listening",

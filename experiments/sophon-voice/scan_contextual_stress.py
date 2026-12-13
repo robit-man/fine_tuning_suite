@@ -14,7 +14,7 @@ from audit_opening_breath import digest, read_pinned, words, write_json
 from training_suite.training.sophon_voice.data import transcript_digest
 
 
-SPLIT = "data/train.clean.100"
+TRAINING_SPLITS = {"train.clean.100": 18, "train.clean.360": 62}
 FAMILIES = """abstract attribute conduct conflict console content contest contract contrast convert
               decrease desert digest extract import increase insult object permit present produce
               progress project protest rebel record refuse reject subject suspect""".split()
@@ -88,7 +88,7 @@ def scan_shard(fs, repository, revision, artifact, local, lexicon, excluded):
         return table.metadata.num_rows, observations
 
 
-def run(reference, reference_sha256, out):
+def run(reference, reference_sha256, out, *, split="train.clean.100", prior_contexts=None):
     ref = read_pinned(reference, reference_sha256)
     corpus = Path(ref["corpus"]["path"])
     manifest = read_pinned(corpus, ref["corpus"]["sha256"])
@@ -100,11 +100,13 @@ def run(reference, reference_sha256, out):
     if digest(local["path"]) != local["sha256"] or digest(dictionary) != ref["lexicon"]["sha256"]:
         raise ValueError("The admitted local source or dictionary changed")
     repository, revision = local["revision"].split("@")
+    source_dir = f"data/{split}"
     inventory = sorted(({"path": entry.path, "size": entry.size, "sha256": entry.lfs.sha256}
-                        for entry in HfApi(token=False).list_repo_tree(repository, path_in_repo=SPLIT,
+                        for entry in HfApi(token=False).list_repo_tree(repository, path_in_repo=source_dir,
                                                                      revision=revision, repo_type="dataset")
                         if isinstance(entry, RepoFile)), key=lambda row: row["path"])
-    if len(inventory) != 18 or sum(row["sha256"] == local["sha256"] for row in inventory) != 1:
+    known_shard = sum(row["sha256"] == local["sha256"] for row in inventory)
+    if len(inventory) != TRAINING_SPLITS[split] or known_shard != int(split == "train.clean.100"):
         raise ValueError("Unexpected pinned training split inventory")
     lexicon = pronunciations(dictionary)
     excluded = {
@@ -113,10 +115,19 @@ def run(reference, reference_sha256, out):
                   {transcript_digest(row["text"]) for row in ref["cases"]}),
         "readers": {row["speaker"].split(":")[1] for row in ref["cases"] if row["split"] == "held"},
     }
-    write_json(out / "source.json", {"revision": local["revision"], "split": SPLIT, "files": inventory,
-                                     "prior_registration_sha256": reference_sha256,
-                                     "excluded": {key: len(value) for key, value in excluded.items()},
-                                     "protected_reader_ids": sorted(excluded["readers"]), "dictionary": ref["lexicon"]})
+    if prior_contexts is not None:
+        path, checksum = prior_contexts
+        prior = read_pinned(path, checksum)
+        excluded["ids"].update(str(row["id"]) for row in prior["cases"])
+        excluded["readers"].update(str(row["speaker_id"]) for row in prior["cases"])
+        excluded["texts"].update(transcript_digest(row["text_normalized"]) for row in prior["cases"])
+    source = {"revision": local["revision"], "split": source_dir, "files": inventory,
+              "prior_registration_sha256": reference_sha256,
+              "excluded": {key: len(value) for key, value in excluded.items()},
+              "protected_reader_ids": sorted(excluded["readers"]), "dictionary": ref["lexicon"]}
+    if prior_contexts is not None:
+        source["prior_contextual_registration_sha256"] = prior_contexts[1]
+    write_json(out / "source.json", source)
     fs = HfFileSystem(token=False)
     groups = defaultdict(lambda: defaultdict(list))
     sources = {}
@@ -157,6 +168,12 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--reference-sha256", required=True)
+    parser.add_argument("--split", choices=TRAINING_SPLITS, default="train.clean.100")
+    parser.add_argument("--exclude-contexts", type=Path)
+    parser.add_argument("--exclude-contexts-sha256")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    run(args.reference, args.reference_sha256, args.out)
+    if bool(args.exclude_contexts) != bool(args.exclude_contexts_sha256):
+        parser.error("--exclude-contexts and --exclude-contexts-sha256 must be supplied together")
+    exclusions = (args.exclude_contexts, args.exclude_contexts_sha256) if args.exclude_contexts else None
+    run(args.reference, args.reference_sha256, args.out, split=args.split, prior_contexts=exclusions)

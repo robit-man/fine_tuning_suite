@@ -363,6 +363,38 @@ def test_quotation_training_alternatives_use_only_the_other_role_from_the_same_s
         opposite_role_replies([first])
 
 
+def test_quotation_transcript_training_keeps_tools_and_applies_the_role_contrast(monkeypatch):
+    import fit_prism_receipt_adapter as fitter
+
+    sample = ExpressionExample("scene-perform", "train", "neutral", 0, "sample", b"pcm",
+                               "Read the line. The door closed.", "The door closed.", "[quiet] The door closed.",
+                               "conversational_reply", "scene")
+    tools = [{"type": "function", "function": {"name": "lookup"}}]
+    captured = []
+    answers = {sample.response: [8, 11, 19, 20], sample.verbatim: [11, 19, 20],
+               "It sets a mood.": [11, 25, 34]}
+
+    def pack(_backplane, prompt, item, supplied, *, response=None):
+        answer = item.response if response is None else response
+        assert prompt == "Read naturally." and item is sample and supplied is tools
+        captured.append(answer)
+        labels = torch.tensor(answers[answer])
+        return torch.cat((torch.tensor([1, 2, 3]), labels))[None, :], torch.arange(2, 2 + len(labels)), labels
+
+    monkeypatch.setattr(fitter, "pack_expression_transcript", pack)
+    result = fitter.expression_transcript_target(
+        object(), "Read naturally.", sample, tools, "expression_text/controls", "It sets a mood.", tokens=1,
+    )
+    direct, opposite = result.contrast
+
+    assert result.no_tool_target and result.role_preference
+    assert captured == [sample.response, sample.verbatim, "It sets a mood."]
+    assert result.sample[2].tolist() == [8, 11, 19, 20]
+    assert direct[1].tolist() == opposite[1].tolist() == [3]
+    assert direct[2].tolist() == [19] and opposite[2].tolist() == [25]
+    assert direct[0][:, :4].tolist() == opposite[0][:, :4].tolist()
+
+
 def test_quotation_transcript_replay_retains_the_native_tools_and_answer(monkeypatch):
     import fit_prism_receipt_adapter as fitter
 

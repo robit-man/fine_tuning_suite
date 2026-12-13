@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 383,
+  "revision": 385,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -324,16 +324,21 @@
     {
       "id": "expression-human-contextual-stress-context-protection",
       "title": "Fit pronunciation while protecting surrounding native speech",
-      "status": "waiting",
-      "estimate_minutes": 15,
-      "note": "Use the original frame grid and 20 registered training recordings. Choose only optimizer iterates that preserve every surrounding native speech code and penalize changes to the surrounding acoustic residual."
+      "status": "done",
+      "note": "All 20 fits preserved 5,646 of 5,646 surrounding native codes. The fitted and stock arms both recovered 7 of the 202 target codes. The fit and subsequent render scopes released."
     },
     {
       "id": "expression-human-contextual-stress-context-protection-eval",
       "title": "Check pronunciation and retention after surrounding speech protection",
+      "status": "failed",
+      "note": "Verified all 40 waveforms at their original sample length, including byte-exact stock replays. Both recognizers retained stock's 37 word edits and original exact local counts. Both arms recovered 0 of 10 complete pronunciation contrasts."
+    },
+    {
+      "id": "expression-human-contextual-stress-codec-isolation",
+      "title": "Compare word-local decoder conditioning with surrounding speech fixed",
       "status": "waiting",
-      "estimate_minutes": 10,
-      "note": "Use matched original and fitted waveforms at the same duration with byte-exact stock replay. Apply the same independent word clocks and unchanged pronunciation and word retention gates."
+      "estimate_minutes": 15,
+      "note": "After a miss on the context-protected fit, reproduce the original and 75 percent waveform byte-for-byte. Compare fitted conditioning inside the measured word against fitted codes with the original continuous detail. Preserve original decoder input elsewhere and apply the same independent pronunciation and retention gates."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",
@@ -1230,7 +1235,21 @@
       "title": "Apply the original native gates to the coverage-trained checkpoint",
       "status": "running",
       "estimate_minutes": 120,
-      "note": "The model loaded under its separate 16,000 MiB GPU 2 lease. The ready receipt binds update 432, the frozen parent and the original 15 tool schemas. Run 138 acoustic and 48 typed attempts. The independent placement panels remain reserved."
+      "note": "Verified all 138 acoustic attempts. Both arms performed 0 of 6 quotes verbatim. Exact fixed readings with correct cues rose from 12 to 13. Frozen typed passed 20 of 24, and the adapted typed lane remains in progress under the original GPU 2 scope."
+    },
+    {
+      "id": "delivery-native-quoted-role-transcript-contrast-fit",
+      "title": "Train paired quotation roles on audio and exact text",
+      "status": "waiting",
+      "estimate_minutes": 145,
+      "note": "Keep the original warm start, 432-update schedule, replay and final validation. Apply the admitted same-scene role contrast to both audio and exact-transcript responses. Verify the contrast ran on every registered role update before sealing."
+    },
+    {
+      "id": "delivery-native-quoted-role-transcript-contrast-evaluation",
+      "title": "Qualify the quotation fit with both contrastive training lanes",
+      "status": "waiting",
+      "estimate_minutes": 200,
+      "note": "After fit and broker release, rerun all 138 native audio and 48 paired typed attempts. Keep the quotation, fixed-reading and tool-retention gates and the registered input and runtime unchanged."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",

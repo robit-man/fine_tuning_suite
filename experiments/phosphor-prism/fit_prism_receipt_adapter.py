@@ -34,7 +34,7 @@ from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
 class ScheduledTarget:
     target_kind: str
     sample: tuple | Qwen4AudioInput
-    contrast: tuple[Qwen4AudioInput, Qwen4AudioInput] | None = None
+    contrast: tuple[tuple | Qwen4AudioInput, tuple | Qwen4AudioInput] | None = None
     expression_case: tuple[str, int] | None = None
     expression_recording: str | None = None
     observed_preference: bool = False
@@ -203,10 +203,10 @@ def pack_text_history(backplane, history, tools, name, *, only_final=False, devi
     return torch.tensor([ids], device=device), torch.tensor(positions, device=device), torch.tensor(target, device=device)
 
 
-def pack_expression_transcript(backplane, prompt, sample, tools):
+def pack_expression_transcript(backplane, prompt, sample, tools, *, response=None):
     messages = sample.messages(prompt)
     messages[-1]["content"] = sample.request
-    messages.append({"role": "assistant", "content": sample.response})
+    messages.append({"role": "assistant", "content": sample.response if response is None else response})
     return pack_text_history(backplane, messages, tools, sample.name)
 
 
@@ -311,26 +311,53 @@ def capture_transcript_teachers(backplane, profile, train, indices, samples, too
     return targets, evidence
 
 
-def reply_contrast(direct, echoed, *, tokens=4):
-    """Supervise only the first divergent content tokens of two native assistant turns."""
-    direct_targets, echoed_targets = (packed.labels[0].ne(-100).nonzero(as_tuple=True)[0] for packed in (direct, echoed))
-    direct_ids = direct.labels[0, direct_targets].tolist()
-    echoed_ids = echoed.labels[0, echoed_targets].tolist()
-    divergence = next((i for i, (a, b) in enumerate(zip(direct_ids, echoed_ids)) if a != b), None)
+def reply_contrast_span(direct, echoed, *, tokens):
+    direct_ids, direct_targets, direct_labels = direct
+    echoed_ids, echoed_targets, echoed_labels = echoed
+    divergence = next((i for i, (a, b) in enumerate(zip(direct_labels.tolist(), echoed_labels.tolist())) if a != b), None)
     if divergence is None:
         raise ValueError("the direct reply and echoed request have no contrastive token")
     cutoff = int(direct_targets[divergence])
-    if cutoff != int(echoed_targets[divergence]) or not torch.equal(direct.input_ids[:, :cutoff], echoed.input_ids[:, :cutoff]):
+    if cutoff != int(echoed_targets[divergence]) or not torch.equal(direct_ids[:, :cutoff], echoed_ids[:, :cutoff]):
         raise ValueError("the native contrastive pair has different prefixes")
+    return slice(divergence, divergence + tokens)
+
+
+def reply_contrast(direct, echoed, *, tokens=4):
+    """Supervise only the first divergent content tokens of two native assistant turns."""
+    packs = []
+    for packed in (direct, echoed):
+        targets = packed.labels[0].ne(-100).nonzero(as_tuple=True)[0]
+        packs.append((packed.input_ids, targets, packed.labels[0, targets]))
+    span = reply_contrast_span(*packs, tokens=tokens)
 
     def retain_span(packed, targets):
         labels = packed.labels
-        positions = targets[divergence:divergence + tokens]
+        positions = targets[span]
         masked = labels.new_full(labels.shape, -100)
         masked[:, positions] = labels[:, positions]
         return replace(packed, labels=masked)
 
-    return retain_span(direct, direct_targets), retain_span(echoed, echoed_targets)
+    return retain_span(direct, packs[0][1]), retain_span(echoed, packs[1][1])
+
+
+def expression_transcript_target(backplane, prompt, sample, tools, kind, alternative=None, *, tokens=4):
+    """Pack the authored transcript reply with its admitted paired-role contrast."""
+    if alternative is not None and sample.split != "train":
+        raise ValueError("Quotation reply contrast must use training recordings")
+    packed = pack_expression_transcript(backplane, prompt, sample, tools)
+    contrast = None
+    if alternative is not None:
+        direct = pack_expression_transcript(backplane, prompt, sample, tools, response=sample.verbatim)
+        rejected = pack_expression_transcript(backplane, prompt, sample, tools, response=alternative)
+        span = reply_contrast_span(*((ids, positions + 1, labels) for ids, positions, labels in (direct, rejected)),
+                                   tokens=tokens)
+        contrast = tuple((ids[:, :int(positions[span][-1]) + 2].clone(),
+                          positions[span].clone(), labels[span].clone())
+                         for ids, positions, labels in (direct, rejected))
+    return ScheduledTarget(kind, packed, contrast=contrast, expression_case=(sample.name, sample.level),
+                           expression_recording=sample.input_sha256, expression_role_pair=sample.role_contrast,
+                           no_tool_target=tools is not None, role_preference=contrast is not None)
 
 
 def opposite_role_replies(samples):
@@ -728,6 +755,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             recipe["expression_echo_contrast"] = args.expression_echo_contrast
         if args.expression_role_reply_contrast:
             recipe["expression_role_reply_contrast"] = "same_scene_opposite_role_verbatim"
+            recipe["expression_role_reply_contrast_lanes"] = (
+                ["audio", "transcript"] if args.expression_text_replay else ["audio"])
         if args.expression_instruction_echo_contrast:
             recipe["expression_instruction_echo_contrast"] = args.expression_instruction_echo_contrast
             recipe["expression_instruction_echo_source"] = "system_paragraph_by_recording_and_tool_context"
@@ -871,9 +900,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                 kind = "expression_text"
                 if args.expression_balance_cues:
                     kind = expression_sampling_kind(kind, sample)
-                train.append(ScheduledTarget(kind, pack_expression_text(sample), expression_case=(sample.name, sample.level),
-                                             expression_recording=sample.input_sha256, expression_role_pair=sample.role_contrast,
-                                             no_tool_target=transcript_tools is not None))
+                train.append(expression_transcript_target(
+                    backplane, profile["system_prompt"], sample, transcript_tools, kind,
+                    role_alternatives.get(sample.name), tokens=recipe.get("expression_echo_tokens", 4),
+                ))
             validation["expression_text"] = [pack_expression_text(sample) for sample in expression["validation"]]
         initial_expression = args.out / "expression-reference.json"
         if not args.resume and not args.defer_generation_eval:

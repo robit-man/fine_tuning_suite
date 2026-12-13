@@ -8,6 +8,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 import fit_talker_code_targets as targets
 from fit_contextual_stock_clock import mapped_focus_codes
+from replay_contextual_word_conditioning import WordConditioningReplay, window_focus
 
 
 def test_first_word_weights_resolve_a_conflicting_shared_logit(monkeypatch):
@@ -82,3 +83,35 @@ def test_protected_codes_win_when_target_and_neighbor_conflict(monkeypatch):
 
     assert unconstrained.item() < 0
     assert preserved.item() >= 0
+
+
+def test_word_conditioning_excludes_native_dropped_slot_across_overlapping_windows():
+    focus = torch.tensor([24, 25, 27, 28])
+    full = window_focus(focus, 0, 8)
+
+    assert full.nonzero().flatten().tolist() == [24, 26, 28, 29]
+    assert torch.equal(window_focus(focus, 5, 8), full[20:])
+
+
+def test_word_conditioning_restores_stock_rows_outside_the_word():
+    trace = object.__new__(WordConditioningReplay)
+    trace.pending, trace.mode, trace.windows = None, None, []
+    plan = (0, 2, 0, 2)
+    focus = torch.tensor([1, 3])
+    logits = torch.zeros(1, 3, 8)
+    stock, fitted = torch.ones(1, 80, 16), torch.full((1, 80, 16), 2.)
+    detail = torch.zeros(1, 16, 80)
+
+    trace.begin("stock", focus)
+    trace.capture(None, None, (logits, stock, detail))
+    assert trace.condition(stock, plan) is stock
+    trace.finish()
+
+    trace.begin("word-conditioning", focus)
+    trace.capture(None, None, (logits, fitted, detail))
+    output = trace.condition(fitted, plan)
+    trace.finish()
+
+    mask = window_focus(focus, 0, 2).repeat_interleave(2)
+    assert torch.equal(output[..., mask], fitted[..., mask])
+    assert torch.equal(output[..., ~mask], stock[..., ~mask])

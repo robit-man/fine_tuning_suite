@@ -17,7 +17,24 @@ REFERENCES = ("fixed_excitation", "recomputed_excitation")
 GRADIENTS = ("optimizer_mel", "vocoder")
 
 
-def stock_gradients(model, source, base, weights):
+def excitation_response(model, source, mel):
+    """Use the audited source layers with the original inference clock and autograd enabled."""
+    features = mel.unsqueeze(0)
+    model.f0_predictor.to(torch.float64)
+    f0 = model.f0_predictor(features.double(), finalize=True).to(features)
+    upsampled = model.f0_upsamp(f0[:, None]).transpose(1, 2)
+    source._abs = [(None, None, True, 0)]
+    try:
+        sine, _, _ = source(upsampled)
+    finally:
+        source._abs = None
+        source._cum_out = None
+    generator = model.m_source
+    excitation = generator.l_tanh(generator.l_linear(sine)).transpose(1, 2)
+    return model.decode(features, excitation, finalize=True).squeeze(0)
+
+
+def stock_gradients(model, source, base, weights, *, differentiate_excitation=False):
     with torch.no_grad():
         audio, excitation = vocode(model, source, base)
         fixed_audio = model.decode(base.unsqueeze(0), excitation, finalize=True).squeeze(0)
@@ -27,9 +44,14 @@ def stock_gradients(model, source, base, weights):
     candidate_audio = model.decode(mel.unsqueeze(0), excitation, finalize=True).squeeze(0)
     vocoder, = torch.autograd.grad(differentiable_spread(candidate_audio), mel)
     incumbent, = torch.autograd.grad(differentiable_mel_summary(mel.double()) @ weights, mel)
-    if not torch.isfinite(vocoder).all() or not torch.isfinite(incumbent).all():
-        raise ValueError("Expected finite energy gradients from both frozen objectives")
-    return anchor, excitation, {"optimizer_mel": incumbent.detach(), "vocoder": vocoder.detach()}
+    gradients = {"optimizer_mel": incumbent, "vocoder": vocoder}
+    if differentiate_excitation:
+        full = excitation_response(model, source, mel)
+        torch.testing.assert_close(full.detach(), audio, rtol=0, atol=0)
+        gradients["vocoder_with_excitation"], = torch.autograd.grad(differentiable_spread(full), mel)
+    if any(not torch.isfinite(gradient).all() or gradient.norm() <= 0 for gradient in gradients.values()):
+        raise ValueError("Expected finite, nonzero energy gradients from all registered objectives")
+    return anchor, excitation, gradients
 
 
 def perturb(model, source, base, delta, anchor, excitation, gradients, scales):
@@ -46,22 +68,25 @@ def perturb(model, source, base, delta, anchor, excitation, gradients, scales):
     return {"mel_change_rms": float(delta.square().mean().sqrt()), "slopes_db": slopes, "comparisons": comparisons}
 
 
-def metrics(rows, scales):
+def metrics(rows, scales, methods=GRADIENTS):
     scripts = np.array([row["script"] for row in rows])
     output = []
     for index, scale in enumerate(scales):
         values = {name: np.array([row["comparisons"][index][name] for row in rows])
-                  for name in (*REFERENCES, *GRADIENTS)}
+                  for name in (*REFERENCES, *methods)}
         result = {"scale": scale, "references": {}}
         for name in REFERENCES:
             truth = values[name]
-            errors = {method: np.abs(values[method] - truth) for method in GRADIENTS}
+            errors = {method: np.abs(values[method] - truth) for method in methods}
             result["references"][name] = {
                 "absolute_response_median_db": float(np.median(np.abs(truth))),
                 "mae_db": {method: float(error.mean()) for method, error in errors.items()},
-                "sign_matches": {method: int(np.sum(np.sign(values[method]) == np.sign(truth))) for method in GRADIENTS},
+                "sign_matches": {method: int(np.sum(np.sign(values[method]) == np.sign(truth))) for method in methods},
                 "vocoder_minus_mel_error_ci95_db": paired_ci(errors["vocoder"], errors["optimizer_mel"], scripts),
             }
+            if "vocoder_with_excitation" in methods:
+                result["references"][name]["excitation_minus_fixed_error_ci95_db"] = paired_ci(
+                    errors["vocoder_with_excitation"], errors["vocoder"], scripts)
         output.append(result)
     return output
 
@@ -111,7 +136,8 @@ def run(args):
         if not names:
             continue
         base = torch.from_numpy(load_mel(sources[row["arms"]["stock"]["waveform"]]).copy())
-        anchor, excitation, gradients = stock_gradients(model, source, base, mel_weights)
+        anchor, excitation, gradients = stock_gradients(model, source, base, mel_weights,
+                                                        differentiate_excitation=args.differentiate_excitation)
         for name in names:
             target = torch.from_numpy(load_mel(sources[row["arms"][name]["waveform"]]).copy())
             record = perturb(model, source, base, target - base, anchor, excitation, gradients, scales)
@@ -119,9 +145,11 @@ def run(args):
             results.append({"id": row["id"], "style": row["style"], "script": row["script"], "arm": name,
                             "native_full_change_db": comparison["observed_db"], **record})
             print(f"{len(results)}/{len(eligible)} {row['id']} {name} energy direction measured", flush=True)
+    methods = (*GRADIENTS, "vocoder_with_excitation") if args.differentiate_excitation else GRADIENTS
     write_json(args.out, {"scope": plan["scope"], "plan_sha256": args.plan_sha256, "script_sha256": digest(Path(__file__)),
+                          "gradient_methods": methods,
                           "archived_contrasts": 288, "eligible": len(results), "excluded": excluded,
-                          "scripts": len({row["script"] for row in results}), "metrics": metrics(results, scales),
+                          "scripts": len({row["script"] for row in results}), "metrics": metrics(results, scales, methods),
                           "rows": results})
 
 
@@ -131,4 +159,5 @@ if __name__ == "__main__":
     parser.add_argument("--plan-sha256", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--differentiate-excitation", action="store_true")
     run(parser.parse_args())

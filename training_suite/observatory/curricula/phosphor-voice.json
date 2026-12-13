@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 315,
+  "revision": 328,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1101,7 +1101,7 @@
       "title": "Qualify the matched-role checkpoint on the original native gate",
       "status": "waiting",
       "estimate_minutes": 120,
-      "note": "Compare the sealed update 144 against the frozen adapter across 69 acoustic and 24 typed cases per arm. Use the identical 15 initially visible tools and the original quotation and retention criteria. Recorded-input and physical playback require a qualifying native result."
+      "note": "Compare the sealed update 144 against the frozen adapter across 69 acoustic and 24 typed cases per arm. Use the identical 15 initially visible tools and the original quotation and retention criteria. Track both typed lanes alongside the acoustic journal. The combined estimate includes the sequential typed checks. Recorded-input and physical playback require a qualifying native result."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",
@@ -1385,8 +1385,78 @@
     {
       "id": "delivery-native-phrase-energy-guarded-step",
       "title": "Qualify guarded conditioning updates against whole-vocoder energy",
+      "status": "failed",
+      "note": "All 12 proposal and 12 transfer cases completed. Laughing and whisper qualified on proposal and improved transfer energy, but laughing regressed on word pitch and whisper regressed on voiced fraction. Zero styles passed the transfer screen. The original 51-case optimizer validation remains sealed and GPU 2 released."
+    },
+    {
+      "id": "delivery-native-phrase-energy-excitation-gradient",
+      "title": "Test gradients through original vocoder excitation",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "The differentiable path reproduced original CPU waveforms on 14 scripts. Across 58 equal-clock contrasts, regenerated-excitation gradients had 1.927 dB error at the 1% fraction versus 0.253 dB fixed excitation. The paired error increase was 0.482 to 2.947 dB. Do not use the regenerated-excitation direction for fit updates."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-corpus",
+      "title": "Find fresh matched recordings for protected delivery transfer",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Verified all 12 original human read shards and excluded 838 used or protected transcript digests. Found 428 new scripts with 2,246 matched delivery pairs across both training actors and all six styles. Signal checks and native alignment follow."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-audio",
+      "title": "Seal fresh human recordings for guarded delivery probes",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Sealed 48 source pairs and 96 original-level WAVs, with 24 proposal and 24 transfer scripts across all six styles, both training actors and both length strata. The first selection filled 42 slots. Screening original durations before assigning the strata filled all 48 while retaining the same two-to-twelve-second gate."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-native",
+      "title": "Capture and align fresh native delivery references",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "Captured 48 original Talker neutral references and reproduced all 48 PCM files exactly. Independently aligned those captures and the 96 original human recordings. Both successive GPU 2 scopes released and reserved evaluation panels remain sealed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-targets",
+      "title": "Register fresh delivery targets using independent word clocks",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Admitted 19 of 24 proposal and 18 of 24 transfer scripts across six styles under the original three-word and 65 percent common-clock rule. Preserved all 11 clock misses and pinned separate original-level target files."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-codec",
+      "title": "Extract native codec targets from admitted human delivery clips",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Extracted verified speech codes from all 37 admitted original recordings on the pinned CPU frontend. No codec timing exclusions. The proposal and transfer assignments remain fixed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-recovery",
+      "title": "Recover fresh native Talker frame targets",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "Completed all 37 original-clock per-script frame targets with shared weights frozen. Native code agreement rose from 98 of 3,597 to 3,563 of 3,597. GPU 2 release verified."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-mels",
+      "title": "Verify fresh original decoder mel anchors",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 37 fresh production mel anchors reproduced the original native PCM byte for byte. The separate GPU 2 scope released before admission of the expanded guarded fit."
+    },
+    {
+      "id": "delivery-native-phrase-energy-fresh-transfer-pitch",
+      "title": "Measure protected pitch in the fresh delivery scripts",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Sealed 13 proposal and 24 transfer pitch contexts using the original confidence and voiced-frame requirements on the two human recordings and exact native PCM. Preserved missing contexts."
+    },
+    {
+      "id": "delivery-native-phrase-energy-expanded-guard",
+      "title": "Train guarded condition updates on fresh delivery scripts",
       "status": "waiting",
-      "note": "Registered 12 proposal and 12 transfer scripts across six styles, with disjoint text and separate length strata. Use fixed native mel clocks, the original warm start, recomputed waveform energy, and intact voicing, pitch, and lexical criteria before opening optimizer validation."
+      "estimate_minutes": 15,
+      "note": "Reuse the frozen four-step waveform and preservation rule with 19 new proposal scripts, then test the sealed updates on 18 new transfer scripts. The 51 reserved optimizer cases and generated-speech panels remain closed."
     },
     {
       "id": "delivery-native-phrase-generated",

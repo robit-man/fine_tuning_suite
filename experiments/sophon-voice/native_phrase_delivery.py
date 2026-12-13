@@ -52,7 +52,8 @@ def read_phrase_inputs(args, rows, links, groups, styles, core):
             or registration["native_audit"]["sha256"] != args.audit_sha256):
         raise ValueError("Phrase supervision requires the registered split, lexical replay and warm start")
     base = read_pinned(args.initial_fit, args.initial_fit_sha256)
-    if base["pitch_targets_sha256"] != args.pitch_targets_sha256:
+    pitch = source.get("word_pitch_targets", {"sha256": base["pitch_targets_sha256"]})
+    if pitch["sha256"] != args.pitch_targets_sha256:
         raise ValueError("Phrase supervision preserves the warm-start pitch objective")
     gradient_pin = binding["teacher_forced_gradient"]
     gradient = read_pinned(Path(gradient_pin["path"]), gradient_pin["sha256"])
@@ -63,7 +64,13 @@ def read_phrase_inputs(args, rows, links, groups, styles, core):
     mel_pin = binding["original_neutral_mels"]
     mel_summary = Path(mel_pin["path"])
     receipts = read_pinned(mel_summary, mel_pin["sha256"])
-    if receipts["registration_sha256"] != registration_pin["sha256"] or receipts["audit_sha256"] != args.audit_sha256:
+    anchor_pin = binding.get("original_anchor_registration", registration_pin)
+    if anchor_pin != registration_pin:
+        anchor_registration = read_pinned(Path(anchor_pin["path"]), anchor_pin["sha256"])
+        if (anchor_registration["groups"] != groups or anchor_registration["native_audit"] != registration["native_audit"]
+                or anchor_registration["inputs"]["target_frames"]["sha256"] != args.targets_sha256):
+            raise ValueError("The earlier neutral anchor registration differs from this optimizer cohort")
+    if receipts["registration_sha256"] != anchor_pin["sha256"] or receipts["audit_sha256"] != args.audit_sha256:
         raise ValueError("The optimizer neutral mels differ from the registered Talker or split")
     stock, = {Path(row["pair"]["native_latent_file"]).parent for row in rows.values()}
     stock_captures = read_pinned(stock / "summary.json", receipts["stock_summary_sha256"])

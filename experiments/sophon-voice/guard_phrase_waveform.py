@@ -33,13 +33,26 @@ def read_registration(args, rows, links, groups, styles):
     fresh, native = evidence["fresh_waveform_confirmation"], evidence["native_condition_proof"]
     if not fresh["confirm_forward_accuracy"] or fresh["waveforms"] != 72 or native["checks"] != len(styles):
         raise ValueError("Waveform guard requires the qualifying forward and native-gradient evidence")
-    splits, texts, strata, train = {"proposal": {}, "transfer": {}}, set(), Counter(), set(groups["train"])
-    if set(plan["protected_optimizer_validation"]) != set(groups["validation"]):
-        raise ValueError("Waveform guard requires the sealed optimizer validation set")
+    splits, texts, strata = {"proposal": {}, "transfer": {}}, set(), Counter()
+    if "prior_guard" in plan:
+        item = plan["prior_guard"]
+        prior = read_pinned(Path(item["path"]), item["sha256"])
+        if plan["protected_optimizer_validation"] != prior["protected_optimizer_validation"]:
+            raise ValueError("The expanded guard must keep the earlier sealed optimizer cases")
+        if set(plan["protected_optimizer_validation"]).intersection(rows):
+            raise ValueError("Reserved optimizer cases cannot enter an expanded guard")
+        prior_texts = {row["text_sha256"] for row in prior["probes"]}
+        cohort = {"proposal": set(groups["train"]), "transfer": set(groups["validation"])}
+        if prior_texts.intersection(link["text_sha256"] for link in links.values()):
+            raise ValueError("Expanded waveform probes reuse a previously opened guard script")
+    else:
+        if set(plan["protected_optimizer_validation"]) != set(groups["validation"]):
+            raise ValueError("Waveform guard requires the sealed optimizer validation set")
+        cohort = {split: set(groups["train"]) for split in splits}
     for probe in plan["probes"]:
         key, split, style, length = (probe[field] for field in ("case", "split", "style", "length_stratum"))
         text = probe["text_sha256"]
-        if (key not in train or split not in splits or key in splits[split] or text in texts
+        if (split not in splits or key not in cohort[split] or key in splits[split] or text in texts
                 or style != links[key]["style"] or text != links[key]["text_sha256"]
                 or probe["acoustic_target"] != links[key]["acoustic_target"]
                 or probe["native_reference"] != Path(rows[key]["pair"]["native_latent_file"]).stem):
@@ -47,10 +60,17 @@ def read_registration(args, rows, links, groups, styles):
         splits[split][key] = probe
         texts.add(text)
         strata[split, style, length] += 1
-    expected = Counter((split, style, length) for split in splits for style in styles
-                       for length in ("shorter", "longer"))
-    if strata != expected or set(splits["proposal"]).intersection(splits["transfer"]):
-        raise ValueError("Waveform guard requires one disjoint script for each split, style and length")
+    if "prior_guard" in plan:
+        if any(splits[split].keys() != cohort[split] for split in cohort):
+            raise ValueError("Expanded waveform guard must score the full admitted cohort")
+        style_counts = Counter((split, row["style"]) for split, cases in splits.items() for row in cases.values())
+        if any(style_counts[split, style] < 2 for split in splits for style in styles):
+            raise ValueError("Expanded waveform guard requires at least two scripts per style and cohort")
+    else:
+        expected = Counter((split, style, length) for split in splits for style in styles
+                           for length in ("shorter", "longer"))
+        if strata != expected or set(splits["proposal"]).intersection(splits["transfer"]):
+            raise ValueError("Waveform guard requires one disjoint script for each split, style and length")
     return {**splits, "phase_seed": fresh["phase_seed"]}
 
 
@@ -128,6 +148,8 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
     waveform = WaveformMeasure(args, audit, registration)
     deltas = torch.zeros_like(warm)
     proposals = {}
+    done = 0
+    total = len(registration["proposal"]) + len(registration["transfer"])
     for index, style in enumerate(styles):
         keys = [key for key, row in registration["proposal"].items() if row["style"] == style]
         condition = warm[index]
@@ -147,7 +169,8 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
                 deltas[index] = selected["scale"] * step
         proposals[style] = {"baseline": baseline, "geometry": geometry, "trials": trials,
                             "selected_scale": selected["scale"] if selected is not None else None}
-        print(json.dumps({"phase": "proposal", "done": len(keys) * (index + 1), "total": 24,
+        done += len(keys)
+        print(json.dumps({"phase": "proposal", "done": done, "total": total,
                           "style": style, "selected_scale": proposals[style]["selected_scale"]}), flush=True)
     vectors = args.out / "proposal-deltas.safetensors"
     save_file({"delta": deltas.cpu()}, vectors)
@@ -164,7 +187,8 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
                      if selected else baseline)
         results[style] = {"selected": selected, "baseline": baseline, "candidate": candidate,
                           **paired_change(baseline, candidate)}
-        print(json.dumps({"phase": "transfer", "done": 12 + len(keys) * (index + 1), "total": 24,
+        done += len(keys)
+        print(json.dumps({"phase": "transfer", "done": done, "total": total,
                           "style": style, "selected": selected, "passed": results[style]["passed"]}), flush=True)
     selected_results = [row for row in results.values() if row["selected"]]
     _json(args.out / "summary.json", {

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 517,
+  "revision": 518,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1788,7 +1788,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a raw recording confirms its audible reply. Neither recognizer recovered the second caller during overlap. WebRTC detected the overlap but split the isolated requests and fired on playback-only raw audio. Repeat the deployed-client gate with an independent physical caller and the exact synchronized playback reference."
+      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a raw recording confirms its audible reply. The workstation Bluetooth speaker was inaudible to Egg. The Egg stereo tests reached the raw microphone through both sides and shared a single digital reference. The independent simultaneous caller, audible interruption and physical latency gates remain open."
     },
     {
       "id": "delivery-native-pause-hardware-echo-calibration",
@@ -1803,6 +1803,13 @@
       "status": "done",
       "estimate_minutes": 4,
       "note": "The fitted spectral readout detected the separately recorded caller in the held offline mix 459 ms after insertion and stayed quiet on playback alone. Residual energy alone missed the mixture, and both arms missed the isolated quiet caller. Exact synchronized playback reference and an independent physical caller are required for the next duplex gate."
+    },
+    {
+      "id": "delivery-native-pause-echo-stream",
+      "title": "Qualify synchronized native input and keep words through the end of speech",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "The opt-in synchronized native path stayed quiet for 400 real playback-only frames. Supplemental continuation retained eight of thirteen held quiet-speech tails, up from six, with zero onsets across four playback-only controls. The native server verified 128 and 170 committed frames. Whisper recovered all seven words after continuation; CTC missed. The model returned a clarification in the initial run and made three tool calls before timing out without speech in the matched retry. The native response gate remains open."
     },
     {
       "id": "delivery-native-pause-physical-playback-clock",

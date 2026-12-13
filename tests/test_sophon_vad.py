@@ -14,9 +14,11 @@ def test_resumed_speech_invalidates_the_draft_until_a_new_commit():
         frames, buffered = divmod(buffered + len(pcm) // 2, 512)
         return [next(predictions) for _ in range(frames)]
 
-    detector = SophonVoiceBoundaries(score)
+    states = []
+    detector = SophonVoiceBoundaries(score, on_speech_state=states.append)
     events = [event for sequence in range(70) for event in detector.feed(sequence, bytes(640))]
     assert [event.kind for event in events] == ["speech_started", "draft", "speech_resumed", "draft", "commit"]
+    assert states == [True, False]
     assert events[1].through_seq < events[3].through_seq == events[4].through_seq
     assert events[3].detected_at_seq < events[4].detected_at_seq
     assert all(event.through_seq <= event.detected_at_seq for event in events if event.through_seq is not None)

@@ -81,6 +81,7 @@ class SophonVoiceBoundaries:
         self, probabilities: Callable[[bytes], Sequence[float]], *,
         start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
         hold_decision: Callable[[tuple[float, ...]], bool] | None = None, hold_silence_ms: int = 1280,
+        on_speech_state: Callable[[bool], None] | None = None,
     ) -> None:
         if (type(start_ms) is not int or start_ms <= 0 or type(draft_silence_ms) is not int
                 or type(commit_silence_ms) is not int or not 0 < draft_silence_ms < commit_silence_ms):
@@ -93,6 +94,7 @@ class SophonVoiceBoundaries:
         self._commit_ms = commit_silence_ms
         self._turn_commit_ms = commit_silence_ms
         self._hold_decision = hold_decision
+        self._on_speech_state = on_speech_state
         self._hold_ms = hold_silence_ms
         self._activity = deque(maxlen=_ACTIVITY_WINDOW_FRAMES[-1]) if hold_decision is not None else None
         self._voiced_activity = None
@@ -128,6 +130,8 @@ class SophonVoiceBoundaries:
                     self._voiced_activity = tuple(sum(audio_prefix[-size:]) / size for size in _ACTIVITY_WINDOW_FRAMES)
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
+                    if self._on_speech_state is not None:
+                        self._on_speech_state(True)
                     events.append(SpeechBoundary("speech_started", seq))
                 elif self._draft_boundary is not None:
                     self._draft_boundary = None
@@ -148,6 +152,8 @@ class SophonVoiceBoundaries:
                 if self._silence_ms >= self._turn_commit_ms:
                     events.append(SpeechBoundary("commit", seq, self._draft_boundary))
                     self._speaking = False
+                    if self._on_speech_state is not None:
+                        self._on_speech_state(False)
                     self._draft_boundary = None
                     self._silence_ms = 0
         return events

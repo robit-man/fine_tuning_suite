@@ -53,12 +53,21 @@ def playback_bracket(queries, usec):
 
 
 def normalized_correlation(observed, template):
+    observed = np.asarray(observed, dtype=np.float64)
+    template = np.asarray(template, dtype=np.float64)
     width = len(template)
+    if not 0 < width <= len(observed):
+        raise ValueError("The reference window must fit inside the observed audio")
     energy = np.r_[0.0, np.cumsum(observed**2)]
-    norm = np.sqrt(
-        np.maximum(1e-12, energy[width:] - energy[:-width]) * np.dot(template, template)
-    )
-    return correlate(observed, template, mode="valid", method="fft") / norm
+    window_energy = energy[width:] - energy[:-width]
+    template_energy = np.dot(template, template)
+    # The cumulative sum cannot distinguish a silent window from roundoff near its precision limit.
+    resolution = 32 * np.finfo(np.float64).eps * energy[-1]
+    measurable = (window_energy > resolution) & (template_energy > 0)
+    norm = np.sqrt(np.maximum(window_energy, 0)) * np.sqrt(template_energy)
+    product = correlate(observed, template, mode="valid", method="fft")
+    scores = np.divide(product, norm, out=np.zeros_like(product), where=measurable)
+    return np.clip(scores, -1, 1)
 
 
 def best_match(observed, expected, first, last, absolute):

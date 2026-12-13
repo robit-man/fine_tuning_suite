@@ -911,6 +911,9 @@ def build_parser() -> argparse.ArgumentParser:
     sophon_live.add_argument("--vad-model", type=Path, required=True)
     sophon_live.add_argument("--source", default="@DEFAULT_SOURCE@")
     sophon_live.add_argument("--sink", default="@DEFAULT_SINK@")
+    sophon_live.add_argument("--echo-profile", type=Path,
+                             help="Use a calibrated ALSA microphone with a synchronized playback reference")
+    sophon_live.add_argument("--echo-profile-sha256", help="Require the exact synchronized echo profile")
     sophon_live.add_argument("--commit-silence-ms", type=int, default=512,
                              help="Wait this many milliseconds of silence before committing the microphone turn")
     sophon_live.add_argument("--playback-prebuffer-ms", type=int, default=0,

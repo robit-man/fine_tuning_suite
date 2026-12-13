@@ -364,8 +364,21 @@ async def run_live(
 
 
 async def microphone(args, log):
+    detector = SileroSpeechProbability(args.vad_model)
+    echo = None
+    profile = getattr(args, "echo_profile", None)
+    profile_sha256 = getattr(args, "echo_profile_sha256", None)
+    if bool(profile) != bool(profile_sha256):
+        raise ValueError("Pass both --echo-profile and --echo-profile-sha256 for the synchronized input")
+    if profile is not None:
+        from training_suite.sophon_echo import PlaybackAwareInput
+
+        if args.source != "@DEFAULT_SOURCE@":
+            raise ValueError("The echo profile supplies the hardware source. Omit --source.")
+        echo = PlaybackAwareInput(profile, profile_sha256, detector)
     boundaries = SophonVoiceBoundaries(
-        SileroSpeechProbability(args.vad_model), commit_silence_ms=args.commit_silence_ms,
+        echo if echo is not None else detector, commit_silence_ms=args.commit_silence_ms,
+        on_speech_state=echo.set_speech_active if echo is not None else None,
     )
 
     async def effective_device(value, kind):
@@ -378,17 +391,30 @@ async def microphone(args, log):
             raise RuntimeError(f"cannot resolve the default audio {kind}")
         return device
 
-    source, sink = await asyncio.gather(effective_device(args.source, "source"), effective_device(args.sink, "sink"))
-    log({"type": "client.audio_route", "source": source, "sink": sink})
+    if echo is None:
+        source, sink = await asyncio.gather(effective_device(args.source, "source"), effective_device(args.sink, "sink"))
+        capture_args = ("parec", "--raw", "--rate=16000", "--format=s16le", "--channels=1", "--latency-msec=40",
+                        "--client-name=Phosphor microphone", f"--device={source}")
+        frame_bytes = INPUT_FRAME_BYTES
+    else:
+        sink = await effective_device(args.sink, "sink")
+        if sink != echo.sink:
+            raise ValueError("The selected speaker does not match the synchronized echo profile")
+        source = echo.device
+        capture_args = ("arecord", "--quiet", "--file-type=raw", "--rate=16000", "--format=S16_LE",
+                        f"--channels={echo.channels}", f"--device={source}")
+        frame_bytes = echo.frame_bytes
+    route = {"type": "client.audio_route", "source": source, "sink": sink}
+    if echo is not None:
+        route["echo_profile_sha256"] = profile_sha256
+    log(route)
 
     async def capture():
-        recorder = await asyncio.create_subprocess_exec(
-            "parec", "--raw", "--rate=16000", "--format=s16le", "--channels=1", "--latency-msec=40",
-            "--client-name=Phosphor microphone", f"--device={source}", stdout=asyncio.subprocess.PIPE,
-        )
+        recorder = await asyncio.create_subprocess_exec(*capture_args, stdout=asyncio.subprocess.PIPE)
         try:
             while True:
-                yield await recorder.stdout.readexactly(INPUT_FRAME_BYTES)
+                frame = await recorder.stdout.readexactly(frame_bytes)
+                yield echo.filter(frame) if echo is not None else frame
         except asyncio.IncompleteReadError:
             raise RuntimeError("the microphone capture stream ended") from None
         finally:

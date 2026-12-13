@@ -41,3 +41,20 @@ def test_voice_route_requires_a_hardware_endpoint_and_the_requested_client_link(
     assert module.classify(target, module.client_links(streams, {"127"}, "source")) == "client_connected"
     assert module.classify(target, module.client_links(streams, {"283"}, "source")) == "client_uses_different_endpoint"
     assert module.classify({**target, "active_port_availability": "not available"}, []) == "hardware_port_unavailable"
+
+
+def test_playback_matching_ignores_fft_roundoff_in_silent_windows(monkeypatch):
+    import numpy as np
+
+    path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(path))
+    from score_acoustic_playback_timing import best_match, normalized_correlation
+
+    template = np.random.default_rng(19).normal(size=768) * 100_000
+    start = 1400
+    observed = np.pad(template, (start, 9500))
+    correlations = normalized_correlation(observed, template)
+    assert np.all(correlations[start + len(template):] == 0)
+    match, strength = best_match(observed, template, 0, len(observed), True)
+    assert match == start
+    assert 0.999999 <= strength <= 1.0

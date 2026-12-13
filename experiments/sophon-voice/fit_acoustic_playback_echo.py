@@ -51,6 +51,27 @@ def fit_filter(captures, taps):
     return np.linalg.solve(gram + np.eye(taps) * regularization, target)
 
 
+def adapt_echo_gain(microphone, estimate, frame_samples=512, rate=0.2):
+    """Correct gain drift using the previous coherent playback blocks only."""
+    if microphone.shape != estimate.shape or microphone.ndim != 1 or frame_samples <= 0 or not 0 < rate < 1:
+        raise ValueError("Expected matched mono audio and a bounded, positive adaptation rate")
+    corrected = np.empty_like(estimate)
+    gain = 1.0
+    for start in range(0, len(estimate), frame_samples):
+        frame = slice(start, start + frame_samples)
+        predicted = estimate[frame]
+        observed = microphone[frame]
+        corrected[frame] = predicted * gain
+        energy = float(np.dot(predicted, predicted))
+        if energy <= len(predicted) * 1e-6:
+            continue
+        projected_gain = float(np.dot(observed, predicted)) / energy
+        mismatch = observed - predicted * projected_gain
+        if 0.5 <= projected_gain <= 1.5 and np.dot(mismatch, mismatch) < 0.35 * energy:
+            gain += rate * (projected_gain - gain)
+    return corrected
+
+
 def run(args):
     plan = read_pinned(args.registration, args.registration_sha256)
     takes = [*plan["fit"], *plan["held"]]

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 555,
+  "revision": 558,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1758,8 +1758,14 @@
     {
       "id": "delivery-native-spoken-intent-public-sequence-qualification",
       "title": "Replay independently grounded actions and conversational controls on the new checkpoint",
+      "status": "running",
+      "note": "The first sealed candidate trial chose the correct tool sequence, supplied the wrong literal filename, and missed completed playout. The native decoder took 172.079 seconds from commit to final text across three rounds. The original Talker produced first server PCM 84 ms later. Release scoring preserves all 420 registered cases and every sealed miss."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-sequence-dispatch-timing",
+      "title": "Compare original BF16 dispatch latency on matched spoken inputs",
       "status": "waiting",
-      "note": "Run the full registered 420-case recorded-input panel on the public-sequence candidate. Score original tool effects and conversational abstention as receipts arrive. Preserve every attempt and the full denominator if a strict release gate fails early. Physical interruption and independent audible review remain separate gates."
+      "note": "Use the same candidate adapter, native audio codec, host expert count and replay profile with opt-in fused BF16 dispatch for resident experts and single-token direct host transfers. Compare only server-verified identical committed PCM. Preserve tool effects and recorded playout as separate checks."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -1874,6 +1880,18 @@
       "title": "Check continuation on new callers and physical playback recordings",
       "status": "failed",
       "note": "On 72 fresh CREMA-D overlap mixes, stock completed 20 turns, the calibrated onset model completed 37 and the continuation model completed 36. Both trained policies triggered once in six fresh physical playback-only controls. The continuation development improvement did not transfer, so the deployed detector stays on its current profile."
+    },
+    {
+      "id": "delivery-native-pause-broader-playback-calibration",
+      "title": "Train caller detection with broader playback-only supervision",
+      "status": "failed",
+      "note": "The larger fit and the fit with echo-correlation features completed 38/72 and 37/72 overlap turns on the opened development set. Both triggered on the same held physical playback clip. During the false start, median residual-to-estimated-echo correlation reached 0.848. Advance to causal echo correction with double-talk protection."
+    },
+    {
+      "id": "delivery-native-pause-causal-echo-correction",
+      "title": "Measure causal echo correction before caller detection",
+      "status": "failed",
+      "note": "The causal gain correction reproduced double-talk protection on the synthetic check. On six physical playback controls it changed echo reduction by -0.14 to +0.52 dB and kept the same false onset. Both arms completed 38/72 overlap development trials and 54/102 calibration trials. The scalar correction remains exploratory."
     },
     {
       "id": "delivery-native-pause-echo-stream",

@@ -55,7 +55,7 @@ def human_audio(spec):
     return signal, activity
 
 
-def read_features(detector, audio, estimate):
+def read_features(detector, audio, estimate, *, echo_similarity=False):
     chunks = audio.reshape(-1, FRAME)
     energy = np.mean(chunks ** 2, axis=1)
     # Fixed causal envelope with a slower decay keeps pauses at a consistent gain.
@@ -69,17 +69,32 @@ def read_features(detector, audio, estimate):
     raw = np.asarray(detector(pcm(audio)))
     detector.reset()
     normalized = np.asarray(detector(pcm((chunks * gain[:, None]).ravel())))
-    echo = np.mean(estimate.reshape(-1, FRAME) ** 2, axis=1)
+    echo_frames = estimate.reshape(-1, FRAME)
+    echo = np.mean(echo_frames ** 2, axis=1)
     odds = [np.log(np.clip(p, 1e-5, 1) / np.clip(1 - p, 1e-5, 1)) for p in (raw, normalized)]
-    return np.column_stack([*odds, np.log10(energy + 1e-9), np.log10(echo + 1e-9), np.log(gain)]), raw
+    components = [*odds, np.log10(energy + 1e-9), np.log10(echo + 1e-9), np.log(gain)]
+    if echo_similarity:
+        similarities = []
+        for lag in (-32, -16, 0, 16, 32):
+            # Both aligned views are contained in the current acoustic frame.
+            residual = chunks[:, max(0, lag):FRAME + min(0, lag)]
+            playback = echo_frames[:, max(0, -lag):FRAME - max(0, lag)]
+            product = np.linalg.norm(residual, axis=1) * np.linalg.norm(playback, axis=1)
+            similarities.append(np.abs(np.sum(residual * playback, axis=1)) / np.maximum(product, 1e-9))
+        components.append(np.max(similarities, axis=0))
+    return np.column_stack(components), raw
 
 
-def observations(detector, room, echo, callers, mode):
+def observations(detector, room, echo, callers, mode, *, echo_similarity=False, adjust_echo=None):
     target_noise = max(np.sqrt(np.mean(room[:FRAME * 8] ** 2)), 1e-4)
     if mode == "quiet":
         room = np.resize(room[:FRAME * 16], room.shape)
         echo = np.zeros_like(echo)
-    features, stock = read_features(detector, room - echo, echo)
+    def extract(microphone):
+        estimate = adjust_echo(microphone, echo) if adjust_echo else echo
+        return read_features(detector, microphone - estimate, estimate, echo_similarity=echo_similarity)
+
+    features, stock = extract(room)
     yield {"kind": mode, "sample": None, "level_db": None}, features, stock, np.zeros(len(stock), dtype=bool)
     for spec, clean, active in callers:
         for level in LEVELS:
@@ -87,7 +102,7 @@ def observations(detector, room, echo, callers, mode):
             start = START_FRAME * FRAME
             scale = target_noise * 10 ** (level / 20) / np.sqrt(np.mean(clean ** 2))
             mixed[start:start + len(clean)] += clean * scale
-            features, stock = read_features(detector, mixed - echo, echo)
+            features, stock = extract(mixed)
             labels = np.zeros(len(stock), dtype=bool)
             labels[START_FRAME:START_FRAME + len(active)] = active
             yield {"kind": mode, "sample": spec["id"], "style": spec["style"], "level_db": level}, features, stock, labels

@@ -21,6 +21,7 @@ def frozen_validation(args):
     for name in ("allocator_mib", "epochs", "seed", "learning_rate", "preference_weight"):
         setattr(args, name, recipe[name])
     args.beta = recipe["beta"]["dpo-ln"]
+    args.branch_weight = recipe.get("branch_weight")
     rebuilt, targets, _, pairs = plan(args)
     if rebuilt != recipe:
         raise ValueError("the matched acoustic fit cannot be reproduced from its pinned inputs")
@@ -28,7 +29,7 @@ def frozen_validation(args):
     ids = [row["id"] for pair in held for row in targets[pair["id"]]]
     if not held or ids != recipe["validation"]:
         raise ValueError("the audio audit must cover the complete registered optimizer validation split")
-    return file_sha(recipe_path), held, targets
+    return file_sha(recipe_path), held, targets, recipe
 
 
 def first_public_position(chosen, rejected, *, tool_token, preferred_intent):
@@ -59,19 +60,23 @@ def audit(args):
 
     if not args.gpu.startswith("GPU-") or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu:
         raise ValueError("the audit requires exactly its reserved CUDA GPU")
-    recipe_sha, held, targets = frozen_validation(args)
-    comparison = json.loads((args.fit / "comparison.json").read_text())
-    if comparison["recipe_sha256"] != recipe_sha or set(comparison["arms"]) != set(ARMS):
-        raise ValueError("the completed fit comparison and recipe do not match")
+    recipe_sha, held, targets, recipe = frozen_validation(args)
+    branch_fit = "branch_weight" in recipe
+    checkpoints = ("public-branch",) if branch_fit else ARMS
+    comparison = None
+    if not branch_fit:
+        comparison = json.loads((args.fit / "comparison.json").read_text())
+        if comparison["recipe_sha256"] != recipe_sha or set(comparison["arms"]) != set(checkpoints):
+            raise ValueError("the completed fit comparison and recipe do not match")
     arms = {"parent": None}
-    for arm in ARMS:
+    for arm in checkpoints:
         directory = args.fit / arm
         summary_path = directory / "summary.json"
         summary = json.loads(summary_path.read_text())
         artifact = directory / "attention.safetensors"
         digest = file_sha(artifact)
         if (summary["recipe_sha256"] != recipe_sha or summary["adapter_sha256"] != digest or summary["arm"] != arm
-                or file_sha(summary_path) != comparison["arms"][arm]["summary_sha256"]):
+                or (comparison and file_sha(summary_path) != comparison["arms"][arm]["summary_sha256"])):
             raise ValueError(f"unverified attention checkpoint for {arm}")
         arms[arm] = (artifact, digest)
 
@@ -116,7 +121,7 @@ def audit(args):
     write_json(args.out, {"scope": "Teacher-forced first public token after the registered reasoning boundary",
                           "recipe_sha256": recipe_sha, "gpu_uuid": args.gpu, "tool_token": tool_token,
                           "parent_adapter_sha256": runtime["native_attention_adapter_sha256"],
-                          "candidate_adapter_sha256": {arm: arms[arm][1] for arm in ARMS},
+                          "candidate_adapter_sha256": {arm: arms[arm][1] for arm in checkpoints},
                           "acoustic_encoder": donor, "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),
                           "held_cases": len(held), "rows": rows})
 

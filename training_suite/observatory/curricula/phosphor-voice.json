@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 537,
+  "revision": 538,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1728,9 +1728,15 @@
     {
       "id": "delivery-native-spoken-intent-public-objective",
       "title": "Train the spoken reply or tool decision with full reply rehearsal",
-      "status": "running",
-      "estimate_minutes": 20,
-      "note": "Fit one public-token tool objective from the same original parent, with the complete acoustic replies and typed tool rehearsal unchanged. Measure first-token scores on the six existing validation recordings. Qualify generation, typed actions and live conversation on the independent panels."
+      "status": "done",
+      "note": "Completed all 16 updates and held validation. Under full teacher forcing, mean conversational tool log odds fell from −0.517 to −1.754. The tool opener retained first rank on 3/3 action cases and 2/3 conversational cases. GPU 0 released."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-prefix-recheck",
+      "title": "Recheck the fitted tool decision from the same public prefix",
+      "status": "pending",
+      "estimate_minutes": 5,
+      "note": "The trainer and original first-token audit used different causal input lengths. Repeat the same prefix-only scoring for the fitted checkpoint and its parent before any independent generation decision."
     },
     {
       "id": "delivery-native-spoken-intent-public-qualification",

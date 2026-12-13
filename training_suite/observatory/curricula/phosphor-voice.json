@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 497,
+  "revision": 499,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2407,6 +2407,20 @@
       "status": "failed",
       "estimate_minutes": 6,
       "note": "The causal mel residual selected 0.75 on seven proposal scripts. The six reopened transfer scripts reduced mean absolute voicing error from 0.6814 to 0.4207. CTC held at seven edits; Whisper rose from two to five over 50 words and missed the 1.5-point word error limit. All 13 zero-strength CPU replays matched the original samples exactly."
+    },
+    {
+      "id": "parity-native-whisper-expanded-pairs",
+      "title": "Admit more real whisper pairs with separate speakers and scripts",
+      "status": "running",
+      "estimate_minutes": 9,
+      "note": "Verified 109 same-speaker pairs and 218 original waveform digests. The 63 training and 46 transfer candidates come from four separate source speakers and share no scripts across splits. Both word clocks are measuring the original takes."
+    },
+    {
+      "id": "parity-native-whisper-expanded-spectral-fit",
+      "title": "Fit a whisper spectrum that preserves finer speech distinctions",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "note": "After word timing admission, learn on the two training actors. Compare the new full residual with a broad spectral envelope that leaves finer frequency structure closer to the input. Evaluate both at the registered strength with original HiFT on actor-disjoint human input before requesting GPU Talker capture."
     },
     {
       "id": "voice-evaluation-presentation",

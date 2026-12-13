@@ -1,6 +1,7 @@
 """Learn a local decoder-mel residual from same-actor neutral and whispered words."""
 
 from argparse import ArgumentParser
+from collections import Counter
 from pathlib import Path
 import re
 
@@ -51,8 +52,9 @@ def paired_frames(neutral, whispered, words):
     return samples
 
 
-def fit_adapter(human, references, ids, alpha):
+def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
     values, targets, weights, coverage = [], [], [], {}
+    actors = Counter(human[key]["actor"] for key in ids) if balance_actors else {}
     for key in ids:
         row = human[key]
         neutral, whisper = (source_mel(row[name]["file"], row[name]["sha256"]) for name in ("neutral", "directed"))
@@ -60,10 +62,11 @@ def fit_adapter(human, references, ids, alpha):
         if len(matches) < 3:
             raise ValueError(f"Insufficient matched words for {key}")
         coverage[key] = {"words": len(matches), "frames": sum(len(a) for a, _ in matches)}
+        pair_weight = 1 / (len(actors) * actors[row["actor"]]) if actors else 1 / len(ids)
         for features, residual in matches:
             values.extend(features)
             targets.extend(residual)
-            weights.extend([1 / (len(ids) * len(matches) * len(features))] * len(features))
+            weights.extend([pair_weight / (len(matches) * len(features))] * len(features))
     design, response, weights = map(np.asarray, (values, targets, weights))
     scales = np.maximum(.1, np.sqrt(np.average(design ** 2, weights=weights, axis=0)))
     estimator = Ridge(alpha=alpha)

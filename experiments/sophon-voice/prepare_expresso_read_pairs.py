@@ -70,7 +70,7 @@ def directed_take(row, control):
     return f"{start}:{end}", {**row, "text": spoken, "emphasis_span": [start, end]}
 
 
-def choose_groups(shards, excluded, groups_per_fold, control):
+def choose_groups(shards, excluded, groups_per_fold, control, delivery_style=None):
     variants = defaultdict(dict)
     for shard in sorted(shards):
         records = pq.read_table(shard, columns=["id", "text", "speaker_id", "style"]).to_pylist()
@@ -99,6 +99,8 @@ def choose_groups(shards, excluded, groups_per_fold, control):
         text_fold = "dev" if int(key[:8], 16) % 4 == 0 else "train"
         if fold != text_fold or fold not in groups_per_fold or counts[speaker] >= groups_per_fold[fold]:
             continue
+        if delivery_style:
+            group = {name: take for name, take in group.items() if name in ("default", delivery_style)}
         if "default" in group and len(group) >= 2:
             selected.append((speaker, key, group))
             counts[speaker] += 1
@@ -154,7 +156,7 @@ def prepare(args):
     group_limit = {"train": args.train_groups_per_speaker}
     if not args.training_only:
         group_limit["dev"] = args.dev_groups_per_speaker
-    groups = choose_groups(shards, set(holdouts["text_sha256"]), group_limit, args.control)
+    groups = choose_groups(shards, set(holdouts["text_sha256"]), group_limit, args.control, args.delivery_style)
     raw = load_waveforms(shards, groups)
     with tempfile.TemporaryDirectory(dir=args.out.parent, prefix=".expresso-") as scratch:
         root = Path(scratch) / "corpus"
@@ -253,11 +255,14 @@ def main():
     parser.add_argument("--training-only", action="store_true", help="Extract only the established training fold")
     parser.add_argument("--min-seconds", type=float, default=2., help="Minimum recording duration for this cohort")
     parser.add_argument("--control", choices=("delivery", "emphasis"), default="delivery")
+    parser.add_argument("--delivery-style", choices=STYLES[1:], help="Extract only neutral and the selected direction")
     args = parser.parse_args()
     if min(args.train_groups_per_speaker, args.dev_groups_per_speaker) < 1 or args.out.exists():
         parser.error("choose positive group limits and a new output directory")
     if not 0 < args.min_seconds <= 12:
         parser.error("minimum duration must be greater than zero and at most 12 seconds")
+    if args.delivery_style and args.control != "delivery":
+        parser.error("a delivery style requires the delivery control")
     prepare(args)
 
 

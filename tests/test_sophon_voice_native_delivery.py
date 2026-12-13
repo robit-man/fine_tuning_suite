@@ -28,6 +28,41 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_whisper_pair_requires_two_overlapping_word_clocks():
+    from admit_whisper_word_pairs import supported_words
+
+    reference = "Let’s keep precise words."
+    ctc = {"word_spans": [{"word": word, "start_s": .3 * index, "end_s": .3 * index + .2,
+                          "posterior_mean": .68 if word == "keep" else .98}
+                         for index, word in enumerate(("let's", "keep", "precise", "words"))]}
+    whisper = {"duration_s": 1.5,
+               "words": [{"word": word, "start_s": .3 * index + .02, "end_s": .3 * index + .24}
+                         for index, word in enumerate(("Let's", "keep", "precise", "words."))]}
+    whisper["words"][2].update(start_s=.83, end_s=.88)
+
+    supported = supported_words(reference, ctc, whisper)
+
+    assert sorted(supported) == [0, 3]
+    assert supported[0]["start_s"] == .02
+    assert supported[0]["end_s"] == .2
+
+
+def test_smoothed_whisper_residual_only_blends_output_frequency_bands():
+    pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from compare_expanded_whisper_spectrum import smooth_spectral_weights
+
+    weights = {"coef": np.full((80, 2), [2., 0.]), "bias": np.full(80, .25)}
+    weights["coef"][40, 1] = 1.
+
+    result = smooth_spectral_weights(weights, 2.)
+
+    np.testing.assert_allclose(result["coef"][:, 0], 2.)
+    np.testing.assert_allclose(result["bias"], .25)
+    assert 0 < result["coef"][39, 1] < result["coef"][40, 1] < 1
+    assert weights["coef"][39, 1] == 0.
+
+
 @pytest.mark.parametrize(("source", "seconds"), [
     ('{\n  "earlier_validation_seconds": 2664\n}\n', 2664),
     ('{"earlier_validation_seconds": 2000}\n\n{"earlier_validation_seconds": 3000}\n', 2500),

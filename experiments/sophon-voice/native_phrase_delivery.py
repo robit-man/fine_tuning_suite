@@ -145,7 +145,7 @@ def prepare_anchor(engine, core, inputs, reference_id, frames, reference):
     return AcousticAnchor(frames, reference, take, streams, eager_chunks, gradient_chunks, gradient_mel, original_mel, response)
 
 
-def phrase_loss(engine, core, inputs, key, anchor, predicted, *, training, absolute_error=False):
+def anchored_mel(engine, core, anchor, predicted, *, training):
     recovered = anchor.frames.float() + (predicted - anchor.reference)
     conditioning = adapter_chunks(engine, core, recovered, anchor.take)
     if not training:
@@ -160,9 +160,13 @@ def phrase_loss(engine, core, inputs, key, anchor, predicted, *, training, absol
         value = differentiate_chunk(before, changed, recompute=True)
         proposed.append(value if training else value.detach())
         del value
+    delta_mel = torch.cat(proposed, dim=-1)[0] - anchor.gradient_mel
+    return anchor.original_mel + delta_mel
+
+
+def phrase_loss(inputs, key, anchor, mel, *, training, absolute_error=False):
     with torch.set_grad_enabled(training):
-        delta_mel = torch.cat(proposed, dim=-1)[0] - anchor.gradient_mel
-        response = inputs.readout(anchor.original_mel + delta_mel) - anchor.reference_response
+        response = inputs.readout(mel) - anchor.reference_response
         target = response.new_tensor(inputs.targets[key])
         if training and absolute_error:
             per_axis = (response - target).abs() / inputs.scales

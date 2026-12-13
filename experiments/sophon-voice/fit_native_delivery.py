@@ -285,6 +285,7 @@ def fit(args):
     phrase_fit = getattr(args, "phrase_fit", None)
     phrase_balance = getattr(args, "phrase_balance", None)
     phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
+    phrase_waveform_guard = getattr(args, "phrase_waveform_guard", None)
     phrase_batch = getattr(args, "phrase_batch", None)
     phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
     phrase_error_options = {"absolute_error": True} if phrase_absolute_error else {}
@@ -292,6 +293,11 @@ def fit(args):
     styles = sorted({entry["style"] for entry in links.values()})
     by_style = {name: i for i, name in enumerate(styles)}
     source_keys = groups["train"] if phrase_group_diagnostic else rows
+    if phrase_waveform_guard:
+        import guard_phrase_waveform as waveform_guard
+
+        guard_registration = waveform_guard.read_registration(args, rows, links, groups, styles)
+        source_keys = guard_registration["proposal"]
     sources = {key: load_example(rows[key], args.targets.parent) for key in source_keys}
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     if pitch_targets:
@@ -338,9 +344,9 @@ def fit(args):
 
         batch_width, batch_aggregation, batch_pitch_guard = batch_descent.verify_registration(args)
     replay, references = {}, {}
-    if args.native_replay:
+    def prepare_replay(keys):
         with torch.no_grad():
-            for key in source_keys:
+            for key in keys:
                 pair = rows[key]["pair"]
                 capture = pair["native_latent_sha256"]
                 if capture not in references:
@@ -350,6 +356,9 @@ def fit(args):
                                                      lexical_sources[capture]) if lexical_sources else None)
                     references[capture] = (native, reference, anchor)
                 replay[key] = references[capture]
+
+    if args.native_replay:
+        prepare_replay(source_keys)
     weights = Counter(links[key]["style"] for key in groups["train"])
     contract = {"audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256,
                 "registration_sha256": args.registration_sha256, "trainer_sha256": sha256(Path(__file__)),
@@ -381,6 +390,9 @@ def fit(args):
                         optimizer="condition-space SGD with a common descent direction")
     if phrase_group_diagnostic:
         contract["phrase_group_diagnostic_sha256"] = args.phrase_group_diagnostic_sha256
+    if phrase_waveform_guard:
+        contract.update(phrase_waveform_guard_sha256=args.phrase_waveform_guard_sha256,
+                        phrase_waveform_source_sha256=sha256(Path(waveform_guard.__file__)))
     if phrase_batch:
         contract.update(
             phrase_batch_sha256=args.phrase_batch_sha256,
@@ -438,6 +450,10 @@ def fit(args):
     def phrase_anchor(reference_id):
         take, receipt = phrase.anchors[reference_id]
         key = receipt["paired_targets"][0]
+        if key not in sources:
+            # A scoped fit can omit the sibling style used by the original neutral anchor.
+            sources[key] = load_example(rows[key], args.targets.parent)
+            prepare_replay((key,))
         native = replay[key][0]
         with torch.enable_grad():
             neutral = torch.zeros_like(model.bos, dtype=torch.float32, requires_grad=True)
@@ -445,21 +461,23 @@ def fit(args):
             reference = projected_frames(model, model_module, decoded, training=True).detach()
         return acoustic_phrase.prepare_anchor(engine, core, phrase, take["id"], native[0].cuda(), reference)
 
-    def phrase_error(key, condition, predicted, *, training):
+    def phrase_error(key, condition, predicted, *, training, waveform):
         anchor = phrase_anchor(Path(rows[key]["pair"]["native_latent_file"]).stem)
-        if training:
-            return acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, predicted, training=True,
-                                               **phrase_error_options)
         # Validate the same gradient-enabled adapter path used to freeze its neutral reference.
         with torch.enable_grad():
-            active = condition.detach().requires_grad_()
-            decoded = native_retention(model, model_module, replay[key][0], sources[key], active)
-            projected = projected_frames(model, model_module, decoded, training=True).detach().requires_grad_()
-            del decoded
-            loss, metrics = acoustic_phrase.phrase_loss(engine, core, phrase, key, anchor, projected, training=False)
-        return loss.detach(), {name: value.detach() for name, value in metrics.items()}
+            if not training:
+                active = condition.detach().requires_grad_()
+                decoded = native_retention(model, model_module, replay[key][0], sources[key], active)
+                predicted = projected_frames(model, model_module, decoded, training=True).detach().requires_grad_()
+                del decoded
+            mel = acoustic_phrase.anchored_mel(engine, core, anchor, predicted, training=training)
+            loss, metrics = acoustic_phrase.phrase_loss(phrase, key, anchor, mel, training=training,
+                                                       **phrase_error_options)
+        if waveform is not None:
+            metrics.update(waveform.measure(key, mel, anchor.original_mel, phrase.targets[key][1], training=training))
+        return loss, metrics
 
-    def evaluate_case(key, condition, *, training):
+    def evaluate_case(key, condition, *, training, waveform=None):
         anchor = word_pitch_anchor(key)
         pitch = None
         if anchor is not None:
@@ -467,13 +485,13 @@ def fit(args):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training,
                                                  **phrase_error_options)
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
-                                separate_native=bool(phrase_balance or phrase_group_diagnostic))
+                                separate_native=bool(phrase_balance or phrase_group_diagnostic or waveform is not None))
         if args.native_replay:
             native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
             extra, measures = retention_loss(model, reference, conditioned)
             loss = loss + extra
-            if phrase_balance or phrase_group_diagnostic:
+            if phrase_balance or phrase_group_diagnostic or waveform is not None:
                 terms["native_loss"] = terms["native_loss"] + extra
             terms.update(measures)
             if anchor is not None:
@@ -482,7 +500,7 @@ def fit(args):
                 loss = loss + extra
                 terms.update(measures)
                 if phrase_fit:
-                    extra, measures = phrase_error(key, condition, predicted, training=training)
+                    extra, measures = phrase_error(key, condition, predicted, training=training, waveform=waveform)
                     loss = loss + extra
                     terms.update(measures)
                 emitted = emitted_pitch_anchor(key)
@@ -582,6 +600,15 @@ def fit(args):
             elif len(tables) > 1:
                 print(f"review {index}/{len(subset)} {key} scored {len(tables)} arms", flush=True)
         return {name: score_summary(values, len(subset), pitch_optional=pitch_optional) for name, values in metrics.items()}
+
+    if phrase_waveform_guard:
+        def prepare_transfer(keys):
+            sources.update({key: load_example(rows[key], args.targets.parent) for key in keys})
+            prepare_replay(keys)
+
+        waveform_guard.run(args, audit, contract, guard_registration, styles, controls(model).detach(),
+                           evaluate_case, prepare_transfer)
+        return
 
     if args.checkpoint_review:
         from review_native_pitch_checkpoints import run as review_checkpoints
@@ -760,6 +787,8 @@ if __name__ == "__main__":
     cli.add_argument("--phrase-group-diagnostic", type=Path)
     cli.add_argument("--phrase-group-diagnostic-sha256")
     cli.add_argument("--phrase-group-components", action="store_true")
+    cli.add_argument("--phrase-waveform-guard", type=Path)
+    cli.add_argument("--phrase-waveform-guard-sha256")
     cli.add_argument("--phrase-batch", type=Path)
     cli.add_argument("--phrase-batch-sha256")
     cli.add_argument("--phrase-gradient-diagnostic", action="store_true")
@@ -790,6 +819,10 @@ if __name__ == "__main__":
         cli.error("grouped phrase gradients require a fresh directory and pinned grouped registration")
     if options.phrase_group_components and not options.phrase_group_diagnostic:
         cli.error("native loss components require the registered grouped diagnostic")
+    if bool(options.phrase_waveform_guard) != bool(options.phrase_waveform_guard_sha256) or (
+            options.phrase_waveform_guard and (not options.phrase_fit or options.resume or options.phrase_balance or
+            options.phrase_gradient_diagnostic or options.phrase_group_diagnostic or options.checkpoint_review)):
+        cli.error("waveform guard needs a fresh fit with a pinned proposal and transfer registration")
     if bool(options.phrase_batch) != bool(options.phrase_batch_sha256) or (options.phrase_batch and not options.phrase_balance):
         cli.error("batched phrase training needs a pinned recipe and the original common-descent registration")
     if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (

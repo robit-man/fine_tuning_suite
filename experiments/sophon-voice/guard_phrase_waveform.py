@@ -1,0 +1,177 @@
+"""Test waveform-supervised Talker condition updates on disjoint training scripts."""
+
+from collections import Counter
+import json
+from math import isfinite
+from pathlib import Path
+from statistics import mean
+
+from safetensors.torch import save_file
+import torch
+
+from audit_opening_breath import digest, read_pinned
+from compare_native_vocoder_energy import differentiable_spread, load_model, vocode, waveform_spread
+from phrase_common_descent import common_direction, gradient_vectors
+from training_suite.training.sophon_voice.analysis_encoder import _json
+
+
+STEP_SCALES = (0.125, 0.25, 0.5, 1.0)
+PROTECTED = ("phrase_voiced_error", "replay_code_loss", "loss", "pitch_error_sum_st")
+
+
+def read_registration(args, rows, links, groups, styles):
+    plan = read_pinned(args.phrase_waveform_guard, args.phrase_waveform_guard_sha256)
+    for name, expected in (("optimizer_pairs", args.registration_sha256),
+                           ("existing_optimizer_fit", args.phrase_fit_sha256),
+                           ("warm_start", args.initial_fit_sha256)):
+        if plan[name]["sha256"] != expected:
+            raise ValueError(f"Waveform guard binding changed for {name}")
+    evidence = {}
+    for name in ("fresh_waveform_confirmation", "native_condition_proof"):
+        pin = plan[name]
+        evidence[name] = read_pinned(Path(pin["path"]), pin["sha256"])
+    fresh, native = evidence["fresh_waveform_confirmation"], evidence["native_condition_proof"]
+    if not fresh["confirm_forward_accuracy"] or fresh["waveforms"] != 72 or native["checks"] != len(styles):
+        raise ValueError("Waveform guard requires the qualifying forward and native-gradient evidence")
+    splits, texts, strata, train = {"proposal": {}, "transfer": {}}, set(), Counter(), set(groups["train"])
+    if set(plan["protected_optimizer_validation"]) != set(groups["validation"]):
+        raise ValueError("Waveform guard requires the sealed optimizer validation set")
+    for probe in plan["probes"]:
+        key, split, style, length = (probe[field] for field in ("case", "split", "style", "length_stratum"))
+        text = probe["text_sha256"]
+        if (key not in train or split not in splits or key in splits[split] or text in texts
+                or style != links[key]["style"] or text != links[key]["text_sha256"]
+                or probe["acoustic_target"] != links[key]["acoustic_target"]
+                or probe["native_reference"] != Path(rows[key]["pair"]["native_latent_file"]).stem):
+            raise ValueError(f"Waveform guard probe changed or overlaps: {key}")
+        splits[split][key] = probe
+        texts.add(text)
+        strata[split, style, length] += 1
+    expected = Counter((split, style, length) for split in splits for style in styles
+                       for length in ("shorter", "longer"))
+    if strata != expected or set(splits["proposal"]).intersection(splits["transfer"]):
+        raise ValueError("Waveform guard requires one disjoint script for each split, style and length")
+    return {**splits, "phase_seed": fresh["phase_seed"]}
+
+
+class WaveformMeasure:
+    def __init__(self, args, audit, registration):
+        weights = args.model / "e2/hift.safetensors"
+        self.model, self.source = load_model(args.upstream, audit, weights, registration["phase_seed"])
+        self.probes = registration["proposal"] | registration["transfer"]
+        self.references = {}
+
+    def measure(self, key, mel, original, target, *, training):
+        probe = self.probes[key]
+        if mel.shape[-1] != probe["mel_frames"]:
+            raise ValueError(f"Waveform guard mel clock changed for {key}")
+        reference = probe["native_reference"]
+        candidate = mel.detach().cpu()
+        with torch.no_grad():
+            if reference not in self.references:
+                wave, _ = vocode(self.model, self.source, original.detach().cpu())
+                self.references[reference] = waveform_spread(wave.numpy())
+            wave, excitation = vocode(self.model, self.source, candidate)
+        residual = waveform_spread(wave.numpy()) - self.references[reference] - target
+        metrics = {"waveform_energy_error_db": abs(residual)}
+        if training:
+            with torch.enable_grad():
+                active = candidate.requires_grad_()
+                fixed = self.model.decode(x=active.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
+                torch.testing.assert_close(wave, fixed.detach(), rtol=0, atol=0)
+                spread = differentiable_spread(fixed)
+                derivative, = torch.autograd.grad(spread, active)
+                # Use the fixed-excitation derivative only to propose the next condition.
+                metrics["waveform_energy_loss"] = (mel * derivative.to(mel)).sum() * (1 if residual >= 0 else -1)
+        return metrics
+
+
+def score(key, condition, evaluate, waveform):
+    with torch.no_grad():
+        loss, terms = evaluate(key, condition, training=False, waveform=waveform)
+    values = {name: float(terms[name]) for name in (
+        "waveform_energy_error_db", "phrase_energy_error_db", "phrase_voiced_error", "replay_code_loss")}
+    values.update(loss=float(loss), pitch_contexts=0., pitch_error_sum_st=0.)
+    if "pitch_contexts" in terms:
+        values.update(pitch_contexts=float(terms["pitch_contexts"]), pitch_error_sum_st=float(terms["pitch_error_sum_st"]))
+    if not all(isfinite(value) for value in values.values()):
+        raise ValueError(f"Nonfinite waveform guard metric for {key}")
+    return values
+
+
+def paired_change(baseline, candidate):
+    if baseline.keys() != candidate.keys() or not baseline:
+        raise ValueError("Waveform guard requires complete matched cases")
+    if any(baseline[key]["pitch_contexts"] != candidate[key]["pitch_contexts"] for key in baseline):
+        raise ValueError("Waveform guard pitch coverage changed")
+    difference = {metric: mean(candidate[key][metric] - baseline[key][metric] for key in baseline)
+                  for metric in ("waveform_energy_error_db", *PROTECTED)}
+    contexts = sum(row["pitch_contexts"] for row in baseline.values())
+    return {"mean_change": difference, "cases": len(baseline), "pitch_contexts": int(contexts),
+            "passed": difference["waveform_energy_error_db"] < 0 and all(difference[name] <= 0 for name in PROTECTED)}
+
+
+def propose(keys, condition, evaluate, waveform):
+    totals, counts = {}, Counter()
+    for key in keys:
+        active = condition.detach().requires_grad_()
+        loss, terms = evaluate(key, active, training=True, waveform=waveform)
+        axes = ("phrase_voiced_loss", "waveform_energy_loss")
+        gradients = gradient_vectors({**terms, "loss": loss}, active, axes, additional=("loss",))
+        for name, gradient in gradients.items():
+            totals[name] = totals[name] + gradient if name in totals else gradient
+            counts[name] += 1
+    return common_direction(torch.stack([value / counts[name] for name, value in totals.items()]))
+
+
+def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
+    waveform = WaveformMeasure(args, audit, registration)
+    deltas = torch.zeros_like(warm)
+    proposals = {}
+    for index, style in enumerate(styles):
+        keys = [key for key, row in registration["proposal"].items() if row["style"] == style]
+        condition = warm[index]
+        baseline = {key: score(key, condition, evaluate, waveform) for key in keys}
+        direction, geometry = propose(keys, condition, evaluate, waveform)
+        trials = []
+        selected = None
+        if direction is not None:
+            step = -args.rate * (condition.numel() ** .5) * direction
+            for scale in STEP_SCALES:
+                candidate = {key: score(key, condition + scale * step, evaluate, waveform) for key in keys}
+                comparison = paired_change(baseline, candidate)
+                trials.append({"scale": scale, "observed": candidate, **comparison})
+            selected = min((trial for trial in trials if trial["passed"]), default=None,
+                           key=lambda trial: trial["mean_change"]["waveform_energy_error_db"])
+            if selected is not None:
+                deltas[index] = selected["scale"] * step
+        proposals[style] = {"baseline": baseline, "geometry": geometry, "trials": trials,
+                            "selected_scale": selected["scale"] if selected is not None else None}
+        print(json.dumps({"phase": "proposal", "done": len(keys) * (index + 1), "total": 24,
+                          "style": style, "selected_scale": proposals[style]["selected_scale"]}), flush=True)
+    vectors = args.out / "proposal-deltas.safetensors"
+    save_file({"delta": deltas.cpu()}, vectors)
+    _json(args.out / "proposal.json", {"contract": contract, "step_scales": STEP_SCALES, "rows": proposals,
+                                      "proposal_deltas_sha256": digest(vectors)})
+
+    prepare_transfer(registration["transfer"])
+    results = {}
+    for index, style in enumerate(styles):
+        keys = [key for key, row in registration["transfer"].items() if row["style"] == style]
+        baseline = {key: score(key, warm[index], evaluate, waveform) for key in keys}
+        selected = proposals[style]["selected_scale"] is not None
+        candidate = ({key: score(key, warm[index] + deltas[index], evaluate, waveform) for key in keys}
+                     if selected else baseline)
+        results[style] = {"selected": selected, "baseline": baseline, "candidate": candidate,
+                          **paired_change(baseline, candidate)}
+        print(json.dumps({"phase": "transfer", "done": 12 + len(keys) * (index + 1), "total": 24,
+                          "style": style, "selected": selected, "passed": results[style]["passed"]}), flush=True)
+    selected_results = [row for row in results.values() if row["selected"]]
+    _json(args.out / "summary.json", {
+        "scope": "Training-only original Talker conditioning with a full CPU vocoder forward acceptance check",
+        "contract": contract, "proposal_sha256": digest(args.out / "proposal.json"),
+        "styles_proposed": len(selected_results), "styles_passed": sum(row["passed"] for row in selected_results),
+        "admit_optimizer_validation": (bool(selected_results) and all(row["passed"] for row in selected_results)
+                                       and any(row["pitch_contexts"] for row in selected_results)),
+        "rows": results, "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
+    })

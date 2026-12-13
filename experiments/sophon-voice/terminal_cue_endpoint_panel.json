@@ -1,0 +1,22 @@
+{
+  "scope": "Prospective English phrase-ending checks with matched plain, laugh, and sigh readings",
+  "conditions": {
+    "plain": "",
+    "terminal-laugh": " [laughter]",
+    "terminal-sigh": " [sigh]"
+  },
+  "scripts": [
+    {"id": "cafe-meeting", "text": "I can meet you outside the cafe after lunch."},
+    {"id": "wrong-umbrella", "text": "I carried the wrong umbrella all the way home."},
+    {"id": "quiet-room", "text": "Leave the door open so we can hear the rain."},
+    {"id": "missed-bus", "text": "The bus pulled away just as I reached the corner."},
+    {"id": "turned-map", "text": "I finally turned the map around. Now the trail makes sense."},
+    {"id": "office-light", "text": "The lights are still on upstairs. Should I switch them off?"},
+    {"id": "borrowed-chair", "text": "Thanks for lending me the chair. I'll bring it back tomorrow."},
+    {"id": "paper-crane", "text": "I folded a paper crane instead of taking notes during the meeting."},
+    {"id": "frozen-drawer", "text": "I thought the drawer was stuck. It turns out I was pulling the wrong handle."},
+    {"id": "greenhouse-keys", "text": "If you find the greenhouse keys, please leave them in the blue bowl by the back stairs."},
+    {"id": "morning-walk", "text": "I usually walk by the river before work, but the footbridge was closed this morning."},
+    {"id": "early-bakery", "text": "We got to the bakery before it opened. By the time the doors swung open, the whole street smelled like warm bread."}
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 483,
+  "revision": 486,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -757,6 +757,27 @@
       "status": "failed",
       "estimate_minutes": 18,
       "note": "All 91 replays were exact. Four of seven gates passed. Narration edits fell from 57 to 51, fixed-script edits rose from 9 to 24, and both arms missed both held pronunciation pairs. Clone similarity and the terminal stall gate were retained."
+    },
+    {
+      "id": "expression-human-contextual-native-endpoint-readout",
+      "title": "Train acoustic phrase completion on separate native speech recordings",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "The acoustic readout improved timing on 17 development readings and predicted two early stops. Tail calibration removed both early stops on this reopened split. Independent confirmation still governs native replay admission."
+    },
+    {
+      "id": "expression-human-contextual-native-endpoint-independent-clock",
+      "title": "Verify endpoint timing on separately archived fixed and expressive speech",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "The tail-calibrated acoustic readout predicted no early last-word stops on 20 dual-clock clips. It shortened 17 of the other 22 clips with unverified last words. No terminal cue was present in this panel."
+    },
+    {
+      "id": "expression-human-contextual-terminal-cue-endpoint-panel",
+      "title": "Capture separate native phrase endings with terminal laughs and sighs",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "note": "Compare matched plain, laugh and sigh readings of 12 fresh scripts. Verify exact stock replays and both word clocks before reviewing preservation of the audible event."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

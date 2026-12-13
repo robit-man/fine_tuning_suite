@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 538,
+  "revision": 539,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1734,15 +1734,14 @@
     {
       "id": "delivery-native-spoken-intent-public-prefix-recheck",
       "title": "Recheck the fitted tool decision from the same public prefix",
-      "status": "pending",
-      "estimate_minutes": 5,
-      "note": "The trainer and original first-token audit used different causal input lengths. Repeat the same prefix-only scoring for the fitted checkpoint and its parent before any independent generation decision."
+      "status": "done",
+      "note": "On identical causal prefixes, the tool opener ranked first on 3/3 action recordings in both arms and 3/3 conversational recordings in the parent versus 2/3 after fitting. The authored reply still ranked below the tool on all three conversational pairs. Mean conversational reply margin improved from −2.688 to −1.313. GPU 0 released."
     },
     {
       "id": "delivery-native-spoken-intent-public-qualification",
       "title": "Qualify the trained reply or tool decision on independent spoken requests",
-      "status": "pending",
-      "note": "Verify source and caller PCM separation for the 420-case frozen panel. The comparison retains all 300 conversational controls and 120 explicit actions, the native catalog and the registered independent effect and playback gates."
+      "status": "waiting",
+      "note": "All 420 original caller PCM inputs and source separation verified. The paired original decoder and trained candidate use the 300 conversational controls, 120 explicit actions, exact tool effects and grounded speaker playback. The fit passed the preliminary rank-improvement screen. Deployed physical validation remains separate."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

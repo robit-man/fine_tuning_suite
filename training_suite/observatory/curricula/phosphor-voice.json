@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 486,
+  "revision": 488,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -778,6 +778,19 @@
       "status": "waiting",
       "estimate_minutes": 6,
       "note": "Compare matched plain, laugh and sigh readings of 12 fresh scripts. Verify exact stock replays and both word clocks before reviewing preservation of the audible event."
+    },
+    {
+      "id": "expression-human-contextual-terminal-human-events",
+      "title": "Register naturally timed human speech with terminal laughter and sighs",
+      "status": "failed",
+      "estimate_minutes": 10,
+      "note": "Retrieved 52 original AMI headset clips. A contextual readout detected four of six held laughs with zero alarms on six plain recordings. Both clocks confirmed zero of 26 marked last-word boundaries. No sigh met the source screen. Listening review is required for timing admission."
+    },
+    {
+      "id": "expression-human-contextual-terminal-human-review",
+      "title": "Review actual terminal laugh and word boundaries from the original headset audio",
+      "status": "waiting",
+      "note": "Use separate blinded worksheets for 24 training, 16 validation and 12 held-out recordings. Require independent event identity, onset, offset and speech overlap judgments. Keep the held-out packet out of training."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

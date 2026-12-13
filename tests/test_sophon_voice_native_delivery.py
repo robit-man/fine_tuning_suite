@@ -399,6 +399,14 @@ def test_cue_boundary_targets_require_two_agreed_nonoverlapping_judgments():
     assert adjudicate(case, [first, {**second, "interval_s": [.8, 1.14]}], .1)["status"] == "review_boundary_disagreement"
 
 
+def test_plain_cue_control_requires_two_no_event_judgments():
+    case = {"expected_cue": "none"}
+    plain = {"event": "none", "overlap": None}
+    assert adjudicate(case, [plain, plain], .1) == {"status": "agreed_no_event"}
+    assert adjudicate(case, [plain, None], .1)["status"] == "pending_independent_judgments"
+    assert adjudicate(case, [plain, {"event": "unclear"}], .1)["status"] == "review_identity_overlap_or_extent"
+
+
 def test_independent_phrase_recognizers_preserve_first_word_and_agreed_tail_edits():
     result = edit_views("Start here", {"transcript": "Start here again", "word_edits": 1}, "BEGIN HERE AGAIN")
     assert result["first_word"] == {"whisper": True, "ctc": False}

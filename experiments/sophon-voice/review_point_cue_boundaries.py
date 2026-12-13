@@ -6,7 +6,6 @@ from hashlib import sha256
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
-import re
 from shutil import copyfile
 
 import soundfile
@@ -57,8 +56,8 @@ def prepare(args):
     packet = sha256(f"{args.registration_sha256}/{args.proposals_sha256}/{args.fold}/{REVIEW_PROTOCOL}".encode()).hexdigest()
     args.out.mkdir(mode=0o700)
     (args.out / "audio").mkdir()
-    workflow = f"phosphor-voice-point-cue-boundary-packet-{args.fold}"
-    scope = {"curriculum": "phosphor-voice", "stage": STAGE, "kind": "dataset", "total": len(selected), "unit": "cues",
+    workflow = args.workflow or f"phosphor-voice-point-cue-boundary-packet-{args.fold}"
+    scope = {"curriculum": "phosphor-voice", "stage": args.stage, "kind": "dataset", "total": len(selected), "unit": "cues",
              "title": f"Prepare intact contextual cue audio for {args.fold} listening", "resources": [f"path:{args.out}"]}
     report(workflow, **scope, status="running", done=0, log="Verifying original PCM files for the timestamp worksheet.")
     cases = []
@@ -143,6 +142,8 @@ def read_reviews(path, packet, cases):
 def adjudicate(case, assessments, tolerance):
     if len(assessments) < 2 or any(not entry or not entry["event"] for entry in assessments):
         return {"status": "pending_independent_judgments"}
+    if case["expected_cue"] == "none" and all(row["event"] == "none" for row in assessments):
+        return {"status": "agreed_no_event"}
     if any(row["event"] != case["expected_cue"] or row["overlap"] != "no" or "interval_s" not in row for row in assessments):
         return {"status": "review_identity_overlap_or_extent"}
     starts, ends = zip(*(row["interval_s"] for row in assessments))
@@ -179,7 +180,9 @@ if __name__ == "__main__":
     for name in ("registration", "proposals"):
         stage.add_argument(f"--{name}", required=True, type=Path)
         stage.add_argument(f"--{name}-sha256", required=True)
-    stage.add_argument("--fold", required=True, choices=("development", "development_check"))
+    stage.add_argument("--fold", required=True, choices=("development", "development_check", "train", "validation", "heldout"))
+    stage.add_argument("--stage", default=STAGE)
+    stage.add_argument("--workflow")
     verify = commands.add_parser("reconcile")
     verify.add_argument("--key-sha256", required=True)
     verify.add_argument("--review", required=True, nargs=2, action="append", metavar=("REVIEWER", "CSV"))

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 480,
+  "revision": 483,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -754,9 +754,9 @@
     {
       "id": "expression-human-contextual-native-anchor-eval",
       "title": "Measure the native-anchor fit on the unchanged speech gates",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 18,
-      "note": "Qualify all 91 frozen prompts and preserve the original pronunciation, word, cue, voice and cursor comparisons. The separate render starts after broker-confirmed fit release."
+      "note": "All 91 replays were exact. Four of seven gates passed. Narration edits fell from 57 to 51, fixed-script edits rose from 9 to 24, and both arms missed both held pronunciation pairs. Clone similarity and the terminal stall gate were retained."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",
@@ -1655,9 +1655,22 @@
     {
       "id": "delivery-native-quotation-conversation-pairs",
       "title": "Prepare authentic contrast pairs for read-aloud and conversational responses",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 15,
-      "note": "Register genuine adjacent dialogue turns to pair verbatim reading with a natural reply. Preserve the original quotation and tool qualification gates."
+      "note": "Screened both roles in all 45 train and validation conversations. Admitted 17 of 36 training pairs and 6 of 9 validation pairs. All nine held conversations stayed reserved."
+    },
+    {
+      "id": "delivery-native-quotation-conversation-fit",
+      "title": "Train exact reading and authentic reply behavior across audio and text",
+      "status": "waiting",
+      "estimate_minutes": 244,
+      "note": "Registered 576 updates with all 68 authentic dialogue role exposures, the original reference profile and retained typed, acoustic and cue replay. Initial and final validation include the new reserved validation dialogues."
+    },
+    {
+      "id": "delivery-native-quotation-conversation-evaluation",
+      "title": "Qualify the authentic dialogue fit on the original native and typed gates",
+      "status": "waiting",
+      "note": "Use the same frozen native and typed attempts, tool catalog, and reference checkpoint as the earlier run. Verify training coverage and broker release before evaluating the sealed endpoint."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

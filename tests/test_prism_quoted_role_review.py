@@ -127,3 +127,29 @@ def test_reserved_placement_report_distinguishes_labels_and_lexical_exclusions(m
     }
     with pytest.raises(ValueError, match="unadmitted scene"):
         compare_placements(scenes, {"frozen": [{**rows[0], "role_contrast": "one"}]})
+def test_role_replay_extension_preserves_prefix_and_other_expression_slots(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"))
+    from plan_prism_role_coverage import extend_replay
+
+    cycle = ["typed", "expression_tools/fear", "expression_text/controls", "clean_speech"]
+    reference = {
+        "updates": 8,
+        "fixed_non_expression_slots": [[1, 10], [4, 24], [5, 17], [8, 28]],
+        "expression_slots": [
+            {"step": 2, "bucket": "expression_tools/controls"},
+            {"step": 3, "bucket": "expression_text/controls"},
+            {"step": 6, "bucket": "expression_tools/fear"},
+            {"step": 7, "bucket": "expression_text/controls"},
+        ],
+    }
+
+    extended = extend_replay(reference, cycle, {"expression_tools": 1, "expression_text": 1}, role_count=3)
+
+    assert extended["updates"] == 16
+    assert extended["fixed_non_expression_slots"] == reference["fixed_non_expression_slots"] + [
+        [9, 10], [12, 24], [13, 17], [16, 28],
+    ]
+    assert extended["expression_slots"][:4] == reference["expression_slots"]
+    assert [row["step"] for row in extended["expression_slots"][4:]] == [10, 11, 14, 15]

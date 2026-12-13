@@ -83,6 +83,39 @@ def test_whisper_transition_fit_excludes_word_joins_and_keeps_frame_bias():
     np.testing.assert_allclose(fitted["bias"], bias, atol=1e-8)
 
 
+def test_whisper_phone_gradient_preserves_both_strength_objectives():
+    torch = pytest.importorskip("torch")
+    from probe_whisper_phone_retention import common_descent
+
+    half = torch.tensor([1., 0.])
+    unit = torch.tensor([0., 2.])
+    joint = common_descent(half, unit)
+    torch.testing.assert_close(joint, torch.tensor([.8, .4]))
+    torch.testing.assert_close(joint @ half, joint @ unit)
+    torch.testing.assert_close(common_descent(half, -unit.flip(0)), torch.zeros_like(half))
+
+
+def test_whisper_phone_distillation_learns_offsets_on_guarded_frames():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from fit_native_whisper_spectrum import frame_context
+    from fit_whisper_phone_targets import fit_correction
+
+    mel = torch.tensor([[1., 2., 4., 3.], [2., 1., 0., 5.]])
+    original = np.array([[.3, .2, 0., .4], [-.3, -.2, 0., -.4]])
+    active = np.any(original != 0, axis=0)
+    features = frame_context(mel.T.numpy())
+    offset = features[active, :1] * np.array([[.02, -.02]])
+    target = original.copy()
+    target[:, active] += offset.T
+    examples = [{"id":"reader-one", "actor":"reader-one", "mel":mel, "original":original, "target":target},
+                {"id":"reader-two", "actor":"reader-two", "mel":mel, "original":original, "target":target}]
+
+    fit = fit_correction(examples, alpha=1e-10)
+
+    np.testing.assert_allclose(features[active] @ fit["coef"].T + fit["bias"], offset, atol=1e-8)
+
+
 @pytest.mark.parametrize(("source", "seconds"), [
     ('{\n  "earlier_validation_seconds": 2664\n}\n', 2664),
     ('{"earlier_validation_seconds": 2000}\n\n{"earlier_validation_seconds": 3000}\n', 2500),

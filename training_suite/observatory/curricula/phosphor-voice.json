@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 524,
+  "revision": 527,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2513,8 +2513,26 @@
     {
       "id": "parity-native-whisper-spectral-dynamics",
       "title": "Train whisper spectral transitions and check graded word retention",
+      "status": "failed",
+      "note": "The checkpoint reproduced byte for byte. On 21 development cases, the fit ordered 19 controls versus 18 for the prior guard. Unit-strength CTC edits rose from 29 to 35 and Whisper edits fell from 11 to eight. Half-strength CTC improved from 31 to 28. The candidate missed word retention. GPU 2 released and Chromium verified all 105 paired listening clips."
+    },
+    {
+      "id": "parity-native-whisper-phone-gradient",
+      "title": "Verify a phonetic retention loss at fixed whisper strength",
+      "status": "done",
+      "note": "The common descent direction and finer numerical mesh verified all four original training cases. Phonetic drift fell at both strengths on 4/4. Correction norm stayed fixed and protected frames were exact. This verifies a component gradient with stock excitation. Native generation and word retention still need evaluation."
+    },
+    {
+      "id": "parity-native-whisper-phone-targets",
+      "title": "Capture phonetic retention targets for the admitted whisper training set",
       "status": "running",
-      "note": "Fit within-word changes in the native spectral residual alongside the original frame objective. Select the positive loss weight with training-only script folds. Compare the frozen strengths and both word clocks on the opened development set. Keep the independent pilot out of training and selection."
+      "note": "Run the validated two-strength phone gradient on all 26 admitted native training mels. Save a proposed correction only when the numerical and protected-frame checks pass. Preserve the original residual for every case without an admitted phone update."
+    },
+    {
+      "id": "parity-native-whisper-phone-distillation",
+      "title": "Fit the causal whisper head on checked phonetic corrections",
+      "status": "waiting",
+      "note": "Wait for all original training targets. Compare ridge strengths using disjoint training scripts and the exact native activity and voicing guard. Advance a checkpoint only when it predicts the checked updates better than the parent on those training folds. The independent pilot stays outside fitting."
     },
     {
       "id": "voice-evaluation-presentation",

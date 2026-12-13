@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import sys
 
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
@@ -54,12 +54,16 @@ class WordConditioningReplay:
 
         engine.Render = RenderWithWordControl
 
-    def begin(self, mode, positions):
+    def begin(self, mode, positions, *, collect=False):
         if self.pending is not None or self.mode is not None:
             raise RuntimeError("The previous native adapter trace is still open")
+        if collect and mode not in ("stock", "word-codes"):
+            raise ValueError("Training capture requires stock detail and verified hard codes")
         if mode == "stock":
             self.windows.clear()
         self.mode, self.positions = mode, positions
+        self.collect = collect
+        self.emitted_codes, self.emitted_conditioning = [], []
         self.index = 0
         self.focus_rows = 0
 
@@ -67,6 +71,14 @@ class WordConditioningReplay:
         if self.pending is not None:
             raise RuntimeError("A native adapter output was not consumed")
         self.pending = result
+
+    def collect_window(self, plan, codes, conditioning):
+        start, _, first, last = plan
+        slots = torch.arange(4 * first, 4 * last, device=codes.device)
+        keep = slots % 26 != 25
+        low, high = 4 * (first - start), 4 * (last - start)
+        self.emitted_codes.append(codes[:, low:high][:, keep].cpu())
+        self.emitted_conditioning.append(conditioning[:, :, 2 * low:2 * high][:, :, keep.repeat_interleave(2)].cpu())
 
     def condition(self, conditioning, plan):
         if self.pending is None or self.mode is None:
@@ -80,22 +92,29 @@ class WordConditioningReplay:
                 or logits.shape[::2] != (1, 4 * (stop - start))):
             raise ValueError("Native E2 conditioning does not match the audited window geometry")
         if self.mode == "stock":
-            self.windows.append((tuple(plan), released.clone(), residual.clone()))
+            codes = logits.argmax(dim=1) if self.collect else None
+            self.windows.append((tuple(plan), released.clone(), residual.clone(), codes))
+            if self.collect:
+                self.collect_window(plan, codes, conditioning)
             return conditioning
-        stock_plan, stock, stock_residual = self.windows[self.index]
+        stock_plan, stock, stock_residual, stock_codes = self.windows[self.index]
         self.index += 1
         if stock_plan != tuple(plan):
             raise ValueError("Fitted and stock adapter windows have different schedules")
         if self.mode == "fitted":
             return conditioning
-        mask = window_focus(self.positions, start, stop).repeat_interleave(2)
+        slots = window_focus(self.positions, start, stop)
+        mask = slots.repeat_interleave(2)
         span = slice(8 * (first - start), 8 * (last - start))
         self.focus_rows += int(mask[span].sum())
         if self.mode == "word-codes":
             codes = logits.argmax(dim=1)
             conditioning = (self.adapter.pla(self.adapter.emb(codes)).repeat_interleave(2, dim=1)
                             + stock_residual).transpose(1, 2)
-        return torch.where(mask[None, None, :], conditioning, stock)
+        result = torch.where(mask[None, None, :], conditioning, stock)
+        if self.collect:
+            self.collect_window(plan, torch.where(slots[None, :], codes, stock_codes), result)
+        return result
 
     def finish(self):
         mode = self.mode
@@ -104,6 +123,32 @@ class WordConditioningReplay:
                 or (mode != "stock" and self.index != len(self.windows))
                 or (mode in CONTROLS and self.focus_rows != 2 * len(self.positions))):
             raise RuntimeError("The native condition trace did not cover the full registered word and schedule")
+        if self.collect:
+            return {"speech_token": torch.cat(self.emitted_codes, dim=1).contiguous(),
+                    "mel_conditioning": torch.cat(self.emitted_conditioning, dim=2)[0].contiguous()}
+
+
+def admitted_targets(args, contract):
+    selection = read_pinned(args.admission, args.admission_sha256)
+    replay = read_pinned(args.replay / "manifest.json", args.replay_sha256)
+    planned = contract["planned_recordings"]
+    rows = {row["id"]: row for row in selection["rows"]}
+    waveforms = {row["id"]: row["arms"] for row in replay["rows"]}
+    paired = [key for pair in selection["pairs"] if pair["admitted"] for key in pair["ids"]]
+    if (not rows or len(rows) != len(selection["rows"]) or len(rows) != len(paired)
+            or rows.keys() != set(paired) or any(key not in planned for key in rows)
+            or selection["planned_recordings"] != planned or selection["replay_sha256"] != args.replay_sha256
+            or list(waveforms) != planned
+            or any(replay.get(key) != contract[key] for key in ("raw_fit_sha256", "raw_render_sha256",
+                                                                "raw_comparison_sha256", "native_source_sha256"))
+            or replay.get("preserve_edge_codes", 0) != 0 or "word-codes" not in replay["conditions"]):
+        raise ValueError("Training targets require the registered complete pairs and original word-code replay")
+    for key, row in rows.items():
+        name = row["arm"]
+        if (name not in ("stock", "word-codes") or row["waveform_sha256"] != waveforms[key][name]["sha256"]
+                or row["samples"] != waveforms[key][name]["samples"]):
+            raise ValueError(f"Admitted waveform differs from the measured replay for {key}")
+    return rows
 
 
 def checked_inputs(args, records):
@@ -135,7 +180,7 @@ def checked_inputs(args, records):
     return plan, fitted, waveforms, contract
 
 
-def compare(args, source, records, fitted, waveforms, contract):
+def compare(args, source, records, fitted, waveforms, contract, *, targets=None):
     if (not args.gpu or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1):
         raise RuntimeError("Acoustic control replay requires exactly its broker-scoped CUDA device")
     capability = torch.cuda.get_device_properties(0).total_memory
@@ -157,11 +202,17 @@ def compare(args, source, records, fitted, waveforms, contract):
     trace = WordConditioningReplay(engine, core)
     (args.out / "ready").touch()
     results = []
-    names = ("stock", "fitted", *contract["conditions"])
+    exported = []
+    total = len(targets) if targets else len(records)
     try:
-        for number, (entry, fit_row, raw) in enumerate(zip(records, fitted["rows"], waveforms["rows"], strict=True), 1):
+        for entry, fit_row, raw in zip(records, fitted["rows"], waveforms["rows"], strict=True):
             index, case, native, timing = entry
             key = case["id"]
+            selected = targets.get(key) if targets else None
+            if targets and selected is None:
+                continue
+            names = (("stock", "fitted", *contract["conditions"]) if selected is None else
+                     ("stock",) if selected["arm"] == "stock" else ("stock", selected["arm"]))
             filename = f"{key}-{ARM}.safetensors"
             fitted_path = args.run / "fit" / filename
             target = fit_row["arms"][ARM]
@@ -177,11 +228,11 @@ def compare(args, source, records, fitted, waveforms, contract):
             result = {}
             for name in names:
                 frames = stock if name == "stock" else edited
-                trace.begin(name, positions)
+                trace.begin(name, positions, collect=selected is not None)
                 torch.manual_seed(source["seed"] + index)
                 pcm = replay_latents(core, engine, native["language"], frames, native["native_adapter_plans"],
                                      native["native_decoder_batches"])
-                trace.finish()
+                emitted = trace.finish()
                 path = args.out / key / f"{name}.wav"
                 _wav(path, pcm)
                 sha = digest(path)
@@ -189,15 +240,36 @@ def compare(args, source, records, fitted, waveforms, contract):
                 if len(pcm) != 2 * native["replay_samples"] or (expected and sha != expected["sha256"]):
                     raise RuntimeError(f"Archived native replay or original sample length changed for {key}/{name}")
                 result[name] = {"file": str(path.relative_to(args.out)), "sha256": sha, "samples": len(pcm) // 2}
+                if selected and name == selected["arm"]:
+                    count = timing["stock_codes"]
+                    if (sha != selected["waveform_sha256"] or len(pcm) != 2 * selected["samples"]
+                            or emitted["speech_token"].shape != (1, count)
+                            or emitted["mel_conditioning"].shape != (80, 2 * count)
+                            or not torch.isfinite(emitted["mel_conditioning"]).all()):
+                        raise RuntimeError(f"Captured conditioning does not reproduce the admitted waveform for {key}")
+                    features = args.out / key / "target.safetensors"
+                    save_file(emitted, str(features))
+                    exported.append({**selected, "file": str(features.relative_to(args.out)),
+                                     "sha256": digest(features), "codes": count, "focus_code_indices": editable})
             results.append({"id": key, "reference": case["reference"], "arms": result})
-            print(f"{number}/{len(records)} {key} exact archived stock and fitted controls", flush=True)
+            print(f"{len(results)}/{total} {key} exact native replay", flush=True)
     finally:
         trace.hook.remove()
         with core.cv:
             core.stop = True
             core.cv.notify_all()
         core.th.join(timeout=3)
-    write_json(args.out / "manifest.json", {**contract, "rows": results})
+    if targets:
+        if {row["id"] for row in exported} != targets.keys():
+            raise RuntimeError("Target capture did not cover every admitted reading")
+        write_json(args.out / "targets.json", {
+            "scope": "E2 features from byte-exact replays of admitted training waveforms",
+            "admission_sha256": args.admission_sha256, "reference_replay_sha256": args.replay_sha256,
+            "native_source_sha256": contract["native_source_sha256"],
+            "script_sha256": contract["script_sha256"], "rows": exported,
+        })
+    else:
+        write_json(args.out / "manifest.json", {**contract, "rows": results})
 
 
 def split_controls(args, contract, plan, archived):
@@ -232,7 +304,7 @@ def split_controls(args, contract, plan, archived):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("register", "render", "split"))
+    parser.add_argument("phase", choices=("register", "render", "split", "capture-targets"))
     for name in ("run", "registration", "clock", "model", "upstream", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("registration-sha256", "clock-sha256", "native-source-sha256"):
@@ -241,6 +313,8 @@ def main():
     parser.add_argument("--memory-mib", type=int)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--replay-sha256")
+    parser.add_argument("--admission", type=Path)
+    parser.add_argument("--admission-sha256")
     parser.add_argument("--control", choices=CONTROLS, action="append")
     parser.add_argument("--preserve-edge-codes", type=int, default=0)
     args = parser.parse_args()
@@ -252,6 +326,10 @@ def main():
         write_json(args.out, contract)
     elif args.phase == "render":
         compare(args, source, records, fitted, waveforms, contract)
+    elif args.phase == "capture-targets":
+        if not all((args.admission, args.admission_sha256, args.replay, args.replay_sha256)) or args.preserve_edge_codes:
+            parser.error("target capture requires the sealed training admission and its original decoder replay")
+        compare(args, source, records, fitted, waveforms, contract, targets=admitted_targets(args, contract))
     else:
         if not args.replay or not args.replay_sha256:
             parser.error("splitting requires the sealed control render")

@@ -48,6 +48,84 @@ def link(source, expected, destination):
     os.link(source, destination)
 
 
+def shared_base(inputs, out):
+    base = read_ref(inputs["broad_targets"])
+    base_dir = Path(inputs["broad_targets"]["path"]).parent
+    split = read_ref(inputs["broad_split"])
+    split_rows(base, split)
+    for row in base["rows"]:
+        file = row["fitted_file"]
+        if file != f'{row["pair"]["id"]}.safetensors' or Path(file).name != file:
+            raise ValueError("Unexpected broad target filename")
+        link(base_dir / file, row["fitted_sha256"], out / file)
+    return list(base["rows"]), split["groups"]
+
+
+def write_corpus(args, inputs, rows, combined, **provenance):
+    pair_path = args.out / "pairs.json"
+    write_json(pair_path, [row["pair"] for row in rows])
+    pair_pin = digest(pair_path)
+    targets = {"audit_sha256": inputs["audit"]["sha256"], "completed": len(rows), "pairs_sha256": pair_pin,
+               "scope": "Broad supervised speech targets and local phonetic targets for shared training",
+               "contextual_registration_sha256": args.registration_sha256, "rows": rows, **provenance}
+    train_ids = set(combined["train"])
+    split = {"pairs_sha256": pair_pin, "groups": combined,
+             "train_sources": {row["pair"]["id"]: row["pair"]["human_features_sha256"]
+                               for row in rows if row["pair"]["id"] in train_ids}}
+    split_rows(targets, split)
+    audit = read_ref(inputs["audit"])
+    read_rehearsal(Path(inputs["rehearsal"]["path"]), inputs["rehearsal"]["sha256"], audit, split)
+    write_json(args.out / "targets.json", targets)
+    write_json(args.out / "split.json", split)
+
+
+def assemble_paired(args):
+    registration = read_pinned(args.registration, args.registration_sha256)
+    admitted = read_pinned(args.paired_admission, args.paired_admission_sha256)
+    captured = read_pinned(args.paired_capture, args.paired_capture_sha256)
+    inputs = registration["inputs"]
+    contextual = read_ref(inputs["contextual"])
+    root = Path(inputs["contextual"]["path"]).parent
+    source = read_pinned(root / "latent/source.json", captured["native_source_sha256"])
+    native = read_pinned(root / "latent/summary.json", contextual["native_summary_sha256"])
+    chosen = {row["id"]: row for row in admitted["rows"]}
+    captured_ids = [row["id"] for row in captured["rows"]]
+    if (captured["admission_sha256"] != args.paired_admission_sha256
+            or captured["reference_replay_sha256"] != admitted["replay_sha256"]
+            or not chosen or captured_ids != list(chosen)
+            or not chosen.keys() <= set(registration["partitions"]["train"])
+            or source["sample_rate_hz"] != 24000):
+        raise ValueError("Acoustic targets must match the admitted training readers and native replay")
+    args.out.mkdir()
+    rows, base = shared_base(inputs, args.out)
+    cases = {row["id"]: row for row in contextual["cases"]}
+    timings = {row["id"]: row for row in native["rows"]}
+    for measured in captured["rows"]:
+        key = measured["id"]
+        case, original = cases[key], timings[key]
+        source_pcm = chosen[key]
+        source_frames = root / case["native_latent"]
+        file = f"{key}.safetensors"
+        features = (args.paired_capture.parent / measured["file"]).resolve(strict=True)
+        if (not features.is_relative_to(args.paired_capture.resolve().parent)
+                or any(measured[field] != source_pcm[field] for field in ("waveform_sha256", "samples", "arm"))
+                or measured["samples"] != original["replay_samples"] or measured["samples"] != 960 * measured["codes"]
+                or digest(features) != measured["sha256"]):
+            raise ValueError(f"Native target provenance changed for {key}")
+        link(source_frames, case["latent_sha256"], args.out / file)
+        frames = original["latent_shape"][0]
+        pair = {"id": key, "speaker": f'libritts-r:{case["reader"]}', "target_frames": frames,
+                "human_features": str(features), "human_features_sha256": measured["sha256"],
+                "target_codes": measured["codes"], "text_alignment": duration_aligned_cursors(
+                    original["text_alignment"], frames, frames),
+                "compiled_text_file": str(source_frames), "compiled_text_sha256": case["latent_sha256"],
+                "focus_code_indices": measured["focus_code_indices"], "native_conditioning_target": True}
+        rows.append({"pair": pair, "fitted_file": file, "fitted_sha256": case["latent_sha256"]})
+    groups = {"train": base["train"] + captured_ids, "validation": base["validation"]}
+    write_corpus(args, inputs, rows, groups, paired_capture_sha256=args.paired_capture_sha256,
+                 paired_admission_sha256=args.paired_admission_sha256)
+
+
 def assemble(args):
     registration = read_pinned(args.registration, args.registration_sha256)
     comparison = read_pinned(args.comparison, args.comparison_sha256)
@@ -69,22 +147,14 @@ def assemble(args):
     if selected is None:
         return
 
-    base = read_ref(inputs["broad_targets"])
-    base_dir = Path(inputs["broad_targets"]["path"]).parent
-    base_split = read_ref(inputs["broad_split"])
+    fitted_rows, base_groups = shared_base(inputs, args.out)
     contextual = read_ref(inputs["contextual"])
     context_dir = Path(inputs["contextual"]["path"]).parent
     stock = read_pinned(context_dir / "latent/summary.json", contextual["native_summary_sha256"])
     by_native = {row["id"]: row for row in stock["rows"]}
     by_inverse = {row["id"]: row for row in inverse["rows"]}
     by_case = {row["id"]: row for row in contextual["cases"]}
-    combined = {part: base_split["groups"][part] + new_split[part] for part in ("train", "validation")}
-    fitted_rows = list(base["rows"])
-    for row in fitted_rows:
-        file = row["fitted_file"]
-        if file != f'{row["pair"]["id"]}.safetensors' or Path(file).name != file:
-            raise ValueError("Unexpected broad target filename")
-        link(base_dir / file, row["fitted_sha256"], args.out / file)
+    combined = {part: base_groups[part] + new_split[part] for part in ("train", "validation")}
 
     for key in new_split["train"] + new_split["validation"]:
         case, native, fitted = by_case[key], by_native[key], by_inverse[key]["arms"][selected]
@@ -100,27 +170,23 @@ def assemble(args):
                 "compiled_text_file": str(native_path), "compiled_text_sha256": case["latent_sha256"],
                 "focus_code_indices": case["word_code_indices"]}
         fitted_rows.append({"pair": pair, "fitted_file": file, "fitted_sha256": fitted["sha256"]})
-    pair_path = args.out / "pairs.json"
-    write_json(pair_path, [row["pair"] for row in fitted_rows])
-    pair_pin = digest(pair_path)
-    targets = {"audit_sha256": inputs["audit"]["sha256"], "completed": len(fitted_rows), "pairs_sha256": pair_pin,
-               "scope": "Broad supervised speech targets and local phonetic targets for shared training",
-               "contextual_registration_sha256": args.registration_sha256, "rows": fitted_rows}
-    train_ids = set(combined["train"])
-    split = {"pairs_sha256": pair_pin, "groups": combined,
-             "train_sources": {row["pair"]["id"]: row["pair"]["human_features_sha256"]
-                               for row in fitted_rows if row["pair"]["id"] in train_ids}}
-    split_rows(targets, split)
-    audit = read_ref(inputs["audit"])
-    read_rehearsal(Path(inputs["rehearsal"]["path"]), inputs["rehearsal"]["sha256"], audit, split)
-    write_json(args.out / "targets.json", targets)
-    write_json(args.out / "split.json", split)
+    write_corpus(args, inputs, fitted_rows, combined)
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    for name in ("registration", "comparison", "inverse", "out"):
+    for name in ("registration", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    for name in ("registration-sha256", "comparison-sha256", "inverse-sha256"):
-        parser.add_argument(f"--{name}", required=True)
-    assemble(parser.parse_args())
+    parser.add_argument("--registration-sha256", required=True)
+    for name in ("comparison", "inverse", "paired-capture", "paired-admission"):
+        parser.add_argument(f"--{name}", type=Path)
+        parser.add_argument(f"--{name}-sha256")
+    args = parser.parse_args()
+    if any((args.paired_capture, args.paired_admission, args.paired_capture_sha256, args.paired_admission_sha256)):
+        if not all((args.paired_capture, args.paired_admission, args.paired_capture_sha256, args.paired_admission_sha256)):
+            parser.error("paired training requires the sealed admission and captured features")
+        assemble_paired(args)
+    else:
+        if not all((args.comparison, args.inverse, args.comparison_sha256, args.inverse_sha256)):
+            parser.error("inverse training requires the sealed comparison and fit")
+        assemble(args)

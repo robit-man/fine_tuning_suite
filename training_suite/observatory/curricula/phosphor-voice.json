@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 388,
+  "revision": 390,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -344,6 +344,26 @@
       "title": "Protect original word onsets and offsets in code-only replay",
       "status": "failed",
       "note": "Protecting two original 40 ms speech codes at each edge recovered 7 of 10 complete pronunciation pairs and preserved total word retention. Exact local readings were 18 of 20 under CTC and 19 of 20 under Whisper, each one below stock. The target failed admission."
+    },
+    {
+      "id": "expression-human-contextual-stress-paired-targets",
+      "title": "Capture both readings from verified training pairs",
+      "status": "done",
+      "note": "Seven complete pairs passed the per-recording word guards. All 14 original-decoder waveforms matched the measured PCM byte-for-byte, and their native hard codes and acoustic conditioning are captured. The original whole-arm comparison still missed."
+    },
+    {
+      "id": "expression-human-contextual-stress-paired-shared-fit",
+      "title": "Train contextual pronunciation with verified native acoustic targets",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "note": "Train a single shared projection with 14 admitted readings, the existing broad corpus and both native rehearsal pools. Keep the calibration speakers and frozen evaluation out of training."
+    },
+    {
+      "id": "expression-human-contextual-stress-paired-shared-evaluation",
+      "title": "Evaluate the paired-target fit on the frozen native panel",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "note": "Generate the original 91-case panel with the default cloned voice and identical settings in both arms. Score unseen pronunciations, exact words, clone similarity, terminal stalls and the independent delivery controls."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

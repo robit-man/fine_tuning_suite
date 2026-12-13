@@ -35,6 +35,7 @@ CODEC_WEIGHT = {"latent": 0.0, "latent-and-codec": 0.1}
 REHEARSAL_ARM = "latent-and-codec-rehearsal"
 REHEARSAL_WEIGHT = .5
 REHEARSAL_ACOUSTIC_WEIGHT = .1
+NATIVE_CONDITIONING_WEIGHT = .1
 ACOUSTIC_REHEARSAL_LOSSES = ("acoustics", "spectral")
 
 
@@ -49,6 +50,7 @@ class NativeFrames:
 class Utterance(NativeFrames):
     labels: Tensor
     focus: Tensor | None = None
+    native_conditioning: Tensor | None = None
 
 
 def load_manifest(path: Path, expected: str) -> dict:
@@ -132,7 +134,8 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
     verify(fitted_path, row["fitted_sha256"])
     verify(feature_path, pair["human_features_sha256"])
     fitted = load_file(fitted_path, device="cuda")["frames"].float()
-    labels = load_file(feature_path, device="cuda")["speech_token"].flatten().long()
+    features = load_file(feature_path, device="cuda")
+    labels = features["speech_token"].flatten().long()
     clock = pair["text_alignment"]
     if (len(fitted) != pair["target_frames"] or labels.shape != (pair["target_codes"],) or not labels.numel()):
         raise ValueError("fitted human frames and speech codes differ from their verified source")
@@ -150,7 +153,12 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
     if "focus_code_indices" in pair:
         focus, focus_frames = focus_masks(pair["focus_code_indices"], len(labels), len(fitted), fitted.device)
         fitted = torch.where(focus_frames[:, None], fitted, stock)
-    return Utterance(hidden, stock, fitted, labels, focus)
+    conditioning = None
+    if pair.get("native_conditioning_target"):
+        conditioning = features["mel_conditioning"]
+        if focus is None or conditioning.shape != (80, 2 * len(labels)) or not conditioning.isfinite().all():
+            raise ValueError("Native conditioning targets require the original two-row speech-code clock")
+    return Utterance(hidden, stock, fitted, labels, focus, conditioning)
 
 
 def focus_masks(indices, codes, frames, device):
@@ -280,6 +288,16 @@ def focused_codec_terms(adapter, logits, utterance):
     return target, outside
 
 
+def focused_conditioning_loss(predicted, target, focus):
+    inside = focus.repeat_interleave(2)
+    losses = []
+    for region in (inside, ~inside):
+        desired = target[:, region].float()
+        scale = desired.square().mean().sqrt().clamp_min(.1)
+        losses.append(F.smooth_l1_loss(predicted[:, region].float() / scale, desired / scale))
+    return sum(losses)
+
+
 @torch.no_grad()
 def evaluate(projection, utterances, adapter, scale, tail, *, human_latent_weight=1.):
     residual = lexical = selection_codec = 0.
@@ -356,11 +374,15 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
     predicted = predict(projection, utterance, scale, tail)
     loss = human_latent_weight * F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
     loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
+    if codec_weight or utterance.native_conditioning is not None:
+        logits, conditioning, _ = emit(adapter, predicted, len(utterance.labels))
     if codec_weight:
-        logits = emit(adapter, predicted, len(utterance.labels))[0]
         terms = (F.cross_entropy(logits, utterance.labels) if utterance.focus is None
                  else sum(focused_codec_terms(adapter, logits, utterance)))
         loss += codec_weight * terms
+    if utterance.native_conditioning is not None:
+        loss += NATIVE_CONDITIONING_WEIGHT * focused_conditioning_loss(
+            conditioning, utterance.native_conditioning, utterance.focus)
     loss.backward()
     if replay is not None:
         prediction = predict(projection, replay, scale, tail)
@@ -633,6 +655,10 @@ def train(args):
                 "voice_sha256": audit["conditioning"]["sha256"], "rank": args.rank,
                 "epochs": args.epochs, "learning_rate": args.rate, "seed": args.seed,
                 "human_latent_weight": args.human_latent_weight}
+    conditioning_targets = sum(bool(row["pair"].get("native_conditioning_target")) for row in targets["rows"])
+    if conditioning_targets:
+        contract.update(native_conditioning_targets=conditioning_targets,
+                        native_conditioning_weight=NATIVE_CONDITIONING_WEIGHT)
     if rehearsal_sources:
         contract.update(rehearsal_sha256=args.rehearsal_sha256, rehearsal_weight=args.rehearsal_weight,
                         rehearsal_loss=args.rehearsal_loss,

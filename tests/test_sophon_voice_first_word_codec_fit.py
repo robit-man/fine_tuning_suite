@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -8,6 +9,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 import fit_talker_code_targets as targets
 from fit_contextual_stock_clock import mapped_focus_codes
+from fit_shared_talker import focused_conditioning_loss
 from replay_contextual_word_conditioning import WordConditioningReplay, interior_word_codes, window_focus
 
 
@@ -100,6 +102,45 @@ def test_word_edges_have_no_candidate_code_replacements():
     assert interior_word_codes(positions, 2) == [25, 26, 27, 28]
     with pytest.raises(ValueError, match="no editable interior"):
         interior_word_codes(positions, 4)
+
+
+def test_training_capture_keeps_original_code_order_and_conditioning():
+    trace = object.__new__(WordConditioningReplay)
+    trace.pending, trace.mode, trace.windows = None, None, []
+    trace.adapter = SimpleNamespace(emb=lambda codes: codes[..., None].expand(-1, -1, 80), pla=lambda values: values)
+    focus = torch.tensor([24, 25])
+    plan = (0, 7, 0, 7)
+    detail = torch.full((1, 56, 80), .25)
+    stock = detail.transpose(1, 2).contiguous()
+    stock_logits = torch.zeros((1, 2, 28))
+    stock_logits[:, 0] = 1
+    trace.begin("stock", focus, collect=True)
+    trace.capture(None, None, (stock_logits, stock, detail))
+    trace.condition(stock, plan)
+    baseline = trace.finish()
+
+    fitted = stock + 1
+    trace.begin("word-codes", focus, collect=True)
+    trace.capture(None, None, (stock_logits.flip(1), fitted, detail))
+    trace.condition(fitted, plan)
+    target = trace.finish()
+
+    assert baseline["speech_token"].count_nonzero() == 0
+    assert target["speech_token"].shape == (1, 27)
+    assert target["speech_token"][0].nonzero().flatten().tolist() == focus.tolist()
+    expected = .25 + target["speech_token"].repeat_interleave(2, dim=1).expand(80, -1)
+    assert torch.equal(target["mel_conditioning"], expected)
+
+
+def test_native_conditioning_penalizes_changes_both_inside_and_outside_the_word():
+    focus = torch.tensor([False, True, False])
+    desired = torch.ones(80, 6)
+    actual = desired.clone()
+    assert focused_conditioning_loss(actual, desired, focus) == 0
+    actual[:, 2] = 2
+    changed_word = focused_conditioning_loss(actual, desired, focus)
+    actual[:, 5] = 2
+    assert 0 < changed_word < focused_conditioning_loss(actual, desired, focus)
 
 
 def test_word_conditioning_restores_stock_rows_outside_the_word():

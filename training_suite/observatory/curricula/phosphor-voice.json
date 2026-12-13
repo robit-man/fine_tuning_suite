@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 339,
+  "revision": 345,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1396,6 +1396,27 @@
       "note": "The differentiable path reproduced original CPU waveforms on 14 scripts. Across 58 equal-clock contrasts, regenerated-excitation gradients had 1.927 dB error at the 1% fraction versus 0.253 dB fixed excitation. The paired error increase was 0.482 to 2.947 dB. Do not use the regenerated-excitation direction for fit updates."
     },
     {
+      "id": "delivery-native-phrase-energy-phase-average",
+      "title": "Test whether phase averaging stabilizes the vocoder training direction",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "The corrected absolute-phase audit changed all 42 alternate renders and restored production PCM exactly. At the 1% step, direction agreement rose from 29 to 36 of 58 and error fell from 0.253 to 0.231 dB. Paired error change interval was -0.0529 to -0.0036 dB. The first seed-only variation had no effect and remains in the receipts."
+    },
+    {
+      "id": "delivery-native-phrase-energy-phase-average-fresh-mels",
+      "title": "Check the phase-averaged direction on the separate replay archive",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Scored all four matching-clock contrasts and retained the 44 clock exclusions. At the smallest step, fixed and averaged errors were 0.2564 and 0.2575 dB, with 3 of 4 and 2 of 4 correct signs. This auxiliary subset does not reproduce the development improvement. The native-conditioning proof is queued."
+    },
+    {
+      "id": "delivery-native-phrase-energy-phase-average-native-proof",
+      "title": "Verify phase-averaged directions through native Talker conditioning",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Use 37 unchanged warm references across six styles and a direction pinned from the earlier lexical fit. Compare fixed and phase-averaged derivatives with actual small conditioning changes at the original mel clock. Apply no candidate updates or deployable checkpoint changes."
+    },
+    {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",
       "title": "Find fresh matched recordings for protected delivery transfer",
       "status": "done",
@@ -1559,9 +1580,9 @@
     {
       "id": "delivery-native-phrase-energy-actor-balanced-guard",
       "title": "Train guarded style updates with protection for each actor",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 25,
-      "note": "The laughing supplement admitted two proposal and four transfer cases for the missing actor. Verify their frame targets and exact mel replay before fitting. Require improvement on both actors' proposals, then score disjoint transfer."
+      "note": "Scored 40 proposal and 37 transfer scripts across both actors. None of the 24 tested fractions passed both actors' original waveform and protection checks. All 37 transfer baselines scored, the original 51 optimizer cases remained sealed, and GPU 2 released."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-limited-guard",
@@ -1573,9 +1594,16 @@
     {
       "id": "delivery-native-phrase-energy-guarded-optimizer-review",
       "title": "Qualify the guarded update on the original reserved optimizer split",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 10,
-      "note": "Open exactly 51 original held scripts only after a complete transfer pass and verified GPU release. Score the warm start and sealed candidate with the original combined, voicing, energy and word-pitch criteria, plus lexical replay preservation."
+      "note": "Transfer produced no eligible update. The original 51 reserved optimizer scripts remain sealed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-word-envelope-probe",
+      "title": "Fit a bounded native word-level energy predictor",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Measured 144 held words across 34 scripts. The learned predictor moved equal-script MAE from 2.952 to 2.920 dB, with a paired change interval of -0.193 to +0.112 dB. It missed the independent actuator admission criterion."
     },
     {
       "id": "delivery-native-phrase-generated",

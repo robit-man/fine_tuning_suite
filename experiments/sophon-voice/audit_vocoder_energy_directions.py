@@ -34,7 +34,39 @@ def excitation_response(model, source, mel):
     return model.decode(features, excitation, finalize=True).squeeze(0)
 
 
-def stock_gradients(model, source, base, weights, *, differentiate_excitation=False):
+@torch.no_grad()
+def phase_render(model, source, mel, phase=None):
+    source._abs = [(None, None, True, 0)] if phase is None else [(0, phase, True, 0)]
+    try:
+        waveform, excitation = model.inference.__wrapped__(model, mel.unsqueeze(0), finalize=True)
+        return waveform.squeeze(0), excitation, source._cum_out[0, 0].clone()
+    finally:
+        source._abs = None
+        source._cum_out = None
+
+
+def phase_averaged_slope(model, source, mel, original, unshifted):
+    """Average the fixed-excitation slope over four initial harmonic phases."""
+    baseline, _, initial = phase_render(model, source, mel)
+    torch.testing.assert_close(baseline, original, rtol=0, atol=0)
+    slopes = [unshifted]
+    changed = 0
+    for offset in (.25, .5, .75):
+        phase = initial.clone()
+        phase[1:] += offset / source.upsample_scale
+        shifted, excitation, _ = phase_render(model, source, mel, phase)
+        if torch.equal(shifted, original):
+            slopes.append(unshifted)
+            continue
+        changed += 1
+        waveform = model.decode(mel.unsqueeze(0), excitation, finalize=True).squeeze(0)
+        torch.testing.assert_close(waveform.detach(), shifted, rtol=0, atol=0)
+        slope, = torch.autograd.grad(differentiable_spread(waveform), mel)
+        slopes.append(slope)
+    return torch.stack(slopes).mean(0), changed
+
+
+def stock_gradients(model, source, base, weights, *, differentiate_excitation=False, phase_average=False):
     with torch.no_grad():
         audio, excitation = vocode(model, source, base)
         fixed_audio = model.decode(base.unsqueeze(0), excitation, finalize=True).squeeze(0)
@@ -49,9 +81,15 @@ def stock_gradients(model, source, base, weights, *, differentiate_excitation=Fa
         full = excitation_response(model, source, mel)
         torch.testing.assert_close(full.detach(), audio, rtol=0, atol=0)
         gradients["vocoder_with_excitation"], = torch.autograd.grad(differentiable_spread(full), mel)
+    phase_changes = None
+    if phase_average:
+        gradients["phase_averaged_vocoder"], phase_changes = phase_averaged_slope(model, source, mel, audio, vocoder)
+        with torch.no_grad():
+            restored, _ = vocode(model, source, base)
+            torch.testing.assert_close(restored, audio, rtol=0, atol=0)
     if any(not torch.isfinite(gradient).all() or gradient.norm() <= 0 for gradient in gradients.values()):
         raise ValueError("Expected finite, nonzero energy gradients from all registered objectives")
-    return anchor, excitation, gradients
+    return anchor, excitation, gradients, phase_changes
 
 
 def perturb(model, source, base, delta, anchor, excitation, gradients, scales):
@@ -87,6 +125,9 @@ def metrics(rows, scales, methods=GRADIENTS):
             if "vocoder_with_excitation" in methods:
                 result["references"][name]["excitation_minus_fixed_error_ci95_db"] = paired_ci(
                     errors["vocoder_with_excitation"], errors["vocoder"], scripts)
+            if "phase_averaged_vocoder" in methods:
+                result["references"][name]["phase_average_minus_fixed_error_ci95_db"] = paired_ci(
+                    errors["phase_averaged_vocoder"], errors["vocoder"], scripts)
         output.append(result)
     return output
 
@@ -130,14 +171,17 @@ def run(args):
     model, source = load_model(Path(capture["upstream"]), audit, Path(capture["weights"]), capture["phase_seed"])
     contrasts = {(row["id"], row["arm"]): row for row in previous["rows"]}
     matched = set(eligible)
-    results = []
+    results, phase_support = [], {}
     for row in rows:
         names = [name for name in row["arms"] if (row["id"], name) in matched]
         if not names:
             continue
         base = torch.from_numpy(load_mel(sources[row["arms"]["stock"]["waveform"]]).copy())
-        anchor, excitation, gradients = stock_gradients(model, source, base, mel_weights,
-                                                        differentiate_excitation=args.differentiate_excitation)
+        anchor, excitation, gradients, phase_changes = stock_gradients(
+            model, source, base, mel_weights, differentiate_excitation=args.differentiate_excitation,
+            phase_average=args.phase_average)
+        if phase_changes is not None:
+            phase_support[row["id"]] = phase_changes
         for name in names:
             target = torch.from_numpy(load_mel(sources[row["arms"][name]["waveform"]]).copy())
             record = perturb(model, source, base, target - base, anchor, excitation, gradients, scales)
@@ -145,9 +189,15 @@ def run(args):
             results.append({"id": row["id"], "style": row["style"], "script": row["script"], "arm": name,
                             "native_full_change_db": comparison["observed_db"], **record})
             print(f"{len(results)}/{len(eligible)} {row['id']} {name} energy direction measured", flush=True)
-    methods = (*GRADIENTS, "vocoder_with_excitation") if args.differentiate_excitation else GRADIENTS
+    methods = GRADIENTS
+    if args.differentiate_excitation:
+        methods += ("vocoder_with_excitation",)
+    if args.phase_average:
+        if not any(phase_support.values()):
+            raise ValueError("None of the diagnostic shifts changed the waveform")
+        methods += ("phase_averaged_vocoder",)
     write_json(args.out, {"scope": plan["scope"], "plan_sha256": args.plan_sha256, "script_sha256": digest(Path(__file__)),
-                          "gradient_methods": methods,
+                          "gradient_methods": methods, "phase_shifts_changing_audio_by_anchor": phase_support,
                           "archived_contrasts": 288, "eligible": len(results), "excluded": excluded,
                           "scripts": len({row["script"] for row in results}), "metrics": metrics(results, scales, methods),
                           "rows": results})
@@ -160,4 +210,5 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--differentiate-excitation", action="store_true")
+    parser.add_argument("--phase-average", action="store_true")
     run(parser.parse_args())

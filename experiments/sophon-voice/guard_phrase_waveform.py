@@ -6,11 +6,13 @@ from math import isfinite
 from pathlib import Path
 from statistics import mean
 
-from safetensors.torch import save_file
+import numpy as np
+from safetensors.torch import load_file, save_file
 import torch
 
 from audit_opening_breath import digest, read_pinned
 from compare_native_vocoder_energy import differentiable_spread, load_model, vocode, waveform_spread
+from compare_phrase_energy_readouts import paired_ci
 from phrase_common_descent import common_direction, gradient_vectors
 from training_suite.training.sophon_voice.analysis_encoder import _json
 
@@ -85,7 +87,7 @@ def read_registration(args, rows, links, groups, styles):
         if not fitting_styles or plan.get("fitting_styles", styles) != fitting_styles:
             raise ValueError("Per-actor fitting styles must match the complete registered actor coverage")
     return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection,
-            "fitting_styles": fitting_styles}
+            "fitting_styles": fitting_styles, "phase_direction_audit": plan.get("phase_direction_audit")}
 
 
 class WaveformMeasure:
@@ -94,6 +96,7 @@ class WaveformMeasure:
         self.model, self.source = load_model(args.upstream, audit, weights, registration["phase_seed"])
         self.probes = registration["proposal"] | registration["transfer"]
         self.references = {}
+        self.phase_direction_audit = bool(registration.get("phase_direction_audit"))
 
     def measure(self, key, mel, original, target, *, training):
         probe = self.probes[key]
@@ -106,8 +109,9 @@ class WaveformMeasure:
                 wave, _ = vocode(self.model, self.source, original.detach().cpu())
                 self.references[reference] = waveform_spread(wave.numpy())
             wave, excitation = vocode(self.model, self.source, candidate)
-        residual = waveform_spread(wave.numpy()) - self.references[reference] - target
-        metrics = {"waveform_energy_error_db": abs(residual)}
+        movement = waveform_spread(wave.numpy()) - self.references[reference]
+        residual = movement - target
+        metrics = {"waveform_energy_error_db": abs(residual), "waveform_delta_db": movement}
         if training:
             with torch.enable_grad():
                 active = candidate.requires_grad_()
@@ -115,8 +119,14 @@ class WaveformMeasure:
                 torch.testing.assert_close(wave, fixed.detach(), rtol=0, atol=0)
                 spread = differentiable_spread(fixed)
                 derivative, = torch.autograd.grad(spread, active)
-                # Use the fixed-excitation derivative only to propose the next condition.
-                metrics["waveform_energy_loss"] = (mel * derivative.to(mel)).sum() * (1 if residual >= 0 else -1)
+                fixed = (mel * derivative.to(mel)).sum()
+                metrics["waveform_energy_loss"] = fixed * (1 if residual >= 0 else -1)
+                if self.phase_direction_audit:
+                    from audit_vocoder_energy_directions import phase_averaged_slope
+
+                    averaged, changed = phase_averaged_slope(self.model, self.source, active, wave, derivative)
+                    metrics.update(fixed_phase_slope=fixed, average_phase_slope=(mel * averaged.to(mel)).sum(),
+                                   effective_phase_shifts=changed)
         return metrics
 
 
@@ -158,8 +168,82 @@ def proposal_gradients(keys, condition, evaluate, waveform):
     return [value / counts[name] for name, value in totals.items()]
 
 
+def confirm_condition_directions(args, contract, registration, styles, warm, evaluate, waveform, prepare_transfer):
+    study = registration["phase_direction_audit"]
+    evidence = {name: read_pinned(Path(pin["path"]), pin["sha256"]) for name, pin in study.items() if name != "deltas"}
+    archive = evidence["archive"]
+    reference = archive["metrics"][0]["references"]["recomputed_excitation"]
+    past, endpoint = evidence["baseline_transfer"], evidence["endpoint"]
+    if (archive["eligible"] != 58 or archive["metrics"][0]["scale"] != .01
+            or reference["phase_average_minus_fixed_error_ci95_db"][1] >= 0
+            or reference["sign_matches"]["phase_averaged_vocoder"] <= reference["sign_matches"]["vocoder"]
+            or past["styles_proposed"] != 0 or any(row["selected"] for row in past["rows"].values())
+            or {key for row in past["rows"].values() for key in row["baseline"]} != registration["transfer"].keys()
+            or endpoint["styles"] != styles or endpoint["audit_sha256"] != contract["audit_sha256"]
+            or endpoint["voice_sha256"] != contract["voice_sha256"]):
+        raise ValueError("Fresh phase confirmation requires the qualified archive and baseline-only native scripts")
+    pin = study["deltas"]
+    path = Path(pin["path"])
+    if digest(path) != pin["sha256"] or pin["sha256"] != endpoint["best"]["condition_sha256"]:
+        raise ValueError("The native phase confirmation direction differs from its original checkpoint")
+    target = load_file(path)["global_condition"].to(warm)
+    if target.shape != warm.shape or not torch.isfinite(target).all():
+        raise ValueError("Native phase confirmation requires a finite original condition table")
+    direction = target - warm
+    norm = direction.norm(dim=1, keepdim=True)
+    if (norm <= 0).any():
+        raise ValueError("Native phase confirmation needs a nonzero direction for every style")
+    direction = direction / norm * args.rate * warm.shape[1] ** .5
+    prepare_transfer(registration["transfer"])
+    rows = []
+    fractions = STEP_SCALES[:2]
+    names = ("fixed_phase_slope", "average_phase_slope")
+    for key, probe in registration["transfer"].items():
+        index = styles.index(probe["style"])
+        active = warm[index].detach().requires_grad_()
+        loss, terms = evaluate(key, active, training=True, waveform=waveform)
+        slopes = {}
+        for number, name in enumerate(names):
+            gradient, = torch.autograd.grad(terms[name], active, retain_graph=number == 0)
+            slopes[name] = float(gradient @ direction[index])
+        shifts = terms["effective_phase_shifts"]
+        del loss, terms
+        with torch.no_grad():
+            _, baseline = evaluate(key, active.detach(), training=False, waveform=waveform)
+            trials = []
+            for fraction in fractions:
+                _, candidate = evaluate(key, active.detach() + fraction * direction[index], training=False, waveform=waveform)
+                response = candidate["waveform_delta_db"] - baseline["waveform_delta_db"]
+                observed = {"fraction": fraction, "actual_db": response,
+                            **{name: value * fraction for name, value in slopes.items()}}
+                if not all(isfinite(value) for value in observed.values()):
+                    raise ValueError(f"Nonfinite phase confirmation measurement for {key}")
+                trials.append(observed)
+        rows.append({"case": key, "style": probe["style"], "text_sha256": probe["text_sha256"],
+                     "effective_phase_shifts": shifts, "trials": trials})
+        print(json.dumps({"phase": "native-phase-confirmation", "done": len(rows), "total": len(registration["transfer"]),
+                          "case": key}), flush=True)
+    scripts = np.array([row["text_sha256"] for row in rows])
+    summary = []
+    for index, fraction in enumerate(fractions):
+        actual = np.array([row["trials"][index]["actual_db"] for row in rows])
+        predicted = {name: np.array([row["trials"][index][name] for row in rows]) for name in names}
+        errors = {name: np.abs(values - actual) for name, values in predicted.items()}
+        summary.append({"fraction": fraction, "mae_db": {name: float(values.mean()) for name, values in errors.items()},
+                        "sign_matches": {name: int((np.sign(values) == np.sign(actual)).sum())
+                                         for name, values in predicted.items()},
+                        "paired_ci95_db": paired_ci(errors[names[1]], errors[names[0]], scripts)})
+    primary = summary[0]
+    _json(args.out / "summary.json", {"scope": "Phase direction proof through pinned native Talker and E2 conditioning",
+          "contract": contract, "measured": len(rows), "metrics": summary, "rows": rows,
+          "admit_phase_direction_fit": (primary["paired_ci95_db"][1] < 0
+                                        and primary["sign_matches"][names[1]] > primary["sign_matches"][names[0]])})
+
+
 def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
     waveform = WaveformMeasure(args, audit, registration)
+    if registration.get("phase_direction_audit"):
+        return confirm_condition_directions(args, contract, registration, styles, warm, evaluate, waveform, prepare_transfer)
     deltas = torch.zeros_like(warm)
     proposals = {}
     done = 0

@@ -297,7 +297,7 @@ def fit(args):
         import guard_phrase_waveform as waveform_guard
 
         guard_registration = waveform_guard.read_registration(args, rows, links, groups, styles)
-        source_keys = guard_registration["proposal"]
+        source_keys = () if guard_registration["phase_direction_audit"] else guard_registration["proposal"]
     sources = {key: load_example(rows[key], args.targets.parent) for key in source_keys}
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     if pitch_targets:

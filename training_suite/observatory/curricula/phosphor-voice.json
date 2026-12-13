@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 395,
+  "revision": 401,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -378,9 +378,45 @@
     {
       "id": "expression-human-contextual-stress-family-native-capture",
       "title": "Capture original Talker frames for the admitted new pronunciation families",
+      "status": "done",
+      "note": "All four original clone recordings replayed exactly. Both families have sealed cursor, frame, text-memory and human codec targets. GPU 1 released."
+    },
+    {
+      "id": "expression-human-contextual-stress-family-native-clock",
+      "title": "Align the original Talker and human readings in the two new pronunciation families",
+      "status": "done",
+      "note": "Both clocks and the shared phone teacher measured all four exact original Talker waveforms. Both noun readings passed and both verb readings used the competing vowel pattern, leaving zero of two complete contrasts."
+    },
+    {
+      "id": "expression-human-contextual-stress-context-representation",
+      "title": "Measure whether the original text representation distinguishes pronunciation roles",
+      "status": "done",
+      "note": "Original focus-token memory ordered 10 of 13 matched role pairs when each family was excluded from fitting. Calibrated decisions got both roles in five pairs. The separate calibration readers supported both roles in one of three. No acoustic or held evaluation examples entered the probe."
+    },
+    {
+      "id": "expression-human-contextual-stress-family-vowel-replay",
+      "title": "Compare word-aligned and phone-aligned vowel code targets",
+      "status": "done",
+      "note": "Stock supported zero of two contrasts, word-aligned codes one of two, and phone-aligned codes both. All three preserved the same nearby-word counts and total CTC and Whisper word errors over 125 reference words. The two first replay attempts had a Python environment mismatch; native dependency order recovered exact stock PCM. GPU 1 released."
+    },
+    {
+      "id": "expression-human-contextual-stress-family-vowel-targets",
+      "title": "Capture the qualified vowel supervision on the original Talker clock",
+      "status": "done",
+      "note": "Rerendered all four qualified phone-aligned training waveforms byte for byte and sealed their emitted codes and continuous conditioning. The manifest retains selected slot indices and untouched controls. GPU 1 released."
+    },
+    {
+      "id": "expression-human-contextual-stress-rehearsal-vowel-clocks",
+      "title": "Measure vowel boundaries in the earlier pronunciation training families",
+      "status": "done",
+      "note": "Both clocks scored all 22 training recordings. Eleven already supported the intended pronunciation, nine had measured vowel-code edits, and two had unverified consensus. All 22 remain in the paired comparison denominator."
+    },
+    {
+      "id": "expression-human-contextual-stress-rehearsal-vowel-replay",
+      "title": "Compare vowel-code targets in the earlier pronunciation training families",
       "status": "waiting",
-      "estimate_minutes": 5,
-      "note": "Reproduce the original clone speech for all four admitted recordings. Save exact PCM replays, cursor traces and compiled text memory for training-target construction."
+      "estimate_minutes": 10,
+      "note": "Replay all 22 exact training references with both registered alignments under the original clone. Check word retention using the same process as the new-family replay before selecting additional supervision."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

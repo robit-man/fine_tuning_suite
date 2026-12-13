@@ -21,11 +21,16 @@ from training_suite.training.sophon_voice.latent_targets import _wav, replay_lat
 CONTROLS = ("word-conditioning", "word-codes")
 
 
-def window_focus(positions, start, stop):
-    """Locate the retained word-code slots in an overlapping native adapter window."""
+def window_code_indices(positions, start, stop):
     indices = torch.arange(4 * start, 4 * stop, device=positions.device)
     compact = indices - indices // 26
-    return (indices % 26 != 25) & torch.isin(compact, positions)
+    selected = (indices % 26 != 25) & torch.isin(compact, positions)
+    return compact, selected
+
+
+def window_focus(positions, start, stop):
+    """Locate the retained word-code slots in an overlapping native adapter window."""
+    return window_code_indices(positions, start, stop)[1]
 
 
 def interior_word_codes(positions, edge_codes):
@@ -54,14 +59,18 @@ class WordConditioningReplay:
 
         engine.Render = RenderWithWordControl
 
-    def begin(self, mode, positions, *, collect=False):
+    def begin(self, mode, positions, *, collect=False, code_values=None):
         if self.pending is not None or self.mode is not None:
             raise RuntimeError("The previous native adapter trace is still open")
         if collect and mode not in ("stock", "word-codes"):
             raise ValueError("Training capture requires stock detail and verified hard codes")
+        if code_values is not None and (mode != "word-codes" or code_values.shape != positions.shape
+                                        or code_values.dtype != torch.long):
+            raise ValueError("Direct code replay needs one verified hard code per selected position")
         if mode == "stock":
             self.windows.clear()
         self.mode, self.positions = mode, positions
+        self.code_values = code_values
         self.collect = collect
         self.emitted_codes, self.emitted_conditioning = [], []
         self.index = 0
@@ -103,12 +112,14 @@ class WordConditioningReplay:
             raise ValueError("Fitted and stock adapter windows have different schedules")
         if self.mode == "fitted":
             return conditioning
-        slots = window_focus(self.positions, start, stop)
+        compact, slots = window_code_indices(self.positions, start, stop)
         mask = slots.repeat_interleave(2)
         span = slice(8 * (first - start), 8 * (last - start))
         self.focus_rows += int(mask[span].sum())
         if self.mode == "word-codes":
             codes = logits.argmax(dim=1)
+            if self.code_values is not None:
+                codes[:, slots] = self.code_values[torch.searchsorted(self.positions, compact[slots])]
             conditioning = (self.adapter.pla(self.adapter.emb(codes)).repeat_interleave(2, dim=1)
                             + stock_residual).transpose(1, 2)
         result = torch.where(mask[None, None, :], conditioning, stock)

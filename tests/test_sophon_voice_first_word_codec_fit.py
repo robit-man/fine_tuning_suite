@@ -104,7 +104,8 @@ def test_word_edges_have_no_candidate_code_replacements():
         interior_word_codes(positions, 4)
 
 
-def test_training_capture_keeps_original_code_order_and_conditioning():
+@pytest.mark.parametrize("supplied", [None, [1, 0]])
+def test_training_capture_keeps_original_code_order_and_conditioning(supplied):
     trace = object.__new__(WordConditioningReplay)
     trace.pending, trace.mode, trace.windows = None, None, []
     trace.adapter = SimpleNamespace(emb=lambda codes: codes[..., None].expand(-1, -1, 80), pla=lambda values: values)
@@ -120,16 +121,30 @@ def test_training_capture_keeps_original_code_order_and_conditioning():
     baseline = trace.finish()
 
     fitted = stock + 1
-    trace.begin("word-codes", focus, collect=True)
+    provided = torch.tensor(supplied) if supplied is not None else None
+    trace.begin("word-codes", focus, collect=True, code_values=provided)
     trace.capture(None, None, (stock_logits.flip(1), fitted, detail))
     trace.condition(fitted, plan)
     target = trace.finish()
 
     assert baseline["speech_token"].count_nonzero() == 0
     assert target["speech_token"].shape == (1, 27)
-    assert target["speech_token"][0].nonzero().flatten().tolist() == focus.tolist()
+    assert target["speech_token"][0].nonzero().flatten().tolist() == ([24] if supplied is not None else focus.tolist())
     expected = .25 + target["speech_token"].repeat_interleave(2, dim=1).expand(80, -1)
     assert torch.equal(target["mel_conditioning"], expected)
+
+
+def test_consensus_phone_clock_selects_only_target_vowel_slots():
+    from register_contextual_phone_replay import code_slots, intersect, transfer
+
+    native = intersect([(0.08, .20), (.12, .19)])
+    human = intersect([(.20, .32), (.23, .30)])
+    slots = code_slots(native, 12)
+    allowed = code_slots(human, 12)
+    assert slots == [3, 4]
+    assert allowed == [6]
+    assert [transfer(slot, native, human, allowed) for slot in slots] == [6, 6]
+    assert intersect([(.08, .20), (.21, .30)]) is None
 
 
 def test_native_conditioning_penalizes_changes_both_inside_and_outside_the_word():

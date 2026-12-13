@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 546,
+  "revision": 548,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1740,9 +1740,15 @@
     {
       "id": "delivery-native-spoken-intent-public-qualification",
       "title": "Qualify the trained reply or tool decision on independent spoken requests",
+      "status": "failed",
+      "note": "Both arms triggered the frozen early-failure rule. The parent issued three unrequested calls and the candidate issued five in their first twelve trials each. Seven of the first ten paired trials committed identical PCM. Stopped the failed arms and verified both GPU scopes released. Both 420-case panels and all captured trials remain available."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-sequence-fit",
+      "title": "Train exact tool choice and keep conversational replies free of tool calls",
       "status": "waiting",
-      "estimate_minutes": 1285,
-      "note": "Both arms have missed the frozen zero-call gate. The first ten candidate trials include three unrequested calls and zero exact effects across four action cases. Seven of ten paired trials committed identical PCM, including a control where both arms made an unrequested call. Replay retains all 420 registered cases per arm. Physical validation and audible review remain open."
+      "estimate_minutes": 37,
+      "note": "Retain the screened acoustic pairs, original branch loss, complete authored replies and typed rehearsal. Add supervision on the exact native tool header and on the absence of calls inside conversational replies. The first-token and full-sequence comparisons both require fresh generation on the frozen gates."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -2610,9 +2616,8 @@
     {
       "id": "parity-native-whisper-balanced-objective-search",
       "title": "Fit whisper bands for the weakest training objective",
-      "status": "waiting",
-      "estimate_minutes": 26,
-      "note": "Rank the same signed directions by their weakest relative improvement across the four transcript and phonetic measures. Preserve the original packet renderer, exact neutral anchors and unchanged held-fold gates. Replay through the original Talker only if a candidate passes."
+      "status": "failed",
+      "note": "The maximin fit reproduced all 26 original neutral packets and chose the same band updates in all four folds. Half-strength transcript loss remained above the guard. The per-script audit found zero of 72 directions with all four improvements in every fold. Retained the guard and verified GPU 2 release."
     },
     {
       "id": "voice-evaluation-presentation",

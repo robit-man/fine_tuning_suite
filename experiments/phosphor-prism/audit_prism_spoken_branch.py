@@ -22,6 +22,7 @@ def frozen_validation(args):
         setattr(args, name, recipe[name])
     args.beta = recipe["beta"]["dpo-ln"]
     args.branch_weight = recipe.get("branch_weight")
+    args.public_sequence_weight = recipe.get("public_sequence_weight")
     rebuilt, targets, _, pairs = plan(args)
     if rebuilt != recipe:
         raise ValueError("the matched acoustic fit cannot be reproduced from its pinned inputs")

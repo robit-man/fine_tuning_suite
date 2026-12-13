@@ -59,6 +59,17 @@ def rehearsal_rows(profile, options):
     return rows
 
 
+def tool_header_width(tokenizer, row, message):
+    """Find the end of the authored tool header in the exact native token sequence."""
+    call, = message["tool_calls"]
+    header = f'<tool_call>\n<function={call["function"]["name"]}>\n'
+    labels = row["input_ids"][row["assistant_target_start"]:]
+    for stop in range(2, len(labels)):
+        if tokenizer.decode(labels[:stop]).startswith(header):
+            return stop
+    raise ValueError(f"could not verify the original codec's function header for {row['id']}")
+
+
 def plan(args):
     manifest_path = args.packed / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
@@ -111,6 +122,12 @@ def plan(args):
         recipe["source_sha256"]["prism_spoken_intent_fit_data.py"] = file_sha(root / "prism_spoken_intent_fit_data.py")
     if getattr(args, "branch_weight", None) is not None:
         recipe["branch_weight"] = args.branch_weight
+    if getattr(args, "public_sequence_weight", None) is not None:
+        tokenizer, _ = verified_qwen4_codec(Path(profile["model"]), tokenizer_sha256=qwen["tokenizer_sha256"],
+                                            encoder_sha256=qwen["encoder_sha256"])
+        recipe["public_sequence_weight"] = args.public_sequence_weight
+        recipe["tool_header_widths"] = {row["id"]: tool_header_width(tokenizer, targets[row["id"]][0], row["chosen"]["message"])
+                                        for row in pairs if row["preferred_intent"] == "action"}
     return recipe, targets, updates, pairs
 
 
@@ -136,7 +153,7 @@ def score_training(args, recipe, targets, updates, pairs):
     backplane, runtime = _load_backplane(profile, None)
     acoustic = {}
     if args.audio is not None:
-        from fit_prism_receipt_adapter import answer_logits, loss as acoustic_loss
+        from fit_prism_receipt_adapter import answer_logits, loss as acoustic_loss, no_tool_loss
         from prism_spoken_intent_fit_data import acoustic_targets
         from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES
         from training_suite.sophon_native_server import _DEFAULT_INPUT_FRAMES, load_native_acoustic_embedder
@@ -184,10 +201,18 @@ def score_training(args, recipe, targets, updates, pairs):
             raise ValueError(f"acoustic packing changed the public intent label: {row['id']}")
         return logits, labels, action
 
+    def public_sequence_loss(row, logits, labels, action):
+        if action:
+            stop = recipe["tool_header_widths"][row["id"]]
+            return F.cross_entropy(logits[1:stop], labels[1:stop])
+        return no_tool_loss(logits[1:], tool_token)
+
     def branch_loss(row):
         logits, labels, action = branch_logits(row)
         odds = public_tool_log_odds(logits[0], tool_token)
-        return F.cross_entropy(logits, labels), F.softplus(-odds if action else odds)
+        decision = F.softplus(-odds if action else odds)
+        auxiliary = public_sequence_loss(row, logits, labels, action) if "public_sequence_weight" in recipe else None
+        return F.cross_entropy(logits, labels), decision, auxiliary
 
     def readout():
         result = {}
@@ -200,6 +225,8 @@ def score_training(args, recipe, targets, updates, pairs):
             result[name] = {"intent": row_map[name]["kind"], "tool_log_odds": public_tool_log_odds(first, tool_token).item(),
                             "tool_rank": 1 + (first > first[tool_token]).sum().item(),
                             "preferred_minus_alternate_logit": (first[preferred] - first[alternate_id]).item()}
+            if "public_sequence_weight" in recipe:
+                result[name]["public_sequence_loss"] = public_sequence_loss(row_map[name], logits, labels, action).item()
         return result
 
     recipe_sha = file_sha(args.out / "recipe.json")
@@ -267,11 +294,15 @@ def score_training(args, recipe, targets, updates, pairs):
                                         normalize=arm == "dpo-ln"))
         for number, batch in enumerate(updates[len(records):], start=len(records) + 1):
             optimizer.zero_grad(set_to_none=True)
-            losses, preferences = {}, {}
+            losses, preferences, public_sequences = {}, {}, {}
             for row in batch:
                 if branch_fit and row["id"] in acoustic:
-                    value, decision = branch_loss(row)
-                    ((value + args.branch_weight * decision) / len(batch)).backward()
+                    value, decision, auxiliary = branch_loss(row)
+                    objective = value + args.branch_weight * decision
+                    if auxiliary is not None:
+                        objective = objective + args.public_sequence_weight * auxiliary
+                        public_sequences[row["id"]] = auxiliary.item()
+                    (objective / len(batch)).backward()
                     losses[row["id"]] = value.item()
                     preferences[row["id"]] = decision.item()
                 elif backward is None:
@@ -283,6 +314,8 @@ def score_training(args, recipe, targets, updates, pairs):
             norm = torch.nn.utils.clip_grad_norm_(list(parameters.values()), 1.0, error_if_nonfinite=True).item()
             optimizer.step()
             record = {"step": number, "nll": losses, "preference_loss": preferences, "gradient_norm": norm}
+            if public_sequences:
+                record["public_sequence_loss"] = public_sequences
             records.append(record)
             temporary = state_path.with_suffix(".tmp")
             torch.save({"recipe_sha256": recipe_sha, "gpu": gpu, "arm": arm, "records": records,
@@ -331,6 +364,8 @@ def main():
     parser.add_argument("--preference-weight", type=float, default=0.5)
     parser.add_argument("--allocator-mib", type=int, default=53250)
     parser.add_argument("--branch-weight", type=float, help="Fit one acoustic public-action branch arm at this weight")
+    parser.add_argument("--public-sequence-weight", type=float,
+                        help="Also supervise exact tool headers and discourage late calls during spoken replies")
     args = parser.parse_args()
     if args.epochs < 1 or any(not isfinite(value) or value <= 0
                              for value in (args.learning_rate, args.beta, args.preference_weight, args.allocator_mib)):
@@ -341,6 +376,9 @@ def main():
         parser.error("native acoustic training requires both --audio and --caller-screen")
     if args.branch_weight is not None and (args.audio is None or not isfinite(args.branch_weight) or args.branch_weight <= 0):
         parser.error("public branch training requires native acoustic targets and a finite positive weight")
+    if args.public_sequence_weight is not None and (args.branch_weight is None or not isfinite(args.public_sequence_weight)
+                                                    or args.public_sequence_weight <= 0):
+        parser.error("public sequence training requires native branch training and a finite positive weight")
     recipe, targets, updates, pairs = plan(args)
     with recording_directory(args.out, {"recipe_sha256": sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()}, resume=True):
         path = args.out / "recipe.json"

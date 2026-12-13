@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 417,
+  "revision": 421,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -482,6 +482,25 @@
       "title": "Calibrate the weighted phone readout without the scored family",
       "status": "done",
       "note": "Fitting-only temperature calibration beat the phone prior in all eight families and retained 747 of 1,496 speech-position matches versus 736 from the original readout. The sealed auxiliary loss has a verified finite gradient on original frames. Native generation and end-to-end qualification remain open."
+    },
+    {
+      "id": "expression-human-contextual-stress-phone-supervision",
+      "title": "Assemble the phonetic training targets with unchanged broad speech validation",
+      "status": "done",
+      "note": "Sealed 13 independently verified human recordings with native-clock phone distributions. The corpus has 85 training utterances and the same 24 development utterances, with both untouched rehearsal pools and frozen pronunciation families reserved."
+    },
+    {
+      "id": "expression-human-contextual-stress-phone-shared-fit",
+      "title": "Train a shared Talker projection with the verified phonetic loss",
+      "status": "done",
+      "note": "Sealed all 85 updates, including 13 phonetic examples. On 24 broad development utterances, teacher-forced codec loss fell from 7.873 to 7.413 and exact matches fell from 142 to 131 of 3,118. GPU 1 fit scope released. Frozen generated evaluation uses a separate scope."
+    },
+    {
+      "id": "expression-human-contextual-stress-phone-frozen-eval",
+      "title": "Evaluate the phonetic checkpoint on the frozen native speech panel",
+      "status": "running",
+      "estimate_minutes": 16,
+      "note": "Verified all 91 archived stock waveforms and checked the 13 added training transcripts against the held panel. The candidate renders through the original Talker and pinned default clone. Independent acoustic gates and listener review remain open."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

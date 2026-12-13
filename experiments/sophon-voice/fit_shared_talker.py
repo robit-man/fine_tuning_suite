@@ -22,6 +22,7 @@ from torch.nn import functional as F
 from fit_e2_speaker_probe import acoustic_summary, predict as predict_speaker
 from fit_talker_code_targets import emit
 from hift_reference_oracle import sha256, verify
+from native_phone_loss import PHONE_LOSS_WEIGHT, PhoneTargets, emission_slots, load_phone_readout, read_phone_targets
 from training_suite.sophon_speech import MARKUP
 from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json
 from training_suite.training.sophon_voice.audit import _verified_sources
@@ -48,9 +49,10 @@ class NativeFrames:
 
 @dataclass(frozen=True)
 class Utterance(NativeFrames):
-    labels: Tensor
+    labels: Tensor | None
     focus: Tensor | None = None
     native_conditioning: Tensor | None = None
+    phones: PhoneTargets | None = None
 
 
 def load_manifest(path: Path, expected: str) -> dict:
@@ -135,9 +137,11 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
     verify(feature_path, pair["human_features_sha256"])
     fitted = load_file(fitted_path, device="cuda")["frames"].float()
     features = load_file(feature_path, device="cuda")
-    labels = features["speech_token"].flatten().long()
+    phones = read_phone_targets(features, pair["target_codes"]) if pair.get("phone_targets") else None
+    labels = features["speech_token"].flatten().long() if phones is None else None
     clock = pair["text_alignment"]
-    if (len(fitted) != pair["target_frames"] or labels.shape != (pair["target_codes"],) or not labels.numel()):
+    if (len(fitted) != pair["target_frames"] or
+            (labels is not None and (labels.shape != (pair["target_codes"],) or not labels.numel()))):
         raise ValueError("fitted human frames and speech codes differ from their verified source")
     cursors = clock.get("training_target_cursors", clock["duration_aligned_cursors"])
     memory = {}
@@ -149,6 +153,10 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
             raise ValueError("registered cue targets must contain the original compiled text memory")
     hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer,
                                   text_memory=memory.get("text_memory"), condition=memory.get("text_condition"))
+    if phones is not None:
+        if "focus_code_indices" in pair or pair.get("native_conditioning_target"):
+            raise ValueError("An utterance needs one registered acoustic supervision method")
+        return Utterance(hidden, stock, fitted, None, phones=phones)
     focus = None
     if "focus_code_indices" in pair:
         focus, focus_frames = focus_masks(pair["focus_code_indices"], len(labels), len(fitted), fitted.device)
@@ -369,20 +377,39 @@ def replay_schedule(counts, steps, seed):
 
 def update_projection(projection, optimizer, utterance, adapter, scale, tail, *, codec_weight, replay=None,
                       rehearsal_weight=REHEARSAL_WEIGHT, rehearsal_loss="codes", human_latent_weight=1.,
-                      rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT, speaker_probe=None):
+                      rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT, speaker_probe=None, phone_readout=None):
     optimizer.zero_grad(set_to_none=True)
     predicted = predict(projection, utterance, scale, tail)
-    loss = human_latent_weight * F.smooth_l1_loss(predicted / scale, utterance.fitted / scale)
-    loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
-    if codec_weight or utterance.native_conditioning is not None:
-        logits, conditioning, _ = emit(adapter, predicted, len(utterance.labels))
-    if codec_weight:
-        terms = (F.cross_entropy(logits, utterance.labels) if utterance.focus is None
-                 else sum(focused_codec_terms(adapter, logits, utterance)))
-        loss += codec_weight * terms
-    if utterance.native_conditioning is not None:
-        loss += NATIVE_CONDITIONING_WEIGHT * focused_conditioning_loss(
-            conditioning, utterance.native_conditioning, utterance.focus)
+    regularization = .02 * ((predicted - utterance.stock) / scale).square().mean()
+    phone_loss = None
+    if utterance.phones is not None:
+        targets = utterance.phones
+        slots = emission_slots(len(predicted), targets.code_count, predicted.device)
+        retained_frames = torch.ones(len(predicted), dtype=torch.bool, device=predicted.device)
+        retained_frames[slots[targets.positions] // 4] = False
+        residual = F.smooth_l1_loss(predicted / scale, utterance.fitted / scale, reduction="none").mean(dim=1)
+        loss = human_latent_weight * (residual * retained_frames).sum() / retained_frames.sum().clamp_min(1) + regularization
+        phone_loss = phone_readout(predicted, targets, slots)
+        loss += PHONE_LOSS_WEIGHT * phone_loss
+        if codec_weight:
+            retain = torch.ones(targets.code_count, dtype=torch.bool, device=predicted.device)
+            retain[targets.positions] = False
+            logits = emit(adapter, predicted, targets.code_count)[0][retain]
+            with torch.no_grad():
+                stock_logits = emit(adapter, utterance.fitted, targets.code_count)[0][retain]
+            loss += codec_weight * F.kl_div(logits.float().log_softmax(-1), stock_logits.float().log_softmax(-1),
+                                            reduction="batchmean", log_target=True)
+    else:
+        loss = human_latent_weight * F.smooth_l1_loss(predicted / scale, utterance.fitted / scale) + regularization
+        if codec_weight or utterance.native_conditioning is not None:
+            logits, conditioning, _ = emit(adapter, predicted, len(utterance.labels))
+        if codec_weight:
+            terms = (F.cross_entropy(logits, utterance.labels) if utterance.focus is None
+                     else sum(focused_codec_terms(adapter, logits, utterance)))
+            loss += codec_weight * terms
+        if utterance.native_conditioning is not None:
+            loss += NATIVE_CONDITIONING_WEIGHT * focused_conditioning_loss(
+                conditioning, utterance.native_conditioning, utterance.focus)
     loss.backward()
     if replay is not None:
         prediction = predict(projection, replay, scale, tail)
@@ -416,9 +443,10 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
         (rehearsal_weight * preserve).backward()
     torch.nn.utils.clip_grad_norm_(projection.parameters(), 1., error_if_nonfinite=True)
     optimizer.step()
+    return None if phone_loss is None else float(phone_loss.detach())
 
 
-def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None, *, speaker_probe=None):
+def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None, *, speaker_probe=None, phone_readout=None):
     torch.manual_seed(args.seed)
     projection = Projection(*dimensions, args.rank).cuda()
     optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
@@ -437,6 +465,7 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
     for epoch in range(len(epochs), args.epochs):
         indices = list(range(len(datasets["train"])))
         Random(args.seed + epoch).shuffle(indices)
+        phone_losses = []
         for step, index in enumerate(indices):
             replay = None
             replay_weight = args.rehearsal_weight
@@ -447,21 +476,29 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
                 replay_weight *= args.rehearsal_pool_weights.get(pool, 1.)
                 if args.rehearsal_speaker_probe_pool in (None, pool):
                     replay_probe = speaker_probe
-            update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
+            phone_loss = update_projection(projection, optimizer, datasets["train"][index], adapter, scale, tail,
                               codec_weight=CODEC_WEIGHT.get(name, CODEC_WEIGHT["latent-and-codec"]), replay=replay,
                               rehearsal_weight=replay_weight, rehearsal_loss=args.rehearsal_loss,
                               human_latent_weight=args.human_latent_weight,
-                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe)
+                              rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe,
+                              phone_readout=phone_readout)
+            if phone_loss is not None:
+                phone_losses.append(phone_loss)
+            if phone_readout is not None:
+                print(json.dumps({"phase": "phone-assisted-fit", "done": epoch * len(indices) + step + 1,
+                                  "total": args.epochs * len(indices), "phone_loss": phone_loss}), flush=True)
         score = evaluate(projection, datasets["validation"], adapter, scale, tail,
                          human_latent_weight=args.human_latent_weight)
         if rehearsal:
             score["rehearsal_validation"] = evaluate_rehearsal(projection, rehearsal, adapter, scale, tail)
+        if phone_losses:
+            score["phone_supervision"] = {"utterances": len(phone_losses), "mean_loss": sum(phone_losses) / len(phone_losses)}
         epochs.append({"epoch": epoch + 1, **score})
         if best is None or score["selection_loss"] < best["score"]["selection_loss"]:
             best = {"score": epochs[-1], "delta": projection.merged_delta().detach().cpu()}
         state = {"projection": projection.state_dict(), "optimizer": optimizer.state_dict(),
                  "epochs": epochs, "best": best}
-        _atomic(path, lambda stream: torch.save(state, stream))
+        _atomic(path, lambda stream, saved=state: torch.save(saved, stream))
         print(json.dumps({"arm": name, **epochs[-1]}), flush=True)
     candidate = args.out / f"{name}.safetensors"
     if not torch.isfinite(best["delta"]).all() or not torch.count_nonzero(best["delta"]):
@@ -503,7 +540,8 @@ def admitted_shared_fit(args):
     return admission_pin, admission, updates
 
 
-def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, replay, *, speaker_probe=None):
+def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, replay, *, speaker_probe=None,
+                   phone_readout=None):
     admission_pin, admission, updates = scope
     recipe_digest = supervisor._read(supervisor._verify(admission["plan"]))["inputs"]["recipe"]["sha256"]
     torch.manual_seed(args.seed)
@@ -579,7 +617,8 @@ def fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, t
         update_projection(projection, optimizer, train[order[cursor]], adapter, scale, tail,
                           codec_weight=weight, replay=example, rehearsal_weight=replay_weight,
                           rehearsal_loss=args.rehearsal_loss, human_latent_weight=args.human_latent_weight,
-                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe)
+                          rehearsal_acoustic_weight=args.rehearsal_acoustic_weight, speaker_probe=replay_probe,
+                          phone_readout=phone_readout)
         scheduler.step()
         step += 1
         seconds = max(1, math.ceil(monotonic() - started))
@@ -623,6 +662,12 @@ def train(args):
     targets = load_manifest(args.targets, args.targets_sha256)
     if targets["audit_sha256"] != args.audit_sha256:
         raise ValueError("shared target weights do not match their original audit")
+    groups = split_rows(targets, split)
+    phone_spec = targets.get("phone_supervision")
+    phone_count = sum(bool(row["pair"].get("phone_targets")) for row in groups["train"])
+    if (bool(phone_count) != bool(phone_spec)
+            or any(row["pair"].get("phone_targets") for row in groups["validation"])):
+        raise ValueError("The auxiliary phone targets require a registered training-only readout")
     rehearsal_sources = read_rehearsal(args.rehearsal, args.rehearsal_sha256, audit, split) if args.rehearsal else None
     if args.rehearsal_pool_weights.keys() - (rehearsal_sources or {}).keys():
         raise ValueError("pool weights must refer to registered rehearsal pools")
@@ -659,6 +704,9 @@ def train(args):
     if conditioning_targets:
         contract.update(native_conditioning_targets=conditioning_targets,
                         native_conditioning_weight=NATIVE_CONDITIONING_WEIGHT)
+    if phone_spec:
+        contract.update(phone_training_targets=phone_count, phone_readout_sha256=phone_spec["weights"]["sha256"],
+                        phone_loss_weight=PHONE_LOSS_WEIGHT)
     if rehearsal_sources:
         contract.update(rehearsal_sha256=args.rehearsal_sha256, rehearsal_weight=args.rehearsal_weight,
                         rehearsal_loss=args.rehearsal_loss,
@@ -676,13 +724,13 @@ def train(args):
     if args.resume and json.loads(path.read_bytes()) != contract:
         raise ValueError("shared fit resume requires the original contract")
     _json(path, contract)
-    groups = split_rows(targets, split)
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     if scope:
         _json(Path(os.environ["DISTILL_READY_FILE"]), {"gpu": args.gpu, "memory_mib": args.memory_mib})
     datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer) for row in rows]
                 for part, rows in groups.items()}
     scale, tail = model.sd.detach().float(), model.fm.U[:, model.fm.K:].detach().float().contiguous()
+    phone_readout = load_phone_readout(phone_spec, scale.numel(), torch.device("cuda")) if phone_spec else None
     dimensions = model.out.in_features, model.out.out_features
     encoded_rehearsal = {
         name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer)
@@ -702,7 +750,7 @@ def train(args):
         rehearsal = {name: {part: label_rehearsal(rows, adapter) for part, rows in pool.items()}
                      for name, pool in encoded_rehearsal.items()}
         fit_supervised(args, scope, started, dimensions, datasets, adapter, scale, tail, rehearsal,
-                       speaker_probe=speaker_probe)
+                       speaker_probe=speaker_probe, phone_readout=phone_readout)
         return
     baseline = evaluate(None, datasets["validation"], adapter, scale, tail,
                         human_latent_weight=args.human_latent_weight)
@@ -713,11 +761,11 @@ def train(args):
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else ("latent-and-codec", REHEARSAL_ARM)
         metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal,
-                                 speaker_probe=speaker_probe) for name in arms}
+                                 speaker_probe=speaker_probe, phone_readout=phone_readout) for name in arms}
     else:
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else CODEC_WEIGHT
-        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail) for name in arms}
+        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, phone_readout=phone_readout) for name in arms}
     memory = {"text_encoding_peak_reserved_mib": encoding_peak_mib,
               "projection_fit_peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}
     _json(args.out / "summary.json", {**contract, "groups": {k: len(v) for k, v in groups.items()},

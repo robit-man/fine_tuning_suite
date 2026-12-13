@@ -737,6 +737,7 @@ def train(args):
         raise ValueError("shared target weights do not match their original audit")
     groups = split_rows(targets, split)
     phone_spec = targets.get("phone_supervision")
+    contrast_spec = targets.get("phone_contrast")
     phone_count = sum(bool(row["pair"].get("phone_targets")) for row in groups["train"])
     if (bool(phone_count) != bool(phone_spec)
             or any(row["pair"].get("phone_targets") for row in groups["validation"])):
@@ -784,6 +785,8 @@ def train(args):
     if phone_spec:
         contract.update(phone_training_targets=phone_count, phone_readout_sha256=phone_spec["weights"]["sha256"],
                         phone_loss_weight=PHONE_LOSS_WEIGHT)
+    if contrast_spec is not None:
+        contract["phone_contrast"] = contrast_spec
     if rehearsal_sources:
         contract.update(rehearsal_sha256=args.rehearsal_sha256, rehearsal_weight=args.rehearsal_weight,
                         rehearsal_loss=args.rehearsal_loss,
@@ -807,6 +810,12 @@ def train(args):
     datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer,
                                        keep_flow_tail=flow is not None) for row in rows]
                 for part, rows in groups.items()}
+    contrasts = [row.phones.contrast_weights for row in datasets["train"]
+                 if row.phones is not None and row.phones.contrast_weights is not None]
+    if bool(contrasts) != (contrast_spec is not None) or (contrasts and (
+            contrast_spec["recordings"] != len(contrasts)
+            or contrast_spec["supported_slots"] != sum(int(torch.count_nonzero(weights)) for weights in contrasts))):
+        raise ValueError("The acoustic phone contrasts differ from the registered training data")
     scale, tail = model.sd.detach().float(), model.fm.U[:, model.fm.K:].detach().float().contiguous()
     phone_readout = load_phone_readout(phone_spec, scale.numel(), torch.device("cuda")) if phone_spec else None
     dimensions = model.out.in_features, model.out.out_features

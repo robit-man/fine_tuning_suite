@@ -19,6 +19,8 @@ class PhoneTargets:
     probabilities: Tensor
     weights: Tensor
     code_count: int
+    opposite_probabilities: Tensor | None = None
+    contrast_weights: Tensor | None = None
 
 
 def emission_slots(frame_count, code_count, device):
@@ -37,7 +39,28 @@ def read_phone_targets(values, code_count):
             or probabilities.ndim != 2 or probabilities.shape[0] != len(positions) or not probabilities.isfinite().all()
             or (probabilities < 0).any() or not torch.allclose(probabilities.sum(dim=1), torch.ones_like(weights), atol=1e-4)):
         raise ValueError("Invalid phonetic distributions or protected native-code geometry")
-    return PhoneTargets(positions, probabilities.float(), weights.float(), code_count)
+    opposite = values.get("opposite_probabilities")
+    contrast_weights = values.get("contrast_weights")
+    if (opposite is None) != (contrast_weights is None):
+        raise ValueError("Phonetic contrasts require both opposite targets and measured support weights")
+    if opposite is not None and (
+            opposite.shape != probabilities.shape or not opposite.isfinite().all() or (opposite < 0).any()
+            or not torch.allclose(opposite.sum(dim=1), torch.ones_like(weights), atol=1e-4)
+            or contrast_weights.shape != weights.shape or not contrast_weights.isfinite().all()
+            or (contrast_weights < 0).any() or (contrast_weights > weights).any()):
+        raise ValueError("Invalid opposite pronunciation distributions or support weights")
+    return PhoneTargets(positions, probabilities.float(), weights.float(), code_count,
+                        opposite.float() if opposite is not None else None,
+                        contrast_weights.float() if contrast_weights is not None else None)
+
+
+def phonetic_loss(log_probs, target):
+    human = (target.probabilities * log_probs).sum(dim=1)
+    loss = -(human * target.weights).sum()
+    if target.opposite_probabilities is not None:
+        opposite = (target.opposite_probabilities * log_probs).sum(dim=1)
+        loss += (F.softplus(opposite - human) * target.contrast_weights).sum()
+    return loss / target.weights.sum()
 
 
 class PhoneReadout(nn.Module):
@@ -53,8 +76,7 @@ class PhoneReadout(nn.Module):
         reduced = (features - self.pca_mean) @ self.pca_axes.T
         standardized = (reduced - self.feature_center) / self.feature_scale
         log_probs = F.log_softmax(F.linear(standardized, self.weight, self.bias) / self.temperature, dim=-1)
-        loss = -(target.probabilities * log_probs).sum(dim=1)
-        return (loss * target.weights).sum() / target.weights.sum()
+        return phonetic_loss(log_probs, target)
 
 
 def load_phone_readout(spec, channels, device):

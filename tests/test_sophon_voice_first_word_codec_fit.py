@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 import fit_talker_code_targets as targets
 from fit_contextual_stock_clock import mapped_focus_codes
 from fit_shared_talker import focused_conditioning_loss
-from native_phone_loss import PhoneReadout, emission_slots, read_phone_targets
+from native_phone_loss import PhoneReadout, emission_slots, phonetic_loss, read_phone_targets
 from replay_contextual_word_conditioning import WordConditioningReplay, interior_word_codes, window_focus
 
 
@@ -161,6 +161,22 @@ def test_auxiliary_phone_loss_uses_the_retained_code_phase_and_selected_frame():
     assert loss.item() == pytest.approx(torch.logaddexp(torch.tensor(0.), torch.tensor(3.2)).item())
     loss.backward()
     assert frames.grad.abs().sum(dim=1).nonzero().flatten().tolist() == [6]
+
+
+def test_phonetic_contrast_prefers_human_phones_only_at_supported_slots():
+    phones = {"positions": torch.tensor([2, 4]), "probabilities": torch.tensor([[1., 0.], [1., 0.]]),
+              "weights": torch.tensor([.5, .5])}
+    positive = read_phone_targets(phones, code_count=7)
+    paired = read_phone_targets({**phones, "opposite_probabilities": torch.tensor([[0., 1.], [0., 1.]]),
+                                 "contrast_weights": torch.tensor([.5, 0.])}, code_count=7)
+    score = torch.zeros((2, 2), requires_grad=True)
+    log_probs = score.log_softmax(dim=-1)
+    positive_gradient, = torch.autograd.grad(phonetic_loss(log_probs, positive), score, retain_graph=True)
+    paired_gradient, = torch.autograd.grad(phonetic_loss(log_probs, paired), score)
+
+    assert paired_gradient[0, 0] < positive_gradient[0, 0] < 0.
+    assert paired_gradient[0, 1] > positive_gradient[0, 1] > 0.
+    torch.testing.assert_close(paired_gradient[1], positive_gradient[1], rtol=0, atol=0)
 
 
 def test_native_conditioning_penalizes_changes_both_inside_and_outside_the_word():

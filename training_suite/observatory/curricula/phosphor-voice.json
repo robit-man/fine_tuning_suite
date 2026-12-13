@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 440,
+  "revision": 444,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -579,6 +579,26 @@
       "title": "Measure native flow pronunciation on the 17 supervised prompts",
       "status": "waiting",
       "note": "After the priority frozen render releases its scope, render matched stock and candidate audio. Use independent word and phonetic clocks to measure training uptake."
+    },
+    {
+      "id": "expression-human-contextual-flow-phone-contrast",
+      "title": "Assemble native same-text phonetic contrasts on the training partition",
+      "status": "done",
+      "note": "Verified all 53 original positive targets and 42 opposite-vowel contrasts across the same 17 independently grounded prompts. Original broad validation and replay remain fixed."
+    },
+    {
+      "id": "expression-human-contextual-flow-contrast-fit",
+      "title": "Train native flow with paired phonetic supervision",
+      "status": "running",
+      "estimate_minutes": 8,
+      "note": "Train on 42 independently supported opposite-vowel contrasts while keeping all 53 positive positions. Same 89 inputs, optimizer recipe and acoustic retention checks. The previous rendering scopes released."
+    },
+    {
+      "id": "expression-human-contextual-flow-contrast-eval",
+      "title": "Evaluate paired native flow supervision on the same generated-speech panel",
+      "status": "waiting",
+      "estimate_minutes": 19,
+      "note": "Once the fit releases its scope, check all 91 original prompts, the 7 automatic gates, and the immutable stock waveforms before independent report generation."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

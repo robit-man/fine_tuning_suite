@@ -63,6 +63,26 @@ def test_smoothed_whisper_residual_only_blends_output_frequency_bands():
     assert weights["coef"][39, 1] == 0.
 
 
+def test_whisper_transition_fit_excludes_word_joins_and_keeps_frame_bias():
+    pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    from fit_whisper_spectral_dynamics import aligned_arrays, fit_dynamics
+
+    first = np.array([[0., 1.], [1., 1.], [1., 3.]])
+    second = np.array([[6., -4.], [7., -4.], [7., -2.]])
+    coefficients = np.array([[2., -3.], [4., 1.]])
+    bias = np.array([1.5, -2.5])
+    matches = [(frames, frames @ coefficients.T + bias) for frames in (first, second)]
+    examples = [("test-script", "reader", matches)]
+
+    changes, slopes, _ = aligned_arrays(examples, changes=True)
+    np.testing.assert_array_equal(changes, [[1., 0.], [0., 2.], [1., 0.], [0., 2.]])
+    np.testing.assert_array_equal(slopes, changes @ coefficients.T)
+    fitted = fit_dynamics(examples, alpha=1e-10, change_weight=4.)
+    np.testing.assert_allclose(fitted["coef"], coefficients, atol=1e-8)
+    np.testing.assert_allclose(fitted["bias"], bias, atol=1e-8)
+
+
 @pytest.mark.parametrize(("source", "seconds"), [
     ('{\n  "earlier_validation_seconds": 2664\n}\n', 2664),
     ('{"earlier_validation_seconds": 2000}\n\n{"earlier_validation_seconds": 3000}\n', 2500),

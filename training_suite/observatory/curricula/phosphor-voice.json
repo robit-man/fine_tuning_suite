@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 523,
+  "revision": 524,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2509,6 +2509,12 @@
       "title": "Check the frozen whisper fit against independent human recordings",
       "status": "failed",
       "note": "Scored all 55 native waveforms from 11 independent human pairs and verified every track in Chromium. Exact neutral held at 11/11. Strength ordering improved from 10/11 to 11/11 with the guard. At half strength both arms made eight Whisper edits versus five stock over 82 words, missing the retention gate. GPU 2 released."
+    },
+    {
+      "id": "parity-native-whisper-spectral-dynamics",
+      "title": "Train whisper spectral transitions and check graded word retention",
+      "status": "running",
+      "note": "Fit within-word changes in the native spectral residual alongside the original frame objective. Select the positive loss weight with training-only script folds. Compare the frozen strengths and both word clocks on the opened development set. Keep the independent pilot out of training and selection."
     },
     {
       "id": "voice-evaluation-presentation",

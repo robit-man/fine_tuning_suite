@@ -68,8 +68,7 @@ def index(rows, key):
     return mapped
 
 
-def fit(args):
-    plan = read_pinned(args.registration, args.registration_sha256)
+def training_examples(plan):
     references = plan["sources"]
     capture_plan, captured, ctc, whisper, spectral = (
         input_file(references[key])
@@ -159,21 +158,30 @@ def fit(args):
             examples["human-input"].append((key, row["actor"], selected_human))
             examples["native-input"].append((key, row["actor"], selected_native))
 
+    return examples, admission, spectral, {key: row["text_sha256"] for key, row in pairs.items()}
+
+
+def require_actor_coverage(admission):
+    if {row["actor"] for row in admission if row["admitted"]} != {row["actor"] for row in admission}:
+        raise ValueError(
+            "Both original training actors must contribute supported native anchors"
+        )
+
+
+def fit(args):
+    plan = read_pinned(args.registration, args.registration_sha256)
+    examples, admission, spectral, _ = training_examples(plan)
     args.out.mkdir(mode=0o700)
-    admitted = [row for row in admission if row["admitted"]]
     write_json(
         args.out / "admission.json",
         {
             "registered": len(admission),
-            "admitted": len(admitted),
+            "admitted": sum(row["admitted"] for row in admission),
             "rows": admission,
             "registration_sha256": args.registration_sha256,
         },
     )
-    if {row["actor"] for row in admitted} != {row["actor"] for row in admission}:
-        raise ValueError(
-            "Both original training actors must contribute supported native anchors"
-        )
+    require_actor_coverage(admission)
     for label, data in examples.items():
         directory = args.out / label
         directory.mkdir()
@@ -185,7 +193,7 @@ def fit(args):
             {
                 "scope": "Paired human spectral change supervised on a shared native word clock",
                 "inputs": label,
-                "plan_sha256": references["spectral"]["sha256"],
+                "plan_sha256": plan["sources"]["spectral"]["sha256"],
                 "registration_sha256": args.registration_sha256,
                 "weights_sha256": digest(checkpoint),
                 "admission_sha256": digest(args.out / "admission.json"),

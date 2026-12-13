@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 361,
+  "revision": 362,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1453,6 +1453,13 @@
       "title": "Measure actual waveform responses along pinned checkpoint directions",
       "status": "failed",
       "note": "All 40 proposal scripts completed. Four trials reduced energy error for both actors, and those four missed at least one protection check. The CPU constraint audit found no linear combination with predicted joint improvement across both fractions. GPU 2 released. Transfer and protected optimizer scripts stayed sealed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-additional-directions",
+      "title": "Test lexical-retention and strength-calibrated delivery directions",
+      "status": "planned",
+      "estimate_minutes": 18,
+      "note": "The lexical-retention and strength-calibrated checkpoints contain changes outside the previously measured directions. Test two small fractions on the same 40 proposal scripts with the original per-actor protection checks. Transfer and optimizer scripts stay sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

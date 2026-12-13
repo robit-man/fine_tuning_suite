@@ -38,8 +38,20 @@ def test_fit_forecast_counts_final_validation_until_it_is_measured():
         "optimizer_updates": 432, "optimizer_seconds": 0, "validation_seconds": 981,
         "validation_basis": "live",
     }
-    validation["status"] = "done"
+    validation.update(status="done", done=317)
     assert forecast(fit, validation, 1200)["validation_seconds"] == 0
+
+
+def test_fit_forecast_waits_for_the_first_validation_counter():
+    fit = {"status": "running", "done": 32, "total": 432, "eta_samples": 6, "eta_seconds": 5000}
+    validation = {"status": "running"}
+
+    assert forecast(fit, validation, 1200) == {
+        "optimizer_updates": 32, "optimizer_seconds": 5000, "validation_seconds": 1200,
+        "validation_basis": "previous matched validation",
+    }
+    fit.update(eta_samples=1, eta_seconds=None)
+    assert forecast(fit, validation, 1200) is None
 
 
 def test_typed_quotation_observer_keeps_misses_in_the_pass_denominator(tmp_path, monkeypatch):

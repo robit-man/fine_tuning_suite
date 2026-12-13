@@ -89,7 +89,7 @@ For a fit whose startup or validation can exceed the stale interval, also give t
 
 When the final validation log confirms the optimizer endpoint before the last optimizer row is written, report the verified update count on the running fit. Process heartbeats preserve that report until the source sees new progress.
 
-For a Prism fit with one final validation, use [the forecast observer](../../experiments/sophon-voice/observe_prism_fit_remaining.py) with the fit workflow, final validation workflow and supervisor unit. Give it the forecast journal from a previous matched run as the validation timing reference. It adds that measured duration to the active optimizer estimate and switches to live validation timing once enough cases have finished. Save its journal alongside the worker receipt.
+For a Prism fit with one final validation, use [the forecast observer](../../experiments/sophon-voice/observe_prism_fit_remaining.py) with the fit workflow, final validation workflow and supervisor unit. Give it the forecast journal from a previous matched run as the validation timing reference. It keeps the optimizer estimate until the validation log supplies a case count, then switches to live validation timing once enough cases have finished. Save its journal alongside the worker receipt.
 
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 

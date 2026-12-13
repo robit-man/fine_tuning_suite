@@ -15,18 +15,22 @@ from training_suite.observatory.client import call, report
 def forecast(fit, validation, prior_validation_seconds):
     if fit.get("status") != "running":
         return None
-    validating = validation.get("status") in ("running", "done")
+    validation_status = validation.get("status")
+    validation_total = validation.get("total") or 0
+    validation_done = validation.get("done")
+    validating = (validation_status in ("running", "done") and validation_total > 0
+                  and validation_done is not None and 0 <= validation_done <= validation_total)
     if not validating and (fit.get("eta_samples", 0) < 5 or fit.get("eta_seconds") is None):
         return None
     optimizer_seconds = 0 if validating else fit["eta_seconds"]
     measured_validation = validating and validation.get("eta_samples", 0) >= 5 and validation.get("eta_seconds") is not None
-    if validation.get("status") == "done":
+    if validating and validation_status == "done" and validation_done == validation_total:
         validation_seconds, basis = 0, "completed"
     elif measured_validation:
         validation_seconds, basis = validation["eta_seconds"], "live"
     else:
-        total = validation.get("total") or 1
-        validation_seconds = prior_validation_seconds * (total - validation.get("done", 0)) / total
+        validation_fraction = (validation_total - validation_done) / validation_total if validating else 1
+        validation_seconds = prior_validation_seconds * validation_fraction
         basis = "previous matched validation"
     return {"optimizer_updates": fit["total"] if validating else fit["done"],
             "optimizer_seconds": round(optimizer_seconds), "validation_seconds": round(validation_seconds),

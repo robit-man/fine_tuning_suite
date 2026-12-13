@@ -76,10 +76,14 @@ def acoustic_evidence(work, panel, cohorts, runs, decision, scores, delivery):
 
 
 def measurements(decision, cohorts, delivery):
+    checks = decision["checks"]
+    if not checks or any(type(passed) is not bool for passed in checks.values()) or decision["passed"] is not all(checks.values()):
+        raise ValueError("The sealed comparison verdict disagrees with its registered checks")
     pair_counts = {arm: len(decision["held_supported_pairs"][arm]) for arm in ARMS}
     held = decision["held_readings"]
     values = {"complete_pairs": pair_counts, "registered_pairs": len(cohorts["contextual_holdouts"]) // 2,
-              "held_readings": len(cohorts["contextual_holdouts"])}
+              "held_readings": len(cohorts["contextual_holdouts"]), "checks_passed": sum(checks.values()),
+              "checks_total": len(checks)}
     for clock in ("ctc", "whisper"):
         values[f"{clock}_local"] = {arm: sum(case["lexical"][clock]["exact_local_words"] for case in held[arm].values())
                                     for arm in ARMS}
@@ -92,7 +96,12 @@ def measurements(decision, cohorts, delivery):
                 row[field]["denominator"] = {"source": source, "pointer": total.format(arm=arm)}
         return row
 
-    metrics = [paired("Complete pronunciation contrasts", "Both readings supported", "counts",
+    metrics = [{"group": "Frozen comparison", "name": "Registered automatic checks",
+                "detail": "Checks from the sealed generated-speech decision",
+                "candidate": {"value": {"source": "counts", "pointer": "/checks_passed"},
+                              "denominator": {"source": "counts", "pointer": "/checks_total"}},
+                "gate": {"operator": "=", "target": 1, "display": "All checks required"}},
+               paired("Complete pronunciation contrasts", "Both readings supported", "counts",
                       "/complete_pairs/{arm}", total="/registered_pairs")]
     for clock in ("ctc", "whisper"):
         metrics.append(paired(f"{clock.upper()} exact local readings", "Focus word and its neighbors", "counts",

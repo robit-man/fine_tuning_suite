@@ -200,6 +200,9 @@ def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_p
     assert len(list((out / "reviewers/audio").glob("*.wav"))) == 2 * len(ids)
     assert not (out / "report/listening").exists()
     assert not list((out / "report").rglob("organizer-key.json"))
+    published = json.loads((out / "report/results.json").read_text())
+    assert published["verdict"] == "miss"
+    assert published["metrics"][0]["candidate"]["denominator"] == 1
     assert "Missed gates include improve held pairs" in (out / "report/index.html").read_text()
     original_source = source_path.read_bytes()
     write("comparison/candidate/source.json", {**source, "text_memory": "native_text_memory"})

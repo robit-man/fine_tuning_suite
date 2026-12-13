@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 435,
+  "revision": 437,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -552,8 +552,20 @@
     {
       "id": "expression-human-contextual-retention-phone-eval",
       "title": "Test the retention fit on unchanged generated pronunciation and delivery gates",
-      "status": "running",
-      "note": "Fit scope released. The preflight retry validated all original stock waveform and partition pins. Render the 91-candidate arm and measure the registered recognition, voice, continuity, delivery and pronunciation metrics."
+      "status": "failed",
+      "note": "All 91 takes replayed exactly. Four of seven gates passed. Both arms supported zero of two held contrasts. Narration errors rose 57 to 61 and fixed-word errors rose 9 to 11. Both clone medians improved and terminal stalls fell 16 to 11. The exact report and blind packet are sealed."
+    },
+    {
+      "id": "expression-human-contextual-retention-decoder-role",
+      "title": "Locate context-dependent pronunciation signal in the original decoder",
+      "status": "done",
+      "note": "All 48 anchored recordings exposed the focus tokens throughout their word windows. With each family and its readers excluded, the decoder probe ordered 75 of 84 pairs at the preceding frame and 84 of 84 during the word. The mean phonetic gradient energy in the flow-generated coordinates was 99.77 percent. Both diagnostic scopes released."
+    },
+    {
+      "id": "expression-human-contextual-flow-phone-retention",
+      "title": "Test phonetic supervision in the native flow-generated coordinates",
+      "status": "waiting",
+      "note": "The output projection could act on only a small part of the measured phonetic gradient. Compare the native flow loss and retention controls on registered training speech before any frozen generated check."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

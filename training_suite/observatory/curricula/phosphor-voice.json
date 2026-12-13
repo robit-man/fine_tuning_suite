@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 476,
+  "revision": 477,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -733,9 +733,9 @@
     {
       "id": "expression-human-contextual-stress-balanced-reader-eval",
       "title": "Evaluate both-role pronunciation training on unchanged generated speech gates",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 18,
-      "note": "Use all 91 frozen prompts and verified original-level stock audio. Preserve the separate pronunciation, cue, word, clone and cursor results."
+      "note": "Rendered and verified all 91 candidate takes. Passed 2 of 7 unchanged gates. Both arms supported zero of two held pronunciation pairs. Terminal stalls declined from 16 to 13, and word edits increased in both broad cohorts. The scored report contains stock and candidate audio."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

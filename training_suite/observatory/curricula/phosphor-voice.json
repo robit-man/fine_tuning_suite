@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 300,
+  "revision": 301,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1324,9 +1324,8 @@
     {
       "id": "delivery-native-phrase-style-blend",
       "title": "Fit separate energy and pitch mixtures for each delivery style",
-      "status": "waiting",
-      "estimate_minutes": 28,
-      "note": "Fit style-level mixtures of two completed conditions on distinct original training scripts. Check the assembled condition on another training cohort before attempting the unchanged 51-case optimizer evaluation."
+      "status": "failed",
+      "note": "All six style rows and the 18 separate training probes completed. The confused and whisper selections changed. Transfer energy MAE increased from 1.73083 to 1.74653 dB and pitch MAE from 2.51878 to 2.52034 semitones. The 51 optimizer cases stayed sealed. GPU 1 released."
     },
     {
       "id": "delivery-native-phrase-generated",

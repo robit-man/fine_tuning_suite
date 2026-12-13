@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 506,
+  "revision": 507,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1703,9 +1703,9 @@
     {
       "id": "delivery-native-quotation-conversation-fit",
       "title": "Train exact reading and authentic reply behavior across audio and text",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 244,
-      "note": "Registered 576 updates with all 68 authentic dialogue role exposures, the original reference profile and retained typed, acoustic and cue replay. Initial and final validation include the new reserved validation dialogues."
+      "note": "Completed 576 optimizer updates and both 425-case validation blocks. Coverage verified all 68 planned role exposures across 17 authentic dialogue scenes and all 384 fixed replay updates. Retained validation loss rose from 0.50941 to 0.53240. Sealed update 576 for the frozen comparison and verified the 63,000 MiB GPU 2 scope released."
     },
     {
       "id": "delivery-native-quotation-conversation-evaluation",

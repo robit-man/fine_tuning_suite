@@ -62,7 +62,7 @@ function stageRow(stage, index, state) {
   let eta = "";
   if (status === "done") eta = stage.actual_seconds != null
     ? `done · took ${duration(stage.actual_seconds)}${stage.estimate_minutes ? " (est " + duration(stage.estimate_minutes * 60) + ")" : ""}` : "done";
-  else if (stage.eta_kind === "estimate-elapsed" || stage.eta_kind === "revised-estimate")
+  else if (["estimate-elapsed", "revised-estimate", "revised-live"].includes(stage.eta_kind))
     eta = stage.over_estimate ? "▲ over estimate" : "~" + duration(stage.left_seconds) + " left · est";
   else if (stage.eta_seconds > 0) eta = "eta " + duration(stage.eta_seconds) + (stage.eta_partial ? " · partial" : " · measured");
   else if (status !== "failed" && stage.estimate_minutes != null) eta = "planned " + duration(stage.estimate_minutes * 60);
@@ -83,7 +83,7 @@ function renderWorkflows(state) {
   const featured = active.length ? active : jobs.slice(0, 1);
   const featuredIds = new Set(featured.map(w => w.id));
   const estimates = new Map(state.curricula.flatMap(c => c.stages
-    .filter(s => s.eta_kind === "revised-estimate" && s.estimated_workflow)
+    .filter(s => ["revised-estimate", "revised-live"].includes(s.eta_kind) && s.estimated_workflow)
     .map(s => [s.estimated_workflow, s])));
   document.getElementById("current-work-title").textContent = active.length ? "Current work" : "Latest activity";
   el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.get(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
@@ -130,6 +130,12 @@ function workflowCard(w, now, featured = false, stageEstimate) {
 
 function workflowEta(workflow, stageEstimate) {
   if (stageEstimate?.over_estimate) return `<span>Over planned ETA</span>`;
+  if (stageEstimate?.eta_kind === "revised-live") {
+    const planned = stageEstimate.left_seconds - stageEstimate.eta_seconds;
+    if (!planned) return `<span>Measured ETA <b>${duration(stageEstimate.left_seconds)}</b></span>`;
+    const breakdown = `${duration(stageEstimate.eta_seconds)} measured · ${duration(planned)} planned`;
+    return `<span data-tip="${esc(breakdown)}">ETA <b>${duration(stageEstimate.left_seconds)}</b></span>`;
+  }
   if (stageEstimate?.left_seconds > 0) return `<span>Planned ETA <b>${duration(stageEstimate.left_seconds)}</b></span>`;
   if (workflow.eta_seconds > 0) {
     return `<span data-tip="${esc(`From ${workflow.eta_samples} timed increments`)}">Measured ETA <b>${duration(workflow.eta_seconds)}</b>${workflow.eta_early ? " early" : ""}</span>`;

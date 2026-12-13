@@ -18,7 +18,7 @@ from audit_opening_breath import digest
 from audit_phrase_lexical_crosscheck import edit_views
 from capture_point_cue_rehearsal import insert_cue
 from fit_point_cue_detector import alarm_cutoff, features
-from observe_prism_fit_remaining import forecast, validation_reference_seconds
+from observe_prism_fit_remaining import forecast, remaining_times, validation_reference_seconds
 from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from review_point_cue_boundaries import adjudicate, controls
@@ -99,6 +99,14 @@ def test_fit_forecast_waits_for_the_first_validation_counter():
     }
     fit.update(eta_samples=1, eta_seconds=None)
     assert forecast(fit, validation, 1200) is None
+
+
+def test_fit_remaining_time_distinguishes_live_phase_from_historical_reference():
+    estimate = {"optimizer_seconds": 600, "validation_seconds": 1200,
+                "validation_basis": "previous matched validation"}
+    assert remaining_times(estimate) == (30, 600)
+    assert remaining_times({**estimate, "optimizer_basis": "previous matched pace"}) == (30, 0)
+    assert remaining_times({**estimate, "optimizer_seconds": 0, "validation_basis": "live"}) == (20, 1200)
 
 
 def test_prism_forecast_excludes_initial_validation_from_optimizer_throughput():

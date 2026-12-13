@@ -51,7 +51,7 @@ class Observatory:
                             previous = previous_stages.get(stage["id"], {})
                             if stage.get("status") in ("done", "skipped", "failed") or "estimated_end" in stage:
                                 continue
-                            for field in ("estimated_end", "estimated_workflow", "estimated_note"):
+                            for field in ("estimated_end", "estimated_measured_end", "estimated_workflow", "estimated_note"):
                                 if field in previous:
                                     stage[field] = previous[field]
                         self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
@@ -152,7 +152,8 @@ def handler(observatory: Observatory):
                 store.stage(body["curriculum"], body["stage"], status=body.get("status"), note=body.get("note"),
                             workflows=body.get("workflows"), estimate_minutes=body.get("estimate_minutes"),
                             remaining_minutes=body.get("remaining_minutes"),
-                            remaining_workflow=body.get("remaining_workflow"))
+                            remaining_workflow=body.get("remaining_workflow"),
+                            measured_remaining_seconds=body.get("measured_remaining_seconds"))
                 return {"ok": True}
             if route == "/api/attach":
                 return {"source": watcher.attach(body)}

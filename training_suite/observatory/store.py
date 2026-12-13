@@ -144,20 +144,31 @@ class Store:
             self._bump()
 
     def stage(self, curriculum_id: str, stage_id: str, *, remaining_minutes: float | None = None,
-              remaining_workflow: str | None = None, **fields) -> None:
+              remaining_workflow: str | None = None, measured_remaining_seconds: float | None = None,
+              **fields) -> None:
         if remaining_minutes is not None and (not isinstance(remaining_minutes, (int, float))
                                               or not math.isfinite(remaining_minutes) or remaining_minutes < 0):
             raise ValueError("remaining_minutes must be a finite nonnegative number")
         if remaining_workflow is not None and (not isinstance(remaining_workflow, str)
                                                or not remaining_workflow.strip() or not remaining_minutes):
             raise ValueError("remaining_workflow requires a workflow id and positive remaining_minutes")
+        if measured_remaining_seconds is not None and (
+            not remaining_minutes or not isinstance(measured_remaining_seconds, (int, float))
+            or not math.isfinite(measured_remaining_seconds)
+            or not 0 <= measured_remaining_seconds <= round(remaining_minutes * 60, 6)
+        ):
+            raise ValueError("measured_remaining_seconds must fit within a positive remaining_minutes estimate")
         with self.lock:
             for stage in self.curricula[curriculum_id]["stages"]:
                 if stage["id"] == stage_id:
                     estimate_note = fields.pop("note", None) if remaining_workflow else None
                     stage.update({k: v for k, v in fields.items() if v is not None})
                     if remaining_minutes:
-                        stage["estimated_end"] = time.time() + remaining_minutes * 60
+                        now = time.time()
+                        stage["estimated_end"] = now + remaining_minutes * 60
+                        stage.pop("estimated_measured_end", None)
+                        if measured_remaining_seconds is not None:
+                            stage["estimated_measured_end"] = now + measured_remaining_seconds
                         stage.pop("estimated_note", None)
                         if remaining_workflow is not None:
                             stage["estimated_workflow"] = remaining_workflow
@@ -167,6 +178,7 @@ class Store:
                             stage.pop("estimated_workflow", None)
                     elif remaining_minutes == 0 or fields.get("status") in ("done", "skipped", "failed"):
                         stage.pop("estimated_end", None)
+                        stage.pop("estimated_measured_end", None)
                         stage.pop("estimated_workflow", None)
                         stage.pop("estimated_note", None)
                     self._bump()
@@ -223,6 +235,7 @@ class Store:
             stage["workflows"] = ids
             estimate_owner = stage.get("estimated_workflow")
             estimated_end = stage.get("estimated_end")
+            estimated_measured_end = stage.pop("estimated_measured_end", None)
             estimate_note = stage.pop("estimated_note", None)
             active_estimate = estimated_end is not None and (
                 estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
@@ -271,6 +284,12 @@ class Store:
                 if estimate_note is not None:
                     stage["note"] = estimate_note
                 stage_planned = max(left, 0)
+                if estimated_measured_end is not None:
+                    stage_measured = min(stage_planned, max(0, estimated_measured_end - now))
+                    stage_planned -= stage_measured
+                    if round(stage_measured) > 0:
+                        stage["eta_kind"] = "revised-live"
+                        stage["eta_seconds"] = round(stage_measured)
                 covers_other_work = estimate_owner is None or not any(
                     w["id"] != estimate_owner and w["status"] in ("pending", "running", "waiting", "stale")
                     and w.get("kind") != "server" for w in linked

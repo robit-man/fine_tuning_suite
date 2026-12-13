@@ -53,7 +53,8 @@ def summary(state: dict) -> str:
             elif eta:
                 note = f" eta {duration(eta)}" + (" (partial)" if stage.get("eta_partial") else "")
             lines.append(f"  {stage['status']:>8}  {stage['title']}{note}")
-            estimate_owner = stage.get("estimated_workflow") if stage.get("eta_kind") == "revised-estimate" else None
+            estimate_owner = (stage.get("estimated_workflow")
+                              if stage.get("eta_kind") in ("revised-estimate", "revised-live") else None)
             for workflow_id in stage.get("workflows", []):
                 linked.add(workflow_id)
                 if workflow_id in state["workflows"]:

@@ -584,8 +584,9 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
 
     snapshot = {"version": 7, "time": 100,
                 "curricula": [{"id": "phosphor-voice", "running": ["fit"], "remaining_seconds": 360,
-                               "stages": [{"id": "train", "status": "running", "eta_seconds": 360, "workflows": ["fit"],
-                                           "eta_kind": "revised-estimate", "left_seconds": 330, "over_estimate": False,
+                               "measured_seconds": 120, "planned_seconds": 240,
+                               "stages": [{"id": "train", "status": "running", "eta_seconds": 120, "workflows": ["fit"],
+                                           "eta_kind": "revised-live", "left_seconds": 330, "over_estimate": False,
                                            "estimated_workflow": "fit"},
                                           {"id": "earlier", "status": "running", "eta_kind": "estimate-elapsed",
                                            "left_seconds": 0, "over_estimate": True}]},
@@ -601,6 +602,8 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
     state = shared_state(snapshot)
     assert [curriculum["id"] for curriculum in state["curricula"]] == ["phosphor-voice"]
     assert state["curricula"][0]["stages"] == snapshot["curricula"][0]["stages"]
+    assert state["curricula"][0]["measured_seconds"] == 120
+    assert state["curricula"][0]["planned_seconds"] == 240
     assert state["workflows"]["fit"]["done"] == 25
     assert state["workflows"]["fit"]["log"] == [[100, "Training from [local path] [redacted]"],
                                                 [101, "Share /training.html#preview-key=[redacted]"]]

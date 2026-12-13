@@ -72,6 +72,15 @@ def validation_reference_seconds(path):
     return median(seconds)
 
 
+def remaining_times(estimate):
+    optimizer = estimate["optimizer_seconds"]
+    validation = estimate["validation_seconds"]
+    measured = 0 if "optimizer_basis" in estimate else optimizer
+    if estimate["validation_basis"] == "live":
+        measured += validation
+    return max(60, optimizer + validation) / 60, measured
+
+
 def observe(args):
     prior_seconds = validation_reference_seconds(args.validation_reference)
     optimizer_reference = ((args.optimizer_seconds_per_update, args.optimizer_cycle_updates)
@@ -98,9 +107,11 @@ def observe(args):
             optimizer_basis = estimate.get("optimizer_basis", "live pace")
             note = (f"About {optimizer_minutes} min of optimizer work ({optimizer_basis}) and {validation_minutes} min of "
                     f"final validation ({estimate['validation_basis']}). Checkpoint sealing and lease release follow.")
+            remaining_minutes, measured_remaining_seconds = remaining_times(estimate)
             call("/api/stage", {"curriculum": args.curriculum, "stage": args.stage,
                                 "remaining_workflow": args.fit, "note": note,
-                                "remaining_minutes": max(1, optimizer_minutes + validation_minutes)})
+                                "remaining_minutes": remaining_minutes,
+                                "measured_remaining_seconds": measured_remaining_seconds})
             with args.journal.open("a") as stream:
                 stream.write(json.dumps({"observed_utc": datetime.now(timezone.utc).isoformat(),
                                          "fit": args.fit, **estimate}) + "\n")

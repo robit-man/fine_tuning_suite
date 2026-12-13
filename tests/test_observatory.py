@@ -175,7 +175,7 @@ def test_curriculum_revision_preserves_the_active_validation_estimate(tmp_path, 
     assert stage["left_seconds"] == 165
 
     observatory.store.stage("voice", "fit", remaining_minutes=2, remaining_workflow="train",
-                            note="Thirty voice clips remain")
+                            measured_remaining_seconds=45, note="Thirty voice clips remain")
     definition["revision"] = 3
     definition["stages"][0]["note"] = "Qualification waits for the selected checkpoint"
     path.write_text(json.dumps(definition))
@@ -183,6 +183,7 @@ def test_curriculum_revision_preserves_the_active_validation_estimate(tmp_path, 
     [stage] = observatory.store.view()["curricula"][0]["stages"]
     assert stage["note"] == "Thirty voice clips remain"
     assert stage["left_seconds"] == 120
+    assert stage["eta_kind"] == "revised-live" and stage["eta_seconds"] == 45
 
     observatory.store.report({"workflow": "train", "status": "done"})
     [stage] = observatory.store.view()["curricula"][0]["stages"]
@@ -410,6 +411,32 @@ def test_workflow_estimate_applies_only_to_the_named_phase(monkeypatch):
     assert curriculum["stages"][0]["eta_kind"] == "measured"
     assert curriculum["remaining_seconds"] == curriculum["measured_seconds"] == 70
     assert curriculum["planned_seconds"] == 0
+
+
+def test_mixed_revision_counts_down_live_phase_before_planned_phase(tmp_path, monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    snapshot = tmp_path / "state.json"
+    store = Store(snapshot)
+    store.curriculum({"id": "voice", "title": "Voice", "stages": [{"id": "fit", "title": "Fit"}]})
+    store.report({"workflow": "fit", "curriculum": "voice", "stage": "fit", "status": "running"})
+    store.stage("voice", "fit", remaining_minutes=3, remaining_workflow="fit", measured_remaining_seconds=75)
+
+    now += 20
+    store = Store(snapshot)
+    [curriculum] = store.view()["curricula"]
+    assert curriculum["remaining_seconds"] == 160
+    assert curriculum["measured_seconds"] == 55
+    assert curriculum["planned_seconds"] == 105
+
+    now += 60
+    [curriculum] = store.view()["curricula"]
+    assert curriculum["remaining_seconds"] == curriculum["planned_seconds"] == 100
+    assert curriculum["measured_seconds"] == 0
+
+    store.stage("voice", "fit", remaining_minutes=2, remaining_workflow="fit")
+    [stage] = store.view()["curricula"][0]["stages"]
+    assert stage["eta_kind"] == "revised-estimate"
 
 
 def test_expired_revised_estimate_falls_back_to_live_progress(monkeypatch):

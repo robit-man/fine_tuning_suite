@@ -45,6 +45,8 @@ TOOLS = [
       "estimate_minutes": {"type": "number"},
       "remaining_minutes": {"type": "number", "minimum": 0,
                             "description": "Revised running-stage estimate from now. Zero clears it."},
+      "measured_remaining_seconds": {"type": "number", "minimum": 0,
+                                     "description": "Part of the revised ETA measured from the current phase's live rate."},
       "remaining_workflow": {"type": "string", "description": "Apply the revision only while this workflow runs."}},
      ["curriculum", "stage"]),
     ("observe_curriculum", "Define or replace a curriculum: id, title, goal, targets, stages "

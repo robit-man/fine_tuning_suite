@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 448,
+  "revision": 454,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -594,15 +594,27 @@
     {
       "id": "expression-human-contextual-flow-contrast-eval",
       "title": "Evaluate paired native flow supervision on the same generated-speech panel",
-      "status": "running",
-      "estimate_minutes": 19,
-      "note": "All 91 paired-flow renders replayed exactly and the broker confirmed release. The held phone clocks still support zero of two contrasts. Broad recognition, clone and delivery scoring continues on CPU. The original-level preview is verified."
+      "status": "failed",
+      "note": "Three of seven gates passed on 91 exact replays. Held pairs remained zero of two. Narration edits rose 57 to 66 and fixed-script edits rose nine to 16. Terminal stalls fell 16 to 11. The fixed-script clone median fell. All GPU scopes released."
     },
     {
       "id": "expression-human-contextual-flow-contrast-training-audio",
       "title": "Measure learned paired pronunciation on the 17 supervised prompts",
-      "status": "running",
-      "note": "Verified all 17 archived stock training waveforms. All 17 paired-loss candidate waveforms replayed exactly, and the broker confirmed release. Independent acoustic scoring is in progress."
+      "status": "done",
+      "note": "All 34 matched native takes replayed exactly. Pronunciation support rose from zero to one of 17. CTC edits rose 31 to 45 and Whisper edits rose 21 to 33. GPU scope released."
+    },
+    {
+      "id": "expression-human-contextual-flow-phone-ending-audit",
+      "title": "Trace generated words after the end of fixed scripts",
+      "status": "done",
+      "note": "Joined all 91 exact native traces to unchanged Whisper timestamps. The first flow fit raised exact-prefix suffix words from three to 19 on the 51 fixed scripts. Each of the three largest regressions dwelled for 20 frames at the penultimate token."
+    },
+    {
+      "id": "expression-human-contextual-flow-phone-ending-composition",
+      "title": "Test whether learned advance and stop heads preserve flow speech endings",
+      "status": "waiting",
+      "estimate_minutes": 22,
+      "note": "The first reserve run matched all 42 stock replays and missed exact replay for the 42 flow takes. Retry all four fixed original-voice arms with the previously verified capture profile after the expanded candidate releases GPU 2."
     },
     {
       "id": "expression-human-contextual-stress-reader-diversity",
@@ -613,8 +625,45 @@
     {
       "id": "expression-human-contextual-stress-reader-diversity-audio",
       "title": "Verify 28 additional pronunciation readings from distinct speakers",
+      "status": "done",
+      "note": "Verified 20 original speech and codec targets across five families. Contract, convert, desert, object and refuse supplied both readings under the two word clocks and phonetic evidence."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-native",
+      "title": "Capture original Talker anchors for the new speaker contexts",
+      "status": "done",
+      "note": "All 20 original Talker takes replayed byte-for-byte. The shared 7,800 MiB GPU 2 scope released after capture."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-native-clock",
+      "title": "Register independently verified vowel targets from the new speaker contexts",
+      "status": "done",
+      "note": "All 20 original takes were verified on both clocks. Twelve supported the intended pronunciation. Eight used the alternative and provided 12 independently aligned vowel changes across the five new families."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-readout",
+      "title": "Calibrate speech supervision with new readers across five word families",
+      "status": "done",
+      "note": "Calibrated on 70 training recordings and 15,569 native positions. All 12 held-family folds completed. The calibrated readout and the original-frame component gradient passed."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-assembly",
+      "title": "Assemble expanded pronunciation targets with unchanged validation and rehearsal",
+      "status": "done",
+      "note": "Verified 25 human-grounded pronunciations and 97 total fit utterances. The 24 broad validation prompts and neutral and cue rehearsal partitions retain their original registration."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-fit",
+      "title": "Train the original native flow on the expanded pronunciation corpus",
+      "status": "done",
+      "note": "All 97 updates and both 63-utterance validation passes completed. The phone loss improved on all 25 supervised prompts. Exact rehearsal reached 5,360 of 5,569. The fit scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-eval",
+      "title": "Measure generated speech retention and held pronunciation after the reader expansion",
       "status": "running",
-      "note": "Reviewed authentic paired grammatical roles across seven families. Verify original audio, both word clocks and the native codec on CPU."
+      "estimate_minutes": 21,
+      "note": "Verified all 91 pinned stock waveforms and excluded their scripts and held words from the expanded training targets. Candidate renders are underway on GPU 2. The Talker package retains the original size and clone and changes only the native flow output tensor."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

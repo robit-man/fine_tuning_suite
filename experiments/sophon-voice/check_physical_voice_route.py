@@ -3,12 +3,19 @@
 from argparse import ArgumentParser
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import subprocess
 
 
 def run(*args):
-    return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5).stdout.strip()
+    environment = os.environ.copy()
+    if not environment.get("XDG_RUNTIME_DIR") and not environment.get("PULSE_SERVER"):
+        runtime = Path("/run/user") / str(os.getuid())
+        if (runtime / "pulse" / "native").is_socket() and runtime.stat().st_uid == os.getuid():
+            environment["XDG_RUNTIME_DIR"] = str(runtime)
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5,
+                          env=environment).stdout.strip()
 
 
 def read_pulse(objects):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 358,
+  "revision": 359,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1158,7 +1158,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "The read-only retry confirmed a virtual capture input on the workstation. Egg authenticated without reaching a shell prompt. The laptop relay could not connect. The physical microphone and speaker trial still awaits a usable route."
+      "note": "The configured SSH connection reached Egg. The physical ReSpeaker input recovered the original Talker clip played through Egg's speaker. The previous native voice unit is absent. A running voice client and calibrated end-to-end conversation remain open. The laptop relay could not connect."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

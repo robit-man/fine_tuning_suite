@@ -72,6 +72,25 @@ def test_active_energy_ranges_ignore_overall_gain_and_keep_a_gradient(monkeypatc
     torch.testing.assert_close(gradient.sum(), gradient.new_zeros(()))
 
 
+def test_vocoder_energy_gradient_uses_the_same_relative_waveform_measure(monkeypatch):
+    import json
+
+    torch = pytest.importorskip("torch")
+    librosa = pytest.importorskip("librosa")
+    scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts_path))
+    from compare_native_vocoder_energy import check_gradient, resample_energy
+
+    time = torch.arange(12002, dtype=torch.float64) / 24000
+    signal = (0.3 + time) * torch.sin(2 * torch.pi * 215 * time)
+    expected = librosa.resample(signal.numpy(), orig_sr=24000, target_sr=16000)
+    np.testing.assert_allclose(resample_energy(signal).numpy(), expected, atol=1e-6)
+    result = check_gradient(lambda values: values, signal)
+
+    assert result["passed"] is True
+    assert json.loads(json.dumps(result)) == result
+
+
 def test_gradient_diagnostic_preserves_unvoiced_examples(monkeypatch):
     torch = pytest.importorskip("torch")
     scripts_path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"

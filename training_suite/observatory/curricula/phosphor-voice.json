@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 303,
+  "revision": 307,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1339,6 +1339,27 @@
       "status": "waiting",
       "estimate_minutes": 18,
       "note": "Compare three frozen readouts on 24 different original training scripts outside calibration and optimizer validation. Render stock and two learned strengths, replay exact PCM and score relative energy against the observed audio."
+    },
+    {
+      "id": "delivery-native-phrase-energy-vocoder",
+      "title": "Measure relative energy and gradients through the original HiFT vocoder",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "The whole vocoder predicted 288 relative RMS contrasts on 24 training scripts at 0.236 dB MAE. All 24 fixed-excitation derivatives passed the numerical comparison. The earlier resampler exceeded the 0.1 dB measurement bound on two stock clips. Fresh forward transfer and resampler alignment are tracked separately."
+    },
+    {
+      "id": "delivery-native-phrase-energy-vocoder-resampler",
+      "title": "Match the original PCM scoring resampler in the fixed-excitation gradient",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 24 original stock mels passed the fixed-excitation derivative and original waveform measurement checks. Maximum RMS-spread difference was 0.00000125 dB. The worst per-case derivative error at the better registered step was 1.34%."
+    },
+    {
+      "id": "delivery-native-phrase-energy-vocoder-fresh",
+      "title": "Confirm whole-vocoder energy predictions on fresh native speech",
+      "status": "waiting",
+      "estimate_minutes": 2,
+      "note": "Freeze the archive-qualified whole HiFT estimator and compare it against all three original mel baselines on the 72 registered waveforms. Wait for byte-exact replay and the complete baseline receipt before measuring 48 forward contrasts."
     },
     {
       "id": "delivery-native-phrase-generated",

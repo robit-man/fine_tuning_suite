@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 544,
+  "revision": 546,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1742,7 +1742,7 @@
       "title": "Qualify the trained reply or tool decision on independent spoken requests",
       "status": "waiting",
       "estimate_minutes": 1285,
-      "note": "Twelve parent trials are sealed. The parent issued three unrequested calls across two of seven conversational controls and completed zero of five actions exactly. The roughly 21-hour replay estimate extrapolates the observed mean parent pace and excludes GPU admission. The candidate goes first. Both arms retain 420 cases each. Physical validation and audible review remain open."
+      "note": "Both arms have missed the frozen zero-call gate. The first ten candidate trials include three unrequested calls and zero exact effects across four action cases. Seven of ten paired trials committed identical PCM, including a control where both arms made an unrequested call. Replay retains all 420 registered cases per arm. Physical validation and audible review remain open."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -1833,6 +1833,12 @@
       "status": "done",
       "estimate_minutes": 4,
       "note": "The fitted spectral readout detected the separately recorded caller in the held offline mix 459 ms after insertion and stayed quiet on playback alone. Residual energy alone missed the mixture, and both arms missed the isolated quiet caller. Exact synchronized playback reference and an independent physical caller are required for the next duplex gate."
+    },
+    {
+      "id": "delivery-native-pause-quiet-and-overlapped-caller",
+      "title": "Train caller detection across quiet speech and playback overlap",
+      "status": "done",
+      "note": "The causal CPU fit raised complete held turns from 16 to 45 of 48 quiet cases and from 13 to 34 of 48 offline playback mixtures. Two higher-level ordinary overlap cases regressed. Stock and candidate both had zero false onsets on nine fresh physical Egg playback-only controls. A deployed physical interruption with an independent caller remains pending."
     },
     {
       "id": "delivery-native-pause-echo-stream",

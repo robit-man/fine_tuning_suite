@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 529,
+  "revision": 532,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1720,6 +1720,13 @@
       "note": "Keep the native tool catalog in both arms. Screen both recordings in each development pair before fitting native acoustic targets alongside typed tool rehearsal. Preserve the independent spoken and typed qualification panels."
     },
     {
+      "id": "delivery-native-spoken-intent-branch-audit",
+      "title": "Measure the first public reply or tool choice from the acoustic fit",
+      "status": "pending",
+      "estimate_minutes": 7,
+      "note": "After the fit seals, replay the same six optimizer validation recordings with the pinned parent and all three adapters. Measure the first public token from matched prefixes. Preserve the independent native generation gate."
+    },
+    {
       "id": "delivery-native-quoted-role-context-fit",
       "title": "Fit quoted performance and review with matched roles and tools",
       "status": "done",
@@ -2537,8 +2544,21 @@
     {
       "id": "parity-native-whisper-direct-phone-loss",
       "title": "Train a shared whisper update against both phonetic losses",
+      "status": "failed",
+      "note": "The six-band fit improved both phone losses on four training-script folds with at most 0.22% norm drift. Native replay retained exact neutral on all 21 scripts and improved ordered controls from 18 to 19. Over 154 words it added one half-strength Whisper edit and three unit-strength CTC edits against the prior guard, missing the paired gate. The prior guard remains. GPU 1 released and Chromium verified all 105 listening tracks."
+    },
+    {
+      "id": "parity-native-whisper-phone-full-excitation",
+      "title": "Check phone gradients through the native excitation path",
+      "status": "failed",
+      "note": "The original excitation detaches the harmonic source during inference. Enabling its gradient kept the original excitation and PCM exact at all three strengths. Both probes missed the registered finite-difference check on all four training clips. Evaluate bounded shared updates with the exact native forward objective directly."
+    },
+    {
+      "id": "parity-native-whisper-phone-native-search",
+      "title": "Search bounded whisper updates through the original vocoder",
       "status": "running",
-      "note": "Fit a shared six-band spectral update directly through fixed-excitation original HiFT and the independent phone model. Use both registered positive strengths and four training-script folds. Advance only if both phone losses improve and every held training script retains its correction norm within 2%. Keep the separate word clocks and native packet replay as waveform gates."
+      "estimate_minutes": 8,
+      "note": "Score both positive strengths for twelve bounded band updates with original HiFT excitation on all 26 admitted training mels. Select in four script-disjoint folds. Require both phone objectives and the original 2% norm tolerance before the unchanged native replay and word gates."
     },
     {
       "id": "voice-evaluation-presentation",

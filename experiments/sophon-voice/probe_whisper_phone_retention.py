@@ -66,6 +66,23 @@ def phonetic_loss(model, decoder, original, stock, strengths):
     return losses
 
 
+def differentiable_native_hift(model, source, mel):
+    """The final HiFT decode with the same source values and its gradient enabled."""
+    module = model.m_source
+    features = mel.unsqueeze(0)
+    f0 = model.f0_predictor(features.to(torch.float64), finalize=True).to(features)
+    source_input = model.f0_upsamp(f0[:, None]).transpose(1, 2)
+    source._abs = [(None, None, True, 0)]
+    try:
+        # The source adapter's inference wrapper detaches the sinusoid.
+        harmonics, _, _ = module.l_sin_gen(source_input)
+        excitation = module.l_tanh(module.l_linear(harmonics)).transpose(1, 2)
+    finally:
+        source._abs = None
+        source._cum_out = None
+    return model.decode(x=features, s=excitation, finalize=True).squeeze(0), excitation
+
+
 def probe(model, decoder, original, stock, residual, strengths):
     if len(strengths) != 2 or not 0 < strengths[0] < strengths[1] or not residual.norm() > 0:
         raise ValueError("Use one nonzero frozen residual and two increasing positive strengths")
@@ -155,13 +172,25 @@ def run(args):
         with torch.no_grad():
             stock, excitation = vocode(hift, source, original)
 
-        def render(mel):
-            return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
+        if args.native_excitation:
+            def render(mel):
+                return differentiable_native_hift(hift, source, mel)[0]
+        else:
+            def render(mel):
+                return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
 
         with torch.no_grad():
             torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
         residual = apply_adapter(original, weights, spectral["max_log_mel_delta"], spectral["inactive_log_mel_margin"],
                                  causal_floor=spectral["activity_floor_log_mel"], state=SpectralStreamState(), guard=protect) - original
+        if args.native_excitation:
+            with torch.no_grad():
+                for amount in (0.0, *plan["strengths"]):
+                    mel = original + amount * residual
+                    exact = vocode(hift, source, mel)
+                    candidate = differentiable_native_hift(hift, source, mel)
+                    for computed, expected in zip(candidate, exact, strict=True):
+                        torch.testing.assert_close(computed, expected, rtol=0, atol=0)
         result, target = probe(phone, render, original, stock, residual, plan["strengths"])
         row = {"case": case["id"], "actor": actor, "mel_sha256": case["sha256"], **result}
         if args.targets:
@@ -172,7 +201,9 @@ def run(args):
             row["training_target"] = {"file": output.name, "sha256": digest(output), "used_phone_update": admitted}
         rows.append(row)
         print(f"{index}/{len(cases)} verified phone-gradient case", flush=True)
-    write_json(args.out, {"scope": "CPU phonetic posterior drift on original training mels, with stock HiFT excitation fixed",
+    excitation_scope = ("mel-dependent original HiFT excitation" if args.native_excitation
+                        else "stock HiFT excitation fixed")
+    write_json(args.out, {"scope": f"CPU phonetic posterior drift on original training mels, with {excitation_scope}",
                           "registration_sha256": args.registration_sha256, "strengths": plan["strengths"], "rows": rows})
 
 
@@ -182,4 +213,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--registration-sha256", required=True)
     parser.add_argument("--targets", type=Path, help="Capture checked teacher targets for all admitted training mels")
+    parser.add_argument("--native-excitation", action="store_true",
+                        help="Differentiate through HiFT's original mel-dependent excitation")
     run(parser.parse_args())

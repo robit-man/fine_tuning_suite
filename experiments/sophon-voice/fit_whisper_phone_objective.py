@@ -31,8 +31,8 @@ class Example:
     losses: Callable[[torch.Tensor], torch.Tensor]
     residual: Callable[[torch.Tensor], torch.Tensor]
     baseline: torch.Tensor
-    gradient: torch.Tensor
-    norm_gradient: torch.Tensor
+    gradient: torch.Tensor | None
+    norm_gradient: torch.Tensor | None
 
 
 def band_basis(bands=80, controls=6):
@@ -92,6 +92,8 @@ def collect_examples(args, plan, spectral, weights, basis):
             stock, excitation = vocode(hift, source, original)
 
         def render(mel):
+            if args.native_excitation_grid:
+                return vocode(hift, source, mel)[0]
             return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
 
         with torch.no_grad():
@@ -102,7 +104,12 @@ def collect_examples(args, plan, spectral, weights, basis):
         def losses(params):
             return phonetics(residual(params))
 
-        zero = torch.zeros(basis.shape[1], dtype=basis.dtype, requires_grad=True)
+        zero = torch.zeros(basis.shape[1], dtype=basis.dtype)
+        if args.native_excitation_grid:
+            with torch.no_grad():
+                return Example(identity, row["actor"], scripts[identity], residual(zero).norm().item(), losses,
+                               residual, losses(zero), None, None)
+        zero.requires_grad_(True)
         baseline = losses(zero)
         gradient = torch.stack([torch.autograd.grad(value, zero, retain_graph=index == 0)[0]
                                 for index, value in enumerate(baseline)])
@@ -116,7 +123,8 @@ def collect_examples(args, plan, spectral, weights, basis):
     examples = []
     for done, row in enumerate(eligible, 1):
         examples.append(example(row))
-        print(f"gradients {done}/{len(eligible)}", flush=True)
+        phase = "prepare" if args.native_excitation_grid else "gradients"
+        print(f"{phase} {done}/{len(eligible)}", flush=True)
     return examples
 
 
@@ -146,6 +154,64 @@ def assess(examples, direction, radius):
     return {"parent": parent.tolist(), "candidate": result.tolist(), "max_norm_shift": max(shifts)}
 
 
+def band_search(examples, basis):
+    """Score twelve shared bounded updates through the original excitation path."""
+    radius = max(RADII)
+    directions = torch.eye(basis.shape[1], dtype=basis.dtype)
+    directions = torch.cat((directions, -directions))
+    baseline = torch.stack([row.baseline for row in examples])
+    losses, shifts = [], []
+    with torch.no_grad():
+        for done, case in enumerate(examples, 1):
+            losses.append(torch.stack([case.losses(direction * radius) for direction in directions]))
+            shifts.append([abs(case.residual(direction * radius).norm().item() / case.residual_norm - 1)
+                           for direction in directions])
+            print(f"grid {done}/{len(examples)}", flush=True)
+    measured = torch.stack(losses)
+    norm_shift = torch.tensor(shifts, dtype=torch.float64)
+    if not all(torch.isfinite(value).all() for value in (baseline, measured, norm_shift)):
+        raise ValueError("The original-excitation band search produced nonfinite scores")
+
+    def score(indices):
+        weights = baseline.new_tensor(actor_weights([examples[i] for i in indices]))
+        parent = torch.einsum("i,is->s", weights, baseline[indices])
+        candidates = torch.einsum("i,ids->ds", weights, measured[indices])
+        shifts = norm_shift[indices].amax(dim=0)
+        return parent, candidates, shifts
+
+    def select(parent, candidates, shifts):
+        eligible = (candidates < parent).all(dim=1) & (shifts <= MAX_NORM_SHIFT)
+        if eligible.any():
+            rank = (candidates / parent).mean(dim=1).masked_fill(~eligible, torch.inf)
+            return rank.argmin().item()
+        return None
+
+    groups = [case.script for case in examples]
+    folds = []
+    for index, (learn, check) in enumerate(GroupKFold(n_splits=4).split(examples, groups=groups), 1):
+        selected = select(*score(learn))
+        parent, candidates, shifts = score(check)
+        result = (parent.tolist(), 0.0) if selected is None else (candidates[selected].tolist(), shifts[selected].item())
+        folds.append({"held_scripts": [examples[i].identity for i in check], "direction": selected,
+                      "parent": parent.tolist(), "candidate": result[0], "max_norm_shift": result[1]})
+        print(f"fold {index}/4", flush=True)
+    pooled_parent = np.mean([row["parent"] for row in folds], axis=0)
+    pooled_candidate = np.mean([row["candidate"] for row in folds], axis=0)
+    pooled_shift = max(row["max_norm_shift"] for row in folds)
+    parent, candidates, shifts = score(list(range(len(examples))))
+    selected = select(parent, candidates, shifts)
+    if not (np.all(pooled_candidate < pooled_parent) and pooled_shift <= MAX_NORM_SHIFT):
+        selected = None
+    return {"scope": "Full native HiFT excitation with six-band coordinate search in four training-script folds",
+            "folds": folds, "pooled": [{"radius": radius, "parent": pooled_parent.tolist(),
+                                        "candidate": pooled_candidate.tolist(), "max_norm_shift": pooled_shift,
+                                        "eligible": selected is not None}],
+            "grid": {"directions": directions.tolist(), "parent": parent.tolist(), "candidates": candidates.tolist(),
+                     "norm_shifts": shifts.tolist(), "selected_direction": selected}}, (
+        directions[selected] * radius if selected is not None else None
+    )
+
+
 def fit(args):
     if os.environ.get("CUDA_VISIBLE_DEVICES", "") != "":
         raise ValueError("Use CPU for the direct acoustic objective")
@@ -162,6 +228,14 @@ def fit(args):
         weights = {key: weights[key] for key in ("coef", "bias")}
     basis = band_basis()
     examples = collect_examples(args, plan, spectral, weights, basis)
+    receipt = {"inputs": "native-input", "registration_sha256": args.registration_sha256,
+               "training_plan_sha256": args.training_plan_sha256, "plan_sha256": plan["spectral"]["sha256"],
+               "parent_weights_sha256": digest(checkpoint), "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT}
+    if args.native_excitation_grid:
+        result, update = band_search(examples, basis)
+        receipt.update(result)
+        save_fit(args.out, receipt, weights, basis, update, max(RADII))
+        return
     groups = [row.script for row in examples]
     folds = []
     for index, (learn, check) in enumerate(GroupKFold(n_splits=4).split(examples, groups=groups), 1):
@@ -180,18 +254,21 @@ def fit(args):
                        "mean_ratio": float(np.mean(candidate / parent)), "max_norm_shift": max_shift,
                        "eligible": bool(np.all(candidate < parent) and max_shift <= MAX_NORM_SHIFT)})
     best = min((row for row in pooled if row["eligible"]), key=lambda row: row["mean_ratio"], default=None)
-    args.out.mkdir(mode=0o700)
-    receipt = {"inputs": "native-input", "scope": "Shared phonetic loss update with four held training-script folds and fixed HiFT excitation",
-               "registration_sha256": args.registration_sha256, "training_plan_sha256": args.training_plan_sha256,
-               "plan_sha256": plan["spectral"]["sha256"], "parent_weights_sha256": digest(checkpoint),
-               "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT, "folds": folds, "pooled": pooled,
-               "selected_radius": best["radius"] if best else None}
-    if best:
-        gains = (1 + basis @ (fit_direction(examples) * best["radius"])).numpy()
-        path = args.out / "spectral-residual.npz"
+    receipt.update(scope="Shared phonetic loss update with four held training-script folds and fixed HiFT excitation",
+                   folds=folds, pooled=pooled)
+    update = fit_direction(examples) * best["radius"] if best else None
+    save_fit(args.out, receipt, weights, basis, update, best["radius"] if best else None)
+
+
+def save_fit(out, receipt, weights, basis, update, radius):
+    out.mkdir(mode=0o700)
+    receipt["selected_radius"] = radius if update is not None else None
+    if update is not None:
+        gains = (1 + basis @ update).numpy()
+        path = out / "spectral-residual.npz"
         np.savez(path, coef=weights["coef"] * gains[:, None], bias=weights["bias"] * gains)
         receipt.update(band_gains=gains.tolist(), weights_sha256=digest(path))
-    write_json(args.out / "fit.json", receipt)
+    write_json(out / "fit.json", receipt)
 
 
 if __name__ == "__main__":
@@ -200,4 +277,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("registration", "training-plan"):
         parser.add_argument(f"--{name}-sha256", required=True)
+    parser.add_argument("--native-excitation-grid", action="store_true",
+                        help="Choose a bounded band update by directly scoring original HiFT output")
     fit(parser.parse_args())

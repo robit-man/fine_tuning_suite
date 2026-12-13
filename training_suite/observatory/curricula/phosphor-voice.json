@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 311,
+  "revision": 312,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1092,16 +1092,16 @@
     {
       "id": "delivery-native-quoted-role-context-fit",
       "title": "Fit quoted performance and review with matched roles and tools",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 120,
-      "note": "Wait for completed paired lexical admission and a compatible GPU 2 lease. Use 288 updates with the same warm start and first 288 replay positions from the prior schedule. Compare paired response openings across roles and show the live tool schemas during exact-transcript rehearsal. Keep the original held-out qualification."
+      "note": "Completed all 288 updates and both 317-case validation blocks. Verified the 63,000 MiB GPU 2 scope released. Sealed update 144 at validation loss 0.49451. The endpoint loss was 0.50061, with 0.49276 at the warm start. The selected checkpoint entered the original native gate."
     },
     {
       "id": "delivery-native-quoted-role-context-evaluation",
       "title": "Qualify the matched-role checkpoint on the original native gate",
       "status": "waiting",
       "estimate_minutes": 120,
-      "note": "After a sealed fit and verified GPU release, compare the exact earlier acoustic and typed cases with both adapters and the same pinned tool catalog. Use the original verbatim quotation, word-and-cue and typed retention gates before considering playback."
+      "note": "Compare the sealed update 144 against the frozen adapter across 69 acoustic and 24 typed cases per arm. Use the identical 15 initially visible tools and the original quotation and retention criteria. Recorded-input and physical playback require a qualifying native result."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",

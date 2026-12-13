@@ -148,6 +148,33 @@ def test_consensus_phone_clock_selects_only_target_vowel_slots():
     assert intersect([(.08, .20), (.21, .30)]) is None
 
 
+def test_supported_readings_register_positive_targets_only_when_enabled():
+    from register_contextual_phone_replay import CLOCKS, plan_row
+
+    hypotheses = {label: {"phones": ["R", vowel], "phone_frames": [(0, 0), (2, 2)]}
+                  for label, vowel in (("target", "IY"), ("other", "IH"))}
+    observation = {"case": "recording", "focus": "read", "role": "noun", "audio_sha256": "original-pcm",
+                   "consensus": "target", "clocks": {clock: {"hypotheses": hypotheses, "interval_s": [0., .12]}
+                                                        for clock in CLOCKS}}
+    human = {**observation, "case": "human"}
+    clip = {"dictionary_candidates_by_primary_position": [[["R", "IY1"]], [["R", "IH1"]]]}
+    capture = {"replay_samples": 3840}
+    codec = {"feature_sha256": "codec-hash", "feature_file": "codes", "common_word_codes": [0, 1, 2], "codes": 4}
+    lattice = {"rate": 1000, "stride": 20, "field": 1}
+    clocks = {"stock": lattice, "human": lattice}
+
+    original = plan_row(observation, human, clip, capture, codec, clocks)
+    assert original["status"] == "original_already_supported"
+    assert original["edits"] == []
+
+    preserved = plan_row(observation, human, clip, capture, codec, clocks, preserve_supported=True)
+    assert preserved["status"] == "preservation_registered"
+    target, = preserved["edits"]
+    assert target["stock_phone"] == target["human_phone"] == "IY1"
+    assert target["alternative_phone"] == "IH1"
+    assert target["native_codes"] == [0, 1, 2]
+
+
 def test_auxiliary_phone_loss_uses_the_retained_code_phase_and_selected_frame():
     frames = torch.tensor([[3., 4.]] * 7, requires_grad=True)
     slots = emission_slots(len(frames), 27, frames.device)

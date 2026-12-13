@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 468,
+  "revision": 473,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -678,9 +678,8 @@
     {
       "id": "expression-human-contextual-stress-frame-feedback-eval",
       "title": "Verify free-generated cue and word retention after frame feedback rehearsal",
-      "status": "running",
-      "estimate_minutes": 17,
-      "note": "All 91 candidate waveforms replayed exactly and the GPU scope released. Chromium verified all 114 original-level preview tracks. Independent word, clone, pronunciation and cue scoring runs on CPU."
+      "status": "failed",
+      "note": "Three of seven gates passed on 91 exact replays. Both held contrasts missed. Narration edits rose from 57 to 63 and fixed-script edits from nine to 18. Both clone medians decreased and terminal stalls fell from 16 to 13. The scored playback report is verified."
     },
     {
       "id": "expression-human-contextual-stress-frame-feedback-compact-parity",
@@ -691,9 +690,53 @@
     {
       "id": "expression-human-contextual-stress-frame-feedback-training-speech",
       "title": "Verify pronunciation training speech after adding frame-feedback rehearsal",
+      "status": "done",
+      "note": "Both arms retained all 25 exact replays. The fit supported five of 25 supervised pronunciations against four on the preceding fit and zero for stock. Compared with stock, CTC edits fell from 37 to 32 and Whisper edits from 26 to 21. GPU scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-intake",
+      "title": "Qualify both grammatical readings across 28 additional independent readers",
+      "status": "done",
+      "note": "Verified 24 independent human speech and codec targets across convert, desert, object, present and refuse. Every admitted family retains both grammatical roles."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-native",
+      "title": "Capture original Talker anchors for the newly qualified pronunciation readers",
+      "status": "done",
+      "note": "Captured and replayed all 24 original Talker recordings byte for byte. The broker confirmed release of the shared GPU 2 scope."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-native-clock",
+      "title": "Align newly qualified human vowels with the original Talker word clock",
+      "status": "done",
+      "note": "Both CPU word clocks scored all 24 complete original speech recordings. Eight alternative pronunciations supplied measured vowel changes."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-preservation",
+      "title": "Register correctly spoken vowels alongside pronunciation corrections",
+      "status": "done",
+      "note": "Registered eight correction readings and 11 already-correct readings, covering 31 aligned vowels. One recording had incompatible phone sequences and four lacked consensus. All cases and exclusions remain in the registered plan."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-readout",
+      "title": "Calibrate and assemble expanded two-role pronunciation supervision",
       "status": "running",
       "estimate_minutes": 6,
-      "note": "Verified and reused all 25 archived stock speech renders from the preceding fit. The candidate uses the same pronunciation training prompts and original voice under a short shared GPU 2 scope."
+      "note": "Use the calibrated readout's family-disjoint checks before assembling a matched corpus. Keep both frozen pronunciation contrasts and the new-family transfer cohort reserved."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-fit",
+      "title": "Train native flow on pronunciation corrections and preservation examples",
+      "status": "waiting",
+      "estimate_minutes": 9,
+      "note": "Wait for calibrated reader admission, then reuse the earlier positive-only flow recipe with the expanded pronunciation targets and the original rehearsal pools."
+    },
+    {
+      "id": "expression-human-contextual-stress-balanced-reader-eval",
+      "title": "Evaluate both-role pronunciation training on unchanged generated speech gates",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Use all 91 frozen prompts and verified original-level stock audio. Preserve the separate pronunciation, cue, word, clone and cursor results."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

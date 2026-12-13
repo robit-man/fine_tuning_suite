@@ -63,7 +63,8 @@ score_capture() {
       "$work/comparison.json" >/dev/null
   else
     report status=running done=144 "resources=cpu,path:$work" 'log=Waveform capture and mel replay are complete. Scoring the frozen readouts on CPU.'
-    CUDA_VISIBLE_DEVICES='' "$py" -u "$work/entry.py" "$work/confirm_phrase_energy_readout.py" score \
+    CUDA_VISIBLE_DEVICES='' "$py" -u -c 'import runpy, sys; sys.path.append(sys.argv.pop(1)); runpy.run_path(sys.argv.pop(1), run_name="__main__")' \
+      "$repo/.venv-test/lib/python3.12/site-packages" "$work/confirm_phrase_energy_readout.py" score \
       --registration "$registration" --registration-sha256 "$pin" --mels "$mels" --mels-sha256 "$mels_pin" \
       --out "$work/comparison.json"
   fi

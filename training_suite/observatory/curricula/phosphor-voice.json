@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 313,
+  "revision": 314,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1336,9 +1336,9 @@
     {
       "id": "delivery-native-phrase-energy-confirmation",
       "title": "Confirm the frozen energy readouts on fresh original Talker speech",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 18,
-      "note": "Compare the frozen readouts on 24 different original Talker scripts. GPU 0 is preferred. An available shared GPU 2 scope can run the complete paired panel after the quotation evaluator receives its scope. Seal all 72 waveforms and replay the decoder mels byte-exact."
+      "note": "All 72 fresh GPU 2 waveforms replayed byte-exact. The 48-contrast active-frame readout measured 1.365 dB MAE versus 1.348 dB for the incumbent and 1.434 dB for the simpler refit. Its paired interval gate missed."
     },
     {
       "id": "delivery-native-phrase-energy-vocoder",
@@ -1364,9 +1364,9 @@
     {
       "id": "delivery-native-phrase-energy-vocoder-fresh",
       "title": "Confirm whole-vocoder energy predictions on fresh native speech",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 2,
-      "note": "Freeze the archive-qualified whole HiFT estimator and compare it against all three original mel baselines on the 72 registered waveforms. Wait for byte-exact replay and the complete baseline receipt before measuring 48 forward contrasts."
+      "note": "The whole vocoder reached 0.418 dB MAE across 48 contrasts on 24 fresh scripts. Each paired upper confidence bound against the three frozen baselines was below zero. Forward qualification passed."
     },
     {
       "id": "delivery-native-phrase-energy-vocoder-cotangents",

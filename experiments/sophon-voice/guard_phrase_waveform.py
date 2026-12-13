@@ -75,12 +75,17 @@ def read_registration(args, rows, links, groups, styles):
                            for length in ("shorter", "longer"))
         if strata != expected or set(splits["proposal"]).intersection(splits["transfer"]):
             raise ValueError("Waveform guard requires one disjoint script for each split, style and length")
+    fitting_styles = list(styles)
     if protection == "per_actor":
         actor_counts = Counter((row["style"], row["speaker_id"]) for row in splits["proposal"].values())
         actors = {actor for _, actor in actor_counts}
-        if len(actors) < 2 or any(actor_counts[style, actor] < 2 for style in styles for actor in actors):
-            raise ValueError("Per-actor proposal protection requires two scripts per style and actor")
-    return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection}
+        if len(actors) < 2:
+            raise ValueError("Per-actor proposal protection requires at least two actors")
+        fitting_styles = [style for style in styles if all(actor_counts[style, actor] >= 2 for actor in actors)]
+        if not fitting_styles or plan.get("fitting_styles", styles) != fitting_styles:
+            raise ValueError("Per-actor fitting styles must match the complete registered actor coverage")
+    return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection,
+            "fitting_styles": fitting_styles}
 
 
 class WaveformMeasure:
@@ -168,10 +173,13 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
             for key in keys:
                 actor = registration["proposal"][key]["speaker_id"]
                 actors.setdefault(actor, []).append(key)
-        gradient_groups = actors.values() if actors else (keys,)
-        gradients = [vector for cases in gradient_groups
-                     for vector in proposal_gradients(cases, condition, evaluate, waveform)]
-        direction, geometry = common_direction(torch.stack(gradients))
+        direction = None
+        geometry = {"decision": "insufficient_actor_support"}
+        if style in registration["fitting_styles"]:
+            gradient_groups = actors.values() if actors else (keys,)
+            gradients = [vector for cases in gradient_groups
+                         for vector in proposal_gradients(cases, condition, evaluate, waveform)]
+            direction, geometry = common_direction(torch.stack(gradients))
         trials = []
         selected = None
         if direction is not None:
@@ -213,11 +221,14 @@ def run(args, audit, contract, registration, styles, warm, evaluate, prepare_tra
         print(json.dumps({"phase": "transfer", "done": done, "total": total,
                           "style": style, "selected": selected, "passed": results[style]["passed"]}), flush=True)
     selected_results = [row for row in results.values() if row["selected"]]
+    unsupported = sorted(set(styles) - set(registration["fitting_styles"]))
     _json(args.out / "summary.json", {
         "scope": "Training-only original Talker conditioning with a full CPU vocoder forward acceptance check",
         "contract": contract, "proposal_sha256": digest(args.out / "proposal.json"),
         "styles_proposed": len(selected_results), "styles_passed": sum(row["passed"] for row in selected_results),
-        "admit_optimizer_validation": (bool(selected_results) and all(row["passed"] for row in selected_results)
+        "unsupported_styles": unsupported,
+        "admit_optimizer_validation": (not unsupported and bool(selected_results)
+                                       and all(row["passed"] for row in selected_results)
                                        and any(row["pitch_contexts"] for row in selected_results)),
         "rows": results, "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
     })

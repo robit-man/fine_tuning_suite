@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 331,
+  "revision": 336,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1468,16 +1468,65 @@
     {
       "id": "delivery-native-phrase-energy-actor-balanced-native",
       "title": "Capture native references and align the actor-balanced panel",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Capture and replay 96 native neutral anchors. Use a separate broker scope to register CTC word intervals on all 288 human and native recordings."
+      "note": "Replayed all 96 original native neutral anchors exactly. Recorded independent clocks for all 288 human and native WAVs. Both GPU 2 scopes released."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-targets",
       "title": "Register actor-balanced word and acoustic targets",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Admitted 38 of 48 proposal and 33 of 48 transfer scripts. Retained 25 clock misses. All eight original laughing pairs from actor ex01 missed common-word coverage, so an independently nominated supplement precedes the condition fit."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-laughing-support",
+      "title": "Collect additional laughing references for the underrepresented actor",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "Only two unused ex01 laughing pairs met the original duration rule in the current verified source pool, one per length stratum. That cannot cover separate proposal and transfer groups with the required actor support. Preserve the corpus and word requirements."
+    },
+    {
+      "id": "delivery-native-phrase-energy-unassigned-laughing-source",
+      "title": "Audit unused source transcripts for independent laughing support",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Verified 12 raw source shards and excluded 1,102 protected or used transcript digests. Ten previously unassigned ex01 laughing pairs met the original whole-recording duration and format requirements. Seven source pairs had a duration or format miss."
+    },
+    {
+      "id": "delivery-native-phrase-energy-unassigned-laughing-check",
+      "title": "Check new laughing references against the original word gate",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "Replayed all ten native references exactly and scored all 30 recordings under the unchanged word rule. Admitted two proposal and four transfer laughing scripts from actor ex01. Retained four word failures."
+    },
+    {
+      "id": "delivery-native-phrase-energy-laughing-supplement-codec",
+      "title": "Prepare codec targets for the admitted laughing supplement",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Extract native codes for the six admitted recordings and retain any codec clock exclusions."
+    },
+    {
+      "id": "delivery-native-phrase-energy-laughing-supplement-recovery",
+      "title": "Recover native frames for the admitted laughing supplement",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Use the same original E2 frame recipe and pinned word clock, with separate verified scope release."
+    },
+    {
+      "id": "delivery-native-phrase-energy-laughing-supplement-pitch",
+      "title": "Measure protected pitch in the admitted laughing supplement",
       "status": "waiting",
       "estimate_minutes": 3,
-      "note": "Keep exact PCM provenance and original common-word thresholds. Hold the proposal and transfer scripts in separate target files and retain all exclusions."
+      "note": "Preserve each measured and unmeasured context using the original voiced-frame and word confidence thresholds."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-merged-inputs",
+      "title": "Bind actor-balanced targets and the admitted laughing supplement",
+      "status": "waiting",
+      "estimate_minutes": 2,
+      "note": "Verify both sets against their immutable receipts, preserve every split, and combine the exact frames and word clocks before replaying the final mel anchors."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-codec",
@@ -1512,7 +1561,14 @@
       "title": "Train guarded style updates with protection for each actor",
       "status": "waiting",
       "estimate_minutes": 25,
-      "note": "Require a whole-vocoder energy improvement and native protection on both actors' proposal scripts before freezing a style update. Transfer uses disjoint scripts and the existing gates."
+      "note": "The laughing supplement admitted two proposal and four transfer cases for the missing actor. Verify their frame targets and exact mel replay before fitting. Require improvement on both actors' proposals, then score disjoint transfer."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-balanced-limited-guard",
+      "title": "Run the per-actor guard where source coverage qualifies",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "note": "Continue the per-actor experiment for the five styles with full actor coverage. Keep laughing at the warm condition and preserve all its misses. A limited result cannot open the reserved optimizer or deployment gates."
     },
     {
       "id": "delivery-native-phrase-generated",

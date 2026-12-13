@@ -58,6 +58,11 @@ class NativeFrames:
     fitted: Tensor
     flow_tail: Tensor | None = field(default=None, kw_only=True)
     feedback: RehearsalFeedback | None = field(default=None, kw_only=True)
+    anchor_native: bool = field(default=False, kw_only=True)
+
+    @property
+    def baseline(self):
+        return self.fitted if self.anchor_native else self.stock
 
 
 @dataclass(frozen=True)
@@ -146,7 +151,8 @@ def native_hidden(frames, clock, cursors, spec, compiler, model, tokenizer, *, t
     return hidden, stock
 
 
-def encode_utterance(row, target_dir, spec, compiler, model, tokenizer, *, keep_flow_tail=False) -> Utterance:
+def encode_utterance(row, target_dir, spec, compiler, model, tokenizer, *, keep_flow_tail=False,
+                     anchor_native=False) -> Utterance:
     pair = row["pair"]
     filename = row["fitted_file"]
     if filename != f"{pair['id']}.safetensors" or Path(filename).name != filename:
@@ -177,7 +183,9 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer, *, keep_
     if phones is not None:
         if "focus_code_indices" in pair or pair.get("native_conditioning_target"):
             raise ValueError("An utterance needs one registered acoustic supervision method")
-        return Utterance(hidden, stock, fitted, None, phones=phones, flow_tail=flow_tail)
+        if anchor_native and row["fitted_sha256"] != pair.get("compiled_text_sha256"):
+            raise ValueError("Native anchoring needs the original captured frames and compiled text")
+        return Utterance(hidden, stock, fitted, None, phones=phones, flow_tail=flow_tail, anchor_native=anchor_native)
     focus = None
     if "focus_code_indices" in pair:
         focus, focus_frames = focus_masks(pair["focus_code_indices"], len(labels), len(fitted), fitted.device)
@@ -256,7 +264,7 @@ def read_rehearsal(path, expected, audit, human_split):
 
 @torch.no_grad()
 def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *, keep_flow_tail=False,
-                     frame_feedback=False):
+                     frame_feedback=False, anchor_native=False):
     examples = []
     for row in rows:
         identifier = row["id"]
@@ -278,9 +286,10 @@ def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *
         flow_tail = base_tail.contiguous() if keep_flow_tail else None
         feedback = None
         if frame_feedback:
-            _, original, _ = decode(stock)
+            _, original, _ = decode(frames if anchor_native else stock)
             feedback = RehearsalFeedback(decode, original)
-        examples.append(NativeFrames(hidden, stock, frames, flow_tail=flow_tail, feedback=feedback))
+        examples.append(NativeFrames(hidden, stock, frames, flow_tail=flow_tail, feedback=feedback,
+                                     anchor_native=anchor_native))
     return examples
 
 
@@ -292,7 +301,8 @@ def label_rehearsal(rows, adapter):
     for row in rows:
         frames = row.fitted
         codes = emit(adapter, frames, emitted_codes(len(frames)))[0].argmax(dim=-1)
-        result.append(Utterance(row.hidden, row.stock, frames, codes, flow_tail=row.flow_tail, feedback=row.feedback))
+        result.append(Utterance(row.hidden, row.stock, frames, codes, flow_tail=row.flow_tail, feedback=row.feedback,
+                                anchor_native=row.anchor_native))
     return result
 
 
@@ -339,8 +349,15 @@ class FlowProjection(Projection):
 
 
 def predict(projection, utterance, scale, tail):
+    if projection is None:
+        return utterance.baseline
     if isinstance(projection, FlowProjection):
-        return projection(utterance)
+        predicted = projection(utterance)
+        if utterance.anchor_native:
+            # The update is measured in the training replay. Apply it to the
+            # original streaming frames so the fit does not learn a replay error.
+            return utterance.fitted + (predicted - utterance.stock)
+        return predicted
     return utterance.stock + projection_frame_delta(projection(utterance.hidden), scale, tail)
 
 
@@ -370,7 +387,7 @@ def evaluate(projection, utterances, adapter, scale, tail, *, human_latent_weigh
     focus_nll = outside_native_kl = 0.
     codes = exact = focus_exact = focus_codes = outside_codes = 0
     for utterance in utterances:
-        predicted = utterance.stock if projection is None else predict(projection, utterance, scale, tail)
+        predicted = predict(projection, utterance, scale, tail)
         residual += F.smooth_l1_loss(predicted / scale, utterance.fitted / scale).item()
         logits = emit(adapter, predicted, len(utterance.labels))[0]
         size = len(utterance.labels)
@@ -469,7 +486,7 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
                       rehearsal_acoustic_weight=REHEARSAL_ACOUSTIC_WEIGHT, speaker_probe=None, phone_readout=None):
     optimizer.zero_grad(set_to_none=True)
     predicted = predict(projection, utterance, scale, tail)
-    regularization = .02 * ((predicted - utterance.stock) / scale).square().mean()
+    regularization = .02 * ((predicted - utterance.baseline) / scale).square().mean()
     phone_loss = None
     if utterance.phones is not None:
         targets = utterance.phones
@@ -524,7 +541,7 @@ def measure_training_phones(projection, utterances, phone_readout, scale, tail):
     losses = []
     for utterance in utterances:
         if utterance.phones is not None:
-            frames = utterance.stock if projection is None else predict(projection, utterance, scale, tail)
+            frames = predict(projection, utterance, scale, tail)
             slots = emission_slots(len(frames), utterance.phones.code_count, frames.device)
             losses.append(float(phone_readout(frames, utterance.phones, slots)))
     return losses
@@ -536,9 +553,15 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
     projection = (Projection(*dimensions, args.rank) if flow is None
                   else FlowProjection(flow, flow_steps, args.rank)).cuda()
     if flow is not None:
-        example = datasets["validation"][0]
+        examples = [datasets["validation"][0]]
+        if getattr(args, "anchor_native_frames", False):
+            anchored = next((row for row in datasets["train"] if row.anchor_native), None)
+            if anchored is not None:
+                examples.append(anchored)
+            examples.extend(pool["validation"][0] for pool in (rehearsal or {}).values())
         with torch.no_grad():
-            error = (predict(projection, example, scale, tail) - example.stock).abs().max().item()
+            error = max((predict(projection, example, scale, tail) - example.baseline).abs().max().item()
+                        for example in examples)
         if not math.isfinite(error) or error > 1e-5:
             raise ValueError(f"Zero flow update differs from the original native trajectory by {error}")
         print(json.dumps({"flow_forward_max_error": error}), flush=True)
@@ -783,6 +806,8 @@ def train(args):
     if (bool(phone_count) != bool(phone_spec)
             or any(row["pair"].get("phone_targets") for row in groups["validation"])):
         raise ValueError("The auxiliary phone targets require a registered training-only readout")
+    if args.anchor_native_frames and not (phone_count or args.rehearsal):
+        raise ValueError("Native frame anchoring needs original-clock phone supervision or native rehearsal")
     rehearsal_sources = read_rehearsal(args.rehearsal, args.rehearsal_sha256, audit, split) if args.rehearsal else None
     if args.rehearsal_pool_weights.keys() - (rehearsal_sources or {}).keys():
         raise ValueError("pool weights must refer to registered rehearsal pools")
@@ -819,6 +844,8 @@ def train(args):
     if flow is not None:
         contract.update(scope="speaker-disjoint shared Talker flow output projection under teacher forcing",
                         changed_tensor=FLOW_TENSOR, flow_steps=spec.FNSTEP)
+    if args.anchor_native_frames:
+        contract["flow_baseline"] = "captured_stream_frames_plus_eager_flow_delta"
     conditioning_targets = sum(bool(row["pair"].get("native_conditioning_target")) for row in targets["rows"])
     if conditioning_targets:
         contract.update(native_conditioning_targets=conditioning_targets,
@@ -851,7 +878,8 @@ def train(args):
     if scope:
         _json(Path(os.environ["DISTILL_READY_FILE"]), {"gpu": args.gpu, "memory_mib": args.memory_mib})
     datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer,
-                                       keep_flow_tail=flow is not None) for row in rows]
+                                       keep_flow_tail=flow is not None, anchor_native=args.anchor_native_frames)
+                       for row in rows]
                 for part, rows in groups.items()}
     contrasts = [row.phones.contrast_weights for row in datasets["train"]
                  if row.phones is not None and row.phones.contrast_weights is not None]
@@ -865,7 +893,8 @@ def train(args):
     encoded_rehearsal = {
         name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer,
                                       keep_flow_tail=flow is not None,
-                                      frame_feedback=args.rehearsal_frame_feedback and part == "train")
+                                      frame_feedback=args.rehearsal_frame_feedback and part == "train",
+                                      anchor_native=args.anchor_native_frames)
                for part, rows in pool["groups"].items()} for name, pool in (rehearsal_sources or {}).items()
     }
     encoding_peak_mib = torch.cuda.max_memory_reserved() / 1024**2
@@ -1025,6 +1054,8 @@ def main():
     fit.add_argument("--rank", default=16, type=int)
     fit.add_argument("--rate", default=.0005, type=float)
     fit.add_argument("--native-flow", action="store_true", help="Train the original acoustic flow output projection")
+    fit.add_argument("--anchor-native-frames", action="store_true",
+                     help="Apply flow updates to captured streaming frames on original-clock targets")
     fit.add_argument("--rehearsal", type=Path)
     fit.add_argument("--rehearsal-sha256")
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
@@ -1076,6 +1107,8 @@ def main():
             parser.error("choose either a diagnostic or a supervised arm")
         if args.native_flow and args.supervised_arm:
             parser.error("native flow updates require an independently qualified diagnostic run")
+        if args.anchor_native_frames and not args.native_flow:
+            parser.error("native frame anchoring requires a native flow update")
         if args.rehearsal_frame_feedback and (not args.native_flow or not args.rehearsal
                                              or args.diagnostic_arm != REHEARSAL_ARM or args.rehearsal_loss == "codes"):
             parser.error("frame-feedback rehearsal requires the native flow rehearsal diagnostic and a distribution loss")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 477,
+  "revision": 480,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -736,6 +736,27 @@
       "status": "failed",
       "estimate_minutes": 18,
       "note": "Rendered and verified all 91 candidate takes. Passed 2 of 7 unchanged gates. Both arms supported zero of two held pronunciation pairs. Terminal stalls declined from 16 to 13, and word edits increased in both broad cohorts. The scored report contains stock and candidate audio."
+    },
+    {
+      "id": "expression-human-contextual-native-rollout-parity",
+      "title": "Measure training replay against original streaming Talker frames",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Audited 83 original histories in each execution path. Eager replay matched 138 of 146 target codec decisions and the production graph matched 142 of 146. Neither replay matched all coordinates in any of the 3,884 stored frames."
+    },
+    {
+      "id": "expression-human-contextual-native-anchor-fit",
+      "title": "Fit pronunciation flow updates from captured streaming frames",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "Completed all 116 updates and both 63-case validation passes. The zero-update check reproduced the anchored baseline exactly. The broker confirmed release of the 10,500 MiB training scope before the frozen comparison."
+    },
+    {
+      "id": "expression-human-contextual-native-anchor-eval",
+      "title": "Measure the native-anchor fit on the unchanged speech gates",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Qualify all 91 frozen prompts and preserve the original pronunciation, word, cue, voice and cursor comparisons. The separate render starts after broker-confirmed fit release."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

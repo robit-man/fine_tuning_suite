@@ -373,11 +373,13 @@ def test_frame_feedback_refreshes_detached_predictions_with_equal_rehearsal_weig
 
 
 def test_native_flow_projection_trains_generated_coordinates_only(monkeypatch):
+    from dataclasses import replace
+
     import torch
     from torch import nn
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
-    from fit_shared_talker import FlowProjection, Utterance
+    from fit_shared_talker import FlowProjection, Utterance, predict
 
     class Flow(nn.Module):
         K = 1
@@ -401,8 +403,11 @@ def test_native_flow_projection_trains_generated_coordinates_only(monkeypatch):
     utterance = Utterance(hidden, stock, stock, labels=None, flow_tail=tail)
     projection = FlowProjection(flow, steps=2, rank=1)
     projection.down.weight.detach().fill_(1.)
+    native = stock + torch.tensor([.02, .1])
+    anchored = replace(utterance, fitted=native, anchor_native=True)
 
     torch.testing.assert_close(projection(utterance), stock, rtol=0, atol=0)
+    torch.testing.assert_close(predict(projection, anchored, None, None), native, rtol=0, atol=0)
     optimizer = torch.optim.SGD(projection.parameters(), lr=.01)
     projection(utterance)[:, 0].sum().backward()
     assert torch.count_nonzero(projection.up.weight.grad)
@@ -412,6 +417,7 @@ def test_native_flow_projection_trains_generated_coordinates_only(monkeypatch):
     fitted = projection(utterance)
     assert (fitted[:, 0] < stock[:, 0]).all()
     torch.testing.assert_close(fitted[:, 1:], tail, rtol=0, atol=0)
+    torch.testing.assert_close(predict(projection, anchored, None, None), native + (fitted - stock))
     assert flow.out.weight.item() == .25
 
 

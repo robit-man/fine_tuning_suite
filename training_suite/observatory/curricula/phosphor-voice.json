@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 350,
+  "revision": 351,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1120,7 +1120,7 @@
       "title": "Fit all admitted quotation pairs in audio and text",
       "status": "waiting",
       "estimate_minutes": 145,
-      "note": "Registered 56 role exposures across 14 training scenes and 432 updates with the original non-expression replay. Wait for a shared GPU 2 scope of 50000 to 63000 MiB. The previous fit peaked at 43602 MiB. Evaluate the 432-update endpoint."
+      "note": "The repaired supervisor admitted 63000 MiB on GPU 2. The worker loaded the pinned model, verified 56 role exposures across 14 training scenes, preserved the 288 non-expression updates and began the 432 updates. Retained validation runs after the endpoint."
     },
     {
       "id": "delivery-native-quoted-role-covered-context-evaluation",
@@ -1446,7 +1446,7 @@
       "id": "delivery-native-phrase-energy-forward-direction-search",
       "title": "Measure actual waveform responses along pinned checkpoint directions",
       "status": "failed",
-      "note": "All 40 proposal scripts completed. Zero of six styles found an eligible step across two checkpoint directions and two fractions. GPU 2 released. Transfer and protected optimizer scripts stayed sealed."
+      "note": "All 40 proposal scripts completed. Four trials reduced energy error for both actors, and those four missed at least one protection check. The CPU constraint audit found no linear combination with predicted joint improvement across both fractions. GPU 2 released. Transfer and protected optimizer scripts stayed sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

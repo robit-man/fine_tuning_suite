@@ -68,15 +68,28 @@ the stage returns to waiting when its workflows finish until a stage report reco
 When the only unfinished workflow is waiting, the stage retains its full planned duration. Its countdown
 begins when a workflow reports running. Unknown admission time makes the curriculum estimate partial.
 
+Run the placement probe from the Observatory checkout after sourcing a workload's environment. A pinned
+environment can change the working directory and cause Python to load an older copy of `training_suite`.
+For example, the following command keeps the module lookup on the intended checkout.
+
+```bash
+placement=$(cd "$observatory_repo" && python3 -m training_suite.observatory fit --want 63000 --floor 50000 --gpus 2 --shell)
+```
+
+Exit status `3` means the budget does not fit. Treat an import failure or another unexpected probe exit as a
+supervisor failure and keep its stderr with the run receipt.
+
 Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
 
 When the first optimizer step follows a long initial validation, record the startup and validation time and start the update clock when steps begin. If a fit already shows the initialization in its update rate, reporting its optimizer unit as `updates` starts a fresh rate while preserving the logged history and update count. Use a workflow-scoped remaining estimate when periodic full validation adds time beyond the measured step rate.
 
-The Prism receipt fit emits separate validation progress in its worker log. The initial validation has `update` equal to zero. Later validation events carry the optimizer update that triggered them. For a separate validation card, attach a regex source to the worker log with a pattern such as `^\{"phase": "validation", "update": 0, "done": (?P<done>[0-9]+), "total": (?P<total>[0-9]+)\}`. Keep the optimizer card attached to `steps.jsonl` so validation samples and optimizer updates have separate clocks.
+The Prism receipt fit emits separate validation progress in its worker log. The initial validation has `update` equal to zero. Later validation events carry the optimizer update that triggered them. For future validation, report its workflow as `pending` before attaching a regex source to the worker log. Match the relevant update with a pattern such as `^\{"phase": "validation", "update": 0, "done": (?P<done>[0-9]+), "total": (?P<total>[0-9]+)\}`. Keep the optimizer card attached to `steps.jsonl` so validation samples and optimizer updates have separate clocks.
 
 For a fit whose startup or validation can exceed the stale interval, also give the optimizer JSONL source a `process` pattern. Match the exact worker command for that run and verify the match while the process is live. The process heartbeat keeps the workflow active during validation. Use `complete_on_total: false` when the supervisor still needs to seal results after the last update and report the final outcome from the supervisor.
 
 When the final validation log confirms the optimizer endpoint before the last optimizer row is written, report the verified update count on the running fit. Process heartbeats preserve that report until the source sees new progress.
+
+For a Prism fit with one final validation, use [the forecast observer](../../experiments/sophon-voice/observe_prism_fit_remaining.py) with the fit workflow, final validation workflow and supervisor unit. Give it the forecast journal from a previous matched run as the validation timing reference. It adds that measured duration to the active optimizer estimate and switches to live validation timing once enough cases have finished. Save its journal alongside the worker receipt.
 
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 

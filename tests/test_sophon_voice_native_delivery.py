@@ -16,12 +16,29 @@ from audit_opening_breath import digest
 from audit_phrase_lexical_crosscheck import edit_views
 from capture_point_cue_rehearsal import insert_cue
 from fit_point_cue_detector import alarm_cutoff, features
+from observe_prism_fit_remaining import forecast
 from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from review_point_cue_boundaries import adjudicate
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
+
+
+def test_fit_forecast_counts_final_validation_until_it_is_measured():
+    fit = {"status": "running", "done": 431, "total": 432, "eta_samples": 19, "eta_seconds": 17}
+    validation = {"status": "pending", "done": 0, "total": 317}
+    assert forecast(fit, validation, 1200) == {
+        "optimizer_updates": 431, "optimizer_seconds": 17, "validation_seconds": 1200,
+        "validation_basis": "previous matched validation",
+    }
+    validation.update(status="running", done=64, eta_samples=6, eta_seconds=981)
+    assert forecast(fit, validation, 1200) == {
+        "optimizer_updates": 432, "optimizer_seconds": 0, "validation_seconds": 981,
+        "validation_basis": "live",
+    }
+    validation["status"] = "done"
+    assert forecast(fit, validation, 1200)["validation_seconds"] == 0
 
 
 @pytest.mark.parametrize("admitted", [False, True])

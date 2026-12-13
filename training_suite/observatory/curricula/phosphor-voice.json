@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 369,
+  "revision": 372,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -252,8 +252,27 @@
     {
       "id": "expression-human-contextual-stress-expanded",
       "title": "Broaden same-reader pronunciation supervision on unused training speech",
+      "status": "done",
+      "note": "Scored 52 original WAVs from 26 matched reader pairs. Both clocks supported the expected phones on 42 recordings, preferred the other hypothesis on five, lacked sufficient support on four and disagreed on one. Both roles qualified in 16 pairs across four words. Audible stress remains a separate listening gate."
+    },
+    {
+      "id": "expression-human-contextual-stress-codec-targets",
+      "title": "Extract native speech-code supervision for verified pronunciation contrasts",
+      "status": "done",
+      "note": "Recovered all 32 human speech-code targets with original codec timing and intersecting focus-word code intervals from both clocks. The paired training inventory retains all 16 admitted reader pairs and keeps the earlier held readers excluded."
+    },
+    {
+      "id": "expression-human-contextual-stress-latent-targets",
+      "title": "Capture exact native frame anchors for contextual pronunciation training",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Capture original Talker latents and text memory for the 32 supported human targets and verify exact native replay. The shared GPU 2 capture waits for the actor-direction scope to release. These anchors feed the native word-weighted target fit."
+    },
+    {
+      "id": "expression-human-contextual-stress-native-baseline",
+      "title": "Measure frozen native pronunciation against the reviewed human contexts",
       "status": "running",
-      "note": "All 62 pinned training shards and 116,426 transcripts were scanned. Reviewed 26 contrasts across eight words, excluding previous held and pilot readers. Retrieved 52 original WAVs; the independent clocks and pronunciation scorer are running on CPU before training admission."
+      "note": "Render the 52 reviewed training utterances through the resident original Talker, pinned default voice and original PCM. Score the same phone hypotheses and surrounding words. The serial renders share the existing evaluation worker, and the word clocks and comparisons use CPU."
     },
     {
       "id": "expression-human-lexical-stress-listening",
@@ -1480,9 +1499,8 @@
     {
       "id": "delivery-native-phrase-energy-actor-directions",
       "title": "Fit shared delivery directions against both proposal actors",
-      "status": "planned",
-      "estimate_minutes": 40,
-      "note": "Fit a shared protection direction and evaluate both signs of its orthogonal waveform energy direction. Recompute native PCM at both original step sizes and require each actor to meet all original guards. Use the 40 opened proposal recordings. Transfer and optimizer validation remain sealed."
+      "status": "failed",
+      "note": "Completed all 40 proposal cases and 36 direction trials. Five trials lowered waveform energy error for both actors. All 36 missed at least one original guard. The GPU 2 scope released and the transfer and optimizer validation panels remain sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

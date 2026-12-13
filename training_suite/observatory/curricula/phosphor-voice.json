@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 349,
+  "revision": 350,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1107,7 +1107,7 @@
       "id": "delivery-native-quoted-role-context-exact-text",
       "title": "Isolate the input path in the missed quotation performances",
       "status": "done",
-      "note": "All 24 exact-text attempts completed. Warm start read 1 of 6 verbatim and the fitted endpoint read 0 of 6. Both spoke 3 of 6 reviews and attempted unrequested tools on 3 of 12 turns. The original audio gate still missed. GPU 2 released."
+      "note": "All 24 exact-text attempts completed. Warm start read 1 of 6 verbatim and the selected update 144 read 0 of 6. Both spoke 3 of 6 reviews and attempted unrequested tools on 3 of 12 turns. The original audio gate still missed. GPU 2 released."
     },
     {
       "id": "delivery-native-quoted-role-exposure-audit",

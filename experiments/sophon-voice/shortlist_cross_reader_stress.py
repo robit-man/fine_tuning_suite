@@ -42,9 +42,10 @@ def excluded_recordings(registrations):
     return excluded
 
 
-def candidates(directory, excluded, families, tagger):
+def candidates(directory, excluded, families, tagger, all_occurrences=False):
     manifest = directory / "outputs.sha256"
-    review = pinned(directory / "review.json", manifest)
+    review_file = "all-occurrences.json" if all_occurrences else "review.json"
+    review = pinned(directory / review_file, manifest)
     source = pinned(directory / "source.json", manifest)
     if review["source_sha256"] != digest(directory / "source.json") or not source["split"].startswith("data/train."):
         raise ValueError("Scanner review must refer to the pinned publisher training metadata")
@@ -85,7 +86,7 @@ def run(args):
     families = set(args.exclude_family)
     groups = defaultdict(lambda: defaultdict(list))
     for directory in args.inventory:
-        for row in candidates(directory.resolve(), excluded, families, tagger):
+        for row in candidates(directory.resolve(), excluded, families, tagger, args.all_occurrences):
             groups[row["focus"]][row["candidate_role"]].append(row)
     retained = []
     for focus, group in sorted(groups.items()):
@@ -108,5 +109,6 @@ if __name__ == "__main__":
     parser.add_argument("--tagger", type=Path, required=True)
     parser.add_argument("--exclude-recordings", nargs=2, action="append", required=True, metavar=("REGISTRATION", "SHA256"))
     parser.add_argument("--exclude-family", action="append", required=True)
+    parser.add_argument("--all-occurrences", action="store_true", help="include single-reader singleton occurrences")
     parser.add_argument("--out", type=Path, required=True)
     run(parser.parse_args())

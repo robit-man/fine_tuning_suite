@@ -88,7 +88,8 @@ def scan_shard(fs, repository, revision, artifact, local, lexicon, excluded):
         return table.metadata.num_rows, observations
 
 
-def run(reference, reference_sha256, out, *, split="train.clean.100", prior_contexts=None, excluded_families=()):
+def run(reference, reference_sha256, out, *, split="train.clean.100", prior_contexts=None, excluded_families=(),
+        all_occurrences=False):
     ref = read_pinned(reference, reference_sha256)
     corpus = Path(ref["corpus"]["path"])
     manifest = read_pinned(corpus, ref["corpus"]["sha256"])
@@ -148,10 +149,11 @@ def run(reference, reference_sha256, out, *, split="train.clean.100", prior_cont
             for row in observations:
                 groups[row["speaker_id"], row["focus"]][row["context_role"]].append(row)
             print(f"{count}/{len(tasks)} {shard} ({examined} transcripts, {proposed} suggested roles)", flush=True)
-    review = [{"reader": reader, "focus": word, "dictionary_candidates_by_primary_position": lexicon[word],
-               **{role: sorted(rows, key=lambda row: row["id"]) for role, rows in sorted(roles.items())}}
-              for (reader, word), roles in sorted(groups.items())
-              if len({transcript_digest(row["text_normalized"]) for rows in roles.values() for row in rows}) > 1]
+    cells = [{"reader": reader, "focus": word, "dictionary_candidates_by_primary_position": lexicon[word],
+              **{role: sorted(rows, key=lambda row: row["id"]) for role, rows in sorted(roles.items())}}
+             for (reader, word), roles in sorted(groups.items())]
+    review = [cell for cell in cells if len({transcript_digest(row["text_normalized"])
+                                           for role in ("noun", "verb", "unclassified") for row in cell.get(role, ())}) > 1]
     pairs = [group for group in review if "noun" in group and "verb" in group]
     write_json(out / "review.json", {
         "scope": "All repeated same-reader word cells for transcript review and subsequent acoustic checks",
@@ -167,6 +169,12 @@ def run(reference, reference_sha256, out, *, split="train.clean.100", prior_cont
         "same_reader_word_cells": len(pairs), "readers": len({pair["reader"] for pair in pairs}),
         "words": len({pair["focus"] for pair in pairs}), "pairs": pairs,
     })
+    if all_occurrences:
+        write_json(out / "all-occurrences.json", {
+            "scope": "Training-only transcript occurrences for independent-reader pronunciation coverage",
+            "source_sha256": digest(out / "source.json"), "occurrences": sum(row["occurrences"] for row in sources.values()),
+            "review_cells": len(cells), "cells": cells,
+        })
 
 
 if __name__ == "__main__":
@@ -177,10 +185,11 @@ if __name__ == "__main__":
     parser.add_argument("--exclude-contexts", type=Path)
     parser.add_argument("--exclude-contexts-sha256")
     parser.add_argument("--exclude-family", action="append", default=[], choices=FAMILIES)
+    parser.add_argument("--all-occurrences", action="store_true", help="also retain cells with a single reader occurrence")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if bool(args.exclude_contexts) != bool(args.exclude_contexts_sha256):
         parser.error("--exclude-contexts and --exclude-contexts-sha256 must be supplied together")
     exclusions = (args.exclude_contexts, args.exclude_contexts_sha256) if args.exclude_contexts else None
     run(args.reference, args.reference_sha256, args.out, split=args.split, prior_contexts=exclusions,
-        excluded_families=args.exclude_family)
+        excluded_families=args.exclude_family, all_occurrences=args.all_occurrences)

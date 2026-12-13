@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 423,
+  "revision": 426,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -498,16 +498,20 @@
     {
       "id": "expression-human-contextual-stress-phone-frozen-eval",
       "title": "Evaluate the phonetic checkpoint on the frozen native speech panel",
-      "status": "running",
-      "estimate_minutes": 16,
-      "note": "All 91 candidate recordings replayed exactly and GPU 1 released. The independent held acoustic scores support zero of two pronunciation contrasts in both arms. All 17 delivery families are measured. Broad transcript and speaker scoring is still active."
+      "status": "failed",
+      "note": "All 91 candidate recordings replayed exactly. Both arms supported zero of two reserved contrasts. Narration edits fell from 57 to 51, fixed-word edits rose from 9 to 15 and its median clone similarity declined. Terminal stalls fell from 16 to 10. The registered generated-speech gate missed."
     },
     {
       "id": "expression-human-contextual-stress-phone-training-audio",
       "title": "Measure trained pronunciations on all 13 supervised prompts",
-      "status": "running",
-      "estimate_minutes": 9,
-      "note": "Render the stock and trained projection at one matched seed for all 13 registered training prompts. Both reserved contrasts missed in the frozen evaluation. This separate training-only check measures whether the supervised readings improved."
+      "status": "done",
+      "note": "On the 13 supervised prompts, supported readings rose from zero to four. CTC word edits fell from 26 to 22 and Whisper from 20 to 11. Nearby transcripts held or improved. Both reserved pronunciation contrasts still missed."
+    },
+    {
+      "id": "expression-human-contextual-stress-all-occurrences",
+      "title": "Expand contextual pronunciation coverage across training speakers and word families",
+      "status": "done",
+      "note": "Scanned 205,035 transcripts across 103 pinned shards. Kept 704 occurrences in 531 reader cells, including singletons. Ten additional families have proposed roles from independent speakers. Original speech qualification is the next intake step."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",
@@ -1414,14 +1418,13 @@
     {
       "id": "delivery-native-quoted-role-transcript-contrast-fit",
       "title": "Train paired quotation roles on audio and exact text",
-      "status": "waiting",
-      "estimate_minutes": 145,
-      "note": "Keep the original warm start, 432-update schedule, replay and final validation. Apply the admitted same-scene role contrast to both audio and exact-transcript responses. Verify the contrast ran on every registered role update before sealing."
+      "status": "done",
+      "note": "Completed 432 updates and all 317 retained validation cases. Verified each registered role update and sealed update 432 at validation loss 0.4842. GPU 2 training scope released."
     },
     {
       "id": "delivery-native-quoted-role-transcript-contrast-evaluation",
       "title": "Qualify the quotation fit with both contrastive training lanes",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 200,
       "note": "After fit and broker release, rerun all 138 native audio and 48 paired typed attempts. Keep the quotation, fixed-reading and tool-retention gates and the registered input and runtime unchanged."
     },

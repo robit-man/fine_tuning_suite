@@ -28,6 +28,13 @@ def window_focus(positions, start, stop):
     return (indices % 26 != 25) & torch.isin(compact, positions)
 
 
+def interior_word_codes(positions, edge_codes):
+    """Protect the same number of original code slots at both word boundaries."""
+    if edge_codes < 0 or len(positions) <= 2 * edge_codes:
+        raise ValueError("The registered word has no editable interior at this edge protection")
+    return positions[edge_codes:len(positions) - edge_codes]
+
+
 class WordConditioningReplay:
     """Preserve the stock decoder input outside the original recognized word clock."""
 
@@ -114,13 +121,18 @@ def checked_inputs(args, records):
             or [row["id"] for row in waveforms["rows"]] != plan["planned_recordings"]
             or any(plan[field] != fitted[field] or plan[field] != waveforms[field] for field in plan)):
         raise ValueError("The control requires the registered 75 percent diagnostic with verified raw and local word scores")
-    return plan, fitted, waveforms, {
+    contract = {
         "scope": "Training-only paired native acoustic conditioning controls",
         "planned_recordings": plan["planned_recordings"],
         "raw_fit_sha256": scored["fit_sha256"], "raw_render_sha256": digest(args.run / "render" / "manifest.json"),
         "raw_comparison_sha256": digest(score_path), "native_source_sha256": args.native_source_sha256,
-        "conditions": list(CONTROLS), "script_sha256": digest(Path(__file__)),
+        "conditions": args.control or list(CONTROLS), "script_sha256": digest(Path(__file__)),
     }
+    if args.preserve_edge_codes:
+        contract["preserve_edge_codes"] = args.preserve_edge_codes
+        for _, _, _, timing in records:
+            interior_word_codes(timing["stock_focus_codes"], args.preserve_edge_codes)
+    return plan, fitted, waveforms, contract
 
 
 def compare(args, source, records, fitted, waveforms, contract):
@@ -145,6 +157,7 @@ def compare(args, source, records, fitted, waveforms, contract):
     trace = WordConditioningReplay(engine, core)
     (args.out / "ready").touch()
     results = []
+    names = ("stock", "fitted", *contract["conditions"])
     try:
         for number, (entry, fit_row, raw) in enumerate(zip(records, fitted["rows"], waveforms["rows"], strict=True), 1):
             index, case, native, timing = entry
@@ -159,9 +172,10 @@ def compare(args, source, records, fitted, waveforms, contract):
             edited = load_file(fitted_path, device="cuda")["frames"]
             if list(stock.shape) != native["latent_shape"] or stock.shape != edited.shape:
                 raise ValueError(f"Word control changed frame shape for {key}")
-            positions = torch.as_tensor(timing["stock_focus_codes"], dtype=torch.long, device="cuda")
+            editable = interior_word_codes(timing["stock_focus_codes"], args.preserve_edge_codes)
+            positions = torch.as_tensor(editable, dtype=torch.long, device="cuda")
             result = {}
-            for name in ("stock", "fitted", *CONTROLS):
+            for name in names:
                 frames = stock if name == "stock" else edited
                 trace.begin(name, positions)
                 torch.manual_seed(source["seed"] + index)
@@ -191,7 +205,7 @@ def split_controls(args, contract, plan, archived):
     if (any(rendered[key] != value for key, value in contract.items())
             or [row["id"] for row in rendered["rows"]] != plan["planned_recordings"]):
         raise ValueError("Rendered controls do not match the pinned native experiment")
-    for name in CONTROLS:
+    for name in contract["conditions"]:
         work = args.out / name
         render_dir = work / "render"
         render_dir.mkdir()
@@ -227,7 +241,11 @@ def main():
     parser.add_argument("--memory-mib", type=int)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--replay-sha256")
+    parser.add_argument("--control", choices=CONTROLS, action="append")
+    parser.add_argument("--preserve-edge-codes", type=int, default=0)
     args = parser.parse_args()
+    if args.preserve_edge_codes < 0 or (args.control and len(set(args.control)) != len(args.control)):
+        parser.error("edge protection must be nonnegative and each decoder control must be unique")
     source, records, _ = load_experiment(args)
     plan, fitted, waveforms, contract = checked_inputs(args, records)
     if args.phase == "register":

@@ -8,7 +8,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 import fit_talker_code_targets as targets
 from fit_contextual_stock_clock import mapped_focus_codes
-from replay_contextual_word_conditioning import WordConditioningReplay, window_focus
+from replay_contextual_word_conditioning import WordConditioningReplay, interior_word_codes, window_focus
 
 
 def test_first_word_weights_resolve_a_conflicting_shared_logit(monkeypatch):
@@ -91,6 +91,15 @@ def test_word_conditioning_excludes_native_dropped_slot_across_overlapping_windo
 
     assert full.nonzero().flatten().tolist() == [24, 26, 28, 29]
     assert torch.equal(window_focus(focus, 5, 8), full[20:])
+
+
+def test_word_edges_have_no_candidate_code_replacements():
+    positions = list(range(23, 31))
+
+    assert interior_word_codes(positions, 0) == positions
+    assert interior_word_codes(positions, 2) == [25, 26, 27, 28]
+    with pytest.raises(ValueError, match="no editable interior"):
+        interior_word_codes(positions, 4)
 
 
 def test_word_conditioning_restores_stock_rows_outside_the_word():

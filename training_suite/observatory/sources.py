@@ -72,6 +72,7 @@ class Source:
 
     def poll(self) -> dict | None:
         spec, event = self.spec, {"workflow": self.spec["workflow"], "source": self.spec.get("id")}
+        first = not getattr(self, "reported", False)
         event.update({key: spec[key] for key in PASSTHROUGH if key in spec})
         where = spec.get("path") or spec.get("pattern") or ""
         event["via"] = f"attached {spec['type']} {where}" + (f" · while {spec['process']}" if spec.get("process") else "")
@@ -88,7 +89,7 @@ class Source:
             count = len(glob.glob(spec["pattern"]))
             if count != self.counts["done"]:
                 self.counts["done"], changed = count, True
-        if spec["type"] in ("jsonl", "glob"):
+        if spec["type"] in ("jsonl", "glob") and (changed or first):
             event["done"] = self.counts["done"]
             if spec.get("pass_field"):
                 event["passed"], event["failed"] = self.counts["passed"], self.counts["failed"]
@@ -112,7 +113,6 @@ class Source:
                     self.process_reported_at = now
                     changed = True
             event["status"] = status
-        first = not getattr(self, "reported", False)
         self.reported = True
         if first and "done" in event:
             event["backfill"] = True

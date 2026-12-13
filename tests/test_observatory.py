@@ -78,6 +78,26 @@ def test_live_case_output_starts_a_pending_workflow(tmp_path):
     assert (completed["status"], completed["done"], completed["failed"]) == ("done", 3, 1)
 
 
+def test_process_heartbeat_preserves_newer_reported_progress(tmp_path, monkeypatch):
+    monkeypatch.setattr("training_suite.observatory.sources.alive", lambda _: True)
+    path = tmp_path / "fit.jsonl"
+    path.write_text('{"step": 1}\n')
+    feed = Source({"id": "fit:jsonl", "workflow": "fit", "type": "jsonl", "path": str(path),
+                   "require": "step", "total": 3, "process": "live-worker", "complete_on_total": False})
+    store = Store()
+    assert store.report(feed.poll())["done"] == 1
+
+    store.report({"workflow": "fit", "done": 2, "status": "running"})
+    feed.process_reported_at = time.monotonic() - 61
+    heartbeat = feed.poll()
+    assert heartbeat["status"] == "running"
+    assert "done" not in heartbeat
+    assert store.report(heartbeat)["done"] == 2
+
+    path.write_text('{"step": 1}\n{"step": 2}\n{"step": 3}\n')
+    assert store.report(feed.poll())["done"] == 3
+
+
 def test_report_merges_progress_metrics_and_dedupes_log():
     store = Store()
     store.report({"workflow": "fit", "done": 1, "total": 4, "metrics": {"loss": 0.9}, "message": "go", "time": 10})

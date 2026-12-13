@@ -76,6 +76,8 @@ The Prism receipt fit emits separate validation progress in its worker log. The 
 
 For a fit whose startup or validation can exceed the stale interval, also give the optimizer JSONL source a `process` pattern. Match the exact worker command for that run and verify the match while the process is live. The process heartbeat keeps the workflow active during validation. Use `complete_on_total: false` when the supervisor still needs to seal results after the last update and report the final outcome from the supervisor.
 
+When the final validation log confirms the optimizer endpoint before the last optimizer row is written, report the verified update count on the running fit. Process heartbeats preserve that report until the source sees new progress.
+
 The window shows one curriculum and its workflows at a time. It opens on a curriculum with running or waiting jobs when available. Idle curricula are ordered by the last update from a job, excluding serving processes. Use the arrows at the top to move between runs. Each section can be collapsed.
 
 On December 10, 2026, the completed Prism computer-use curriculum appeared above active Phosphor voice training. The first fix put the active run first and left the completed block visible. Run pagination now gives each campaign its own page.

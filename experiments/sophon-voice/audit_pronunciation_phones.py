@@ -16,13 +16,8 @@ from align_native_pause_phones import ALIASES, best_phone_path
 from audit_opening_breath import digest, read_pinned, words, write_json
 
 
-def score_sequence(posterior, vocabulary, blank, phones):
-    indices = {key: [index for index, symbol in vocabulary.items() if symbol in ALIASES[key].split()]
-               for key in set(phones)}
-    if any(not group for group in indices.values()) or not phones:
-        raise ValueError("Pronunciation sequence requires a supported, nonempty phone inventory")
-    signals = np.column_stack([posterior[:, indices[key]].sum(axis=1) for key in phones])
-    blank_signal = posterior[:, blank]
+def phone_log_marginal(blank_signal, signals, phones):
+    """Sum the CTC paths for the declared phone sequence."""
     states = 2 * len(phones) + 1
     emission = np.repeat(blank_signal[:, None], states, axis=1)
     emission[:, 1::2] = signals
@@ -34,7 +29,17 @@ def score_sequence(posterior, vocabulary, blank, phones):
         step = np.r_[-np.inf, previous[:-1]]
         skip = np.where(allowed, np.r_[-np.inf, -np.inf, previous[:-2]], -np.inf)
         previous = row + np.logaddexp(np.logaddexp(previous, step), skip)
-    marginal = float(np.logaddexp(previous[-2], previous[-1]))
+    return float(np.logaddexp(previous[-2], previous[-1]))
+
+
+def score_sequence(posterior, vocabulary, blank, phones):
+    indices = {key: [index for index, symbol in vocabulary.items() if symbol in ALIASES[key].split()]
+               for key in set(phones)}
+    if any(not group for group in indices.values()) or not phones:
+        raise ValueError("Pronunciation sequence requires a supported, nonempty phone inventory")
+    signals = np.column_stack([posterior[:, indices[key]].sum(axis=1) for key in phones])
+    blank_signal = posterior[:, blank]
+    marginal = phone_log_marginal(blank_signal, signals, phones)
     if not np.isfinite(marginal):
         return None
     path = best_phone_path(blank_signal, signals, phones)

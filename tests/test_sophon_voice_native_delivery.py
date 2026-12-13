@@ -47,6 +47,16 @@ def test_whisper_pair_requires_two_overlapping_word_clocks():
     assert supported[0]["end_s"] == .2
 
 
+def test_whisper_lexical_loss_depends_on_phone_order_within_the_word_clock():
+    from whisper_lexical_targets import lexical_score
+
+    observed = np.array([[.05, .90, .05], [.90, .05, .05], [.05, .05, .90]])
+    loss = lexical_score([(0, 3, ("N", "V"), ((1,), (2,)))], blank=0, frame_count=3)
+    assert loss(observed) < loss(observed[::-1])
+    with pytest.raises(ValueError, match="registered training word clock"):
+        loss(observed[:2])
+
+
 def test_smoothed_whisper_residual_only_blends_output_frequency_bands():
     pytest.importorskip("torch")
     pytest.importorskip("sklearn")
@@ -137,6 +147,18 @@ def test_shared_phone_objective_matches_the_exported_native_residual():
 
     torch.testing.assert_close(differentiable, expected, atol=1e-6, rtol=1e-5)
     assert torch.count_nonzero(differentiable[:, 3]) == 0
+
+
+def test_paired_band_search_keeps_the_original_total_update_budget():
+    torch = pytest.importorskip("torch")
+    from fit_whisper_phone_objective import band_basis, search_directions
+
+    single = search_directions(band_basis())
+    combined = search_directions(band_basis(), paired_bands=True)
+    torch.testing.assert_close(combined[:12], single)
+    assert combined.unique(dim=0).shape == (72, 6)
+    assert ((combined[12:] != 0).sum(dim=1) == 2).all()
+    assert (combined.abs().sum(dim=1) == 1).all()
 
 
 @pytest.mark.parametrize(("source", "seconds"), [

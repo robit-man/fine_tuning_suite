@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import Counter
 from dataclasses import dataclass
+from itertools import combinations, product
 import os
 from pathlib import Path
 import sys
@@ -20,6 +21,7 @@ from compare_native_vocoder_energy import load_model, vocode
 from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, frame_context, input_file
 from native_delivery_pitch import load_engine
 from probe_whisper_phone_retention import common_descent, phone_teacher, phonetic_loss
+from whisper_lexical_targets import register_lexical_targets
 
 
 RADII = (0.01, 0.02, 0.04)
@@ -119,7 +121,7 @@ def original_packet_renderer(args, mels):
     return setup
 
 
-def collect_examples(args, plan, spectral, weights, basis):
+def collect_examples(args, plan, spectral, weights, basis, lexical_targets):
     audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
     training = read_pinned(args.training_plan, args.training_plan_sha256)
     if (mels["registration_sha256"] != args.training_plan_sha256 or guard["mels_sha256"] != plan["mels"]["sha256"]
@@ -165,7 +167,8 @@ def collect_examples(args, plan, spectral, weights, basis):
             with torch.no_grad():
                 torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
         residual = spectral_update(original, weights, spectral, protect, basis, smoothing)
-        phonetics = phonetic_loss(teacher, render, original, stock, plan["strengths"])
+        phonetics = phonetic_loss(teacher, render, original, stock, plan["strengths"],
+                                  lexical=lexical_targets.get(identity))
 
         def losses(params):
             return phonetics(residual(params))
@@ -220,11 +223,20 @@ def assess(examples, direction, radius):
     return {"parent": parent.tolist(), "candidate": result.tolist(), "max_norm_shift": max(shifts)}
 
 
-def band_search(examples, basis):
-    """Score twelve shared bounded updates through the original excitation path."""
+def search_directions(basis, paired_bands=False):
+    axes = torch.eye(basis.shape[1], dtype=basis.dtype)
+    directions = [*axes, *(-axes)]
+    if paired_bands:
+        directions.extend((left * sign_left + right * sign_right) / 2
+                          for left, right in combinations(axes, 2)
+                          for sign_left, sign_right in product((1, -1), repeat=2))
+    return torch.stack(directions)
+
+
+def band_search(examples, basis, paired_bands=False):
+    """Score bounded shared updates through the original excitation path."""
     radius = max(RADII)
-    directions = torch.eye(basis.shape[1], dtype=basis.dtype)
-    directions = torch.cat((directions, -directions))
+    directions = search_directions(basis, paired_bands)
     baseline = torch.stack([row.baseline for row in examples])
     losses, shifts = [], []
     with torch.no_grad():
@@ -301,16 +313,24 @@ def fit(args):
     with np.load(checkpoint, allow_pickle=False) as weights:
         weights = {key: weights[key] for key in ("coef", "bias")}
     basis = band_basis()
-    examples = collect_examples(args, plan, spectral, weights, basis)
+    lexical_targets, lexical_coverage = {}, []
+    if args.lexical_plan:
+        lexical_spec = read_pinned(args.lexical_plan, args.lexical_plan_sha256)
+        lexical_targets, lexical_coverage = register_lexical_targets(lexical_spec, plan, args.training_plan_sha256)
+    examples = collect_examples(args, plan, spectral, weights, basis, lexical_targets)
     receipt = {"inputs": "native-input", "registration_sha256": args.registration_sha256,
                "training_plan_sha256": args.training_plan_sha256, "plan_sha256": plan["spectral"]["sha256"],
                "parent_weights_sha256": digest(checkpoint), "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT}
     if args.native_excitation_grid:
-        result, update = band_search(examples, basis)
+        result, update = band_search(examples, basis, paired_bands=args.paired_bands)
         if args.window_clock:
             result.update(scope="Original native packet PCM band search in four training-script folds",
                           original_pcm_exact=len(examples), window_clock_sha256=args.window_clock_sha256,
                           stock_source_sha256=args.stock_source_sha256, gpu_uuid=args.gpu, allocator_mib=args.memory_mib)
+        if lexical_targets:
+            result.update(scope="Original packet PCM with phonetic retention and transcript phone targets",
+                          lexical_plan_sha256=args.lexical_plan_sha256, lexical_coverage=lexical_coverage,
+                          metrics=["phone_drift_half", "phone_drift_unit", "lexical_nll_half", "lexical_nll_unit"])
         receipt.update(result)
         save_fit(args.out, receipt, weights, basis, update, max(RADII))
         return
@@ -357,8 +377,11 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}-sha256", required=True)
     parser.add_argument("--native-excitation-grid", action="store_true",
                         help="Choose a bounded band update by directly scoring original HiFT output")
-    for name in ("window-clock", "stock", "model", "ready-file"):
+    parser.add_argument("--paired-bands", action="store_true",
+                        help="Include two half-radius band changes with independent signs")
+    for name in ("window-clock", "stock", "model", "ready-file", "lexical-plan"):
         parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--lexical-plan-sha256")
     parser.add_argument("--window-clock-sha256")
     parser.add_argument("--stock-source-sha256")
     parser.add_argument("--gpu")
@@ -367,4 +390,8 @@ if __name__ == "__main__":
     if options.window_clock and not all((options.window_clock_sha256, options.stock_source_sha256, options.stock, options.model,
                                          options.ready_file, options.gpu, options.memory_mib)):
         parser.error("Scheduled search requires the pinned window clock, model, stock, readiness file and GPU scope")
+    if options.lexical_plan and (not options.window_clock or not options.lexical_plan_sha256):
+        parser.error("Transcript phone targets require the pinned lexical plan and native packet search")
+    if options.paired_bands and not options.native_excitation_grid:
+        parser.error("Paired band changes require the original-excitation grid search")
     fit(options)

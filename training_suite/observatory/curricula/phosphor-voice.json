@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 353,
+  "revision": 355,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -236,6 +236,12 @@
       "title": "Check word stress on original human recordings",
       "status": "done",
       "note": "Evaluated 60 original human recordings with distinct calibration and held words and speakers. On 29 held recordings relative level agreed with dictionary stress 16 times, pitch 12 and the fitted comparison 14. The fit was unavailable on ten held recordings. Audible stress qualification remains open."
+    },
+    {
+      "id": "expression-human-lexical-stress-expanded",
+      "title": "Fit and check word stress on fresh human recordings",
+      "status": "done",
+      "note": "Scored all 88 fresh original LibriTTS-R training recordings across both word clocks. The candidate used 39 of 48 calibration cases. On the 40 held recordings, level agreed with dictionary stress 21 times, level with pitch 20 times, and level with vowel posterior support 19 times. The added feature did not advance. The publisher development split and audible listening gate remain reserved."
     },
     {
       "id": "expression-human-lexical-stress-listening",

@@ -146,9 +146,9 @@ def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_p
                     "contextual_holdouts": {role: {"focus": "read", "role": role} for role in words}})
     audit = write("audit.json", {"conditioning": {"sha256": voice}})
     registered_fit = write("registered-fit.json", {"inputs": {"audit": {"path": str(audit), "sha256": digest(audit)}}})
-    fit = write("fit.json", {"voice_sha256": voice})
+    fit = write("fit.json", {"voice_sha256": voice, "phone_contrast": {"supported_slots": 42}})
     overlay = write("overlay/overlay.json", {"voice_sha256": voice, "fit_summary_sha256": digest(fit),
-                    "delta_sha256": "a" * 64, "arm": "trained"})
+                    "delta_sha256": "a" * 64, "arm": "trained", "changed_tensor": "fm.out.weight"})
     registration = write("panel/registration.json", {"fit_registration": {"path": str(registered_fit),
                          "sha256": digest(registered_fit)}, "panel_sha256": digest(panel), "seed": 42})
     pins("registration.sha256", panel, cohorts, registration)
@@ -203,6 +203,7 @@ def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_p
     published = json.loads((out / "report/results.json").read_text())
     assert published["verdict"] == "miss"
     assert published["metrics"][0]["candidate"]["denominator"] == 1
+    assert published["examples"][0]["tracks"][1]["label"] == "Paired-phonetic flow checkpoint"
     assert "Missed gates include improve held pairs" in (out / "report/index.html").read_text()
     original_source = source_path.read_bytes()
     write("comparison/candidate/source.json", {**source, "text_memory": "native_text_memory"})

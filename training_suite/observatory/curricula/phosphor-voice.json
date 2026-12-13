@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 444,
+  "revision": 448,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -570,15 +570,14 @@
     {
       "id": "expression-human-contextual-flow-phone-eval",
       "title": "Evaluate native flow pronunciation and retention on the frozen generated panel",
-      "status": "running",
-      "estimate_minutes": 19,
-      "note": "Verified that fm.out.weight is the only changed tensor and that the default clone and size match stock. Render and score the original 91-case panel after verified fit release."
+      "status": "failed",
+      "note": "Four of seven checks passed. Narration edits fell 57 to 47, cue edits rose 9 to 28, both held contrasts missed, and terminal stalls fell 16 to 13. Extra speech at the ends of three controls explains 16 of the 19 additional cue edits. The original package size and clone match stock."
     },
     {
       "id": "expression-human-contextual-flow-phone-training-audio",
       "title": "Measure native flow pronunciation on the 17 supervised prompts",
-      "status": "waiting",
-      "note": "After the priority frozen render releases its scope, render matched stock and candidate audio. Use independent word and phonetic clocks to measure training uptake."
+      "status": "done",
+      "note": "All 34 original Talker takes replayed exactly. Candidate training pronunciation support rose from 0 to 3 of 17, CTC word edits fell 31 to 30, and Whisper held at 21. Both capture leases released."
     },
     {
       "id": "expression-human-contextual-flow-phone-contrast",
@@ -589,16 +588,33 @@
     {
       "id": "expression-human-contextual-flow-contrast-fit",
       "title": "Train native flow with paired phonetic supervision",
-      "status": "running",
-      "estimate_minutes": 8,
-      "note": "Train on 42 independently supported opposite-vowel contrasts while keeping all 53 positive positions. Same 89 inputs, optimizer recipe and acoustic retention checks. The previous rendering scopes released."
+      "status": "done",
+      "note": "Matched zero-delta replay and completed all 89 updates with the 42 paired targets. The training objective improved on all 17 prompts and both retained validations scored all 63 cases. GPU scope released."
     },
     {
       "id": "expression-human-contextual-flow-contrast-eval",
       "title": "Evaluate paired native flow supervision on the same generated-speech panel",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 19,
-      "note": "Once the fit releases its scope, check all 91 original prompts, the 7 automatic gates, and the immutable stock waveforms before independent report generation."
+      "note": "All 91 paired-flow renders replayed exactly and the broker confirmed release. The held phone clocks still support zero of two contrasts. Broad recognition, clone and delivery scoring continues on CPU. The original-level preview is verified."
+    },
+    {
+      "id": "expression-human-contextual-flow-contrast-training-audio",
+      "title": "Measure learned paired pronunciation on the 17 supervised prompts",
+      "status": "running",
+      "note": "Verified all 17 archived stock training waveforms. All 17 paired-loss candidate waveforms replayed exactly, and the broker confirmed release. Independent acoustic scoring is in progress."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity",
+      "title": "Broaden contextual pronunciation data with new training readers",
+      "status": "done",
+      "note": "Searched all 103 pinned shards. Excluded 130 reviewed recordings and 87 readers, and kept the two reserved families out. Retained 1,999 role contexts across 1,483 reader cells. Fifteen word families have both proposed roles."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-diversity-audio",
+      "title": "Verify 28 additional pronunciation readings from distinct speakers",
+      "status": "running",
+      "note": "Reviewed authentic paired grammatical roles across seven families. Verify original audio, both word clocks and the native codec on CPU."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

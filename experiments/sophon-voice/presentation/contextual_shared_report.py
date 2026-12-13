@@ -147,6 +147,9 @@ def prepare(args):
             or any(doc["voice_sha256"] != fit["voice_sha256"] for doc in (scores, delivery, overlay))):
         raise ValueError("Report inputs must use the same frozen prompt, clone and fitted checkpoint")
     takes = acoustic_evidence(work, panel, cohorts, runs, decision, scores, delivery)
+    candidate_label = "Paired-target checkpoint"
+    if overlay.get("changed_tensor") == "fm.out.weight":
+        candidate_label = "Paired-phonetic flow checkpoint" if fit.get("phone_contrast") else "Native flow checkpoint"
     items = listener_items(panel, cohorts)
     values, metrics = measurements(decision, cohorts, delivery)
     out.mkdir(mode=0o700)
@@ -180,7 +183,7 @@ def prepare(args):
                    "sha256": takes[arm][case]["sha256"],
                    "transcript": {"source": "scores", "pointer": f"/rows/{offset}/arms/{arm}/transcript"},
                    "transcript_source": "Automatic Whisper transcript"}
-                  for arm, label in zip(ARMS, ("Original Talker", "Paired-target checkpoint"), strict=True)]
+                  for arm, label in zip(ARMS, ("Original Talker", candidate_label), strict=True)]
         examples.append({"id": case, "reference": row["reference"], "tracks": tracks})
     misses = [name.replace("_", " ") for name, passed in decision["checks"].items() if not passed]
     gates = [{"name": name.replace("_", " ").capitalize(), "detail": "Passed" if passed else "Missed"}
@@ -189,7 +192,7 @@ def prepare(args):
     manifest = {"schema": 1, "title": "Phosphor pronunciation and delivery", "date": datetime.now(timezone.utc).date().isoformat(),
                 "scope": scope, "summary": f"Paired replay verified for all {len(panel)} registered prompts. "
                 + ("The registered automatic comparison passed." if decision["passed"] else f"Missed gates include {', '.join(misses)}."),
-                "arms": {"baseline": "Original Talker", "candidate": "Paired-target checkpoint"},
+                "arms": {"baseline": "Original Talker", "candidate": candidate_label},
                 "setup": [{"label": "Default clone digest", "value": fit["voice_sha256"]},
                           {"label": "Candidate projection digest", "value": overlay["delta_sha256"]},
                           {"label": "Measured path", "value": "A100 original Talker, E2 and HiFT to 24 kHz PCM"}],

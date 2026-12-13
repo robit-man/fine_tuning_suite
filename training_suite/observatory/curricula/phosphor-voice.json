@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 465,
+  "revision": 468,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -680,7 +680,20 @@
       "title": "Verify free-generated cue and word retention after frame feedback rehearsal",
       "status": "running",
       "estimate_minutes": 17,
-      "note": "The preflight verified all 91 pinned stock takes and exclusions. Render the candidate through the original Talker and check the same held pronunciation, words, clone similarity and cursor gates."
+      "note": "All 91 candidate waveforms replayed exactly and the GPU scope released. Chromium verified all 114 original-level preview tracks. Independent word, clone, pronunciation and cue scoring runs on CPU."
+    },
+    {
+      "id": "expression-human-contextual-stress-frame-feedback-compact-parity",
+      "title": "Verify lower-residency native rendering on the full stock speech panel",
+      "status": "done",
+      "note": "All 91 compact stock outputs matched archived PCM, latents, cursor traces, adapter plans and decoder batches. The 6,030 MiB shared GPU 2 scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-frame-feedback-training-speech",
+      "title": "Verify pronunciation training speech after adding frame-feedback rehearsal",
+      "status": "running",
+      "estimate_minutes": 6,
+      "note": "Verified and reused all 25 archived stock speech renders from the preceding fit. The candidate uses the same pronunciation training prompts and original voice under a short shared GPU 2 scope."
     },
     {
       "id": "expression-human-contextual-stress-emphasis-locality",

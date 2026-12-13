@@ -975,17 +975,29 @@ def capture(args):
     if args.comparison_label and (overlay is None or comparison_label == "stock"
                                   or not re.fullmatch(r"[a-z0-9-]{1,80}", comparison_label)):
         raise ValueError("comparison labels require a pinned projection and a native run identifier")
+    identity = {"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
+                "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
+                "projection_sha256": overlay["delta_sha256"] if overlay else None,
+                "rehearsal_sha256": overlay.get("rehearsal_sha256") if overlay else None,
+                "model": audit["model"], "upstream_commit": audit["source_revision"],
+                "voice_sha256": audit["conditioning"]["sha256"]}
+    if args.compact_weights:
+        from host_talker_embeddings import keep_graph_weights_in_native_precision, use_host_embeddings
+
+        source = (args.upstream / "sophon_expressive").resolve()
+        sys.path.insert(0, str(source))
+        spec = importlib.import_module("talker220_model")
+        if Path(spec.__file__).resolve() != source / "talker220_model.py":
+            raise ValueError("Compact capture requires the audited Talker model source")
+        use_host_embeddings(spec)
+        keep_graph_weights_in_native_precision(spec, decoder=True)
+        identity["weight_storage"] = "host_embeddings_native_graph_precision"
     capture_targets(
         upstream=args.upstream, model_dir=args.model_dir, output=args.out, panel=panel, seed=args.seed,
         lease_gpu=args.gpu, memory_mib=args.memory_mib, max_audio_hours=.25, resume=args.resume, track_cursors=True,
         track_text_memory=args.track_text_memory, track_advance=args.trace_advance,
         leading_breath_frames=args.leading_breath_frames, leading_breath_percent=args.leading_breath_percent,
-        identity={"audit_sha256": args.audit_sha256, "panel_sha256": args.panel_sha256,
-                  "overlay_sha256": args.overlay_sha256, "arm": comparison_label, "training_arm": training_arm,
-                  "projection_sha256": overlay["delta_sha256"] if overlay else None,
-                  "rehearsal_sha256": overlay.get("rehearsal_sha256") if overlay else None,
-                  "model": audit["model"], "upstream_commit": audit["source_revision"],
-                  "voice_sha256": audit["conditioning"]["sha256"]},
+        identity=identity,
     )
 
 
@@ -1035,6 +1047,8 @@ def main():
     capture_parser.add_argument("--panel-sha256", required=True)
     capture_parser.add_argument("--overlay-sha256")
     capture_parser.add_argument("--comparison-label")
+    capture_parser.add_argument("--compact-weights", action="store_true",
+                                help="Keep token embeddings on the host and store weights at native graph precision")
     capture_parser.add_argument("--track-text-memory", action="store_true",
                                 help="Retain native cue-conditioned text memory with captured frames")
     capture_parser.add_argument("--trace-advance", action="store_true",

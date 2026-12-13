@@ -61,6 +61,8 @@ def audit(args):
                      "words": words, "duration_s": case["samples"] / case.get("sample_rate_hz", SAMPLE_RATE),
                      "pcm_arrival_gap_max_ms": case["max_arrival_gap_ms"]})
         print(f"{case['id']} {transcript!r}", flush=True)
+        if args.progress:
+            print(f"Whisper recordings {len(rows)}/{len(cases)}", flush=True)
     report = {"scope": "Recorded native PCM and recognizer words before acoustic playback or remote transport",
               "catalog_sha256": args.catalog_sha256, "asr_model_sha256": args.asr_sha256,
               "device": device, "gpu": args.gpu, "compute_type": precision,
@@ -78,5 +80,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--gpu")
     parser.add_argument("--ready", type=Path)
+    parser.add_argument("--progress", action="store_true", help="Emit stable recording counts for live observation")
     parser.add_argument("--temperature-zero", action="store_true", help="Use beam search without sampled temperature fallback")
     audit(parser.parse_args())

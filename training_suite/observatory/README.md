@@ -91,6 +91,8 @@ For a fit whose startup or validation can exceed the stale interval, also give t
 
 Set `"start_on_progress": true` on phase-specific log attachments that share the fit worker. The phase remains pending until its own first matching entry, then uses the same process heartbeat until it reaches its total or the worker exits. Keep the optimizer attachment active during startup so its loading time stays visible.
 
+Run [the Whisper word audit](../../experiments/sophon-voice/audit_playback_words.py) with `--progress` and attach its log with `^Whisper recordings (?P<done>\d+)/(?P<total>\d+)$`. Add a process pattern for the exact audit worker and set `complete_on_total` to `false` when the workflow also seals the admission receipt. Report `done` after checking the written report and admission. The progress measure uses completed recordings, so it follows the audit even when a recording yields an empty transcript.
+
 When the final validation log confirms the optimizer endpoint before the last optimizer row is written, report the verified update count on the running fit. Process heartbeats preserve that report until the source sees new progress.
 
 For a Prism fit with one final validation, use [the forecast observer](../../experiments/sophon-voice/observe_prism_fit_remaining.py) with the fit workflow, final validation workflow and supervisor unit. Give it the forecast journal from a previous matched run as the validation timing reference. It keeps the optimizer estimate until the validation log supplies a case count, then switches to live validation timing once enough cases have finished. Save its journal alongside the worker receipt.

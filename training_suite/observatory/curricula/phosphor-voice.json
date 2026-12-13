@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 558,
+  "revision": 560,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1892,6 +1892,12 @@
       "title": "Measure causal echo correction before caller detection",
       "status": "failed",
       "note": "The causal gain correction reproduced double-talk protection on the synthetic check. On six physical playback controls it changed echo reduction by -0.14 to +0.52 dB and kept the same false onset. Both arms completed 38/72 overlap development trials and 54/102 calibration trials. The scalar correction remains exploratory."
+    },
+    {
+      "id": "delivery-native-pause-wider-echo-calibration",
+      "title": "Fit acoustic echo filters across more playback recordings",
+      "status": "failed",
+      "note": "The 64 ms fit raised median echo reduction from 7.89 to 9.11 dB on three separate calibration recordings with zero false starts. It increased complete turns from 38 to 43 of 72 opened CREMA-D overlap mixes and reduced median onset delay from 440 to 336 ms. Both filters triggered on one of six physical playback-only controls, so neither filter qualified for deployment."
     },
     {
       "id": "delivery-native-pause-echo-stream",

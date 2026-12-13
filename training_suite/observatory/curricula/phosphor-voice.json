@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 312,
+  "revision": 313,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1378,9 +1378,9 @@
     {
       "id": "delivery-native-phrase-energy-vocoder-condition",
       "title": "Verify vocoder energy gradients through native Talker conditioning",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "After fresh waveform forward qualification, run the original teacher-forced Talker and eager E2 on the six pinned stock clocks. Apply the CPU gradients at the exact original mel anchors and verify finite nonzero derivatives at the Talker condition."
+      "note": "Verified finite nonzero gradients through the original Talker and eager E2 on six archived training anchors. Conditioning norms were 2.45 to 5.49 times the old mel gradient. Laughing and sad directions opposed the old gradient. GPU 2 released. Fresh forward confirmation governs the next fit."
     },
     {
       "id": "delivery-native-phrase-generated",

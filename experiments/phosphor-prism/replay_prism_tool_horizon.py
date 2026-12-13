@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import subprocess
 import time
@@ -341,5 +342,12 @@ def main():
                         capture_case(args, case, inventory[case["id"]], panel_sha, input_sink, output_sink, use_workspace)
 
 
+def terminate_replay(signum, _frame):
+    """Unwind client, portal and audio contexts on a supervisor's termination signal."""
+    signal.signal(signum, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate_replay)
     main()

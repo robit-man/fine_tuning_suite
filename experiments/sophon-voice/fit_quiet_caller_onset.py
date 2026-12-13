@@ -93,18 +93,35 @@ def observations(detector, room, echo, callers, mode):
             yield {"kind": mode, "sample": spec["id"], "style": spec["style"], "level_db": level}, features, stock, labels
 
 
-def record_turn(scores, active):
+def record_turn(scores, active, *, continuation=None, playback_active=None):
     # Preserve the native 20 ms transport and 32 ms score clocks, with room after the caller ends.
+    if (continuation is None) != (playback_active is None):
+        raise ValueError("Continuation scoring requires synchronized playback activity")
     pending = 0
+    speaking = False
+
+    def speech_state(value):
+        nonlocal speaking
+        speaking = value
+
     def probabilities(_):
         nonlocal pending
         pending += PACKET
         frames, pending = divmod(pending, FRAME)
         for _ in range(frames):
-            yield next(scores, 0.0)
+            score = next(scores, 0.0)
+            if continuation is None:
+                yield score
+                continue
+            supported = next(continuation, False)
+            play = next(playback_active, False)
+            yield 0.0 if speaking and play and not supported else score
 
     scores = iter(scores)
-    policy = SophonVoiceBoundaries(probabilities)
+    if continuation is not None:
+        continuation = iter(continuation)
+        playback_active = iter(playback_active)
+    policy = SophonVoiceBoundaries(probabilities, on_speech_state=speech_state)
     payload = bytes(PACKET * 2)
     events = [event for seq in range((len(active) * FRAME + RATE) // PACKET) for event in policy.feed(seq, payload)]
     starts = [event.detected_at_seq for event in events if event.kind == "speech_started"]

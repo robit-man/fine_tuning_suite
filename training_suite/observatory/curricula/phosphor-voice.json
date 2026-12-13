@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 551,
+  "revision": 555,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1746,9 +1746,20 @@
     {
       "id": "delivery-native-spoken-intent-public-sequence-fit",
       "title": "Train exact tool choice and keep conversational replies free of tool calls",
+      "status": "done",
+      "note": "Completed 16 updates and all held validation. Conversational sequence loss improved across three held recordings. Exact tool-header loss rose slightly across three held action recordings. The candidate retained first tool rank on all three action recordings. GPU 2 released."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-sequence-prefix",
+      "title": "Check the public sequence checkpoint on identical acoustic prefixes",
+      "status": "done",
+      "note": "Completed 12 matched-prefix decisions on six acoustic recordings. The conversational reply margin improved from -2.688 to -1.354 and the tool opener still ranked first in two of three conversational cases. All three action preferences retained first rank. GPU scope released."
+    },
+    {
+      "id": "delivery-native-spoken-intent-public-sequence-qualification",
+      "title": "Replay independently grounded actions and conversational controls on the new checkpoint",
       "status": "waiting",
-      "estimate_minutes": 37,
-      "note": "Retain the screened acoustic pairs, original branch loss, complete authored replies and typed rehearsal. Add supervision on the exact native tool header and on the absence of calls inside conversational replies. The first-token and full-sequence comparisons both require fresh generation on the frozen gates."
+      "note": "Run the full registered 420-case recorded-input panel on the public-sequence candidate. Score original tool effects and conversational abstention as receipts arrive. Preserve every attempt and the full denominator if a strict release gate fails early. Physical interruption and independent audible review remain separate gates."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -1824,7 +1835,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a raw recording confirms its audible reply. The workstation Bluetooth speaker was inaudible to Egg. The Egg stereo tests reached the raw microphone through both sides and shared a single digital reference. The independent simultaneous caller, audible interruption and physical latency gates remain open."
+      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and the raw recording confirms audible playback. Bluetooth, HDMI and optical workstation playback have each missed the independent-source acoustic threshold on Egg. The Egg stereo routes share their digital reference. Independent caller overlap, audible interruption and deployed physical latency remain open."
     },
     {
       "id": "delivery-native-pause-hardware-echo-calibration",
@@ -1845,6 +1856,24 @@
       "title": "Train caller detection across quiet speech and playback overlap",
       "status": "done",
       "note": "The causal CPU fit raised complete held turns from 16 to 45 of 48 quiet cases and from 13 to 34 of 48 offline playback mixtures. Two higher-level ordinary overlap cases regressed. Stock and candidate both had zero false onsets on nine fresh physical Egg playback-only controls. A deployed physical interruption with an independent caller remains pending."
+    },
+    {
+      "id": "delivery-native-pause-caller-detector-holdout",
+      "title": "Check frozen caller detectors on new speakers and playback backgrounds",
+      "status": "failed",
+      "note": "The calibrated detector completed 92/96 quiet turns versus 84/96 stock. In overlap it completed 22/96 versus 24/96 stock, and combining both decisions completed 15/96. Late tails caused most misses. All three had zero false onsets on nine fresh physical playback-only captures."
+    },
+    {
+      "id": "delivery-native-pause-playback-tail-fit",
+      "title": "Fit the speech continuation decision separately from onset",
+      "status": "done",
+      "note": "The fixed continuation score increased complete overlap turns from 22/96 to 46/96 on the development comparison. Early or split boundaries rose from four to six. Calibration was separate, and all nine original playback-only controls stayed quiet. Advance to new callers and playback recordings."
+    },
+    {
+      "id": "delivery-native-pause-tail-independent",
+      "title": "Check continuation on new callers and physical playback recordings",
+      "status": "failed",
+      "note": "On 72 fresh CREMA-D overlap mixes, stock completed 20 turns, the calibrated onset model completed 37 and the continuation model completed 36. Both trained policies triggered once in six fresh physical playback-only controls. The continuation development improvement did not transfer, so the deployed detector stays on its current profile."
     },
     {
       "id": "delivery-native-pause-echo-stream",

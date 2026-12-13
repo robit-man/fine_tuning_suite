@@ -37,12 +37,21 @@ def forecast(fit, validation, prior_validation_seconds):
             "validation_basis": basis}
 
 
-def observe(args):
-    prior = [json.loads(line).get("earlier_validation_seconds") for line in args.validation_reference.read_text().splitlines()]
-    prior = [seconds for seconds in prior if seconds is not None and isfinite(seconds) and seconds > 0]
-    if not prior:
+def validation_reference_seconds(path):
+    source = path.read_text()
+    try:
+        records = [json.loads(source)]
+    except json.JSONDecodeError:
+        records = [json.loads(line) for line in source.splitlines() if line.strip()]
+    values = [record.get("earlier_validation_seconds") for record in records]
+    seconds = [value for value in values if type(value) in (int, float) and isfinite(value) and value > 0]
+    if not seconds:
         raise ValueError("The prior forecast receipt needs a positive measured validation duration")
-    prior_seconds = median(prior)
+    return median(seconds)
+
+
+def observe(args):
+    prior_seconds = validation_reference_seconds(args.validation_reference)
     while not args.fit_exit.is_file():
         try:
             service = subprocess.run(["systemctl", "--user", "show", args.unit, "-p", "ActiveState", "--value"],

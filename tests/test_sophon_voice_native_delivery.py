@@ -18,13 +18,23 @@ from audit_opening_breath import digest
 from audit_phrase_lexical_crosscheck import edit_views
 from capture_point_cue_rehearsal import insert_cue
 from fit_point_cue_detector import alarm_cutoff, features
-from observe_prism_fit_remaining import forecast
+from observe_prism_fit_remaining import forecast, validation_reference_seconds
 from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from review_point_cue_boundaries import adjudicate, controls
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
+
+
+@pytest.mark.parametrize(("source", "seconds"), [
+    ('{\n  "earlier_validation_seconds": 2664\n}\n', 2664),
+    ('{"earlier_validation_seconds": 2000}\n\n{"earlier_validation_seconds": 3000}\n', 2500),
+])
+def test_eta_accepts_a_pretty_printed_receipt_or_json_lines(tmp_path, source, seconds):
+    receipt = tmp_path / "reference.json"
+    receipt.write_text(source)
+    assert validation_reference_seconds(receipt) == seconds
 
 
 def test_fit_forecast_counts_final_validation_until_it_is_measured():

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 421,
+  "revision": 423,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -500,7 +500,14 @@
       "title": "Evaluate the phonetic checkpoint on the frozen native speech panel",
       "status": "running",
       "estimate_minutes": 16,
-      "note": "Verified all 91 archived stock waveforms and checked the 13 added training transcripts against the held panel. The candidate renders through the original Talker and pinned default clone. Independent acoustic gates and listener review remain open."
+      "note": "All 91 candidate recordings replayed exactly and GPU 1 released. The independent held acoustic scores support zero of two pronunciation contrasts in both arms. All 17 delivery families are measured. Broad transcript and speaker scoring is still active."
+    },
+    {
+      "id": "expression-human-contextual-stress-phone-training-audio",
+      "title": "Measure trained pronunciations on all 13 supervised prompts",
+      "status": "running",
+      "estimate_minutes": 9,
+      "note": "Render the stock and trained projection at one matched seed for all 13 registered training prompts. Both reserved contrasts missed in the frozen evaluation. This separate training-only check measures whether the supervised readings improved."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 520,
+  "revision": 521,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2504,6 +2504,12 @@
       "status": "done",
       "estimate_minutes": 10,
       "note": "Both guarded fits passed the opened 21-script development gate. The native-input fit improved from 17 to 18 strictly ordered cases and the human-input fit from 12 to 16. All 42 neutral clips were exact. Chromium verified all 105 paired native-input audio clips. Source-disjoint validation and independent listening remain open. GPU 2 released."
+    },
+    {
+      "id": "parity-native-whisper-independent-pilot",
+      "title": "Check the frozen whisper fit against independent human recordings",
+      "status": "running",
+      "note": "Register the 11 English normal and whispered pairs on two research demonstration pages. Keep all 11 scripts in the denominator. Compare their human references with new original Talker stock and frozen controls on both word clocks. This small published-sample pilot supports transfer diagnosis and listening review."
     },
     {
       "id": "voice-evaluation-presentation",

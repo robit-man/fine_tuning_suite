@@ -31,7 +31,7 @@ def observe(args):
         acoustic = rows(acoustic_path)
         forecast = []
         typed_running = []
-        typed_seconds = 0.
+        typed_measured = typed_planned = 0.
         for arm, path in files.items():
             observed = rows(path)
             done = len({row["id"] for row in observed})
@@ -56,7 +56,13 @@ def observe(args):
                 if "error" not in client.report(workflow, **fields):
                     sent[workflow] = ({key: value for key, value in fields.items() if key != "log"}, now)
             forecast.append(f"{done}/{args.cases_per_arm} {arm} typed")
-            typed_seconds += 60 * args.typical_typed_minutes * (args.cases_per_arm - done) / args.cases_per_arm
+            left = args.cases_per_arm - done
+            acoustic_result = evaluation / f"{arm}.json"
+            if status == "running" and done >= 2 and acoustic_result.is_file():
+                elapsed = max(0., path.stat().st_mtime - acoustic_result.stat().st_mtime)
+                typed_measured += elapsed * left / done
+            else:
+                typed_planned += 60 * args.typical_typed_minutes * left / args.cases_per_arm
 
         if not active:
             break
@@ -75,14 +81,15 @@ def observe(args):
             acoustic_left = max(0, args.acoustic_cases - len(acoustic))
             acoustic_seconds = max(0., elapsed) * acoustic_left / len(acoustic)
             baseline = getattr(args, "typed_baseline", "the prior matched evaluation's pace")
-            minutes = max(1, ceil((acoustic_seconds + typed_seconds) / 60))
+            measured_seconds = acoustic_seconds + typed_measured
+            minutes = max(1, ceil((measured_seconds + typed_planned) / 60))
             note = (f"{len(acoustic)}/{args.acoustic_cases} acoustic, {', '.join(forecast)}. "
                     f"Estimate includes about {ceil(acoustic_seconds / 60)} min of acoustic generation "
-                    f"at this run's pace and {ceil(typed_seconds / 60)} min of typed checks "
-                    f"based on {baseline}.")
+                    f"and {ceil(typed_measured / 60)} min of typed checks at this run's pace, "
+                    f"plus {ceil(typed_planned / 60)} min of typed checks based on {baseline}.")
             client.call("/api/stage", {"curriculum": curriculum, "stage": stage,
                                        "remaining_minutes": minutes, "remaining_workflow": args.owner,
-                                       "measured_remaining_seconds": acoustic_seconds, "note": note})
+                                       "measured_remaining_seconds": measured_seconds, "note": note})
         time.sleep(30)
 
 

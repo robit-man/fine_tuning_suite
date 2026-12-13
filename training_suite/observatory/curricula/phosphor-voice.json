@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 514,
+  "revision": 515,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1788,7 +1788,14 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a separate raw recording confirms its audible reply. The second caller caused no speech onset or cancellation. A repeat with explicit browser microphone selection verified the USB binding and drained a reply. Both listeners serve the updated microphone menu. The deployed-client and calibrated barge-in gate remains open."
+      "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and a raw recording confirms its audible reply. Neither recognizer recovered the second caller during overlap. WebRTC detected the overlap but split the isolated requests and fired on playback-only raw audio. Repeat the deployed-client gate with an independent physical caller and the exact synchronized playback reference."
+    },
+    {
+      "id": "delivery-native-pause-hardware-echo-calibration",
+      "title": "Train and check playback echo subtraction on Egg's physical microphone",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "A causal filter trained on two physical calibration clips reduced echo by 11.0 dB on a different held recording. Whisper recovered all seven caller words after subtraction in an offline mixture with that held echo. CTC missed both mixtures and the isolated caller. Chromium verified the three WAVs. Live duplex and dual-clock gates remain open."
     },
     {
       "id": "delivery-native-pause-physical-playback-clock",

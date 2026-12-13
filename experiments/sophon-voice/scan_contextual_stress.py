@@ -14,7 +14,7 @@ from audit_opening_breath import digest, read_pinned, words, write_json
 from training_suite.training.sophon_voice.data import transcript_digest
 
 
-TRAINING_SPLITS = {"train.clean.100": 18, "train.clean.360": 62}
+TRAINING_SPLITS = {"train.clean.100": 18, "train.clean.360": 62, "train.other.500": 103}
 FAMILIES = """abstract attribute conduct conflict console content contest contract contrast convert
               decrease desert digest extract import increase insult object permit present produce
               progress project protest rebel record refuse reject subject suspect""".split()
@@ -88,7 +88,7 @@ def scan_shard(fs, repository, revision, artifact, local, lexicon, excluded):
         return table.metadata.num_rows, observations
 
 
-def run(reference, reference_sha256, out, *, split="train.clean.100", prior_contexts=None):
+def run(reference, reference_sha256, out, *, split="train.clean.100", prior_contexts=None, excluded_families=()):
     ref = read_pinned(reference, reference_sha256)
     corpus = Path(ref["corpus"]["path"])
     manifest = read_pinned(corpus, ref["corpus"]["sha256"])
@@ -108,7 +108,10 @@ def run(reference, reference_sha256, out, *, split="train.clean.100", prior_cont
     known_shard = sum(row["sha256"] == local["sha256"] for row in inventory)
     if len(inventory) != TRAINING_SPLITS[split] or known_shard != int(split == "train.clean.100"):
         raise ValueError("Unexpected pinned training split inventory")
-    lexicon = pronunciations(dictionary)
+    excluded_families = set(excluded_families)
+    lexicon = {word: entries for word, entries in pronunciations(dictionary).items() if word not in excluded_families}
+    if not lexicon:
+        raise ValueError("The excluded word families leave no dictionary contrasts to scan")
     excluded = {
         "ids": {str(row["id"]) for row in manifest["samples"]} | {str(row["case"]) for row in ref["cases"]},
         "texts": ({transcript_digest(row["text_verbatim"]) for row in manifest["samples"]} |
@@ -127,6 +130,8 @@ def run(reference, reference_sha256, out, *, split="train.clean.100", prior_cont
               "protected_reader_ids": sorted(excluded["readers"]), "dictionary": ref["lexicon"]}
     if prior_contexts is not None:
         source["prior_contextual_registration_sha256"] = prior_contexts[1]
+    if excluded_families:
+        source["excluded_word_families"] = sorted(excluded_families)
     write_json(out / "source.json", source)
     fs = HfFileSystem(token=False)
     groups = defaultdict(lambda: defaultdict(list))
@@ -171,9 +176,11 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=TRAINING_SPLITS, default="train.clean.100")
     parser.add_argument("--exclude-contexts", type=Path)
     parser.add_argument("--exclude-contexts-sha256")
+    parser.add_argument("--exclude-family", action="append", default=[], choices=FAMILIES)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if bool(args.exclude_contexts) != bool(args.exclude_contexts_sha256):
         parser.error("--exclude-contexts and --exclude-contexts-sha256 must be supplied together")
     exclusions = (args.exclude_contexts, args.exclude_contexts_sha256) if args.exclude_contexts else None
-    run(args.reference, args.reference_sha256, args.out, split=args.split, prior_contexts=exclusions)
+    run(args.reference, args.reference_sha256, args.out, split=args.split, prior_contexts=exclusions,
+        excluded_families=args.exclude_family)

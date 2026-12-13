@@ -21,6 +21,8 @@ Use `contextual_shared_report.py` after the frozen shared Talker comparison seal
 
 Attach Observatory render progress to `comparison/*/*-replay.wav` for native captures with exact replay. Each completed prompt and arm has one matched replay file. The worker also writes the original WAV, so a glob that includes both files doubles the visible progress.
 
+The shared native waveform scorer accepts `--cpu-workers` with `--asr-device cpu` and `CUDA_VISIBLE_DEVICES=''`. Size the pool around concurrent jobs. Each worker loads the same pinned Whisper and CAM++ models, keeps the original CPU INT8 decoding settings and measures both arms for each prompt. Summary rows stay in the frozen panel order.
+
 The report and lab use the Observatory stylesheet from the checkout. Both have the same section spacing, collapsible panels, and interface scale controls. The **Training** page uses the Observatory renderer, with the three Phosphor curricula in the local ordering and live stages, run counters, ETAs, workflow history, and resource summaries. It polls the local Observatory through the lab's read-only endpoint. Local file paths, private feed settings, process commands, and unrelated workload details stay behind the local boundary. The lab server loads the current Observatory interface on request. Rebuild a portable report to update its saved copy of the interface.
 
 ## Instructions for evaluation authors and future agents

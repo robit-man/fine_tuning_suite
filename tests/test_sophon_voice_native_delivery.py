@@ -1,4 +1,5 @@
 from collections import defaultdict
+from concurrent.futures import Future
 import csv
 import json
 from pathlib import Path
@@ -52,6 +53,47 @@ def test_fit_forecast_waits_for_the_first_validation_counter():
     }
     fit.update(eta_samples=1, eta_seconds=None)
     assert forecast(fit, validation, 1200) is None
+
+
+def test_parallel_native_scores_keep_the_frozen_prompt_order(tmp_path, monkeypatch):
+    import score_shared_talker as native
+
+    panel = tmp_path / "panel.json"
+    panel.write_text(json.dumps([["prose", "en", "First."], ["control", "en", "Second."]]))
+    cohorts = tmp_path / "cohorts.json"
+    cohorts.write_text(json.dumps({"arms": ["stock", "candidate"], "development_lexical_ids": ["prose"],
+                                 "fixed_word_playback_ids": ["control"]}))
+    captures = {arm: ({}, {key: {} for key in ("prose", "control")}) for arm in ("stock", "candidate")}
+    monkeypatch.setattr(native, "load_runs", lambda *_: captures)
+    monkeypatch.setattr(native, "as_completed", reversed)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+
+    class CompletedPool:
+        def __init__(self, *, max_workers, **kwargs):
+            assert max_workers == 3
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def submit(self, operation, args, prompt, inputs):
+            future = Future()
+            scores = {arm: {"word_edits": 0, "baked_voice_cosine": .9, "audio_seconds": 1.} for arm in inputs}
+            future.set_result({"id": prompt[0], "reference_words": 1, "arms": scores})
+            return future
+
+    monkeypatch.setattr(native, "ProcessPoolExecutor", CompletedPool)
+    out = tmp_path / "scores"
+    native.run(SimpleNamespace(panel=panel, cohorts=cohorts, comparison=tmp_path, out=out, cpu_workers=3,
+                               asr_device="cpu", voice_sha256="voice", asr_sha256="asr",
+                               speaker_model_sha256="speaker", word_timestamps=True))
+
+    result = json.loads((out / "summary.json").read_text())
+    assert [row["id"] for row in result["rows"]] == ["prose", "control"]
+    assert result["asr_compute_type"] == "int8"
+    assert result["asr_cpu_workers"] == 3
 
 
 def test_typed_quotation_observer_keeps_misses_in_the_pass_denominator(tmp_path, monkeypatch):

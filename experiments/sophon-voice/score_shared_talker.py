@@ -1,7 +1,9 @@
 """Score free native Talker audio on a frozen panel and baked voice."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
+from multiprocessing import get_context
 import os
 from pathlib import Path
 import re
@@ -117,29 +119,73 @@ class WaveformScorer:
         return value
 
 
-def run(args):
+def score_pair(scorer, args, prompt, captures):
     from training_suite.sophon_speech import MARKUP
 
+    identifier, language, text = prompt
+    ground = MARKUP.sub("", text)
+    word_count = len(re.findall(r"\w+", ground.casefold()))
+    row = {"id": identifier, "reference": ground, "reference_words": word_count, "arms": {}}
+    for name, entry in captures.items():
+        path = args.comparison / name / f"{identifier}.wav"
+        row["arms"][name] = scorer.score(path, entry["waveform_sha256"], ground, word_count, language,
+                                         entry["audio_seconds"], timestamps=args.word_timestamps)
+    return row
+
+
+_worker_scorer = None
+
+
+def start_cpu_worker(args):
+    global _worker_scorer
+    _worker_scorer = WaveformScorer(args)
+
+
+def score_cpu_pair(args, prompt, captures):
+    return score_pair(_worker_scorer, args, prompt, captures)
+
+
+def run(args):
     panel = json.loads(args.panel.read_bytes())
     cohorts = json.loads(args.cohorts.read_bytes())
     names = cohorts.get("arms", DEFAULT_ARMS)
     arms = load_runs(args.comparison, args.panel, args.voice_sha256, names)
-    scorer = WaveformScorer(args)
-    args.out.mkdir(mode=0o700)
-    rows = []
-    for identifier, language, text in panel:
-        ground = MARKUP.sub("", text)
-        word_count = len(re.findall(r"\w+", ground.casefold()))
-        row = {"id": identifier, "reference": ground, "reference_words": word_count, "arms": {}}
-        for name, (_, cases) in arms.items():
-            entry = cases[identifier]
-            path = args.comparison / name / f"{identifier}.wav"
-            row["arms"][name] = scorer.score(path, entry["waveform_sha256"], ground, word_count, language,
-                                             entry["audio_seconds"], timestamps=args.word_timestamps)
-        rows.append(row)
-        print(f"{len(rows)}/{len(panel)} {identifier}", flush=True)
-        if len(rows) == 1:
+    workers = getattr(args, "cpu_workers", 1)
+    if workers < 1 or (workers > 1 and (args.asr_device != "cpu" or os.environ.get("CUDA_VISIBLE_DEVICES") != "")):
+        raise ValueError("Multiple scoring workers require explicit CPU scope")
+    captures = [{name: cases[prompt[0]] for name, (_, cases) in arms.items()} for prompt in panel]
+    completed = {}
+
+    def record(row):
+        identifier = row["id"]
+        if identifier in completed:
+            raise ValueError(f"Duplicate scored prompt: {identifier}")
+        completed[identifier] = row
+        print(f"{len(completed)}/{len(panel)} {identifier}", flush=True)
+        if len(completed) == 1:
             (args.out / "ready").touch()
+
+    if workers == 1:
+        scorer = WaveformScorer(args)
+        compute_type = scorer.compute_type
+        args.out.mkdir(mode=0o700)
+        for prompt, inputs in zip(panel, captures, strict=True):
+            record(score_pair(scorer, args, prompt, inputs))
+    else:
+        compute_type = "int8"
+        args.out.mkdir(mode=0o700)
+        with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
+                                 initializer=start_cpu_worker, initargs=(args,)) as pool:
+            jobs = [pool.submit(score_cpu_pair, args, prompt, inputs)
+                    for prompt, inputs in zip(panel, captures, strict=True)]
+            try:
+                for job in as_completed(jobs):
+                    record(job.result())
+            except BaseException:
+                for job in jobs:
+                    job.cancel()
+                raise
+    rows = [completed[prompt[0]] for prompt in panel]
     groups = {}
     for key in ("development_lexical_ids", "fixed_word_playback_ids"):
         selected = [row for row in rows if row["id"] in cohorts[key]]
@@ -154,9 +200,11 @@ def run(args):
             for name in names
         }
     report = {"voice_sha256": args.voice_sha256, "panel_sha256": sha256(args.panel), "asr_sha256": args.asr_sha256,
-              "asr_device": args.asr_device, "asr_compute_type": scorer.compute_type, "word_timestamps": args.word_timestamps,
+              "asr_device": args.asr_device, "asr_compute_type": compute_type, "word_timestamps": args.word_timestamps,
               "speaker_model_sha256": args.speaker_model_sha256, "cohorts": groups,
               "scope": "component waveforms from free native Talker generation", "rows": rows}
+    if workers > 1:
+        report["asr_cpu_workers"] = workers
     (args.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
 
 
@@ -167,6 +215,7 @@ def main():
     for name in ("voice-sha256", "asr-sha256", "speaker-model-sha256"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--asr-device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--cpu-workers", type=int, default=1, help="Independent CPU scorers for matched prompts")
     parser.add_argument("--word-timestamps", action="store_true", help="Record independent ASR word boundaries")
     run(parser.parse_args())
 

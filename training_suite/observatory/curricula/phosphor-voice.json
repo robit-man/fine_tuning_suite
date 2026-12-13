@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 492,
+  "revision": 497,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2379,6 +2379,34 @@
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
       "note": "Local queued text produced all 120 original Talker replies. Both word clocks matched 48 of 120 registered lines and recognized three written stage descriptions as spoken words. Chromium verified 24 original examples and the exact directed queue payload. The cue-format revision tied the stock contract on 13 of 18 natural directions and lost two exact replies. ElevenLabs capture awaits the voice ID and API credential source. Independent ratings and physical conversation remain open."
+    },
+    {
+      "id": "parity-local-delivery",
+      "title": "Measure expression at the registered words and their neighbors",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Both word clocks covered 13 of 20 local prompts. One of five emphasis prompts cleared the acoustic diagnostic on both clocks. Neither scored whisper prompt changed voicing. Among three scorable pause prompts, the median measured word gap grew 210 ms while quiet increased 15 ms. The audit preserves both clocks and all seven unavailable pairs."
+    },
+    {
+      "id": "parity-native-whisper-feasibility",
+      "title": "Test native decoder phonation against recorded human whisper",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "All 39 renders retained the original mel clock. On six transfer scripts, removing periodic excitation changed median voiced fraction by −0.36 points versus −66.26 from human whisper. Word errors stayed level at seven CTC and two Whisper edits across 50 words. The original mel still carried the dominant voiced signal."
+    },
+    {
+      "id": "parity-native-whisper-spectral-fit",
+      "title": "Learn a whisper spectral change from aligned human speech",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Fit equal-weighted word and script pairs from seven same-actor proposals. Across six transfer scripts, absolute voicing delta error fell from 0.6814 to 0.2190. CTC edits rose from 7 to 11 and Whisper from 2 to 5 over 50 words. Full-strength transfer missed word retention."
+    },
+    {
+      "id": "parity-native-whisper-strength-calibration",
+      "title": "Calibrate a graded whisper control against word retention",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "The causal mel residual selected 0.75 on seven proposal scripts. The six reopened transfer scripts reduced mean absolute voicing error from 0.6814 to 0.4207. CTC held at seven edits; Whisper rose from two to five over 50 words and missed the 1.5-point word error limit. All 13 zero-strength CPU replays matched the original samples exactly."
     },
     {
       "id": "voice-evaluation-presentation",

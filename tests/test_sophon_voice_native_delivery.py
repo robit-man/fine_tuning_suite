@@ -452,6 +452,41 @@ def test_directed_description_requires_agreed_words_in_original_audio():
     assert not opening_description("[breath] " + reference, reference, {"ctc": ctc})["present"]
 
 
+def test_delivery_clock_can_align_a_spoken_digit_span_with_one_recognized_word():
+    pytest.importorskip("librosa")
+    from score_phosphor_local_delivery import locate
+
+    case = {"text": "The code was three seven two before she left.", "focus": "three seven two"}
+    observations = [
+        {"word": word, "start_s": start, "end_s": stop}
+        for word, start, stop in (("was", .2, .29), ("372", .31, .81), ("before", .85, 1.13))
+    ]
+    match = locate(case, observations)
+    assert match["focus"] == (.31, .81)
+    assert match["neighbors"] == [(.2, .29), (.85, 1.13)]
+    assert locate(case, observations * 2) is None
+
+
+def test_causal_spectral_residual_preserves_quiet_frames_and_frame_power_offset():
+    pytest.importorskip("librosa")
+    torch = pytest.importorskip("torch")
+    from fit_native_whisper_spectrum import apply_adapter
+
+    original = torch.tensor([[1., 2., -9.], [2., 3., -8.], [3., 4., -7.]])
+    coefficient = np.full((3, 6), .2)
+    coefficient[0, 3] = 1.2
+    weights = {"coef": coefficient, "bias": np.array([2., -1., -1.])}
+    adapted = apply_adapter(original, weights, .8, 5.)
+    torch.testing.assert_close(adapted.mean(dim=0), original.mean(dim=0))
+    assert torch.equal(adapted[:, -1], original[:, -1])
+    assert (adapted - original).abs().max() <= .800001
+    assert torch.equal(adapted[:, :2], apply_adapter(original[:, :2], weights, .8, 5.))
+    loud_tail = torch.cat((original, torch.full((3, 1), 12.)), dim=1)
+    causal = apply_adapter(original, weights, .8, 5., causal_floor=-9.5)
+    assert torch.equal(causal, apply_adapter(loud_tail, weights, .8, 5., causal_floor=-9.5)[:, :3])
+    assert torch.equal(original, apply_adapter(original, weights, .8, 5., strength=0., causal_floor=-9.5))
+
+
 def test_fresh_phrase_component_registration_leaves_original_training_probes_out(tmp_path):
     contract = {"phrase_fit_sha256": "phrase", "initial_fit_sha256": "warm-start"}
     prior = tmp_path / "prior.json"

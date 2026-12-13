@@ -1,0 +1,210 @@
+"""Learn a local decoder-mel residual from same-actor neutral and whispered words."""
+
+from argparse import ArgumentParser
+from pathlib import Path
+import re
+
+import numpy as np
+from sklearn.linear_model import Ridge
+import torch
+
+from audit_opening_breath import digest, read_pinned, write_json
+from compare_native_vocoder_energy import load_model
+from probe_native_whisper_excitation import RATE, active_voicing, read_audio, render_original, wav
+from training_suite.evals.transcription import word_error_rate
+
+
+def frame_context(mel):
+    shape = mel - mel.mean(axis=1, keepdims=True)
+    previous = np.vstack([shape[:1], shape[:-1]])
+    return np.column_stack((shape, shape - previous))
+
+
+def source_mel(path, pin):
+    from torchaudio.functional import resample
+    from vllm_omni.model_executor.models.cosyvoice3.utils import mel_spectrogram
+
+    audio = torch.from_numpy(read_audio(path, pin))[None]
+    wave = resample(resample(audio, RATE, 16000), 16000, RATE)
+    mel = mel_spectrogram(wave, n_fft=1920, num_mels=80, sampling_rate=RATE,
+                         hop_size=480, win_size=1920, fmin=0, fmax=None, center=False)
+    return mel[0].T.numpy()
+
+
+def paired_frames(neutral, whispered, words):
+    neutral_time = (np.arange(len(neutral)) + .5) * .02
+    whispered_time = (np.arange(len(whispered)) + .5) * .02
+    context = frame_context(neutral)
+    samples = []
+    for word in words:
+        left, right = (word["neutral"][field] for field in ("start_s", "end_s"))
+        target_start, target_end = (word["directed"][field] for field in ("start_s", "end_s"))
+        offsets = np.flatnonzero((neutral_time >= left) & (neutral_time < right))
+        if len(offsets) < 2 or target_start < whispered_time[0] or target_end > whispered_time[-1]:
+            continue
+        progress = (neutral_time[offsets] - left) / (right - left)
+        target_time = target_start + (target_end - target_start) * progress
+        desired = np.column_stack([np.interp(target_time, whispered_time, band) for band in whispered.T])
+        residual = desired - neutral[offsets]
+        residual -= residual.mean(axis=1, keepdims=True)
+        samples.append((context[offsets], residual))
+    return samples
+
+
+def fit_adapter(human, references, ids, alpha):
+    values, targets, weights, coverage = [], [], [], {}
+    for key in ids:
+        row = human[key]
+        neutral, whisper = (source_mel(row[name]["file"], row[name]["sha256"]) for name in ("neutral", "directed"))
+        matches = paired_frames(neutral, whisper, references[key]["word_anchors"])
+        if len(matches) < 3:
+            raise ValueError(f"Insufficient matched words for {key}")
+        coverage[key] = {"words": len(matches), "frames": sum(len(a) for a, _ in matches)}
+        for features, residual in matches:
+            values.extend(features)
+            targets.extend(residual)
+            weights.extend([1 / (len(ids) * len(matches) * len(features))] * len(features))
+    design, response, weights = map(np.asarray, (values, targets, weights))
+    scales = np.maximum(.1, np.sqrt(np.average(design ** 2, weights=weights, axis=0)))
+    estimator = Ridge(alpha=alpha)
+    estimator.fit(design / scales, response, sample_weight=weights)
+    predicted = estimator.predict(design / scales)
+    return {"coef": estimator.coef_ / scales, "bias": estimator.intercept_}, {
+        "before_mae": float(np.average(np.abs(response).mean(axis=1), weights=weights)),
+        "after_mae": float(np.average(np.abs(predicted - response).mean(axis=1), weights=weights)),
+        "coverage": coverage,
+    }
+
+
+def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None):
+    original = mel.T.numpy()
+    change = frame_context(original) @ weights["coef"].T + weights["bias"]
+    change -= change.mean(axis=1, keepdims=True)
+    change *= limit / np.maximum(limit, np.abs(change).max(axis=1, keepdims=True))
+    level = original.mean(axis=1)
+    cutoff = (level.max() - inactive_margin if causal_floor is None
+              else np.maximum(np.maximum.accumulate(level) - inactive_margin, causal_floor))
+    change[level < cutoff] = 0.
+    return torch.from_numpy((original + strength * change).T.astype(np.float32))
+
+
+def input_file(item):
+    return read_pinned(Path(item["path"]), item["sha256"])
+
+
+def build(args, config):
+    source = config["sources"]
+    phonation = input_file(source["phonation"])
+    base_source = phonation["sources"]
+    original = input_file(source["original_render"])
+    if original["registration_sha256"] != source["phonation"]["sha256"]:
+        raise ValueError("Original HiFT captures require the exact registered phonation plan")
+    human = {row["id"]: row for row in input_file(base_source["human"])["rows"]}
+    anchors = input_file(base_source["mels"])
+    mels = {row["id"]: row for row in anchors["rows"]}
+    references = {row["id"]: row for row in input_file(source["proposal_word_clocks"])["rows"]}
+    prior = {row["id"]: row for row in original["rows"]}
+    proposal = [key for key in phonation["cases"] if human[key]["split"] == "proposal"]
+    transfer = [key for key in phonation["cases"] if human[key]["split"] == "transfer"]
+    if not proposal or not transfer or {human[k]["text_sha256"] for k in proposal} & {human[k]["text_sha256"] for k in transfer}:
+        raise ValueError("The transfer scripts must be separate from proposal training")
+    torch.set_num_threads(2)
+    args.out.mkdir(mode=0o700)
+    weights, diagnostics = fit_adapter(human, references, proposal, config["alpha"])
+    checkpoint = args.out / "spectral-residual.npz"
+    np.savez(checkpoint, **weights)
+    print(f"Trained on {len(proposal)} source scripts. Relative-mel training errors {diagnostics['before_mae']:.4f} and "
+          f"{diagnostics['after_mae']:.4f}.", flush=True)
+    vocoder = input_file(base_source["vocoder"])
+    audit = input_file(base_source["native_audit"])
+    model, excitation = load_model(Path(vocoder["upstream"]), audit, Path(vocoder["weights"]), vocoder["phase_seed"])
+    ctc, whisper, rows = [], [], []
+    mel_root = Path(base_source["mels"]["path"]).parent
+    with torch.inference_mode():
+        for index, key in enumerate(phonation["cases"], 1):
+            row = mels[key]
+            path = mel_root / row["mel"]
+            if digest(path) != row["mel_sha256"]:
+                raise ValueError(f"Native mel changed for {key}")
+            base = torch.from_numpy(np.load(path, allow_pickle=False)).float()
+            modified = apply_adapter(base, weights, config["max_log_mel_delta"], config["inactive_log_mel_margin"])
+            pcm = render_original(model, excitation, modified, vocoder["phase_seed"] + index)
+            if pcm.numel() != row["pcm_samples"]:
+                raise ValueError(f"The adapter changed the native speech clock for {key}")
+            file = args.out / f"{key}.wav"
+            signal = wav(file, pcm.numpy())
+            checksum = digest(file)
+            baseline = prior[key]
+            rows.append({"id": key, "split": human[key]["split"], "reference": human[key]["text"], "actor": human[key]["actor"],
+                         "baseline_sha256": baseline["arms"]["original"]["waveform_sha256"],
+                         "baseline_voiced": baseline["arms"]["original"]["active_fraction_voiced"],
+                         "human_delta": baseline["human_whisper"]["active_fraction_voiced"]
+                                                - baseline["human_neutral"]["active_fraction_voiced"],
+                         "adapted": active_voicing(signal), "word_clock_sha256": checksum, "samples": len(signal)})
+            ctc.append({"parent": key, "review_stratum": human[key]["split"], "speaker": "stock",
+                        "annotation": human[key]["text"], "playback": {"file": file.name, "sha256": checksum}})
+            whisper.append({"id": key, "text": human[key]["text"], "file": file.name, "waveform_sha256": checksum,
+                            "samples": len(signal), "language": "en", "max_arrival_gap_ms": None})
+            print(f"{index}/{len(phonation['cases'])} {key}", flush=True)
+    write_json(args.out / "ctc.json", {"review": ctc})
+    write_json(args.out / "whisper.json", {"cases": whisper})
+    write_json(args.out / "capture.json", {"registration_sha256": args.registration_sha256, "training": diagnostics,
+                                          "checkpoint_sha256": digest(checkpoint), "voice_sha256": anchors["voice_sha256"],
+                                          "rows": rows})
+
+
+def score(args, config):
+    captures = read_pinned(args.capture, args.capture_sha256)
+    original = read_pinned(args.original_score, args.original_score_sha256)
+    original_plan = config["sources"]["phonation"]
+    if (captures["registration_sha256"] != args.registration_sha256
+            or original["registration_sha256"] != original_plan["sha256"]
+            or original["capture_sha256"] != config["sources"]["original_render"]["sha256"]):
+        raise ValueError("The trained and original measures must match the registered renders")
+    ctc = {row["parent"]: row for row in read_pinned(args.ctc, args.ctc_sha256)["rows"]}
+    whisper = {row["id"]: row for row in read_pinned(args.whisper, args.whisper_sha256)["rows"]}
+    baseline = {row["id"]: row["arms"]["original"] for row in original["rows"]}
+    rows = captures["rows"]
+    if not ctc.keys() == whisper.keys() == baseline.keys() == {row["id"] for row in rows}:
+        raise ValueError("Keep the same complete set of native scripts on both word clocks")
+    for row in rows:
+        key, audio_pin = row["id"], row["word_clock_sha256"]
+        a, b = ctc[key], whisper[key]
+        if audio_pin != a["hash"] or audio_pin != b["input_sha256"] or row["baseline_sha256"] != baseline[key]["waveform_sha256"]:
+            raise ValueError(f"The word clocks changed source audio for {key}")
+        count = len(re.findall(r"\w+", row["reference"].casefold()))
+        row.update({"reference_words": count, "original_ctc_edits": baseline[key]["ctc_edits"],
+                    "original_whisper_edits": baseline[key]["whisper_edits"],
+                    "adapted_ctc_edits": round(count * word_error_rate(row["reference"], a["decoded"])),
+                    "adapted_whisper_edits": round(count * word_error_rate(row["reference"], b["transcript"])),
+                    "delta": row["adapted"]["active_fraction_voiced"] - row["baseline_voiced"]})
+    held = [row for row in rows if row["split"] == "transfer"]
+    before = sum(abs(row["human_delta"]) for row in held) / len(held)
+    after = sum(abs(row["delta"] - row["human_delta"]) for row in held) / len(held)
+    summed = {key: sum(row[key] for row in held) for key in ("reference_words", "original_ctc_edits",
+               "original_whisper_edits", "adapted_ctc_edits", "adapted_whisper_edits")}
+    passes = after < before and all(summed[f"adapted_{name}_edits"] - summed[f"original_{name}_edits"]
+                                    <= .015 * summed["reference_words"] for name in ("ctc", "whisper"))
+    write_json(args.out, {"scope": config["scope"], "registration_sha256": args.registration_sha256,
+                          "original_score_sha256": args.original_score_sha256, "adapted_capture_sha256": args.capture_sha256,
+                          "checkpoint_sha256": captures["checkpoint_sha256"], "training": captures["training"],
+                          "transfer_cases": len(held), "original_voicing_delta_error": before,
+                          "adapted_voicing_delta_error": after, "transfer_words": summed,
+                          "transfer_screen_pass": passes, "rows": rows})
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    fit = sub.add_parser("fit")
+    review = sub.add_parser("score")
+    for command in (fit, review):
+        command.add_argument("--registration", type=Path, required=True)
+        command.add_argument("--registration-sha256", required=True)
+        command.add_argument("--out", type=Path, required=True)
+    for name in ("capture", "original-score", "ctc", "whisper"):
+        review.add_argument(f"--{name}", type=Path, required=True)
+        review.add_argument(f"--{name}-sha256", required=True)
+    args = parser.parse_args()
+    config = read_pinned(args.registration, args.registration_sha256)
+    (build if args.command == "fit" else score)(args, config)

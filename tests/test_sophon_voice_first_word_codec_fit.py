@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 import fit_talker_code_targets as targets
 from fit_contextual_stock_clock import mapped_focus_codes
 from fit_shared_talker import focused_conditioning_loss
+from native_phone_loss import PhoneReadout, emission_slots, read_phone_targets
 from replay_contextual_word_conditioning import WordConditioningReplay, interior_word_codes, window_focus
 
 
@@ -145,6 +146,21 @@ def test_consensus_phone_clock_selects_only_target_vowel_slots():
     assert allowed == [6]
     assert [transfer(slot, native, human, allowed) for slot in slots] == [6, 6]
     assert intersect([(.08, .20), (.21, .30)]) is None
+
+
+def test_auxiliary_phone_loss_uses_the_retained_code_phase_and_selected_frame():
+    frames = torch.tensor([[3., 4.]] * 7, requires_grad=True)
+    slots = emission_slots(len(frames), 27, frames.device)
+    target = read_phone_targets({"positions": torch.tensor([25]), "probabilities": torch.tensor([[0., 1.]]),
+                                 "weights": torch.tensor([.5])}, len(slots))
+    readout = PhoneReadout({"pca_mean": torch.zeros(6), "pca_axes": torch.eye(6), "feature_center": torch.zeros(6),
+                            "feature_scale": torch.ones(6), "weight": torch.tensor([[1., 0., 0., 0., 1., 0.], [0.] * 6]),
+                            "bias": torch.zeros(2), "temperature": torch.tensor([.5])})
+    assert slots[25].item() == 26
+    loss = readout(frames, target, slots)
+    assert loss.item() == pytest.approx(torch.logaddexp(torch.tensor(0.), torch.tensor(3.2)).item())
+    loss.backward()
+    assert frames.grad.abs().sum(dim=1).nonzero().flatten().tolist() == [6]
 
 
 def test_native_conditioning_penalizes_changes_both_inside_and_outside_the_word():

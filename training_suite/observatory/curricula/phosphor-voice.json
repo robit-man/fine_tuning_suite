@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 454,
+  "revision": 459,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -612,9 +612,9 @@
     {
       "id": "expression-human-contextual-flow-phone-ending-composition",
       "title": "Test whether learned advance and stop heads preserve flow speech endings",
-      "status": "waiting",
-      "estimate_minutes": 22,
-      "note": "The first reserve run matched all 42 stock replays and missed exact replay for the 42 flow takes. Retry all four fixed original-voice arms with the previously verified capture profile after the expanded candidate releases GPU 2."
+      "status": "running",
+      "estimate_minutes": 14,
+      "note": "The initial flow capture missed exact replay. On the verified profile, all four arms matched all 168 replays. Each broker scope released. Independent CPU word retention, clone and cursor scoring is in progress."
     },
     {
       "id": "expression-human-contextual-stress-reader-diversity",
@@ -661,9 +661,32 @@
     {
       "id": "expression-human-contextual-stress-reader-diversity-eval",
       "title": "Measure generated speech retention and held pronunciation after the reader expansion",
-      "status": "running",
-      "estimate_minutes": 21,
-      "note": "Verified all 91 pinned stock waveforms and excluded their scripts and held words from the expanded training targets. Candidate renders are underway on GPU 2. The Talker package retains the original size and clone and changes only the native flow output tensor."
+      "status": "failed",
+      "note": "Three of seven gates passed on 91 exact matches. Narration tied at 57 edits, fixed-script edits rose nine to 18, held edits rose three to five, and both held pronunciation contrasts missed. Both clone medians improved and terminal stalls fell 16 to nine. Candidate GPU scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-new-families-audio",
+      "title": "Verify human recordings for three families outside pronunciation supervision",
+      "status": "done",
+      "note": "Reviewed and scored all ten original recordings. Four verified codec targets cover both noun and verb readings of record and decrease. Subject supplied one verified role and was excluded from paired transfer."
+    },
+    {
+      "id": "expression-human-contextual-stress-new-families-native",
+      "title": "Capture original Talker anchors for newly qualified pronunciation families",
+      "status": "done",
+      "note": "All four original Talker anchors replayed byte for byte. The broker confirmed release of the short shared GPU 2 capture scope."
+    },
+    {
+      "id": "expression-human-contextual-stress-new-families-native-clock",
+      "title": "Measure new-family original speech and align verified human vowels",
+      "status": "done",
+      "note": "The stock voice supported two of four readings. The noun sense of decrease supplied two independent vowel changes. Both clocks could not verify the verb sense of record."
+    },
+    {
+      "id": "expression-human-contextual-stress-new-families-transfer",
+      "title": "Test the expanded-reader model on untouched pronunciation families",
+      "status": "done",
+      "note": "All eight matched waveforms replayed exactly. Each arm supported two of four qualified readings. Both reproduced the alternative noun vowel in decrease, and the verb in record could not be verified. CTC edits tied at 12 and Whisper fell 11 to ten. Both GPU scopes released."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

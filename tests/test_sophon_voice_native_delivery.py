@@ -42,6 +42,30 @@ def test_fit_forecast_counts_final_validation_until_it_is_measured():
     assert forecast(fit, validation, 1200)["validation_seconds"] == 0
 
 
+def test_typed_quotation_observer_keeps_misses_in_the_pass_denominator(tmp_path, monkeypatch):
+    import observe_quotation_typed as observer
+    from training_suite.observatory.summary import workflow_line
+
+    evaluation = tmp_path / "evaluation"
+    evaluation.mkdir()
+    records = [{"id": "match", "passed": True}, {"id": "miss", "passed": False}]
+    (evaluation / "typed-frozen.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+    reported = {}
+
+    def report(workflow, **fields):
+        reported[workflow] = {"id": workflow, **fields}
+        return {}
+
+    monkeypatch.setattr(observer.client, "report", report)
+    monkeypatch.setattr(observer.subprocess, "run", lambda *args: SimpleNamespace(returncode=1))
+    observer.observe(SimpleNamespace(run=tmp_path, unit="finished-evaluation", stage="quoted-role-stage",
+                                     owner="quotation-evaluation", gpu=2, typical_typed_minutes=23,
+                                     cases_per_arm=2, acoustic_cases=4))
+    observed = reported["quotation-evaluation-typed-frozen"]
+    assert (observed["done"], observed["passed"], observed["failed"]) == (2, 1, 1)
+    assert "pass 1/2" in workflow_line(observed)
+
+
 @pytest.mark.parametrize("admitted", [False, True])
 def test_waveform_review_opens_reserved_cases_only_after_transfer(tmp_path, admitted):
     torch = pytest.importorskip("torch")

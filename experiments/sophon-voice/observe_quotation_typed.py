@@ -34,9 +34,10 @@ def observe(args):
         for arm, path in files.items():
             observed = rows(path)
             done = len({row["id"] for row in observed})
-            passed = sum(bool(row["passed"]) for row in observed)
-            if done != len(observed) or done > args.cases_per_arm:
+            if (done != len(observed) or done > args.cases_per_arm
+                    or any(type(row.get("passed")) is not bool for row in observed)):
                 raise ValueError(f"Typed {arm} receipt does not match the registered case count")
+            passed = sum(row["passed"] for row in observed)
             status = "done" if done == args.cases_per_arm else (
                 "failed" if not active else "running" if path.exists() else "waiting")
             workflow = f"{args.owner}-typed-{arm}"
@@ -44,7 +45,7 @@ def observe(args):
             if status == "running":
                 resources += [f"gpu:{args.gpu}", f"lease:{args.owner}"]
             fields = {"title": f"Native typed tool holdout · {arm}", "kind": "eval", "curriculum": curriculum,
-                      "stage": stage, "status": status, "done": done, "passed": passed,
+                      "stage": stage, "status": status, "done": done, "passed": passed, "failed": done - passed,
                       "total": args.cases_per_arm, "unit": "typed cases", "resources": resources}
             now = time.monotonic()
             previous, sent_at = sent.get(workflow, ({}, 0.))

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 374,
+  "revision": 376,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -266,6 +266,19 @@
       "title": "Capture exact native frame anchors for contextual pronunciation training",
       "status": "done",
       "note": "Captured and exactly replayed all 32 original Talker anchors after correcting the initial capture environment. Verified every latent, both PCM hashes, text memory, human code target and focus-code index. The 7,600 MiB GPU 2 scope released."
+    },
+    {
+      "id": "expression-human-contextual-stress-word-fit",
+      "title": "Fit original Talker codec targets with local pronunciation supervision",
+      "status": "planned",
+      "estimate_minutes": 14,
+      "note": "Fit uniform and fourfold word-weighted native frame targets on all 32 verified human recordings. Record target and surrounding speech-code scores on the same duration seed and preserve the original renderer, pinned voice and exact source receipts."
+    },
+    {
+      "id": "expression-human-contextual-stress-word-fit-eval",
+      "title": "Compare pronunciation, word retention and voice identity on rendered fits",
+      "status": "planned",
+      "note": "Score all 128 native waveforms across stock, duration seed, uniform and word-weighted arms. Use both independent word clocks, the shared phone teacher, and the pinned speaker model on CPU. Report the focused and surrounding speech results separately."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 336,
+  "revision": 338,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1503,58 +1503,58 @@
     {
       "id": "delivery-native-phrase-energy-laughing-supplement-codec",
       "title": "Prepare codec targets for the admitted laughing supplement",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Extract native codes for the six admitted recordings and retain any codec clock exclusions."
+      "note": "Extracted the pinned original native speech codes for all six admitted recordings with no codec timing exclusions."
     },
     {
       "id": "delivery-native-phrase-energy-laughing-supplement-recovery",
       "title": "Recover native frames for the admitted laughing supplement",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Use the same original E2 frame recipe and pinned word clock, with separate verified scope release."
+      "note": "Completed all six per-utterance frame targets. Code agreement rose from 4 of 481 to 475 of 481. GPU 2 release verified."
     },
     {
       "id": "delivery-native-phrase-energy-laughing-supplement-pitch",
       "title": "Measure protected pitch in the admitted laughing supplement",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 3,
-      "note": "Preserve each measured and unmeasured context using the original voiced-frame and word confidence thresholds."
+      "note": "Retained six proposal contexts and zero transfer contexts at the original confidence and voiced-frame thresholds. Missing pitch observations remain explicit."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-merged-inputs",
       "title": "Bind actor-balanced targets and the admitted laughing supplement",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 2,
-      "note": "Verify both sets against their immutable receipts, preserve every split, and combine the exact frames and word clocks before replaying the final mel anchors."
+      "note": "Verified and bound 40 proposal and 37 transfer frame targets from both immutable corpora. All splits and component hashes were retained."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-codec",
       "title": "Extract native codes for admitted actor-balanced takes",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Wait for word admission, then use the original pinned CPU frontend. Retain every codec-clock exclusion and the fixed proposal and transfer assignment."
+      "note": "Verified all 71 original CPU codec targets with no timing exclusions."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-recovery",
       "title": "Recover actor-balanced native frame targets",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Fit per-utterance native frames with the original 36-step codec inversion and unchanged shared weights. Request the GPU only after the separate source scopes release."
+      "note": "Recovered all 71 per-utterance targets. Native code agreement rose from 149 of 7,721 to 7,641 of 7,721. The first registration stopped before CUDA on an outdated count assertion. The corrected run used the pinned source count and released GPU 2."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-mels",
       "title": "Replay the actor-balanced decoder mel anchors",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "Require byte-exact original PCM at the native decoder clock for each admitted reference."
+      "note": "All 77 combined production mel anchors reproduced original native PCM byte for byte. GPU 2 release verified before the combined fit."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-pitch",
       "title": "Measure word pitch for both training actors",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "Preserve the original voiced-frame and CTC confidence thresholds. Keep proposal and transfer receipts separately pinned."
+      "note": "Sealed 47 proposal and 46 transfer word pitch contexts with the original voiced-frame and CTC confidence thresholds."
     },
     {
       "id": "delivery-native-phrase-energy-actor-balanced-guard",
@@ -1566,9 +1566,9 @@
     {
       "id": "delivery-native-phrase-energy-actor-balanced-limited-guard",
       "title": "Run the per-actor guard where source coverage qualifies",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 25,
-      "note": "Continue the per-actor experiment for the five styles with full actor coverage. Keep laughing at the warm condition and preserve all its misses. A limited result cannot open the reserved optimizer or deployment gates."
+      "note": "Stopped the waiting five-style supervisor before GPU admission after the laughing supplement qualified. The combined six-style workflow owns the next fit."
     },
     {
       "id": "delivery-native-phrase-generated",

@@ -68,6 +68,8 @@ class Source:
         self.tail = Tail(spec["path"]) if spec["type"] in ("jsonl", "regex") else None
         self.pattern = re.compile(spec["pattern"]) if spec["type"] == "regex" else None
         self.counts = {"done": 0, "passed": 0, "failed": 0}
+        self.total = spec.get("total")
+        self.matched = False
         self.process_reported_at = None
 
     def poll(self) -> dict | None:
@@ -83,8 +85,12 @@ class Source:
             if self.tail.inode != before and before is not None:
                 self.counts = {"done": 0, "passed": 0, "failed": 0}
                 self.seen = set()
+                self.total = spec.get("total")
+                self.matched = False
             for line in lines:
-                changed |= self._line(line, event)
+                matched = self._line(line, event)
+                self.matched |= matched
+                changed |= matched
         if spec["type"] == "glob":
             count = len(glob.glob(spec["pattern"]))
             if count != self.counts["done"]:
@@ -94,15 +100,16 @@ class Source:
             if spec.get("pass_field"):
                 event["passed"], event["failed"] = self.counts["passed"], self.counts["failed"]
         if spec.get("process"):
-            complete = spec.get("complete_on_total", True) and spec.get("total") and self.counts["done"] >= spec["total"]
-            running = not complete and alive(spec["process"])
-            self.ran = getattr(self, "ran", False) or running
+            complete = spec.get("complete_on_total", True) and self.total and self.counts["done"] >= self.total
+            worker_alive = not complete and alive(spec["process"])
+            running = worker_alive and (not spec.get("start_on_progress") or self.matched)
+            self.ran = getattr(self, "ran", False) or worker_alive
             if complete:
                 status = "done"
             elif running:
                 status = "running"
-            elif not self.ran and not self.counts["done"]:
-                status = "pending"  # its process has not started yet
+            elif worker_alive or (not self.ran and not self.counts["done"]):
+                status = "pending"
             else:
                 status = spec.get("on_exit", "done")
             if status != getattr(self, "status", None):
@@ -154,6 +161,10 @@ class Source:
                 continue
             if key in ("done", "total", "passed", "failed"):
                 event[key] = float(value)
+                if key == "total":
+                    self.total = event[key]
+                else:
+                    self.counts[key] = event[key]
             elif key in ("stage", "message"):
                 event[key] = value
             else:

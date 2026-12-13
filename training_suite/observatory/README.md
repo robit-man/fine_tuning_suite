@@ -89,6 +89,8 @@ The Prism receipt fit emits separate validation progress in its worker log. The 
 
 For a fit whose startup or validation can exceed the stale interval, also give the optimizer JSONL source a `process` pattern. Match the exact worker command for that run and verify the match while the process is live. The process heartbeat keeps the workflow active during validation. Use `complete_on_total: false` when the supervisor still needs to seal results after the last update and report the final outcome from the supervisor.
 
+Set `"start_on_progress": true` on phase-specific log attachments that share the fit worker. The phase remains pending until its own first matching entry, then uses the same process heartbeat until it reaches its total or the worker exits. Keep the optimizer attachment active during startup so its loading time stays visible.
+
 When the final validation log confirms the optimizer endpoint before the last optimizer row is written, report the verified update count on the running fit. Process heartbeats preserve that report until the source sees new progress.
 
 For a Prism fit with one final validation, use [the forecast observer](../../experiments/sophon-voice/observe_prism_fit_remaining.py) with the fit workflow, final validation workflow and supervisor unit. Give it the forecast journal from a previous matched run as the validation timing reference. It keeps the optimizer estimate until the validation log supplies a case count, then switches to live validation timing once enough cases have finished. Save its journal alongside the worker receipt.

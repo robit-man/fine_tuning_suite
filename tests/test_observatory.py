@@ -263,6 +263,26 @@ def test_regex_source_reads_progress_and_metrics(tmp_path):
     assert (event["done"], event["total"], event["metrics"]["loss"]) == (4, 10, 0.70)
 
 
+def test_regex_phase_waits_for_own_progress_and_completes_while_worker_lives(tmp_path, monkeypatch):
+    from training_suite.observatory import sources
+
+    monkeypatch.setattr(sources, "alive", lambda _: True)
+    log = tmp_path / "fit.log"
+    log.write_text("optimizer ready\n")
+    source = Source({"workflow": "validation", "type": "regex", "path": str(log),
+                     "process": "fit-worker", "start_on_progress": True,
+                     "pattern": r"validation (?P<done>\d+)/(?P<total>\d+)"})
+    assert source.poll()["status"] == "pending"
+    with log.open("a") as handle:
+        handle.write("validation 1/2\n")
+    assert source.poll()["status"] == "running"
+    with log.open("a") as handle:
+        handle.write("validation 2/2\n")
+    event = source.poll()
+    assert (event["status"], event["done"], event["total"]) == ("done", 2, 2)
+    assert source.poll() is None
+
+
 def test_source_waits_for_explicit_completion_after_last_count(tmp_path):
     log = tmp_path / "fit.log"
     log.write_text("30/30 updates\n")

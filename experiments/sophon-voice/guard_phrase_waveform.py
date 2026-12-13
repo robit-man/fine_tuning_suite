@@ -89,7 +89,8 @@ def read_registration(args, rows, links, groups, styles):
     return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection,
             "fitting_styles": fitting_styles, "phase_direction_audit": plan.get("phase_direction_audit"),
             "forward_search": plan.get("forward_search"),
-            "recording_direction_diagnostic": plan.get("recording_direction_diagnostic")}
+            "recording_direction_diagnostic": plan.get("recording_direction_diagnostic"),
+            "actor_direction_search": plan.get("actor_direction_search")}
 
 
 class WaveformMeasure:
@@ -165,7 +166,7 @@ def compare_actors(baseline, candidate, actors):
     return {**comparison, "by_actor": by_actor}
 
 
-def proposal_gradients(keys, condition, evaluate, waveform):
+def mean_gradients(keys, condition, evaluate, waveform):
     totals, counts = {}, Counter()
     for key in keys:
         active = condition.detach().requires_grad_()
@@ -175,7 +176,11 @@ def proposal_gradients(keys, condition, evaluate, waveform):
         for name, gradient in gradients.items():
             totals[name] = totals[name] + gradient if name in totals else gradient
             counts[name] += 1
-    return [value / counts[name] for name, value in totals.items()]
+    return {name: value / counts[name] for name, value in totals.items()}
+
+
+def proposal_gradients(keys, condition, evaluate, waveform):
+    return list(mean_gradients(keys, condition, evaluate, waveform).values())
 
 
 def confirm_condition_directions(args, contract, registration, styles, warm, evaluate, waveform, prepare_transfer):
@@ -358,8 +363,100 @@ def measure_recording_directions(args, contract, registration, styles, warm, eva
     })
 
 
+def actor_direction_axes(gradients):
+    """Use shared protection gradients and their orthogonal signed waveform axis."""
+    energy, protection = [], []
+    for actor in gradients:
+        gradient = actor["waveform_energy_loss"]
+        norm = gradient.norm()
+        if norm > 0:
+            energy.append(gradient / norm)
+        protection.extend(value for name, value in actor.items() if name != "waveform_energy_loss")
+    preserving, geometry = common_direction(torch.stack(protection))
+    if preserving is None:
+        return None, geometry
+    preserving = -preserving / preserving.norm()
+    waveform = torch.zeros_like(preserving)
+    if energy:
+        waveform = -torch.stack(energy).mean(0)
+        waveform = waveform - (waveform @ preserving) * preserving
+        norm = waveform.norm()
+        if norm > 1e-5:
+            waveform = waveform / norm
+        else:
+            waveform = torch.zeros_like(preserving)
+    return (preserving, waveform), {**geometry, "waveform_axis": bool(waveform.norm() > 0)}
+
+
+def search_actor_directions(args, contract, registration, styles, warm, evaluate, waveform):
+    pin = registration["actor_direction_search"]
+    previous = read_pinned(Path(pin["path"]), pin["sha256"])
+    fields = ("audit_sha256", "voice_sha256", "registration_sha256", "initial_fit_sha256",
+              "targets_sha256", "phrase_fit_sha256", "learning_rate")
+    if any(previous["contract"][field] != contract[field] for field in fields):
+        raise ValueError("Actor direction search requires the original native baseline and proposal cohort")
+    references = {key: value["baseline"] for key, value in previous["rows"].items()}
+    if references.keys() != registration["proposal"].keys() or registration["proposal_protection"] != "per_actor":
+        raise ValueError("Actor direction search requires the complete actor-balanced proposal cohort")
+
+    fractions = STEP_SCALES[:2]
+    results, done = {}, 0
+    deltas = torch.zeros_like(warm)
+    for index, style in enumerate(styles):
+        condition = warm[index]
+        actors = {}
+        for key, probe in registration["proposal"].items():
+            if probe["style"] == style:
+                actors.setdefault(probe["speaker_id"], []).append(key)
+        keys = sorted(key for group in actors.values() for key in group)
+        baseline = {key: score(key, condition, evaluate, waveform) for key in keys}
+        if any(value != references[key] for key, value in baseline.items()):
+            raise ValueError(f"Actor direction search did not reproduce the original {style} baseline")
+        print(json.dumps({"phase": "actor-direction-search", "done": done, "total": len(references),
+                          "style": style, "verified_baselines": len(baseline)}), flush=True)
+        axes, geometry = None, {"decision": "insufficient_actor_support"}
+        if style in registration["fitting_styles"]:
+            gradients = [mean_gradients(group, condition, evaluate, waveform) for group in actors.values()]
+            axes, geometry = actor_direction_axes(gradients)
+        trials = []
+        selected = None
+        if axes is not None:
+            preserving, energy = axes
+            signs = (-1, 0, 1) if geometry["waveform_axis"] else (0,)
+            for fraction in fractions:
+                for sign in signs:
+                    orientation = preserving + sign * energy
+                    step = args.rate * condition.numel() ** .5 * fraction * orientation / orientation.norm()
+                    observed = {key: score(key, condition + step, evaluate, waveform) for key in keys}
+                    trial = {"fraction": fraction, "waveform_sign": sign, "observed": observed,
+                             **compare_actors(baseline, observed, actors)}
+                    trials.append(trial)
+                    print(json.dumps({"phase": "actor-direction-search", "done": done, "total": len(references),
+                                      "style": style, "trial": len(trials), "trial_passed": trial["passed"]}),
+                          flush=True)
+                    if trial["passed"] and (selected is None or trial["mean_change"]["waveform_energy_error_db"]
+                                            < selected["mean_change"]["waveform_energy_error_db"]):
+                        deltas[index] = step
+                        selected = trial
+        results[style] = {"baseline": baseline, "trials": trials, "geometry": geometry,
+                          "selected": {key: selected[key] for key in ("fraction", "waveform_sign")}
+                          if selected is not None else None}
+        done += len(keys)
+        print(json.dumps({"phase": "actor-direction-search", "done": done, "total": len(references),
+                          "style": style, "selected": results[style]["selected"]}), flush=True)
+    vectors = args.out / "proposal-deltas.safetensors"
+    save_file({"delta": deltas.cpu()}, vectors)
+    _json(args.out / "summary.json", {"scope": "Development-only actor-balanced exact waveform direction search",
+          "contract": contract, "recording_measurement_sha256": pin["sha256"], "measured": done,
+          "fractions": fractions, "rows": results, "proposal_deltas_sha256": digest(vectors),
+          "styles_proposed": sum(row["selected"] is not None for row in results.values()),
+          "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2})
+
+
 def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
     waveform = WaveformMeasure(args, audit, registration)
+    if registration.get("actor_direction_search"):
+        return search_actor_directions(args, contract, registration, styles, warm, evaluate, waveform)
     if registration.get("recording_direction_diagnostic"):
         return measure_recording_directions(args, contract, registration, styles, warm, evaluate, waveform)
     if registration.get("phase_direction_audit"):

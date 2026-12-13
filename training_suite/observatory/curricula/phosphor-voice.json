@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 366,
+  "revision": 367,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1470,6 +1470,13 @@
       "title": "Check whether per-recording delivery updates can preserve speech",
       "status": "done",
       "note": "Measured 40 proposal recordings through the original Talker and HiFT. Four had a local step satisfying the original energy, voicing, lexical replay and pitch guards. These steps used their own human target audio. The 37 transfer and 51 optimizer checks remain sealed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-actor-directions",
+      "title": "Fit shared delivery directions against both proposal actors",
+      "status": "planned",
+      "estimate_minutes": 40,
+      "note": "Fit a shared protection direction and evaluate both signs of its orthogonal waveform energy direction. Recompute native PCM at both original step sizes and require each actor to meet all original guards. Use the 40 opened proposal recordings. Transfer and optimizer validation remain sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

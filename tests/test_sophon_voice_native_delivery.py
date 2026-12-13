@@ -528,6 +528,41 @@ def test_recording_direction_probe_keeps_stationary_cases_in_the_result(tmp_path
     assert report["rows"]["stationary"]["trials"] == []
 
 
+def test_actor_direction_search_checks_both_waveform_signs_and_protects_each_actor(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    import guard_phrase_waveform as guard
+
+    baseline = {name: 1. for name in guard.PROTECTED}
+    baseline.update(waveform_energy_error_db=1., pitch_contexts=1.)
+    contract = dict.fromkeys(("audit_sha256", "voice_sha256", "registration_sha256", "initial_fit_sha256",
+                              "targets_sha256", "phrase_fit_sha256", "learning_rate"), "fixture")
+    cases = ("first", "second")
+    previous = tmp_path / "recordings.json"
+    previous.write_text(json.dumps({"contract": contract, "rows": {key: {"baseline": baseline} for key in cases}}))
+    registration = {"proposal": {key: {"style": "happy", "speaker_id": key} for key in cases},
+                    "proposal_protection": "per_actor", "fitting_styles": ["happy"],
+                    "actor_direction_search": {"path": str(previous), "sha256": digest(previous)}}
+    monkeypatch.setattr(guard, "mean_gradients", lambda *args: {
+        "replay_code_loss": torch.tensor([-1., 0.]), "waveform_energy_loss": torch.tensor([0., -1.]),
+    })
+
+    def score(key, condition, *_):
+        y = float(condition[1])
+        response = y if y < 0 or key == "second" else -3 * y
+        return {**baseline, "waveform_energy_error_db": 1. + response}
+
+    monkeypatch.setattr(guard, "score", score)
+    guard.search_actor_directions(SimpleNamespace(out=tmp_path, rate=1.), contract, registration,
+                                 ["happy"], torch.zeros((1, 2)), None, None)
+    report = json.loads((tmp_path / "summary.json").read_bytes())
+    row = report["rows"]["happy"]
+    assert report["measured"] == 2 and report["styles_proposed"] == 1
+    assert row["selected"] == {"fraction": .25, "waveform_sign": -1}
+    assert len(row["trials"]) == 6
+    assert all(not trial["passed"] and trial["mean_change"]["waveform_energy_error_db"] < 0
+               for trial in row["trials"] if trial["waveform_sign"] == 1)
+
+
 def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_path, monkeypatch):
     from io import BytesIO
     from urllib.error import HTTPError

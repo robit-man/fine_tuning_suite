@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 364,
+  "revision": 366,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -242,6 +242,12 @@
       "title": "Fit and check word stress on fresh human recordings",
       "status": "done",
       "note": "Scored all 88 fresh original LibriTTS-R training recordings across both word clocks. The candidate used 39 of 48 calibration cases. On the 40 held recordings, level agreed with dictionary stress 21 times, level with pitch 20 times, and level with vowel posterior support 19 times. The added feature did not advance. The publisher development split and audible listening gate remain reserved."
+    },
+    {
+      "id": "expression-human-contextual-stress",
+      "title": "Measure pronunciation contrasts from the same human reader",
+      "status": "done",
+      "note": "Reviewed 68 repeated reader and word groups from 33,232 training transcripts. Both word clocks supported the expected phones on 14 of 18 selected recordings, preferred the other hypothesis on three and disagreed on one. Both roles were supported in five of nine reader pairs across object and present. Audible stress and deployment gates remain open."
     },
     {
       "id": "expression-human-lexical-stress-listening",
@@ -1462,9 +1468,8 @@
     {
       "id": "delivery-native-phrase-energy-recording-directions",
       "title": "Check whether per-recording delivery updates can preserve speech",
-      "status": "planned",
-      "estimate_minutes": 25,
-      "note": "Use the original Talker on the same 40 opened proposal scripts. Compute directions from each training recording and check actual HiFT output against the unchanged energy, voicing, lexical replay and pitch rules. The transfer and optimizer panels remain reserved."
+      "status": "done",
+      "note": "Measured 40 proposal recordings through the original Talker and HiFT. Four had a local step satisfying the original energy, voicing, lexical replay and pitch guards. These steps used their own human target audio. The 37 transfer and 51 optimizer checks remain sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

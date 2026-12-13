@@ -65,6 +65,22 @@ def test_fit_forecast_waits_for_the_first_validation_counter():
     assert forecast(fit, validation, 1200) is None
 
 
+def test_prism_forecast_excludes_initial_validation_from_optimizer_throughput():
+    history = [[100, 0], [200, 0]] + [[2800 + 6 * step, step] for step in range(1, 7)]
+    fit = {"status": "running", "done": 6, "total": 576, "eta_samples": 6, "eta_seconds": 54000,
+           "history": history}
+    assert forecast(fit, {"status": "pending"}, 2664) == {
+        "optimizer_updates": 6, "optimizer_seconds": 3420, "validation_seconds": 2664,
+        "validation_basis": "previous matched validation",
+    }
+    prior_forecast = forecast(fit, {"status": "pending"}, 2664, (15, 144))
+    assert prior_forecast["optimizer_seconds"] == 8550
+    assert "144-update replay cycle" in prior_forecast["optimizer_basis"]
+    complete_cycle = {"status": "running", "done": 144, "total": 576,
+                      "history": [[6000 + 6 * step, step] for step in range(139, 145)]}
+    assert forecast(complete_cycle, {"status": "pending"}, 2664, (15, 144))["optimizer_seconds"] == 2592
+
+
 def test_parallel_native_scores_keep_the_frozen_prompt_order(tmp_path, monkeypatch):
     import score_shared_talker as native
 

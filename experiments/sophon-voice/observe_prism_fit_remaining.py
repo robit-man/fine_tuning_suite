@@ -12,7 +12,22 @@ from time import sleep
 from training_suite.observatory.client import call, report
 
 
-def forecast(fit, validation, prior_validation_seconds):
+def phase_eta(workflow):
+    """Estimate only from progress recorded within the active optimizer or validation phase."""
+    if "history" not in workflow:
+        return workflow.get("eta_seconds") if workflow.get("eta_samples", 0) >= 5 else None
+    samples = [(when, done) for when, done in workflow["history"]
+               if done > 0 and when >= workflow.get("rate_since", 0)]
+    if len(samples) < 6:
+        return None
+    first_time, first_done = samples[0]
+    last_time, last_done = samples[-1]
+    if last_done <= first_done or last_time <= first_time:
+        return None
+    return max(0, workflow["total"] - last_done) * (last_time - first_time) / (last_done - first_done)
+
+
+def forecast(fit, validation, prior_validation_seconds, optimizer_reference=None):
     if fit.get("status") != "running":
         return None
     validation_status = validation.get("status")
@@ -20,21 +35,28 @@ def forecast(fit, validation, prior_validation_seconds):
     validation_done = validation.get("done")
     validating = (validation_status in ("running", "done") and validation_total > 0
                   and validation_done is not None and 0 <= validation_done <= validation_total)
-    if not validating and (fit.get("eta_samples", 0) < 5 or fit.get("eta_seconds") is None):
+    optimizer_seconds = 0 if validating else phase_eta(fit)
+    if optimizer_seconds is None:
         return None
-    optimizer_seconds = 0 if validating else fit["eta_seconds"]
-    measured_validation = validating and validation.get("eta_samples", 0) >= 5 and validation.get("eta_seconds") is not None
+    active_validation_eta = phase_eta(validation) if validating else None
     if validating and validation_status == "done" and validation_done == validation_total:
         validation_seconds, basis = 0, "completed"
-    elif measured_validation:
-        validation_seconds, basis = validation["eta_seconds"], "live"
+    elif active_validation_eta is not None:
+        validation_seconds, basis = active_validation_eta, "live"
     else:
         validation_fraction = (validation_total - validation_done) / validation_total if validating else 1
         validation_seconds = prior_validation_seconds * validation_fraction
         basis = "previous matched validation"
-    return {"optimizer_updates": fit["total"] if validating else fit["done"],
-            "optimizer_seconds": round(optimizer_seconds), "validation_seconds": round(validation_seconds),
-            "validation_basis": basis}
+    estimate = {"optimizer_updates": fit["total"] if validating else fit["done"],
+                "optimizer_seconds": round(optimizer_seconds), "validation_seconds": round(validation_seconds),
+                "validation_basis": basis}
+    if optimizer_reference is not None and not validating:
+        seconds_per_update, cycle_updates = optimizer_reference
+        prior = round((fit["total"] - fit["done"]) * seconds_per_update)
+        if fit["done"] < cycle_updates and prior > optimizer_seconds:
+            estimate["optimizer_seconds"] = prior
+            estimate["optimizer_basis"] = f"previous matched pace until one {cycle_updates}-update replay cycle completes"
+    return estimate
 
 
 def validation_reference_seconds(path):
@@ -52,6 +74,8 @@ def validation_reference_seconds(path):
 
 def observe(args):
     prior_seconds = validation_reference_seconds(args.validation_reference)
+    optimizer_reference = ((args.optimizer_seconds_per_update, args.optimizer_cycle_updates)
+                           if args.optimizer_cycle_updates else None)
     while not args.fit_exit.is_file():
         try:
             service = subprocess.run(["systemctl", "--user", "show", args.unit, "-p", "ActiveState", "--value"],
@@ -64,14 +88,15 @@ def observe(args):
         state = call("/api/state")
         workflows = state.get("workflows", {})
         fit, validation = workflows.get(args.fit, {}), workflows.get(args.validation, {})
-        estimate = forecast(fit, validation, prior_seconds)
+        estimate = forecast(fit, validation, prior_seconds, optimizer_reference)
         if estimate is not None:
             if estimate["optimizer_updates"] > fit["done"]:
                 report(args.fit, status="running", done=estimate["optimizer_updates"],
                        log="The worker entered final validation after the last optimizer update.")
             optimizer_minutes = ceil(estimate["optimizer_seconds"] / 60)
             validation_minutes = ceil(estimate["validation_seconds"] / 60)
-            note = (f"About {optimizer_minutes} min of optimizer work at the live rate and {validation_minutes} min of "
+            optimizer_basis = estimate.get("optimizer_basis", "live pace")
+            note = (f"About {optimizer_minutes} min of optimizer work ({optimizer_basis}) and {validation_minutes} min of "
                     f"final validation ({estimate['validation_basis']}). Checkpoint sealing and lease release follow.")
             call("/api/stage", {"curriculum": args.curriculum, "stage": args.stage,
                                 "remaining_workflow": args.fit, "note": note,
@@ -88,4 +113,12 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     for name in ("validation-reference", "fit-exit", "journal"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    observe(parser.parse_args())
+    parser.add_argument("--optimizer-seconds-per-update", type=float)
+    parser.add_argument("--optimizer-cycle-updates", type=int)
+    args = parser.parse_args()
+    if args.optimizer_seconds_per_update is not None or args.optimizer_cycle_updates is not None:
+        if (args.optimizer_seconds_per_update is None or not isfinite(args.optimizer_seconds_per_update)
+                or args.optimizer_seconds_per_update <= 0 or not args.optimizer_cycle_updates
+                or args.optimizer_cycle_updates <= 0):
+            parser.error("an optimizer reference requires a positive seconds per update and cycle length")
+    observe(args)

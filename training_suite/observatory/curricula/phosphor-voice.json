@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 360,
+  "revision": 361,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1158,7 +1158,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "Egg captured the original Talker clip on all four raw ReSpeaker microphones and the separate playback reference. The ALSA capture verified 400 monotonic driver anchors. The analog-to-driver calibration and native client remain open. The laptop relay could not connect."
+      "note": "Egg verified the raw microphone and digital playback reference. Three clock trials matched all nine landmarks with 113 to 132 ms observation intervals. The native conversation gates still need tighter capture-clock calibration and synchronized client evidence. The laptop relay could not connect."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",

@@ -247,6 +247,7 @@ def main():
     parser.add_argument("--route", choices=ROUTES, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--voice-id", default=os.environ.get("ELEVENLABS_REFERENCE_VOICE_ID"))
+    parser.add_argument("--api-key-file", type=Path, help="Read the API key from a local one-line file")
     parser.add_argument("--resume", action="store_true", help="Retry failed and missing cases in the same capture")
     args = parser.parse_args()
     plan = prepare(args.registration, args.registration_sha256, args.route)
@@ -257,8 +258,15 @@ def main():
             stream.write(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
         return 0
     key = os.environ.get("ELEVENLABS_API_KEY") or os.environ.get("XI_API_KEY")
+    if args.api_key_file:
+        try:
+            key = args.api_key_file.read_text().strip()
+        except (OSError, UnicodeError):
+            parser.error("could not read the ElevenLabs API key file")
+        if not key or any(character.isspace() for character in key):
+            parser.error("the ElevenLabs API key file must contain one key")
     if not key or not args.voice_id:
-        parser.error("capture requires an ElevenLabs API key in the environment and an explicit reference voice ID")
+        parser.error("capture requires an ElevenLabs API key and an explicit reference voice ID")
     return 0 if capture(plan, args.voice_id, args.out, key, resume=args.resume) else 1
 
 

@@ -1,5 +1,7 @@
 """Canonical directed requests for the two arms of the registered voice panel."""
 
+import re
+
 REFERENCE_ROUTES = {
     "synthesis": ("eleven_v4", "http", "https://api.elevenlabs.io/v1/text-to-dialogue"),
     "real_time_speech": ("eleven_v4_turbo", "websocket", "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"),
@@ -18,15 +20,41 @@ def directed_line(case):
     return case["text"], direction
 
 
+def reference_text(case):
+    text, direction = directed_line(case)
+    cues = case.get("reference_cues")
+    if cues is None:
+        return f"[{direction}] {text}"
+    if (not isinstance(cues, dict) or not cues
+            or cues.keys() - {"opening", "before_focus", "after_focus"}
+            or any(not isinstance(tag, str) or not tag.strip() or re.search(r"[\[\]\r\n]", tag)
+                   for tag in cues.values())):
+        raise ValueError("Reference cues need valid opening or focus-relative audio tags")
+    focus = case.get("focus")
+    if cues.keys() & {"before_focus", "after_focus"} and not focus:
+        raise ValueError("Focus-relative reference cues require a registered target span")
+    if focus:
+        start = text.index(focus)
+        end = start + len(focus)
+        punctuation = re.match(r"[.,!?;:]*", text[end:])
+        end += len(punctuation[0])
+        if "after_focus" in cues:
+            text = f"{text[:end]} [{cues['after_focus']}]{text[end:]}"
+        if "before_focus" in cues:
+            text = f"{text[:start]}[{cues['before_focus']}] {text[start:]}"
+    if "opening" in cues:
+        text = f"[{cues['opening']}] {text}"
+    return text
+
+
 def reference_requests(registration, registration_pin, route):
     model, transport, endpoint = REFERENCE_ROUTES[route]
     if registration["reference_models"][route] != model:
         raise ValueError("reference capture requires the registered route and model")
     requests = []
     for key, case in registration["cases"].items():
-        text, direction = directed_line(case)
-        requests.append({"case": key, "text": text,
-                         "payload": {"text": f"[{direction}] {text}", "model_id": model,
+        requests.append({"case": key, "text": case["text"],
+                         "payload": {"text": reference_text(case), "model_id": model,
                                      "language_code": registration["language"]}})
     return {"registration_sha256": registration_pin, "route": route, "model_id": model,
             "output_format": OUTPUT_FORMAT, "transport": transport, "endpoint": endpoint, "requests": requests}

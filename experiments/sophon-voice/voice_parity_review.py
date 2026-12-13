@@ -16,7 +16,7 @@ import numpy as np
 
 from audit_opening_breath import digest, read_pinned, write_json
 from training_suite.training.sophon_voice.data import transcript_digest
-from voice_parity_requests import OUTPUT_FORMAT, phosphor_requests, reference_requests
+from voice_parity_requests import OUTPUT_FORMAT, phosphor_requests, reference_requests, reference_text
 
 
 CRITERIA = ("naturalness", "instruction_adherence")
@@ -94,8 +94,12 @@ def register(panel_path, exclusions):
             known.add(signature)
             if "focus" in item and text.count(item["focus"]) != 1:
                 raise ValueError(f"ambiguous target speech span: {name}/{number}")
-            rows[f"{name}-{number:02d}"] = {**item, "family": name, "slice": family["slice"],
-                                             "direction": family["direction"], "text_sha256": signature}
+            row = {**item, "family": name, "slice": family["slice"], "direction": family["direction"],
+                   "text_sha256": signature}
+            if "reference_cues" in family:
+                row["reference_cues"] = family["reference_cues"]
+            reference_text(row)
+            rows[f"{name}-{number:02d}"] = row
     if len(rows) < 120:
         raise ValueError("voice parity requires at least 120 independently registered comparisons")
     return {"schema": "phosphor-voice-parity-registration-v1", "panel_sha256": digest(panel_path),

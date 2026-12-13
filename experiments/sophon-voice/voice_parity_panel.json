@@ -100,6 +100,7 @@
       "id": "underlined-word",
       "slice": "transition",
       "direction": "Emphasize only the marked word, with a perceptible change in stress and natural neighboring words.",
+      "reference_cues": {"before_focus": "emphasize this word", "after_focus": "normal emphasis"},
       "cases": [
         {"text": "The narrow shelf should go above the window.", "focus": "narrow"},
         {"text": "Use the copper clip for the second cable.", "focus": "copper"},
@@ -112,6 +113,7 @@
       "id": "uneven-news-transition",
       "slice": "transition",
       "direction": "Begin with concern, then shift into relief on the marked phrase. Keep both clauses joined naturally.",
+      "reference_cues": {"opening": "concerned", "before_focus": "relieved"},
       "cases": [
         {"text": "The display went dark, then the readings came back intact.", "focus": "the readings came back intact"},
         {"text": "I missed the first ferry, but there was room on the next one.", "focus": "there was room on the next one"},
@@ -124,6 +126,7 @@
       "id": "mid-sentence-whisper",
       "slice": "transition",
       "direction": "Whisper the marked span and return to your ordinary speaking voice immediately afterward.",
+      "reference_cues": {"before_focus": "whispers", "after_focus": "normal speaking voice"},
       "cases": [
         {"text": "The label says back staircase, so we should start there.", "focus": "back staircase"},
         {"text": "I heard the words silver envelope before the call ended.", "focus": "silver envelope"},
@@ -136,6 +139,7 @@
       "id": "deliberate-pause",
       "slice": "transition",
       "direction": "Insert a short deliberate pause after the marked span. Keep the rest conversational.",
+      "reference_cues": {"after_focus": "short pause"},
       "cases": [
         {"text": "Close the notebook and wait for the bell.", "focus": "Close the notebook"},
         {"text": "There is one exception and it is written on the lid.", "focus": "There is one exception"},

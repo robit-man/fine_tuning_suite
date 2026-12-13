@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 357,
+  "revision": 358,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1730,7 +1730,7 @@
       "id": "parity-qualification",
       "title": "Compare expression and tunability against Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Verified 240 matched requests and 14 original WAVs from lab and neutral fixtures. Both independent recognizers matched 2/6 updated readings exactly. CTC placed the first word 940 ms later for sigh and 2,080 ms later for laughter against paired neutral speech. Provider capture still requires an API key and reference voice ID. Independent ratings and physical conversation remain open."
+      "note": "Verified 240 reference requests over both ElevenLabs routes. Forty use audio tags at registered word boundaries. All 120 spoken texts, exclusions and Phosphor requests match the original panel. The reference capture awaits the voice ID and API credential source. Independent ratings and physical conversation remain open."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -2,6 +2,7 @@ from collections import defaultdict
 import csv
 import json
 from pathlib import Path
+import re
 import sys
 from threading import Thread, current_thread
 from types import SimpleNamespace
@@ -689,6 +690,25 @@ def test_preference_does_not_pass_with_missing_case():
     missing = preference(rows, votes)
     assert missing["rated_cases"] == 119
     assert not missing["meets_registered_threshold"]
+
+
+def test_reference_transition_tags_follow_the_registered_span():
+    from voice_parity_requests import reference_requests, reference_text
+
+    source = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/voice_parity_panel.json"
+    panel = register(source, [])
+    for route in ("synthesis", "real_time_speech"):
+        requests = reference_requests(panel, "registration", route)["requests"]
+        assert len(requests) == 120
+        assert all(re.sub(r"\[[^\[\]]+\] ?", "", row["payload"]["text"]).strip() == row["text"]
+                   for row in requests)
+        by_case = {row["case"]: row["payload"]["text"] for row in requests}
+        assert "The [emphasize this word] narrow [normal emphasis] shelf" in by_case["underlined-word-01"]
+        assert "then [relieved] the readings came back intact" in by_case["uneven-news-transition-01"]
+        assert "[whispers] three seven two, [normal speaking voice] then" in by_case["mid-sentence-whisper-03"]
+        assert "first. [short pause] The rest" in by_case["deliberate-pause-04"]
+    with pytest.raises(ValueError, match="require a registered target span"):
+        reference_text({"text": "Keep speaking.", "direction": "Whisper.", "reference_cues": {"before_focus": "whispers"}})
 
 
 def test_blind_ratings_bind_to_their_review_packet(tmp_path):

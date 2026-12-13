@@ -283,6 +283,27 @@ def test_room_excludes_ollama_and_leases():
     assert available_mib(gpu) == 81920 - 70000 - 1024
 
 
+def test_headroom_preserves_full_lane_and_lease_reservations():
+    from training_suite.observatory.broker import reservation_headroom
+
+    uuid = "GPU-test"
+    lease = {"state": "active", "gpu_uuids": [uuid], "requested_mib": 16000, "capacity_mib": 81152,
+             "exclusive": False, "cuda_processes": [f"10@{uuid}"]}
+    lane = {"kind": "managed", "exclusive": False, "gpu_uuids": [uuid],
+            "reserved_mib_by_gpu": {uuid: 59267}}
+    detail = {"selected_gpu_ids": [uuid], "gpus": [{"uuid": uuid, "total_mib": 81920, "free_mib": 17268}],
+              "leases": [lease], "parallel_pool": {"lanes": [lane]},
+              "foreign_gpu_processes": {f"10@{uuid}": 9314}}
+    gpu = {"uuid": uuid, "processes": [{"pid": 20, "command": "llama-server", "mib": 54558}]}
+
+    assert reservation_headroom(detail, [gpu]) == {uuid: 4849}
+    lease["state"] = "pending"
+    assert reservation_headroom(detail, [gpu]) == {uuid: 0}
+    detail["unregistered_gpu_quarantine"] = [uuid]
+    assert reservation_headroom(detail, [gpu]) == {}
+    assert reservation_headroom({}, [gpu]) == {}
+
+
 def test_events_log_ollama_and_lease_changes():
     from training_suite.observatory.broker import Events
 

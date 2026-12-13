@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from training_suite.observatory.broker import Events, annotate, discover, ollama_models, summary
+from training_suite.observatory.broker import Events, annotate, discover, ollama_models, reservation_headroom, status, summary
 
 HISTORY = 180
 
@@ -115,7 +115,7 @@ class Probe(threading.Thread):
     def sample(self) -> dict:
         state = discover()
         rows = gpus(state)
-        annotate(rows, state, ollama_models())
+        annotate(rows, state, ollama_models(), reservations=reservation_headroom(status(), rows))
         brokered = summary(state)
         snapshot = {"gpus": rows, "ports": ports(), "host": host(), "broker": brokered,
                     "events": self.events.update(rows, brokered), "time": time.time()}

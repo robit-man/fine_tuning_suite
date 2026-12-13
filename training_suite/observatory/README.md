@@ -84,10 +84,11 @@ On December 10, 2026, the completed Prism computer-use curriculum appeared above
 
 The Accelerators panel splits each GPU's memory into broker leases (colored by the workflow that holds them),
 Ollama models loaded without a lease (purple hatching), and other unleased use (gray hatching). It also shows
-**left for new work**: total memory minus leases, Ollama models and other use, less 1 GiB. The Broker & Ollama panel
+**left for new work**, the estimate after accounting for physical free memory, outstanding lease and Ollama lane
+reservations, live broker limits, and a 1 GiB margin. The Broker & Ollama panel
 lists handoff requests, the resume queue, quarantine, holds, and a log of models loading and leases changing.
 
-Size every new lease to that room instead of evicting Ollama:
+Size each new lease to that room to preserve resident Ollama lanes and existing reservations:
 
 ```bash
 eval "$(python -m training_suite.observatory fit --want 60000 --floor 32000 --gpus 0,1 --shell)"

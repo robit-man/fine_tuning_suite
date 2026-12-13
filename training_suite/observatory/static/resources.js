@@ -69,7 +69,7 @@ function renderGpus(state, claims) {
       : lanes.map(m => `<span class="ol"><i class="ollama"></i>Ollama ${esc(m.name)} ${mib(m.mib)}</span>`).join("");
     const sharedLegend = shared ? `<span><i style="background:${neutrals[0]}"></i>Other GPU leases ${mib(shared)}</span>` : "";
     const room = g.available_mib == null ? "" : `<div class="room" data-tip="${esc(
-      "<b>left for new work</b><div class='m'>total minus leases, Ollama models and other use, less 1 GiB</div>")}">` +
+      "<b>left for new work</b><div class='m'>estimated headroom after GPU use, lease and Ollama reservations, and a 1 GiB margin</div>")}">` +
       `<b>${mib(g.available_mib)}</b> left for new work</div>`;
     const procs = scoped ? "" : g.processes.slice(0, 4).map(p => `<div title="${esc(p.command)}">${p.ollama ? "◆ " : ""}${p.pid} · ${mib(p.mib)} · ${esc(p.command)}</div>`).join("");
     const history = (g.history || []).map(h => [h[0], h[1] ?? 0]);

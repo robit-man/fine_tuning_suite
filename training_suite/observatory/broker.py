@@ -17,14 +17,22 @@ OLLAMA = "http://127.0.0.1:11434"
 MARGIN_MIB = 1024
 
 
-def discover() -> dict:
+def _broker_report(action: str) -> dict:
     if not shutil.which("docker"):
         return {}
     try:
-        out = subprocess.run(["docker", "gpu", "discover"], capture_output=True, text=True, timeout=8).stdout
+        out = subprocess.run(["docker", "gpu", action], capture_output=True, text=True, timeout=8).stdout
         return json.loads(out or "{}")
     except (OSError, subprocess.SubprocessError, ValueError):
         return {}
+
+
+def discover() -> dict:
+    return _broker_report("discover")
+
+
+def status() -> dict:
+    return _broker_report("status")
 
 
 def ollama_models() -> list[dict]:
@@ -59,7 +67,51 @@ def available_mib(gpu: dict) -> int:
     return max(0, int((gpu.get("total_mib") or 0) - taken - MARGIN_MIB))
 
 
-def annotate(gpus: list[dict], state: dict, models: list[dict]) -> None:
+def reservation_headroom(details: dict, gpus: list[dict]) -> dict[str, int]:
+    """Estimate headroom from physical free memory and the broker's full reservations."""
+    pool = details.get("parallel_pool", {})
+    if ("leases" not in details or "lanes" not in pool or details.get("draining")
+            or details.get("gpu_health", {}).get("admission_blocked") or details.get("models")):
+        return {}
+    usage = details.get("foreign_gpu_processes", {})
+    active = [lease for lease in details["leases"] if lease["state"] in ("pending", "active", "revoking")]
+    if any(not lease["gpu_uuids"] for lease in active):
+        return {}
+    blocked = set(details.get("unregistered_gpu_quarantine") or [])
+    for handoff in details.get("lease_handoff_requests") or []:
+        blocked.update(handoff.get("gpu_uuids") or [])
+        blocked.update(move["to_gpu_uuid"] for move in handoff.get("relocations", []))
+    for operation in details.get("cache_residency", {}).get("operations", []):
+        blocked.update(operation.get("destination_reservation") or {})
+    selected = set(details.get("selected_gpu_ids") or [])
+    by_uuid = {gpu["uuid"]: gpu for gpu in gpus}
+    lanes = [lane for lane in pool["lanes"] if lane["kind"] == "managed"]
+    headroom = {}
+    for gpu in details.get("gpus", []):
+        uuid = gpu["uuid"]
+        if uuid not in selected or uuid in blocked or uuid not in by_uuid:
+            continue
+        leases = [lease for lease in active if uuid in lease["gpu_uuids"]]
+        if any(lease["state"] == "revoking" or lease["exclusive"] or len(lease["gpu_uuids"]) > 1 for lease in leases):
+            continue
+        if any(lane["exclusive"] and uuid in lane["gpu_uuids"] for lane in lanes):
+            continue
+        reserved = sum(lane["reserved_mib_by_gpu"].get(uuid, 0) for lane in lanes)
+        resident = sum(proc["mib"] or 0 for proc in by_uuid[uuid]["processes"]
+                       if f"{proc['pid']}@{uuid}" not in usage and "llama-server" in proc["command"])
+        promises = sum(lease["requested_mib"] for lease in leases)
+        lease_gap = 0
+        for lease in leases:
+            contexts = lease["cuda_processes"] if lease["state"] == "active" else None
+            used = sum(usage.get(key, 0) for key in contexts or [])
+            lease_gap += max(0, lease["requested_mib"] - used)
+        ceiling = min((lease["capacity_mib"] for lease in leases if lease["capacity_mib"]), default=gpu["total_mib"])
+        free = min(gpu["free_mib"] - lease_gap - max(0, reserved - resident), ceiling - promises - reserved)
+        headroom[uuid] = max(0, int(free - MARGIN_MIB))
+    return headroom
+
+
+def annotate(gpus: list[dict], state: dict, models: list[dict], *, reservations: dict[str, int]) -> None:
     free = {g.get("uuid"): g.get("free_mib") for g in state.get("gpus", [])}
     for gpu in gpus:
         gpu["ollama"] = [m for m in models if gpu["uuid"] in m["gpus"]]
@@ -67,7 +119,7 @@ def annotate(gpus: list[dict], state: dict, models: list[dict]) -> None:
         for process in ollama_pids:
             process["ollama"] = True
         gpu["broker_free_mib"] = free.get(gpu["uuid"])
-        gpu["available_mib"] = available_mib(gpu)
+        gpu["available_mib"] = min(available_mib(gpu), reservations.get(gpu["uuid"], 0))
 
 
 class Events:
@@ -113,7 +165,7 @@ def fit(want: int, floor: int, choices: list[str] | None = None) -> dict | None:
 
     state = discover()
     rows = probe(state)
-    annotate(rows, state, ollama_models())
+    annotate(rows, state, ollama_models(), reservations=reservation_headroom(status(), rows))
     picks = [g for g in rows if not choices or str(g["index"]) in choices or g["uuid"] in choices]
     best = max(picks, key=lambda g: g["available_mib"], default=None)
     if not best or best["available_mib"] < floor:

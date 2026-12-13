@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 459,
+  "revision": 460,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -612,9 +612,8 @@
     {
       "id": "expression-human-contextual-flow-phone-ending-composition",
       "title": "Test whether learned advance and stop heads preserve flow speech endings",
-      "status": "running",
-      "estimate_minutes": 14,
-      "note": "The initial flow capture missed exact replay. On the verified profile, all four arms matched all 168 replays. Each broker scope released. Independent CPU word retention, clone and cursor scoring is in progress."
+      "status": "done",
+      "note": "All 168 final waveforms replayed exactly. With trained flow, the learned heads reduced narration stalls from two to one, tied narration edits at 19, raised fixed-script edits from eight to nine, and lowered both clone medians. Chromium verified all 80 playback tracks."
     },
     {
       "id": "expression-human-contextual-stress-reader-diversity",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 488,
+  "revision": 489,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1704,7 +1704,8 @@
       "id": "delivery-native-quotation-conversation-evaluation",
       "title": "Qualify the authentic dialogue fit on the original native and typed gates",
       "status": "waiting",
-      "note": "Use the same frozen native and typed attempts, tool catalog, and reference checkpoint as the earlier run. Verify training coverage and broker release before evaluating the sealed endpoint."
+      "estimate_minutes": 200,
+      "note": "Plan about 200 minutes after the 16,000 MiB GPU scope is admitted. The last matched run took about 170 minutes from worker readiness to the evaluation report. The frozen panel keeps 69 native audio and 24 typed attempts per arm and starts after training coverage and scope release are verified."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 543,
+  "revision": 544,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2598,9 +2598,15 @@
     {
       "id": "parity-native-whisper-paired-band-search",
       "title": "Fit jointly bounded spectral changes for whisper word retention",
-      "status": "running",
-      "estimate_minutes": 27,
-      "note": "Score every pair of distinct spectral bands at either sign and half radius, with the single-band controls retained. Use exact native packets and the same 26 training recordings. Require all four held objective improvements at the original norm tolerance before replay."
+      "status": "failed",
+      "note": "Scored all 72 signed directions over 26 byte-exact original anchors. Mean selection chose the same updates as the single-band run in all four folds. Half-strength transcript loss rose from 1.80354 to 1.80765 despite improvement on the other three objectives. Retained the guard and verified GPU 0 release."
+    },
+    {
+      "id": "parity-native-whisper-balanced-objective-search",
+      "title": "Fit whisper bands for the weakest training objective",
+      "status": "waiting",
+      "estimate_minutes": 26,
+      "note": "Rank the same signed directions by their weakest relative improvement across the four transcript and phonetic measures. Preserve the original packet renderer, exact neutral anchors and unchanged held-fold gates. Replay through the original Talker only if a candidate passes."
     },
     {
       "id": "voice-evaluation-presentation",

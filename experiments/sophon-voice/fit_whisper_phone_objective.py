@@ -233,7 +233,7 @@ def search_directions(basis, paired_bands=False):
     return torch.stack(directions)
 
 
-def band_search(examples, basis, paired_bands=False):
+def band_search(examples, basis, paired_bands=False, selection="mean"):
     """Score bounded shared updates through the original excitation path."""
     radius = max(RADII)
     directions = search_directions(basis, paired_bands)
@@ -260,8 +260,9 @@ def band_search(examples, basis, paired_bands=False):
     def select(parent, candidates, shifts):
         eligible = (candidates < parent).all(dim=1) & (shifts <= MAX_NORM_SHIFT)
         if eligible.any():
-            rank = (candidates / parent).mean(dim=1).masked_fill(~eligible, torch.inf)
-            return rank.argmin().item()
+            ratios = candidates / parent
+            rank = ratios.amax(dim=1) if selection == "maximin" else ratios.mean(dim=1)
+            return rank.masked_fill(~eligible, torch.inf).argmin().item()
         return None
 
     groups = [case.script for case in examples]
@@ -281,11 +282,15 @@ def band_search(examples, basis, paired_bands=False):
     if not (np.all(pooled_candidate < pooled_parent) and pooled_shift <= MAX_NORM_SHIFT):
         selected = None
     return {"scope": "Full native HiFT excitation with six-band coordinate search in four training-script folds",
+            "selection": selection,
             "folds": folds, "pooled": [{"radius": radius, "parent": pooled_parent.tolist(),
                                         "candidate": pooled_candidate.tolist(), "max_norm_shift": pooled_shift,
                                         "eligible": selected is not None}],
             "grid": {"directions": directions.tolist(), "parent": parent.tolist(), "candidates": candidates.tolist(),
-                     "norm_shifts": shifts.tolist(), "selected_direction": selected}}, (
+                     "norm_shifts": shifts.tolist(), "selected_direction": selected,
+                     "script_scores": [{"id": row.identity, "actor": row.actor, "script": row.script,
+                                        "parent": baseline[i].tolist(), "candidates": measured[i].tolist(),
+                                        "norm_shifts": norm_shift[i].tolist()} for i, row in enumerate(examples)]}}, (
         directions[selected] * radius if selected is not None else None
     )
 
@@ -322,7 +327,7 @@ def fit(args):
                "training_plan_sha256": args.training_plan_sha256, "plan_sha256": plan["spectral"]["sha256"],
                "parent_weights_sha256": digest(checkpoint), "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT}
     if args.native_excitation_grid:
-        result, update = band_search(examples, basis, paired_bands=args.paired_bands)
+        result, update = band_search(examples, basis, paired_bands=args.paired_bands, selection=args.band_selection)
         if args.window_clock:
             result.update(scope="Original native packet PCM band search in four training-script folds",
                           original_pcm_exact=len(examples), window_clock_sha256=args.window_clock_sha256,
@@ -379,6 +384,8 @@ if __name__ == "__main__":
                         help="Choose a bounded band update by directly scoring original HiFT output")
     parser.add_argument("--paired-bands", action="store_true",
                         help="Include two half-radius band changes with independent signs")
+    parser.add_argument("--band-selection", choices=("mean", "maximin"), default="mean",
+                        help="Rank eligible directions by mean or worst relative training objective")
     for name in ("window-clock", "stock", "model", "ready-file", "lexical-plan"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--lexical-plan-sha256")
@@ -394,4 +401,6 @@ if __name__ == "__main__":
         parser.error("Transcript phone targets require the pinned lexical plan and native packet search")
     if options.paired_bands and not options.native_excitation_grid:
         parser.error("Paired band changes require the original-excitation grid search")
+    if options.band_selection != "mean" and not options.native_excitation_grid:
+        parser.error("Band selection requires the original-excitation grid search")
     fit(options)

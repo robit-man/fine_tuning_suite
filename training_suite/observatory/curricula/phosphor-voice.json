@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 406,
+  "revision": 408,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -432,9 +432,22 @@
     {
       "id": "expression-human-contextual-stress-reader-expansion",
       "title": "Find additional contextual pronunciation families across independent readers",
-      "status": "running",
-      "estimate_minutes": 10,
-      "note": "The two pinned training inventories yielded nine proposed families. Transcript review selected 16 balanced original recordings from five families. The independent acoustic checks are queued after retrieval. Held families, earlier review speakers and transcripts remained excluded."
+      "status": "done",
+      "note": "Both clocks supported the intended phones in 14 of 16 original recordings. Twelve across content, desert, project and refuse have both roles represented and all passed the native code extraction clock. Record remains outside after both verb readings had clock disagreement."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-native-capture",
+      "title": "Capture native Talker frames for the additional independently verified pronunciations",
+      "status": "waiting",
+      "estimate_minutes": 7,
+      "note": "Use only the approved training IDs with qualified CPU codec features in both roles. Capture the pinned original clone and seal byte-exact native waveforms, frame clocks and text memory."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-native-clock",
+      "title": "Measure the 12 new native pronunciations at both word clocks",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Read byte-exact native PCM after the renderer releases GPU 1. Compare individual lexical and phone clock evidence before the next training target replay."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

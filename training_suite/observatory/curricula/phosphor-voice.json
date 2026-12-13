@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 347,
+  "revision": 349,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1106,9 +1106,28 @@
     {
       "id": "delivery-native-quoted-role-context-exact-text",
       "title": "Isolate the input path in the missed quotation performances",
+      "status": "done",
+      "note": "All 24 exact-text attempts completed. Warm start read 1 of 6 verbatim and the fitted endpoint read 0 of 6. Both spoke 3 of 6 reviews and attempted unrequested tools on 3 of 12 turns. The original audio gate still missed. GPU 2 released."
+    },
+    {
+      "id": "delivery-native-quoted-role-exposure-audit",
+      "title": "Verify the quotation training cases the optimizer saw",
+      "status": "done",
+      "note": "The selected update saw none of the 14 newly admitted scene pairs. The completed fit saw four role examples from two of those scenes, all in the schema-visible audio lane. The new schedule covers both roles in all 14 scenes in that lane and exact-text replay."
+    },
+    {
+      "id": "delivery-native-quoted-role-covered-context-fit",
+      "title": "Fit all admitted quotation pairs in audio and text",
       "status": "waiting",
-      "estimate_minutes": 15,
-      "note": "Use exact registered caller text on the same 24 performance and review attempts, with identical native initialization, tool context and frozen checkpoint. Keep the original failed spoken gate visible."
+      "estimate_minutes": 145,
+      "note": "Registered 56 role exposures across 14 training scenes and 432 updates with the original non-expression replay. Wait for a shared GPU 2 scope of 50000 to 63000 MiB. The previous fit peaked at 43602 MiB. Evaluate the 432-update endpoint."
+    },
+    {
+      "id": "delivery-native-quoted-role-covered-context-evaluation",
+      "title": "Apply the original native gates to the coverage-trained checkpoint",
+      "status": "waiting",
+      "estimate_minutes": 120,
+      "note": "After fit and its GPU release, compare 138 acoustic and 48 typed attempts under the original tool schemas and thresholds. Keep the independent placement panels reserved until this native comparison passes."
     },
     {
       "id": "delivery-native-quoted-role-placement-qualification",
@@ -1426,9 +1445,8 @@
     {
       "id": "delivery-native-phrase-energy-forward-direction-search",
       "title": "Measure actual waveform responses along pinned checkpoint directions",
-      "status": "waiting",
-      "estimate_minutes": 18,
-      "note": "Measure two original learned directions at two fixed small fractions on the 40 proposal scripts. Require the existing per-actor waveform and protection checks and keep all transfer and reserved scripts outside this development search."
+      "status": "failed",
+      "note": "All 40 proposal scripts completed. Zero of six styles found an eligible step across two checkpoint directions and two fractions. GPU 2 released. Transfer and protected optimizer scripts stayed sealed."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

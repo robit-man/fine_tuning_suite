@@ -30,6 +30,7 @@ from fit_prism_receipt_adapter import (  # noqa: E402
     expression_eval,
     expression_sampling_kind,
     group_first_expression_indices,
+    pin_expression_indices,
     instruction_echo_contrast,
     pin_non_expression_indices,
     reply_contrast,
@@ -524,3 +525,21 @@ def test_role_pair_priority_aligns_roles_in_the_first_pass_without_changing_lane
         assert set(roles[:2]) == {"one", "two"}
         assert roles[2] is None
         assert set(roles[3:6]) == {"one", "two", None}
+
+
+def test_pinned_expression_case_preserves_replay_and_requires_matching_training_identity():
+    replay = SimpleNamespace(target_kind="typed", expression_recording=None)
+    fear = SimpleNamespace(target_kind="expression_text/fear", expression_recording="fear",
+                           expression_case=("fear", 2))
+    scene_text = SimpleNamespace(target_kind="expression_text/controls", expression_recording="scene",
+                                 expression_case=("scene-perform", 0))
+    scene_audio = SimpleNamespace(target_kind="expression_tools/controls", expression_recording="scene",
+                                  expression_case=("scene-perform", 0))
+    train = [replay, fear, scene_text, scene_audio]
+    override = {"step": 2, "lane": "expression_text", "case": ["scene-perform", 0], "recording_sha256": "scene"}
+    assert pin_expression_indices(train, [0, 1, 3], [override]) == [0, 2, 3]
+    with pytest.raises(ValueError, match="repeated expression override step"):
+        pin_expression_indices(train, [0, 2, 3], [override, override])
+    for invalid in ({"step": 1}, {"lane": "expression_tools"}, {"recording_sha256": "unregistered"}):
+        with pytest.raises(ValueError, match="does not match a training case"):
+            pin_expression_indices(train, [0, 1, 3], [{**override, **invalid}])

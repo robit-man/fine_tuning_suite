@@ -144,6 +144,34 @@ def pin_non_expression_indices(train, indices, reference):
     return result
 
 
+def pin_expression_indices(train, indices, overrides):
+    """Replace registered training cases while keeping the input modality of every update."""
+    candidates = {}
+    for index, item in enumerate(train):
+        if item.expression_recording is None:
+            continue
+        lane = item.target_kind.split("/", 1)[0]
+        identity = (lane, item.expression_case, item.expression_recording)
+        if identity in candidates:
+            raise ValueError(f"ambiguous expression training case: {identity}")
+        candidates[identity] = index
+
+    result = list(indices)
+    seen_steps = set()
+    for row in overrides:
+        step = row["step"]
+        if type(step) is not int or not 1 <= step <= len(indices) or step in seen_steps:
+            raise ValueError(f"invalid or repeated expression override step: {step}")
+        seen_steps.add(step)
+        current = train[indices[step - 1]]
+        lane = current.target_kind.split("/", 1)[0]
+        identity = (row["lane"], tuple(row["case"]), row["recording_sha256"])
+        if current.expression_recording is None or row["lane"] != lane or identity not in candidates:
+            raise ValueError(f"expression override at update {step} does not match a training case in {lane}")
+        result[step - 1] = candidates[identity]
+    return result
+
+
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -688,6 +716,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             )
         if args.expression_replay_schedule:
             recipe["expression_replay_schedule_sha256"] = sha(args.expression_replay_schedule)
+        if args.expression_case_schedule:
+            recipe["expression_case_schedule_sha256"] = sha(args.expression_case_schedule)
         recipe.update(expression_render_sha256=sha(args.expression_renders),
                       expression_screen_sha256=sha(args.expression_screen),
                       expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
@@ -887,6 +917,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             indices = group_first_expression_indices(
                 train, reference_indices, args.seed, role_pairs_first=args.expression_role_pairs_first,
             )
+            if args.expression_case_schedule:
+                overrides = json.loads(args.expression_case_schedule.read_text())
+                indices = pin_expression_indices(train, indices, overrides["overrides"])
             write_json(args.out / "recording-schedule.json", {
                 "recipe_sha256": identity, "updates": len(indices),
                 "fixed_non_expression_slots": [
@@ -1116,6 +1149,8 @@ def main():
                         help="Order supervised quotation role pairs first in each expression bucket's initial pass")
     parser.add_argument("--expression-replay-schedule", type=Path,
                         help="Pin non-expression replay indices to a previous recording-schedule.json")
+    parser.add_argument("--expression-case-schedule", type=Path,
+                        help="Pin selected expression training cases by update, lane and recording digest")
     parser.add_argument("--expression-echo-contrast", type=float, default=0.0,
                         help="Weight a paired native preference for a conversational reply over echoing its request")
     parser.add_argument("--expression-role-reply-contrast", action="store_true",
@@ -1184,6 +1219,15 @@ def main():
         reference = json.loads(args.expression_replay_schedule.read_text())
         if reference.get("updates") != args.updates:
             parser.error("the pinned replay schedule must cover the requested number of updates")
+    if args.expression_case_schedule:
+        if not (args.expression_replay_schedule and args.acoustic_recipe):
+            parser.error("expression case scheduling requires fixed non-expression replay")
+        overrides = json.loads(args.expression_case_schedule.read_text())
+        if (overrides.get("updates") != args.updates or not overrides.get("overrides")
+                or overrides.get("replay_schedule_sha256") != sha(args.expression_replay_schedule)
+                or overrides.get("render_sha256") != sha(args.expression_renders)
+                or overrides.get("screen_sha256") != sha(args.expression_screen)):
+            parser.error("expression case schedule does not match the pinned replay and screened corpus")
     receipt_inputs = (args.read_receipt_data, args.read_receipt_renders, args.read_receipt_screen,
                       args.read_receipt_context)
     if any(receipt_inputs) and not (all(receipt_inputs) and args.mode == "fit" and args.expression_tool_context

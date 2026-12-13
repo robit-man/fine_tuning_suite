@@ -23,7 +23,7 @@ def observe(args):
     evaluation = args.run / "evaluation"
     acoustic_path = evaluation / "expression-attempts.jsonl"
     files = {arm: evaluation / f"typed-{arm}.jsonl" for arm in ("frozen", "adapted")}
-    stage = "delivery-native-quoted-role-context-evaluation"
+    stage = args.stage
     curriculum = "phosphor-voice"
     sent = {}
     while True:
@@ -72,7 +72,7 @@ def observe(args):
                     f"at this run's pace and {ceil(typed_seconds / 60)} min of typed checks "
                     "at the prior matched evaluation's pace.")
             client.call("/api/stage", {"curriculum": curriculum, "stage": stage,
-                                       "remaining_minutes": minutes, "note": note})
+                                       "remaining_minutes": minutes, "remaining_workflow": args.owner, "note": note})
         time.sleep(30)
 
 
@@ -81,6 +81,7 @@ if __name__ == "__main__":
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--unit", required=True)
     parser.add_argument("--owner", required=True)
+    parser.add_argument("--stage", default="delivery-native-quoted-role-context-evaluation")
     parser.add_argument("--gpu", type=int, required=True)
     parser.add_argument("--acoustic-cases", type=int, default=138)
     parser.add_argument("--cases-per-arm", type=int, default=24)

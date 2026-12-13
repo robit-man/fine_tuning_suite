@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 519,
+  "revision": 520,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1712,7 +1712,7 @@
       "title": "Qualify the authentic dialogue fit on the original native and typed gates",
       "status": "waiting",
       "estimate_minutes": 200,
-      "note": "Plan about 200 minutes after the 16,000 MiB GPU scope is admitted. The last matched run took about 170 minutes from worker readiness to the evaluation report. The frozen panel keeps 69 native audio and 24 typed attempts per arm and starts after training coverage and scope release are verified."
+      "note": "Both acoustic arms completed all 69 attempts. Exact fixed-reading words rose from 17/27 frozen to 20/27 adapted. Both arms missed all six verbatim quotations. The frozen typed check passed 20/24 and the adapted typed check is running on the 16,000 MiB GPU scope."
     },
     {
       "id": "delivery-native-spoken-intent-preferences",
@@ -2412,7 +2412,7 @@
       "id": "parity-qualification",
       "title": "Qualify controls across speakers and compare with Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "The original queued-text study produced all 120 Talker replies, with 48 exact on both word clocks. Chromium verified all 36 direct control clips on the default voice and two different enrollments. Both clocks matched 11 of 18 baseline and 12 of 18 controlled clips exactly. Both measured longer gaps for each of the two punctuation changes in all three voices. Provider capture, cue and likeness ratings and physical conversation remain open."
+      "note": "Chromium verified all 36 direct control clips on the default voice and two enrollments. Both word clocks matched 11/18 baseline and 12/18 controlled clips and measured longer gaps for both punctuation changes in all three voices. The 240 provider requests use ElevenLabs Infinity Talia with both registered models. Provider capture awaits an ElevenLabs API credential. Cue and likeness ratings and physical conversation remain open."
     },
     {
       "id": "parity-local-delivery",

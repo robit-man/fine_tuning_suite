@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 380,
+  "revision": 381,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -302,6 +302,20 @@
       "title": "Verify original speech timing for word-local pronunciation fitting",
       "status": "done",
       "note": "Both word clocks intersected original native speech-code positions for 21 of the 22 registered training recordings, covering 10 complete contrasts of 11. Exact waveform sample counts matched native speech-code cadence. The follow-up can fit on the original time grid."
+    },
+    {
+      "id": "expression-human-contextual-stress-local-fit",
+      "title": "Fit pronunciation on the original native clock",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "note": "Register 20 recordings from 10 complete training contrasts. Update only original frames assigned to the target word. Retain original codes as targets elsewhere and preserve both recordings excluded for missing joint timing."
+    },
+    {
+      "id": "expression-human-contextual-stress-local-eval",
+      "title": "Measure matched original-clock audio and word retention",
+      "status": "waiting",
+      "estimate_minutes": 13,
+      "note": "Require exact stock waveform replay and matching original schedules. Score 40 waveforms with both independent word clocks, the original phone teacher and the pinned voice encoder. Admit targets only if more pairs qualify and both recognizers retain total and local words."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

@@ -7,6 +7,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 import fit_talker_code_targets as targets
+from fit_contextual_stock_clock import mapped_focus_codes
 
 
 def test_first_word_weights_resolve_a_conflicting_shared_logit(monkeypatch):
@@ -26,3 +27,38 @@ def test_first_word_weights_resolve_a_conflicting_shared_logit(monkeypatch):
     assert weighted[0, 0] > 0
     with pytest.raises(ValueError, match="finite positive"):
         targets.fit(None, origin, scale, reference, None, 4, .05, 0., code_weights=torch.tensor([1., 0.]))
+
+
+def test_word_local_fit_preserves_every_other_frame(monkeypatch):
+    def logits_by_frame(_adapter, frames, _count):
+        level = frames[:, 0]
+        return torch.stack((level, -level), dim=1), None, None
+
+    monkeypatch.setattr(targets, "emit", logits_by_frame)
+    origin = torch.zeros(3, 1)
+    warm_start = torch.full_like(origin, 0.3)
+    scale = torch.ones_like(origin)
+    labels = torch.zeros(3, dtype=torch.long)
+    focus = torch.tensor([False, True, False])
+
+    fitted = targets.fit(None, origin, scale, labels, None, 4, .05, 0.,
+                         initial=warm_start, frame_mask=focus)
+
+    assert torch.equal(fitted[~focus], origin[~focus])
+    assert fitted[focus].item() > warm_start[focus].item()
+    with pytest.raises(ValueError, match="Boolean mask"):
+        targets.fit(None, origin, scale, labels, None, 4, .05, 0., frame_mask=torch.zeros_like(focus))
+
+
+def test_word_clock_maps_across_the_native_dropped_slot():
+    frames = torch.zeros(7, 2)
+    stock = torch.arange(27)
+    human = torch.tensor([31, 32])
+
+    codes, focus, edit = mapped_focus_codes(
+        frames, {"stock_focus_codes": [23, 24, 25, 26], "human_focus_codes": [0, 1]}, human, stock,
+    )
+
+    assert torch.equal(codes[~focus], stock[~focus])
+    assert codes[focus].tolist() == [31, 31, 32, 32]
+    assert edit.nonzero().flatten().tolist() == [5, 6]

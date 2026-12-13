@@ -72,10 +72,13 @@ def code_margins(logits, labels):
 
 
 def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *, code_weights=None, code_margin=None,
-        initial=None):
+        initial=None, frame_mask=None):
     if code_weights is not None and (code_weights.shape != labels.shape or code_weights.device != labels.device
                                      or not torch.isfinite(code_weights).all() or (code_weights <= 0).any()):
         raise ValueError("codec target weights must be finite positive values on the target frame grid")
+    if frame_mask is not None and (frame_mask.dtype != torch.bool or frame_mask.shape != anchor.shape[:1]
+                                   or frame_mask.device != anchor.device or not torch.any(frame_mask)):
+        raise ValueError("frame updates need a nonempty Boolean mask on the native frame grid")
     normalizer = code_weights.sum() if code_weights is not None else None
     adjustment = torch.zeros_like(anchor)
     if initial is not None:
@@ -93,6 +96,9 @@ def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *,
         optimizer.zero_grad()
         local = 1.5 * adjustment.tanh()
         frames = anchor + scale * local
+        if frame_mask is not None:
+            local = local.masked_fill(~frame_mask[:, None], 0.)
+            frames = torch.where(frame_mask[:, None], frames, anchor)
         logits, _, detail = emit(adapter, frames, len(labels))
         if code_margin is None:
             errors = 0

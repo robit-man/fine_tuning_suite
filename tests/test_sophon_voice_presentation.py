@@ -236,6 +236,10 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
     worksheet = report / "listening/stress-check/index.html"
     worksheet.parent.mkdir(parents=True)
     worksheet.write_text("Review packet")
+    archive = report / "reports/whisper-compare"
+    (archive / "audio").mkdir(parents=True)
+    (archive / "index.html").write_text("Archived comparison")
+    (archive / "audio/example.wav").write_bytes(b"test audio")
     key_file = tmp_path / "key"
     key = "test-preview-share-key-with-url-safe-characters"
     key_file.write_text(key)
@@ -259,12 +263,17 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert response.status == 401
             async with client.get("/listening/stress-check/index.html", headers=headers) as response:
                 assert response.status == 401
+            async with client.get("/reports/whisper-compare/index.html", headers=headers) as response:
+                assert response.status == 200 and 'name="next"' in await response.text()
+            async with client.get("/reports/whisper-compare/audio/example.wav", headers=headers) as response:
+                assert response.status == 401
             destination = "/lab.html?example=directed%2Fa#training-setup"
             async with client.post("/preview", headers=headers, data={"key": key, "next": destination},
                                    allow_redirects=False) as response:
                 assert response.status == 303
                 assert response.headers["Location"] == destination
-            for unsafe in ("//example.com", "https://example.com", "/\\example.com", "/api/training-state"):
+            for unsafe in ("//example.com", "https://example.com", "/\\example.com", "/api/training-state",
+                           "/reports/%2e%2e/index.html", "/reports/whisper-compare/audio/example.wav"):
                 async with client.post("/preview", headers=headers, data={"key": key, "next": unsafe},
                                        allow_redirects=False) as response:
                     assert response.status == 400
@@ -275,6 +284,16 @@ def test_keyed_share_link_requires_preview_authentication_and_its_origin(tmp_pat
                 assert cookie["secure"] and cookie["httponly"]
                 assert not cookie["max-age"] and not cookie["expires"]
             headers["Cookie"] = f"{cookie.key}={cookie.value}"
+            archive_path = "/reports/whisper-compare/index.html?example=15#listening"
+            async with client.post("/preview", headers=headers, data={"key": key, "next": archive_path},
+                                   allow_redirects=False) as response:
+                assert response.headers["Location"] == archive_path
+            async with client.get(archive_path.split("#")[0], headers=headers) as response:
+                assert await response.text() == "Archived comparison"
+            async with client.get("/reports/whisper-compare/audio/example.wav", headers=headers) as response:
+                assert await response.read() == b"test audio"
+            async with client.get("/reports/whisper-compare/training.html", headers=headers) as response:
+                assert await response.text() == module.training_page()
             async with client.get("/training.html", headers=headers) as response:
                 assert response.status == 200
                 assert await response.text() == module.training_page()

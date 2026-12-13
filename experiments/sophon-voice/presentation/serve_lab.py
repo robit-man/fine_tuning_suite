@@ -53,6 +53,8 @@ SYSTEM = (
     "Use cues where they fit the requested delivery."
 )
 SHARE_PAGES = {"/", "/index.html", "/lab.html", "/training.html"}
+REPORT_ID = r"[a-z0-9][a-z0-9-]{0,79}"
+ARCHIVED_PAGE = re.compile(rf"/reports/{REPORT_ID}/(?:index|lab|training)\.html")
 PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Phosphor voice lab</title>
 <link rel="stylesheet" href="observatory.css"><link rel="stylesheet" href="report.css">
@@ -83,6 +85,10 @@ PREVIEW_FORM = """<!doctype html><html lang="en" data-theme="dark"><meta charset
 </script></html>"""
 
 
+def shareable_page(path):
+    return path in SHARE_PAGES or ARCHIVED_PAGE.fullmatch(path) is not None
+
+
 def preview_destination(destination, view):
     if not destination:
         return "/training.html" if view == "training" else "/lab.html"
@@ -90,7 +96,7 @@ def preview_destination(destination, view):
             or re.search(r"[\x00-\x20\x7f]", destination):
         raise web.HTTPBadRequest(text="Invalid evaluation page")
     target = urlsplit(destination)
-    if target.path not in SHARE_PAGES:
+    if not shareable_page(target.path):
         raise web.HTTPBadRequest(text="Choose a page in the evaluation lab")
     return destination
 
@@ -571,7 +577,7 @@ def app(config):
         if preview_digest and request.host == public_host and request.path != "/preview" and not preview_asset:
             supplied = request.cookies.get(SHARE_COOKIE, "").encode("utf-8")
             if not compare_digest(supplied, preview_digest.encode("ascii")):
-                if request.method == "GET" and request.path in SHARE_PAGES:
+                if request.method == "GET" and shareable_page(request.path):
                     return web.Response(text=PREVIEW_FORM, content_type="text/html",
                                         headers={"X-Content-Type-Options": "nosniff"})
                 raise web.HTTPUnauthorized(text="Open the evaluation preview link to sign in")
@@ -649,6 +655,10 @@ def app(config):
     live_assets = ("dashboard.js", "lab.html", "lab.js", "capture-worklet.js")
     server.router.add_get("/{asset:" + "|".join(map(re.escape, live_assets)) + "}", live_asset)
     server.router.add_get("/{asset:" + "|".join(map(re.escape, OBSERVATORY_ASSETS)) + "}", observatory_asset)
+    archive = "/reports/{report:" + REPORT_ID + "}"
+    server.router.add_get(archive + "/training.html", training)
+    server.router.add_get(archive + "/{asset:" + "|".join(map(re.escape, ("dashboard.js", "lab.js", "capture-worklet.js"))) + "}", live_asset)
+    server.router.add_get(archive + "/{asset:" + "|".join(map(re.escape, OBSERVATORY_ASSETS)) + "}", observatory_asset)
     server.router.add_static("/", config.report, follow_symlinks=False)
     return server
 

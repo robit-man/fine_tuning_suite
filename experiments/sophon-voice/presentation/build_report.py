@@ -22,7 +22,11 @@ OBSERVATORY_ASSETS = {"observatory.css": "style.css", **{
     f"observatory-{name}": name for name in ("util.js", "curriculum.js", "resources.js", "app.js")
 }}
 COMPARISONS = {">=": operator.ge, "<=": operator.le, "<": operator.lt, "=": operator.eq}
-REVIEW_ASSETS = {"index.html", "blind-review.js", "observatory.css", "report.css", "ratings.csv"}
+REVIEW_COMMON_ASSETS = {"index.html", "observatory.css", "report.css", "ratings.csv"}
+REVIEW_ASSET_SETS = (
+    REVIEW_COMMON_ASSETS | {"blind-review.js"},
+    REVIEW_COMMON_ASSETS | {"point-cue-review.css", "point-cue-review.js"},
+)
 
 
 def pinned(path, checksum):
@@ -167,8 +171,9 @@ def publish_listening_reviews(reviews, root, output):
         source = (root / review["directory"]).resolve(strict=True)
         receipt = review["receipt"]
         files = json.loads(pinned(root / receipt["path"], receipt["sha256"]))["files"]
-        audio = files.keys() - REVIEW_ASSETS
-        if (not REVIEW_ASSETS <= files.keys() or not audio
+        assets = {path for path in files if not path.startswith("audio/")}
+        audio = files.keys() - assets
+        if (assets not in REVIEW_ASSET_SETS or not audio
                 or any(not re.fullmatch(r"audio/[a-zA-Z0-9_-]+\.wav", path) for path in audio)):
             raise ValueError("A listening review receipt must contain only the reviewer assets and WAV files")
         destination = output / "listening" / name

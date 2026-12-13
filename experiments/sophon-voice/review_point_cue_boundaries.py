@@ -3,7 +3,6 @@
 from argparse import ArgumentParser
 import csv
 from hashlib import sha256
-from html import escape
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
@@ -22,6 +21,7 @@ EVENTS = ("laughter", "sigh", "other", "none", "unclear")
 OVERLAP = ("yes", "no", "unclear")
 FIELDS = ("packet", "case", "event", "start_s", "end_s", "overlaps_speech", "notes")
 AGREEMENT_SECONDS = .10
+REVIEW_PROTOCOL = "voice-cue-boundaries-2"
 
 
 def options(choices):
@@ -29,7 +29,6 @@ def options(choices):
 
 
 def controls(case):
-    begin, end = case["protected_gap_s"]
     return f"""
       <details class="card example" data-case="{case['id']}">
         <summary>{case['id']}</summary>
@@ -43,9 +42,6 @@ def controls(case):
           <label>Overlaps speech <select name="overlaps_speech">{options(OVERLAP)}</select></label>
         </div>
         <label>Notes <textarea name="notes" rows="2"></textarea></label>
-        <details><summary>Proposed location and transcript</summary>
-          <p>{escape(case['expected_cue'].title())} near {begin:.2f}–{end:.2f} s. {escape(case['text'])}</p>
-        </details>
       </details>"""
 
 
@@ -58,7 +54,7 @@ def prepare(args):
     selected = [row for row in proposals["rows"] if row["fold"] == args.fold and row["status"] == "listening_candidate"]
     if not selected or args.key.resolve().is_relative_to(args.out.resolve()):
         raise ValueError("Require a nonempty listening cohort and a private key outside the reviewer packet")
-    packet = sha256(f"{args.registration_sha256}/{args.proposals_sha256}/{args.fold}/voice-cue-boundaries-1".encode()).hexdigest()
+    packet = sha256(f"{args.registration_sha256}/{args.proposals_sha256}/{args.fold}/{REVIEW_PROTOCOL}".encode()).hexdigest()
     args.out.mkdir(mode=0o700)
     (args.out / "audio").mkdir()
     workflow = f"phosphor-voice-point-cue-boundary-packet-{args.fold}"
@@ -108,7 +104,8 @@ Choose <strong>Unclear</strong> when you cannot isolate the event, and record wh
             writer = csv.DictWriter(stream, fieldnames=FIELDS)
             writer.writeheader()
             writer.writerows({"packet": packet, "case": case["id"]} for case in cases)
-        write_json(args.key, {"packet": packet, "fold": args.fold, "cases": cases, "agreement_seconds": AGREEMENT_SECONDS,
+        write_json(args.key, {"packet": packet, "protocol": REVIEW_PROTOCOL, "fold": args.fold, "cases": cases,
+                              "agreement_seconds": AGREEMENT_SECONDS,
                               "registration_sha256": args.registration_sha256, "proposals_sha256": args.proposals_sha256})
     except Exception as exc:
         report(workflow, **scope, status="failed", done=len(cases), log=str(exc))
@@ -157,6 +154,8 @@ def adjudicate(case, assessments, tolerance):
 
 def reconcile(args):
     key = read_pinned(args.key, args.key_sha256)
+    if key.get("protocol") != REVIEW_PROTOCOL:
+        raise ValueError("Independent cue targets require the blinded boundary worksheet. Regenerate the reviewer packet.")
     cases = {case["id"]: case for case in key["cases"]}
     if len(args.review) < 2 or len({tag for tag, _ in args.review}) != len(args.review):
         raise ValueError("Use at least two distinct reviewer identifiers")
@@ -169,7 +168,7 @@ def reconcile(args):
         tied = {tag: review.get(case_id) for tag, review in reviews.items()}
         result = adjudicate(case, list(tied.values()), key["agreement_seconds"])
         rows.append({"id": case_id, "source_audio_sha256": case["sha256"], **result, "reviews": tied})
-    write_json(args.out, {"packet": key["packet"], "fold": key["fold"], "key_sha256": args.key_sha256,
+    write_json(args.out, {"packet": key["packet"], "protocol": REVIEW_PROTOCOL, "fold": key["fold"], "key_sha256": args.key_sha256,
                           "reviewers": [{"tag": row["tag"], "sha256": row["sha256"]} for row in evidence], "rows": rows})
 
 

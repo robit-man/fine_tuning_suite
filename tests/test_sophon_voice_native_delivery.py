@@ -19,7 +19,7 @@ from fit_point_cue_detector import alarm_cutoff, features
 from observe_prism_fit_remaining import forecast
 from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
-from review_point_cue_boundaries import adjudicate
+from review_point_cue_boundaries import adjudicate, controls
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
 from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
@@ -269,6 +269,16 @@ def test_cue_detector_keeps_the_trailing_window_and_honors_tied_alarm_cutoffs():
     assert len(observation) == len(intervals) == len(peak)
     assert intervals[-1][1] >= .99
     assert np.isfinite(observation).all()
+
+
+def test_cue_boundary_worksheet_keeps_the_proposal_in_the_organizer_key():
+    worksheet = controls({"id": "cue-01", "file": "audio/cue-01.wav", "duration_s": 7.5,
+                          "expected_cue": "laughter", "protected_gap_s": [2.1, 4.3], "text": "Private transcript"})
+    assert 'src="audio/cue-01.wav"' in worksheet
+    assert 'value="laughter" selected' not in worksheet
+    assert "Proposed location" not in worksheet
+    assert "2.10" not in worksheet and "4.30" not in worksheet
+    assert "Private transcript" not in worksheet
 
 
 def test_cue_boundary_targets_require_two_agreed_nonoverlapping_judgments():

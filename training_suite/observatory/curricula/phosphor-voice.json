@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 351,
+  "revision": 352,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1152,7 +1152,7 @@
       "title": "Qualify pacing and interruption through the physical conversation route",
       "status": "waiting",
       "estimate_minutes": 15,
-      "note": "The workstation defaults to a virtual input and both analog mic ports are unavailable. The previous laptop WSSH session failed authentication. Egg authenticated again, but its terminal returned no audio route report with either line-ending mode. The physical microphone and speaker qualification remains open."
+      "note": "The read-only retry confirmed a virtual capture input on the workstation. Egg authenticated without reaching a shell prompt. The laptop relay could not connect. The physical microphone and speaker trial still awaits a usable route."
     },
     {
       "id": "delivery-native-pitch-fresh-directive-reserve",
@@ -1700,7 +1700,7 @@
       "id": "expression-context-vox-cues",
       "title": "Expand human phrase cue timing with additional conversational speech",
       "status": "waiting",
-      "note": "Both word clocks scored all 221 clips and 226 markers. The 20/178 development and 6/48 development-check proposals have separate intact-audio worksheets. Chromium verified all 26 original WAVs, timestamp controls and packet-bound CSV exports. All 20 development windows touch a word guard edge. Independent judgments still need to establish cue identity and extent."
+      "note": "Both clocks scored all 221 clips and 226 markers. The authenticated report serves 20 development and six development-check recordings with proposed events and timestamps in private keys. Chromium verified timestamps and exports. Both report routes served all 26 original WAVs. Two independent reviewers per fold are needed to establish cue identity, extent and overlap."
     },
     {
       "id": "expression-native-cue-rehearsal",

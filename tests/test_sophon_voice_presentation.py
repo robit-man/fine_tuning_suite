@@ -29,7 +29,8 @@ def live_lab(monkeypatch):
     return module
 
 
-def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_path):
+@pytest.mark.parametrize("scripts", [("blind-review.js",), ("point-cue-review.css", "point-cue-review.js")])
+def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_path, scripts):
     score = tmp_path / "private-score.json"
     score.write_text(json.dumps({"correct": 28, "registered": 66, "private": "unpublished receipt material"}))
     sample = tmp_path / "private-source-name.wav"
@@ -39,7 +40,7 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     digest = lambda file: sha256(file.read_bytes()).hexdigest()
     reviewer = tmp_path / "reviewer"
     (reviewer / "audio").mkdir(parents=True)
-    assets = {"index.html": b"Blind pair", "blind-review.js": b"", "observatory.css": b"", "report.css": b"",
+    assets = {"index.html": b"Blind pair", "observatory.css": b"", "report.css": b"", **dict.fromkeys(scripts, b""),
               "ratings.csv": b"case,stress\n", "audio/take-001.wav": sample.read_bytes()}
     for name, payload in assets.items():
         (reviewer / name).write_bytes(payload)

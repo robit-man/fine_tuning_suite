@@ -23,6 +23,7 @@ from phrase_group_gradients import verify_registration
 from propose_contextual_cue_boundaries import acoustic_window, protected_gap
 from review_point_cue_boundaries import adjudicate, controls
 from score_native_delivery import SETTINGS, capture_rows, measure_contrast
+from score_phosphor_directed import opening_description
 from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
@@ -440,6 +441,15 @@ def test_independent_phrase_recognizers_preserve_first_word_and_agreed_tail_edit
                                         "reference": None, "transcript": "again"}]
     with pytest.raises(ValueError, match="original word error count"):
         edit_views("Start here", {"transcript": "Start here again", "word_edits": 0}, "BEGIN HERE AGAIN")
+
+
+def test_directed_description_requires_agreed_words_in_original_audio():
+    reply = "*(a quiet inhale)* Now we can open the shutters."
+    reference = "Now we can open the shutters."
+    ctc = "QUIET INHALE NOW WE CAN OPEN THE SHUTTERS"
+    assert opening_description(reply, reference, {"ctc": ctc, "whisper": f"Quiet inhale. {reference}"})["heard_on_both"]
+    assert not opening_description(reply, reference, {"ctc": ctc, "whisper": reference})["heard_on_both"]
+    assert not opening_description("[breath] " + reference, reference, {"ctc": ctc})["present"]
 
 
 def test_fresh_phrase_component_registration_leaves_original_training_probes_out(tmp_path):

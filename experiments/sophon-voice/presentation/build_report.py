@@ -139,7 +139,14 @@ def publish_audio(examples, records, root, output):
                            "sample_rate_hz": rate, "duration_s": seconds,
                            "transcript": resolve(track.get("transcript"), records),
                            "transcript_source": track.get("transcript_source")})
-        published.append({"id": example["id"], "reference": resolve(example["reference"], records), "tracks": tracks})
+        item = {"id": example["id"], "reference": resolve(example["reference"], records), "tracks": tracks}
+        for field in ("direction", "queue_text"):
+            if field in example:
+                value = resolve(example[field], records)
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must contain the registered text")
+                item[field] = value
+        published.append(item)
     return published
 
 
@@ -158,9 +165,10 @@ def render_audio(examples):
                           f'<audio controls preload="none" aria-label="Example {index}, {caption}" src="{file}">'
                           f'<a href="{file}">Download {caption}</a></audio>{text}</div>')
         case = quote(str(example["id"]), safe="")
+        direction = f'<p><strong>Delivery</strong> {escape(example["direction"])}</p>' if "direction" in example else ""
         articles.append(f'<article class="example"><div class="example-title"><h3>Example {index}</h3>'
                         f'<a href="lab.html?example={case}">Use in live lab</a></div><p>{escape(example["reference"])}</p>'
-                        f'<div class="takes">{"".join(tracks)}</div></article>')
+                        f'{direction}<div class="takes">{"".join(tracks)}</div></article>')
     return "".join(articles)
 
 

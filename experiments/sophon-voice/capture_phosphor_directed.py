@@ -122,12 +122,12 @@ def write_pcm(path, pcm):
 
 async def run(args, plan, panel_schema):
     index_path = args.out / "audio-index.json"
-    workflow = f"phosphor-voice-directed-lab-{args.out.name}"
+    workflow = args.workflow or f"phosphor-voice-directed-lab-{args.out.name}"
     qualified_panel = panel_schema == "phosphor-voice-parity-registration-v1"
     title = "Capture directed replies through the local voice lab" if qualified_panel else "Check directed lab capture on fixture prompts"
     scope = {"curriculum": "phosphor-voice", "stage": "parity-qualification", "kind": "eval",
              "title": title, "total": len(plan["requests"]),
-             "unit": "attempts", "resources": [f"path:{args.out.resolve()}"]}
+             "unit": "attempts", "resources": [f"path:{args.out.resolve()}", *args.resource]}
     report(workflow, **scope, status="running", done=0, log="Checking the selected local lab model and default clone.")
     plan_path = args.out / "request-plan.json"
     _json(plan_path, plan)
@@ -190,6 +190,9 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--wait-for-idle-slot", action="store_true",
                         help="Schedule optional captures when a warm model slot is spare and its queue is empty")
+    parser.add_argument("--resource", action="append", default=[],
+                        help="Active port, GPU or shared lease to show in the Observatory")
+    parser.add_argument("--workflow", help="Use the scheduler's existing Observatory workflow ID")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     target = urlsplit(args.endpoint)

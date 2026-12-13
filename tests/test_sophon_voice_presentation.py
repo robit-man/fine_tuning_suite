@@ -68,6 +68,7 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
                          "candidate": {"value": 1},
                          "gate": {"operator": "<", "target": 1, "display": "Below stock"}}],
             "audio": {"selection": "Frozen examples", "examples": [{"id": "test", "reference": "<sample>",
+                      "direction": "Quiet <delivery>", "queue_text": "Speak <sample> quietly.",
                       "tracks": [{"path": sample.name, "label": "Stock", "sha256": digest(sample)}]}]},
             "listening_reviews": [{"id": "stress-check", "directory": reviewer.name,
                                    "title": "Stress & clarity", "description": "Rate the marked word",
@@ -83,6 +84,8 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     html = (result / "index.html").read_text()
     published = (result / "results.json").read_text()
     assert "28/66" in html and "&lt;sample&gt;" in html and "Component gate missed" in html
+    assert "Quiet &lt;delivery&gt;" in html
+    assert json.loads(published)["examples"][0]["queue_text"] == "Speak <sample> quietly."
     assert [row["status"] for row in json.loads(published)["metrics"]] == ["miss", "miss"]
     assert "unpublished receipt material" not in html + published
     assert sample.name not in html + published and score.name not in html + published

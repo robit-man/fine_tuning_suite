@@ -477,7 +477,7 @@ element("queue-file-button").addEventListener("click", () => queueRecording(elem
 element("registered-case").addEventListener("change", () => registeredButtons(true));
 element("queue-case-text").addEventListener("click", () => {
   const selected = registered.get(element("registered-case").value);
-  send("queue.text", {text: selected.reference, case: String(selected.id)});
+  send("queue.text", {text: selected.queue_text || selected.reference, case: String(selected.id)});
 });
 element("queue-case-audio").addEventListener("click", async () => {
   const selected = registered.get(element("registered-case").value);

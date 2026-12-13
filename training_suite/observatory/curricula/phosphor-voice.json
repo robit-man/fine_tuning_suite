@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 561,
+  "revision": 562,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1758,8 +1758,8 @@
     {
       "id": "delivery-native-spoken-intent-public-sequence-qualification",
       "title": "Replay independently grounded actions and conversational controls on the new checkpoint",
-      "status": "running",
-      "note": "The first sealed candidate trial chose the correct tool sequence, supplied the wrong literal filename, and missed completed playout. The native decoder took 172.079 seconds from commit to final text across three rounds. The original Talker produced first server PCM 84 ms later. Release scoring preserves all 420 registered cases and every sealed miss."
+      "status": "failed",
+      "note": "The frozen replay stopped after 12 of 420 registered cases. There were two unrequested native dispatches, zero exact completions in five requested actions and four verified abstentions in seven conversational cases. The first trial took 172.079 seconds from commit to final text, followed by 84 ms to first server PCM. The separate dispatch timing comparison uses the same checkpoint and frozen recorded inputs."
     },
     {
       "id": "delivery-native-spoken-intent-public-sequence-dispatch-timing",

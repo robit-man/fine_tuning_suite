@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 560,
+  "revision": 561,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2675,14 +2675,20 @@
     {
       "id": "parity-native-whisper-training-source-expansion",
       "title": "Expand the matched neutral and whisper training recordings",
-      "status": "running",
-      "note": "Verified 224 new matched neutral–whisper pairs from the two established training actors, excluding earlier source audio and scripts. Both word clocks are screening all 448 originals before optimizer admission."
+      "status": "done",
+      "note": "Both word clocks finished all 448 source recordings. They admitted 96 of 224 neutral–whisper pairs, with 62 from ex01 and 34 from ex02. All 128 exclusions remain in the receipt. The registered scripts are disjoint from earlier source audio and scripts."
     },
     {
       "id": "parity-native-whisper-capture-expanded-anchors",
       "title": "Capture original Talker packets for newly screened whisper training pairs",
       "status": "waiting",
-      "note": "Wait for both word clocks. For each admitted script, render and replay the pinned neutral Talker PCM, save its native mel frames and HiFT windows, and verify the spoken word offsets before training. The broker admits a separate scoped GPU only when there is room."
+      "note": "Registered 96 jointly screened scripts. Render and replay the pinned neutral Talker PCM, save native mel frames and HiFT windows, and verify word offsets on both clocks. The runner is waiting for a shared scope of at least 7,600 MiB from the broker."
+    },
+    {
+      "id": "parity-native-whisper-expanded-anchor-fit",
+      "title": "Fit matched human and native spectrograms on newly screened whisper scripts",
+      "status": "waiting",
+      "note": "After byte-exact original Talker replay and both native word clocks, fit the original word-anchored spectral objective on the new training-only pairs. Keep the same script coverage thresholds, actor weights and reserved evaluation panels."
     },
     {
       "id": "voice-evaluation-presentation",

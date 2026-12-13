@@ -22,7 +22,7 @@ def prepare(work, human):
     source = pinned(human / "registration.json", human / "acoustic-capture.sha256")
     human_cases = {row["case"]: row for row in source["cases"]}
     comparison = work / "comparison"
-    arms = load_runs(comparison, panel, source_voice(work), cohorts["arms"])
+    arms = comparison_runs(work, panel, cohorts)
     cases, review = [], []
     for key, held in cohorts["contextual_holdouts"].items():
         original = human_cases[held["human_case"]]
@@ -47,12 +47,24 @@ def prepare(work, human):
     write_json(held_dir / "ctc-input.json", {"review": review})
 
 
-def source_voice(work):
+def comparison_runs(work, panel, cohorts):
     registration_path = work / "panel" / "registration.json"
     registration = pinned(registration_path, work / "registration.sha256")
     training = registration["fit_registration"]
     audit = read_pinned(Path(training["path"]), training["sha256"])["inputs"]["audit"]
-    return read_pinned(Path(audit["path"]), audit["sha256"])["conditioning"]["sha256"]
+    voice = read_pinned(Path(audit["path"]), audit["sha256"])["conditioning"]["sha256"]
+    arms = load_runs(work / "comparison", panel, voice, cohorts["arms"])
+    stock, candidate = (arms[name][0] for name in ("stock", "candidate"))
+    overlay_path = work / "overlay" / "overlay.json"
+    overlay = read_pinned(overlay_path, candidate["overlay_sha256"])
+    if (registration["panel_sha256"] != digest(panel)
+            or any(source["audit_sha256"] != audit["sha256"] or source["seed"] != registration["seed"]
+                   or not source["cursors"] for source, _ in arms.values())
+            or any(stock[key] != candidate[key] for key in ("capture_code_sha256", "dtype", "text_memory"))
+            or stock["training_arm"] != "stock" or candidate["training_arm"] != overlay["arm"]
+            or candidate["projection_sha256"] != overlay["delta_sha256"]):
+        raise ValueError("Native render provenance differs from the registered comparison")
+    return arms
 
 
 def terminal_stall(row):
@@ -76,7 +88,7 @@ def local_recognition(clip, transcript):
 def summarize(work):
     panel = work / "panel" / "panel.json"
     cohorts = pinned(panel.with_name("cohorts.json"), work / "registration.sha256")
-    arms = load_runs(work / "comparison", panel, source_voice(work), cohorts["arms"])
+    arms = comparison_runs(work, panel, cohorts)
     scores = pinned(work / "scores" / "summary.json", work / "measurements.sha256")
     delivery = pinned(work / "delivery.json", work / "measurements.sha256")
     held = work / "held"

@@ -124,20 +124,26 @@ def fit_frames(args, records, contract):
                     or labels.min() < 0 or labels.max() >= adapter.emb.num_embeddings):
                 raise ValueError(f"Invalid frozen word frames or human codes for {key}")
             with torch.no_grad():
-                native_codes = emit(adapter, anchor, timing["stock_codes"])[0].argmax(dim=-1)
+                native_logits, _, native_detail = emit(adapter, anchor, timing["stock_codes"])
+                native_codes = native_logits.argmax(dim=-1)
             target, focus, edit = mapped_focus_codes(anchor, timing, labels, native_codes)
             weights = torch.ones_like(target, dtype=torch.float32)
             weights[focus] = args.word_weight
-            fitted = fit(adapter, anchor, scale, target, None, args.steps, args.rate, 0.,
-                         code_weights=weights, frame_mask=edit)
+            protection = ~focus if args.protect_context else None
+            fitted = fit(adapter, anchor, scale, target, native_detail, args.steps, args.rate,
+                         .15 if args.protect_context else 0., code_weights=weights, frame_mask=edit,
+                         protected_codes=protection)
             if not torch.equal(fitted[~edit], anchor[~edit]):
                 raise RuntimeError(f"Fit changed frames outside the original word clock for {key}")
             _atomic(file, lambda stream: stream.write(save({"frames": fitted.cpu().contiguous()})))
+            fitted_metrics = metrics(adapter, fitted, target, focus)
+            if args.protect_context and fitted_metrics["outside_code_exact"] != fitted_metrics["outside_codes"]:
+                raise RuntimeError(f"Protected fit changed original surrounding speech codes for {key}")
             row = {"id": key, "focus": case["focus"], "role": case["role"], "editable_frames": int(edit.sum()),
                    "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
                    "native_target_metrics": metrics(adapter, anchor, target, focus),
                    "arms": {ARM: {"file": file.name, "sha256": digest(file), "frames": len(fitted),
-                                  **metrics(adapter, fitted, target, focus)}}}
+                                  **fitted_metrics}}}
             _atomic(receipt, lambda stream: stream.write((json.dumps(row, allow_nan=False) + "\n").encode()))
         rows.append(row)
         result = row["arms"][ARM]
@@ -213,6 +219,8 @@ def main():
     parser.add_argument("--steps", type=int, default=36)
     parser.add_argument("--rate", type=float, default=.055)
     parser.add_argument("--word-weight", type=float, default=4.)
+    parser.add_argument("--protect-context", action="store_true",
+                        help="Prefer original surrounding codes and preserve their acoustic residual")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if (args.phase == "render" and not (args.fit and args.fit_summary_sha256)
@@ -230,6 +238,8 @@ def main():
         "steps": args.steps, "rate": args.rate, "word_weight": args.word_weight,
         "planned_recordings": [case["id"] for _, case, _, _ in records], "excluded_pairs": excluded,
     }
+    if args.protect_context:
+        contract["context_protection"] = {"outside_code_errors": 0, "outside_residual_weight": .15}
     if args.phase == "register":
         write_json(args.out, contract)
         return

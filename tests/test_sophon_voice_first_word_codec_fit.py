@@ -62,3 +62,23 @@ def test_word_clock_maps_across_the_native_dropped_slot():
     assert torch.equal(codes[~focus], stock[~focus])
     assert codes[focus].tolist() == [31, 31, 32, 32]
     assert edit.nonzero().flatten().tolist() == [5, 6]
+
+
+def test_protected_codes_win_when_target_and_neighbor_conflict(monkeypatch):
+    def coupled_logits(_adapter, frames, _count):
+        value = frames[0, 0]
+        return torch.stack((value, -value)).expand(2, -1), None, frames.expand(4, 1)
+
+    monkeypatch.setattr(targets, "emit", coupled_logits)
+    anchor = torch.tensor([[0.05]])
+    labels = torch.tensor([1, 0])
+    weights = torch.tensor([4., 1.])
+    residual = anchor.expand(4, 1)
+
+    unconstrained = targets.fit(None, anchor, torch.ones_like(anchor), labels, None, 4, .05, 0.,
+                                code_weights=weights)
+    preserved = targets.fit(None, anchor, torch.ones_like(anchor), labels, residual, 4, .05, .15,
+                            code_weights=weights, protected_codes=torch.tensor([False, True]))
+
+    assert unconstrained.item() < 0
+    assert preserved.item() >= 0

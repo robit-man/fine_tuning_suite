@@ -72,13 +72,23 @@ def code_margins(logits, labels):
 
 
 def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *, code_weights=None, code_margin=None,
-        initial=None, frame_mask=None):
+        initial=None, frame_mask=None, protected_codes=None):
     if code_weights is not None and (code_weights.shape != labels.shape or code_weights.device != labels.device
                                      or not torch.isfinite(code_weights).all() or (code_weights <= 0).any()):
         raise ValueError("codec target weights must be finite positive values on the target frame grid")
     if frame_mask is not None and (frame_mask.dtype != torch.bool or frame_mask.shape != anchor.shape[:1]
                                    or frame_mask.device != anchor.device or not torch.any(frame_mask)):
         raise ValueError("frame updates need a nonempty Boolean mask on the native frame grid")
+    if protected_codes is not None and (protected_codes.dtype != torch.bool or protected_codes.shape != labels.shape
+                                       or protected_codes.device != labels.device or not torch.any(protected_codes)
+                                       or torch.all(protected_codes)):
+        raise ValueError("protected codes need a Boolean mask with supervised and retained positions")
+    residual_mask = (protected_codes.repeat_interleave(2)
+                     if protected_codes is not None and residual_weight else None)
+    if residual_mask is not None:
+        if target is None or target.shape[0] != len(residual_mask):
+            raise ValueError("protected acoustic residual must match the native mel grid")
+        target = target[residual_mask]
     normalizer = code_weights.sum() if code_weights is not None else None
     adjustment = torch.zeros_like(anchor)
     if initial is not None:
@@ -90,7 +100,7 @@ def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *,
         adjustment = normalized.clamp(-.999999, .999999).atanh()
     adjustment.requires_grad_(True)
     optimizer = torch.optim.Adam([adjustment], lr=rate)
-    best = (0, float("inf"))
+    best = None
     fitted = None
     for step in range(steps + 1):
         optimizer.zero_grad()
@@ -109,11 +119,16 @@ def fit(adapter, anchor, scale, labels, target, steps, rate, residual_weight, *,
             token_losses = (code_margin - margins).clamp_min(0).square()
         loss = token_losses.mean() if code_weights is None else (token_losses * code_weights).sum() / normalizer
         if residual_weight:
-            loss = loss + residual_weight * F.mse_loss(detail, target)
+            measured = detail if residual_mask is None else detail[residual_mask]
+            loss = loss + residual_weight * F.mse_loss(measured, target)
         loss = loss + .02 * local.square().mean()
         value = float(loss.detach())
-        score = errors, value
-        if torch.isfinite(loss.detach()) and (fitted is None or score < best):
+        if protected_codes is not None:
+            mismatch = logits.detach().argmax(-1) != labels
+            score = int(mismatch[protected_codes].sum()), int(mismatch[~protected_codes].sum()), value
+        else:
+            score = errors, value
+        if torch.isfinite(loss.detach()) and (best is None or score < best):
             best, fitted = score, frames.detach().clone()
         if step < steps:
             loss.backward()

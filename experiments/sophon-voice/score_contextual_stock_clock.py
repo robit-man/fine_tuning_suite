@@ -5,6 +5,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 import re
+import wave
 
 from audit_opening_breath import digest, read_pinned, write_json
 from score_contextual_shared_eval import local_recognition, pinned
@@ -14,14 +15,47 @@ from training_suite.evals.transcription import word_error_rate
 ARMS = ("stock", "word-local")
 
 
-def prepare(work, human):
-    render = pinned(work / "render" / "manifest.json", work / "results.sha256")
-    fit = pinned(work / "fit" / "summary.json", work / "results.sha256")
+def validate_plan(work, render, fit):
     plan = pinned(work / "plan.json", work / "input-pins.sha256")
     if ([row["id"] for row in render["rows"]] != plan["planned_recordings"]
             or render["fit_summary_sha256"] != digest(work / "fit" / "summary.json")
             or any(plan[key] != fit[key] or plan[key] != render[key] for key in plan)):
         raise ValueError("The matched render does not follow the registered training plan")
+    return plan
+
+
+def certify_render(work, fit_pins):
+    """Verify a complete render independently of the exit status of its GPU wrapper."""
+    render_path = work / "render" / "manifest.json"
+    fit_path = work / "fit" / "summary.json"
+    render_digest = digest(render_path)
+    render = read_pinned(render_path, render_digest)
+    fit = pinned(fit_path, fit_pins)
+    plan = validate_plan(work, render, fit)
+    archive = Path(plan["selection_path"]).parent / "latent"
+    native = read_pinned(archive / "summary.json", plan["native_summary_sha256"])
+    stock = {row["id"]: row for row in native["rows"]}
+    for row in render["rows"]:
+        baseline = stock[row["id"]]
+        if not baseline["native_replay_exact"] or tuple(row["arms"]) != ARMS:
+            raise ValueError(f"Missing exact original paired replay for {row['id']}")
+        for arm, item in row["arms"].items():
+            path = (work / "render" / item["file"]).resolve(strict=True)
+            if (not path.is_relative_to(work / "render") or digest(path) != item["sha256"]
+                    or (arm == "stock" and item["sha256"] != baseline["waveform_sha256"])):
+                raise ValueError(f"Native or candidate PCM bytes differ for {row['id']}/{arm}")
+            with wave.open(str(path), "rb") as stream:
+                if ((stream.getframerate(), stream.getnchannels(), stream.getsampwidth()) != (24000, 1, 2)
+                        or stream.getnframes() != item["samples"] or item["samples"] != baseline["replay_samples"]):
+                    raise ValueError(f"Native PCM geometry differs for {row['id']}/{arm}")
+    return {"recordings_per_arm": len(render["rows"]), "fit_summary_sha256": render["fit_summary_sha256"],
+            "render_manifest_sha256": render_digest}
+
+
+def prepare(work, human):
+    render = pinned(work / "render" / "manifest.json", work / "results.sha256")
+    fit = pinned(work / "fit" / "summary.json", work / "results.sha256")
+    plan = validate_plan(work, render, fit)
     selection_path = Path(plan["selection_path"])
     selection = read_pinned(selection_path, plan["selection_sha256"])
     selected = {row["id"]: row for row in selection["cases"]}
@@ -122,13 +156,20 @@ def summarize(work):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="phase", required=True)
+    certify = commands.add_parser("certify")
+    certify.add_argument("work", type=Path)
+    certify.add_argument("out", type=Path)
+    certify.add_argument("--fit-pins", type=Path)
     setup = commands.add_parser("prepare")
     setup.add_argument("work", type=Path)
     setup.add_argument("human", type=Path)
     report = commands.add_parser("summarize")
     report.add_argument("work", type=Path)
     args = parser.parse_args()
-    if args.phase == "prepare":
+    if args.phase == "certify":
+        work = args.work.resolve()
+        write_json(args.out, certify_render(work, args.fit_pins or work / "scaled.sha256"))
+    elif args.phase == "prepare":
         prepare(args.work.resolve(), args.human.resolve())
     else:
         summarize(args.work.resolve())

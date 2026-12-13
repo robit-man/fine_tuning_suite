@@ -73,11 +73,12 @@ def observe(args):
                 elapsed -= min(elapsed, 60 * args.typical_typed_minutes)
             acoustic_left = max(0, args.acoustic_cases - len(acoustic))
             acoustic_seconds = max(0., elapsed) * acoustic_left / len(acoustic)
+            baseline = getattr(args, "typed_baseline", "the prior matched evaluation's pace")
             minutes = max(1, ceil((acoustic_seconds + typed_seconds) / 60))
             note = (f"{len(acoustic)}/{args.acoustic_cases} acoustic, {', '.join(forecast)}. "
                     f"Estimate includes about {ceil(acoustic_seconds / 60)} min of acoustic generation "
                     f"at this run's pace and {ceil(typed_seconds / 60)} min of typed checks "
-                    "at the prior matched evaluation's pace.")
+                    f"based on {baseline}.")
             client.call("/api/stage", {"curriculum": curriculum, "stage": stage,
                                        "remaining_minutes": minutes, "remaining_workflow": args.owner, "note": note})
         time.sleep(30)
@@ -93,4 +94,6 @@ if __name__ == "__main__":
     parser.add_argument("--acoustic-cases", type=int, default=138)
     parser.add_argument("--cases-per-arm", type=int, default=24)
     parser.add_argument("--typical-typed-minutes", type=float, required=True)
+    parser.add_argument("--typed-baseline", default="the prior matched evaluation's pace",
+                        help="Describe the measured lane used for the typed estimate")
     observe(parser.parse_args())

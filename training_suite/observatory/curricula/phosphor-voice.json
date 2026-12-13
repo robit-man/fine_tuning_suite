@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 563,
+  "revision": 564,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1764,8 +1764,8 @@
     {
       "id": "delivery-native-spoken-intent-public-sequence-dispatch-timing",
       "title": "Compare original BF16 dispatch latency on matched spoken inputs",
-      "status": "waiting",
-      "note": "Use the same candidate adapter, native audio codec, host expert count and replay profile with opt-in fused BF16 dispatch for resident experts and single-token direct host transfers. Compare only server-verified identical committed PCM. Preserve tool effects and recorded playout as separate checks."
+      "status": "done",
+      "note": "Completed all four recorded cases and released both scopes. Two server-native commits matched byte for byte, and neither pair had first-client PCM timestamps in both arms. One matched optimized case reached client PCM at 48.1 seconds with no requested action. The other issued six unrequested calls on a conversational control. There is no qualified latency improvement or release candidate."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",

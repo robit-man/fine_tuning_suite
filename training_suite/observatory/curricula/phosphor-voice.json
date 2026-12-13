@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 355,
+  "revision": 356,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1011,7 +1011,7 @@
       "id": "delivery-native-pause-multiple-boundary-collection",
       "title": "Collect matched human readings across multiple sentence breaks",
       "status": "waiting",
-      "note": "Registered 18 training and six optimizer passages across the six existing styles. The original router confirmed 78 boundaries, 54 after the first break. Await original neutral and directed takes from disjoint reader groups, then qualify landmarks with both word clocks."
+      "note": "The authenticated report offers the 18 training and six optimizer passages. The original router confirmed 78 boundaries, 54 after the first break. A browser fixture verified capture and import. Human returns are at 0 of 24. Qualify the paired human recordings with both word clocks before fitting."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",

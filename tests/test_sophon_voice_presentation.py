@@ -47,6 +47,15 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     (reviewer / "organizer-key.json").write_text("private answer key")
     receipt = tmp_path / "approved-packet.json"
     receipt.write_text(json.dumps({"files": {name: digest(reviewer / name) for name in assets}}))
+    recorder = tmp_path / "recorder"
+    recorder.mkdir()
+    recorder_assets = {"index.html", "registration.json", "recording-packet.js", "recording-worklet.js",
+                       "observatory.css", "report.css"}
+    for name in recorder_assets | {"capture.json"}:
+        (recorder / name).touch()
+    recording_receipt = tmp_path / "approved-recorder.json"
+    recording_files = {name: digest(recorder / name) for name in recorder_assets}
+    recording_receipt.write_text(json.dumps({"files": recording_files}))
     spec = {"schema": 1, "title": "Pinned voice", "date": "2026-12-11", "scope": "Fixed-frame replay",
             "summary": "Replay summary", "setup": [], "arms": {"baseline": "Stock", "candidate": "Trained"},
             "method": [], "qualifications": [],
@@ -62,7 +71,10 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
                       "tracks": [{"path": sample.name, "label": "Stock", "sha256": digest(sample)}]}]},
             "listening_reviews": [{"id": "stress-check", "directory": reviewer.name,
                                    "title": "Stress & clarity", "description": "Rate the marked word",
-                                   "receipt": {"path": receipt.name, "sha256": digest(receipt)}}]}
+                                   "receipt": {"path": receipt.name, "sha256": digest(receipt)}}],
+            "recording_packets": [{"id": "matched-readings", "directory": recorder.name,
+                                   "title": "Pacing readings", "description": "Record paired takes",
+                                   "receipt": {"path": recording_receipt.name, "sha256": digest(recording_receipt)}}]}
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(spec))
     result = tmp_path / "report"
@@ -83,6 +95,16 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     assert (packet / "audio/take-001.wav").read_bytes() == sample.read_bytes()
     assert 'href="listening/stress-check/index.html">Stress &amp; clarity</a>' in html
     assert json.loads(published)["listening_reviews"][0]["receipt_sha256"] == digest(receipt)
+    assert 'href="recordings/matched-readings/index.html">Pacing readings</a>' in html
+    assert {p.name for p in (result / "recordings/matched-readings").iterdir()} == recorder_assets
+    recording_receipt.write_text(json.dumps({"files": {**recording_files, "capture.json": digest(recorder / "capture.json")}}))
+    bad_spec = {**spec, "recording_packets": [{**spec["recording_packets"][0], "receipt": {
+        "path": recording_receipt.name, "sha256": digest(recording_receipt)}}]}
+    bad_manifest = tmp_path / "invalid-recording-manifest.json"
+    bad_manifest.write_text(json.dumps(bad_spec))
+    with pytest.raises(ValueError, match="registered microphone worksheet assets"):
+        build(bad_manifest, tmp_path / "private-recording", tmp_path)
+    recording_receipt.write_text(json.dumps({"files": recording_files}))
     (reviewer / "audio/take-001.wav").write_bytes(b"edited sample")
     with pytest.raises(ValueError, match="Unexpected SHA-256"):
         build(manifest, tmp_path / "corrupt-review", tmp_path)

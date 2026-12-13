@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matched readings | Voice evaluation</title>
+  <link rel="stylesheet" href="observatory.css">
+  <link rel="stylesheet" href="report.css">
+  <script type="module" src="recording-packet.js"></script>
+</head>
+<body>
+  <header class="bar"><a class="brand" href="../../index.html"><span class="mark" aria-hidden="true"></span>Voice evaluation</a></header>
+  <main class="grid evaluation-grid">
+    <section class="col" aria-labelledby="title">
+      <section class="card curriculum">
+        <h1 class="cur-title" id="title">Matched readings</h1>
+        <p>Read the same passage twice using the two delivery instructions. Keep the words as written. A take runs for up to 24 seconds.</p>
+        <div class="actions">
+          <label>Reader code <input id="reader" type="text" maxlength="40" autocomplete="off" required></label>
+          <label>Reader group <select id="group"><option value="train">Training</option><option value="dev">Optimizer check</option></select></label>
+          <label>Passage <select id="passage"></select></label>
+        </div>
+        <p class="utterance" id="text"></p>
+        <div class="takes">
+          <div class="take"><strong>Neutral take</strong><p>Read conversationally in your usual voice.</p>
+            <button type="button" id="record-neutral" class="primary" disabled>Record neutral</button>
+            <audio id="play-neutral" aria-label="Play neutral take" controls hidden></audio></div>
+          <div class="take"><strong>Directed take</strong><p id="direction"></p>
+            <button type="button" id="record-directed" class="primary" disabled>Record directed</button>
+            <audio id="play-directed" aria-label="Play directed take" controls hidden></audio></div>
+        </div>
+        <div class="actions">
+          <button type="button" id="stop-recording" class="control" disabled>Stop recording</button>
+          <button type="button" id="download-recordings" class="control" disabled>Download paired recordings</button>
+        </div>
+        <p id="recording-status" role="status">Loading the registered passages…</p>
+      </section>
+    </section>
+    <aside class="col" aria-label="Recording instructions">
+      <section class="card methods">
+        <h2>Recording progress</h2>
+        <p id="pair-count"></p>
+        <p>Use the reader code and group assigned by the organizer. Return the downloaded archive to them. Recordings stay in this tab until you download them.</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

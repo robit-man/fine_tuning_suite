@@ -49,6 +49,20 @@ Use `word_stress_review.py prepare` with a pinned manifest containing a `cases` 
 
 `prepare` takes `--manifest`, `--manifest-sha256`, `--out` and `--key`. Keep the key outside the reviewer directory. Reviewers listen at a fixed system volume and choose the stronger syllable, even stress, or unclear speech. Have each person return their own packet-bound CSV. Run `word_stress_review.py score` with `--key`, `--key-sha256`, `--ratings` and `--out`. The result gives complete denominators by registered source group and keeps even, unclear, and unrated recordings distinct. Treat dictionary and prompt expectations as comparison labels. Human stress agreement and voice naturalness require their own listener evidence.
 
+### Collect matched pacing readings
+
+From the suite checkout, build a microphone worksheet from a pinned `prepare_matched_boundary_reads.py register` result.
+
+```bash
+PYTHONPATH="$PWD" python3 experiments/sophon-voice/presentation/prepare_recording_packet.py \
+  --registration /path/to/registration.json --registration-sha256 "$REGISTRATION_SHA256" \
+  --out /path/to/recording-packet
+```
+
+Add it to `recording_packets` in the report manifest using `id`, `title`, `description`, `directory` and the generated `receipt` path and SHA-256. Serve the generated report through the authenticated lab. Share the preview link and have readers open **Record matched readings**.
+
+Assign each reader one code and one group. The worksheet records neutral and directed takes at the browser capture rate and exports complete pairs in a tar archive with `capture.json` and the original WAVs. Readers keep the tab open until they download. Extract returned archives into a private directory, verify the hashes in the manifest and combine records against the original registration. Use `prepare_matched_boundary_reads.py prepare` to qualify the matched corpus before measuring both word clocks. Keep browser fixture archives out of the returned readings.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

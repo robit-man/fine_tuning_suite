@@ -27,6 +27,8 @@ REVIEW_ASSET_SETS = (
     REVIEW_COMMON_ASSETS | {"blind-review.js"},
     REVIEW_COMMON_ASSETS | {"point-cue-review.css", "point-cue-review.js"},
 )
+RECORDING_ASSETS = {"index.html", "recording-packet.js", "recording-worklet.js",
+                    "registration.json", "observatory.css", "report.css"}
 
 
 def pinned(path, checksum):
@@ -178,14 +180,46 @@ def publish_listening_reviews(reviews, root, output):
             raise ValueError("A listening review receipt must contain only the reviewer assets and WAV files")
         destination = output / "listening" / name
         (destination / "audio").mkdir(parents=True)
-        for path, checksum in files.items():
-            original = source / path
-            if original.is_symlink() or not original.resolve().is_relative_to(source):
-                raise ValueError("Listening review assets must be contained in the reviewer directory")
-            (destination / path).write_bytes(pinned(original, checksum))
+        publish_packet_assets(source, destination, files)
         published.append({**{key: review[key] for key in ("id", "title", "description")},
                           "path": f"listening/{name}/index.html", "receipt_sha256": receipt["sha256"]})
     return published
+
+
+def publish_packet_assets(source, destination, files):
+    for path, checksum in files.items():
+        original = source / path
+        if original.is_symlink() or not original.resolve().is_relative_to(source):
+            raise ValueError("Packet assets must be contained in their registered directory")
+        (destination / path).write_bytes(pinned(original, checksum))
+
+
+def publish_recording_packets(packets, root, output):
+    published = []
+    for packet in packets:
+        name = packet["id"]
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
+            raise ValueError("Use a lowercase recording packet ID with letters, digits and hyphens")
+        source = (root / packet["directory"]).resolve(strict=True)
+        receipt = packet["receipt"]
+        files = json.loads(pinned(root / receipt["path"], receipt["sha256"]))["files"]
+        if files.keys() != RECORDING_ASSETS:
+            raise ValueError("A recording packet may publish only the registered microphone worksheet assets")
+        destination = output / "recordings" / name
+        destination.mkdir(parents=True)
+        publish_packet_assets(source, destination, files)
+        published.append({**{key: packet[key] for key in ("id", "title", "description")},
+                          "path": f"recordings/{name}/index.html", "receipt_sha256": receipt["sha256"]})
+    return published
+
+
+def render_recording_packets(packets):
+    if not packets:
+        return ""
+    entries = "".join(f'<li><strong><a href="{escape(packet["path"], quote=True)}">{escape(packet["title"])}</a></strong>'
+                      f'<span>{escape(packet["description"])}</span></li>' for packet in packets)
+    return ('<details class="panel report-section" id="recordings" open><summary>Record matched readings</summary>'
+            f'<div class="card methods"><ul class="qualification">{entries}</ul></div></details>')
 
 
 def render_listening_reviews(reviews):
@@ -238,19 +272,23 @@ def build(manifest, output, root):
         directory.mkdir()
         examples = publish_audio(spec["audio"]["examples"], records, root, directory)
         reviews = publish_listening_reviews(spec.get("listening_reviews", []), root, directory)
+        recordings = publish_recording_packets(spec.get("recording_packets", []), root, directory)
         data = {"schema": 1, "manifest_sha256": sha256(raw).hexdigest(),
                 **{name: spec[name] for name in ("title", "date", "scope", "setup", "method", "qualifications")},
                 "verdict": status, "sources": provenance, "metrics": rows,
                 "selection": spec["audio"]["selection"], "examples": examples}
         if reviews:
             data["listening_reviews"] = reviews
+        if recordings:
+            data["recording_packets"] = recordings
         (directory / "results.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         template = Template((ASSETS / "report.html").read_text(encoding="utf-8"))
         page = template.substitute(title=escape(spec["title"]), date=escape(spec["date"]), scope=escape(spec["scope"]),
                                    summary=escape(spec["summary"]), status=status, stage=stage, setup=facts,
                                    metrics=render_metrics(rows, spec["arms"]), examples=render_audio(examples),
                                    selection=escape(spec["audio"]["selection"]), method=methods, qualifications=pending,
-                                   sources=sources, listening_reviews=render_listening_reviews(reviews))
+                                   sources=sources, listening_reviews=render_listening_reviews(reviews),
+                                   recording_packets=render_recording_packets(recordings))
         (directory / "index.html").write_text(page, encoding="utf-8")
         for published, source in OBSERVATORY_ASSETS.items():
             shutil.copyfile(OBSERVATORY_STATIC / source, directory / published)

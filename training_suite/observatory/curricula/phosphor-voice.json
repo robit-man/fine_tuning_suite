@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 548,
+  "revision": 551,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2618,6 +2618,18 @@
       "title": "Fit whisper bands for the weakest training objective",
       "status": "failed",
       "note": "The maximin fit reproduced all 26 original neutral packets and chose the same band updates in all four folds. Half-strength transcript loss remained above the guard. The per-script audit found zero of 72 directions with all four improvements in every fold. Retained the guard and verified GPU 2 release."
+    },
+    {
+      "id": "parity-native-whisper-training-source-expansion",
+      "title": "Expand the matched neutral and whisper training recordings",
+      "status": "running",
+      "note": "Verified 224 new matched neutral–whisper pairs from the two established training actors, excluding earlier source audio and scripts. Both word clocks are screening all 448 originals before optimizer admission."
+    },
+    {
+      "id": "parity-native-whisper-capture-expanded-anchors",
+      "title": "Capture original Talker packets for newly screened whisper training pairs",
+      "status": "waiting",
+      "note": "Wait for both word clocks. For each admitted script, render and replay the pinned neutral Talker PCM, save its native mel frames and HiFT windows, and verify the spoken word offsets before training. The broker admits a separate scoped GPU only when there is room."
     },
     {
       "id": "voice-evaluation-presentation",

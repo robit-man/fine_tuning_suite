@@ -48,6 +48,7 @@ class NativeFrames:
 @dataclass(frozen=True)
 class Utterance(NativeFrames):
     labels: Tensor
+    focus: Tensor | None = None
 
 
 def load_manifest(path: Path, expected: str) -> dict:
@@ -145,7 +146,28 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
             raise ValueError("registered cue targets must contain the original compiled text memory")
     hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer,
                                   text_memory=memory.get("text_memory"), condition=memory.get("text_condition"))
-    return Utterance(hidden, stock, fitted, labels)
+    focus = None
+    if "focus_code_indices" in pair:
+        focus, focus_frames = focus_masks(pair["focus_code_indices"], len(labels), len(fitted), fitted.device)
+        fitted = torch.where(focus_frames[:, None], fitted, stock)
+    return Utterance(hidden, stock, fitted, labels, focus)
+
+
+def focus_masks(indices, codes, frames, device):
+    """Map verified human word codes onto their original Talker frame slots."""
+    if (not isinstance(indices, list) or not 0 < len(indices) < codes
+            or any(type(index) is not int for index in indices)
+            or sorted(set(indices)) != indices or indices[0] < 0 or indices[-1] >= codes):
+        raise ValueError("Focused pronunciation supervision needs distinct word and surrounding code positions")
+    slots = torch.arange(frames * 4, device=device)
+    code_frames = slots[slots % 26 != 25][:codes] // 4
+    if len(code_frames) != codes:
+        raise ValueError("Focused pronunciation positions exceed the native emission clock")
+    focus = torch.zeros(codes, dtype=torch.bool, device=device)
+    focus[indices] = True
+    focus_frames = torch.zeros(frames, dtype=torch.bool, device=device)
+    focus_frames[code_frames[focus]] = True
+    return focus, focus_frames
 
 
 def read_rehearsal_source(registration, audit, human_split):
@@ -248,21 +270,51 @@ def predict(projection, utterance, scale, tail):
     return utterance.stock + projection_frame_delta(projection(utterance.hidden), scale, tail)
 
 
+def focused_codec_terms(adapter, logits, utterance):
+    focus = utterance.focus
+    with torch.no_grad():
+        stock = emit(adapter, utterance.stock, len(utterance.labels))[0][~focus]
+    target = F.cross_entropy(logits[focus], utterance.labels[focus])
+    outside = F.kl_div(logits[~focus].float().log_softmax(-1), stock.float().log_softmax(-1),
+                       reduction="batchmean", log_target=True)
+    return target, outside
+
+
 @torch.no_grad()
 def evaluate(projection, utterances, adapter, scale, tail, *, human_latent_weight=1.):
-    residual = lexical = 0.
-    codes = exact = 0
+    residual = lexical = selection_codec = 0.
+    focus_nll = outside_native_kl = 0.
+    codes = exact = focus_exact = focus_codes = outside_codes = 0
     for utterance in utterances:
         predicted = utterance.stock if projection is None else predict(projection, utterance, scale, tail)
         residual += F.smooth_l1_loss(predicted / scale, utterance.fitted / scale).item()
         logits = emit(adapter, predicted, len(utterance.labels))[0]
-        lexical += F.cross_entropy(logits, utterance.labels, reduction="sum").item()
-        exact += int((logits.argmax(-1) == utterance.labels).sum())
-        codes += len(utterance.labels)
+        size = len(utterance.labels)
+        cross_entropy = F.cross_entropy(logits, utterance.labels, reduction="sum").item()
+        lexical += cross_entropy
+        correct = logits.argmax(-1) == utterance.labels
+        exact += int(correct.sum())
+        codes += size
+        if utterance.focus is None:
+            selection_codec += cross_entropy
+        else:
+            focus_count = int(utterance.focus.sum())
+            target, outside = focused_codec_terms(adapter, logits, utterance)
+            selection_codec += size * float(target + outside)
+            focus_codes += focus_count
+            outside_codes += size - focus_count
+            focus_exact += int(correct[utterance.focus].sum())
+            focus_nll += focus_count * float(target)
+            outside_native_kl += (size - focus_count) * float(outside)
     latent = residual / len(utterances)
     cross_entropy = lexical / codes
-    return {"latent_huber": latent, "codec_cross_entropy": cross_entropy, "exact_codes": exact, "codes": codes,
-            "selection_loss": human_latent_weight * latent + .1 * cross_entropy, "utterances": len(utterances)}
+    metrics = {"latent_huber": latent, "codec_cross_entropy": cross_entropy, "exact_codes": exact, "codes": codes,
+               "selection_loss": human_latent_weight * latent + .1 * (selection_codec / codes),
+               "utterances": len(utterances)}
+    if focus_codes:
+        metrics.update(focus_codes=focus_codes, focus_exact_codes=focus_exact, focus_cross_entropy=focus_nll / focus_codes,
+                       outside_codes=outside_codes, outside_native_kl=outside_native_kl / outside_codes)
+    return metrics
 
 
 def evaluate_rehearsal(projection, pools, adapter, scale, tail):
@@ -306,7 +358,9 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
     loss += .02 * ((predicted - utterance.stock) / scale).square().mean()
     if codec_weight:
         logits = emit(adapter, predicted, len(utterance.labels))[0]
-        loss += codec_weight * F.cross_entropy(logits, utterance.labels)
+        terms = (F.cross_entropy(logits, utterance.labels) if utterance.focus is None
+                 else sum(focused_codec_terms(adapter, logits, utterance)))
+        loss += codec_weight * terms
     loss.backward()
     if replay is not None:
         prediction = predict(projection, replay, scale, tail)

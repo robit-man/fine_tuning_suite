@@ -307,6 +307,57 @@ def test_supervised_talker_optimizer_continues_exactly_across_boundary(tmp_path,
     assert resumed["files"]["weights"]["sha256"] == uninterrupted["files"]["weights"]["sha256"]
 
 
+def test_shared_talker_focus_loss_targets_word_and_preserves_native_background(monkeypatch):
+    import torch
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    import fit_shared_talker as fit
+
+    code_mask, frame_mask = fit.focus_masks([23, 27], 28, 8, torch.device("cpu"))
+    assert code_mask.nonzero().flatten().tolist() == [23, 27]
+    assert frame_mask.nonzero().flatten().tolist() == [5, 7]
+
+    stock = torch.tensor([[4., 0.], [4., 0.], [0., 4.]])
+    labels = torch.tensor([1, 1, 0])
+    focus = torch.tensor([False, True, False])
+    example = fit.Utterance(stock, stock, stock, labels, focus)
+    monkeypatch.setattr(fit, "emit", lambda adapter, frames, count: (frames, None, None))
+    baseline, background = fit.focused_codec_terms(None, stock, example)
+    changed = stock.clone()
+    changed[1] = changed[1].flip(0)
+    target, unchanged_background = fit.focused_codec_terms(None, changed, example)
+    assert target < baseline
+    assert unchanged_background.item() == pytest.approx(background.item())
+
+    changed[0] = changed[0].flip(0)
+    same_target, changed_background = fit.focused_codec_terms(None, changed, example)
+    assert same_target.item() == pytest.approx(target.item())
+    assert changed_background > background
+
+
+def test_contextual_target_arm_selection_excludes_held_cases(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    from assemble_contextual_shared_fit import score_arms
+
+    records, pairs = [], []
+    for arm in ("stock", "uniform", "word-weighted"):
+        for part in ("train", "held"):
+            correct = (arm == "uniform" and part == "train") or (arm == "word-weighted" and part == "held")
+            ids = []
+            for index in range(2):
+                key = f"{part}-{index}"
+                ids.append(f"{key}-{arm}")
+                records.append({"id": ids[-1], "anchor_case": key, "arm": arm,
+                                "consensus": "target" if correct else "other",
+                                "lexical": {clock: {"edits": 0, "exact_local_words": True}
+                                            for clock in ("ctc", "whisper")}})
+            pairs.append({"arm": arm, "cases": ids, "both_roles_supported": correct})
+    selected, evidence = score_arms({"records": records, "pair_results": pairs}, {"train-0", "train-1"})
+    assert selected == "uniform"
+    assert evidence["word-weighted"]["correct_pairs"] == 0
+    assert evidence["word-weighted"]["cases"] == 2
+
+
 def test_broker_submission_and_verified_resume_roundtrip(tmp_path, plan, monkeypatch):
     run, registry = prepare_run(tmp_path, plan, monkeypatch)
     ticket, job_id = submit(run, registry, tmp_path)

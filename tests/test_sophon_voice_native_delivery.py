@@ -66,6 +66,33 @@ def test_typed_quotation_observer_keeps_misses_in_the_pass_denominator(tmp_path,
     assert "pass 1/2" in workflow_line(observed)
 
 
+def test_typed_quotation_observer_keeps_parent_active_between_acoustic_arms(tmp_path, monkeypatch):
+    import observe_quotation_typed as observer
+
+    evaluation = tmp_path / "evaluation"
+    evaluation.mkdir()
+    (evaluation / "ready.json").touch()
+    (evaluation / "expression-attempts.jsonl").write_text('{"arm":"frozen"}\n')
+    (evaluation / "typed-frozen.jsonl").write_text('{"id":"match","passed":true}\n')
+    reported = {}
+    statuses = iter((0, 1))
+
+    def report(workflow, **fields):
+        reported[workflow] = fields
+        return {}
+
+    monkeypatch.setattr(observer.client, "report", report)
+    monkeypatch.setattr(observer.client, "call", lambda *args: {})
+    monkeypatch.setattr(observer.subprocess, "run", lambda *args: SimpleNamespace(returncode=next(statuses)))
+    monkeypatch.setattr(observer.time, "sleep", lambda _: None)
+    observer.observe(SimpleNamespace(run=tmp_path, unit="live-evaluation", stage="quoted-role-stage",
+                                     owner="quotation-evaluation", gpu=2, typical_typed_minutes=23,
+                                     cases_per_arm=2, acoustic_cases=4))
+    assert reported["quotation-evaluation"]["status"] == "running"
+    assert reported["quotation-evaluation"]["done"] == 1
+    assert "frozen typed holdout" in reported["quotation-evaluation"]["log"]
+
+
 @pytest.mark.parametrize("admitted", [False, True])
 def test_waveform_review_opens_reserved_cases_only_after_transfer(tmp_path, admitted):
     torch = pytest.importorskip("torch")

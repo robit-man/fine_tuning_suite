@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 376,
+  "revision": 378,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -279,6 +279,18 @@
       "title": "Compare pronunciation, word retention and voice identity on rendered fits",
       "status": "planned",
       "note": "Score all 128 native waveforms across stock, duration seed, uniform and word-weighted arms. Use both independent word clocks, the shared phone teacher, and the pinned speaker model on CPU. Report the focused and surrounding speech results separately."
+    },
+    {
+      "id": "expression-human-contextual-stress-shared-registration",
+      "title": "Register focused shared training with broad rehearsal and held-out words",
+      "status": "done",
+      "note": "Verified 72 broad training and 24 calibration recordings and both existing rehearsal pools. Registered 22 contextual training and six speaker-disjoint calibration recordings. Held out both readings of produce and progress. Both words and their transcripts are absent from training replay."
+    },
+    {
+      "id": "expression-human-contextual-stress-shared-fit",
+      "title": "Train a shared pronunciation projection with native speech retention",
+      "status": "waiting",
+      "note": "Wait for the native render comparison. Use only the 22 registered training recordings to select an inverse target arm that improves complete pronunciation contrasts and preserves word retention. Train the shared projection with the broad corpus and both rehearsal pools after admission."
     },
     {
       "id": "expression-human-contextual-stress-native-baseline",

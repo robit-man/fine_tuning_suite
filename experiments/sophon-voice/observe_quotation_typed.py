@@ -30,6 +30,7 @@ def observe(args):
         active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", args.unit]).returncode == 0
         acoustic = rows(acoustic_path)
         forecast = []
+        typed_running = []
         typed_seconds = 0.
         for arm, path in files.items():
             observed = rows(path)
@@ -44,6 +45,7 @@ def observe(args):
             resources = [f"path:{path}"]
             if status == "running":
                 resources += [f"gpu:{args.gpu}", f"lease:{args.owner}"]
+                typed_running.append(arm)
             fields = {"title": f"Native typed tool holdout · {arm}", "kind": "eval", "curriculum": curriculum,
                       "stage": stage, "status": status, "done": done, "passed": passed, "failed": done - passed,
                       "total": args.cases_per_arm, "unit": "typed cases", "resources": resources}
@@ -59,6 +61,10 @@ def observe(args):
         if not active:
             break
         if acoustic and not (evaluation / "summary.json").exists():
+            if typed_running:
+                lane = ", ".join(typed_running)
+                client.report(args.owner, status="running", done=len(acoustic), total=args.acoustic_cases,
+                              log=f"The {lane} typed holdout is running between the acoustic comparisons.")
             # Acoustic journals stop during the intervening frozen typed lane. Use its estimated
             # duration only after the adapted acoustic journal has begun.
             began = (evaluation / "ready.json").stat().st_mtime

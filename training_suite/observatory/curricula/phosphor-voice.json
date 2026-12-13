@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 515,
+  "revision": 517,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1795,7 +1795,14 @@
       "title": "Train and check playback echo subtraction on Egg's physical microphone",
       "status": "done",
       "estimate_minutes": 5,
-      "note": "A causal filter trained on two physical calibration clips reduced echo by 11.0 dB on a different held recording. Whisper recovered all seven caller words after subtraction in an offline mixture with that held echo. CTC missed both mixtures and the isolated caller. Chromium verified the three WAVs. Live duplex and dual-clock gates remain open."
+      "note": "A causal filter trained on two physical calibration clips reduced echo by 11.0 dB on a different held recording. Whisper recovered all seven caller words after subtraction in the offline mixture. CTC missed both mixtures. Stock VAD still missed the quiet caller, and WebRTC still triggered on residual playback-only audio. Chromium verified the three WAVs. Live duplex and dual-clock gates remain open."
+    },
+    {
+      "id": "delivery-native-pause-playback-aware-trigger",
+      "title": "Train a caller onset detector against held playback spill",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The fitted spectral readout detected the separately recorded caller in the held offline mix 459 ms after insertion and stayed quiet on playback alone. Residual energy alone missed the mixture, and both arms missed the isolated quiet caller. Exact synchronized playback reference and an independent physical caller are required for the next duplex gate."
     },
     {
       "id": "delivery-native-pause-physical-playback-clock",

@@ -12,6 +12,7 @@ from fit_shared_talker import verify_capture_model
 from replay_contextual_word_conditioning import WordConditioningReplay
 from safetensors.torch import load_file, save_file
 from score_contextual_shared_eval import pinned
+from select_contextual_training_targets import target_checks
 
 from training_suite.training.sophon_voice.audit import _verified_sources
 from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
@@ -28,28 +29,59 @@ def code_values(target, edits, arm):
     return target[human].contiguous()
 
 
-def qualified_targets(replay, plan, plan_pin, arm):
+def training_evidence(replay, plan, plan_pin):
     comparison = pinned(replay / "comparison.json", replay / "comparison.sha256")
     manifest_path = replay / "render/manifest.json"
     manifest = pinned(manifest_path, replay / "render.sha256")
     catalog = pinned(replay / "catalog/registration.json", replay / "catalog/acoustic-capture.sha256")
-    rows = [row for row in comparison["rows"] if row["arm"] == arm]
-    stock = {row["anchor_case"]: row["lexical"] for row in comparison["rows"] if row["arm"] == "stock"}
     keys = [row["id"] for row in plan["rows"]]
-    expected = {row["id"]: row["arms"][arm] for row in manifest["rows"]}
-    measured = {row["anchor_case"]: row for row in catalog["cases"] if row["arm"] == arm}
-    if (arm not in comparison["admitted"] or manifest["plan_sha256"] != plan_pin
+    waveforms = {row["id"]: row["arms"] for row in manifest["rows"]}
+    expected = {(key, arm) for key in keys for arm in ARMS}
+    measured = {(row["anchor_case"], row["arm"]): row for row in catalog["cases"]}
+    scores = {(row["anchor_case"], row["arm"]): row for row in comparison["rows"]}
+    if (manifest["plan_sha256"] != plan_pin
             or catalog["manifest_sha256"] != digest(manifest_path)
             or comparison["measurements_sha256"] != digest(replay / "acoustic-results.sha256")
-            or [row["anchor_case"] for row in rows] != keys or any(list(items) != keys for items in (stock, expected, measured))
-            or any(row["consensus"] != "target" or any(
-                not row["lexical"][clock]["exact_local_words"]
-                or row["lexical"][clock]["word_edits"] > stock[row["anchor_case"]][clock]["word_edits"]
-                for clock in ("ctc", "whisper")) for row in rows)
-            or any((measured[key]["sha256"], measured[key]["samples"])
-                   != (expected[key]["sha256"], expected[key]["samples"]) for key in keys)):
+            or list(waveforms) != keys or len(manifest["rows"]) != len(keys)
+            or measured.keys() != expected or scores.keys() != expected
+            or len(catalog["cases"]) != len(expected) or len(comparison["rows"]) != len(expected)
+            or any((measured[key, arm]["sha256"], measured[key, arm]["samples"])
+                   != (waveforms[key][arm]["sha256"], waveforms[key][arm]["samples"]) for key, arm in expected)):
+        raise ValueError("Feature capture requires the complete measured training comparison")
+    return comparison, waveforms, scores
+
+
+def qualified_targets(replay, plan, plan_pin, arm):
+    comparison, waveforms, scores = training_evidence(replay, plan, plan_pin)
+    if arm not in comparison["admitted"] or any(not all(target_checks(scores[key, arm], scores[key, "stock"]).values())
+                                               for key in waveforms):
         raise ValueError("Feature capture requires an exact, fully qualified training replay arm")
-    return expected
+    return {key: {**arms[arm], "arm": arm} for key, arms in waveforms.items()}
+
+
+def paired_targets(replay, plan, plan_pin):
+    comparison, waveforms, scores = training_evidence(replay, plan, plan_pin)
+    admission = pinned(replay / "paired-admission.json", replay / "paired-admission.sha256")
+    stock_keys = {scores[key, "stock"]["id"]: key for key in waveforms}
+    stock_pairs = {(row["reader"], row["focus"]): sorted(stock_keys[case] for case in row["cases"])
+                   for row in comparison["pair_results"] if row["arm"] == "stock"}
+    checked_pairs = {(row["reader"], row["focus"]): sorted(row["ids"]) for row in admission["pairs"]}
+    covered = [key for pair in checked_pairs.values() for key in pair]
+    selected = {row["id"]: row for row in admission["rows"]}
+    paired = {key for row in admission["pairs"] if row["admitted"] for key in row["ids"]}
+    if (admission["plan_sha256"] != plan_pin or admission["render_sha256"] != digest(replay / "render/manifest.json")
+            or admission["comparison_sha256"] != digest(replay / "comparison.json")
+            or stock_pairs != checked_pairs or len(stock_pairs) != len(admission["pairs"])
+            or any(len(pair) != 2 for pair in checked_pairs.values()) or sorted(covered) != sorted(waveforms)
+            or not selected or selected.keys() != paired or len(selected) != len(admission["rows"])):
+        raise ValueError("Feature capture must retain both readings of every admitted training pair")
+    for key, row in selected.items():
+        arm = row["arm"]
+        item = waveforms[key][arm]
+        if ((row["waveform_sha256"], row["samples"]) != (item["sha256"], item["samples"])
+                or not all(target_checks(scores[key, arm], scores[key, "stock"]).values())):
+            raise ValueError(f"Selected training waveform lost its acoustic or lexical qualification for {key}")
+    return {key: {**waveforms[key][row["arm"]], "arm": row["arm"]} for key, row in selected.items()}
 
 
 def render(args):
@@ -74,6 +106,9 @@ def render(args):
             or source["waveform_seed"] != "run_seed_plus_zero_based_panel_index" or source["decoder_steps"] != 2
             or source.get("training_arm") not in (None, "stock") or source["overlay_sha256"] is not None):
         raise ValueError("The phone replay needs the complete, unmodified native training references")
+    if args.export_pairs:
+        reference = paired_targets(work / "vowel-replay", plan, args.plan_sha256)
+    total = len(reference) if reference else len(keys)
     if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
         raise ValueError("The native speech engine differed from its pinned audit")
     verify_capture_model(args.model, audit, None)
@@ -101,6 +136,8 @@ def render(args):
         for registered, index in zip(plan["rows"], indices, strict=True):
             anchor = stock["rows"][index]
             key = registered["id"]
+            if reference and key not in reference:
+                continue
             original = native_dir / f"{key}.safetensors"
             target_path = (code_dir / registered["human_codec_file"]).resolve(strict=True)
             if (registered["source_pcm_sha256"] != anchor["waveform_sha256"]
@@ -116,7 +153,8 @@ def render(args):
                     or (positions < 0).any() or (positions >= anchor["replay_samples"] // 960).any()):
                 raise ValueError(f"Replay target exceeds the native frame or hard-code range for {key}")
             result = {}
-            names = ("stock", args.export_arm) if reference else ARMS
+            chosen = reference[key]["arm"] if reference else None
+            names = tuple(dict.fromkeys(("stock", chosen))) if chosen else ARMS
             for name in names:
                 values = None if name == "stock" else code_values(target, edits, name)
                 trace.begin("stock" if name == "stock" else "word-codes", positions, collect=bool(reference),
@@ -132,20 +170,26 @@ def render(args):
                         ((name == "stock" or not edits) and checksum != anchor["waveform_sha256"])):
                     raise RuntimeError(f"Reference PCM or output clock changed for {key}/{name}")
                 result[name] = {"file": path.name, "sha256": checksum, "samples": len(pcm) // 2}
-                if reference and name == args.export_arm:
+                if reference and name == "stock":
+                    stock_codes = emitted["speech_token"]
+                if name == chosen:
                     count = anchor["replay_samples"] // 960
                     if (checksum != reference[key]["sha256"] or len(pcm) != 2 * reference[key]["samples"]
                             or emitted["speech_token"].shape != (1, count)
                             or emitted["mel_conditioning"].shape != (80, 2 * count)
                             or not torch.isfinite(emitted["mel_conditioning"]).all()):
                         raise RuntimeError(f"Captured features differ from admitted PCM or its clock for {key}")
+                    allowed = positions.tolist() if name != "stock" else []
+                    changed = (emitted["speech_token"] != stock_codes).flatten().nonzero().flatten().tolist()
+                    if not set(changed) <= set(allowed):
+                        raise RuntimeError(f"Qualified training replay changed unregistered codes for {key}")
                     path = args.out / f"{key}.safetensors"
-                    save_file(emitted, str(path))
-                    exported.append({"id": key, "file": path.name, "sha256": digest(path), "codes": count,
+                    save_file({**emitted, "stock_speech_token": stock_codes.clone()}, str(path))
+                    exported.append({"id": key, "arm": name, "file": path.name, "sha256": digest(path), "codes": count,
                                      "waveform_sha256": checksum, "samples": len(pcm) // 2,
-                                     "edited_code_indices": positions.tolist()})
+                                     "edited_code_indices": allowed, "changed_code_indices": changed})
             rows.append({"id": key, "arms": result})
-            print(f"{len(rows)}/{len(keys)} {key} native replay paired", flush=True)
+            print(f"{len(rows)}/{total} {key} native replay paired", flush=True)
     finally:
         trace.hook.remove()
         with core.cv:
@@ -156,9 +200,12 @@ def render(args):
                                             "plan_sha256": args.plan_sha256, "source_sha256": digest(source_path),
                                             "rows": rows})
     if reference:
+        if {row["id"] for row in exported} != reference.keys():
+            raise RuntimeError("The exported features omit qualified training readings")
         write_json(args.out / "targets.json", {"scope": "Training-only byte-exact qualified native vowel-code targets",
                                               "arm": args.export_arm, "plan_sha256": args.plan_sha256,
                                               "comparison_sha256": digest(work / "vowel-replay/comparison.json"),
+                                              "admission_sha256": digest(work / "vowel-replay/paired-admission.json") if args.export_pairs else None,
                                               "native_source_sha256": digest(source_path), "rows": exported})
 
 
@@ -171,5 +218,7 @@ if __name__ == "__main__":
     parser.add_argument("--plan-sha256", required=True)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
-    parser.add_argument("--export-arm", choices=ARMS[1:])
+    export = parser.add_mutually_exclusive_group()
+    export.add_argument("--export-arm", choices=ARMS[1:])
+    export.add_argument("--export-pairs", action="store_true")
     render(parser.parse_args())

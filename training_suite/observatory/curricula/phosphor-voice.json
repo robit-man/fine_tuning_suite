@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 401,
+  "revision": 406,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -414,9 +414,27 @@
     {
       "id": "expression-human-contextual-stress-rehearsal-vowel-replay",
       "title": "Compare vowel-code targets in the earlier pronunciation training families",
-      "status": "waiting",
+      "status": "done",
+      "note": "Scored all 66 waveforms. Stock, word alignment and phone alignment supported 0, 4 and 3 of 11 contrasts respectively. Word alignment lost one exact nearby reading. Phone alignment held both lexical checks. Per-reading admission retained three complete pairs using three stock, one word-aligned and two phone-aligned waveforms."
+    },
+    {
+      "id": "expression-human-contextual-stress-edit-locality",
+      "title": "Test whether the frozen Talker locates sparse pronunciation edits",
+      "status": "failed",
+      "note": "Across four held-family folds, the frozen frame, text, and combined classifiers each found zero of 34 registered candidate vowel slots at a threshold calibrated on the other families. They fired on 1, 28, and 9 other positions respectively over 6,896 emissions. Keep the broad residual inference gate closed."
+    },
+    {
+      "id": "expression-human-contextual-stress-rehearsal-vowel-targets",
+      "title": "Export independently qualified vowel targets from the earlier training readers",
+      "status": "done",
+      "note": "Reproduced all six individually qualified waveforms byte for byte and sealed stock codes, target codes and conditioning. Ten codes changed in the three selected vowel edits, all at registered positions. The exact GPU 1 scope released after the worker exited."
+    },
+    {
+      "id": "expression-human-contextual-stress-reader-expansion",
+      "title": "Find additional contextual pronunciation families across independent readers",
+      "status": "running",
       "estimate_minutes": 10,
-      "note": "Replay all 22 exact training references with both registered alignments under the original clone. Check word retention using the same process as the new-family replay before selecting additional supervision."
+      "note": "The two pinned training inventories yielded nine proposed families. Transcript review selected 16 balanced original recordings from five families. The independent acoustic checks are queued after retrieval. Held families, earlier review speakers and transcripts remained excluded."
     },
     {
       "id": "expression-human-contextual-stress-paired-listening",

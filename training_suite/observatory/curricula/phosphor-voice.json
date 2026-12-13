@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 507,
+  "revision": 510,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -782,16 +782,16 @@
     {
       "id": "expression-human-contextual-terminal-cue-endpoint-panel",
       "title": "Capture separate native phrase endings with terminal laughs and sighs",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 6,
-      "note": "Compare matched plain, laugh and sigh readings of 12 fresh scripts. Verify exact stock replays and both word clocks before reviewing preservation of the audible event."
+      "note": "All 36 original replays were exact. Both word clocks agreed on 14. The frozen acoustic endpoint predicted shorter output on 21 of 24 terminal-cue clips. The contextual laughter readout flagged all five scorable plain controls. A blinded 36-take worksheet awaits two independent reviews."
     },
     {
       "id": "expression-human-contextual-terminal-human-events",
       "title": "Register naturally timed human speech with terminal laughter and sighs",
       "status": "failed",
       "estimate_minutes": 10,
-      "note": "Retrieved 52 original AMI headset clips. A contextual readout detected four of six held laughs with zero alarms on six plain recordings. Both clocks confirmed zero of 26 marked last-word boundaries. No sigh met the source screen. Listening review is required for timing admission."
+      "note": "Retrieved 52 original AMI headset clips. The original and two activity-trained readouts detected four of six held laughs with zero alarms on six plain recordings. Activity and digital silence controls did not reduce five of five alarms on scorable plain generated readings. No sigh met the AMI source screen. Independent cue labels remain necessary."
     },
     {
       "id": "expression-human-contextual-terminal-human-review",
@@ -2446,9 +2446,30 @@
     {
       "id": "parity-native-whisper-scheduled-generation",
       "title": "Qualify graded whisper on fresh scheduled Talker audio",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 14,
-      "note": "The deterministic held-word gate passed. The enrolled 21-script, three-strength native evaluation is waiting for broker admission behind the earlier GPU 2 phases. Require exact neutral PCM, graded voicing and independent word retention on all 63 recorded takes."
+      "note": "All 21 neutral replays were exact and all 63 takes scored. Voicing error fell from 0.76162 to 0.67778 at unit strength, but only 15 of 21 cases strictly ordered their levels. Half-strength CTC and unit-strength Whisper each added three edits over 154 words against a 1.5-point maximum. GPU 2 released."
+    },
+    {
+      "id": "parity-native-whisper-native-training-anchors",
+      "title": "Capture exact Talker mel anchors for the whisper training split",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "Captured all 28 training readings with the pinned original voice, saved their byte-exact decoder mel frames and completed both CPU word clocks. GPU 2 released. All 21 transfer scripts and their speakers stayed excluded."
+    },
+    {
+      "id": "parity-native-whisper-native-anchor-fit",
+      "title": "Fit native and human inputs against matched whisper targets",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Both word clocks admitted 26 of 28 training cases across both actors. The native and human feature fits used the same target frames and actor weights. Both checkpoints are sealed."
+    },
+    {
+      "id": "parity-native-whisper-anchor-development",
+      "title": "Compare both anchored fits through the original Talker packet schedule",
+      "status": "waiting",
+      "estimate_minutes": 12,
+      "note": "Render both fitted feature views at stock, half and full strength on the previously scored 21-prompt development panel. Verify all stock bytes and score the frozen word and voicing rules. Release requires a new disjoint comparison and the physical and listener gates."
     },
     {
       "id": "voice-evaluation-presentation",

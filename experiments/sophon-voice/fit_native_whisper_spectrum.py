@@ -1,18 +1,24 @@
 """Learn a local decoder-mel residual from same-actor neutral and whispered words."""
 
+import re
 from argparse import ArgumentParser
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-import re
 
 import numpy as np
-from sklearn.linear_model import Ridge
 import torch
-
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_native_vocoder_energy import load_model
-from probe_native_whisper_excitation import RATE, active_voicing, read_audio, render_original, wav
+from probe_native_whisper_excitation import (
+    RATE,
+    active_voicing,
+    read_audio,
+    render_original,
+    wav,
+)
+from sklearn.linear_model import Ridge
+
 from training_suite.evals.transcription import word_error_rate
 
 
@@ -59,17 +65,14 @@ def paired_frames(neutral, whispered, words):
     return samples
 
 
-def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
+def fit_residual(examples, alpha, *, balance_actors=False):
     values, targets, weights, coverage = [], [], [], {}
-    actors = Counter(human[key]["actor"] for key in ids) if balance_actors else {}
-    for key in ids:
-        row = human[key]
-        neutral, whisper = (source_mel(row[name]["file"], row[name]["sha256"]) for name in ("neutral", "directed"))
-        matches = paired_frames(neutral, whisper, references[key]["word_anchors"])
+    actors = Counter(actor for _, actor, _ in examples) if balance_actors else {}
+    for key, actor, matches in examples:
         if len(matches) < 3:
             raise ValueError(f"Insufficient matched words for {key}")
         coverage[key] = {"words": len(matches), "frames": sum(len(a) for a, _ in matches)}
-        pair_weight = 1 / (len(actors) * actors[row["actor"]]) if actors else 1 / len(ids)
+        pair_weight = 1 / (len(actors) * actors[actor]) if actors else 1 / len(examples)
         for features, residual in matches:
             values.extend(features)
             targets.extend(residual)
@@ -84,6 +87,15 @@ def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
         "after_mae": float(np.average(np.abs(predicted - response).mean(axis=1), weights=weights)),
         "coverage": coverage,
     }
+
+
+def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
+    examples = []
+    for key in ids:
+        row = human[key]
+        neutral, whisper = (source_mel(row[name]["file"], row[name]["sha256"]) for name in ("neutral", "directed"))
+        examples.append((key, row["actor"], paired_frames(neutral, whisper, references[key]["word_anchors"])))
+    return fit_residual(examples, alpha, balance_actors=balance_actors)
 
 
 def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 352,
+  "revision": 353,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1707,6 +1707,12 @@
       "title": "Measure original Talker cue placement on matched conversational texts",
       "status": "done",
       "note": "Both clocks scored all 45 original-level default-clone waveforms across 21 development texts. Exact words agreed on 4/19 laugh and 0/5 sigh requests, compared with 4/19 and 1/5 paired plain recordings. Ten laugh pairs had usable word timing on both clocks, with median gap increases of 860 ms on Whisper and 1,110 ms on CTC. None of five sigh pairs qualified for a timing comparison. All nine marked energy windows touched a guard edge. Chromium verified all 12 report tracks."
+    },
+    {
+      "id": "expression-standalone-cue-handoff",
+      "title": "Compare isolated native point cues with inline delivery",
+      "status": "done",
+      "note": "The original Talker returned all 11 captures. Both recognizers matched 4 of 4 plain reads, 3 of 4 inline reads and 2 of 4 whole-cue joins. The joins preserved every speech sample and moved median CTC first-word onset from 1020 to 2440 ms. Keep inline rendering. The listening report preserves all 15 WAVs and both recognizer receipts."
     },
     {
       "id": "expression-point-cue-detector",

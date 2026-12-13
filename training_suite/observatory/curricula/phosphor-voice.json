@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 473,
+  "revision": 474,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -720,16 +720,15 @@
     {
       "id": "expression-human-contextual-stress-balanced-reader-readout",
       "title": "Calibrate and assemble expanded two-role pronunciation supervision",
-      "status": "running",
-      "estimate_minutes": 6,
-      "note": "Use the calibrated readout's family-disjoint checks before assembling a matched corpus. Keep both frozen pronunciation contrasts and the new-family transfer cohort reserved."
+      "status": "done",
+      "note": "All 12 family-disjoint folds passed calibration on 94 recordings and 20,195 native positions. Verified the component gradient and sealed 44 supervised pronunciations across 116 total training utterances. The two frozen words remain reserved."
     },
     {
       "id": "expression-human-contextual-stress-balanced-reader-fit",
       "title": "Train native flow on pronunciation corrections and preservation examples",
       "status": "waiting",
       "estimate_minutes": 9,
-      "note": "Wait for calibrated reader admission, then reuse the earlier positive-only flow recipe with the expanded pronunciation targets and the original rehearsal pools."
+      "note": "The 116-update corpus and frozen exclusions passed preflight. The broker has no shared scope at the 8,000 MiB floor. The queued fit will retry without displacing the quotation evaluation or peer allocations."
     },
     {
       "id": "expression-human-contextual-stress-balanced-reader-eval",

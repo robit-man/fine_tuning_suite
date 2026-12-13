@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 521,
+  "revision": 522,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1710,9 +1710,8 @@
     {
       "id": "delivery-native-quotation-conversation-evaluation",
       "title": "Qualify the authentic dialogue fit on the original native and typed gates",
-      "status": "waiting",
-      "estimate_minutes": 200,
-      "note": "Both acoustic arms completed all 69 attempts. Exact fixed-reading words rose from 17/27 frozen to 20/27 adapted. Both arms missed all six verbatim quotations. The frozen typed check passed 20/24 and the adapted typed check is running on the 16,000 MiB GPU scope."
+      "status": "failed",
+      "note": "Both arms completed all 69 acoustic and 24 typed attempts. Typed retention rose from 20/24 to 21/24. Exact fixed reading with registered cue positions rose from 12/27 to 13/27. Both arms missed all six verbatim quotations. The broker confirmed release of the 16,000 MiB GPU 2 scope."
     },
     {
       "id": "delivery-native-spoken-intent-preferences",

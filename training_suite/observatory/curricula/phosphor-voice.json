@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 338,
+  "revision": 339,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1569,6 +1569,13 @@
       "status": "skipped",
       "estimate_minutes": 25,
       "note": "Stopped the waiting five-style supervisor before GPU admission after the laughing supplement qualified. The combined six-style workflow owns the next fit."
+    },
+    {
+      "id": "delivery-native-phrase-energy-guarded-optimizer-review",
+      "title": "Qualify the guarded update on the original reserved optimizer split",
+      "status": "waiting",
+      "estimate_minutes": 10,
+      "note": "Open exactly 51 original held scripts only after a complete transfer pass and verified GPU release. Score the warm start and sealed candidate with the original combined, voicing, energy and word-pitch criteria, plus lexical replay preservation."
     },
     {
       "id": "delivery-native-phrase-generated",

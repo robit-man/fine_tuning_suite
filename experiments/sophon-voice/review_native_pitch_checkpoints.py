@@ -3,7 +3,7 @@
 from math import isclose
 from pathlib import Path
 
-from safetensors.torch import save
+from safetensors.torch import load_file, save
 import torch
 
 from audit_opening_breath import read_pinned
@@ -149,9 +149,55 @@ def review_style_conditions(args, registration, contract, model, controls, score
     _json(args.out / "summary.json", report)
 
 
+def review_waveform_conditions(args, registration, contract, model, controls, score):
+    original = read_pinned(args.registration, contract["registration_sha256"])
+    guard = registration["guard"]
+    result = read_pinned(Path(guard["path"]), guard["sha256"])
+    plan_pin, proposal_pin = registration["guard_plan"], registration["proposal"]
+    plan = read_pinned(Path(plan_pin["path"]), plan_pin["sha256"])
+    proposal = read_pinned(Path(proposal_pin["path"]), proposal_pin["sha256"])
+    source = result["contract"]
+    same = ("audit_sha256", "styles", "native_model_revision", "voice_sha256", "initial_fit_sha256")
+    if ("phrase_fit_sha256" not in contract or any(source[key] != contract[key] for key in same)
+            or result["admit_optimizer_validation"] is not True or result.get("unsupported_styles")
+            or not 0 < result["styles_passed"] == result["styles_proposed"]
+            or source != proposal["contract"] or result["proposal_sha256"] != proposal_pin["sha256"]
+            or source["phrase_waveform_guard_sha256"] != plan_pin["sha256"]
+            or plan["protected_optimizer_validation"] != original["groups"]["validation"]):
+        raise ValueError("Waveform optimizer review requires the original reserved split and a complete transfer pass")
+    delta_pin = registration["deltas"]
+    if delta_pin["sha256"] != proposal["proposal_deltas_sha256"]:
+        raise ValueError("The candidate must use the sealed proposal deltas")
+    path = Path(delta_pin["path"])
+    verify(path, delta_pin["sha256"])
+    parent = controls(model)
+    delta = load_file(path)["delta"].to(parent)
+    if delta.shape != parent.shape or not torch.isfinite(delta).all():
+        raise ValueError("The waveform proposal changed the native condition geometry")
+    selected = {style for style, row in result["rows"].items() if row["selected"] and row["passed"]}
+    active = {style for style, row in zip(contract["styles"], delta, strict=True) if torch.count_nonzero(row)}
+    if active != selected:
+        raise ValueError("Waveform candidate updates do not match the transfer-qualified styles")
+    fitted = parent + delta
+    scores = score({"parent": parent, "guarded": fitted}, phase="phrase-waveform-validation")
+    baseline, candidate = scores["parent"], scores["guarded"]
+    admitted = phrase_improves(candidate, baseline) and candidate["replay_code_loss"] <= baseline["replay_code_loss"]
+    report = {**contract, "epochs": [], "baseline": baseline, "review": [{"arm": "guarded", "metrics": candidate,
+              "admitted": admitted}], "best": None, "guard_result_sha256": guard["sha256"],
+              "guarded_styles": sorted(selected), "review_source_sha256": sha256(Path(__file__))}
+    if admitted:
+        destination = args.out / "conditions.safetensors"
+        _atomic(destination, lambda file: file.write(save({"global_condition": fitted.cpu().contiguous()})))
+        report["best"] = {"metrics": candidate, "condition_sha256": sha256(destination)}
+        _json(args.out / "best.json", report["best"])
+    _json(args.out / "summary.json", report)
+
+
 @torch.no_grad()
 def run(args, contract, model, controls, score, *, training_keys=()):
     registration = read_pinned(args.checkpoint_review, args.checkpoint_review_sha256)
+    if registration["scope"] == "validate sealed waveform guard":
+        return review_waveform_conditions(args, registration, contract, model, controls, score)
     if registration["scope"] == "fit separate phrase mixtures by style":
         return review_style_conditions(args, registration, contract, model, controls, score, training_keys)
     endpoints = registration["endpoints"]

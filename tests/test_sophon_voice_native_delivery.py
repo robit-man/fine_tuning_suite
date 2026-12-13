@@ -24,6 +24,50 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+@pytest.mark.parametrize("admitted", [False, True])
+def test_waveform_review_opens_reserved_cases_only_after_transfer(tmp_path, admitted):
+    torch = pytest.importorskip("torch")
+    from safetensors.torch import save_file
+    import review_native_pitch_checkpoints as review
+
+    def pin(name, value):
+        path = tmp_path / name
+        path.write_text(json.dumps(value))
+        return {"path": str(path), "sha256": digest(path)}
+
+    original = pin("data.json", {"groups": {"validation": ["reserved-case"]}})
+    plan = pin("guard-plan.json", {"protected_optimizer_validation": ["reserved-case"]})
+    contract = {"audit_sha256": "audit", "styles": ["sad"], "native_model_revision": "native",
+                "voice_sha256": "voice", "initial_fit_sha256": "initial", "phrase_fit_sha256": "phrase",
+                "registration_sha256": original["sha256"]}
+    source = {**contract, "phrase_waveform_guard_sha256": plan["sha256"]}
+    deltas = tmp_path / "deltas.safetensors"
+    save_file({"delta": torch.tensor([[.1]])}, deltas)
+    delta_pin = {"path": str(deltas), "sha256": digest(deltas)}
+    proposal = pin("proposal.json", {"contract": source, "proposal_deltas_sha256": delta_pin["sha256"]})
+    result = pin("guard-result.json", {"contract": source, "admit_optimizer_validation": admitted,
+        "unsupported_styles": [], "styles_passed": int(admitted), "styles_proposed": 1,
+        "proposal_sha256": proposal["sha256"], "rows": {"sad": {"selected": True, "passed": admitted}}})
+    register = {"guard": result, "guard_plan": plan, "proposal": proposal, "deltas": delta_pin}
+    args = SimpleNamespace(registration=Path(original["path"]), out=tmp_path)
+    score_calls = []
+
+    def measure(candidates, **_):
+        score_calls.append(candidates)
+        torch.testing.assert_close(candidates["guarded"], torch.tensor([[1.1]]))
+        fields = (*review.PHRASE_FIELDS, "replay_code_loss")
+        return {"parent": dict.fromkeys(fields, 2.), "guarded": dict.fromkeys(fields, 1.)}
+
+    if admitted:
+        review.review_waveform_conditions(args, register, contract, None, lambda _: torch.ones(1, 1), measure)
+        assert len(score_calls) == 1
+        assert (tmp_path / "conditions.safetensors").is_file()
+    else:
+        with pytest.raises(ValueError, match="complete transfer pass"):
+            review.review_waveform_conditions(args, register, contract, None, lambda _: torch.ones(1, 1), measure)
+        assert score_calls == []
+
+
 def test_phrase_checkpoint_review_keeps_endpoint_controls_and_checks_every_gate(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     from safetensors.torch import load_file

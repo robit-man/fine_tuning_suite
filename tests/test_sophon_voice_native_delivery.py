@@ -494,6 +494,40 @@ def test_gain_alone_cannot_satisfy_graded_delivery():
     assert scores["100"]["target_fraction"] == 1.
 
 
+def test_recording_direction_probe_keeps_stationary_cases_in_the_result(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    import guard_phrase_waveform as guard
+
+    baseline = {name: 1. for name in guard.PROTECTED}
+    baseline.update(waveform_energy_error_db=1., pitch_contexts=1.)
+    contract = dict.fromkeys(("audit_sha256", "voice_sha256", "registration_sha256", "initial_fit_sha256",
+                              "targets_sha256", "phrase_fit_sha256", "learning_rate"), "fixture")
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({"contract": contract, "rows": {"happy": {"baseline": {
+        "active": baseline, "stationary": baseline,
+    }}}}))
+    registration = {
+        "proposal": {key: {"style": "happy", "speaker_id": key} for key in ("active", "stationary")},
+        "proposal_protection": "per_actor",
+        "recording_direction_diagnostic": {"global_measurement": {"path": str(previous), "sha256": digest(previous)}},
+    }
+    monkeypatch.setattr(guard, "proposal_gradients", lambda keys, *args: [
+        torch.tensor([-1. if keys[0] == "active" else 0.]),
+    ])
+    monkeypatch.setattr(guard, "score", lambda key, condition, *_: {
+        **baseline, "waveform_energy_error_db": 1. - float(condition.detach()[0]),
+        "replay_code_loss": 1.1 if float(condition.detach()[0]) > .125 else 1.,
+    })
+    guard.measure_recording_directions(SimpleNamespace(out=tmp_path, rate=1.), contract, registration,
+                                       ["happy"], torch.zeros((1, 1)), None, None)
+    report = json.loads((tmp_path / "summary.json").read_bytes())
+    assert report["measured"] == 2 and report["cases_with_qualifying_steps"] == 1
+    assert report["rows"]["active"]["selected_fraction"] == .125
+    assert report["rows"]["active"]["trials"][1]["passed"] is False
+    assert report["rows"]["stationary"]["geometry"]["decision"] == "stationary"
+    assert report["rows"]["stationary"]["trials"] == []
+
+
 def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_path, monkeypatch):
     from io import BytesIO
     from urllib.error import HTTPError

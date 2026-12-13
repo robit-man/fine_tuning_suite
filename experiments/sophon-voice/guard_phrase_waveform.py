@@ -88,7 +88,8 @@ def read_registration(args, rows, links, groups, styles):
             raise ValueError("Per-actor fitting styles must match the complete registered actor coverage")
     return {**splits, "phase_seed": fresh["phase_seed"], "proposal_protection": protection,
             "fitting_styles": fitting_styles, "phase_direction_audit": plan.get("phase_direction_audit"),
-            "forward_search": plan.get("forward_search")}
+            "forward_search": plan.get("forward_search"),
+            "recording_direction_diagnostic": plan.get("recording_direction_diagnostic")}
 
 
 class WaveformMeasure:
@@ -304,8 +305,63 @@ def search_measured_directions(args, contract, registration, styles, warm, evalu
           "proposal_deltas_sha256": digest(vectors)})
 
 
+def measure_recording_directions(args, contract, registration, styles, warm, evaluate, waveform):
+    pin = registration["recording_direction_diagnostic"]["global_measurement"]
+    previous = read_pinned(Path(pin["path"]), pin["sha256"])
+    fields = ("audit_sha256", "voice_sha256", "registration_sha256", "initial_fit_sha256",
+              "targets_sha256", "phrase_fit_sha256", "learning_rate")
+    if any(previous["contract"][field] != contract[field] for field in fields):
+        raise ValueError("The recording diagnostic requires the original native baseline and proposal cohort")
+    references = {key: value for row in previous["rows"].values() for key, value in row["baseline"].items()}
+    if references.keys() != registration["proposal"].keys() or registration["proposal_protection"] != "per_actor":
+        raise ValueError("The recording diagnostic requires the complete opened actor-balanced proposal cohort")
+
+    fractions = STEP_SCALES[:2]
+    by_style = {style: index for index, style in enumerate(styles)}
+    selected_steps, rows = {}, {}
+    for done, (key, probe) in enumerate(registration["proposal"].items(), 1):
+        style = probe["style"]
+        condition = warm[by_style[style]]
+        baseline = score(key, condition, evaluate, waveform)
+        if baseline != references[key]:
+            raise ValueError(f"Recording diagnostic did not reproduce the original baseline for {key}")
+        gradients = proposal_gradients((key,), condition, evaluate, waveform)
+        direction, geometry = common_direction(torch.stack(gradients))
+        trials = []
+        if direction is not None:
+            step = -args.rate * condition.numel() ** .5 * direction / direction.norm()
+            for fraction in fractions:
+                candidate = score(key, condition + fraction * step, evaluate, waveform)
+                trials.append({"fraction": fraction, "observed": candidate,
+                               **paired_change({key: baseline}, {key: candidate})})
+        selected = min((trial for trial in trials if trial["passed"]), default=None,
+                       key=lambda trial: trial["mean_change"]["waveform_energy_error_db"])
+        if selected is not None:
+            selected_steps[key] = (selected["fraction"] * step).detach().cpu().contiguous()
+        rows[key] = {"style": style, "speaker_id": probe["speaker_id"], "geometry": geometry,
+                     "baseline": baseline, "trials": trials,
+                     "selected_fraction": None if selected is None else selected["fraction"]}
+        print(json.dumps({"phase": "recording-direction", "done": done, "total": len(references),
+                          "style": style, "case": key, "selected": rows[key]["selected_fraction"]}), flush=True)
+
+    teacher_steps = None
+    if selected_steps:
+        destination = args.out / "training-case-deltas.safetensors"
+        save_file(selected_steps, destination)
+        teacher_steps = digest(destination)
+    _json(args.out / "summary.json", {
+        "scope": "Training-only diagnostic of independent directions with access to human target audio",
+        "contract": contract, "previous_global_measurement_sha256": pin["sha256"],
+        "fractions": fractions, "measured": len(rows), "cases_with_qualifying_steps": len(selected_steps),
+        "training_case_deltas_sha256": teacher_steps, "rows": rows,
+        "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
+    })
+
+
 def run(args, audit, contract, registration, styles, warm, evaluate, prepare_transfer):
     waveform = WaveformMeasure(args, audit, registration)
+    if registration.get("recording_direction_diagnostic"):
+        return measure_recording_directions(args, contract, registration, styles, warm, evaluate, waveform)
     if registration.get("phase_direction_audit"):
         return confirm_condition_directions(args, contract, registration, styles, warm, evaluate, waveform, prepare_transfer)
     if registration.get("forward_search"):

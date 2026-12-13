@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 363,
+  "revision": 364,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1458,6 +1458,13 @@
       "title": "Test lexical-retention and strength-calibrated delivery directions",
       "status": "failed",
       "note": "All 40 proposal scripts completed. Five of 24 trials improved energy for both actors and none preserved every protected measure. A CPU check found no feasible combination of the four measured directions at both fractions. GPU 1 released. Transfer and optimizer scripts stayed sealed."
+    },
+    {
+      "id": "delivery-native-phrase-energy-recording-directions",
+      "title": "Check whether per-recording delivery updates can preserve speech",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "note": "Use the original Talker on the same 40 opened proposal scripts. Compute directions from each training recording and check actual HiFT output against the unchanged energy, voicing, lexical replay and pitch rules. The transfer and optimizer panels remain reserved."
     },
     {
       "id": "delivery-native-phrase-energy-fresh-transfer-corpus",

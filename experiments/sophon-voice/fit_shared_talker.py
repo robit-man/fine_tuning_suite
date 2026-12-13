@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import importlib
 import json
 import math
@@ -18,6 +18,7 @@ import torch
 from safetensors.torch import load_file, save
 from torch import Tensor, nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 from fit_e2_speaker_probe import acoustic_summary, predict as predict_speaker
 from fit_talker_code_targets import emit
@@ -38,6 +39,8 @@ REHEARSAL_WEIGHT = .5
 REHEARSAL_ACOUSTIC_WEIGHT = .1
 NATIVE_CONDITIONING_WEIGHT = .1
 ACOUSTIC_REHEARSAL_LOSSES = ("acoustics", "spectral")
+OUTPUT_TENSOR = "out.weight"
+FLOW_TENSOR = "fm.out.weight"
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,7 @@ class NativeFrames:
     hidden: Tensor
     stock: Tensor
     fitted: Tensor
+    flow_tail: Tensor | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -96,7 +100,7 @@ def base_loader_metadata(model_dir: Path) -> dict[str, str]:
 
 
 @torch.no_grad()
-def native_hidden(frames, clock, cursors, spec, compiler, model, tokenizer, *, text_memory=None, condition=None):
+def decode_native(frames, clock, cursors, spec, compiler, model, tokenizer, *, text_memory=None, condition=None):
     ids = clock["token_ids"]
     device = frames.device
     context = clock["text_context_length"]
@@ -122,11 +126,18 @@ def native_hidden(frames, clock, cursors, spec, compiler, model, tokenizer, *, t
             condition=condition[None] if condition is not None else None,
         )
         hidden = response.hidden[0].float()
-        stock = model.fm.sample(hidden, 0., model.fm.to_z(response.base_frames[0]))
+        base = model.fm.to_z(response.base_frames[0])
+        stock = model.fm.sample(hidden, 0., base)
+    return hidden, stock, base[:, model.fm.K:]
+
+
+def native_hidden(frames, clock, cursors, spec, compiler, model, tokenizer, *, text_memory=None, condition=None):
+    hidden, stock, _ = decode_native(frames, clock, cursors, spec, compiler, model, tokenizer,
+                                     text_memory=text_memory, condition=condition)
     return hidden, stock
 
 
-def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utterance:
+def encode_utterance(row, target_dir, spec, compiler, model, tokenizer, *, keep_flow_tail=False) -> Utterance:
     pair = row["pair"]
     filename = row["fitted_file"]
     if filename != f"{pair['id']}.safetensors" or Path(filename).name != filename:
@@ -151,12 +162,13 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
         memory = load_file(compiled, device="cuda")
         if "text_memory" not in memory:
             raise ValueError("registered cue targets must contain the original compiled text memory")
-    hidden, stock = native_hidden(fitted, clock, cursors, spec, compiler, model, tokenizer,
-                                  text_memory=memory.get("text_memory"), condition=memory.get("text_condition"))
+    hidden, stock, base_tail = decode_native(fitted, clock, cursors, spec, compiler, model, tokenizer,
+                                             text_memory=memory.get("text_memory"), condition=memory.get("text_condition"))
+    flow_tail = base_tail.contiguous() if keep_flow_tail else None
     if phones is not None:
         if "focus_code_indices" in pair or pair.get("native_conditioning_target"):
             raise ValueError("An utterance needs one registered acoustic supervision method")
-        return Utterance(hidden, stock, fitted, None, phones=phones)
+        return Utterance(hidden, stock, fitted, None, phones=phones, flow_tail=flow_tail)
     focus = None
     if "focus_code_indices" in pair:
         focus, focus_frames = focus_masks(pair["focus_code_indices"], len(labels), len(fitted), fitted.device)
@@ -166,7 +178,7 @@ def encode_utterance(row, target_dir, spec, compiler, model, tokenizer) -> Utter
         conditioning = features["mel_conditioning"]
         if focus is None or conditioning.shape != (80, 2 * len(labels)) or not conditioning.isfinite().all():
             raise ValueError("Native conditioning targets require the original two-row speech-code clock")
-    return Utterance(hidden, stock, fitted, labels, focus, conditioning)
+    return Utterance(hidden, stock, fitted, labels, focus, conditioning, flow_tail=flow_tail)
 
 
 def focus_masks(indices, codes, frames, device):
@@ -234,7 +246,7 @@ def read_rehearsal(path, expected, audit, human_split):
 
 
 @torch.no_grad()
-def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer):
+def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer, *, keep_flow_tail=False):
     examples = []
     for row in rows:
         identifier = row["id"]
@@ -248,11 +260,12 @@ def encode_rehearsal(rows, capture, neutral, spec, compiler, model, tokenizer):
         memory = data.get("text_memory")
         if memory is None and (not neutral or any(mark in row["tagged_text"] for mark in "[<>]")):
             raise ValueError("tagged rehearsal requires the captured native text memory")
-        hidden, stock = native_hidden(
+        hidden, stock, base_tail = decode_native(
             frames, clock, clock["pre_step_cursors"], spec, compiler, model, tokenizer,
             text_memory=memory, condition=data.get("text_condition"),
         )
-        examples.append(NativeFrames(hidden, stock, frames))
+        flow_tail = base_tail.contiguous() if keep_flow_tail else None
+        examples.append(NativeFrames(hidden, stock, frames, flow_tail=flow_tail))
     return examples
 
 
@@ -264,7 +277,7 @@ def label_rehearsal(rows, adapter):
     for row in rows:
         frames = row.fitted
         codes = emit(adapter, frames, emitted_codes(len(frames)))[0].argmax(dim=-1)
-        result.append(Utterance(row.hidden, row.stock, frames, codes))
+        result.append(Utterance(row.hidden, row.stock, frames, codes, flow_tail=row.flow_tail))
     return result
 
 
@@ -282,7 +295,37 @@ class Projection(nn.Module):
         return self.up.weight @ self.down.weight
 
 
+class FlowProjection(Projection):
+    def __init__(self, flow, steps, rank):
+        super().__init__(flow.out.in_features, flow.out.out_features, rank)
+        # The optimizer and checkpoint contain only the projection parameters.
+        object.__setattr__(self, "flow", flow)
+        self.steps = steps
+
+    def forward(self, utterance):
+        flow = self.flow
+        hidden = utterance.hidden
+        if utterance.flow_tail is None:
+            raise ValueError("Native flow training requires the original retained coordinates")
+        base = flow.out.weight
+        weight = (base.float() + self.merged_delta()).to(base.dtype)
+        state = hidden.new_zeros((len(hidden), flow.K))
+
+        def velocity(point, time, merged_weight):
+            return torch.func.functional_call(flow, {"out.weight": merged_weight}, (point, time, hidden))
+
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=hidden.is_cuda):
+            for step in range(self.steps):
+                time = hidden.new_full((len(hidden),), step / self.steps)
+                update = (checkpoint(velocity, state, time, weight, use_reentrant=False)
+                          if torch.is_grad_enabled() else velocity(state, time, weight))
+                state = state + update.float() / self.steps
+            return flow.from_z(torch.cat((state, utterance.flow_tail.float()), dim=-1)).float()
+
+
 def predict(projection, utterance, scale, tail):
+    if isinstance(projection, FlowProjection):
+        return projection(utterance)
     return utterance.stock + projection_frame_delta(projection(utterance.hidden), scale, tail)
 
 
@@ -446,9 +489,31 @@ def update_projection(projection, optimizer, utterance, adapter, scale, tail, *,
     return None if phone_loss is None else float(phone_loss.detach())
 
 
-def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None, *, speaker_probe=None, phone_readout=None):
+@torch.no_grad()
+def measure_training_phones(projection, utterances, phone_readout, scale, tail):
+    losses = []
+    for utterance in utterances:
+        if utterance.phones is not None:
+            frames = utterance.stock if projection is None else predict(projection, utterance, scale, tail)
+            slots = emission_slots(len(frames), utterance.phones.code_count, frames.device)
+            losses.append(float(phone_readout(frames, utterance.phones, slots)))
+    return losses
+
+
+def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=None, *, speaker_probe=None,
+            phone_readout=None, flow=None, flow_steps=None):
     torch.manual_seed(args.seed)
-    projection = Projection(*dimensions, args.rank).cuda()
+    projection = (Projection(*dimensions, args.rank) if flow is None
+                  else FlowProjection(flow, flow_steps, args.rank)).cuda()
+    if flow is not None:
+        example = datasets["validation"][0]
+        with torch.no_grad():
+            error = (predict(projection, example, scale, tail) - example.stock).abs().max().item()
+        if not math.isfinite(error) or error > 1e-5:
+            raise ValueError(f"Zero flow update differs from the original native trajectory by {error}")
+        print(json.dumps({"flow_forward_max_error": error}), flush=True)
+    initial_phones = (measure_training_phones(None, datasets["train"], phone_readout, scale, tail)
+                      if flow is not None and phone_readout is not None else [])
     optimizer = torch.optim.AdamW(projection.parameters(), lr=args.rate)
     path = args.out / f"{name}.pt"
     epochs = []
@@ -493,6 +558,13 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
             score["rehearsal_validation"] = evaluate_rehearsal(projection, rehearsal, adapter, scale, tail)
         if phone_losses:
             score["phone_supervision"] = {"utterances": len(phone_losses), "mean_loss": sum(phone_losses) / len(phone_losses)}
+        if initial_phones:
+            final_phones = measure_training_phones(projection, datasets["train"], phone_readout, scale, tail)
+            score["training_phone_comparison"] = {
+                "utterances": len(final_phones), "stock_loss": sum(initial_phones) / len(initial_phones),
+                "candidate_loss": sum(final_phones) / len(final_phones),
+                "improved_utterances": sum(after < before for before, after in zip(initial_phones, final_phones, strict=True)),
+            }
         epochs.append({"epoch": epoch + 1, **score})
         if best is None or score["selection_loss"] < best["score"]["selection_loss"]:
             best = {"score": epochs[-1], "delta": projection.merged_delta().detach().cpu()}
@@ -503,7 +575,8 @@ def fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal=No
     candidate = args.out / f"{name}.safetensors"
     if not torch.isfinite(best["delta"]).all() or not torch.count_nonzero(best["delta"]):
         raise RuntimeError(f"{name} projection is empty or nonfinite")
-    _atomic(candidate, lambda stream: stream.write(save({"out.weight.delta": best["delta"].cpu().contiguous()})))
+    tensor = OUTPUT_TENSOR if flow is None else FLOW_TENSOR
+    _atomic(candidate, lambda stream: stream.write(save({f"{tensor}.delta": best["delta"].cpu().contiguous()})))
     return {"candidate": candidate.name, "sha256": sha256(candidate), "selected": best["score"], "epochs": epochs,
             "rehearsal_updates": {name: sum(pool == name for pool, _ in replay_order) for name in (rehearsal or ())}}
 
@@ -693,6 +766,7 @@ def train(args):
         raise ValueError("Talker module imported outside of its pinned checkout")
     model, tokenizer = spec.load(str(args.model_dir), "cuda")
     model.eval().requires_grad_(False)
+    flow = model.fm if args.native_flow else None
     args.out.mkdir(mode=0o700, exist_ok=args.resume)
     contract = {"scope": "speaker-disjoint shared Talker output projection under teacher forcing",
                 "audit_sha256": args.audit_sha256, "targets_sha256": args.targets_sha256, "split_sha256": args.split_sha256,
@@ -700,6 +774,9 @@ def train(args):
                 "voice_sha256": audit["conditioning"]["sha256"], "rank": args.rank,
                 "epochs": args.epochs, "learning_rate": args.rate, "seed": args.seed,
                 "human_latent_weight": args.human_latent_weight}
+    if flow is not None:
+        contract.update(scope="speaker-disjoint shared Talker flow output projection under teacher forcing",
+                        changed_tensor=FLOW_TENSOR, flow_steps=spec.FNSTEP)
     conditioning_targets = sum(bool(row["pair"].get("native_conditioning_target")) for row in targets["rows"])
     if conditioning_targets:
         contract.update(native_conditioning_targets=conditioning_targets,
@@ -727,13 +804,15 @@ def train(args):
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     if scope:
         _json(Path(os.environ["DISTILL_READY_FILE"]), {"gpu": args.gpu, "memory_mib": args.memory_mib})
-    datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer) for row in rows]
+    datasets = {part: [encode_utterance(row, args.targets.parent, spec, compiler, model, tokenizer,
+                                       keep_flow_tail=flow is not None) for row in rows]
                 for part, rows in groups.items()}
     scale, tail = model.sd.detach().float(), model.fm.U[:, model.fm.K:].detach().float().contiguous()
     phone_readout = load_phone_readout(phone_spec, scale.numel(), torch.device("cuda")) if phone_spec else None
     dimensions = model.out.in_features, model.out.out_features
     encoded_rehearsal = {
-        name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer)
+        name: {part: encode_rehearsal(rows, pool["capture"], pool["neutral"], spec, compiler, model, tokenizer,
+                                      keep_flow_tail=flow is not None)
                for part, rows in pool["groups"].items()} for name, pool in (rehearsal_sources or {}).items()
     }
     encoding_peak_mib = torch.cuda.max_memory_reserved() / 1024**2
@@ -761,11 +840,13 @@ def train(args):
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else ("latent-and-codec", REHEARSAL_ARM)
         metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, rehearsal,
-                                 speaker_probe=speaker_probe, phone_readout=phone_readout) for name in arms}
+                                 speaker_probe=speaker_probe, phone_readout=phone_readout,
+                                 flow=flow, flow_steps=spec.FNSTEP) for name in arms}
     else:
         print(json.dumps({"arm": "stock", **baseline}), flush=True)
         arms = (args.diagnostic_arm,) if args.diagnostic_arm else CODEC_WEIGHT
-        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, phone_readout=phone_readout) for name in arms}
+        metrics = {name: fit_arm(name, args, dimensions, datasets, adapter, scale, tail, phone_readout=phone_readout,
+                                 flow=flow, flow_steps=spec.FNSTEP) for name in arms}
     memory = {"text_encoding_peak_reserved_mib": encoding_peak_mib,
               "projection_fit_peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}
     _json(args.out / "summary.json", {**contract, "groups": {k: len(v) for k, v in groups.items()},
@@ -784,12 +865,15 @@ def stage(args):
     projection = args.fit_summary.parent / candidate["candidate"]
     verify(projection, candidate["sha256"])
     values = load_file(args.model_dir / "talker220/model.safetensors")
-    delta = load_file(projection)["out.weight.delta"]
-    base = values["out.weight"]
+    tensor = summary.get("changed_tensor", OUTPUT_TENSOR)
+    if tensor not in (OUTPUT_TENSOR, FLOW_TENSOR):
+        raise ValueError("The speech projection targets an unsupported Talker tensor")
+    delta = load_file(projection)[f"{tensor}.delta"]
+    base = values[tensor]
     if delta.shape != base.shape or not torch.isfinite(delta).all():
         raise ValueError("projection delta differs from the audited Talker output ABI")
-    values["out.weight"] = (base.float() + args.delta_scale * delta).to(base.dtype)
-    if torch.equal(values["out.weight"], base):
+    values[tensor] = (base.float() + args.delta_scale * delta).to(base.dtype)
+    if torch.equal(values[tensor], base):
         raise ValueError("projection does not change the native weight")
     args.out.mkdir(mode=0o700)
     # The engine imports the older Talker definition, which reads the base tokenizer at import.
@@ -806,7 +890,7 @@ def stage(args):
                                      "merged_sha256": sha256(merged), "voice_sha256": summary["voice_sha256"],
                                      "delta_scale": args.delta_scale,
                                      "rehearsal_sha256": summary.get("rehearsal_sha256"),
-                                     "changed_tensor": "out.weight", "base_loader_metadata": base_metadata})
+                                     "changed_tensor": tensor, "base_loader_metadata": base_metadata})
 
 
 def verify_capture_model(model_dir, audit, overlay_sha256):
@@ -815,7 +899,7 @@ def verify_capture_model(model_dir, audit, overlay_sha256):
         overlay = load_manifest(model_dir / "overlay.json", overlay_sha256)
         if (overlay["base_sha256"] != audit["assets"]["talker220/model.safetensors"]["sha256"]
                 or overlay["voice_sha256"] != audit["conditioning"]["sha256"]
-                or overlay["changed_tensor"] != "out.weight"
+                or overlay["changed_tensor"] not in (OUTPUT_TENSOR, FLOW_TENSOR)
                 or overlay["base_loader_metadata"] != base_loader_metadata(model_dir)):
             raise ValueError("native capture overlay differs from the verified voice and Talker ABI")
     verify_assets(model_dir, audit, talker_digest=overlay["merged_sha256"] if overlay else None)
@@ -875,6 +959,7 @@ def main():
     fit.add_argument("--epochs", default=4, type=int)
     fit.add_argument("--rank", default=16, type=int)
     fit.add_argument("--rate", default=.0005, type=float)
+    fit.add_argument("--native-flow", action="store_true", help="Train the original acoustic flow output projection")
     fit.add_argument("--rehearsal", type=Path)
     fit.add_argument("--rehearsal-sha256")
     fit.add_argument("--rehearsal-weight", default=REHEARSAL_WEIGHT, type=float)
@@ -920,6 +1005,8 @@ def main():
             parser.error("the rehearsal plan and its digest are required together")
         if args.diagnostic_arm and args.supervised_arm:
             parser.error("choose either a diagnostic or a supervised arm")
+        if args.native_flow and args.supervised_arm:
+            parser.error("native flow updates require an independently qualified diagnostic run")
         if ((args.diagnostic_arm == REHEARSAL_ARM or args.rehearsal_loss != "codes"
              or args.rehearsal_weight != REHEARSAL_WEIGHT) and not args.rehearsal):
             parser.error("rehearsal controls require a registered replay plan")

@@ -335,6 +335,49 @@ def test_shared_talker_focus_loss_targets_word_and_preserves_native_background(m
     assert changed_background > background
 
 
+def test_native_flow_projection_trains_generated_coordinates_only(monkeypatch):
+    import torch
+    from torch import nn
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    from fit_shared_talker import FlowProjection, Utterance
+
+    class Flow(nn.Module):
+        K = 1
+
+        def __init__(self):
+            super().__init__()
+            self.out = nn.Linear(1, 1, bias=False)
+
+        def forward(self, state, time, hidden):
+            return self.out(state + hidden + time[:, None])
+
+        def from_z(self, state):
+            return state
+
+    flow = Flow().requires_grad_(False)
+    flow.out.weight.fill_(.25)
+    hidden = torch.ones(2, 1)
+    tail = torch.tensor([[.4], [-.8]])
+    first = flow(torch.zeros_like(hidden), torch.zeros(2), hidden) / 2
+    stock = torch.cat((first + flow(first, torch.full((2,), .5), hidden) / 2, tail), dim=1)
+    utterance = Utterance(hidden, stock, stock, labels=None, flow_tail=tail)
+    projection = FlowProjection(flow, steps=2, rank=1)
+    projection.down.weight.detach().fill_(1.)
+
+    torch.testing.assert_close(projection(utterance), stock, rtol=0, atol=0)
+    optimizer = torch.optim.SGD(projection.parameters(), lr=.01)
+    projection(utterance)[:, 0].sum().backward()
+    assert torch.count_nonzero(projection.up.weight.grad)
+    assert set(projection.state_dict()) == {"down.weight", "up.weight"}
+    optimizer.step()
+
+    fitted = projection(utterance)
+    assert (fitted[:, 0] < stock[:, 0]).all()
+    torch.testing.assert_close(fitted[:, 1:], tail, rtol=0, atol=0)
+    assert flow.out.weight.item() == .25
+
+
 def test_contextual_target_arm_selection_excludes_held_cases(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
     from assemble_contextual_shared_fit import score_arms

@@ -63,7 +63,8 @@ def capture(args):
     rows = []
     for index, take in enumerate(takes, 1):
         name = take["id"]
-        mel = replay_observed_mel(engine, core, take, args.stock / f"{name}.wav")
+        windows = [] if args.vocoder_windows else None
+        mel = replay_observed_mel(engine, core, take, args.stock / f"{name}.wav", vocoder_batches=windows)
         count, remainder = divmod(take["replay_samples"], 480)
         if remainder or mel.shape != (80, count):
             raise ValueError(f"The original native mel clock changed for {name}")
@@ -80,6 +81,10 @@ def capture(args):
                 "latent_sha256": take["latent_sha256"],
             }
         )
+        if windows is not None:
+            if [len(batch) for batch in windows] != take["native_decoder_batches"]:
+                raise ValueError(f"The original vocoder window count changed for {name}")
+            rows[-1]["vocoder_batches"] = windows
         print(f"Exact native whisper training input {index}/{len(takes)}", flush=True)
     write_json(
         args.out / "summary.json",
@@ -101,4 +106,6 @@ if __name__ == "__main__":
     for name in ("registration-sha256", "source-sha256", "stock-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--vocoder-windows", action="store_true",
+                        help="Record the original HiFT window boundaries and batches alongside each mel")
     capture(parser.parse_args())

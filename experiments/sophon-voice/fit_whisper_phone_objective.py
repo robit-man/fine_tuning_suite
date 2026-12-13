@@ -5,7 +5,10 @@ from collections import Counter
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 from typing import Callable
+import wave
 
 import numpy as np
 from sklearn.model_selection import GroupKFold
@@ -15,6 +18,7 @@ from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
 from compare_native_vocoder_energy import load_model, vocode
 from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, frame_context, input_file
+from native_delivery_pitch import load_engine
 from probe_whisper_phone_retention import common_descent, phone_teacher, phonetic_loss
 
 
@@ -65,6 +69,56 @@ def spectral_update(original, weights, plan, guard, basis, smoothing):
     return residual
 
 
+def original_packet_renderer(args, mels):
+    clock = read_pinned(args.window_clock, args.window_clock_sha256)
+    if (clock["original_mels_sha256"] != mels["sha256"] or not clock["all_original_mels_and_pcm_exact"]
+            or len(clock["rows"]) != clock["cases"]):
+        raise ValueError("The recorded HiFT window clock does not match the original training mels")
+    stock_meta = read_pinned(args.stock / "summary.json", input_file(mels)["stock_sha256"])
+    source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
+    if (stock_meta["completed"] != stock_meta["replay_exact"]
+            or {row["id"] for row in stock_meta["rows"]} != {row["id"] for row in clock["rows"]}):
+        raise ValueError("The saved window clock does not cover all original stock replays")
+    torch.manual_seed(source["seed"])
+    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
+    engine, core = load_engine(args.model, replay=True)
+    by_id = {row["id"]: row["vocoder_batches"] for row in clock["rows"]}
+    write_json(args.ready_file, {"gpu_uuid": args.gpu, "window_clock_sha256": args.window_clock_sha256})
+
+    def setup(entry, mel):
+        batches = by_id[entry["id"]]
+
+        @torch.inference_mode()
+        def render(value):
+            state = SimpleNamespace(mel_cum=None, off=0)
+            mel_device = value.to("cuda").unsqueeze(0)
+            parts = []
+            for batch in batches:
+                prefix = batch[0]["prefix_frames"]
+                if any(window["prefix_frames"] != prefix for window in batch):
+                    raise ValueError("A native batched vocoder call must share the observed mel prefix")
+                state.mel_cum = mel_device[:, :, :prefix]
+                windows = [(state, item["start_frame"], item["final"]) for item in batch]
+                for waveform, (_, start, _) in zip(engine.EN._hift_batch(core.hift, windows), windows, strict=True):
+                    parts.append(engine.Render.after_wav(state, waveform, start))
+            pcm = (np.clip(np.concatenate(parts), -1, 1) * 32767).astype("<i2")
+            if len(pcm) != entry["pcm_samples"]:
+                raise ValueError("The native vocoder window schedule changed the playback sample clock")
+            return torch.from_numpy(pcm.astype(np.float32) / 32768)
+
+        reference = args.stock / f"{entry['id']}.wav"
+        if digest(reference) != entry["waveform_sha256"]:
+            raise ValueError("The original training waveform digest changed")
+        with wave.open(str(reference), "rb") as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (24000, 1, 2):
+                raise ValueError("Use the original native 24 kHz PCM waveform")
+            stock = torch.from_numpy(np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768)
+        torch.testing.assert_close(render(mel), stock, rtol=0, atol=0)
+        return render, stock
+
+    return setup
+
+
 def collect_examples(args, plan, spectral, weights, basis):
     audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
     training = read_pinned(args.training_plan, args.training_plan_sha256)
@@ -77,7 +131,16 @@ def collect_examples(args, plan, spectral, weights, basis):
     if len({row["actor"] for row in eligible}) != 2 or len({row["id"] for row in eligible}) != len(eligible):
         raise ValueError("Keep both training actors and one exposure per admitted recording")
     teacher = phone_teacher(Path(plan["teacher"]["path"]), input_file(plan["teacher"]))
-    hift, source = load_model(args.upstream, audit, args.weights, seed=20261213)
+    if args.window_clock:
+        from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
+
+        if _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]:
+            raise ValueError("Scheduled phonetic search requires the original audited Talker code")
+        verify_speech_assets(args.model, audit)
+        packet_renderer = original_packet_renderer(args, plan["mels"])
+    else:
+        packet_renderer = None
+        hift, source = load_model(args.upstream, audit, args.weights, seed=20261213)
     protect = WhisperVoicingGuard(guard)
     smoothing = torch.from_numpy(smooth_spectral_weights({"eye": np.eye(basis.shape[0])}, spectral["smoothing_mel_bins"])["eye"])
 
@@ -88,16 +151,19 @@ def collect_examples(args, plan, spectral, weights, basis):
         if digest(path) != entry["sha256"]:
             raise ValueError(f"A native training mel changed: {identity}")
         original = torch.from_numpy(np.load(path, allow_pickle=False)).float()
-        with torch.no_grad():
-            stock, excitation = vocode(hift, source, original)
+        if packet_renderer is not None:
+            render, stock = packet_renderer(entry, original)
+        else:
+            with torch.no_grad():
+                stock, excitation = vocode(hift, source, original)
 
-        def render(mel):
-            if args.native_excitation_grid:
-                return vocode(hift, source, mel)[0]
-            return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
+            def render(mel):
+                if args.native_excitation_grid:
+                    return vocode(hift, source, mel)[0]
+                return hift.decode(x=mel.unsqueeze(0), s=excitation, finalize=True).squeeze(0)
 
-        with torch.no_grad():
-            torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
+            with torch.no_grad():
+                torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
         residual = spectral_update(original, weights, spectral, protect, basis, smoothing)
         phonetics = phonetic_loss(teacher, render, original, stock, plan["strengths"])
 
@@ -213,7 +279,15 @@ def band_search(examples, basis):
 
 
 def fit(args):
-    if os.environ.get("CUDA_VISIBLE_DEVICES", "") != "":
+    if args.window_clock:
+        if (not args.native_excitation_grid or not args.gpu or not args.gpu.startswith("GPU-")
+                or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1):
+            raise ValueError("Scheduled phonetic search requires grid scoring and exactly one reserved CUDA GPU")
+        fraction = args.memory_mib * 1024 ** 2 / torch.cuda.get_device_properties(0).total_memory
+        if not 0 < fraction <= 1:
+            raise ValueError("The scheduled search budget must fit inside its reserved GPU")
+        torch.cuda.set_per_process_memory_fraction(fraction)
+    elif os.environ.get("CUDA_VISIBLE_DEVICES", "") != "":
         raise ValueError("Use CPU for the direct acoustic objective")
     torch.set_num_threads(3)
     plan = read_pinned(args.registration, args.registration_sha256)
@@ -233,6 +307,10 @@ def fit(args):
                "parent_weights_sha256": digest(checkpoint), "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT}
     if args.native_excitation_grid:
         result, update = band_search(examples, basis)
+        if args.window_clock:
+            result.update(scope="Original native packet PCM band search in four training-script folds",
+                          original_pcm_exact=len(examples), window_clock_sha256=args.window_clock_sha256,
+                          stock_source_sha256=args.stock_source_sha256, gpu_uuid=args.gpu, allocator_mib=args.memory_mib)
         receipt.update(result)
         save_fit(args.out, receipt, weights, basis, update, max(RADII))
         return
@@ -279,4 +357,14 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}-sha256", required=True)
     parser.add_argument("--native-excitation-grid", action="store_true",
                         help="Choose a bounded band update by directly scoring original HiFT output")
-    fit(parser.parse_args())
+    for name in ("window-clock", "stock", "model", "ready-file"):
+        parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--window-clock-sha256")
+    parser.add_argument("--stock-source-sha256")
+    parser.add_argument("--gpu")
+    parser.add_argument("--memory-mib", type=int)
+    options = parser.parse_args()
+    if options.window_clock and not all((options.window_clock_sha256, options.stock_source_sha256, options.stock, options.model,
+                                         options.ready_file, options.gpu, options.memory_mib)):
+        parser.error("Scheduled search requires the pinned window clock, model, stock, readiness file and GPU scope")
+    fit(options)

@@ -17,8 +17,13 @@ from training_suite.training.sophon_voice.audit import _verified_sources, verify
 from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, replay_latents
 
 
-def observe_mel(native_batch, final_mel):
+def observe_mel(native_batch, final_mel, *, vocoder_batches=None):
     def batch(hift, windows):
+        if vocoder_batches is not None:
+            vocoder_batches.append([
+                {"prefix_frames": render.mel_cum.shape[-1], "start_frame": offset, "final": final}
+                for render, offset, final in windows
+            ])
         for render, _, final in windows:
             if final:
                 if final_mel:
@@ -29,7 +34,7 @@ def observe_mel(native_batch, final_mel):
     return batch
 
 
-def replay_observed_mel(engine, core, take, waveform):
+def replay_observed_mel(engine, core, take, waveform, *, vocoder_batches=None):
     latent = waveform.with_suffix(".safetensors")
     if digest(waveform) != take["waveform_sha256"] or digest(latent) != take["latent_sha256"]:
         raise ValueError(f"Archived waveform or Talker frame digest changed for {waveform}")
@@ -42,7 +47,8 @@ def replay_observed_mel(engine, core, take, waveform):
         raise ValueError(f"Unexpected native frame shape for {waveform}")
     final_mel = []
     pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
-                         take["native_decoder_batches"], vocode=observe_mel(engine.EN._hift_batch, final_mel))
+                         take["native_decoder_batches"],
+                         vocode=observe_mel(engine.EN._hift_batch, final_mel, vocoder_batches=vocoder_batches))
     if pcm != expected or len(pcm) != 2 * take["replay_samples"]:
         raise RuntimeError(f"Original mel observation changed the archived PCM for {waveform}")
     mel, = final_mel

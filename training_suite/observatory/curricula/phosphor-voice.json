@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 532,
+  "revision": 535,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1716,13 +1716,13 @@
     {
       "id": "delivery-native-spoken-intent-preferences",
       "title": "Prepare and fit matched spoken requests to speak or act",
-      "status": "running",
-      "note": "Keep the native tool catalog in both arms. Screen both recordings in each development pair before fitting native acoustic targets alongside typed tool rehearsal. Preserve the independent spoken and typed qualification panels."
+      "status": "done",
+      "note": "Completed all 48 updates and 36 teacher-forced continuation validations. All three arms favored the action on 3/3 action pairs and the spoken reply on 0/3 conversational pairs. GPU 2 released. Use the separate first public token audit to diagnose the branch."
     },
     {
       "id": "delivery-native-spoken-intent-branch-audit",
       "title": "Measure the first public reply or tool choice from the acoustic fit",
-      "status": "pending",
+      "status": "running",
       "estimate_minutes": 7,
       "note": "After the fit seals, replay the same six optimizer validation recordings with the pinned parent and all three adapters. Measure the first public token from matched prefixes. Preserve the independent native generation gate."
     },
@@ -2559,6 +2559,19 @@
       "status": "running",
       "estimate_minutes": 8,
       "note": "Score both positive strengths for twelve bounded band updates with original HiFT excitation on all 26 admitted training mels. Select in four script-disjoint folds. Require both phone objectives and the original 2% norm tolerance before the unchanged native replay and word gates."
+    },
+    {
+      "id": "parity-native-whisper-training-window-clock",
+      "title": "Capture the original vocoder windows on whisper training audio",
+      "status": "done",
+      "note": "Captured 288 vocoder windows on all 28 pinned training recordings. Every original mel and PCM hash matched. GPU 1 released."
+    },
+    {
+      "id": "parity-native-whisper-phone-packet-search",
+      "title": "Fit whisper controls through the recorded native packet clock",
+      "status": "running",
+      "estimate_minutes": 8,
+      "note": "All 26 neutral training anchors matched the original packet PCM. The qualifying search selected the exact same checkpoint bytes as the whole-vocoder arm. Both GPU replays matched all 63 output WAV digests and released their scopes. Await the paired word clocks on those identical outputs."
     },
     {
       "id": "voice-evaluation-presentation",

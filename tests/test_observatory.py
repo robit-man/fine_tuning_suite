@@ -276,6 +276,21 @@ def test_source_waits_for_explicit_completion_after_last_count(tmp_path):
     assert store.report(Source(spec).poll())["status"] == "done"
 
 
+def test_source_keeps_resource_tokens_and_skipped_workflow_terminal(tmp_path):
+    log = tmp_path / "fit.log"
+    log.write_text("2/10 updates\n")
+    spec = {"id": "fit-log", "workflow": "fit", "type": "regex", "path": str(log),
+            "pattern": r"^(?P<done>\d+)/(?P<total>\d+) updates",
+            "resources": "gpu:2, lease:word-fit, path:/var/eval"}
+    store = Store()
+    state = store.report(Source(spec).poll())
+    assert state["resources"] == ["gpu:2", "lease:word-fit", "path:/var/eval"]
+
+    skipped = store.report({"workflow": "fit", "status": "skipped", "resources": []})
+    assert skipped["status"] == "skipped"
+    assert store.report(Source(spec).poll())["resources"] == []
+
+
 def test_mcp_lists_tools_and_answers_without_a_daemon(monkeypatch):
     listed = mcp_server.respond({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     names = {tool["name"] for tool in listed["result"]["tools"]}

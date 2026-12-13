@@ -10,8 +10,8 @@ from pathlib import Path
 
 from training_suite.observatory.estimate import Rate
 
-STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "stale")
-TERMINAL = ("done", "failed")
+STATUSES = ("pending", "waiting", "running", "paused", "done", "failed", "skipped", "stale")
+TERMINAL = ("done", "failed", "skipped")
 FIELDS = ("title", "kind", "curriculum", "stage", "status", "unit", "message", "host", "pid", "command", "via", "agent")
 KNOWN = set(FIELDS) | {"workflow", "time", "done", "total", "passed", "failed", "increment", "metrics", "resources",
                        "log", "note", "source", "backfill", "complete_on_total"}
@@ -91,8 +91,11 @@ class Store:
                     series = workflow["metrics"].setdefault(key, [])
                     series.append([now, value])
                     del series[:-HISTORY]
-            if event.get("resources") is not None:
-                workflow["resources"] = sorted({str(r) for r in event["resources"]})
+            resources = event.get("resources")
+            if isinstance(resources, str):
+                resources = [part.strip() for part in resources.split(",") if part.strip()]
+            if resources is not None:
+                workflow["resources"] = sorted({str(resource) for resource in resources})
             if event.get("message") and not (workflow["log"] and workflow["log"][-1][1] == str(event["message"])[:400]):
                 workflow["log"].append([now, str(event["message"])[:400]])
                 del workflow["log"][:-40]
@@ -238,8 +241,8 @@ class Store:
                 elif stage.get("status") != "waiting":
                     if "failed" in states:
                         stage["status"] = "failed"
-                    elif states == {"done"}:
-                        stage["status"] = "done"
+                    elif states <= {"done", "skipped"}:
+                        stage["status"] = "done" if "done" in states else "skipped"
                     else:
                         stage.setdefault("status", "pending")
                 if stage["status"] == "done":

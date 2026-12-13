@@ -17,7 +17,7 @@ REPORT_FIELDS = {
     "workflow": {"type": "string", "description": "stable id, e.g. teacher-demos-r1 or fit-adapter-r1"},
     "title": {"type": "string"}, "kind": {"type": "string", "description": "train, eval, collect, build, serve or other"},
     "curriculum": {"type": "string"}, "stage": {"type": "string", "description": "curriculum stage id"},
-    "status": {"type": "string", "enum": ["pending", "waiting", "running", "paused", "done", "failed"]},
+    "status": {"type": "string", "enum": ["pending", "waiting", "running", "paused", "done", "failed", "skipped"]},
     "done": {"type": "number"}, "total": {"type": "number"}, "increment": {"type": "number"},
     "unit": {"type": "string", "description": "what done counts: steps, episodes, cases"},
     "passed": {"type": "number"}, "failed": {"type": "number"}, "message": {"type": "string"},

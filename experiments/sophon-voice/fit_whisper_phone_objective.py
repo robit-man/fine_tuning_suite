@@ -124,7 +124,9 @@ def original_packet_renderer(args, mels):
 def collect_examples(args, plan, spectral, weights, basis, lexical_targets):
     audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
     training = read_pinned(args.training_plan, args.training_plan_sha256)
-    if (mels["registration_sha256"] != args.training_plan_sha256 or guard["mels_sha256"] != plan["mels"]["sha256"]
+    guard_banks = {bank["mels_sha256"] for bank in guard.get("conditioning_voices", {}).values()}
+    guard_banks.add(guard.get("mels_sha256"))
+    if (mels["registration_sha256"] != args.training_plan_sha256 or plan["mels"]["sha256"] not in guard_banks
             or mels["mel_hop_samples"] != 480 or mels["sample_rate_hz"] != 24000):
         raise ValueError("Use the original registered native training sample clock")
     by_id = {row["id"]: row for row in mels["rows"]}
@@ -233,10 +235,11 @@ def search_directions(basis, paired_bands=False):
     return torch.stack(directions)
 
 
-def band_search(examples, basis, paired_bands=False, selection="mean"):
+def band_search(examples, basis, paired_bands=False, selection="mean", *, directions=None):
     """Score bounded shared updates through the original excitation path."""
     radius = max(RADII)
-    directions = search_directions(basis, paired_bands)
+    if directions is None:
+        directions = search_directions(basis, paired_bands)
     baseline = torch.stack([row.baseline for row in examples])
     losses, shifts = [], []
     with torch.no_grad():
@@ -291,8 +294,30 @@ def band_search(examples, basis, paired_bands=False, selection="mean"):
                      "script_scores": [{"id": row.identity, "actor": row.actor, "script": row.script,
                                         "parent": baseline[i].tolist(), "candidates": measured[i].tolist(),
                                         "norm_shifts": norm_shift[i].tolist()} for i, row in enumerate(examples)]}}, (
-        directions[selected] * radius if selected is not None else None
+            directions[selected] * radius if selected is not None else None
     )
+
+
+def planned_directions(reference, basis):
+    rows = torch.as_tensor(reference["directions"], dtype=basis.dtype)
+    if (reference["radius"] != max(RADII) or rows.ndim != 2 or rows.shape[1] != basis.shape[1]
+            or not len(rows) or not torch.isfinite(rows).all() or not (rows.abs().sum(dim=1) > 0.).all()
+            or not (rows.abs().sum(dim=1) <= 1.).all() or len(torch.unique(rows, dim=0)) != len(rows)):
+        raise ValueError("The signed direction plan must preserve the registered radius and spectral update bound")
+    return rows
+
+
+def verify_parent_fit(plan, adapter, checkpoint):
+    admission = adapter.get("admission_sha256")
+    if admission is None and "adapter_provenance" in plan:
+        provenance = input_file(plan["adapter_provenance"])
+        if (adapter["registration_sha256"] != plan["adapter_provenance"]["sha256"]
+                or provenance["mels"] != plan["mels"]):
+            raise ValueError("The prior packet fit used a different original waveform registration")
+        admission = provenance["admission"]["sha256"]
+    if (digest(checkpoint) != adapter["weights_sha256"] or admission != plan["admission"]["sha256"]
+            or adapter["plan_sha256"] != plan["spectral"]["sha256"]):
+        raise ValueError("Keep the registered guarded spectral baseline")
 
 
 def fit(args):
@@ -312,22 +337,27 @@ def fit(args):
         raise ValueError("Use the two registered positive strengths")
     adapter, spectral = (input_file(plan[key]) for key in ("adapter", "spectral"))
     checkpoint = Path(plan["adapter"]["path"]).parent / "spectral-residual.npz"
-    if (digest(checkpoint) != adapter["weights_sha256"] or adapter["admission_sha256"] != plan["admission"]["sha256"]
-            or adapter["plan_sha256"] != plan["spectral"]["sha256"]):
-        raise ValueError("Keep the registered guarded spectral baseline")
+    verify_parent_fit(plan, adapter, checkpoint)
     with np.load(checkpoint, allow_pickle=False) as weights:
         weights = {key: weights[key] for key in ("coef", "bias")}
     basis = band_basis()
+    directions = planned_directions(read_pinned(args.direction_plan, args.direction_plan_sha256), basis) if args.direction_plan else None
     lexical_targets, lexical_coverage = {}, []
     if args.lexical_plan:
         lexical_spec = read_pinned(args.lexical_plan, args.lexical_plan_sha256)
-        lexical_targets, lexical_coverage = register_lexical_targets(lexical_spec, plan, args.training_plan_sha256)
+        lexical_targets, lexical_coverage = register_lexical_targets(
+            lexical_spec, plan, args.training_plan_sha256, opening_objective=args.opening_lexical,
+        )
     examples = collect_examples(args, plan, spectral, weights, basis, lexical_targets)
     receipt = {"inputs": "native-input", "registration_sha256": args.registration_sha256,
                "training_plan_sha256": args.training_plan_sha256, "plan_sha256": plan["spectral"]["sha256"],
+               "admission_sha256": plan["admission"]["sha256"],
                "parent_weights_sha256": digest(checkpoint), "scripts": len(examples), "max_norm_shift": MAX_NORM_SHIFT}
     if args.native_excitation_grid:
-        result, update = band_search(examples, basis, paired_bands=args.paired_bands, selection=args.band_selection)
+        result, update = band_search(examples, basis, paired_bands=args.paired_bands,
+                                     selection=args.band_selection, directions=directions)
+        if args.direction_plan:
+            result["direction_plan_sha256"] = args.direction_plan_sha256
         if args.window_clock:
             result.update(scope="Original native packet PCM band search in four training-script folds",
                           original_pcm_exact=len(examples), window_clock_sha256=args.window_clock_sha256,
@@ -336,6 +366,8 @@ def fit(args):
             result.update(scope="Original packet PCM with phonetic retention and transcript phone targets",
                           lexical_plan_sha256=args.lexical_plan_sha256, lexical_coverage=lexical_coverage,
                           metrics=["phone_drift_half", "phone_drift_unit", "lexical_nll_half", "lexical_nll_unit"])
+            if args.opening_lexical:
+                result["metrics"].extend(("opening_lexical_nll_half", "opening_lexical_nll_unit"))
         receipt.update(result)
         save_fit(args.out, receipt, weights, basis, update, max(RADII))
         return
@@ -389,6 +421,9 @@ if __name__ == "__main__":
     for name in ("window-clock", "stock", "model", "ready-file", "lexical-plan"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--lexical-plan-sha256")
+    parser.add_argument("--opening-lexical", action="store_true")
+    parser.add_argument("--direction-plan", type=Path)
+    parser.add_argument("--direction-plan-sha256")
     parser.add_argument("--window-clock-sha256")
     parser.add_argument("--stock-source-sha256")
     parser.add_argument("--gpu")
@@ -399,6 +434,10 @@ if __name__ == "__main__":
         parser.error("Scheduled search requires the pinned window clock, model, stock, readiness file and GPU scope")
     if options.lexical_plan and (not options.window_clock or not options.lexical_plan_sha256):
         parser.error("Transcript phone targets require the pinned lexical plan and native packet search")
+    if options.opening_lexical and not options.lexical_plan:
+        parser.error("Opening-word retention requires the registered transcript phone targets")
+    if options.direction_plan and (not options.native_excitation_grid or not options.direction_plan_sha256):
+        parser.error("A direction plan requires its SHA-256 and native packet search")
     if options.paired_bands and not options.native_excitation_grid:
         parser.error("Paired band changes require the original-excitation grid search")
     if options.band_selection != "mean" and not options.native_excitation_grid:

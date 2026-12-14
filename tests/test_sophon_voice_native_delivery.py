@@ -1177,6 +1177,32 @@ def test_whisper_onset_supervision_labels_the_start_of_each_contiguous_voiced_ru
     np.testing.assert_array_equal(voiced_onset_classes(frames), [1, 1, 1, 2, 2, 1, 1, 0, 1, 1, 0, 1])
 
 
+def test_whisper_opening_phone_loss_keeps_the_original_whole_utterance_score():
+    from whisper_lexical_targets import lexical_score
+
+    posterior = np.array([[.2, .8], [.2, .8], [.9, .1], [.8, .2]])
+    opening = (0, 2, ("N",), ((1,),))
+    ending = (2, 4, ("N",), ((1,),))
+
+    whole, early = lexical_score([opening, ending], 0, 4, opening_indices=[0])(posterior)
+
+    assert whole == pytest.approx(lexical_score([opening, ending], 0, 4)(posterior))
+    assert early == pytest.approx(lexical_score([opening], 0, 4)(posterior))
+    assert early < whole
+
+
+def test_whisper_direction_plan_keeps_the_original_spectral_radius():
+    from fit_whisper_phone_objective import band_basis, planned_directions
+
+    basis = band_basis()
+    direction = [0., .5, 0., 0., -.5, 0.]
+    valid = {"radius": .04, "directions": [direction]}
+
+    np.testing.assert_array_equal(planned_directions(valid, basis).numpy(), [direction])
+    with pytest.raises(ValueError, match="spectral update bound"):
+        planned_directions({**valid, "directions": [[0., 1., 0., 0., -1., 0.]]}, basis)
+
+
 def test_whisper_nonlinear_replay_matches_the_fitting_decision_and_keeps_packet_state():
     from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, frame_context
     from whisper_guard_features import (

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 717,
+  "revision": 719,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3233,6 +3233,20 @@
       "status": "failed",
       "estimate_minutes": 22,
       "note": "Captured 312 candidate WAVs, released GPU 2 and scored all 520 original-level recordings with both word clocks. Completed 408 fresh recognitions and reused 632 exact inputs. Default ordered 45/52 and missed unit CTC retention at 57 versus 47 edits over 536 words. Enrolled passed both word checks at 55 CTC and 25 Whisper unit edits versus 57 and 28 stock, but ordered 38/52 against 39 required. Exact neutral held on all 104 cases. Verified both authenticated listening reports and their copied share links. The final scoreboard was reconciled from sealed word receipts after a summary-command error."
+    },
+    {
+      "id": "parity-native-whisper-opening-lexical-coverage",
+      "title": "Verify opening-word phonetic targets on original Whisper training recordings",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Verified 204 supported targets among the first three words across all 77 admitted original Talker recordings. All 560 original lexical targets remain available. The 96 source fitting scripts share no normalized transcript with the 52 waveform qualification scripts. A metadata-source retry used the pinned human source inventory rather than the case ID list."
+    },
+    {
+      "id": "parity-native-whisper-opening-lexical-fit",
+      "title": "Fit opening-word retention through the original Talker packet clock",
+      "status": "waiting",
+      "estimate_minutes": 32,
+      "note": "Use all 77 original admitted recordings and replay the exact neutral PCM. Score both strengths on the original phonetic and whole-utterance word objectives with an added first-three-word loss. Test twelve signed single-band directions and the prior training-selected paired direction in both signs. Accept only if every training objective and correction norm passes on the grouped-script checks."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

@@ -13,7 +13,10 @@ from capture_native_pause_phones import convolution_clock
 from fit_native_whisper_spectrum import input_file
 
 
-def lexical_score(windows, blank, frame_count):
+OPENING_WORDS = 3
+
+
+def lexical_score(windows, blank, frame_count, *, opening_indices=None):
     """Score each known word while allowing the CTC phone timing to move within its span."""
     def loss(posterior):
         if len(posterior) != frame_count:
@@ -23,11 +26,15 @@ def lexical_score(windows, blank, frame_count):
             frames = posterior[left:right]
             signals = np.column_stack([frames[:, indices].sum(axis=1) for indices in phone_ids])
             scores.append(-phone_log_marginal(frames[:, blank], signals, phones) / len(phones))
-        return float(np.mean(scores))
+        mean = float(np.mean(scores))
+        if opening_indices is None:
+            return mean
+        opening = float(np.mean([scores[index] for index in opening_indices]))
+        return mean, opening
     return loss
 
 
-def register_lexical_targets(spec, plan, training_sha256):
+def register_lexical_targets(spec, plan, training_sha256, *, opening_objective=False):
     alignment = input_file(spec["alignment"])
     sources = alignment["sources"]
     if sources["mels"]["sha256"] != plan["mels"]["sha256"] or sources["capture_plan"]["sha256"] != training_sha256:
@@ -73,7 +80,7 @@ def register_lexical_targets(spec, plan, training_sha256):
         anchors = list(supported_words(pairs[key]["text"], ctc_rows[key], whisper_rows[key]).items())
         count = ((mel["pcm_samples"] * 16000 + 23999) // 24000 - field) // stride + 1
         times = (np.arange(count) * stride + (field - 1) / 2) / 16000
-        windows, misses = [], Counter()
+        windows, opening, misses = [], [], Counter()
         for pos, (index, span) in enumerate(anchors):
             word = tokens[index]
             phones = dictionary.get(word)
@@ -96,10 +103,15 @@ def register_lexical_targets(spec, plan, training_sha256):
             if end - begin < minimum:
                 misses["short_span"] += 1
                 continue
+            if index < OPENING_WORDS:
+                opening.append(len(windows))
             windows.append((begin, end, phones, phone_ids))
         if not windows:
             raise ValueError(f"No pronunciation targets remain for admitted training script {key}")
-        scorers[key] = lexical_score(windows, blank, count)
+        if opening_objective and not opening:
+            raise ValueError(f"No opening pronunciation targets remain for admitted training script {key}")
+        scorers[key] = lexical_score(windows, blank, count, opening_indices=opening if opening_objective else None)
         coverage.append({"id": key, "reference_words": len(tokens), "clock_supported_words": len(anchors),
-                         "lexical_words": len(windows), "excluded_words": dict(misses)})
+                         "lexical_words": len(windows), "opening_lexical_words": len(opening),
+                         "excluded_words": dict(misses)})
     return scorers, coverage

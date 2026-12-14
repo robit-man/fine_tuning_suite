@@ -56,14 +56,20 @@ def phonetic_loss(model, decoder, original, stock, strengths, *, lexical=None):
         active = active / active.sum()
 
     def losses(direction):
-        result, lexical_losses = [], []
+        result, lexical_losses, opening_losses = [], [], []
         for amount in strengths:
             predicted = posterior(model, decoder(original + amount * direction))
             frame_loss = F.kl_div(predicted, target_log, log_target=True, reduction="none").sum(dim=-1)
             result.append(frame_loss @ active)
             if lexical is not None:
-                lexical_losses.append(predicted.new_tensor(lexical(predicted.exp().detach().numpy())))
-        return torch.stack(result + lexical_losses)
+                score = lexical(predicted.exp().detach().numpy())
+                if isinstance(score, tuple):
+                    overall, opening = score
+                    opening_losses.append(predicted.new_tensor(opening))
+                else:
+                    overall = score
+                lexical_losses.append(predicted.new_tensor(overall))
+        return torch.stack(result + lexical_losses + opening_losses)
 
     return losses
 

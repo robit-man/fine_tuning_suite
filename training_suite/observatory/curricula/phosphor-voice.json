@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 621,
+  "revision": 622,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1660,15 +1660,15 @@
     {
       "id": "delivery-native-instruction-echo-qualification",
       "title": "Measure system instruction copying on the original native qualification panel",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 163,
-      "note": "After verified fit scope release, run 138 acoustic and 48 typed attempts. The last two complete matched panels took 139 and 185 minutes from readiness to final summary. Use separate starting clocks for the frozen and adapted typed lanes and update against measured progress. Audit copied instructions, empty replies and the existing speech and tool gates."
+      "note": "Completed 138 acoustic and 48 typed attempts, then verified the GPU 2 evaluation lease released. Adapted typed retention rose from 20 to 21 of 24. Exact fixed words and cue positions fell from 12 to 11 of 27. Both arms read zero of six quotations verbatim, so the quotation gate missed."
     },
     {
       "id": "delivery-native-instruction-echo-attribution",
       "title": "Trace copied wording to system instructions or the registered caller",
-      "status": "waiting",
-      "note": "Verified 276 archived attempts from two paired comparisons. Every instruction-only occurrence matched the existing contiguous-copy audit. Caller-only spans occurred separately in three to five of 42 conversational replies across arms. The aggregate historical report is protected and the current report waits on the sealed qualification."
+      "status": "done",
+      "note": "The current audit found copied instruction spans in five of 42 frozen replies and zero of 42 adapted replies. Both arms had one empty conversational reply. The sealed outcome keeps the separate quotation and cue misses visible."
     },
     {
       "id": "delivery-native-quoted-role-corpus-expansion",
@@ -2890,7 +2890,7 @@
       "id": "parity-native-whisper-expanded-packet-paired-replay",
       "title": "Check a selected paired-band update with both independent word clocks",
       "status": "done",
-      "note": "The recovered packet arm passed the opened 21-script screen. It ordered 20 versus 18 scripts for the prior guard, retained all 21 original neutral clips and made 30 CTC edits at both strengths over 154 words. Whisper made eight and ten edits. A separately frozen script comparison is active."
+      "note": "The recovered packet arm passed the opened 21-script screen. It ordered 20 versus 18 scripts and made 30 CTC edits at both strengths over 154 words. Whisper made eight and ten edits. The authenticated engineering report verifies 105 original-level clips and the copied share link. The separately frozen script comparison is active."
     },
     {
       "id": "parity-native-whisper-packet-fresh-confirmation",

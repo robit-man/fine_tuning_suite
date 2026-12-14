@@ -129,13 +129,13 @@ def dual_update(acoustic, whisper, model, row, evidence, tokens, verify=False):
     return {"ctc": losses[0], "whisper": losses[1], "gradient_cosine": float(cosine)}
 
 
-def load_aligned(directory, fold):
+def load_aligned(directory, fold, *, device="cuda"):
     checkpoint = fold["checkpoint"]
     path = verified_file(directory, checkpoint["file"], checkpoint["sha256"])
     weights = load_file(path)
     module = FullWordResidual(weights["mean"], weights["scale"])
     module.load_state_dict(weights)
-    return module.eval().cuda()
+    return module.eval().to(device)
 
 
 @torch.no_grad()

@@ -256,6 +256,22 @@ def training_page():
     return page
 
 
+def gate_status(rows, aggregation):
+    def all_pass(statuses):
+        return "miss" if "miss" in statuses else "pending" if not statuses or "pending" in statuses else "pass"
+
+    if aggregation == "all":
+        return all_pass([row["status"] for row in rows if "gate" in row])
+    if aggregation == "any_group":
+        groups = {}
+        for row in rows:
+            if "gate" in row:
+                groups.setdefault(row["group"], []).append(row["status"])
+        statuses = [all_pass(group) for group in groups.values()]
+        return "pass" if "pass" in statuses else "pending" if not statuses or "pending" in statuses else "miss"
+    raise ValueError("Unknown registered gate aggregation")
+
+
 def build(manifest, output, root):
     raw = manifest.read_bytes()
     spec = json.loads(raw)
@@ -265,12 +281,12 @@ def build(manifest, output, root):
     provenance = {name: {"label": entry["label"], "sha256": entry["sha256"]} for name, entry in spec["sources"].items()}
     rows = metric_rows(spec["metrics"], records)
     primary = [row["status"] for row in rows if "gate" in row]
-    status = "miss" if "miss" in primary else "pending" if not primary or "pending" in primary else "pass"
-    stage = {"miss": "Component gate missed", "pending": "Awaiting evidence", "pass": "Component gates passed"}[status]
     decision = spec.get("registered_decision")
+    if decision is not None and not isinstance(decision, dict):
+        raise ValueError("The registered decision requires a reference to pinned evidence")
+    status = gate_status(rows, decision.get("gate_aggregation", "all") if decision else "all")
+    stage = {"miss": "Component gate missed", "pending": "Awaiting evidence", "pass": "Component gates passed"}[status]
     if decision is not None:
-        if not isinstance(decision, dict):
-            raise ValueError("The registered decision requires a reference to pinned evidence")
         eligible = resolve(decision, records)
         if type(eligible) is not bool:
             raise ValueError("The registered decision must resolve to a boolean")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 810,
+  "revision": 818,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3645,6 +3645,55 @@
       "title": "Compare expanded timing supervision on the original whisper audio and both word clocks",
       "estimate_minutes": 6,
       "note": "All 84 original Talker waveforms and both CPU recognizers completed on the frozen 42-case panel. Against stock's 219 CTC and 84 Whisper edits over 1,330 words, expanded half strength reached 212 and 83 and ordered 37/42. Expanded full reached 216 and 85 and ordered 39/42, improving on the earlier native-state full strength's 247 and 92. Both expanded strengths missed the lexical limits. The broker verified release of both temporary GPU 2 scopes."
+    },
+    {
+      "id": "parity-native-whisper-code-path-comparison",
+      "status": "done",
+      "title": "Test where neutral lexical information can restore word retention in original E2",
+      "estimate_minutes": 8,
+      "note": "All 168 waveforms and both frozen CPU word clocks completed. The pinned voice link validated after the initial launcher retry. All six stock phonation and PCM checks matched. Half-strength neutral guidance after E2 reached 146 CTC and 36 Whisper edits of 1,330 words and reduced voiced fraction in 42/42 pairs. It passed all three fitting-panel thresholds, including both word limits in each source bank. The matched-source diagnostic uses paired human recordings. Both full-strength arms missed voicing."
+    },
+    {
+      "id": "parity-native-whisper-lexical-feature-probe",
+      "status": "failed",
+      "title": "Measure how much lexical content a matched readout recovers at each native speech stage",
+      "estimate_minutes": 5,
+      "note": "All six folds and 158 takes completed. Greedy whole-word accuracy was under 2% on every representation, including measured source mels. The low-data CTC readout did not learn to recognize whole words, so its loss range cannot locate the bottleneck."
+    },
+    {
+      "id": "parity-native-whisper-character-feature-probe",
+      "status": "done",
+      "title": "Test matched native feature readouts on independently timed source characters",
+      "estimate_minutes": 4,
+      "note": "All 158 takes and six held speaker/script folds completed. Of 47,100 original frames, 8,456 had independently supported character labels. Balanced character readout accuracy was 38.5% for original E2 conditioning, 28.1% for decoded mel and 14.4% for measured source mel. The difference identifies a readout opportunity at E2 input on the supported subset."
+    },
+    {
+      "id": "parity-native-whisper-character-guidance-fit",
+      "status": "done",
+      "title": "Train a causal whisper correction to carry original E2 character evidence forward",
+      "estimate_minutes": 5,
+      "note": "All six reader and script folds completed 720 CPU updates. On 8,456 timed frames, local character readout correctness reached 3,730 versus 2,184 in stock and 2,107 in the dual-recognizer initialization. This is a fitted local diagnostic. Native HiFT playback and both frozen word recognizers determine the waveform outcome."
+    },
+    {
+      "id": "parity-native-whisper-character-guidance-audio",
+      "status": "failed",
+      "title": "Verify character-guided whisper at two strengths on the original Talker waveform",
+      "estimate_minutes": 6,
+      "note": "Both frozen recognizers covered all 84 original HiFT renditions and six exact stock controls. At half strength CTC improved from 219 to 203 edits and Whisper from 84 to 75 over 1,330 words, with ordered voicing on 34/42 cases. Full strength reached 235 and 76 and ordered 35/42. Both strengths missed the lexical limits. The protected listening report and GPU 1 release verified."
+    },
+    {
+      "id": "parity-native-whisper-generated-neutral-donor",
+      "status": "done",
+      "title": "Generate neutral guidance from text with the original Talker",
+      "estimate_minutes": 10,
+      "note": "The pinned original Talker generated all 22 exact text prompts for 42 fitting cases. Both original PCM replay and the mel extraction reproduced all 22 exactly. Both original CPU recognizers sealed all 44 word timing results. The broker confirmed release of both temporary GPU 1 scopes."
+    },
+    {
+      "id": "parity-native-whisper-generated-neutral-replay",
+      "status": "running",
+      "title": "Apply the passing half-strength correction with generated neutral guidance",
+      "estimate_minutes": 6,
+      "note": "All 42 original whisper reconstructions rendered with the fixed half-strength rule. Generated guidance qualified for 41 cases and the one source-timing fallback stayed stock in the full denominator. All six stock PCM controls matched. The broker confirmed release of the 8,500 MiB GPU 2 replay share. The two original CPU clocks and paired voicing still determine the result."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

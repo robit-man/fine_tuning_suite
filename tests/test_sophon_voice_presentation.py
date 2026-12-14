@@ -314,6 +314,26 @@ def test_report_checks_gates_against_registered_decision(tmp_path):
     assert results["registered_decision"] == {**spec["registered_decision"], "passed": False}
     assert "Registered gate missed" in (output / "index.html").read_text()
 
+    score.write_text(json.dumps({"eligible_for_independent_replay": True, "ordered": 9, "cases": 10}))
+    spec["sources"]["score"]["sha256"] = sha256(score.read_bytes()).hexdigest()
+    spec["registered_decision"]["gate_aggregation"] = "any_group"
+    # A group cannot qualify by borrowing a passing gate from another group.
+    spec["metrics"][0]["group"] = "Before the decoder"
+    spec["metrics"][1]["group"] = "Before the decoder"
+    alternate = {**spec["metrics"][0], "group": "After the decoder"}
+    spec["metrics"].append(alternate)
+    manifest.write_text(json.dumps(spec))
+    grouped = tmp_path / "grouped-report"
+    build(manifest, grouped, tmp_path)
+    results = json.loads((grouped / "results.json").read_text())
+    assert results["verdict"] == "pass"
+    assert results["registered_decision"] == {**spec["registered_decision"], "passed": True}
+
+    alternate["candidate"] = {"value": 0}
+    manifest.write_text(json.dumps(spec))
+    with pytest.raises(ValueError, match="disagree with the sealed registered decision"):
+        build(manifest, tmp_path / "grouped-mismatch", tmp_path)
+
 
 def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_path, monkeypatch):
     presentation = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation"

@@ -183,6 +183,59 @@ def test_native_spectral_batch_step_preserves_every_registered_guard():
     assert torch.equal(original, torch.zeros(2, 2))
 
 
+def test_batch_waveform_review_binds_only_measured_condition_updates(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    import torch
+
+    from audit_opening_breath import write_json
+    import search_native_effort as search
+
+    def receipt(path, data):
+        write_json(path, data)
+        return {"path": str(path), "sha256": digest(path)}
+
+    styles = ["anger", "happiness"]
+    audit = receipt(tmp_path / "audit.json", {"conditioning": {"sha256": "voice"},
+                                            "representation": {"talker_hidden_width": 2}})
+    for name in ("guarded", "fit"):
+        (tmp_path / name).mkdir()
+    warm = {name: torch.zeros(2, 2) for name in search.PARAMETERS}
+    changed = {name: tensor.clone() for name, tensor in warm.items()}
+    changed["global_condition"][0, 0] = .2
+    guard_path = tmp_path / "guarded/conditions.safetensors"
+    candidate_path = tmp_path / "fit/conditions.safetensors"
+    save_file(warm, guard_path)
+    save_file(changed, candidate_path)
+    guarded = receipt(guard_path.with_name("summary.json"), {"styles": styles, "voice_sha256": "voice",
+                                                           "best": {"condition_sha256": digest(guard_path)}})
+    inputs = {"audit": audit, "guarded": guarded, "registration": {"sha256": "registered"}}
+    basis = receipt(tmp_path / "waveform-plan.json", {"selection": search.SELECTION, "styles": styles,
+                                                    "cases": [{"id": "fitting-one"}], "inputs": inputs})
+    batch = receipt(tmp_path / "batch-plan.json", {"inputs": {"guarded": guarded, "optimizer": inputs["registration"]},
+                                                  "batches": [{"cases": ["fitting-one"]}],
+                                                  "optimizer_validation_audio_opened": False})
+    outcome = {"styles": styles, "voice_sha256": "voice", "best": {"condition_sha256": digest(candidate_path), "styles": ["anger"]},
+               "contract": {"plan_sha256": batch["sha256"]}, "batches": [{"cases": ["fitting-one"]}],
+               "optimizer_validation_audio_opened": False, "initial_fit_sha256": guarded["sha256"],
+               "registration_sha256": "registered", "audit_sha256": audit["sha256"],
+               "fitting_envelope": {"anger": {"accepted": True}}}
+    summary = receipt(candidate_path.with_name("summary.json"), outcome)
+    captured = {}
+    monkeypatch.setattr(search, "prepare_panel", lambda path, inputs, **data: captured.update(data))
+    args = SimpleNamespace(waveform_plan=Path(basis["path"]), waveform_plan_sha256=basis["sha256"],
+                           batch_plan=Path(batch["path"]), batch_plan_sha256=batch["sha256"],
+                           fit_summary=Path(summary["path"]), fit_summary_sha256=summary["sha256"],
+                           out=tmp_path / "review")
+    search.prepare_batch_review(args)
+    assert captured["review"]["declared_changed_styles"] == ["anger"]
+    assert torch.equal(captured["bank"][search.VALIDATION_CANDIDATE][0], changed["global_condition"])
+    outcome["fitting_envelope"]["anger"]["accepted"] = False
+    args.fit_summary.unlink()
+    args.fit_summary_sha256 = receipt(args.fit_summary, outcome)["sha256"]
+    with pytest.raises(ValueError, match="complete fitting sweep"):
+        search.prepare_batch_review(args)
+
+
 def test_whisper_pair_requires_two_overlapping_word_clocks():
     from admit_whisper_word_pairs import supported_words
 

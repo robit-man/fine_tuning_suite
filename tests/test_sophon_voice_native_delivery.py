@@ -997,6 +997,38 @@ def test_whisper_periodicity_uses_original_mel_centers_and_waveform_structure():
     np.testing.assert_allclose(delayed_level[1:10] - delayed_level[7], level[:9] - level[6], atol=1e-7)
 
 
+def test_whisper_local_pitch_peak_distinguishes_repetition_from_linear_trend():
+    from audit_whisper_pitch_range import MEL_HOP, RATE, local_pitch_peak
+
+    samples = np.arange(MEL_HOP * 14)
+    tone = np.sin(2. * np.pi * 180. * samples / RATE)
+    trend = samples / samples[-1]
+
+    strength, frequency = local_pitch_peak(tone + trend)
+    trend_strength, _ = local_pitch_peak(trend)
+
+    assert strength[3:-3].min() > .85
+    np.testing.assert_allclose(frequency[3:-3], 180., atol=3.)
+    assert trend_strength[3:-3].max() < 1e-6
+
+
+def test_whisper_peak_agreement_weights_keep_each_recording_in_the_fit():
+    from fit_whisper_peak_calibration import agreement_weights
+
+    frames = SimpleNamespace(
+        scripts=np.array([1, 1, 1, 2, 2, 2]),
+        voices=np.repeat("voice", 6),
+        truth=np.array([True, True, False, True, False, False]),
+    )
+    weights = agreement_weights(frames, np.array([.9, .1, .1, .1, .9, .1]))
+
+    assert (weights > 0.).all()
+    np.testing.assert_allclose(weights.reshape(2, 3).sum(axis=1), [1., 1.])
+    assert weights[0] == pytest.approx(weights[2])
+    assert weights[0] > weights[1]
+    assert weights[5] > weights[4]
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

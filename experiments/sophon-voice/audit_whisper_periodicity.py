@@ -35,7 +35,7 @@ def near_boundary(truth, eligible):
     return boundary | np.r_[False, boundary[:-1]] | np.r_[boundary[1:], False]
 
 
-def acoustic_evidence(registry, frames):
+def acoustic_evidence(registry, frames, *, measure=waveform_evidence):
     periodicity = np.full(len(frames.truth), np.nan)
     level = np.full(len(frames.truth), np.nan)
     boundary = np.zeros(len(frames.truth), dtype=bool)
@@ -54,7 +54,7 @@ def acoustic_evidence(registry, frames):
             selection = in_bank & (frames.scripts == group)
             if not np.array_equal(truth[eligible], frames.truth[selection]):
                 raise ValueError(f"The stock label sequence drifted on {name}/{take['id']}")
-            wave_periodicity, wave_level = waveform_evidence(pcm)
+            wave_periodicity, wave_level = measure(pcm)
             periodicity[selection] = wave_periodicity[eligible]
             level[selection] = wave_level[eligible]
             boundary[selection] = near_boundary(truth, eligible)[eligible]

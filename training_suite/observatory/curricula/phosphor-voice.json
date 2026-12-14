@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 782,
+  "revision": 788,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3515,10 +3515,44 @@
     },
     {
       "id": "parity-native-whisper-same-take-restoration-audio",
-      "status": "running",
+      "status": "failed",
       "title": "Measure the learned same-take correction through original HiFT and both word clocks",
       "estimate_minutes": 12,
-      "note": "Original HiFT finished 168 new waveforms on 42 registered fitting cases. One unmodified stock render per reader was bit-exact and the broker confirmed GPU 1 release. The CPU word clocks reuse 54 identical waveform-and-reference results and score 156 unique new inputs each. The fitted correction uses whispered human codes and has no deployed result yet."
+      "note": "All 168 original HiFT renders verified with six bit-exact stock tests. Both word clocks scored 156 new inputs and reused 54 exact controls each. Over 1,330 words, measured-mel HiFT had 138 CTC and 56 Whisper edits against 135 and 41 human, and ordered 42/42. Original stock had 219 and 84. Mel-only reached 289 and 76, and joint 300 and 77. Both learned arms ordered 42/42 and missed the word gate. All 30 listening tracks and the authenticated copy link verified."
+    },
+    {
+      "id": "parity-native-whisper-same-take-shape-level-oracle",
+      "status": "failed",
+      "title": "Separate native spectral shape and frame-level energy in the whisper word gate",
+      "estimate_minutes": 7,
+      "note": "All 84 original renders and both word clocks verified. At 1,330 words, restoring measured level alone moved CTC from 219 to 181 and Whisper from 84 to 70, with 34/42 ordered. Restoring measured shape at the stock level reached 244 and 48, with 42/42 ordered. Neither cleared both word clocks. Full original measured mel was the passing reference at 138 and 56. The two factors justify separate learned targets."
+    },
+    {
+      "id": "parity-native-whisper-direct-ctc-restoration-gradient",
+      "status": "failed",
+      "title": "Check whether transcript loss can train the original whisper waveform correction",
+      "estimate_minutes": 3,
+      "note": "All eight new fitting snippets reproduced the fixed-excitation original HiFT forward pass exactly. The fixed step reduced actual transcript CTC loss in all eight. Seven met the numerical gradient tolerance, with one 27.9–51.2 percent relative error under the two step checks. Retain the miss while investigating full-excitation and independently decoded validation."
+    },
+    {
+      "id": "parity-native-whisper-frame-level-restoration-fit",
+      "status": "done",
+      "title": "Train a causal frame-level energy correction for whispered content",
+      "estimate_minutes": 4,
+      "note": "Both causal level heads improved held frame-level error in all six script-disjoint reader folds, preserving exact zero strength and causal prefixes. The mel-only head reduced MAE from 0.725 to 0.405 on ex01 and from 0.736 to 0.482 on ex02. The repository command reproduced all 12 diagnostic weight files byte-for-byte and all six fold metrics exactly."
+    },
+    {
+      "id": "parity-native-whisper-frame-level-restoration-audio",
+      "status": "failed",
+      "title": "Measure the learned energy head alone and with the learned spectral correction",
+      "estimate_minutes": 8,
+      "note": "Original HiFT rendered 84 held fitting waveforms and six stock replays remained bit-exact. Both clocks completed. The learned level head reached 219 CTC and 85 Whisper edits against 219 and 84 stock. Combined shape and level improved CTC over shape-only from 289 to 241 while Whisper held at 76. Both learned arms ordered 42/42, with 36/42 stock. Neither cleared word retention. The broker accepted a verified normal GPU 1 release retry."
+    },
+    {
+      "id": "parity-native-whisper-train-direct-word-retention",
+      "status": "planned",
+      "title": "Train the whisper correction with direct word retention in the original vocoder",
+      "note": "Use the frozen original decoder, differentiable word objective and source-aware shape and level controls. Train shared weights on disjoint fitting speakers and transcripts. Confirm the lexical signal under the native excitation path and require both independent word recognizers, phonation and causal stock checks on full recordings."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

@@ -184,6 +184,8 @@ When errors concentrate in the first three words, audit pronunciation support in
 
 Register a prospective native replay cohort before the fit result is available. Exclude normalized scripts and PCM already used in fitting and earlier panels, including earlier preregistered takes. Run the original human word clocks and admission on every staged pair. When reusing held readers, describe the result as new-script transfer on those readers and retain separate reader and enrollment evidence.
 
+Use `probe_whisper_joint_opening_direction.py` on a sealed signed grid to check whether multiple spectral axes can jointly reduce the training losses within the existing radius. Compare the estimated held-fold changes and prediction errors on rendered paired directions. Treat the result as a local diagnostic and run the original packet scorer on any direction proposed for qualification.
+
 For a multi-bank Talker replay, set `TALKER_REPLAY_READY_RELATIVE_PATH` to the first renderer's actual readiness file, such as `default/balanced-guard/ready.json`. The renderer writes this file after loading the model on its reserved device. Use the broker-confirmed release as the handoff to CPU scoring.
 
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.

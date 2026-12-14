@@ -1203,6 +1203,19 @@ def test_whisper_direction_plan_keeps_the_original_spectral_radius():
         planned_directions({**valid, "directions": [[0., 1., 0., 0., -1., 0.]]}, basis)
 
 
+def test_whisper_joint_direction_respects_both_objectives_and_the_l1_budget():
+    from probe_whisper_joint_opening_direction import minimax_direction
+
+    gradients = np.array([[-1., .2], [.2, -1.]])
+    chosen = minimax_direction(gradients, np.zeros_like(gradients))
+    incompatible = np.array([[-1., 1.]])
+
+    np.testing.assert_allclose(chosen, [.5, .5])
+    assert np.abs(chosen).sum() <= 1.
+    assert (chosen @ gradients < 0.).all()
+    np.testing.assert_allclose(minimax_direction(incompatible, np.zeros_like(incompatible)), [0.])
+
+
 def test_whisper_nonlinear_replay_matches_the_fitting_decision_and_keeps_packet_state():
     from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, frame_context
     from whisper_guard_features import (

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 721,
+  "revision": 723,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3244,9 +3244,16 @@
     {
       "id": "parity-native-whisper-opening-lexical-fit",
       "title": "Fit opening-word retention through the original Talker packet clock",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 32,
-      "note": "Use all 77 original admitted recordings and replay the exact neutral PCM. Score both strengths on the original phonetic and whole-utterance word objectives with an added first-three-word loss. Test twelve signed single-band directions and the prior training-selected paired direction in both signs. Accept only if every training objective and correction norm passes on the grouped-script checks."
+      "note": "Verified all 77 original neutral anchors, all 14 directions and all four folds. Pooled phone drift improved at both strengths. Full-utterance and opening-word losses worsened at both strengths, and no direction advanced. The broker verified GPU 1 release."
+    },
+    {
+      "id": "parity-native-whisper-opening-joint-direction",
+      "title": "Diagnose joint opening-word spectral directions from the signed native grid",
+      "status": "done",
+      "estimate_minutes": 1,
+      "note": "No measured direction improved all six objectives. With signed finite differences and the observed axis curvature as a penalty, the minimax solver selected zero in the full fit and all four training folds. Relative-loss prediction errors reached 0.30 on the measured paired directions. This evidence favors a different control representation over a larger search using the same static band directions."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

@@ -1388,3 +1388,60 @@ def test_directed_lab_capture_binds_request_and_contiguous_pcm():
         {"model": "another-model", "state": "ready", "in_flight": 0, "parallel": 2},
     ]}}
     assert available_slot(status, model) == (11, 0)
+
+
+@pytest.fixture
+def frozen_affect_cohort():
+    styles = ["anger", "happiness", "sadness", "surprise"]
+    cohorts = {}
+    for split, speaker, group in (("development", "reader-d", 2), ("reserve", "reader-r", 3)):
+        cohorts[split] = [{"id": f"{split}-{index}", "speaker": speaker, "split": split,
+                           "script_sha256": f"{split}-script-{index}", "text": f"Line {index}",
+                           "takes": {style: {"speaker_id": speaker, "transcript": f"Line {index}",
+                                             "emotion": style, "language": "en", "shard": 0, "group": group}
+                                     for style in ("neutral", *styles)}}
+                          for index in range(12)]
+    return {"styles": styles, "levels_percent": ["0", "50", "100", "150"], "fitting_reader_ids": ["reader-f"],
+            "cohorts": cohorts, "minimum_adjacent_strength_order": .75, "max_word_error_increase_pp": 1.,
+            "per_cohort": {"scripts": 12, "stock_renders": 12, "directed_renders": 192,
+                           "adjacent_comparisons": 144, "exact_zero_pairs": 48}}
+
+
+def test_frozen_affect_development_never_opens_a_reserve_row_group(frozen_affect_cohort):
+    from qualify_native_affect import cohort
+
+    assert list(cohort(frozen_affect_cohort)) == [f"development-{index}" for index in range(12)]
+    frozen_affect_cohort["cohorts"]["reserve"][0]["takes"]["neutral"]["group"] = 2
+    with pytest.raises(ValueError, match="reserve Parquet row group"):
+        cohort(frozen_affect_cohort)
+
+
+def test_frozen_affect_keeps_all_four_directions_and_both_word_clocks(frozen_affect_cohort):
+    from qualify_native_affect import evaluate
+
+    plan = frozen_affect_cohort
+    overall = dict(cases=48, script_clusters=12, adjacent_levels_total=144, adjacent_levels_ordered=108,
+                   zero_pcm_cases=48, zero_pcm_matches=48, word_error_delta_ci95_pp=[-.25, .75])
+    wave = {"overall": overall, "rows": []}
+    ctc = {"independent_scripts": 12, "word_error_delta_ci95_pp": [-.5, 1.01], "rows": []}
+    for case in plan["cohorts"]["development"]:
+        for style in plan["styles"]:
+            lexical = {}
+            for arm in ("stock", *plan["levels_percent"]):
+                take = {"waveform_sha256": f"{case['id']}/{style}/{arm}", "reference_words": 2, "word_edits": 0}
+                lexical[arm] = take
+                ctc["rows"].append({**take, "style": style, "case": case["id"], "arm": arm})
+            wave["rows"].append({"style": style, "case": case["id"], "script": case["script_sha256"], "lexical": lexical})
+
+    gates, counts = evaluate(plan, wave, ctc)
+    assert gates == {"strength_order": True, "zero_pcm": True, "whisper_words": True, "ctc_words": False}
+    assert counts["surprise"]["150"] == {"takes": 12, "word_count_whisper": 24, "word_count_ctc": 24,
+                                        "whisper_edits": 0, "ctc_edits": 0}
+    ctc["word_error_delta_ci95_pp"][-1] = 1.
+    assert all(evaluate(plan, wave, ctc)[0].values())
+    take = ctc["rows"].pop()
+    with pytest.raises(ValueError, match="every frozen case"):
+        evaluate(plan, wave, ctc)
+    ctc["rows"].append({**take, "waveform_sha256": "another take"})
+    with pytest.raises(ValueError, match="same sound"):
+        evaluate(plan, wave, ctc)

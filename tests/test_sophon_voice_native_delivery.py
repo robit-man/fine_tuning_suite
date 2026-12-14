@@ -1439,9 +1439,61 @@ def test_frozen_affect_keeps_all_four_directions_and_both_word_clocks(frozen_aff
                                         "whisper_edits": 0, "ctc_edits": 0}
     ctc["word_error_delta_ci95_pp"][-1] = 1.
     assert all(evaluate(plan, wave, ctc)[0].values())
+
+    from native_affect_transfer import assess
+
+    wave["by_style"] = {style: {"cases": 12, "zero_pcm_cases": 12, "zero_pcm_matches": 12,
+                               "adjacent_levels_total": 36, "adjacent_levels_ordered": 30, "script_clusters": 12,
+                               "word_error_delta_ci95_pp": [0., 0.], "median_clone_cosine_delta": 0.}
+                       for style in plan["styles"]}
+    assert assess(plan, wave, ctc)["pass"]
+    wave["by_style"]["surprise"]["median_clone_cosine_delta"] = -.02
+    case = next(row for row in ctc["rows"] if row["style"] == "sadness" and row["arm"] == "100")
+    case["word_edits"] = 1
+    result = assess(plan, wave, ctc)
+    assert not result["pass"]
+    assert not result["by_style"]["surprise"]["gates"]["clone"]
+    assert not result["by_style"]["sadness"]["gates"]["ctc_words"]
+    assert all(result["by_style"]["anger"]["gates"].values())
     take = ctc["rows"].pop()
     with pytest.raises(ValueError, match="every frozen case"):
         evaluate(plan, wave, ctc)
     ctc["rows"].append({**take, "waveform_sha256": "another take"})
     with pytest.raises(ValueError, match="same sound"):
         evaluate(plan, wave, ctc)
+
+
+def test_native_affect_transfer_requires_the_same_passing_frozen_fit():
+    from native_affect_transfer import DEVELOPMENT_GATES, verify_development
+
+    decision = {"gates": dict.fromkeys(DEVELOPMENT_GATES, True), "passed_development_screen": True,
+                "fit_sha256": "fit", "condition_sha256": "condition", "hold_sha256": "hold", "reserve_audio_read": False}
+    verify_development(decision, "hold", "fit", "condition")
+    with pytest.raises(ValueError, match="sealed passing development"):
+        verify_development(decision, "hold", "fit", "different-condition")
+    decision["gates"]["ctc_words"] = False
+    with pytest.raises(ValueError, match="sealed passing development"):
+        verify_development(decision, "hold", "fit", "condition")
+
+
+def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_cohort):
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    from prepare_native_voice_transfer import eligibility
+    from training_suite.training.sophon_voice.data import transcript_digest
+
+    hold = frozen_affect_cohort
+    sources = {}
+    profiles = {}
+    for voice, text in (("one", "Her voice comes from a separate chapter."),
+                        ("two", "This enrollment uses another independent recording.")):
+        source_id = f"enrollment-{voice}"
+        sources[voice] = {"id": source_id, "speaker_id": voice, "text_verbatim": text, "audio": {"sha256": voice}}
+        profiles[voice] = {"source": {"source_id": source_id, "sha256": voice}, "profile_sha256": voice,
+                           "previous_profile_sha256": voice, "exact_enrollment_replay": True}
+    manifest = {"samples": list(sources.values())}
+    panel, _ = eligibility(hold, manifest, profiles)
+    assert len(panel) == 12
+    hold["cohorts"]["development"][0]["script_sha256"] = transcript_digest(sources["two"]["text_verbatim"])
+    with pytest.raises(ValueError, match="nonoverlapping enrollments"):
+        eligibility(hold, manifest, profiles)

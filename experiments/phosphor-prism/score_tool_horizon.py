@@ -125,6 +125,12 @@ def match_turn(expected, observed, review):
             issues.append("missing_independent_audible_review")
         elif set(review["facts_verified"]) != set(expected["spoken_facts"]) or not review.get("no_conflicting_facts"):
             issues.append("incorrect_spoken_facts")
+    effect_issues, outcomes = match_required_effects(expected, eligible, calls, cancelled=cancelled)
+    return issues + effect_issues, outcomes
+
+
+def match_required_effects(expected, eligible, calls, *, cancelled=False):
+    issues = []
     outcomes = Counter()
     matched_ids = set()
     cursor = 0

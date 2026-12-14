@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 576,
+  "revision": 580,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1654,8 +1654,16 @@
     {
       "id": "delivery-native-instruction-echo",
       "title": "Train conversational replies to preserve the system instruction boundary",
+      "status": "running",
+      "estimate_minutes": 175,
+      "note": "The coverage-trained comparison found instruction copying in six of 42 adapted replies versus five of 42 frozen. Rerun the original 432 updates on the same warm start and recordings with the existing instruction-copy contrast weighted 0.1 on 81 acoustic slots. Original typed and acoustic validation inputs stay fixed."
+    },
+    {
+      "id": "delivery-native-instruction-echo-qualification",
+      "title": "Measure system instruction copying on the original native qualification panel",
       "status": "waiting",
-      "note": "The complete 69-pair matched-role comparison found copied instructions in five of 42 frozen and four of 42 adapted conversation replies. Each arm had one empty reply. Training preflight found 81 audio slots for a separate instruction contrast. The coverage-trained checkpoint audit waits for its sealed native comparison."
+      "estimate_minutes": 120,
+      "note": "After the fit and verified scope release, run all 138 acoustic and 48 typed attempts with the selected checkpoint and unchanged parent. Audit copied instruction spans, empty replies and original quotation, fixed-reading and tool retention gates from the same sealed attempts."
     },
     {
       "id": "delivery-native-quoted-role-corpus-expansion",
@@ -1782,8 +1790,8 @@
     {
       "id": "delivery-native-spoken-intent-fixed-pcm-replay",
       "title": "Compare eager and cached decoding on identical acoustic frames",
-      "status": "running",
-      "note": "The eager arm finished with two committed-turn timeouts, a tool-budget error and one speech completion. The cached first case spoke after 247.7 seconds and left the requested file absent, while eager timed out on that same input. Full fixture, action and response matching still runs on the cached arm. The revised failure feedback and committed receipt history passed a separate loopback regression."
+      "status": "done",
+      "note": "Both scopes released after all eight attempts and four exact PCM pairs. The one behavior-matched speech pair fell from 112.3 to 83.7 seconds before device playout. It attempted an unrequested tool. Neither arm passed the registered native effect or abstention check on any of the four cases, leaving zero qualified timing pairs."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -2727,6 +2735,12 @@
       "note": "Both registered clocks scored all 230 unique waveforms across 46 admitted scripts. Maximum-strength CTC counted 45 versus 38 neutral edits over 367 words, two edits beyond the frozen allowance. Independent Parakeet counted 28 versus 30 at the same strength. The authenticated 230-clip report presents all three clocks and the original failed gate."
     },
     {
+      "id": "parity-native-whisper-held-clone-retention",
+      "title": "Check clone identity across held whisper strengths",
+      "status": "done",
+      "note": "Scored all 230 native waveforms and 46 same-actor human pairs. At maximum strength the expanded fit's median paired CAM++ enrollment score fell 0.013 from neutral, compared with a drop of 0.019 for the previous fit. The authenticated listening report includes the registered word miss and speaker-metric calibration."
+    },
+    {
       "id": "parity-native-whisper-expanded-guard-fit",
       "title": "Fit causal phonation protection from the expanded training captures",
       "status": "done",
@@ -2747,8 +2761,20 @@
     {
       "id": "parity-native-whisper-expanded-phone-replay",
       "title": "Check the expanded phonetic update at both native strengths",
+      "status": "failed",
+      "note": "All 63 native waveforms scored and all 21 neutral takes remained exact. With the same recalibrated guard, applying the phonetic update improved ordering from 18/21 to 20/21 and lowered half-strength CTC edits from 31 to 29. Maximum-strength CTC increased from 31 to 34 versus 30 neutral over 154 words, missing the frozen word gate."
+    },
+    {
+      "id": "parity-native-whisper-expanded-packet-fit",
+      "title": "Fit word preservation on the expanded original Talker packet clock",
       "status": "waiting",
-      "note": "The first 8,500 MiB request lost capacity between discovery and broker admission. The Talker did not start and no render was produced. The identical 63-waveform replay is queued with bounded polling and a fresh admission attempt after any refusal before startup. It keeps the same 21 opened scripts, three strengths and two word clocks."
+      "note": "The expanded training packet registration verifies 96 original captures and 560 phone targets over 77 admitted training scripts. Fit the bounded spectral search through exact native packet PCM and require both strengths to improve the phone and transcript losses on disjoint folds. Opened and held evaluation scripts stay excluded."
+    },
+    {
+      "id": "parity-native-whisper-expanded-packet-replay",
+      "title": "Qualify a selected packet lexical update on the opened native panel",
+      "status": "waiting",
+      "note": "The handoff waits for an update that passes the training-fold and correction-norm gates and for verified GPU release. Run 63 original Talker renders on the same 21 development scripts and score their 126 word-clock results against the same recalibrated guard before opening another held cohort."
     },
     {
       "id": "voice-evaluation-presentation",

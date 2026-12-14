@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-def prepare(run, out, *, capture_date, parakeet=None):
+def prepare(run, out, *, capture_date, parakeet=None, identity=None):
     sources, values = {}, {}
     for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
                            ("whisper", "native-whisper-score.json"), ("registration", "expanded-registration.json")):
@@ -102,8 +102,33 @@ def prepare(run, out, *, capture_date, parakeet=None):
                             "candidate": parakeet_measure(f"expanded-{level}")})
         methods.append("Parakeet scored the same waveforms after 16 kHz resampling. The registered decision uses the original two recognizers.")
 
-    expanded = decision["decisions"]["expanded"]
     registered = human["registered_source_pairs"]
+    qualifications = [{"name": "Held source coverage", "detail": f"The lexical agreement rule excluded {registered - count} human pairs before synthesis."},
+                      {"name": "Release evaluation", "detail": "Cross-provider preference, other voice profiles and calibrated physical interruptions require separate evidence."}]
+    if identity is not None:
+        relative = identity.resolve(strict=True).relative_to(run.resolve())
+        raw = identity.read_bytes()
+        speaker = json.loads(raw)
+        if (speaker["comparison_sha256"] != sources["comparison"]["sha256"]
+                or speaker["source_sha256"] != sources["human"]["sha256"]
+                or speaker["native_waveforms"] != decision["audio_tracks"] or speaker["human_waveforms"] != 2 * count
+                or len(speaker["rows"]) != count or {row["case"] for row in speaker["rows"]} != examples.keys()):
+            raise ValueError("The identity diagnostic must cover the same held native and human recordings")
+        sources["identity"] = {"label": "CAM++ speaker diagnostic", "path": str(relative), "sha256": sha256(raw).hexdigest()}
+        fields = (("median_paired_stock_cosine", "Neutral match", "Median CAM++ cosine to the matched synthetic neutral take"),
+                  ("enrollment_change_from_stock/median_delta", "Enrollment change",
+                   "Median within-script CAM++ change from neutral against the baked enrollment"))
+        metrics.extend({"group": "Default clone diagnostic", "name": f"{label} at {strength}", "detail": detail,
+                        "baseline": {"value": {"source": "identity", "pointer": f"/strengths/previous-{level}/{field}"}},
+                        "candidate": {"value": {"source": "identity", "pointer": f"/strengths/expanded-{level}/{field}"}}}
+                       for level, strength in (("half", "half strength"), ("unit", "strongest setting"))
+                       for field, label, detail in fields)
+        for actor, calibration in sorted(speaker["human_calibration"].items()):
+            qualifications.append({"name": f"Human whisper scorer calibration, {actor}",
+                                   "detail": f"Median matched same-actor cosine {calibration['median_cosine']:.3f} over {calibration['pairs']} natural speech pairs."})
+        methods.append("CAM++ compares the same 230 native WAVs with their paired neutral audio and the baked enrollment. Matched human pairs show the scorer's response to natural whisper.")
+
+    expanded = decision["decisions"]["expanded"]
     scope = "Held scripts and actors outside the optimizer. Recorded native Talker rendering with its pinned default clone."
     status = "passed" if expanded["pilot_pass"] else "missed the gate"
     take_summary = f"Scored all {5 * count} native WAVs. The expanded fit {status} on the {count} selected held scripts."
@@ -116,8 +141,7 @@ def prepare(run, out, *, capture_date, parakeet=None):
                 "audio": {"selection": "Every held script at every strength for both checkpoints. Neutral is shown once.",
                           "examples": list(examples.values())},
                 "method": methods,
-                "qualifications": [{"name": "Held source coverage", "detail": f"The lexical agreement rule excluded {registered - count} human pairs before synthesis."},
-                                   {"name": "Release evaluation", "detail": "Cross-provider preference, other voice profiles and calibrated physical interruptions require separate evidence."}]}
+                "qualifications": qualifications}
     with out.open("x") as handle:
         json.dump(manifest, handle, indent=2, allow_nan=False)
         handle.write("\n")
@@ -129,5 +153,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--date", required=True)
     parser.add_argument("--parakeet", type=Path, help="Verified diagnostic receipt inside the held replay directory")
+    parser.add_argument("--identity", type=Path, help="Verified speaker diagnostic inside the held replay directory")
     args = parser.parse_args()
-    prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet)
+    prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet, identity=args.identity)

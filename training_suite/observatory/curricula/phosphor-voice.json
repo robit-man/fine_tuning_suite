@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 736,
+  "revision": 737,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3328,9 +3328,16 @@
     {
       "id": "parity-native-whisper-opening-strength-profile",
       "title": "Confirm separately fitted opening contrast at half and full strength",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Use smooth interpolation between the registered .375 and .75 strengths. Repeat the three exact native direction renders that cover the fitted profile and all four script-disjoint folds. Preserve neutral PCM, all six objectives and the original norm cap before any independent replay."
+      "note": "All 97 original PCM controls and three direction scores reproduced exactly. The strength profile improved all six grouped objectives. Full-strength opening-word NLL fell from 1.223519 to 1.219553. All 970 packet comparisons at five strengths were exact. The broker confirmed GPU 1 release."
+    },
+    {
+      "id": "parity-native-whisper-opening-strength-profile-held",
+      "title": "Replay the strength profile on 51 independent scripts and two native voices",
+      "status": "pending",
+      "estimate_minutes": 38,
+      "note": "Render original stock, previous and candidate controls on both registered voices. Preserve every exact neutral, run both word clocks on all 510 distinct voice-and-arm waveforms, and apply the unchanged acoustic and lexical gates before deployment."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

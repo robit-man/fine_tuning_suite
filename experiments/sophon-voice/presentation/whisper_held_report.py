@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 
-def prepare(run, out, *, capture_date, parakeet=None, identity=None):
+def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phosphor held whisper evaluation",
+            baseline_label="Previous guarded fit", candidate_label="Expanded guarded fit"):
     sources, values = {}, {}
     for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
                            ("whisper", "native-whisper-score.json"), ("registration", "expanded-registration.json")):
@@ -21,9 +22,9 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None):
     if len(by_id) != len(decision["rows"]) or by_id.keys() != {row["id"] for row in decision["rows"]}:
         raise ValueError("The independent transcript receipt must cover every recorded take")
 
-    names = {"stock": "Original neutral", "previous-half": "Previous fit, half strength",
-             "previous-unit": "Previous fit, strongest setting", "expanded-half": "Expanded fit, half strength",
-             "expanded-unit": "Expanded fit, strongest setting"}
+    names = {"stock": "Original neutral", "previous-half": f"{baseline_label}, half strength",
+             "previous-unit": f"{baseline_label}, strongest setting", "expanded-half": f"{candidate_label}, half strength",
+             "expanded-unit": f"{candidate_label}, strongest setting"}
     examples = {}
     for row in decision["rows"]:
         word_row, index = by_id[row["id"]]
@@ -126,14 +127,14 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None):
         for actor, calibration in sorted(speaker["human_calibration"].items()):
             qualifications.append({"name": f"Human whisper scorer calibration, {actor}",
                                    "detail": f"Median matched same-actor cosine {calibration['median_cosine']:.3f} over {calibration['pairs']} natural speech pairs."})
-        methods.append("CAM++ compares the same 230 native WAVs with their paired neutral audio and the baked enrollment. Matched human pairs show the scorer's response to natural whisper.")
+        methods.append(f"CAM++ compares the same {decision['audio_tracks']} native WAVs with their paired neutral audio and the baked enrollment. Matched human pairs show the scorer's response to natural whisper.")
 
     expanded = decision["decisions"]["expanded"]
     scope = "Held scripts and actors outside the optimizer. Recorded native Talker rendering with its pinned default clone."
     status = "passed" if expanded["pilot_pass"] else "missed the gate"
-    take_summary = f"Scored all {5 * count} native WAVs. The expanded fit {status} on the {count} selected held scripts."
-    manifest = {"schema": 1, "title": "Phosphor held whisper evaluation", "date": capture_date, "scope": scope,
-                "summary": take_summary, "arms": {"baseline": "Previous guarded fit", "candidate": "Expanded guarded fit"},
+    take_summary = f"Scored all {5 * count} native WAVs. {candidate_label} {status} on the {count} selected held scripts."
+    manifest = {"schema": 1, "title": title, "date": capture_date, "scope": scope,
+                "summary": take_summary, "arms": {"baseline": baseline_label, "candidate": candidate_label},
                 "sources": sources, "metrics": metrics,
                 "setup": [{"label": "Source coverage", "value": f"{count} of {registered} human script pairs passed both word clocks"},
                           {"label": "Playback", "value": "Original mono 24 kHz PCM at the recorded level"},
@@ -152,7 +153,11 @@ if __name__ == "__main__":
     parser.add_argument("--run", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--date", required=True)
+    parser.add_argument("--title", default="Phosphor held whisper evaluation")
+    parser.add_argument("--baseline-label", default="Previous guarded fit")
+    parser.add_argument("--candidate-label", default="Expanded guarded fit")
     parser.add_argument("--parakeet", type=Path, help="Verified diagnostic receipt inside the held replay directory")
     parser.add_argument("--identity", type=Path, help="Verified speaker diagnostic inside the held replay directory")
     args = parser.parse_args()
-    prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet, identity=args.identity)
+    prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet, identity=args.identity,
+            title=args.title, baseline_label=args.baseline_label, candidate_label=args.candidate_label)

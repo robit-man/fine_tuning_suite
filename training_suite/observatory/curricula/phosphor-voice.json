@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 623,
+  "revision": 624,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2904,7 +2904,7 @@
       "title": "Confirm Whisper packet strength on new held-reader scripts",
       "status": "running",
       "estimate_minutes": 36,
-      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. All 256 originals passed capture and provenance. Both source word clocks use the same hashes. Once both finish, the frozen native comparison will pair the earlier guard and the selected packet checkpoint on every newly admitted script. Both readers remain outside the optimizer."
+      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. All 256 originals passed capture and provenance. CTC decoded all 256 source recordings and Whisper is finishing the same inventory. The frozen native comparison applies the same guard to both checkpoints on every newly admitted script. Both readers remain outside the optimizer. The authenticated listening report is queued behind the sealed native scores."
     },
     {
       "id": "voice-evaluation-presentation",

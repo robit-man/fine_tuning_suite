@@ -833,6 +833,39 @@ def test_ravdess_ordinal_fit_counts_ties_and_preserves_rating_direction():
     np.testing.assert_allclose(fit(rows, values, np.full(3, .5)), [0.])
 
 
+def test_paced_reading_pairs_use_the_same_script_and_nearest_annotated_control(tmp_path):
+    from prepare_paced_reading_source import nearest_pairs, quiet_takes
+
+    specifications = [
+        ("0001", "normal", "120000", "nature", None),
+        ("0002", "normal", "120400", "nature", None),
+        ("0003", "slow", "120350", "nature", None),
+        ("0004", "normal", "120349", "technology", None),
+        ("0005", "normal", "120351", "nature", "Exaggerated style"),
+        ("0006", None, "120350", "nature", None),
+        ("0007", "fast", "120002", "nature", None),
+    ]
+    rows = []
+    for name, pace, time, script, note in specifications:
+        row = {"id": name, "audio": f"audio/{name}.wav", "sample_file": f"{script}.txt",
+               "recorded_at": f"20251209_{time}"}
+        if pace:
+            row["annotations"] = {"pace": pace, "background_noise": "none", "mic_distance": "normal", "notes": note}
+        rows.append(row)
+    metadata = tmp_path / "metadata.jsonl"
+    metadata.write_text("\n".join(map(json.dumps, rows)))
+    assert [(neutral["id"], directed["id"]) for neutral, directed in nearest_pairs(quiet_takes(metadata))] == [
+        ("0002", "0003"), ("0001", "0007")]
+
+
+def test_pacing_directions_preserve_numerical_ties():
+    from score_paced_reading_source import delta_direction
+
+    assert delta_direction(-1e-14) == delta_direction(1e-14) == 0
+    assert delta_direction(-.02) == -1
+    assert delta_direction(.02) == 1
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

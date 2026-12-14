@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 671,
+  "revision": 673,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1609,7 +1609,7 @@
       "id": "delivery-native-pause-multiple-boundary-collection",
       "title": "Collect matched human readings across multiple sentence breaks",
       "status": "waiting",
-      "note": "The report offers 18 training and six optimizer passages. Two clocks measured 3 of 10 later Basis sample contrasts. CTC lost a neighboring word on all seven misses. Parakeet timed 60/60 original training contrasts but matched 23/34 strong directions and missed the timing screen. The full Basis source returned HTTP 403. Human collection is open."
+      "note": "The report offers 18 training and six optimizer passages. Two clocks measured 3 of 10 later Basis sample contrasts. Parakeet timed 60/60 original training contrasts but matched 23/34 strong directions. The full Basis and BYU archive routes returned HTTP 403. A separate published pacing source supplied eight verified original takes, one reader and one matched script. Both clocks measured 27 of 30 later junctions and agreed on 21 after resolving numerical ties. The multi-reader collection stays open."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",
@@ -3055,9 +3055,9 @@
     {
       "id": "parity-native-whisper-texture-opened-replay",
       "title": "Evaluate the normalized guard on original Talker waveforms",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 43,
-      "note": "All 312 candidate waveforms are sealed. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The default intermediate setting missed the Whisper word gate with 134 edits versus 22 neutral over 536 words. Both default recognizers and enrolled CTC finished. The enrolled Whisper readout continues."
+      "note": "Both recognizers scored all 520 original Talker recordings. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The default intermediate setting missed the Whisper word gate with 134 edits versus 22 neutral over 536 words. Enrolled passed both word checks, with strongest CTC and Whisper edits of 50 and 29 versus 57 and 28 neutral, and missed acoustic ordering. Keep both receipts."
     },
     {
       "id": "parity-native-whisper-texture-history",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 798,
+  "revision": 802,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3589,6 +3589,27 @@
       "title": "Verify aligned-character whisper correction on the two frozen word clocks",
       "estimate_minutes": 7,
       "note": "All 84 original HiFT waveforms and complete word clocks verified, with six exact stock and prior combined checks. Across 1,330 words, full strength reached 209 CTC and 87 Whisper edits against 219 and 84 stock, and ordered 37/42 against 36/42. Half strength reached 220 and 90 and ordered 36/42. Both still exceeded the human-reference word limits. Chromium verified the 30-track protected report and clipboard link. GPU 1 released after a verified normal broker retry."
+    },
+    {
+      "id": "parity-native-whisper-dual-recognizer-teacher",
+      "status": "done",
+      "title": "Pin the differentiable Whisper teacher alongside the original word-clock model",
+      "estimate_minutes": 4,
+      "note": "Fetched and verified all seven public Torch Whisper files at revision 41f01f3fe87f28c78e2fbf8b568835947dd65ed9. The existing CTranslate2 CPU Whisper and pinned CTC scorers will measure the exported waveforms."
+    },
+    {
+      "id": "parity-native-whisper-dual-recognizer-fit",
+      "status": "done",
+      "title": "Fit native whisper frames with both complete-waveform recognizers",
+      "estimate_minutes": 10,
+      "note": "Completed all 216 steps and 158 complete held reads over six speaker- and script-disjoint folds. The original Whisper feature extractor matched exactly. Torch CTC recorded 484 stock, 475 aligned and 478 dual-recognizer word edits out of 2,273. Peak reserved VRAM was 8,638 MiB. The broker confirmed release after a normal retry."
+    },
+    {
+      "id": "parity-native-whisper-dual-recognizer-audio",
+      "status": "failed",
+      "title": "Replay the dual-recognizer correction through original Talker and score both word clocks",
+      "estimate_minutes": 7,
+      "note": "All 84 replay waveforms and both word clocks completed after correcting the scorer's two admission filenames. GPU 1 released and all six stock checks matched. Across 1,330 words, full-strength CTC improved to 202 edits from 219 stock and 209 aligned. Whisper reached 87 versus 84 stock and 87 aligned. Half strength reached 210 and 92. Both strengths ordered 36/42 and missed the two-word-clock gate. The authenticated report preserves the original PCM examples and the previous aligned comparison."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

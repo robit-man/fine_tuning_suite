@@ -33,7 +33,11 @@ class VoicingNet(nn.Module):
         self.output = nn.Linear(width, 1, bias=False)
 
     def forward(self, inputs):
-        return (self.linear(inputs) + self.output(torch.tanh(self.hidden(inputs)))).squeeze(-1)
+        return self.score_and_features(inputs)[0]
+
+    def score_and_features(self, inputs):
+        hidden = torch.tanh(self.hidden(inputs))
+        return (self.linear(inputs) + self.output(hidden)).squeeze(-1), hidden
 
 
 def portable_parameters(model, scaler):
@@ -68,7 +72,7 @@ def voiced_tail_penalty(logits, voiced, speakers):
     return F.smooth_l1_loss(quantiles, quantiles.mean().expand_as(quantiles))
 
 
-def train(frames, width, alignment=0.):
+def train(frames, width, alignment=0., *, onset_targets=None, onset_weight=0.):
     _, cells = np.unique(np.column_stack((frames.scripts, frames.voices)), axis=0, return_inverse=True)
     sample_weight = 1. / np.bincount(cells)[cells]
     scale = StandardScaler().fit(frames.features, sample_weight=sample_weight)
@@ -79,15 +83,29 @@ def train(frames, width, alignment=0.):
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(TRAINING_SEED)
         model = VoicingNet(features.shape[1], width)
+        auxiliary = nn.Linear(width, 3) if onset_weight else None
+    parameters = list(model.parameters())
+    if auxiliary is not None:
+        targets = torch.as_tensor(onset_targets, dtype=torch.long)
+        frequencies = np.bincount(onset_targets, weights=sample_weight, minlength=3)
+        if np.any(frequencies <= 0.):
+            raise ValueError("The training split must contain unvoiced, onset, and established frames")
+        balanced = sample_weight / frequencies[onset_targets]
+        onset_weights = torch.as_tensor(balanced / balanced.mean(), dtype=torch.float32)
+        parameters.extend(auxiliary.parameters())
     batches = torch.Generator().manual_seed(TRAINING_SEED)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=.002, weight_decay=.02)
+    optimizer = torch.optim.AdamW(parameters, lr=.002, weight_decay=.02)
     for _ in range(EPOCHS):
         for rows in torch.randperm(len(labels), generator=batches).split(BATCH_SIZE):
             optimizer.zero_grad(set_to_none=True)
-            logits, voiced = model(features[rows]), labels[rows]
+            logits, hidden = model.score_and_features(features[rows])
+            voiced = labels[rows]
             loss = F.binary_cross_entropy_with_logits(logits, voiced, weight=weights[rows])
             if alignment:
                 loss = loss + alignment * voiced_tail_penalty(logits, voiced.bool(), speakers[rows])
+            if auxiliary is not None:
+                onset_loss = F.cross_entropy(auxiliary(hidden), targets[rows], reduction="none")
+                loss = loss + onset_weight * (onset_weights[rows] * onset_loss).mean()
             loss.backward()
             optimizer.step()
     return portable_parameters(model, scale)

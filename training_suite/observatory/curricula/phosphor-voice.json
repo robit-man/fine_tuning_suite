@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 711,
+  "revision": 713,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3205,6 +3205,13 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Completed both score histories across the four omitted voices. The 60 ms fit reached 90.07% voiced recall, 66.98% unvoiced protection and 6.59% stable-span switches. The 40 ms fit reached 89.99%, 66.93% and 6.60% respectively. Neither matched the adjacent-frame recall of 90.20% or the required 90.93%. The 58-frame adjacent-score gap remains."
+    },
+    {
+      "id": "parity-native-whisper-onset-supervision",
+      "title": "Fit a nonlinear Whisper guard with voiced-onset supervision",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "Completed both auxiliary fits on all four omitted voices. At weight 0.15, lowest recall reached 91.54% and stable-span switches fell to 6.41%. Worst protection was 66.28%, six ex02 unvoiced frames short of the 66.53% gate. Weight 0.40 cleared protection but missed recall and switches. Neither fit advanced."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

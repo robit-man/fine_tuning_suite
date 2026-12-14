@@ -19,6 +19,7 @@ from fit_whisper_fourth_voice import summary
 MARGINS = {"mild": (.1, .35), "strong": (.2, .65)}
 TRENDS = ("rising", "signed")
 HISTORY = {"rising-40ms": 2, "rising-60ms": 3}
+ONSET_WEIGHTS = {"onset-0.15": .15, "onset-0.4": .4}
 TREND_GAIN = .5
 TREND_LIMIT = 2.
 
@@ -83,13 +84,25 @@ def thresholds_for_hysteresis(frames, scores, margins, *, recall_floor=MIN_VOICE
     return thresholds
 
 
-def calibrate(frames, width, alignment):
+def voiced_onset_classes(frames):
+    """Classify the first three 20 ms frames of each stock-voiced run."""
+    voiced = frames.eligible & frames.truth
+    previous = np.r_[False, voiced[:-1]] & ~frames.start
+    frame = np.arange(len(voiced))
+    first = np.maximum.accumulate(np.where(voiced & ~previous, frame, -1))
+    return np.where(voiced, np.where(frame - first < 3, 1, 2), 0)
+
+
+def calibrate(frames, width, alignment, onset_weight=0.):
     eligible = frames.subset(frames.eligible)
+    targets = voiced_onset_classes(frames)[frames.eligible] if onset_weight else None
     scores = np.empty(len(frames.truth), dtype=np.float64)
     for fit, hold in GroupKFold(4).split(eligible.features, eligible.truth, groups=eligible.scripts):
         full = np.isin(frames.scripts, eligible.scripts[hold])
-        scores[full] = portable_logits(frames.features[full], train(eligible.subset(fit), width, alignment))
-    return scores, train(eligible, width, alignment)
+        model = train(eligible.subset(fit), width, alignment, onset_weight=onset_weight,
+                      onset_targets=None if targets is None else targets[fit])
+        scores[full] = portable_logits(frames.features[full], model)
+    return scores, train(eligible, width, alignment, onset_weight=onset_weight, onset_targets=targets)
 
 
 def fit(args):
@@ -110,6 +123,10 @@ def fit(args):
     trends = HISTORY if args.trend == "history" else TRENDS
     modes = dict.fromkeys(MARGINS) if not args.trend else {name: name for name in trends}
     margins_by_profile = MARGINS if not args.trend else dict.fromkeys(trends, MARGINS["mild"])
+    onset_weights = ONSET_WEIGHTS if args.onset_supervision else dict.fromkeys(modes, 0.)
+    if args.onset_supervision:
+        modes = dict.fromkeys(ONSET_WEIGHTS, "rising")
+        margins_by_profile = dict.fromkeys(ONSET_WEIGHTS, MARGINS["mild"])
     omitted = {name: {} for name in modes}
     calibration = {name: {} for name in modes}
     audit = read_pinned(args.recall_audit, args.recall_audit_sha256) if args.trend else None
@@ -130,8 +147,13 @@ def fit(args):
             if abs(mild - preserved["registered_cutoff"]) > 1e-10:
                 raise ValueError(f"The original mild hysteresis threshold drifted for {voice}")
         for name, margins in margins_by_profile.items():
-            learning_scores, _ = trend_scores(oof, learning.active, learning.start, modes[name])
-            test_scores, _ = trend_scores(actual, held.active, held.start, modes[name])
+            compared, held_scores = oof, actual
+            if onset_weights[name]:
+                compared, candidate = calibrate(learning, profile["width"], profile["tail_alignment"],
+                                                 onset_weights[name])
+                held_scores = portable_logits(held.features, candidate)
+            learning_scores, _ = trend_scores(compared, learning.active, learning.start, modes[name])
+            test_scores, _ = trend_scores(held_scores, held.active, held.start, modes[name])
             points = thresholds_for_hysteresis(learning, learning_scores, margins)
             prediction, _ = hysteresis(test_scores, held.active, held.start, min(points.values()), *margins)
             omitted[name][str(voice)] = counts(held, prediction)
@@ -145,7 +167,7 @@ def fit(args):
     selected = min(candidates, key=lambda key: (results[key]["stable_guard_change_rate"], key), default=None)
     guard = None
     if selected is not None:
-        scores, model = calibrate(frames, profile["width"], profile["tail_alignment"])
+        scores, model = calibrate(frames, profile["width"], profile["tail_alignment"], onset_weights[selected])
         margins = margins_by_profile[selected]
         scores, _ = trend_scores(scores, frames.active, frames.start, modes[selected])
         threshold = min(thresholds_for_hysteresis(frames, scores, margins).values())
@@ -160,7 +182,7 @@ def fit(args):
         "frames": len(eligible.truth), "full_mel_frames": len(frames.truth), "aligned_profile": profile,
         "aligned_reference": previous["results"][args.profile], "profiles": margins_by_profile, "control": control,
         "results": results, "omitted": omitted, "calibration_by_fold": calibration,
-        "selected": selected, "guard": guard, "trend_modes": modes,
+        "selected": selected, "guard": guard, "trend_modes": modes, "onset_loss_weights": onset_weights,
         "recall_audit_sha256": args.recall_audit_sha256,
     })
 
@@ -175,7 +197,10 @@ if __name__ == "__main__":
     parser.add_argument("--trend", nargs="?", const="adjacent", choices=("adjacent", "history"))
     parser.add_argument("--recall-audit", type=Path)
     parser.add_argument("--recall-audit-sha256")
+    parser.add_argument("--onset-supervision", action="store_true")
     options = parser.parse_args()
+    if options.onset_supervision and options.trend != "adjacent":
+        parser.error("--onset-supervision uses the registered --trend adjacent decision")
     if options.trend and (options.recall_audit is None or options.recall_audit_sha256 is None):
         parser.error("--trend requires the pinned --recall-audit and --recall-audit-sha256")
     fit(options)

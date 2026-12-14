@@ -1165,6 +1165,18 @@ def test_whisper_score_history_retains_its_window_across_packets_and_clears_on_s
     np.testing.assert_array_equal(full, np.concatenate((first, middle, tail)))
 
 
+def test_whisper_onset_supervision_labels_the_start_of_each_contiguous_voiced_run():
+    from fit_whisper_nonlinear_hysteresis import voiced_onset_classes
+
+    frames = SimpleNamespace(
+        truth=np.array([True, True, True, True, True, True, True, True, True, True, False, True]),
+        eligible=np.array([True, True, True, True, True, True, True, False, True, True, True, True]),
+        start=np.array([True, False, False, False, False, True, False, False, False, False, False, False]),
+    )
+
+    np.testing.assert_array_equal(voiced_onset_classes(frames), [1, 1, 1, 2, 2, 1, 1, 0, 1, 1, 0, 1])
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 632,
+  "revision": 633,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2665,16 +2665,23 @@
     {
       "id": "parity-native-four-affect-graded-guarded-fit",
       "title": "Fit graded affect with lexical protection at every update",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Restart from the same qualified warm-start bytes. During each update, protect complete and opening lexical replay across all three strengths while reducing the registered latent and speech losses. Keep the original 113 fitting and 60 validation examples and the original checkpoint selection gates."
+      "note": "All 113 updates admitted a shared descent direction. On the 60 held optimizer validation examples, mean loss fell from 1.57239 to 1.57174. Full and opening lexical replay losses improved at all three strengths. The broker verified release and the epoch-one checkpoint sealed for generated evaluation."
     },
     {
       "id": "parity-native-four-affect-graded-guarded-development",
       "title": "Qualify the lexical-protected affect candidate on generated speech",
+      "status": "running",
+      "estimate_minutes": 18,
+      "note": "The guarded checkpoint passed optimizer selection. Initial reference acquisition stopped before source access on a missing system audio dependency. The pinned CPU environment captured all 60 registered development references on retry. Render and score the same exact condition with both lexical clocks and the original strength and neutral gates."
+    },
+    {
+      "id": "parity-native-four-affect-graded-guarded-reserve",
+      "title": "Confirm passing graded affect on the sealed reserve",
       "status": "waiting",
       "estimate_minutes": 18,
-      "note": "Release the frozen native development comparison only when the guarded optimizer selects matching weights. Measure strength order, exact neutral audio, CTC and Whisper independently. Keep all reserve source audio sealed until this exact checkpoint passes development."
+      "note": "The independent reserve remains sealed while graded development runs. A passing decision must bind the same checkpoint, condition digest and held registration before any of the 60 reserve takes can be acquired."
     },
     {
       "id": "parity-native-four-affect-transfer",

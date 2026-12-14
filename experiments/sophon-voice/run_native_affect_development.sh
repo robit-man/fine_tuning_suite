@@ -74,7 +74,7 @@ source experiments/sophon-voice/native_affect_scoring_assets.sh
 phase=
 obs() { python3 -m training_suite.observatory push "$@" >/dev/null || true; }
 stage_status() { python3 -m training_suite.observatory stage phosphor-voice "$stage" "$@" >/dev/null || true; }
-detach() { python3 -m training_suite.observatory detach "$1" >/dev/null || true; }
+detach() { python3 -m training_suite.observatory detach "$1:regex" >/dev/null || true; }
 ledger() {
     { flock -x 8
       printf '\n## %s · Codex → FreeHand and Adjacent · Four-direction affect evaluation\n\n- %s\n' "$(date '+%F %R %Z')" "$*" >&8
@@ -142,6 +142,7 @@ if [[ $name == reserve ]]; then
 fi
 verify_plan
 verify_affect_scoring_assets
+"$cpu" -c 'import huggingface_hub, pyarrow.parquet, soundfile'
 regex='^(?P<done>[0-9]+)/(?P<total>[0-9]+) '
 word_takes=$((n*${#styles[@]}))
 directed=$((word_takes*${#arms[@]}))
@@ -171,7 +172,7 @@ if [[ $mode != --score-only ]]; then
     "${qualify[@]}" ready "${cohort_args[@]}" "${schedule_args[@]}" --fit "$fit" --source "$source_dir/four-affect-targets.json"
     obs "$owner" status=running "resources=cpu,path:$out" "log=Checkpoints and cohort release verified. Read only the registered $name takes."
     measure human-references "Capture exact frozen human $name references" "$reference_takes" human/capture.log \
-        '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u experiments/sophon-voice/capture_native_affect_references.py \
+        '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' "$cpu" -u experiments/sophon-voice/capture_native_affect_references.py \
         --out "$out" --hold "$hold" --cohort "$name"
     "${qualify[@]}" bind "${cohort_args[@]}"
 
@@ -238,7 +239,7 @@ measure whisper-candidate 'Score four graded affect directions on Whisper' "$dir
     "$cpu" -u "$score" lexical "${asr_args[@]}" --phase candidate --fit "$fit/fit/summary.json" \
     --fit-sha256 "$(sha "$fit/fit/summary.json")" --out "$out/candidate-score"
 measure acoustic 'Compare native strength against recorded human references' "$((reference_takes+word_takes+directed))" acoustic-report.log "$regex" \
-    "$native" -u "$score" report "${registration[@]}" --corpus "$out/human-corpus.json" --human-targets "$out/training-features.json" \
+    "$native" -u "$out/native-entry.py" "$score" report "${registration[@]}" --corpus "$out/human-corpus.json" --human-targets "$out/training-features.json" \
     --stock-score "$out/stock-score/summary.json" --stock-score-sha256 "$(sha "$out/stock-score/summary.json")" \
     --candidate-score "$out/candidate-score/summary.json" --candidate-score-sha256 "$(sha "$out/candidate-score/summary.json")" --out "$out/report.json"
 "$cpu" "$out/score-ctc.py" stage --out "$out" --fit "$fit" --voice "$voice_sha"

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 597,
+  "revision": 599,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1609,7 +1609,7 @@
       "id": "delivery-native-pause-multiple-boundary-collection",
       "title": "Collect matched human readings across multiple sentence breaks",
       "status": "waiting",
-      "note": "The authenticated report offers 18 training and six optimizer passages with 54 later boundaries. Human returns are at 0 of 24. Both clocks measured 3 of 10 later contrasts in the 11 public Basis samples, across two scripts. The full source shard returned HTTP 403. Qualify fresh paired human recordings with both clocks before fitting."
+      "note": "The report offers 18 training and six optimizer passages. Two clocks measured 3 of 10 later Basis sample contrasts. CTC lost a neighboring word on all seven misses. Parakeet timed 60/60 original training contrasts but matched 23/34 strong directions and missed the timing screen. The full Basis source returned HTTP 403. Human collection is open."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",
@@ -2605,7 +2605,7 @@
       "id": "parity-qualification",
       "title": "Qualify controls across speakers and compare with Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Chromium verified all 36 direct control clips on the default voice and two enrollments. Both word clocks matched 11/18 baseline and 12/18 controlled clips and measured longer gaps for both punctuation changes in all three voices. The 240 provider requests use ElevenLabs Infinity Talia with both registered models. Provider capture awaits an ElevenLabs API credential. Cue and likeness ratings and physical conversation remain open."
+      "note": "Five public Eleven v4 affect examples exposed one local collapse. Fury and excitement produced identical PCM through the local lab. All five original local takes are in the authenticated report. The first human affect screen admitted 9 of 30 triplets, below 12. The next 60 triplets are scoring with the same held cohorts and thresholds. The 240 registered Infinity Talia provider requests still await an API credential. Blind ratings and physical conversation stay open."
     },
     {
       "id": "parity-local-delivery",

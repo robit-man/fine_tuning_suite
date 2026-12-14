@@ -1,0 +1,117 @@
+"""Present the prompted whisper development comparison and its original audio."""
+
+from argparse import ArgumentParser
+from datetime import date
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from build_report import pinned
+
+
+LABELS = {
+    "stock": "Original neutral Talker",
+    "existing_half": "Existing whisper at half strength",
+    "existing_full": "Existing whisper at full strength",
+    "student_half": "Existing whisper with correction at half strength",
+    "student_full": "Existing whisper with correction at full strength",
+}
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def write_json(path, document):
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def read_manifest(path, checksums):
+    for entry in checksums.read_text(encoding="utf-8").splitlines():
+        expected, original = entry.split(maxsplit=1)
+        if Path(original).resolve() == path.resolve():
+            return json.loads(pinned(path, expected))
+    raise ValueError(f"Missing sealed receipt for {path}")
+
+
+def pointer(path):
+    return {"source": "score", "pointer": path}
+
+
+def measured(path, denominator):
+    return {"value": pointer(path), "denominator": pointer(denominator)}
+
+
+def metrics(score):
+    margin = score["gates"]["maximum_added_wer_each_clock_at_each_strength"]
+    for profile, group in (("existing", "Existing whisper"), ("student", "Distilled correction")):
+        field = f"/decisions/{profile}"
+        for level in ("half", "full"):
+            for clock, label in (("ctc", "CTC"), ("whisper", "Whisper ASR")):
+                yield {"name": f"{label} word edits at {level} strength", "group": group,
+                       "detail": "Insertions, deletions and substitutions across all matched prompts.",
+                       "baseline": measured(f"/totals/stock/{clock}", "/words"),
+                       "candidate": measured(f"/totals/{profile}_{level}/{clock}", "/words"),
+                       "gate": {"operator": "<=", "target": score["totals"]["stock"][clock] / score["words"] + margin,
+                                "display": "Neutral stock plus at most 1.5 percentage points"}}
+        yield {"name": "Ordered voicing across the three strengths", "group": group,
+               "detail": "Voiced fraction must decrease from neutral to half strength and again at full strength.",
+               "candidate": measured(f"{field}/ordered", "/prompts"),
+               "gate": {"operator": ">=", "target": score["gates"]["minimum_ordered_case_fraction"],
+                        "display": "At least 75% ordered"}}
+        yield {"name": "Mean absolute voicing error at full strength", "group": group,
+               "detail": "Difference between the native change and the paired human change in voiced fraction.",
+               "baseline": {"value": pointer(f"{field}/voicing_error/stock")},
+               "candidate": {"value": pointer(f"{field}/voicing_error/full")},
+               "gate": {"operator": "<", "target": score["decisions"][profile]["voicing_error"]["stock"],
+                        "display": "Lower error than neutral stock"}}
+
+
+def build(work, manifest):
+    result = work / "prompted-decision.json"
+    score = read_manifest(result, work / "score-evidence.sha256")
+    rendered = read_manifest(work / "rendered.json", work / "native-evidence.sha256")
+    if score["render_sha256"] != digest(work / "rendered.json") or manifest.parent != work:
+        raise ValueError("Use the sealed evaluation directory for the portable report manifest")
+    order = sorted(rendered["rows"], key=lambda row: (row["arms"]["stock"]["samples"], row["id"]))
+    indices = [index * (len(order) - 1) // 5 for index in range(6)]
+    clips = []
+    for index in indices:
+        row = order[index]
+        tracks = []
+        for arm, label in LABELS.items():
+            take = row["arms"][arm]
+            audio = (work / take["file"]).resolve(strict=True)
+            if not audio.is_relative_to(work.resolve()):
+                raise ValueError("Listening audio must stay inside the sealed receipt")
+            pinned(audio, take["sha256"])
+            tracks.append({"label": label, "path": take["file"], "sha256": take["sha256"]})
+        clips.append({"id": row["id"], "reference": row["text"], "tracks": tracks})
+    gate = work / "report-decision.json"
+    passed = [key for key, value in score["decisions"].items() if value["development_pass"]]
+    write_json(gate, {"score_sha256": digest(result), "passed": passed, "any_passed": bool(passed)})
+    write_json(manifest, {
+        "schema": 1, "date": date.today().isoformat(), "title": "Phosphor prompted whisper development comparison",
+        "scope": "Native Talker generation from text with the pinned default voice and two graded whisper profiles.",
+        "summary": f"The comparison covers {score['prompts']} matched prompts and {score['words']} reference words per arm.",
+        "arms": {"baseline": "Original neutral Talker", "candidate": "Existing and distilled whisper profiles"},
+        "setup": [{"label": "Synthesis", "value": "Original Sophon Talker and HiFT on A100 GPU 1"},
+                  {"label": "Waveforms", "value": "Original 24 kHz mono PCM at unity gain"}],
+        "method": ["Each arm starts from the same complete text-generated native frames and sample clock.",
+                   "The student uses the native E2 condition and warped mel with causal history. The human recordings contribute only paired voicing references for scoring.",
+                   "The two frozen CPU recognizers scored 88 additional waveforms and reused the 22 bit-exact neutral controls."],
+        "qualifications": [{"name": "Development cohort", "detail": "Every source script is outside its assigned student fold. The prompts come from the development inventory. Independent prompted, provider, listening and physical gates are separate."}],
+        "sources": {"score": {"path": result.name, "sha256": digest(result), "label": "Prompted native score"},
+                    "decision": {"path": gate.name, "sha256": digest(gate), "label": "Registered development decision"}},
+        "registered_decision": {"source": "decision", "pointer": "/any_passed", "gate_aggregation": "any_group"},
+        "metrics": list(metrics(score)),
+        "audio": {"selection": "Six evenly spaced original durations, including the shortest and longest prompts. Each has all five tracks.", "examples": clips},
+    })
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--run", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    arguments = parser.parse_args()
+    build(arguments.run, arguments.out)

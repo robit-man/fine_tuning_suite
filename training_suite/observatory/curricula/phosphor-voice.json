@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 826,
+  "revision": 828,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3725,10 +3725,17 @@
     },
     {
       "id": "parity-native-whisper-prompted-followup",
-      "status": "planned",
+      "status": "done",
       "title": "Check whisper correction on text-generated audio and native packets",
       "estimate_minutes": 8,
-      "note": "The next development waveform replay is deferred while the peer inference team places its workload. The broker confirmed a 40 GiB fit on GPU 2 beside both resident Talkers. Phosphor holds no temporary training GPU scope. The independent prompted panel remains sealed."
+      "note": "Both profiles passed on 22 text-generated development prompts and 510 reference words. For stock, existing half and full, and student half and full, CTC counted 25, 23, 20, 23, and 30 edits. Whisper counted 14, 14, 13, 11, and 11. Both profiles ordered 21/22 and reduced the voicing error relative to the matched human change. All 22 stock replays were exact. The first GPU 1 release was refused during concurrent allocation churn. A normal retry released the exited scope, and the authenticated 30-clip report and Copy share link verified."
+    },
+    {
+      "id": "parity-native-whisper-prompted-independent",
+      "status": "running",
+      "title": "Qualify both prompted whisper profiles on newly reserved scripts and readers",
+      "estimate_minutes": 18,
+      "note": "Registered 128 new scripts, 64 per held Expresso reader, outside previous whisper inventories. Source screening retained 127 original neutral and whisper pairs. Both frozen CPU word clocks determine admission. The existing spectral fit and one fixed student checkpoint are pinned before native outputs. The student was chosen by largest fitting split, independent of waveform scores. Native word retention, graded voicing, speaker identity and blind playback follow."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

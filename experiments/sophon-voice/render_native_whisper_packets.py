@@ -53,33 +53,17 @@ def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None, p
     return vocode
 
 
-def render(args, registration):
-    stock = read_pinned(args.stock / "summary.json", args.stock_sha256)
-    source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
+def load_whisper_profile(registration):
+    """Load the pinned spectral profile and optional phonation and opening controls."""
     fit = input_file(registration["expanded_fit"])
+    plan = input_file(registration["spectral_plan"])
+    assets = Path(registration["expanded_fit"]["path"]).parent / "spectral-residual.npz"
+    if fit["plan_sha256"] != registration["spectral_plan"]["sha256"] or digest(assets) != fit["weights_sha256"]:
+        raise ValueError("Match the pinned whisper spectral profile")
     gain = fit.get("phonation_gain")
     phonation = WhisperPhonationGain.load(input_file(gain["readout"]), gain["maximum_change"]) if gain else None
-    plan = input_file(registration["spectral_plan"])
     guard_source = registration.get("voicing_guard")
     guard = WhisperVoicingGuard(input_file(guard_source)) if guard_source is not None else None
-    audit = input_file(registration["native_audit"])
-    assets = Path(registration["expanded_fit"]["path"]).parent / "spectral-residual.npz"
-    if (source["panel_sha256"] != registration["panel_sha256"] or stock["completed"] != stock["replay_exact"]
-            or source["voice_sha256"] != audit["conditioning"]["sha256"]
-            or source["audit_sha256"] != registration["native_audit"]["sha256"]
-            or fit["plan_sha256"] != registration["spectral_plan"]["sha256"] or digest(assets) != fit["weights_sha256"]
-            or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
-        raise ValueError("Match the original native Talker, pinned voice and expanded whisper checkpoint")
-    verify_speech_assets(args.model, audit)
-    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
-        raise ValueError("Use the exact broker-scoped GPU for scheduled native replay")
-    memory_fraction = args.memory_mib * 1024 ** 2 / torch.cuda.get_device_properties(0).total_memory
-    if not 0 < memory_fraction <= 1:
-        raise ValueError("The CUDA allocation exceeds the scoped device")
-    torch.cuda.set_per_process_memory_fraction(memory_fraction)
-    torch.manual_seed(source["seed"])
-    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
-    engine, core = load_engine(args.model, replay=True)
     with np.load(assets, allow_pickle=False) as weights:
         smooth = smooth_spectral_weights({name: weights[name] for name in ("coef", "bias")}, plan["smoothing_mel_bins"])
         opening = None
@@ -95,6 +79,29 @@ def render(args, registration):
                    for name, value in endpoint.items()):
                 raise ValueError("The opening spectral weights must match the parent bands")
             opening = OpeningSpectrum(fit["opening_fade_frames"], smooth_spectral_weights(endpoint, plan["smoothing_mel_bins"]))
+    return smooth, plan, guard, opening, phonation
+
+
+def render(args, registration):
+    stock = read_pinned(args.stock / "summary.json", args.stock_sha256)
+    source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
+    audit = input_file(registration["native_audit"])
+    if (source["panel_sha256"] != registration["panel_sha256"] or stock["completed"] != stock["replay_exact"]
+            or source["voice_sha256"] != audit["conditioning"]["sha256"]
+            or source["audit_sha256"] != registration["native_audit"]["sha256"]
+            or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
+        raise ValueError("Match the original native Talker, pinned voice and expanded whisper checkpoint")
+    verify_speech_assets(args.model, audit)
+    smooth, plan, guard, opening, phonation = load_whisper_profile(registration)
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
+        raise ValueError("Use the exact broker-scoped GPU for scheduled native replay")
+    memory_fraction = args.memory_mib * 1024 ** 2 / torch.cuda.get_device_properties(0).total_memory
+    if not 0 < memory_fraction <= 1:
+        raise ValueError("The CUDA allocation exceeds the scoped device")
+    torch.cuda.set_per_process_memory_fraction(memory_fraction)
+    torch.manual_seed(source["seed"])
+    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
+    engine, core = load_engine(args.model, replay=True)
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     rows, ctc, whisper = [], [], []

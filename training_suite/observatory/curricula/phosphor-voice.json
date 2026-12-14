@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 622,
+  "revision": 623,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2626,6 +2626,13 @@
       "status": "waiting",
       "estimate_minutes": 25,
       "note": "Render a fixed ten-arm grid on 32 fitting references across four readers. Select grades separately per direction using leave-one-reader-out acoustic checks and the existing 75% threshold. Word retention needs its own pass before a calibrated schedule can enter development. Current development and reserve scripts stay outside calibration."
+    },
+    {
+      "id": "parity-native-four-affect-word-retention",
+      "title": "Check word retention at the calibrated affect strength",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "note": "After the acoustic gate passes, CTC and Whisper score the same original native PCM at the unit gain selected without each fitting reader. Retain matched stock, original unit and proposed unit evidence. Both script-clustered upper bounds must meet the registered word-error ceiling before the calibrated schedule can enter a separate development comparison."
     },
     {
       "id": "parity-native-four-affect-transfer",

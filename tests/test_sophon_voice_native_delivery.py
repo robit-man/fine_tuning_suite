@@ -28,6 +28,47 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_affect_word_check_uses_only_each_excluded_readers_unit_choice():
+    from confirm_four_affect_strength import signed_panels
+
+    panel = {"cases": {f"{reader}-{index}": {"text_sha256": f"script-{index}", "fold": reader}
+                       for reader in ("reader-one", "reader-two") for index in (1, 2)}}
+    results = {"proposed_schedule": ["0", "75", "125", "175"], "folds": [
+        {"reader": reader, "schedule": ["0", "50", gain, "150"],
+         "cases": [{"case": f"{reader}-{index}", "script": f"script-{index}", "reader": reader} for index in (1, 2)]}
+        for reader, gain in (("reader-one", "75"), ("reader-two", "100"))]}
+    registration = {"panels": {"anger": panel}}
+    acoustic = {"by_style": {"anger": results}}
+
+    choices = signed_panels(registration, acoustic)
+
+    assert choices["anger", "reader-one-1"] == {"stock": "stock", "held_reader": "75", "original": "100", "proposed": "125"}
+    assert choices["anger", "reader-two-1"]["held_reader"] == "100"
+    results["folds"][0]["cases"][0]["reader"] = "reader-two"
+    with pytest.raises(ValueError, match="Incomplete held-reader pairing"):
+        signed_panels(registration, acoustic)
+
+
+def test_affect_word_check_keeps_script_clusters_and_requires_complete_clock():
+    from confirm_four_affect_strength import clock_transcripts, word_change
+
+    rows = [
+        {"script": "shared", "reference_words": 10, "edits": {"stock": 0, "held_reader": 1}},
+        {"script": "shared", "reference_words": 10, "edits": {"stock": 1, "held_reader": 0}},
+        {"script": "separate", "reference_words": 10, "edits": {"stock": 0, "held_reader": 0}},
+    ]
+    result = word_change(rows, "held_reader")
+    assert result["script_clusters"] == 2
+    assert result["reference_words"] == 30
+    assert result["change_ci95_pp"] == [0, 0]
+    clips = {"stock": {"file": "stock.wav", "waveform_sha256": "audio-sha"}}
+    ctc = {"rows": [{"parent": "stock", "file": "stock.wav", "hash": "audio-sha", "decoded": ""}]}
+    assert clock_transcripts(ctc, clips, "ctc") == {"stock": ""}
+    ctc["rows"].append(ctc["rows"][0])
+    with pytest.raises(ValueError, match="every registered audio identity once"):
+        clock_transcripts(ctc, clips, "ctc")
+
+
 def test_whisper_pair_requires_two_overlapping_word_clocks():
     from admit_whisper_word_pairs import supported_words
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 845,
+  "revision": 846,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2775,7 +2775,7 @@
       "title": "Screen native condition updates with emitted effort and lexical protection",
       "status": "failed",
       "estimate_minutes": 28,
-      "note": "All 1,075 original Talker waveforms replayed byte for byte, and zero strength matched stock on all 75 fitting pairs. Both frozen word clocks scored all 236 shortlisted WAVs. The anger proposal retained CTC words but added Whisper edits at half and high strength. Both surprise proposals added CTC and Whisper edits. Every guarded direction remains selected."
+      "note": "All 1,075 original Talker waveforms replayed byte for byte, and zero strength matched stock on all 75 fitting pairs. Both frozen word clocks scored all 236 shortlisted WAVs. No update cleared both clocks. In the separate 100-clip anger diagnostic, Parakeet found equal edit counts at every strength, while one high-strength proposal clip grew from 2.64 to 5.72 seconds. The original fitting decision remains in force."
     },
     {
       "id": "parity-native-four-affect-effort-optimizer-validation",
@@ -2798,10 +2798,16 @@
     },
     {
       "id": "parity-native-four-affect-mel-lexical-fit",
-      "title": "Fit native graded affect with spectral effort and lexical protection",
-      "status": "running",
+      "title": "Verify native spectral effort and lexical gradients",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Check original Talker spectral and lexical gradients at all three strengths on eight fitting examples spanning four styles and two readers per style. Verify exact zero mel and bounded step behavior before running a fit. Keep optimizer validation and independent word and affect qualification separate."
+      "note": "The retry used the same adapter kernel for the neutral and differentiated paths and preserved the original zero mel on all eight examples. All eight had a shared analytic direction across 50, 100 and 150 percent. Only two had a tested finite step with nonincreasing spectral and both lexical losses at all three strengths. GPU 1 released after the probe."
+    },
+    {
+      "id": "parity-native-four-affect-mel-lexical-batches",
+      "title": "Fit native spectral effort with measured lexical and timing protection",
+      "status": "waiting",
+      "note": "Combine the 75 fitting examples into fixed reader-mixed batches by direction. Check each proposed shared gradient at bounded step sizes against measured lexical, spectral, cursor and stopping objectives. Preserve the separate 42 optimizer-validation pairs and the frozen independent cohorts."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

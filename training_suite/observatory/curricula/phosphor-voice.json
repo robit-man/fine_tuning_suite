@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 839,
+  "revision": 840,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2767,8 +2767,14 @@
     {
       "id": "parity-native-four-affect-effort-waveform-preflight",
       "title": "Verify the effort gradient through the original Talker",
+      "status": "failed",
+      "note": "Original HiFT matched the neutral whole-utterance forward pass on all eight archived mels. Full gradients predicted 12/24 recomputed-excitation perturbations, versus 21/24 for fixed excitation. On seven untouched neutral mels, original-phase proposals predicted 17/28 one-sided changes and phase-averaged proposals predicted 15/28. Median reproduced effort did not increase in either positive proposal arm. Neither waveform gradient advances to training."
+    },
+    {
+      "id": "parity-native-four-affect-effort-render-search",
+      "title": "Screen native condition updates with emitted effort and lexical protection",
       "status": "waiting",
-      "note": "Prepare the frozen Talker and lexical replay integration. Before an optimizer fit, measure the effort gradient on the fitting-only native replay and verify it against finite changes in original synthesis. Peer inference has GPU 2 priority and no Phosphor optimizer lease is held."
+      "note": "Use the 75 paired source targets and the existing guarded checkpoint to propose native condition updates on fitting speech. Score each direction through original synthesis with excitation recomputed and retain the separate 42 optimizer-validation pairs. Keep the generated development and reserve sets closed until a lexical-protected candidate is selected. CPU preparation continues while peer inference has GPU placement priority."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

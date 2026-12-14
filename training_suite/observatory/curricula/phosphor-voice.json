@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 737,
+  "revision": 739,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3338,6 +3338,13 @@
       "status": "pending",
       "estimate_minutes": 38,
       "note": "Render original stock, previous and candidate controls on both registered voices. Preserve every exact neutral, run both word clocks on all 510 distinct voice-and-arm waveforms, and apply the unchanged acoustic and lexical gates before deployment."
+    },
+    {
+      "id": "parity-native-whisper-word-voicing-fit-source",
+      "title": "Measure original human voicing changes on matched fitting words",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Measured 521 word-level voicing targets from 77 original human fitting pairs. The native CTC and Whisper clocks admitted 498 aligned targets across all 77 scripts, with 189 opening and 309 later words. Both independent script and audio inventories stayed outside fitting."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

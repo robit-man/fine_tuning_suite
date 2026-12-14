@@ -26,6 +26,7 @@ REVIEW_COMMON_ASSETS = {"index.html", "observatory.css", "report.css", "ratings.
 REVIEW_ASSET_SETS = (
     REVIEW_COMMON_ASSETS | {"blind-review.js"},
     REVIEW_COMMON_ASSETS | {"point-cue-review.css", "point-cue-review.js"},
+    REVIEW_COMMON_ASSETS | {"transcription-review.js"},
 )
 RECORDING_ASSETS = {"index.html", "recording-packet.js", "recording-worklet.js",
                     "registration.json", "observatory.css", "report.css"}

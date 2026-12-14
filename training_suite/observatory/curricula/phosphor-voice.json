@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 835,
+  "revision": 836,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3756,6 +3756,12 @@
       "status": "waiting",
       "title": "Collect blind listener judgments on supplemental whisper",
       "note": "The verified authenticated report has 30 original-level examples and a separate 26-pair blinded worksheet. The automatic word clocks disagree on specific full-strength utterances, so listen for word clarity alongside whisper strength and naturalness. Independent ratings, broader held evaluation and deployed voice remain open."
+    },
+    {
+      "id": "parity-native-whisper-speaker-retention-transcription",
+      "status": "waiting",
+      "title": "Check whisper word clarity with blind human transcription",
+      "note": "Five protected packets contain all 65 original waveforms. Each assigned reviewer hears one arm of each of the 13 scripts without reference text or recognizer hypotheses. Verified original hashes, playback, draft persistence, exports and duplicate rejection. The plan requests two independent judgments per clip. Browser fixtures count only as interface checks. The registered full-strength ASR miss remains in the engineering report."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

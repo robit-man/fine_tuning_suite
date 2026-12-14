@@ -74,7 +74,7 @@ def metrics(score):
                         "display": "Lower error than neutral stock"}}
 
 
-def build(work, manifest):
+def build(work, manifest, *, transcription_plan=None, transcription_plan_sha256=None):
     result = work / "prompted-decision.json"
     score = read_manifest(result, work / "score-evidence.sha256")
     rendered = read_manifest(work / "rendered.json", work / "native-evidence.sha256")
@@ -205,6 +205,12 @@ def build(work, manifest):
         document["listening_reviews"] = [{"id": "prompted-whisper-blind", "title": "Blind whisper comparison",
             "description": "Compare the two profiles for naturalness and requested strength at the original playback level.",
             "directory": "reviewers", "receipt": {"path": review.name, "sha256": digest(review)}}]
+    if transcription_plan is not None:
+        plan = json.loads(pinned(transcription_plan, transcription_plan_sha256))
+        if (plan["score_sha256"] != digest(result) or plan["cases"] != score["prompts"]
+                or plan["tracks"] != score["prompts"] * len(labels) or len(plan["reviews"]) != len(labels)):
+            raise ValueError("Use the transcription plan for the complete prompted comparison")
+        document.setdefault("listening_reviews", []).extend(plan["reviews"])
     write_json(gate, decision)
     document["sources"]["decision"] = {"path": gate.name, "sha256": digest(gate), "label": "Registered component decision"}
     write_json(manifest, document)
@@ -214,5 +220,10 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--transcription-plan", type=Path)
+    parser.add_argument("--transcription-plan-sha256")
     arguments = parser.parse_args()
-    build(arguments.run, arguments.out)
+    if bool(arguments.transcription_plan) != bool(arguments.transcription_plan_sha256):
+        parser.error("provide the transcription plan and its SHA-256 together")
+    build(arguments.run, arguments.out, transcription_plan=arguments.transcription_plan,
+          transcription_plan_sha256=arguments.transcription_plan_sha256)

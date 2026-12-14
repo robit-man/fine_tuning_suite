@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blind speech transcription</title>
+  <link rel="stylesheet" href="observatory.css">
+  <link rel="stylesheet" href="report.css">
+  <script src="transcription-review.js" defer></script>
+  <style>
+    .transcription-review { width: min(44rem, calc(100% - 2rem)); margin: 1.5rem auto; display: grid; gap: 1.25rem; }
+    .transcription-review .example h2 { margin: 0 0 .5rem; }
+    .transcription-review .card p { max-width: 62ch; }
+    .transcription-review select { max-width: 19rem; }
+  </style>
+</head>
+<body data-packet="$packet">
+  <header class="bar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Voice evaluation</div>
+    <div class="bar-tools">
+      <button class="control" id="copy-share" type="button" hidden>Copy share link</button>
+      <button class="control" id="export-transcription" type="button" hidden>Download transcript CSV</button>
+      <span id="share-feedback" class="visually-hidden" role="status"></span>
+    </div>
+  </header>
+  <main class="transcription-review">
+    <section class="card">
+      <h1 class="cur-title">Blind speech transcription</h1>
+      <p>Listen at a fixed volume. Type the words you hear, including repeats and extra words. If part of a clip is unclear, type the words you can make out and mark it unclear.</p>
+      <p>Complete only your assigned packet. Return the downloaded CSV to the organizer.</p>
+      <a href="ratings.csv" download>Download blank worksheet</a>
+      <p id="transcription-status" role="status" class="help"></p>
+    </section>
+    $cards
+  </main>
+</body>
+</html>

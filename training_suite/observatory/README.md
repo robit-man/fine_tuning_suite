@@ -81,7 +81,7 @@ placement=$(cd "$observatory_repo" && python3 -m training_suite.observatory fit 
 Exit status `3` means the budget does not fit. Treat an import failure or another unexpected probe exit as a
 supervisor failure and keep its stderr with the run receipt.
 
-Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
+Measured ETAs come from a smoothed rate of live increments. The active workflow cards display their measured ETA or the planned revision scoped to that workflow. The run header shows all active curriculum stages. Concurrent stages contribute the longest active estimate to the curriculum clock. When a longer stage estimate covers pending work, the header counts the measured active portion and labels the balance as planned. Estimates for later stages are added separately, and pending work without timing leaves the total partial.
 
 When the first optimizer step follows a long initial validation, record the startup and validation time and start the update clock when steps begin. If a fit already shows the initialization in its update rate, reporting its optimizer unit as `updates` starts a fresh rate while preserving the logged history and update count. Use a workflow-scoped remaining estimate when periodic full validation adds time beyond the measured step rate.
 

@@ -529,7 +529,7 @@ def test_running_eta_is_partial_while_linked_scoring_is_pending(monkeypatch):
     assert curriculum["remaining_complete"]
 
 
-def test_partial_preparation_eta_does_not_replace_a_longer_stage_plan(monkeypatch):
+def test_partial_preparation_eta_is_preserved_inside_a_longer_stage_plan(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 1000)
     store = Store()
     store.curriculum({"id": "voice", "stages": [{"id": "fit", "estimate_minutes": 3}]})
@@ -539,7 +539,9 @@ def test_partial_preparation_eta_does_not_replace_a_longer_stage_plan(monkeypatc
                       "done": step, "total": 5, "time": 970 + step * 10})
     curriculum = store.view()["curricula"][0]
     assert curriculum["stages"][0]["eta_seconds"] == 20
-    assert curriculum["remaining_seconds"] == curriculum["planned_seconds"] == 150
+    assert curriculum["remaining_seconds"] == curriculum["stages"][0]["left_seconds"] == 150
+    assert (curriculum["measured_seconds"], curriculum["planned_seconds"]) == (20, 130)
+    assert not curriculum["remaining_complete"]
     assert curriculum["stages"][0]["eta_kind"] == "estimate-elapsed"
 
     store.report({"workflow": "prepare", "status": "done"})

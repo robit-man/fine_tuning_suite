@@ -307,6 +307,10 @@ class Store:
                 stage["eta_is_estimate"] = True
                 stage_planned = max(planned_left, 0)
                 stage["left_seconds"] = round(stage_planned)
+                if stage.get("eta_partial"):
+                    stage_measured = stage["eta_seconds"]
+                    stage_planned -= stage_measured
+                    known = False
             else:
                 known = False
             if stage.get("status") == "running":

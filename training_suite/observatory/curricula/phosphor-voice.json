@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 828,
+  "revision": 829,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3735,7 +3735,7 @@
       "status": "running",
       "title": "Qualify both prompted whisper profiles on newly reserved scripts and readers",
       "estimate_minutes": 18,
-      "note": "Registered 128 new scripts, 64 per held Expresso reader, outside previous whisper inventories. Source screening retained 127 original neutral and whisper pairs. Both frozen CPU word clocks determine admission. The existing spectral fit and one fixed student checkpoint are pinned before native outputs. The student was chosen by largest fitting split, independent of waveform scores. Native word retention, graded voicing, speaker identity and blind playback follow."
+      "note": "Registered 128 new scripts, 64 per held Expresso reader, outside previous whisper inventories. Source screening retained 127 original neutral and whisper pairs. CTC completed all 254 source takes. Whisper is measuring the same files. The execution plan and one fixed student checkpoint are pinned before native outputs. The waiting runner starts after admission and requests GPU 1 only after peer placements settle, then scores independent words, graded voicing and speaker identity and builds a blind listening packet."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

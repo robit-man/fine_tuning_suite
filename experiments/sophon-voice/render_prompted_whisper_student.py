@@ -56,6 +56,28 @@ def student_hooks(native_vocoder, model, strength):
     return keep_condition, vocode
 
 
+def registered_cases(config, capture, origin, fit, source):
+    independent = config.get("cohort") == "independent"
+    cases = {row["id"]: row for row in config["cases"]}
+    captured = {row["id"]: row for row in capture["rows"]}
+    if (not cases or len(cases) != len(config["cases"]) or len(captured) != len(capture["rows"])
+            or len(cases) != capture["planned"] or cases.keys() != captured.keys()):
+        raise ValueError("Use every registered native prompt exactly once")
+    if independent:
+        if (origin["panel_sha256"] != config["panel_sha256"]
+                or any(captured[key]["tagged_text"] != case["text"] for key, case in cases.items())):
+            raise ValueError("Independent capture must come from the exact frozen prompted panel")
+    elif (digest(source / "native/summary.json") != config["generated_summary_sha256"] or len(cases) != 22):
+        raise ValueError("Use all 22 registered development prompts and their original generation")
+    for case in cases.values():
+        fold = fit["folds"][case["fold"]]
+        held = {row["id"] for row in fold["held"]}
+        if (case["source_case"] in fold["training"] or (not independent and case["source_case"] not in held)
+                or (independent and fold["checkpoint"]["sha256"] != config["student_checkpoint_sha256"])):
+            raise ValueError(f"Registered checkpoint or source split changed for {case['id']}")
+    return cases
+
+
 def run(args):
     config = read_pinned(args.registration, args.registration_sha256)
     profile = read_pinned(args.profile, config["profile_sha256"])
@@ -67,11 +89,11 @@ def run(args):
     origin = read_manifest(args.source / "native/source.json", args.source / "capture-evidence.sha256")
     fit = read_manifest(args.fit / "fit/fit.json", args.fit / "fit-evidence.sha256")
     if (digest(args.fit / "fit/fit.json") != config["student_fit_sha256"]
-            or digest(args.source / "native/summary.json") != config["generated_summary_sha256"]
             or capture["replay_exact"] != capture["planned"] or origin["voice_sha256"] != audit["conditioning"]["sha256"]
             or origin["audit_sha256"] != profile["native_audit"]["sha256"]
             or origin["waveform_seed"] != "run_seed_plus_zero_based_panel_index"):
         raise ValueError("Verify the frozen generated source, its original voice, and the student fit")
+    cases = registered_cases(config, capture, origin, fit, args.source)
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
         raise ValueError("Prompted comparison requires the exact broker-scoped CUDA device")
     fraction = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
@@ -82,23 +104,21 @@ def run(args):
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
     weights, plan, guard, opening, phonation = load_whisper_profile(profile)
-    cases = {row["id"]: row for row in config["cases"]}
-    if cases.keys() != {row["id"] for row in capture["rows"]} or len(cases) != 22:
-        raise ValueError("Use all 22 registered fitting prompts exactly once")
     audio_dir = args.out / "audio"
     audio_dir.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "pid": os.getpid()})
     rows = []
+    models = {}
     with torch.inference_mode():
         for index, item in enumerate(capture["rows"]):
             key = item["id"]
             case = cases[key]
-            fold = fit["folds"][case["fold"]]
-            held = {row["id"] for row in fold["held"]}
-            if case["source_case"] not in held or case["source_case"] in fold["training"]:
-                raise ValueError(f"Chosen student fold has seen the source case for {key}")
-            checkpoint = fold["checkpoint"]
-            model = load_checkpoint(verified_file(args.fit / "fit", checkpoint["file"], checkpoint["sha256"])).cuda()
+            fold = case["fold"]
+            if fold not in models:
+                checkpoint = fit["folds"][fold]["checkpoint"]
+                model_path = verified_file(args.fit / "fit", checkpoint["file"], checkpoint["sha256"])
+                models[fold] = load_checkpoint(model_path).cuda()
+            model = models[fold]
             latent = verified_file(args.source / "native", f"{key}.safetensors", item["latent_sha256"])
             original = verified_file(args.source / "native", f"{key}.wav", item["waveform_sha256"])
             frames = load_file(latent, device="cuda")["frames"]
@@ -122,9 +142,9 @@ def run(args):
                 target = audio_dir / f"{key}-{arm}.wav"
                 _wav(target, pcm)
                 variants[arm] = {"file": f"audio/{target.name}", "sha256": digest(target), "samples": len(pcm) // 2}
-            rows.append({"id": key, "text": item["tagged_text"], "fold": case["fold"], "arms": variants})
-            print(f"Prompted whisper student {index + 1}/22", flush=True)
-    write_json(args.out / "rendered.json", {"scope": "Fully prompted original native student development comparison",
+            rows.append({"id": key, "text": item["tagged_text"], "fold": fold, "arms": variants})
+            print(f"Prompted whisper student {index + 1}/{len(cases)}", flush=True)
+    write_json(args.out / "rendered.json", {"scope": config.get("scope", "Prompted native student comparison"),
                                            "rows": rows, "gpu": args.gpu,
                                            "registration_sha256": args.registration_sha256})
 

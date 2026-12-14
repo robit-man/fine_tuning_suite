@@ -87,11 +87,23 @@ def build(work, manifest):
             pinned(audio, take["sha256"])
             tracks.append({"label": label, "path": take["file"], "sha256": take["sha256"]})
         clips.append({"id": row["id"], "reference": row["text"], "tracks": tracks})
+    independent = score.get("cohort") == "independent"
     gate = work / "report-decision.json"
-    passed = [key for key, value in score["decisions"].items() if value["development_pass"]]
+    passed = [key for key, value in score["decisions"].items() if value.get("waveform_pass", value.get("development_pass"))]
     write_json(gate, {"score_sha256": digest(result), "passed": passed, "any_passed": bool(passed)})
-    write_json(manifest, {
-        "schema": 1, "date": date.today().isoformat(), "title": "Phosphor prompted whisper development comparison",
+    cohort = "independent" if independent else "development"
+    if independent:
+        recognition = f"Both frozen CPU recognizers independently scored all {5 * score['prompts']} waveforms."
+        qualification = (f"Source screening retained {score['source_pairs']} of {score['prescreen_registered_pairs']} paired scripts. "
+                         f"Frozen recognition admitted {score['prompts']} across two held readers. "
+                         "The waveform decision covers word retention and graded voicing. Blind listening and deployed voice gates require their own results.")
+    else:
+        recognition = (f"Both frozen CPU recognizers scored {4 * score['prompts']} additional waveforms "
+                       f"and reused the {score['prompts']} bit-exact neutral controls.")
+        qualification = ("Every source script is outside its assigned student fold. The prompts come from the development inventory. "
+                         "Independent prompted, provider, listening and physical gates are separate.")
+    document = {
+        "schema": 1, "date": date.today().isoformat(), "title": f"Phosphor prompted whisper {cohort} comparison",
         "scope": "Native Talker generation from text with the pinned default voice and two graded whisper profiles.",
         "summary": f"The comparison covers {score['prompts']} matched prompts and {score['words']} reference words per arm.",
         "arms": {"baseline": "Original neutral Talker", "candidate": "Existing and distilled whisper profiles"},
@@ -99,14 +111,31 @@ def build(work, manifest):
                   {"label": "Waveforms", "value": "Original 24 kHz mono PCM at unity gain"}],
         "method": ["Each arm starts from the same complete text-generated native frames and sample clock.",
                    "The student uses the native E2 condition and warped mel with causal history. The human recordings contribute only paired voicing references for scoring.",
-                   "The two frozen CPU recognizers scored 88 additional waveforms and reused the 22 bit-exact neutral controls."],
-        "qualifications": [{"name": "Development cohort", "detail": "Every source script is outside its assigned student fold. The prompts come from the development inventory. Independent prompted, provider, listening and physical gates are separate."}],
+                   recognition],
+        "qualifications": [{"name": f"{cohort.capitalize()} cohort", "detail": qualification}],
         "sources": {"score": {"path": result.name, "sha256": digest(result), "label": "Prompted native score"},
                     "decision": {"path": gate.name, "sha256": digest(gate), "label": "Registered development decision"}},
         "registered_decision": {"source": "decision", "pointer": "/any_passed", "gate_aggregation": "any_group"},
         "metrics": list(metrics(score)),
         "audio": {"selection": "Six evenly spaced original durations, including the shortest and longest prompts. Each has all five tracks.", "examples": clips},
-    })
+    }
+    if independent and (work / "identity-evidence.sha256").is_file():
+        path = work / "identity.json"
+        identity = read_manifest(path, work / "identity-evidence.sha256")
+        if identity["comparison_sha256"] != score["render_sha256"] or identity["case_count"] != score["prompts"]:
+            raise ValueError("Identity diagnostic must measure the same independent clips")
+        document["sources"]["identity"] = {"path": path.name, "sha256": digest(path), "label": "Paired CPU speaker identity"}
+        for profile, group in (("existing", "Existing whisper"), ("student", "Distilled correction")):
+            document["metrics"].append({"name": "Median enrollment similarity at full strength", "group": group,
+                "detail": "CAM++ cosine similarity to the pinned clone enrollment.",
+                "baseline": {"value": {"source": "identity", "pointer": "/strengths/stock/median_enrollment_cosine"}},
+                "candidate": {"value": {"source": "identity", "pointer": f"/strengths/{profile}_full/median_enrollment_cosine"}}})
+    if independent and (work / "blind-review-receipt.json").is_file():
+        review = work / "blind-review-receipt.json"
+        document["listening_reviews"] = [{"id": "prompted-whisper-blind", "title": "Blind whisper comparison",
+            "description": "Compare the two profiles for naturalness and requested strength at the original playback level.",
+            "directory": "reviewers", "receipt": {"path": review.name, "sha256": digest(review)}}]
+    write_json(manifest, document)
 
 
 if __name__ == "__main__":

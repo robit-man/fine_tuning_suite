@@ -40,7 +40,27 @@ def prepare(args):
         raise FileExistsError("Choose new paths for the review packet, key and receipt")
 
     pins = {}
-    if args.held:
+    reference_label, candidate_label = "Previous guarded whisper fit", "Expanded whisper fit"
+    if args.prompted:
+        source, checksum = args.prompted
+        source = Path(source)
+        rendered = read_pinned(source, checksum)
+        registration = read_pinned(source.parent / "registration.json", rendered["registration_sha256"])
+        if registration["cohort"] != "independent" or len(rendered["rows"]) != len(registration["cases"]):
+            raise ValueError("Use the complete independent prompted comparison")
+
+        def prompted_profile(profile):
+            rows = [{"case": row["id"], "arm": level, "text": row["text"],
+                     "source_audio_sha256": row["arms"]["stock"]["sha256"], **row["arms"][f"{profile}_{track}"]}
+                    for row in rendered["rows"] for level, track in (("half", "half"), ("unit", "full"))]
+            return inventory(rows, source.parent)
+
+        base, candidate = (prompted_profile(profile) for profile in ("existing", "student"))
+        expected_cases = len(registration["cases"])
+        pins.update(prompted_render=checksum, registration=rendered["registration_sha256"])
+        scope = "Blinded comparison of the existing and distilled controls on independent prompted scripts"
+        reference_label, candidate_label = "Existing spectral whisper", "Distilled whisper correction"
+    elif args.held:
         source, checksum = args.held
         comparison = read_pinned(Path(source), checksum)
         base = inventory(comparison["rows"], Path(source).parent, prefix="previous")
@@ -73,7 +93,7 @@ def prepare(args):
 
     review_id, rows = write_preference_packet(args.out, items, takes, args.seed, title="Whisper strength listening review")
     write_json(args.key, {"scope": scope, "review_id": review_id, "route": "guarded-native-whisper",
-                          "reference_model_id": "Previous guarded whisper fit", "phosphor_model_id": "Expanded whisper fit",
+                          "reference_model_id": reference_label, "phosphor_model_id": candidate_label,
                           "source_sha256": pins, "seed": args.seed, "cases": rows})
     args.key.chmod(0o600)
     for row in rows.values():
@@ -86,6 +106,7 @@ def prepare(args):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--prompted", nargs=2, metavar=("RENDERED", "SHA256"))
     parser.add_argument("--held", nargs=2, metavar=("COMPARISON", "SHA256"))
     parser.add_argument("--previous", nargs=3, metavar=("DECISION", "SHA256", "AUDIO_DIRECTORY"))
     parser.add_argument("--expanded", nargs=3, metavar=("DECISION", "SHA256", "AUDIO_DIRECTORY"))
@@ -93,7 +114,7 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=20261213)
     args = parser.parse_args()
-    if ((args.held and (args.previous or args.expanded))
-            or (not args.held and not (args.previous and args.expanded))):
-        parser.error("provide either one held comparison or both opened development decisions")
+    if (sum(bool(source) for source in (args.prompted, args.held, args.previous)) != 1
+            or bool(args.previous) != bool(args.expanded)):
+        parser.error("provide one independent prompted comparison, one held comparison, or both development decisions")
     prepare(args)

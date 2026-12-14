@@ -13,7 +13,13 @@ ready_relative=${TALKER_REPLAY_READY_RELATIVE_PATH:-render/ready.json}
 printf -v ready_command 'test -s %q' "$receipt/$ready_relative"
 gpus=${TALKER_REPLAY_GPUS:-0,1,2}
 expected_duration=${TALKER_REPLAY_EXPECTED_SECONDS:-540}
-mkdir -p "$receipt/admission"
+phase=${TALKER_REPLAY_PHASE:-}
+if [[ -n $phase && ! $phase =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    exit 2
+fi
+admission="$receipt/admission${phase:+-$phase}"
+release_evidence="$receipt/broker-replay${phase:+-$phase}-after.json"
+mkdir -p "$admission"
 
 report() {
     python3 -m training_suite.observatory push "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval \
@@ -28,7 +34,7 @@ ledger() {
 }
 
 for ((attempt=1; ; attempt++)); do
-    prefix="$receipt/admission/attempt-$attempt"
+    prefix="$admission/attempt-$attempt"
     report status=waiting done=0 "resources=path:$receipt" 'log=Waiting for a broker-advised shared Talker scope.'
     docker gpu discover > "$prefix-before.json"
     if ! jq -e '.available and (.gpu_health.admission_blocked|not) and (.inference_hold.active|not)' \
@@ -69,7 +75,7 @@ for ((attempt=1; ; attempt++)); do
         sleep 8
     done
     if (( code == 0 )); then
-        cp "$prefix-after.json" "$receipt/broker-replay-after.json"
+        cp "$prefix-after.json" "$release_evidence"
         mapfile -t captured < <(compgen -G "$receipt/$pattern" || true)
         python3 -m training_suite.observatory push "$owner-render" status=done "done=${#captured[@]}" "total=$clips" \
             unit=waveforms "resources=path:$receipt" >/dev/null || true
@@ -83,6 +89,6 @@ for ((attempt=1; ; attempt++)); do
         sleep 20
         continue
     fi
-    cp "$prefix-after.json" "$receipt/broker-replay-after.json"
+    cp "$prefix-after.json" "$release_evidence"
     exit "$code"
 done

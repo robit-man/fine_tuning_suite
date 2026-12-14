@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 818,
+  "revision": 820,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3686,14 +3686,21 @@
       "status": "done",
       "title": "Generate neutral guidance from text with the original Talker",
       "estimate_minutes": 10,
-      "note": "The pinned original Talker generated all 22 exact text prompts for 42 fitting cases. Both original PCM replay and the mel extraction reproduced all 22 exactly. Both original CPU recognizers sealed all 44 word timing results. The broker confirmed release of both temporary GPU 1 scopes."
+      "note": "The pinned original Talker generated all 22 exact text prompts for 42 fitting cases. PCM replay and mel extraction reproduced every original output and both CPU recognizers sealed all 44 timings. Mel extraction reused the original broker receipt filename. The immutable capture inputs reverified, and a fresh broker check confirmed both GPU 1 scopes gone. The replay launcher now supports per-phase release receipts."
     },
     {
       "id": "parity-native-whisper-generated-neutral-replay",
-      "status": "running",
+      "status": "done",
       "title": "Apply the passing half-strength correction with generated neutral guidance",
       "estimate_minutes": 6,
-      "note": "All 42 original whisper reconstructions rendered with the fixed half-strength rule. Generated guidance qualified for 41 cases and the one source-timing fallback stayed stock in the full denominator. All six stock PCM controls matched. The broker confirmed release of the 8,500 MiB GPU 2 replay share. The two original CPU clocks and paired voicing still determine the result."
+      "note": "Generated neutral guidance passed both word limits and the voicing rule in both source banks. The 42-case result was 129 CTC and 35 Whisper edits over 1,330 words, with lower voiced fraction in 41/42. The 41 admitted guidance cases and one stock fallback stayed in the denominator. Six stock PCM controls matched. The broker confirmed GPU 2 release and the authenticated 18-clip report verified. The whisper side still uses original source-code reconstruction."
+    },
+    {
+      "id": "parity-native-whisper-generated-donor-library",
+      "status": "running",
+      "title": "Generate neutral supervision for every remaining fitting transcript",
+      "estimate_minutes": 10,
+      "note": "The passing half-strength generated-neutral correction is the teacher for the six reader- and script-disjoint fits. Reuse 22 exact generated donors and generate 116 remaining unique fitting texts on the pinned stock Talker. The 13,700 MiB GPU 2 scope reached readiness. Mel extraction and both CPU word clocks are queued, with separate generation and mel broker receipts."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

@@ -24,11 +24,18 @@ from whisper_guard_features import (
     BAND_TEXTURE_RELATIVE_ENVELOPE,
     ENVELOPE_TIMES_MS,
     FEATURE_WIDTHS,
+    HISTORY,
     HISTORY_FRAMES,
     MEL_FRAME_MS,
+    TRENDS,
+    TREND_GAIN,
+    TREND_LIMIT,
     EnvelopeState,
     band_texture,
     difference,
+    hysteresis,
+    portable_logits,
+    trend_scores,
     with_history,
 )
 
@@ -41,6 +48,9 @@ class SpectralStreamState:
     peak_level: float = -float("inf")
     guard_history: np.ndarray | None = None
     guard_envelope: EnvelopeState | None = None
+    guard_was_active: bool = False
+    guard_previous_score: float | tuple[float, ...] | None = None
+    guard_latch: bool = False
 
 
 class WhisperVoicingGuard:
@@ -62,13 +72,42 @@ class WhisperVoicingGuard:
                 raise ValueError("Invalid whisper guard envelope calibration")
             self.envelope_decay = np.exp(-MEL_FRAME_MS / time_ms)
         gate = receipt["gate"]
+        self.threshold = float(gate["threshold"])
+        self.network = None
+        if "linear_coef" in gate:
+            self._load_nonlinear(gate)
+            return
         self.coef = np.asarray(gate["coef"], dtype=np.float64)
         self.intercept = float(gate["intercept"])
-        self.threshold = float(gate["threshold"])
         if self.coef.shape != (FEATURE_WIDTHS[self.feature],) or not all(
             np.isfinite(value).all() for value in (self.coef, self.intercept, self.threshold)
         ):
             raise ValueError("Invalid fitted whisper guard")
+
+    def _load_nonlinear(self, gate):
+        if self.feature != BAND_TEXTURE_RELATIVE_ENVELOPE:
+            raise ValueError("The nonlinear whisper guard requires the causal relative envelope")
+        network = {key: np.asarray(gate[key], dtype=np.float64)
+                   for key in ("linear_coef", "linear_bias", "hidden_coef", "hidden_bias", "output_coef")}
+        hidden = network["hidden_coef"]
+        width = FEATURE_WIDTHS[self.feature]
+        if (network["linear_coef"].shape != (width,) or network["linear_bias"].ndim != 0
+                or hidden.ndim != 2 or hidden.shape[0] == 0 or hidden.shape[1] != width
+                or network["hidden_bias"].shape != (hidden.shape[0],)
+                or network["output_coef"].shape != (hidden.shape[0],)
+                or not all(np.isfinite(values).all() for values in network.values())
+                or not np.isfinite(self.threshold)):
+            raise ValueError("Invalid nonlinear whisper guard coefficients")
+        margins = np.asarray(gate["hysteresis_margins"], dtype=np.float64)
+        if margins.shape != (2,) or not np.isfinite(margins).all() or (margins < 0.).any():
+            raise ValueError("Invalid nonlinear whisper guard hysteresis")
+        trend = gate.get("score_trend", {})
+        self.trend = trend.get("mode")
+        if trend and (self.trend not in TRENDS or trend.get("gain") != TREND_GAIN or trend.get("limit") != TREND_LIMIT
+                      or trend.get("history_frames") != HISTORY.get(self.trend)):
+            raise ValueError("Invalid nonlinear whisper guard score trend")
+        self.network = network
+        self.hysteresis_margins = tuple(margins)
 
     def __call__(self, features, *, state=None, levels=None):
         if self.feature == BAND_TEXTURE:
@@ -83,11 +122,30 @@ class WhisperVoicingGuard:
                 if levels is None:
                     raise ValueError("The relative spectral envelope requires the original frame levels")
                 envelope = state.guard_envelope if state is not None and state.guard_envelope is not None else EnvelopeState()
+                if self.network is not None:
+                    peak = np.maximum.accumulate(levels)
+                    np.maximum(peak, envelope.peak, out=peak)
+                    active = levels >= np.maximum(self.floor, peak - self.margin)
                 relative = difference(features[:, :80], levels, self.envelope_decay, self.floor, self.margin, envelope)
                 contextual = np.column_stack((contextual, relative))
                 if state is not None:
                     state.guard_envelope = envelope
             features = contextual
+        if self.network is not None:
+            if not len(features):
+                return np.empty(0, dtype=np.bool_)
+            was_active = state.guard_was_active if state is not None else False
+            start = np.r_[not was_active, ~active[:-1]] | ~active
+            scores = portable_logits(features, self.network)
+            previous = state.guard_previous_score if state is not None else None
+            scores, previous = trend_scores(scores, active, start, self.trend, previous)
+            latch = state.guard_latch if state is not None else False
+            retained, latch = hysteresis(scores, active, start, self.threshold, *self.hysteresis_margins, latch)
+            if state is not None:
+                state.guard_was_active = bool(active[-1])
+                state.guard_previous_score = previous
+                state.guard_latch = latch
+            return retained
         scores = np.einsum("fi,i->f", features, self.coef, dtype=np.float64) + self.intercept
         return scores >= self.threshold
 

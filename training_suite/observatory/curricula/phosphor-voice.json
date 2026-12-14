@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 715,
+  "revision": 716,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3223,9 +3223,16 @@
     {
       "id": "parity-native-whisper-onset-packets",
       "title": "Verify the qualified onset guard on original native mel packets",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Run the sealed nonlinear guard with its 40 ms history and mild hysteresis beside the registered relative-envelope control. Check packet equality at four widths and three strengths across all 384 original mel arrays. Require exact neutral mels before native waveform replay."
+      "note": "Verified all 9,216 packet comparisons at four packet sizes and three strengths across 384 original mel arrays from four voices. Both guards preserved neutral mel bits. The nonlinear replay also reproduced the training-time decision at the original synthetic test's packet and activity boundaries."
+    },
+    {
+      "id": "parity-native-whisper-onset-waveforms",
+      "title": "Qualify the onset-supervised Whisper guard on original Talker waveforms",
+      "status": "waiting",
+      "estimate_minutes": 22,
+      "note": "Replay both pinned 52-case voice banks with the same Talker, registered strengths and original spectral fit. Retain the previous guard and verified word inputs for exact reuse. Re-run both word clocks on changed audio and measure ordered strength and clone similarity. The broker releases the replay scope before CPU scoring."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

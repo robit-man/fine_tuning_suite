@@ -16,6 +16,7 @@ from audit_whisper_voice_calibration import logits_on, threshold_for_scores
 from fit_whisper_fourth_voice import summary
 from fit_whisper_voicing_continuity import Frames, counts
 from fit_whisper_voicing_guard import MIN_VOICED_RECALL
+from whisper_guard_features import portable_logits
 
 
 WIDTHS = (8, 32)
@@ -51,13 +52,6 @@ def portable_parameters(model, scaler):
         "hidden_bias": (model.hidden.bias.detach().numpy() - hidden @ scaler.mean_).tolist(),
         "output_coef": output[0].tolist(),
     }
-
-
-def portable_logits(features, model):
-    linear = np.einsum("fi,i->f", features, model["linear_coef"], dtype=np.float64) + model["linear_bias"]
-    hidden = np.einsum("fi,hi->fh", features, model["hidden_coef"], dtype=np.float64) + model["hidden_bias"]
-    residual = np.einsum("fh,h->f", np.tanh(hidden), model["output_coef"], dtype=np.float64)
-    return linear + residual
 
 
 def voiced_tail_penalty(logits, voiced, speakers):

@@ -1177,6 +1177,42 @@ def test_whisper_onset_supervision_labels_the_start_of_each_contiguous_voiced_ru
     np.testing.assert_array_equal(voiced_onset_classes(frames), [1, 1, 1, 2, 2, 1, 1, 0, 1, 1, 0, 1])
 
 
+def test_whisper_nonlinear_replay_matches_the_fitting_decision_and_keeps_packet_state():
+    from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, frame_context
+    from whisper_guard_features import (
+        BAND_TEXTURE_RELATIVE_ENVELOPE, EnvelopeState, band_texture, difference, hysteresis,
+        portable_logits, trend_scores, with_history,
+    )
+
+    rng = np.random.default_rng(83)
+    levels = np.array([-2., -2., -3., -8., -3., -2., -3., -3.], dtype=np.float32)
+    context = frame_context(rng.normal(0., .5, (len(levels), 80)).astype(np.float32) + levels[:, None])
+    gate = {
+        "linear_coef": rng.normal(0., .1, 344), "linear_bias": .1,
+        "hidden_coef": rng.normal(0., .1, (2, 344)), "hidden_bias": np.array([.1, .2]),
+        "output_coef": np.array([.4, -.5]), "threshold": 0., "hysteresis_margins": [.1, .35],
+        "score_trend": {"mode": "rising-40ms", "gain": .5, "limit": 2., "history_frames": 2},
+    }
+    receipt = {"feature": BAND_TEXTURE_RELATIVE_ENVELOPE, "history_frames": 4, "envelope_time_ms": 250,
+               "activity_floor_log_mel": -9.5, "inactive_log_mel_margin": 5., "gate": gate}
+    runtime = WhisperVoicingGuard(receipt)
+    texture, _ = with_history(band_texture(context), 4)
+    relative = difference(context[:, :80], levels, np.exp(-20. / 250), -9.5, 5., EnvelopeState())
+    active = levels >= np.maximum(-9.5, np.maximum.accumulate(levels) - 5.)
+    start = np.r_[True, ~active[:-1]] | ~active
+    scores = portable_logits(np.column_stack((texture, relative)), gate)
+    scored, _ = trend_scores(scores, active, start, "rising-40ms")
+    expected, _ = hysteresis(scored, active, start, 0., .1, .35)
+
+    state = SpectralStreamState()
+    streamed = np.concatenate([runtime(context[a:b], levels=levels[a:b], state=state)
+                               for a, b in ((0, 2), (2, 4), (4, 5), (5, 8))])
+
+    np.testing.assert_array_equal(runtime(context, levels=levels), expected)
+    np.testing.assert_array_equal(streamed, expected)
+    assert expected.any() and not expected.all()
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

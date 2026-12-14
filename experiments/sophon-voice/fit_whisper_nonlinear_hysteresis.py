@@ -1,7 +1,6 @@
 """Calibrate causal hysteresis on the nonlinear guard's original Talker frames."""
 
 from argparse import ArgumentParser
-from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -14,51 +13,13 @@ from fit_whisper_nonlinear_guard import portable_logits, train
 from fit_whisper_voicing_continuity import counts, samples
 from fit_whisper_voicing_guard import MIN_VOICED_RECALL
 from fit_whisper_fourth_voice import summary
+from whisper_guard_features import HISTORY, TREND_GAIN, TREND_LIMIT, hysteresis as streaming_hysteresis, trend_scores
 
 
 MARGINS = {"mild": (.1, .35), "strong": (.2, .65)}
 TRENDS = ("rising", "signed")
-HISTORY = {"rising-40ms": 2, "rising-60ms": 3}
 ONSET_WEIGHTS = {"onset-0.15": .15, "onset-0.4": .4}
-TREND_GAIN = .5
-TREND_LIMIT = 2.
-
-
-def trend_scores(scores, active, start, mode, previous=None):
-    """Use only the preceding active scores in the current span."""
-    if mode is None or not len(scores):
-        return scores, previous
-    if mode in HISTORY:
-        history = deque(() if previous is None else previous, maxlen=HISTORY[mode])
-        adjusted = scores.copy()
-        for index, value in enumerate(scores):
-            if start[index] or not active[index]:
-                history.clear()
-            if active[index]:
-                if history:
-                    rise = float(value) - sum(history) / len(history)
-                    adjusted[index] += TREND_GAIN * max(0., min(TREND_LIMIT, rise))
-                history.append(float(value))
-        return adjusted, tuple(history) if history else None
-    history = np.r_[scores[0] if previous is None else previous, scores[:-1]]
-    change = np.where(active & ~start, scores - history, 0.)
-    lower = 0. if mode == "rising" else -TREND_LIMIT
-    adjusted = scores + TREND_GAIN * np.clip(change, lower, TREND_LIMIT)
-    return adjusted, float(scores[-1]) if active[-1] else None
-
-
-@njit
-def hysteresis(scores, active, start, cutoff, enter, keep, latch=False):
-    decision = np.empty(len(scores), dtype=np.bool_)
-    for index, score in enumerate(scores):
-        if active[index]:
-            continuation = latch and not start[index]
-            decision[index] = score >= (cutoff - keep if continuation else cutoff + enter)
-            latch = decision[index]
-        else:
-            decision[index] = score >= cutoff
-            latch = False
-    return decision, latch
+hysteresis = njit(streaming_hysteresis)
 
 
 def thresholds_for_hysteresis(frames, scores, margins, *, recall_floor=MIN_VOICED_RECALL):

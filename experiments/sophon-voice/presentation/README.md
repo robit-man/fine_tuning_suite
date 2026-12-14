@@ -178,6 +178,8 @@ Use `--trend adjacent --onset-supervision` to train the shared nonlinear represe
 
 Use `--trend history --onset-supervision` with `--onset-reference` and its receipt digest to compare both registered histories on the same onset-supervised network. Reproduce the adjacent-frame control for every omitted voice before testing the two histories, then use the original fitting-only recall rule for both cutoffs.
 
+For a qualifying nonlinear guard, pin its exported score, history and hysteresis alongside the original causal relative-envelope settings. Run `verify_whisper_guard_packets.py` against the registered linear guard using all original fitting mel banks. Record exact neutral identity and equality at each packet width. Run the original Talker on the registered strength and word panels after packet verification, then follow with independent listening and device qualification.
+
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.
 
 Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.

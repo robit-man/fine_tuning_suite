@@ -19,6 +19,8 @@ CLOCKS = {
 
 
 def progress(bank, clock, takes, *, fresh_only=False):
+    if takes == 0:
+        return 0, "done"
     log, result, pattern = CLOCKS[clock]
     if fresh_only:
         log, result = f"new-{log}", f"new-{result}"
@@ -38,6 +40,18 @@ def progress(bank, clock, takes, *, fresh_only=False):
     if counts and (counts[-1][1] != takes or counts[-1][0] > takes):
         raise ValueError(f"Changed {clock} progress total in {bank}")
     return counts[-1][0] if counts else 0, "running"
+
+
+def recording_totals(run, banks, takes, *, fresh_only):
+    totals = {(bank, clock): takes for bank in banks for clock in CLOCKS}
+    if fresh_only:
+        for name in banks:
+            manifest = run / name / "word-clock-reuse.json"
+            if manifest.is_file():
+                clocks = json.loads(manifest.read_text())["clocks"]
+                for clock in CLOCKS:
+                    totals[name, clock] = len(clocks[clock]["fresh"])
+    return totals
 
 
 def reference_times(banks, takes):
@@ -74,19 +88,19 @@ def clock_eta(samples, done, total, reference):
 def observe(args):
     reference_takes = args.reference_takes or args.takes
     prior = reference_times(args.reference, reference_takes)
-    for clock in CLOCKS:
-        prior[clock] *= args.takes / reference_takes
     history = {(bank, clock): [] for bank in args.bank for clock in CLOCKS}
     seal_since = {}
     with args.journal.open("a") as journal:
         while True:
             state = subprocess.run(["systemctl", "--user", "show", args.unit, "-p", "ActiveState", "--value"],
                                    capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+            totals = recording_totals(args.run, args.bank, args.takes, fresh_only=args.fresh_only)
             if state in ("failed", "inactive"):
                 for name, clock in history:
-                    done, status = progress(args.run / name, clock, args.takes, fresh_only=args.fresh_only)
+                    takes = totals[name, clock]
+                    done, status = progress(args.run / name, clock, takes, fresh_only=args.fresh_only)
                     final = {"done": "done", "waiting": "skipped", "running": "failed"}[status]
-                    report(f"{args.workflow}-{name}-{clock}", status=final, done=done, total=args.takes,
+                    report(f"{args.workflow}-{name}-{clock}", status=final, done=done, total=takes,
                            resources=[f"path:{args.run / name}"])
                 return
             live = call("/api/state").get("workflows", {}).get(args.workflow, {})
@@ -99,18 +113,20 @@ def observe(args):
                 bank = args.run / name
                 values, completion, clocks = [], [], {}
                 for clock in CLOCKS:
-                    done, status = progress(bank, clock, args.takes, fresh_only=args.fresh_only)
+                    takes = totals[name, clock]
+                    done, status = progress(bank, clock, takes, fresh_only=args.fresh_only)
                     samples = history[name, clock]
                     if done and (not samples or done > samples[-1][1]):
                         samples.append((now, done))
                     clock_id = f"{args.workflow}-{name}-{clock}"
                     report(clock_id, title=f"{name.capitalize()} voice {clock.upper()} words", status=status,
                            curriculum=args.curriculum, stage=args.stage, kind="eval",
-                           done=done, total=args.takes, unit="recordings",
+                           done=done, total=takes, unit="recordings",
                            resources=["cpu", f"path:{bank}"] if status == "running" else [f"path:{bank}"])
                     completion.append(status == "done")
-                    eta, timed = (0., True) if status == "done" else clock_eta(samples, done, args.takes, prior[clock])
-                    clocks[clock] = {"done": done, "status": status, "seconds": round(eta), "live": timed}
+                    estimate = prior[clock] * takes / reference_takes
+                    eta, timed = (0., True) if status == "done" else clock_eta(samples, done, takes, estimate)
+                    clocks[clock] = {"done": done, "total": takes, "status": status, "seconds": round(eta), "live": timed}
                     values.append((eta, timed))
                 # Clocks within a voice overlap. The supervisor processes the voices in sequence.
                 longest, timed = max(values, key=lambda value: value[0])
@@ -123,7 +139,7 @@ def observe(args):
                     forecast += max(5., prior["seal"] - seal_elapsed)
                 records[name] = clocks
             if measured + forecast:
-                names = " / ".join(f"{voice} Whisper {row['whisper']['done']}/{args.takes}"
+                names = " / ".join(f"{voice} Whisper {row['whisper']['done']}/{row['whisper']['total']}"
                                    for voice, row in records.items())
                 note = (f"{names}. Concurrent clocks are timed separately. Later voice scoring and receipt sealing "
                         "use comparable completed CPU runs until live progress is available.")

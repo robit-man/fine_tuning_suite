@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 678,
+  "revision": 679,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3120,7 +3120,7 @@
       "title": "Evaluate the relative-envelope guard on original Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 20,
-      "note": "GPU 2 was admitted at 01:45 PST with 8,500 MiB after the broker verified the Neural Commits release. Both frozen 52-script panels keep the original strengths and scorers. Capture 312 candidate waveforms, then measure acoustics and identity, publish the fixed 40-clip listening report, and score words on both clocks."
+      "note": "All 312 candidate waveforms sealed and the broker confirmed GPU 2 release. Acoustic ordering reached 51/52 on the default voice and 38/52 on the enrolled voice, against 39 per voice. The first acoustic attempt used a later receipt with different arm names. The retry used the original frozen baseline decisions. Both word clocks score the full banks using 102 fresh default and 88 fresh enrolled recordings per clock. The protected listening report contains 40 tracks from eight fixed examples."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

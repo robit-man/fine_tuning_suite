@@ -902,6 +902,21 @@ def test_pacing_clock_diagnostic_reports_common_denominators():
     assert result["diagnostic_gaps_at_disagreements"]["whisper-vad"]["at_least_250_ms"] == 2
 
 
+def test_whisper_forecast_counts_fresh_recordings_for_each_voice_and_clock(tmp_path):
+    from observe_whisper_comparison import progress, recording_totals
+
+    for voice, ctc, whisper in (("default", 3, 2), ("enrolled", 1, 0)):
+        bank = tmp_path / voice
+        bank.mkdir()
+        (bank / "word-clock-reuse.json").write_text(json.dumps({"clocks": {
+            "ctc": {"fresh": list(range(ctc))}, "whisper": {"fresh": list(range(whisper))},
+        }}))
+    assert recording_totals(tmp_path, ("default", "enrolled"), 4, fresh_only=True) == {
+        ("default", "ctc"): 3, ("default", "whisper"): 2, ("enrolled", "ctc"): 1, ("enrolled", "whisper"): 0,
+    }
+    assert progress(tmp_path / "enrolled", "whisper", 0, fresh_only=True) == (0, "done")
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

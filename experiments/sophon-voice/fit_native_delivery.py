@@ -576,7 +576,8 @@ def fit(args):
         return report
 
     @torch.no_grad()
-    def score_conditions(tables, *, subset=None, phase=None, validation_pass=None, allow_unmeasured_pitch=False):
+    def score_conditions(tables, *, subset=None, phase=None, validation_pass=None, validation_update=None,
+                         allow_unmeasured_pitch=False):
         metrics = {name: Counter() for name in tables}
         pitch_optional = False
         if allow_unmeasured_pitch:
@@ -594,6 +595,9 @@ def fit(args):
             if phrase_fit and len(tables) == 1:
                 print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key,
                                   "pass": validation_pass}), flush=True)
+            if validation_update is not None:
+                print(json.dumps({"phase": "validation", "update": validation_update,
+                                  "done": index, "total": len(subset), "key": key}), flush=True)
             if phase:
                 print(json.dumps({"phase": phase, "done": index, "total": len(subset), "key": key,
                                   "arms": len(tables)}), flush=True)
@@ -617,8 +621,9 @@ def fit(args):
         return
 
     @torch.no_grad()
-    def score(validation_pass):
-        return score_conditions({"candidate": controls(model)}, validation_pass=validation_pass)["candidate"]
+    def score(validation_pass, update):
+        return score_conditions({"candidate": controls(model)}, validation_pass=validation_pass,
+                                validation_update=update)["candidate"]
 
     if phrase_group_diagnostic:
         vectors_path = args.out / "native-component-gradients.safetensors" if args.phrase_group_components else None
@@ -680,7 +685,7 @@ def fit(args):
             print(json.dumps({"phase": "phrase-preflight", "case": longest, **preflight,
                               "validation_case": longest_validation,
                               "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2}), flush=True)
-        baseline = score("warm-start")
+        baseline = score("warm-start", 0)
         progress = {"epoch": 0, "step": 0, "baseline": baseline, "history": [], "best": None}
         save_training_state(checkpoint_path, contract, controls, optimizer, progress)
         print(json.dumps({"baseline": baseline}), flush=True)
@@ -719,7 +724,7 @@ def fit(args):
                 progress.update(epoch=epoch, step=step)
                 save_training_state(checkpoint_path, contract, controls, optimizer, progress)
             print(f"{epoch * by_epoch + step}/{args.epochs * by_epoch} {key} {value.item():.6f}", flush=True)
-        observed = score("candidate")
+        observed = score("candidate", (epoch + 1) * by_epoch)
         progress["history"].append(observed)
         print(json.dumps({"epoch": epoch + 1, "metrics": observed}), flush=True)
         best = progress["best"]

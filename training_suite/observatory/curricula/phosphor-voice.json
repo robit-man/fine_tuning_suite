@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 702,
+  "revision": 706,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3170,6 +3170,20 @@
       "status": "failed",
       "estimate_minutes": 5,
       "note": "Reproduced all four original comparison counts and fit both widths on 42,821 frames. The 32-unit guard reached 91.64% lowest voiced recall and 6.38% stable-span switches against 90.93% and 6.72% respectively. Its lowest unvoiced protection was 62.92% against 66.53% required. The 8-unit fit also missed recall. Neither advanced."
+    },
+    {
+      "id": "parity-native-whisper-nonlinear-tail-alignment",
+      "title": "Fit a nonlinear Whisper guard with aligned speaker score tails",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Completed all eight fits under the original held-voice gates. The stronger alignment narrowed the default fold's calibration cutoff range from 1.262 to 0.334 logits and raised weakest unvoiced protection from 62.92% to 68.36%, above 66.53% required. Its weakest recall was 88.63% against 90.93% required and stable-span switches reached 7.05% against 6.72%. No fit advanced."
+    },
+    {
+      "id": "parity-native-whisper-nonlinear-hysteresis",
+      "title": "Fit causal entry and retention margins for nonlinear Whisper voicing",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Reproduced the aligned framewise control and ran 58,232 continuous mel frames, scoring all 42,821 registered frames. Mild hysteresis improved worst recall from 88.63% to 89.40% and met protection at 66.80% and switches at 6.32%. Its recall missed 90.93% required on the default voice by 121 retained frames. Strong hysteresis raised recall to 89.69% but missed protection at 65.28%. No fit advanced."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

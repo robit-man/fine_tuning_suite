@@ -1,0 +1,128 @@
+"""Calibrate causal hysteresis on the nonlinear guard's original Talker frames."""
+
+from argparse import ArgumentParser
+from pathlib import Path
+
+import numpy as np
+from numba import njit
+from sklearn.model_selection import GroupKFold
+
+from audit_opening_breath import digest, read_pinned, write_json
+from audit_whisper_voice_calibration import threshold_for_scores
+from fit_whisper_nonlinear_guard import portable_logits, train
+from fit_whisper_voicing_continuity import counts, samples
+from fit_whisper_voicing_guard import MIN_VOICED_RECALL
+from fit_whisper_fourth_voice import summary
+
+
+MARGINS = {"mild": (.1, .35), "strong": (.2, .65)}
+
+
+@njit
+def hysteresis(scores, active, start, cutoff, enter, keep, latch=False):
+    decision = np.empty(len(scores), dtype=np.bool_)
+    for index, score in enumerate(scores):
+        if active[index]:
+            continuation = latch and not start[index]
+            decision[index] = score >= (cutoff - keep if continuation else cutoff + enter)
+            latch = decision[index]
+        else:
+            decision[index] = score >= cutoff
+            latch = False
+    return decision, latch
+
+
+def thresholds_for_hysteresis(frames, scores, margins):
+    thresholds = {}
+    for voice in np.unique(frames.voices):
+        selected = frames.voices == voice
+        bank = frames.subset(selected)
+        predictions = scores[selected]
+        target = bank.eligible & bank.truth
+        required = int(np.ceil(target.sum() * MIN_VOICED_RECALL))
+        if not required:
+            raise ValueError(f"No voiced calibration frames for {voice}")
+        low = float(predictions.min()) - max(margins) - 1.
+        high = float(predictions.max()) + max(margins) + 1.
+        for _ in range(28):
+            middle = (low + high) * .5
+            guarded, _ = hysteresis(predictions, bank.active, bank.start, middle, *margins)
+            if np.count_nonzero(guarded & target) >= required:
+                low = middle
+            else:
+                high = middle
+        thresholds[str(voice)] = low
+    return thresholds
+
+
+def calibrate(frames, width, alignment):
+    eligible = frames.subset(frames.eligible)
+    scores = np.empty(len(frames.truth), dtype=np.float64)
+    for fit, hold in GroupKFold(4).split(eligible.features, eligible.truth, groups=eligible.scripts):
+        full = np.isin(frames.scripts, eligible.scripts[hold])
+        scores[full] = portable_logits(frames.features[full], train(eligible.subset(fit), width, alignment))
+    return scores, train(eligible, width, alignment)
+
+
+def fit(args):
+    attribution = read_pinned(args.attribution, args.attribution_sha256)
+    previous = read_pinned(args.aligned, args.aligned_sha256)
+    registry = read_pinned(args.registration, attribution["registration_sha256"])
+    envelope = read_pinned(args.envelope, attribution["envelope_sha256"])
+    if (previous["attribution_sha256"] != args.attribution_sha256
+            or digest(args.frames) != attribution["feature_cache_sha256"]):
+        raise ValueError("Use the exact tail-aligned model evidence and registered frame cache")
+    frames = samples(registry, envelope)
+    eligible = frames.subset(frames.eligible)
+    with np.load(args.frames, allow_pickle=False) as cache:
+        if any(not np.array_equal(getattr(eligible, name), cache[name]) for name in vars(eligible)):
+            raise ValueError("The original fitting-frame cache did not reproduce on the full mel clock")
+    profile = previous["profiles"][args.profile]
+    control = summary({name: row["earlier"] for name, row in attribution["results"].items()})
+    omitted = {name: {} for name in MARGINS}
+    calibration = {name: {} for name in MARGINS}
+    for voice in np.unique(frames.voices):
+        test = frames.voices == voice
+        learning, held = frames.subset(~test), frames.subset(test)
+        oof, model = calibrate(learning, profile["width"], profile["tail_alignment"])
+        actual = portable_logits(held.features, model)
+        keep = learning.eligible
+        baseline = threshold_for_scores(oof[keep], learning.truth[keep], learning.voices[keep])
+        if counts(held, actual >= min(baseline.values())) != previous["omitted"][args.profile][str(voice)]:
+            raise ValueError(f"The aligned framewise control drifted for {voice}")
+        for name, margins in MARGINS.items():
+            points = thresholds_for_hysteresis(learning, oof, margins)
+            prediction, _ = hysteresis(actual, held.active, held.start, min(points.values()), *margins)
+            omitted[name][str(voice)] = counts(held, prediction)
+            calibration[name][str(voice)] = points
+            print(f"Completed {name} nonlinear hysteresis omitting {voice}", flush=True)
+    results = {name: summary(voices) for name, voices in omitted.items()}
+    candidates = [name for name, result in results.items()
+                  if result["worst_voiced_recall"] >= control["worst_voiced_recall"]
+                  and result["worst_unvoiced_protection"] >= control["worst_unvoiced_protection"]
+                  and result["stable_guard_change_rate"] < control["stable_guard_change_rate"]]
+    selected = min(candidates, key=lambda key: (results[key]["stable_guard_change_rate"], key), default=None)
+    guard = None
+    if selected is not None:
+        scores, model = calibrate(frames, profile["width"], profile["tail_alignment"])
+        margins = MARGINS[selected]
+        threshold = min(thresholds_for_hysteresis(frames, scores, margins).values())
+        guard = {**model, "threshold": threshold, "hysteresis_margins": margins}
+    write_json(args.out, {
+        "scope": "Causal hysteresis calibrated at 95% voiced recall on training-script predictions. Omitted voices remain excluded.",
+        "attribution_sha256": args.attribution_sha256, "aligned_sha256": args.aligned_sha256,
+        "frames": len(eligible.truth), "full_mel_frames": len(frames.truth), "aligned_profile": profile,
+        "aligned_reference": previous["results"][args.profile], "profiles": MARGINS, "control": control,
+        "results": results, "omitted": omitted, "calibration_by_fold": calibration,
+        "selected": selected, "guard": guard,
+    })
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("attribution", "aligned", "registration", "envelope", "frames", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--attribution-sha256", required=True)
+    parser.add_argument("--aligned-sha256", required=True)
+    parser.add_argument("--profile", required=True)
+    fit(parser.parse_args())

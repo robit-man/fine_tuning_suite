@@ -1078,6 +1078,44 @@ def test_whisper_nonlinear_export_preserves_scores_across_packet_sizes():
     np.testing.assert_array_equal(actual, packet_scores)
 
 
+def test_whisper_tail_alignment_uses_only_voiced_scores_from_each_fitting_speaker():
+    import torch
+
+    from fit_whisper_nonlinear_guard import voiced_tail_penalty
+
+    speaker = torch.tensor([0] * 9 + [1] * 9)
+    voiced = torch.tensor(([True] * 8 + [False]) * 2)
+    logits = torch.cat((torch.arange(9.), torch.arange(9.)))
+    logits[8] = 100.
+    logits[17] = -100.
+    assert voiced_tail_penalty(logits, voiced, speaker).item() == pytest.approx(0.)
+
+    shifted = (logits + 2. * speaker).requires_grad_()
+    penalty = voiced_tail_penalty(shifted, voiced, speaker)
+    penalty.backward()
+
+    assert penalty.item() > 0.
+    assert shifted.grad[voiced & (speaker == 0)].sum() < 0.
+    assert shifted.grad[voiced & (speaker == 1)].sum() > 0.
+    assert torch.equal(shifted.grad[~voiced], torch.zeros(2))
+
+
+def test_whisper_nonlinear_hysteresis_holds_voicing_and_resets_at_quiet_spans():
+    from fit_whisper_nonlinear_hysteresis import hysteresis
+
+    scores = np.array([.2, -.15, .4, -.2, .2, -.35, -.4])
+    active = np.array([True, True, False, True, True, True, True])
+    start = np.array([True, False, True, True, False, False, False])
+
+    all_frames, _ = hysteresis(scores, active, start, 0., .1, .35)
+    first, carry = hysteresis(scores[:3], active[:3], start[:3], 0., .1, .35)
+    final, _ = hysteresis(scores[3:], active[3:], start[3:], 0., .1, .35, carry)
+
+    np.testing.assert_array_equal(all_frames, [True, True, True, False, True, True, False])
+    assert not carry
+    np.testing.assert_array_equal(all_frames, np.concatenate((first, final)))
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

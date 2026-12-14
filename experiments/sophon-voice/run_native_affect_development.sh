@@ -52,7 +52,8 @@ if [[ ${4:-} == --render ]]; then
     exit 0
 fi
 
-source_dir=$4 fit_unit=$5
+source_dir=$4 fit_unit=$5 mode=${6:-}
+source experiments/sophon-voice/native_affect_scoring_assets.sh
 phase=
 obs() { python3 -m training_suite.observatory push "$@" >/dev/null || true; }
 detach() { python3 -m training_suite.observatory detach "$1" >/dev/null || true; }
@@ -97,76 +98,83 @@ measure() {
 }
 qualify=("$cpu" experiments/sophon-voice/qualify_native_affect.py)
 verify_plan
-obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=waiting title='Qualify four affect directions on fresh development speech' \
-    done=0 "total=$render_total" unit=renders "resources=path:$out" \
-    'log=Waiting for completed optimizer selection. Both fresh held audio cohorts remain sealed.'
-while systemctl --user is-active --quiet "$fit_unit"; do sleep 15; done
-if [[ ! -s $fit/fit-evidence.sha256 ]]; then
-    obs "$owner" status=skipped 'log=The native fit ended without sealed optimizer evidence. The two fresh audio cohorts remain sealed.'
-    exit 0
-fi
-verify_plan
-sha256sum --strict --status -c "$fit/fit-evidence.sha256" "$source_dir/evidence.sha256"
-if ! jq -e '.best != null' "$fit/fit/summary.json" >/dev/null; then
-    obs "$owner" status=skipped 'log=The optimizer selected no checkpoint. The two fresh audio cohorts remain sealed.'
-    exit 0
-fi
-condition=$(jq -er '.best.condition_sha256' "$fit/fit/summary.json")
-rg -Fxq -- "$condition  $fit/fit/conditions.safetensors" "$fit/fit-evidence.sha256"
-"${qualify[@]}" ready --out "$out" --hold "$hold" --fit "$fit" --source "$source_dir/four-affect-targets.json"
-obs "$owner" status=running "resources=cpu,path:$out" 'log=Selected checkpoint verified. Open only registered development WAVs. Reserve stays sealed.'
+verify_affect_scoring_assets
 regex='^(?P<done>[0-9]+)/(?P<total>[0-9]+) '
 word_takes=$((n*${#styles[@]}))
 directed=$((word_takes*${#arms[@]}))
 reference_takes=$((n*(${#styles[@]}+1)))
-measure human-references 'Capture exact frozen human development references' "$reference_takes" human/capture.log \
-    '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u "$out/human/capture-development.py"
-"${qualify[@]}" bind --out "$out" --hold "$hold"
-
-for ((attempt=1; ; attempt++)); do
-    obs "$owner" status=waiting "resources=path:$out" 'log=Waiting for a shared single-GPU lease to render the original Talker.'
-    docker gpu discover > "$out/broker-$attempt.json"
-    if jq -e '.available and (.gpu_health.admission_blocked|not) and (.inference_hold.active|not)' "$out/broker-$attempt.json" >/dev/null &&
-        placement=$(python3 -m training_suite.observatory fit --want 8500 --floor 7600 --gpus 0,1,2 --shell); then
-        eval "$placement"
-        scope="gpu:$FIT_INDEX,lease:$owner,path:$out"
-        ledger "Requesting $FIT_MIB MiB on GPU $FIT_INDEX to render $render_total frozen original Talker takes. Peer reservations are preserved."
-        logfile="$out/render-$attempt.log"
-        touch "$logfile"
-        attach "$owner" 'Render four graded affect controls' "$logfile" "$scope" "$render_total" \
-            '^render (?P<done>[0-9]+)/(?P<total>[0-9]+) ' renders
-        code=0
-        docker gpu run --owner "$owner" --gpu "$FIT_UUID" --vram-mib "$FIT_MIB" --expected-duration 1200 --ttl 120 \
-            --justification 'Frozen reader-disjoint four-direction original Talker development evaluation' \
-            --ready-timeout 240 --ready-command "test -s '$out/stock/$first/stock/ready.json'" -- \
-            /bin/bash -c 'touch "$1"; shift; exec /bin/bash "$@"' _ "$out/worker-$attempt.started" \
-            "$runner" "$out" "$fit" "$hold" --render "$FIT_UUID" "$FIT_MIB" > "$logfile" 2>&1 || code=$?
-        if ((code == 0)) && rg -q "^render $render_total/$render_total " "$logfile"; then break; fi
-        detach "$owner"
-        if [[ -e $out/worker-$attempt.started ]] || ! rg -q '(insufficient VRAM after existing external lease reservations|requests on the requested GPU scope did not drain|GPU scope is reserved for a cooperative handoff requester)' "$logfile"; then
-            exit "$((code == 0 ? 1 : code))"
-        fi
-        ledger 'The broker refused admission before the worker started. Returned to the queue.'
+if [[ $mode != --score-only ]]; then
+    obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=waiting title='Qualify four affect directions on fresh development speech' \
+        done=0 "total=$render_total" unit=renders "resources=path:$out" \
+        'log=Waiting for completed optimizer selection. Both fresh held audio cohorts remain sealed.'
+    while systemctl --user is-active --quiet "$fit_unit"; do sleep 15; done
+    if [[ ! -s $fit/fit-evidence.sha256 ]]; then
+        obs "$owner" status=skipped 'log=The native fit ended without sealed optimizer evidence. The two fresh audio cohorts remain sealed.'
+        exit 0
     fi
-    sleep 20
-done
-until docker gpu discover > "$out/broker-final.json" &&
-        jq -e --arg owner "$owner" '[.active_leases[],.idle_leases[]?]|all(.owner!=$owner)' "$out/broker-final.json" >/dev/null; do
-    sleep 10
-done
-ledger 'Verified the native render lease released. CPU scoring follows.'
+    verify_plan
+    sha256sum --strict --status -c "$fit/fit-evidence.sha256" "$source_dir/evidence.sha256"
+    if ! jq -e '.best != null' "$fit/fit/summary.json" >/dev/null; then
+        obs "$owner" status=skipped 'log=The optimizer selected no checkpoint. The two fresh audio cohorts remain sealed.'
+        exit 0
+    fi
+    condition=$(jq -er '.best.condition_sha256' "$fit/fit/summary.json")
+    rg -Fxq -- "$condition  $fit/fit/conditions.safetensors" "$fit/fit-evidence.sha256"
+    "${qualify[@]}" ready --out "$out" --hold "$hold" --fit "$fit" --source "$source_dir/four-affect-targets.json"
+    obs "$owner" status=running "resources=cpu,path:$out" 'log=Selected checkpoint verified. Open only registered development WAVs. Reserve stays sealed.'
+    measure human-references 'Capture exact frozen human development references' "$reference_takes" human/capture.log \
+        '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u "$out/human/capture-development.py"
+    "${qualify[@]}" bind --out "$out" --hold "$hold"
+
+    for ((attempt=1; ; attempt++)); do
+        obs "$owner" status=waiting "resources=path:$out" 'log=Waiting for a shared single-GPU lease to render the original Talker.'
+        docker gpu discover > "$out/broker-$attempt.json"
+        if jq -e '.available and (.gpu_health.admission_blocked|not) and (.inference_hold.active|not)' "$out/broker-$attempt.json" >/dev/null &&
+            placement=$(python3 -m training_suite.observatory fit --want 8500 --floor 7600 --gpus 0,1,2 --shell); then
+            eval "$placement"
+            scope="gpu:$FIT_INDEX,lease:$owner,path:$out"
+            ledger "Requesting $FIT_MIB MiB on GPU $FIT_INDEX to render $render_total frozen original Talker takes. Peer reservations are preserved."
+            logfile="$out/render-$attempt.log"
+            touch "$logfile"
+            attach "$owner" 'Render four graded affect controls' "$logfile" "$scope" "$render_total" \
+                '^render (?P<done>[0-9]+)/(?P<total>[0-9]+) ' renders
+            code=0
+            docker gpu run --owner "$owner" --gpu "$FIT_UUID" --vram-mib "$FIT_MIB" --expected-duration 1200 --ttl 120 \
+                --justification 'Frozen reader-disjoint four-direction original Talker development evaluation' \
+                --ready-timeout 240 --ready-command "test -s '$out/stock/$first/stock/ready.json'" -- \
+                /bin/bash -c 'touch "$1"; shift; exec /bin/bash "$@"' _ "$out/worker-$attempt.started" \
+                "$runner" "$out" "$fit" "$hold" --render "$FIT_UUID" "$FIT_MIB" > "$logfile" 2>&1 || code=$?
+            if ((code == 0)) && rg -q "^render $render_total/$render_total " "$logfile"; then break; fi
+            detach "$owner"
+            if [[ -e $out/worker-$attempt.started ]] || ! rg -q '(insufficient VRAM after existing external lease reservations|requests on the requested GPU scope did not drain|GPU scope is reserved for a cooperative handoff requester)' "$logfile"; then
+                exit "$((code == 0 ? 1 : code))"
+            fi
+            ledger 'The broker refused admission before the worker started. Returned to the queue.'
+        fi
+        sleep 20
+    done
+    until docker gpu discover > "$out/broker-final.json" &&
+            jq -e --arg owner "$owner" '[.active_leases[],.idle_leases[]?]|all(.owner!=$owner)' "$out/broker-final.json" >/dev/null; do
+        sleep 10
+    done
+    ledger 'Verified the native render lease released. CPU scoring follows.'
+else
+    sha256sum --strict --status -c "$fit/fit-evidence.sha256" "$source_dir/evidence.sha256"
+    jq -e --arg hold "$(sha "$hold")" --arg fit "$(sha "$fit/fit/summary.json")" \
+        '.hold_sha256==$hold and .fit_sha256==$fit' "$out/access.json" >/dev/null
+    jq -e --arg owner "$owner" '[.active_leases[],.idle_leases[]?]|all(.owner!=$owner)' "$out/broker-final.json" >/dev/null
+    rg -q "^render $render_total/$render_total " "$out"/render-*.log
+    obs "$owner" status=running "done=$render_total" "resources=cpu,path:$out" 'log=Resuming both CPU word checks from the verified complete native captures.'
+fi
 detach "$owner"
 obs "$owner" status=running "done=$render_total" "resources=cpu,path:$out" 'log=All original native comparisons rendered. Scoring two word clocks, voice similarity and acoustic strength.'
 verify_plan
 export CUDA_VISIBLE_DEVICES=''
 export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-asr=/eval/speech-to-speech/cache/huggingface/hub/models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf
-speaker=/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-skill-breadth.8mxbwI/voice-update/frontend/campplus.onnx
 voice_sha=dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1
-aligner=/eval/fine-tuning-suite/sophon-voice/receipts/expresso-opening-evidence.D0uMXT
 registration=(--registration "$out/registration.json" --registration-sha256 "$(sha "$out/registration.json")" --voice-sha256 "$voice_sha")
-asr_args=("${registration[@]}" --asr "$asr" --asr-sha256 e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e1efcc018da
-          --speaker-model "$speaker" --speaker-model-sha256 a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73
+asr_args=("${registration[@]}" --asr "$asr" --asr-sha256 "$asr_sha"
+          --speaker-model "$speaker" --speaker-model-sha256 "$speaker_sha"
           --voice "$model/voices/chelsie.safetensors" --asr-device cpu)
 score=experiments/sophon-voice/score_native_delivery.py
 measure whisper-stock 'Score original Talker words and voice similarity' "$word_takes" stock-score.log "$regex" \
@@ -181,7 +189,7 @@ measure acoustic 'Compare native strength against recorded human references' "$(
 "$cpu" "$out/score-ctc.py" stage --out "$out" --fit "$fit" --voice "$voice_sha"
 measure ctc 'Score native words on the independent CTC clock' "$((word_takes+directed))" ctc.log "$regex" \
     "$cpu" -u experiments/sophon-voice/audit_opening_breath.py align --device cpu --model "$aligner/wav2vec2" \
-    --aligner "$aligner/aligner.json" --aligner-sha256 cf2a49507a0effadb85ab3559bb862bc5f26cd7c950c649b0955bbe121cb2b76 \
+    --aligner "$aligner/aligner.json" --aligner-sha256 "$aligner_sha" \
     --inputs "$out/ctc-input.json" --inputs-sha256 "$(sha "$out/ctc-input.json")" --out "$out/ctc" --include-word-offsets --progress
 "$cpu" "$out/score-ctc.py" score --out "$out"
 verify_plan

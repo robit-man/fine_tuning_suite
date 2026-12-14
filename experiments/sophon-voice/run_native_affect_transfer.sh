@@ -59,6 +59,7 @@ if [[ ${4:-} == --render ]]; then
 fi
 
 unit=$4
+source experiments/sophon-voice/native_affect_scoring_assets.sh
 phase=
 obs() { python3 -m training_suite.observatory push "$@" >/dev/null || true; }
 detach() { python3 -m training_suite.observatory detach "$1" >/dev/null || true; }
@@ -106,19 +107,16 @@ measure() {
 score_voice() (
     export CUDA_VISIBLE_DEVICES=''
     export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    local fit_path="$out/transfer-fit/fit/summary.json" voice_sha model asr speaker aligner score word_takes directed ref_takes
+    local fit_path="$out/transfer-fit/fit/summary.json" voice_sha model score word_takes directed ref_takes
     voice_sha=$(voice_value "$voice" voice_sha256)
     model=$(voice_value "$voice" model)
-    asr=/eval/speech-to-speech/cache/huggingface/hub/models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf
-    speaker=/eval/fine-tuning-suite/sophon-omni-native/receipts/egg-skill-breadth.8mxbwI/voice-update/frontend/campplus.onnx
-    aligner=/eval/fine-tuning-suite/sophon-voice/receipts/expresso-opening-evidence.D0uMXT
     score=experiments/sophon-voice/score_native_delivery.py
     word_takes=$((n*${#styles[@]}))
     directed=$((word_takes*${#arms[@]}))
     ref_takes=$((n*(${#styles[@]}+1)))
     local score_registration=(--registration "$out/registration.json" --registration-sha256 "$(sha "$out/registration.json")" --voice-sha256 "$voice_sha")
-    local asr_args=("${score_registration[@]}" --asr "$asr" --asr-sha256 e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e1efcc018da
-                    --speaker-model "$speaker" --speaker-model-sha256 a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73
+    local asr_args=("${score_registration[@]}" --asr "$asr" --asr-sha256 "$asr_sha"
+                    --speaker-model "$speaker" --speaker-model-sha256 "$speaker_sha"
                     --voice "$model/voices/chelsie.safetensors" --asr-device cpu)
     measure whisper-stock "Score original words and clone similarity for $voice" "$word_takes" stock-score.log \
         "$cpu" -u "$score" lexical "${asr_args[@]}" --phase stock --out "$out/stock-score"
@@ -131,7 +129,7 @@ score_voice() (
     "$cpu" "$run/score-ctc.py" stage --out "$out" --fit "$out/transfer-fit" --voice "$voice_sha"
     measure ctc "Score independent CTC words for $voice" "$((word_takes+directed))" ctc.log \
         "$cpu" -u experiments/sophon-voice/audit_opening_breath.py align --device cpu --model "$aligner/wav2vec2" \
-        --aligner "$aligner/aligner.json" --aligner-sha256 cf2a49507a0effadb85ab3559bb862bc5f26cd7c950c649b0955bbe121cb2b76 \
+        --aligner "$aligner/aligner.json" --aligner-sha256 "$aligner_sha" \
         --inputs "$out/ctc-input.json" --inputs-sha256 "$(sha "$out/ctc-input.json")" --out "$out/ctc" --include-word-offsets --progress
     "$cpu" "$run/score-ctc.py" score --out "$out"
     sha256sum "$out"/{registration.json,report.json,ctc-score.json,broker-final.json} > "$out/qualification.sha256"
@@ -147,6 +145,7 @@ if [[ ! -s $development/qualification.sha256 ]] || ! jq -e '.passed_development_
     exit 0
 fi
 verify_plan
+verify_affect_scoring_assets
 sha256sum --strict --status -c "$development/qualification.sha256" "$fit/fit-evidence.sha256"
 tool=("$cpu" experiments/sophon-voice/native_affect_transfer.py)
 "${tool[@]}" release --run "$run" --development "$development" --fit "$fit"

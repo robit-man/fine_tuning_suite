@@ -153,7 +153,9 @@ def prepare(args):
     snapshot = json.loads(args.snapshot.read_text())
     holdouts = json.loads(args.holdout.read_text())
     shards = verify_shards(args.source, snapshot)
-    group_limit = {"train": args.train_groups_per_speaker}
+    group_limit = {}
+    if not args.development_only:
+        group_limit["train"] = args.train_groups_per_speaker
     if not args.training_only:
         group_limit["dev"] = args.dev_groups_per_speaker
     groups = choose_groups(shards, set(holdouts["text_sha256"]), group_limit, args.control, args.delivery_style)
@@ -252,7 +254,9 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--train-groups-per-speaker", type=int, default=64)
     parser.add_argument("--dev-groups-per-speaker", type=int, default=24)
-    parser.add_argument("--training-only", action="store_true", help="Extract only the established training fold")
+    fold = parser.add_mutually_exclusive_group()
+    fold.add_argument("--training-only", action="store_true", help="Extract only the established training fold")
+    fold.add_argument("--development-only", action="store_true", help="Extract only the speaker-disjoint development fold")
     parser.add_argument("--min-seconds", type=float, default=2., help="Minimum recording duration for this cohort")
     parser.add_argument("--control", choices=("delivery", "emphasis"), default="delivery")
     parser.add_argument("--delivery-style", choices=STYLES[1:], help="Extract only neutral and the selected direction")

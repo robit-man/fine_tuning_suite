@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 564,
+  "revision": 568,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1768,6 +1768,18 @@
       "note": "Completed all four recorded cases and released both scopes. Two server-native commits matched byte for byte, and neither pair had first-client PCM timestamps in both arms. One matched optimized case reached client PCM at 48.1 seconds with no requested action. The other issued six unrequested calls on a conversational control. There is no qualified latency improvement or release candidate."
     },
     {
+      "id": "delivery-native-spoken-intent-host-weight-reuse",
+      "title": "Measure bounded BF16 expert weight reuse on identical spoken prefixes",
+      "status": "done",
+      "note": "The 2 GiB expert cache preserved all six generated prefixes and reduced decode after the first token by a median 2.397 seconds. The original eager arithmetic ran on both arms. Full spoken turns and physical latency still have separate gates."
+    },
+    {
+      "id": "delivery-native-spoken-intent-host-weight-reuse-replay",
+      "title": "Check complete spoken turns with the opt-in BF16 weight cache",
+      "status": "waiting",
+      "note": "Replay the same four pinned recorded-input cases on the same GPU with only the bounded host expert weight cache enabled. Measure complete playout and tool behavior and compare timing only when the server committed identical PCM. The service profile used for deployment stays on eager defaults."
+    },
+    {
       "id": "delivery-native-quoted-role-context-fit",
       "title": "Fit quoted performance and review with matched roles and tools",
       "status": "done",
@@ -2693,8 +2705,20 @@
     {
       "id": "parity-native-whisper-expanded-anchor-development",
       "title": "Render expanded whisper candidates against the previous guarded checkpoint",
+      "status": "done",
+      "note": "Both candidates passed the opened development checks with 21 byte-exact neutral clips. The native-input fit ordered 21/21 strength series against 18/21 for the prior guard and reduced full-strength CTC and Whisper edits by three each over 154 words. Both clocks counted one extra half-strength edit. Chromium verified all 105 listening tracks at original level."
+    },
+    {
+      "id": "parity-native-whisper-expanded-held-cohort",
+      "title": "Reserve fresh paired whisper scripts for the expanded checkpoint",
+      "status": "running",
+      "note": "Reserved all 109 unused Expresso scripts on two actors outside the optimizer cohort, excluding training sources, opened scripts and the earlier independent pilot. Both recognizers are auditing all 218 original human recordings before native replay."
+    },
+    {
+      "id": "parity-native-whisper-expanded-held-replay",
+      "title": "Compare the expanded whisper checkpoint on fresh original Talker clips",
       "status": "waiting",
-      "note": "Use the same original Talker, guarded neutral replays, 21 opened development scripts and three strengths. Compare both trained feature views with the previous guarded checkpoint on matching PCM and both word clocks. The release panel remains reserved."
+      "note": "After both human word clocks verify the held recordings, replay all admitted scripts with the prior and expanded checkpoints. Keep the same guard, default clone, neutral PCM, three strengths, independent word clocks and frozen component thresholds."
     },
     {
       "id": "voice-evaluation-presentation",

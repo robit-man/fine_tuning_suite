@@ -5,11 +5,12 @@ from __future__ import annotations
 import contextvars
 import hashlib
 import importlib
+from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from time import monotonic_ns
 from typing import Any
 
@@ -160,8 +161,74 @@ def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_w
     return output
 
 
+class Qwen4HostExpertWeights:
+    """Reuse frozen BF16 device copies without changing the eager projections."""
+
+    def __init__(self, experts, device, byte_budget):
+        self.experts = experts
+        self.device = device
+        self.byte_budget = byte_budget
+        self.weights = OrderedDict()
+        self.lock = Lock()
+        self.num_experts = experts.num_experts
+        self.act_fn = experts.act_fn
+        self.gate_up_proj = _HostExpertMatrix(self, "gate_up_proj")
+        self.down_proj = _HostExpertMatrix(self, "down_proj")
+        self.reset()
+
+    def reset(self):
+        with self.lock:
+            self.weights.clear()
+            self.bytes = self.hits = self.misses = self.peak_bytes = 0
+
+    def _device_weight(self, name, expert):
+        key = name, expert
+        if key in self.weights:
+            self.weights.move_to_end(key)
+            self.hits += 1
+            return self.weights[key]
+        self.misses += 1
+        source = getattr(self.experts, name)[expert]
+        size = source.nbytes
+        if size > self.byte_budget:
+            return source
+        while self.bytes + size > self.byte_budget:
+            _, oldest = self.weights.popitem(last=False)
+            self.bytes -= oldest.nbytes
+            del oldest
+        matrix = source.to(self.device)
+        self.weights[key] = matrix
+        self.bytes += size
+        self.peak_bytes = max(self.peak_bytes, self.bytes)
+        return matrix
+
+    def read(self, name, expert):
+        import torch
+
+        with self.lock:
+            weight = self._device_weight(name, expert)
+            if weight.is_cuda:
+                weight.record_stream(torch.cuda.current_stream(weight.device))
+            return weight
+
+    def forward(self, hidden, indices, routing):
+        import torch
+
+        use_cache = hidden.shape[0] == 1 and torch.is_inference_mode_enabled()
+        return _host_experts_forward(self if use_cache else self.experts, hidden, indices, routing)
+
+
+class _HostExpertMatrix:
+    def __init__(self, weights, name):
+        self.weights = weights
+        self.name = name
+
+    def __getitem__(self, expert):
+        return self.weights.read(self.name, expert)
+
+
 def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = (),
-                        single_token_host_experts: bool = False) -> None:
+                        single_token_host_experts: bool = False, host_expert_cache_mib: int = 0) -> None:
     """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
     from types import MethodType
 
@@ -172,8 +239,13 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
         raise RuntimeError("the Qwen4 backplane requires one scoped CUDA device")
     if single_token_host_experts and not host_expert_layers:
         raise ValueError("single-token host expert dispatch requires host-stored Qwen4 experts")
+    if type(host_expert_cache_mib) is not int or host_expert_cache_mib < 0:
+        raise ValueError("host expert cache size must be a nonnegative MiB count")
+    if host_expert_cache_mib and (not host_expert_layers or single_token_host_experts):
+        raise ValueError("host expert caching requires the eager host expert dispatch")
     host_names = set(table_names)
     host_forward = _host_experts_single_token_forward if single_token_host_experts else _host_experts_forward
+    cache_bytes = host_expert_cache_mib * 1024**2 // max(len(host_expert_layers), 1)
     for index in host_expert_layers:
         prefix = f"model.layers.{index}.mlp.experts"
         experts = model.get_submodule(prefix)
@@ -183,7 +255,10 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
             if parameter.requires_grad or parameter.device.type != "cpu" or parameter.dtype != torch.bfloat16:
                 raise ValueError(f"host expert storage requires frozen BF16 CPU weights at layer {index}")
             host_names.add(f"{prefix}.{name}")
-        experts.forward = MethodType(host_forward, experts)
+        if cache_bytes:
+            experts.forward = Qwen4HostExpertWeights(experts, torch.device("cuda:0"), cache_bytes).forward
+        else:
+            experts.forward = MethodType(host_forward, experts)
     with torch.no_grad():
         for name, parameter in list(model.named_parameters()):
             if name not in host_names:

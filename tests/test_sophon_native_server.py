@@ -198,6 +198,14 @@ def test_profile_accepts_selected_int8_with_both_resident_kernels(profile_file):
     assert read_profile(profile_file)["qwen4"] == profile["qwen4"]
 
 
+def test_profile_accepts_cache_on_eager_host_expert_layers(profile_file):
+    profile = json.loads(profile_file.read_text())
+    profile["qwen4"] = {"tokenizer_sha256": "5" * 64, "encoder_sha256": "6" * 64,
+                       "host_expert_layers": 28, "host_expert_cache_mib": 2048}
+    profile_file.write_text(json.dumps(profile))
+    assert read_profile(profile_file)["qwen4"]["host_expert_cache_mib"] == 2048
+
+
 @pytest.mark.parametrize(("settings", "message"), [
     ({"int8_expert_layers": [40]}, "exceeds the native depth"),
     ({"host_expert_layers": 2, "int8_expert_layers": [38]}, "placement overlap"),
@@ -312,6 +320,11 @@ def test_video_profile_requires_native_backplane_and_pins(profile_file):
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "single_token_host_experts": True}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
                "host_expert_layers": 20, "single_token_host_experts": 1}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "host_expert_cache_mib": 512}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "host_expert_layers": 20, "host_expert_cache_mib": True}},
+    {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+               "host_expert_layers": 20, "host_expert_cache_mib": 512, "single_token_host_experts": True}},
     {"qwen4": {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "defer_eos_in_native_blocks": "yes"}},
 ])
 def test_profile_rejects_invalid_settings_before_cuda(profile_file, invalid):

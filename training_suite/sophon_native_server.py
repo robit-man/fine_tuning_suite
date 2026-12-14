@@ -136,6 +136,7 @@ def read_profile(path: Path) -> dict:
 
         pins = profile["qwen4"]
         optional = {"host_expert_layers", "resident_int8_experts", "int8_expert_layers", "single_token_host_experts",
+                    "host_expert_cache_mib",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
                     "sampling", "thinking_budget"}
@@ -160,6 +161,9 @@ def read_profile(path: Path) -> dict:
         single_token = pins.get("single_token_host_experts", False)
         if type(single_token) is not bool or (single_token and not expert_layers):
             raise ValueError("Qwen4 single_token_host_experts requires a boolean and host expert layers when enabled")
+        cache_mib = pins.get("host_expert_cache_mib", 0)
+        if type(cache_mib) is not int or cache_mib < 0 or (cache_mib and (not expert_layers or single_token)):
+            raise ValueError("Qwen4 host_expert_cache_mib requires a nonnegative integer and eager host experts when enabled")
         resident_int8 = pins.get("resident_int8_experts", False)
         if type(resident_int8) is not bool or (resident_int8 and expert_layers):
             raise ValueError("Qwen4 resident_int8_experts requires a boolean and excludes host expert storage")
@@ -307,6 +311,8 @@ def load_acoustic_stack(profile: dict, memory_limit_mib: int):
     """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
     from training_suite.models.backplane import load_cuda_backplane
 
+    if profile.get("qwen4", {}).get("host_expert_cache_mib", 0) >= memory_limit_mib:
+        raise ValueError("Qwen4 host expert cache must leave room in the scoped CUDA allocator for the model")
     configure_scoped_cuda(memory_limit_mib)
     backplane, metadata = _load_backplane(profile, load_cuda_backplane)
     embed_pcm, donor_metadata = load_native_acoustic_embedder(profile, backplane.signature.hidden_width)
@@ -472,6 +478,7 @@ def _place_qwen4_experts(model, host_tables, settings):
         raise ValueError("Qwen4 int8 and host expert placement overlap")
     all_int8 = len(int8_layers) == layer_count
     single_token = settings.get("single_token_host_experts", False)
+    cache_mib = settings.get("host_expert_cache_mib", 0)
     int8_decode, int8_prefill = (settings.get(name, False) for name in _QWEN4_INT8_KERNEL_FLAGS)
     bf16_decode, bf16_prefill = (settings.get(name, False) for name in _QWEN4_BF16_KERNEL_FLAGS)
     if (bf16_decode or bf16_prefill) and len(host_layers) + len(int8_layers) == layer_count:
@@ -488,9 +495,12 @@ def _place_qwen4_experts(model, host_tables, settings):
             metadata.update(native_expert_storage="mixed_bf16_int8_group128",
                             native_resident_int8_expert_layers=list(int8_layers),
                             native_resident_int8_expert_weight_bytes=int8_bytes)
-    place_qwen4_compute(model, host_tables, host_expert_layers=host_layers, single_token_host_experts=single_token)
+    place_qwen4_compute(model, host_tables, host_expert_layers=host_layers, single_token_host_experts=single_token,
+                        host_expert_cache_mib=cache_mib)
     if single_token:
         metadata["native_single_token_host_experts"] = True
+    if cache_mib:
+        metadata["native_host_expert_cache_mib"] = cache_mib
     if bf16_decode or bf16_prefill:
         metadata["native_fused_bf16_expert_layers"] = enable_fused_bf16_experts(
             model, host_expert_layers=host_layers, int8_expert_layers=int8_layers,

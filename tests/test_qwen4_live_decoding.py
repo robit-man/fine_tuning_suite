@@ -11,6 +11,7 @@ from training_suite import live_transcript
 from training_suite.models.qwen4_audio_backplane import (
     Qwen4AudioBackplane,
     Qwen4AudioInput,
+    Qwen4HostExpertWeights,
     choose_token,
     sampling_generator,
     validate_sampling,
@@ -19,6 +20,26 @@ from training_suite.models.qwen4_audio_backplane import (
 torch = pytest.importorskip("torch")
 
 IDS = {"<|audio_pad|>": 17, "<think>": 24, "</think>": 25, "<tool_call>": 26, "</tool_call>": 27}
+
+
+def test_host_expert_cache_preserves_values_and_evicts_the_least_recent_matrix():
+    weights = torch.arange(48, dtype=torch.bfloat16).reshape(3, 4, 4)
+    experts = SimpleNamespace(gate_up_proj=weights, down_proj=weights + 10, num_experts=3, act_fn=torch.nn.functional.silu)
+    size = weights[0].nbytes
+    cache = Qwen4HostExpertWeights(experts, "cpu", 2 * size)
+
+    assert torch.equal(cache.gate_up_proj[0], experts.gate_up_proj[0])
+    assert torch.equal(cache.down_proj[0], experts.down_proj[0])
+    assert torch.equal(cache.gate_up_proj[0], experts.gate_up_proj[0])
+    assert torch.equal(cache.gate_up_proj[1], experts.gate_up_proj[1])
+    assert list(cache.weights) == [("gate_up_proj", 0), ("gate_up_proj", 1)]
+    assert (cache.bytes, cache.hits, cache.misses, cache.peak_bytes) == (size * 2, 1, 3, size * 2)
+
+    cache.reset()
+    assert not cache.weights and cache.bytes == cache.hits == cache.misses == cache.peak_bytes == 0
+    too_small = Qwen4HostExpertWeights(experts, "cpu", size - 1)
+    assert torch.equal(too_small.down_proj[0], experts.down_proj[0])
+    assert not too_small.weights
 
 
 def _scores(values, width=32):

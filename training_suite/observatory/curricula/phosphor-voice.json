@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 593,
+  "revision": 595,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1990,6 +1990,12 @@
       "title": "Check the held-detector profile on fresh Egg playback",
       "status": "done",
       "note": "The held-detector profile passed 400 live Egg playback-only packets through the authenticated gateway with zero onsets or commits. Verified both the digital reference and the physical primary microphone. Audible interruption and replacement from an independent physical caller remain open."
+    },
+    {
+      "id": "delivery-native-pause-physical-cancel-clock",
+      "title": "Measure native player cancellation on Egg's physical speaker",
+      "status": "done",
+      "note": "Recorded one uninterrupted control and three native player cancellations on Egg's hardware clock. The median interval for the last physical microphone block above twice the room floor was 35.87 to 46.25 ms after the injected speech-start event. The matched control continued after every planned cancellation. The protected report verifies original playback audio. The independent physical caller and replacement response remain open."
     },
     {
       "id": "delivery-native-pause-echo-stream",

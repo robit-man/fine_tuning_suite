@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 840,
+  "revision": 841,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2773,8 +2773,9 @@
     {
       "id": "parity-native-four-affect-effort-render-search",
       "title": "Screen native condition updates with emitted effort and lexical protection",
-      "status": "waiting",
-      "note": "Use the 75 paired source targets and the existing guarded checkpoint to propose native condition updates on fitting speech. Score each direction through original synthesis with excitation recomputed and retain the separate 42 optimizer-validation pairs. Keep the generated development and reserve sets closed until a lexical-protected candidate is selected. CPU preparation continues while peer inference has GPU placement priority."
+      "status": "running",
+      "estimate_minutes": 28,
+      "note": "The corrected receipt preserves every value for the 117 source pairs and binds distinct optimizer and frozen hold IDs. Render 1,075 unique original Talker comparisons on all 75 fitting pairs. The 42 optimizer-validation pairs and both independent cohorts remain closed. GPU 1 is scoped for rendering and GPU 2 is available for peer inference."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

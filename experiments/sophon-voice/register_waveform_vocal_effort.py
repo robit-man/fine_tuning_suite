@@ -63,7 +63,8 @@ def run(args):
     write_json(args.out, {
         "scope": "Calibrated gain-independent waveform changes for original word-admitted optimizer pairs",
         "calibration_sha256": args.calibration_sha256, "source_targets_sha256": args.targets_sha256,
-        "native_registration_sha256": original["sources"]["registration.json"],
+        "native_registration_sha256": original["sources"]["optimizer_registration"],
+        "frozen_hold_sha256": original["sources"]["frozen_hold"],
         "waveforms": len(scores), "splits": stats, "rows": rows,
     })
 

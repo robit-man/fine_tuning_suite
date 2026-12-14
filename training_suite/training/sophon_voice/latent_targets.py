@@ -109,13 +109,24 @@ def leading_breath_condition(engine, conditions, percent):
     return [{**options, "evv": features}], True
 
 
+def delivery_condition_digest(condition):
+    return hashlib.sha256(condition.detach().to(device="cpu").contiguous().numpy().tobytes()).hexdigest()
+
+
+def delivery_panel_digest(conditions, seeds):
+    records = [(key, delivery_condition_digest(value) if value is not None else None, seeds[key])
+               for key, value in sorted(conditions.items())]
+    return hashlib.sha256(json.dumps(records, separators=(",", ":")).encode()).hexdigest()
+
+
 def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: list, seed: int,
                     lease_gpu: str, memory_mib: int, identity: dict, max_audio_hours: float,
                     resume: bool = False, track_cursors: bool = False, track_text_memory: bool = False,
                     leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
                     delivery_condition=None, advance_controls=None, advance_lookahead: int | None = None,
                     independent_render_phase: bool = False, track_advance: bool = False,
-                    restore_advance_phase: bool = False, pause_fit=None, pause_tilts=None) -> dict:
+                    restore_advance_phase: bool = False, pause_fit=None, pause_tilts=None,
+                    delivery_conditions=None, case_seeds=None) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -130,7 +141,20 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
-    track_cursors = track_cursors or track_text_memory or track_advance or delivery_condition is not None or advance_controls is not None
+    track_cursors = (track_cursors or track_text_memory or track_advance or delivery_condition is not None
+                     or delivery_conditions is not None or advance_controls is not None)
+    if delivery_conditions is not None or case_seeds is not None:
+        keys = {row[0] for row in panel}
+        if (delivery_condition is not None or delivery_conditions is None or case_seeds is None
+                or set(delivery_conditions) != keys or set(case_seeds) != keys
+                or any(type(value) is not int or not 0 <= value < 2**63 for value in case_seeds.values())):
+            raise ValueError("Per-utterance conditioning requires a complete seeded panel")
+        if any(value is not None and (value.shape != (engine.S.d,) or value.dtype != torch.float32
+                                      or not torch.isfinite(value).all())
+               for value in delivery_conditions.values()):
+            raise ValueError("Each delivery condition must use the native float32 geometry")
+        if identity.get("delivery_panel_sha256") != delivery_panel_digest(delivery_conditions, case_seeds):
+            raise ValueError("The per-utterance conditioning or seeds changed")
     if advance_lookahead is not None and advance_lookahead != engine.S.LA:
         raise ValueError("advance ending protection requires the native lookahead")
     if restore_advance_phase and advance_lookahead is None:
@@ -162,7 +186,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         pause_tokenizer = Tokenizer.from_file(str(tokenizer_path))
     if delivery_condition is not None:
         delivery_condition = delivery_condition.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        actual_digest = hashlib.sha256(delivery_condition.numpy().tobytes()).hexdigest()
+        actual_digest = delivery_condition_digest(delivery_condition)
         if (delivery_condition.shape != (engine.S.d,) or not torch.isfinite(delivery_condition).all()
                 or identity.get("delivery_condition_sha256") != actual_digest):
             raise ValueError("native delivery capture needs a pinned finite condition vector")
@@ -206,7 +230,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 "dtype": "native_stream_frames", "scope": "Native-generated latent and waveform pairs"}
     if track_cursors:
         contract["cursors"] = "pre_step_native_cursor_for_each_emitted_frame"
-        contract["waveform_seed"] = "run_seed_plus_zero_based_panel_index"
+        contract["waveform_seed"] = ("pinned_per_utterance" if case_seeds is not None
+                                     else "run_seed_plus_zero_based_panel_index")
     if advance_lookahead is not None:
         contract["terminal_lookahead"] = advance_lookahead
     if independent_render_phase:
@@ -350,7 +375,10 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             leading_breath = False
             literal_breath = compare_breath and text.lstrip().startswith("[breath]")
             if track_cursors:
-                torch.manual_seed(seed + index)
+                torch.manual_seed(case_seeds[identifier] if case_seeds is not None else seed + index)
+            if delivery_conditions is not None:
+                case_condition = delivery_conditions[identifier]
+                delivery_condition = case_condition.to("cuda") if case_condition is not None else None
             if independent_render_phase:
                 # Isolate native packet scheduling from the length of the prior case.
                 core._tick = 0

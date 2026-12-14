@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 724,
+  "revision": 725,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3254,6 +3254,13 @@
       "status": "done",
       "estimate_minutes": 1,
       "note": "No measured direction improved all six objectives. With signed finite differences and the observed axis curvature as a penalty, the minimax solver selected zero in the full fit and all four training folds. Relative-loss prediction errors reached 0.30 on the measured paired directions. This evidence favors a different control representation over a larger search using the same static band directions."
+    },
+    {
+      "id": "parity-native-whisper-opening-clock",
+      "title": "Measure causal onset coverage on the original Whisper fitting recordings",
+      "status": "done",
+      "estimate_minutes": 1,
+      "note": "Compared four causal fade durations on 77 fitting takes from ex01 and ex02 using their two pinned native word clocks. At 800 ms, mean opening-word weights were 0.48 and 0.53 and later-word weights were 0.01 and 0.03. This supports testing an onset-localized spectral update. Fitting and native waveform qualification are pending. The prospective held transcripts were excluded."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

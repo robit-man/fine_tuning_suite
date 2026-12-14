@@ -1,4 +1,4 @@
-"""Capture mel tensors from byte-exact native replays of generated neutral speech."""
+"""Capture decoder inputs and mels from byte-exact replays of generated neutral speech."""
 
 import argparse
 from hashlib import sha256
@@ -65,6 +65,16 @@ def run(args):
             raise ValueError(f"Original emitted Talker frames changed for {key}")
         frames = load_file(tensor, device="cuda")["frames"]
         captured = []
+        conditions = []
+        feature_frames = 0
+
+        def observe_condition(features, offset):
+            nonlocal feature_frames
+            if offset != feature_frames:
+                raise ValueError(f"Native conditioning chunks are discontinuous for {key}")
+            conditions.append(features.detach().clone())
+            feature_frames += features.shape[-1]
+            return features
 
         def observe(hift, packets):
             captured[:] = [render.mel_cum for render, _, _ in packets]
@@ -72,17 +82,20 @@ def run(args):
 
         torch.manual_seed(stock["seed"] + index)
         pcm = replay_latents(core, engine, row["language"], frames, row["native_adapter_plans"],
-                             row["native_decoder_batches"], vocode=observe)
+                             row["native_decoder_batches"], condition=observe_condition, vocode=observe)
         mel, = captured[-1:]
+        conditioning = torch.cat(conditions, dim=-1)
         if (wave_hash(pcm) != row["waveform_sha256"] or len(pcm) != 2 * row["replay_samples"]
-                or mel.shape[-1] * 960 != len(pcm)):
-            raise ValueError(f"Captured mel does not reproduce the original generated PCM for {key}")
+                or mel.shape[-1] * 960 != len(pcm) or conditioning.shape != mel.shape
+                or not torch.isfinite(conditioning).all()):
+            raise ValueError(f"Captured conditioning and mel must match the original generated PCM clock for {key}")
         path = mel_dir / f"{key}.safetensors"
-        save_file({"mel": mel[0].float().cpu().contiguous()}, path)
+        save_file({"mel": mel[0].float().cpu().contiguous(),
+                   "e2_condition": conditioning[0].float().cpu().contiguous()}, path)
         rows.append({"id": key, "file": f"mels/{path.name}", "sha256": digest(path),
                      "waveform_sha256": row["waveform_sha256"], "frames": mel.shape[-1]})
         print(f"Generated neutral mels {len(rows)}/{len(summary['rows'])}", flush=True)
-    write_json(args.out / "mels.json", {"scope": "Byte-exact neutral native PCM and mel clock from original Talker",
+    write_json(args.out / "mels.json", {"scope": "Byte-exact native PCM, decoder conditioning and mel clock",
                                        "rows": rows, "voice_sha256": stock["voice_sha256"],
                                        "generated_capture_sha256": digest(receipt / "native/summary.json")})
 

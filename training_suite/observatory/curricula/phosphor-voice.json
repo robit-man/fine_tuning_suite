@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 822,
+  "revision": 826,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3697,10 +3697,38 @@
     },
     {
       "id": "parity-native-whisper-generated-donor-library",
-      "status": "running",
+      "status": "done",
       "title": "Generate neutral supervision for every remaining fitting transcript",
       "estimate_minutes": 10,
-      "note": "The passing half-strength generated-neutral correction is the teacher for the six reader- and script-disjoint fits. The original Talker generated and reproduced all 116 remaining donor waveforms and all 116 mel captures exactly, supplementing 22 previously sealed donors. Both GPU 2 scopes cleared. CTC finished all 116 CPU donor timings. Whisper CPU word timing continues on the exact same inputs."
+      "note": "All 116 remaining donor waveforms and mel captures reproduced exactly and both frozen CPU clocks sealed all 116 timings. The teacher library combines these with 22 previous donors and covers all 158 original fitting texts. Both GPU 2 scopes cleared."
+    },
+    {
+      "id": "parity-native-whisper-neutral-teacher-fit",
+      "status": "done",
+      "title": "Train a single-pass whisper correction from the generated neutral teacher",
+      "estimate_minutes": 4,
+      "note": "All six disjoint student fits completed 1,440 CPU updates. The mentor timing rule admitted 148 of 158 original takes. The other ten used stock mel supervision with reduced weight. On admitted held takes, complete-mel MAE was 0.702 for stock, 0.708 for the dual-recognizer initialization and 0.577 for the student. Student replay uses the original E2 conditioning and whisper mel."
+    },
+    {
+      "id": "parity-native-whisper-neutral-teacher-audio",
+      "status": "failed",
+      "title": "Verify the distilled one-pass correction on both original word clocks",
+      "estimate_minutes": 6,
+      "note": "The original HiFT replayed 84 student renditions across 42 frozen cases, and all six stock PCM controls matched. Both strengths missed the frozen limits of 154 CTC and 60 Whisper edits over 1,330 words. Half strength recorded 206 and 85 edits with ordered voicing in 40/42 cases. Full strength recorded 211 and 84 edits with ordering in 42/42. GPU 1 released, and the authenticated 30-clip listening report and Copy share link verified."
+    },
+    {
+      "id": "parity-native-whisper-prompted-feature-clock",
+      "status": "done",
+      "title": "Verify the student inputs on prompted original Talker packets",
+      "estimate_minutes": 3,
+      "note": "All 22 original generated fitting utterances reproduced PCM exactly while capturing their native E2 inputs and mels. All 396 packet checks completed at zero, half and full student strengths across the six fitted readers. Zero strength was exact and every positive check stayed within the registered mel tolerance. The feature clock is verified on fitting texts. The independent prompted panel remains sealed."
+    },
+    {
+      "id": "parity-native-whisper-prompted-followup",
+      "status": "planned",
+      "title": "Check whisper correction on text-generated audio and native packets",
+      "estimate_minutes": 8,
+      "note": "The next development waveform replay is deferred while the peer inference team places its workload. The broker confirmed a 40 GiB fit on GPU 2 beside both resident Talkers. Phosphor holds no temporary training GPU scope. The independent prompted panel remains sealed."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

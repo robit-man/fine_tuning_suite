@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 788,
+  "revision": 790,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3550,9 +3550,17 @@
     },
     {
       "id": "parity-native-whisper-train-direct-word-retention",
-      "status": "planned",
+      "status": "running",
       "title": "Train the whisper correction with direct word retention in the original vocoder",
-      "note": "Use the frozen original decoder, differentiable word objective and source-aware shape and level controls. Train shared weights on disjoint fitting speakers and transcripts. Confirm the lexical signal under the native excitation path and require both independent word recognizers, phonation and causal stock checks on full recordings."
+      "estimate_minutes": 7,
+      "note": "Train a bounded shared correction over the existing learned shape and level arms using original HiFT audio and the pinned CTC transcript loss. Run six reader- and transcript-disjoint folds. Validation regenerates excitation for each arm and preserves the full signed waveforms. A separate full-waveform score will keep both word clocks and phonation in the gate. CPU training leaves GPU 2 available for peer inference."
+    },
+    {
+      "id": "parity-native-whisper-train-direct-word-retention-audio",
+      "status": "planned",
+      "title": "Verify complete original waveforms after direct word training",
+      "estimate_minutes": 9,
+      "note": "After the six fitting folds seal, replay the same 42 original code-only whisper inputs at half and full restoration strength. Reproduce the old combined shape and level audio on each reader, retain exact zero-strength behavior, and score both complete word clocks against the same human sources. GPU 2 stays assigned to peer inference."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

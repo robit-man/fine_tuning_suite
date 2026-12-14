@@ -144,19 +144,23 @@ def original_packet_renderer(args, mels):
     return setup
 
 
-def collect_examples(args, plan, spectral, weights, basis, lexical_targets, opening_frames=None):
+def collect_examples(args, plan, spectral, weights, basis, lexical_targets, opening_frames=None, *, guard_training_mels=None):
     audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
     training = read_pinned(args.training_plan, args.training_plan_sha256)
     guard_banks = {bank["mels_sha256"] for bank in guard.get("conditioning_voices", {}).values()}
     guard_banks.add(guard.get("mels_sha256"))
-    if (mels["registration_sha256"] != args.training_plan_sha256 or plan["mels"]["sha256"] not in guard_banks
+    if guard_training_mels is not None:
+        input_file(guard_training_mels)
+    guard_origin = plan["mels"] if guard_training_mels is None else guard_training_mels
+    if (mels["registration_sha256"] != args.training_plan_sha256 or guard_origin["sha256"] not in guard_banks
             or mels["mel_hop_samples"] != 480 or mels["sample_rate_hz"] != 24000):
         raise ValueError("Use the original registered native training sample clock")
     by_id = {row["id"]: row for row in mels["rows"]}
     scripts = {row["id"]: row["text_sha256"] for row in training["pairs"]}
     eligible = [row for row in admission["rows"] if row["admitted"]]
-    if len({row["actor"] for row in eligible}) != 2 or len({row["id"] for row in eligible}) != len(eligible):
-        raise ValueError("Keep both training actors and one exposure per admitted recording")
+    actor_count = 2 if guard_training_mels is None else 1
+    if len({row["actor"] for row in eligible}) != actor_count or len({row["id"] for row in eligible}) != len(eligible):
+        raise ValueError("Keep every registered training group and one exposure per admitted recording")
     teacher = phone_teacher(Path(plan["teacher"]["path"]), input_file(plan["teacher"]))
     if args.window_clock:
         from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
@@ -267,26 +271,35 @@ def search_directions(basis, paired_bands=False):
     return torch.stack(directions)
 
 
-def band_search(examples, basis, paired_bands=False, selection="mean", *, directions=None):
-    """Score bounded shared updates through the original excitation path."""
-    radius = max(RADII)
-    if directions is None:
-        directions = search_directions(basis, paired_bands)
-    baseline = torch.stack([row.baseline for row in examples])
-    losses, shifts = [], []
+def measure_grid(examples, directions):
+    """Save the original packet scores so the same directions can be checked on more scripts."""
+    scores = []
     with torch.no_grad():
         for done, case in enumerate(examples, 1):
-            losses.append(torch.stack([case.losses(direction * radius) for direction in directions]))
-            shifts.append([abs(case.residual(direction * radius).norm().item() / case.residual_norm - 1)
-                           for direction in directions])
+            candidates = [case.losses(direction * max(RADII)).tolist() for direction in directions]
+            shifts = [abs(case.residual(direction * max(RADII)).norm().item() / case.residual_norm - 1)
+                      for direction in directions]
+            scores.append({"id": case.identity, "actor": case.actor, "script": case.script, "parent": case.baseline.tolist(),
+                           "candidates": candidates, "norm_shifts": shifts})
             print(f"grid {done}/{len(examples)}", flush=True)
-    measured = torch.stack(losses)
-    norm_shift = torch.tensor(shifts, dtype=torch.float64)
-    if not all(torch.isfinite(value).all() for value in (baseline, measured, norm_shift)):
-        raise ValueError("The original-excitation band search produced nonfinite scores")
+    return scores
+
+
+def select_grid(rows, directions, selection):
+    """Apply the original actor-balanced, script-grouped gate to measured packet scores."""
+    radius = max(RADII)
+    baseline = torch.tensor([row["parent"] for row in rows], dtype=torch.float32)
+    measured = torch.tensor([row["candidates"] for row in rows], dtype=baseline.dtype)
+    norm_shift = torch.tensor([row["norm_shifts"] for row in rows], dtype=torch.float64)
+    if (baseline.ndim != 2 or measured.shape != (len(rows), len(directions), baseline.shape[-1])
+            or norm_shift.shape != measured.shape[:2]
+            or not all(torch.isfinite(value).all() for value in (baseline, measured, norm_shift))):
+        raise ValueError("The original-excitation band search requires complete finite scores")
 
     def score(indices):
-        weights = baseline.new_tensor(actor_weights([examples[i] for i in indices]))
+        actors = [rows[i]["actor"] for i in indices]
+        counts = Counter(actors)
+        weights = baseline.new_tensor([1.0 / (len(counts) * counts[actor]) for actor in actors])
         parent = torch.einsum("i,is->s", weights, baseline[indices])
         candidates = torch.einsum("i,ids->ds", weights, measured[indices])
         shifts = norm_shift[indices].amax(dim=0)
@@ -300,19 +313,19 @@ def band_search(examples, basis, paired_bands=False, selection="mean", *, direct
             return rank.masked_fill(~eligible, torch.inf).argmin().item()
         return None
 
-    groups = [case.script for case in examples]
+    groups = [row["script"] for row in rows]
     folds = []
-    for index, (learn, check) in enumerate(GroupKFold(n_splits=4).split(examples, groups=groups), 1):
+    for index, (learn, check) in enumerate(GroupKFold(n_splits=4).split(rows, groups=groups), 1):
         selected = select(*score(learn))
         parent, candidates, shifts = score(check)
         result = (parent.tolist(), 0.0) if selected is None else (candidates[selected].tolist(), shifts[selected].item())
-        folds.append({"held_scripts": [examples[i].identity for i in check], "direction": selected,
+        folds.append({"held_scripts": [rows[i]["id"] for i in check], "direction": selected,
                       "parent": parent.tolist(), "candidate": result[0], "max_norm_shift": result[1]})
         print(f"fold {index}/4", flush=True)
     pooled_parent = np.mean([row["parent"] for row in folds], axis=0)
     pooled_candidate = np.mean([row["candidate"] for row in folds], axis=0)
     pooled_shift = max(row["max_norm_shift"] for row in folds)
-    parent, candidates, shifts = score(list(range(len(examples))))
+    parent, candidates, shifts = score(list(range(len(rows))))
     selected = select(parent, candidates, shifts)
     if not (np.all(pooled_candidate < pooled_parent) and pooled_shift <= MAX_NORM_SHIFT):
         selected = None
@@ -322,12 +335,15 @@ def band_search(examples, basis, paired_bands=False, selection="mean", *, direct
                                         "candidate": pooled_candidate.tolist(), "max_norm_shift": pooled_shift,
                                         "eligible": selected is not None}],
             "grid": {"directions": directions.tolist(), "parent": parent.tolist(), "candidates": candidates.tolist(),
-                     "norm_shifts": shifts.tolist(), "selected_direction": selected,
-                     "script_scores": [{"id": row.identity, "actor": row.actor, "script": row.script,
-                                        "parent": baseline[i].tolist(), "candidates": measured[i].tolist(),
-                                        "norm_shifts": norm_shift[i].tolist()} for i, row in enumerate(examples)]}}, (
+                     "norm_shifts": shifts.tolist(), "selected_direction": selected, "script_scores": rows}}, (
             directions[selected] * radius if selected is not None else None
     )
+
+
+def band_search(examples, basis, paired_bands=False, selection="mean", *, directions=None):
+    if directions is None:
+        directions = search_directions(basis, paired_bands)
+    return select_grid(measure_grid(examples, directions), directions, selection)
 
 
 def planned_directions(reference, basis):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 729,
+  "revision": 731,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3286,9 +3286,23 @@
     {
       "id": "parity-native-whisper-opening-ears-balanced-source",
       "title": "Screen two additional EARS readers for balanced fitting support",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "Pin the same ten EARS script pairs and check original publisher archives p007 and p008 in addition to the first two readers. Keep the exact-timing threshold and the independent Whisper qualification panel sealed."
+      "note": "Both original publishers' archives for p007 and p008 verified. The same dual-clock rule admitted all 20 additional pairs. Across all four new readers, 30 of 40 pairs qualified on the ten registered scripts. These are matched human fitting sources, with the previous 51 qualification scripts kept separate."
+    },
+    {
+      "id": "parity-native-whisper-opening-ears-native-bank",
+      "title": "Capture native opening-word training controls with two fitting voices",
+      "status": "pending",
+      "estimate_minutes": 8,
+      "note": "Capture each new supported script once with the pinned default Talker and the earlier EARS fitting enrollment. The reserved qualification enrollments and 51 scripts stay outside fitting. Preserve exact stock PCM, the original overlapping HiFT windows, and both word clocks for all captured takes."
+    },
+    {
+      "id": "parity-native-whisper-opening-ears-extended-fit",
+      "title": "Fit the causal opening control across original and additional scripts",
+      "status": "pending",
+      "estimate_minutes": 9,
+      "note": "Measure the same 14 directions at both strengths with the two newly captured original Talker banks. Combine those scores with the 77 already measured fitting waveforms. Keep the same six objectives, correction norm cap and four held-script folds, with both recordings of a shared script in the same fold."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

@@ -19,9 +19,10 @@ from fit_native_whisper_spectrum import (
 from native_delivery_pitch import load_engine
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, _wav, replay_latents
+from whisper_phonation_gain import WhisperPhonationGain
 
 
-def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None):
+def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None, phonation=None):
     """Transform each newly emitted mel frame once, before the original overlapping vocoder windows."""
     state = SpectralStreamState()
     transformed = None
@@ -40,7 +41,7 @@ def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None):
         new = original[0, :, seen:].detach().float().cpu()
         block = apply_adapter(new, weights, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
                               strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state, guard=guard,
-                              opening=opening)
+                              opening=opening, phonation=phonation)
         block = block.to(original.device, dtype=original.dtype).unsqueeze(0)
         transformed = block if transformed is None else torch.cat((transformed, block), dim=-1)
         render.mel_cum = transformed
@@ -56,6 +57,8 @@ def render(args, registration):
     stock = read_pinned(args.stock / "summary.json", args.stock_sha256)
     source = read_pinned(args.stock / "source.json", args.stock_source_sha256)
     fit = input_file(registration["expanded_fit"])
+    gain = fit.get("phonation_gain")
+    phonation = WhisperPhonationGain.load(input_file(gain["readout"]), gain["maximum_change"]) if gain else None
     plan = input_file(registration["spectral_plan"])
     guard_source = registration.get("voicing_guard")
     guard = WhisperVoicingGuard(input_file(guard_source)) if guard_source is not None else None
@@ -108,7 +111,8 @@ def render(args, registration):
         with wave.open(str(reference), "rb") as archived:
             original = archived.readframes(archived.getnframes())
         for arm, strength in registration["strengths"].items():
-            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan, guard, opening) if strength else None
+            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan, guard, opening,
+                                      phonation) if strength else None
             pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
                                  take["native_decoder_batches"], vocode=handler)
             if len(pcm) != len(original) or (not strength and pcm != original):

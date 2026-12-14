@@ -1242,6 +1242,32 @@ def test_whisper_opening_contrast_preserves_norm_and_native_packet_boundaries():
             assert torch.equal(full, mel)
 
 
+def test_whisper_phonation_gain_preserves_packet_boundaries_and_guard():
+    import torch
+
+    from fit_native_whisper_spectrum import SpectralStreamState, adapter_change, apply_adapter
+    from whisper_phonation_gain import WhisperPhonationGain
+
+    rng = np.random.default_rng(4)
+    mel = torch.as_tensor(rng.normal(size=(80, 17)), dtype=torch.float32)
+    mel[:, :3] = -12.
+    weights = {"coef": rng.normal(0., .03, (80, 160)), "bias": rng.normal(0., .2, 80)}
+    gain = WhisperPhonationGain(rng.normal(0., .4, 16), -.4, -.5, .2, .2)
+    options = {"causal_floor": -9.5, "guard": lambda context: context[:, 0] > 0}
+
+    base = adapter_change(mel, weights, .8, 5., state=SpectralStreamState(), **options)
+    full = adapter_change(mel, weights, .8, 5., state=SpectralStreamState(), phonation=gain, **options)
+    state = SpectralStreamState()
+    packets = [adapter_change(chunk, weights, .8, 5., state=state, phonation=gain, **options)
+               for chunk in mel.split(3, dim=1)]
+    assert torch.equal(full, torch.cat(packets, dim=1))
+    assert not torch.equal(base, full)
+    assert torch.equal(base.ne(0).any(dim=0), full.ne(0).any(dim=0))
+    assert full.abs().max() <= .8 + 1e-12
+    neutral = apply_adapter(mel, weights, .8, 5., strength=0., state=SpectralStreamState(), phonation=gain, **options)
+    assert torch.equal(neutral, mel)
+
+
 def test_whisper_joint_direction_respects_both_objectives_and_the_l1_budget():
     from probe_whisper_joint_opening_direction import minimax_direction
 

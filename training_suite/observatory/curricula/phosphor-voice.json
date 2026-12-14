@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 741,
+  "revision": 743,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3345,6 +3345,20 @@
       "status": "done",
       "estimate_minutes": 3,
       "note": "Measured 521 matched human word-level voicing targets across 77 original fitting scripts. Both native clocks admitted 498 aligned targets. Stock supports 496 measurable spans, including 189 opening and 307 later words. The causal readout beat the actor-balanced constant on every script-disjoint and omitted-source-actor fold. Mean absolute error across script folds fell from 0.2022 to 0.1916. No independent scripts or original held PCM entered fitting."
+    },
+    {
+      "id": "parity-native-whisper-causal-phonation-replay",
+      "title": "Fit and test causal phonation gain on original Talker fitting voices",
+      "status": "pending",
+      "estimate_minutes": 12,
+      "note": "Learn bounded frame-level gains from matched human words. Compare the previous opening profile, learned gains and matched uniform gains on 97 exact Talker anchors. Keep the evaluation scripts and conditioning voices outside the fit. Check packet identity, ordering, articulation and both word clocks before assessing transfer."
+    },
+    {
+      "id": "parity-native-whisper-causal-phonation-fresh-source",
+      "title": "Reserve new human reading pairs before evaluating a causal phonation candidate",
+      "estimate_minutes": 18,
+      "status": "pending",
+      "note": "Fix the script selection before development scores. Screen original neutral and whispered recordings from two held human readers using the existing matched-word rules. Exclude earlier evaluation scripts and all three fitting banks."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

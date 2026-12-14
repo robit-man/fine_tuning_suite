@@ -307,7 +307,8 @@ def bound_change(change, limit):
     return change
 
 
-def adapter_change(mel, weights, limit, inactive_margin, *, causal_floor=None, state=None, guard=None, opening=None):
+def adapter_change(mel, weights, limit, inactive_margin, *, causal_floor=None, state=None, guard=None, opening=None,
+                   phonation=None):
     if state is not None and causal_floor is None:
         raise ValueError("Streaming state requires the causal activity floor")
     if opening is not None and state is None:
@@ -344,6 +345,9 @@ def adapter_change(mel, weights, limit, inactive_margin, *, causal_floor=None, s
     if guard is not None:
         retained = guard(features, state=state, levels=level) if isinstance(guard, WhisperVoicingGuard) else guard(features)
         change[~retained] = 0.
+    if phonation is not None:
+        change *= phonation(features)[:, None]
+        bound_change(change, limit)
     return torch.from_numpy(change.T)
 
 
@@ -352,9 +356,9 @@ def add_spectral_change(mel, strength, change):
 
 
 def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None, guard=None,
-                  opening=None):
+                  opening=None, phonation=None):
     change = adapter_change(mel, weights, limit, inactive_margin, causal_floor=causal_floor, state=state, guard=guard,
-                            opening=opening)
+                            opening=opening, phonation=phonation)
     return add_spectral_change(mel, strength, change) if mel.shape[-1] else mel
 
 

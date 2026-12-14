@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 747,
+  "revision": 749,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3362,10 +3362,24 @@
     },
     {
       "id": "parity-native-whisper-disjoint-voice-source",
-      "status": "running",
+      "status": "done",
       "title": "Register fitting scripts unique to each native conditioning voice",
       "estimate_minutes": 11,
-      "note": "Registered 64 matched human fitting pairs, 32 for each native fitting condition, on disjoint scripts. Captured 63 complete pairs; one matched set failed the frozen audio screen. Both pinned word clocks will establish training admission before native capture."
+      "note": "Registered 64 matched human fitting pairs on disjoint scripts and captured 63 complete pairs. The unchanged word clocks admitted 32 pairs, assigned to 12 default and 20 enrolled native anchors. These scripts are separate from the reserved qualification panel."
+    },
+    {
+      "id": "parity-native-whisper-disjoint-native-anchors",
+      "status": "done",
+      "title": "Capture original Talker word anchors on two disjoint fitting banks",
+      "estimate_minutes": 8,
+      "note": "Captured all 32 exact neutral anchors with their original HiFT clocks and released the GPU lease. Both native word clocks admitted 10 default and 19 enrolled anchors, adding 171 paired word targets. A fit on 667 total targets lowered weighted phonation error in all four held-script folds and both omitted-voice folds. The held enrolled gain was small (0.18124 to 0.18052 MAE); waveform and word-clock gates still apply."
+    },
+    {
+      "id": "parity-native-whisper-cross-voice-waveform-replay",
+      "status": "pending",
+      "title": "Compare disjoint cross-voice phonation gain on original Talker output",
+      "estimate_minutes": 25,
+      "note": "CPU preflight sealed the four held-script readouts, all 97 replay cases and existing comparison thresholds. Render 679 development waveforms under the previous-profile and matched-uniform controls, then apply both pinned word clocks. The replay is queued behind GPU coordination. The independent listening reserve stays sealed."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

@@ -98,6 +98,58 @@ def test_graded_recording_packet_assembles_only_complete_reader_groups(tmp_path,
     assert not mixed.exists()
 
 
+def test_mead_references_require_matching_words_across_archive_indices(tmp_path, monkeypatch):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    voice_scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(voice_scripts))
+    from prepare_mead_affect_references import score, stage
+
+    def digest(path):
+        return sha256(path.read_bytes()).hexdigest()
+
+    def receipt(name, data):
+        path = tmp_path / name
+        path.write_text(json.dumps(data))
+        return path
+
+    source = tmp_path / "fixture.zip"
+    identities = ("M003_neu_1_034", "M003_ang_3_026", "M003_hap_3_024", "M003_hap_2_024")
+    with ZipFile(source, "w") as archive:
+        for index, identity in enumerate(identities, 1):
+            raw = BytesIO()
+            with wave.open(raw, "wb") as target:
+                target.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
+                target.writeframes(index.to_bytes(2, "little") * 160)
+            archive.writestr(f"wav_16000/{identity}.wav", raw.getvalue())
+    staged = tmp_path / "staged"
+    stage(SimpleNamespace(archive=source, archive_sha256=digest(source), out=staged))
+    takes = staged / "takes.json"
+    rows = json.loads(takes.read_text())["rows"]
+    assert [row["id"] for row in rows] == list(identities[:3])
+    text = "The lamp is on."
+    other_scripts = [f"Fixture sentence {word}" for word in "amber bridge cedar cloud dune fern gate hill lake reed stone wind".split()]
+    scripts = receipt("scripts.json", {"sentences": [text, *other_scripts]})
+    ctc = receipt("ctc.json", {
+        "input_sha256": digest(staged / "ctc.json"),
+        "rows": [{"parent": row["id"], "hash": row["sha256"], "decoded": text} for row in rows],
+    })
+    whisper = receipt("whisper.json", {
+        "catalog_sha256": digest(staged / "whisper.json"),
+        "rows": [{"id": row["id"], "input_sha256": row["sha256"],
+                  "transcript": "The map is on." if row["style"] == "happiness" else text} for row in rows],
+    })
+    out = tmp_path / "pairs.json"
+    score(SimpleNamespace(input=staged, takes_sha256=digest(takes), scripts=scripts, scripts_sha256=digest(scripts),
+                           ctc=ctc, ctc_sha256=digest(ctc), whisper=whisper, whisper_sha256=digest(whisper), out=out))
+    pairs = json.loads(out.read_text())
+    assert pairs["pairs_by_style"] == {"anger": 1}
+    assert pairs["pairs"][0]["neutral"]["id"] == identities[0]
+    assert pairs["pairs"][0]["directed"]["id"] == identities[1]
+    assert [row["id"] for row in pairs["unmatched_text"]] == [identities[2]]
+
+
 def test_graded_affect_review_admits_only_supported_adjacent_steps(tmp_path, monkeypatch):
     import csv
 

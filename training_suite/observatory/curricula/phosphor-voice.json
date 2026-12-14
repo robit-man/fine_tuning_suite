@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 654,
+  "revision": 656,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2683,6 +2683,13 @@
       "note": "Existing listener evidence supports four of 455 matched spoken three-level groups, all anger. The authenticated worksheet registers 32 fresh passages across four directions, split between fitting and optimizer prompts. All four browser recording, export and intake paths passed a local fixture. Await human readings, independent word checks and blind ordering judgments."
     },
     {
+      "id": "parity-four-affect-external-graded-source",
+      "title": "Inspect original graded speech for the four-affect curriculum",
+      "status": "waiting",
+      "estimate_minutes": 12,
+      "note": "Sealed the 985 WAVs from the EAT reproduction ZIP. The four actors have neutral and strongest takes only. Download requests for eight original actor audio archives returned quota errors. The endpoint-only audit copies 254 archived WAVs and checks their actual words against the 13 publisher passages using both recognizers. Intermediate grades remain an open data requirement."
+    },
+    {
       "id": "parity-native-four-affect-graded-guarded-reserve",
       "title": "Confirm passing graded affect on the sealed reserve",
       "status": "skipped",
@@ -3036,7 +3043,7 @@
       "title": "Measure the three-voice Whisper guard on opened controls",
       "status": "waiting",
       "estimate_minutes": 43,
-      "note": "All 312 new candidate replays are sealed and the GPU was released. Strength ordering reached 48/52 on default and 41/52 on ex01, above 39 required per voice. Median enrollment cosine changes at strongest strength were −0.0091 default and −0.0161 ex01. Original control audio is exact. The CPU word clocks are running before any decision about independent qualification."
+      "note": "Strength ordering reached 48/52 default and 41/52 enrolled against 39 required per voice. Default CTC was 51 and 47 versus 47 neutral. Whisper was 134 and 135 versus 22 neutral over 536 words, missing both frozen word checks. Independent Parakeet counted 18 and 18 versus 21 neutral and read the ten-word outlier exactly. The enrolled word clocks continue."
     },
     {
       "id": "parity-native-whisper-human-holdout",

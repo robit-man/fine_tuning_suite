@@ -1609,7 +1609,7 @@
       "id": "delivery-native-pause-multiple-boundary-collection",
       "title": "Collect matched human readings across multiple sentence breaks",
       "status": "waiting",
-      "note": "The authenticated report offers the 18 training and six optimizer passages. The original router confirmed 78 boundaries, 54 after the first break. A browser fixture verified capture and import. Human returns are at 0 of 24. Qualify the paired human recordings with both word clocks before fitting."
+      "note": "The authenticated report offers 18 training and six optimizer passages with 54 later boundaries. Human returns are at 0 of 24. Both clocks measured 3 of 10 later contrasts in the 11 public Basis samples, across two scripts. The full source shard returned HTTP 403. Qualify fresh paired human recordings with both clocks before fitting."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",
@@ -1662,8 +1662,8 @@
       "id": "delivery-native-instruction-echo-qualification",
       "title": "Measure system instruction copying on the original native qualification panel",
       "status": "waiting",
-      "estimate_minutes": 120,
-      "note": "After the fit and verified scope release, run all 138 acoustic and 48 typed attempts with the selected checkpoint and unchanged parent. Audit copied instruction spans, empty replies and original quotation, fixed-reading and tool retention gates from the same sealed attempts."
+      "estimate_minutes": 163,
+      "note": "After verified fit scope release, run 138 acoustic and 48 typed attempts. The last two complete matched panels took 139 and 185 minutes from readiness to final summary. Use separate starting clocks for the frozen and adapted typed lanes and update against measured progress. Audit copied instructions, empty replies and the existing speech and tool gates."
     },
     {
       "id": "delivery-native-instruction-echo-attribution",

@@ -1,8 +1,9 @@
 """Observe the typed lanes and whole-run timing of a frozen quotation evaluation."""
 
 import argparse
+import hashlib
 import json
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 import subprocess
 import time
@@ -18,11 +19,28 @@ def rows(path):
     return [json.loads(line) for line in data.splitlines(keepends=True) if line.endswith("\n")]
 
 
+def typed_baseline(args, arms):
+    receipt = getattr(args, "timing_receipt", None)
+    if receipt is None:
+        return dict.fromkeys(arms, 60 * args.typical_typed_minutes)
+    path, expected_digest = receipt
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_digest:
+        raise ValueError("The typed timing receipt does not match its registered digest")
+    baseline = json.loads(data)
+    seconds = baseline["typed_seconds_by_arm"]
+    if (baseline["typed_cases_per_arm"] != args.cases_per_arm or seconds.keys() != set(arms)
+            or any(type(value) not in (int, float) or not isfinite(value) or value <= 0 for value in seconds.values())):
+        raise ValueError("The typed timing receipt must cover the registered case count and both lanes")
+    return seconds
+
+
 def observe(args):
     args.run = args.run.resolve()
     evaluation = args.run / "evaluation"
     acoustic_path = evaluation / "expression-attempts.jsonl"
     files = {arm: evaluation / f"typed-{arm}.jsonl" for arm in ("frozen", "adapted")}
+    typed_seconds = typed_baseline(args, files)
     stage = args.stage
     curriculum = "phosphor-voice"
     sent = {}
@@ -62,7 +80,7 @@ def observe(args):
                 elapsed = max(0., path.stat().st_mtime - acoustic_result.stat().st_mtime)
                 typed_measured += elapsed * left / done
             else:
-                typed_planned += 60 * args.typical_typed_minutes * left / args.cases_per_arm
+                typed_planned += typed_seconds[arm] * left / args.cases_per_arm
 
         if not active:
             break
@@ -102,7 +120,10 @@ if __name__ == "__main__":
     parser.add_argument("--gpu", type=int, required=True)
     parser.add_argument("--acoustic-cases", type=int, default=138)
     parser.add_argument("--cases-per-arm", type=int, default=24)
-    parser.add_argument("--typical-typed-minutes", type=float, required=True)
+    baseline = parser.add_mutually_exclusive_group(required=True)
+    baseline.add_argument("--typical-typed-minutes", type=float)
+    baseline.add_argument("--timing-receipt", nargs=2, metavar=("PATH", "SHA256"),
+                          help="Use pinned per-lane estimates from a completed comparison")
     parser.add_argument("--typed-baseline", default="the prior matched evaluation's pace",
                         help="Describe the measured lane used for the typed estimate")
     observe(parser.parse_args())

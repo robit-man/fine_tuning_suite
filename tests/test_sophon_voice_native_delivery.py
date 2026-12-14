@@ -327,7 +327,9 @@ def test_typed_quotation_observer_keeps_parent_active_between_acoustic_arms(tmp_
     assert updates[0]["remaining_minutes"] == 29
 
 
-def test_quotation_forecast_counts_measured_acoustic_and_planned_typed_time(tmp_path, monkeypatch):
+@pytest.mark.parametrize("historical_receipt, expected_minutes", [(False, 25), (True, 34)])
+def test_quotation_forecast_counts_measured_acoustic_and_planned_typed_time(
+        tmp_path, monkeypatch, historical_receipt, expected_minutes):
     from os import utime
 
     import observe_quotation_typed as observer
@@ -350,11 +352,17 @@ def test_quotation_forecast_counts_measured_acoustic_and_planned_typed_time(tmp_
     monkeypatch.setattr(observer.client, "call", lambda _, fields: updates.append(fields))
     monkeypatch.setattr(observer.subprocess, "run", lambda *args: SimpleNamespace(returncode=next(statuses)))
     monkeypatch.setattr(observer.time, "sleep", lambda _: None)
+    timing_receipt = None
+    if historical_receipt:
+        baseline = tmp_path / "prior-timing.json"
+        baseline.write_text(json.dumps({"typed_cases_per_arm": 2,
+                                        "typed_seconds_by_arm": {"frozen": 2665, "adapted": 1920}}))
+        timing_receipt = (baseline, digest(baseline))
     observer.observe(SimpleNamespace(run=tmp_path, unit="live-evaluation", stage="quoted-role-stage",
                                      owner="quotation-evaluation", gpu=2, typical_typed_minutes=23,
-                                     cases_per_arm=2, acoustic_cases=4))
+                                     cases_per_arm=2, acoustic_cases=4, timing_receipt=timing_receipt))
     assert updates[0]["measured_remaining_seconds"] == pytest.approx(200 / 3)
-    assert updates[0]["remaining_minutes"] == 25
+    assert updates[0]["remaining_minutes"] == expected_minutes
 
 
 @pytest.mark.parametrize("admitted", [False, True])

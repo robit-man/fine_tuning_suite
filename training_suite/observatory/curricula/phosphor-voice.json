@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 838,
+  "revision": 839,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2749,6 +2749,26 @@
       "title": "Register original-source effort targets for the next graded affect fit",
       "status": "done",
       "note": "The calibrated readout measured 157 original waveforms. All 75 fitting and 42 optimizer-validation source pairs use word-verified neutral and directed takes with the same actor and script. The two optimizer cohorts share neither actors nor scripts. The generated development and reserve cohorts remain outside target construction. The target pack is ready for a native effort-supervised condition fit."
+    },
+    {
+      "id": "parity-native-four-affect-effort-gradient",
+      "title": "Calibrate a differentiable effort readout for the original Talker",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "The differentiable waveform readout ordered 426/450 adjacent calibrated effort differences and reached 2.80 dB MAE on 150 held quartets with disjoint readers, scripts and session. Twelve held clips passed both finite-difference and gain-perturbation checks. This qualifies an objective for native gradient preflight."
+    },
+    {
+      "id": "parity-native-four-affect-effort-waveform-targets",
+      "title": "Measure waveform effort on the word-admitted optimizer recordings",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "All 157 original waveforms yielded 75 fitting and 42 optimizer-validation pairs. The waveform readout and the prior feature readout agreed on the direction of 94/117 original pairs. Both splits had positive median effort for anger, happiness and surprise and negative median effort for sadness."
+    },
+    {
+      "id": "parity-native-four-affect-effort-waveform-preflight",
+      "title": "Verify the effort gradient through the original Talker",
+      "status": "waiting",
+      "note": "Prepare the frozen Talker and lexical replay integration. Before an optimizer fit, measure the effort gradient on the fitting-only native replay and verify it against finite changes in original synthesis. Peer inference has GPU 2 priority and no Phosphor optimizer lease is held."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

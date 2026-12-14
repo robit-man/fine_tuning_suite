@@ -69,6 +69,92 @@ def test_affect_word_check_keeps_script_clusters_and_requires_complete_clock():
         clock_transcripts(ctc, clips, "ctc")
 
 
+@pytest.mark.parametrize(("miss", "admitted"), [("none", True), ("effort", False), ("whisper", False)])
+def test_native_effort_held_gate_keeps_the_fitting_choice(tmp_path, miss, admitted):
+    from safetensors.torch import load_file, save_file
+    import torch
+
+    from audit_opening_breath import write_json
+    from score_native_effort_search import decide
+    from search_native_effort import PARAMETERS, SELECTION, seal_validation
+
+    guarded = {grade: f"guarded-{grade}" for grade in ("50", "100", "150")}
+    chosen = {grade: f"chosen-{grade}" for grade in guarded}
+    unchanged = {grade: f"unchanged-{grade}" for grade in guarded}
+    selected = {"anger": "curvature-backward", "happiness": "guarded"}
+    inputs = {}
+    for name, value in (
+        ("guarded", {"seed": 126, "voice_sha256": "test-voice"}),
+        ("registration", {"review": []}),
+        ("audit", {}),
+        ("hold", {}),
+    ):
+        path = tmp_path / f"{name}.json"
+        write_json(path, value)
+        inputs[name] = {"path": str(path), "sha256": digest(path)}
+    bank = tmp_path / "proposals.safetensors"
+    save_file({f"selected.{kind}": torch.arange(4, dtype=torch.float32).reshape(2, 2) for kind in PARAMETERS}, bank)
+    plan = {"phase": "optimizer-validation", "styles": list(selected), "changed_styles": ["anger"],
+            "chosen_by_style": selected, "strengths": [50, 100, 150], "proposals": ["guarded", "selected"],
+            "optimizer_validation_count": 2, "selection": SELECTION, "inputs": inputs,
+            "fitting_search_sha256": "training-plan", "fitting_decision_sha256": "training-decision",
+            "proposals_sha256": digest(bank),
+            "cases": [
+                {"style": "anger", "arms": {"guarded": guarded, "selected": chosen}},
+                {"style": "happiness", "arms": {"guarded": unchanged, "selected": unchanged}},
+            ]}
+    write_json(tmp_path / "search.json", plan)
+    clips = [{"id": uid, "text": "Clear skies", "language": "en", "file": f"{uid}.wav", "waveform_sha256": uid}
+             for uid in (*guarded.values(), *chosen.values())]
+    write_json(tmp_path / "whisper-catalog.json", {"cases": clips})
+    write_json(tmp_path / "ctc-input.json", {})
+    inputs_sha = {"whisper": digest(tmp_path / "whisper-catalog.json"), "ctc": digest(tmp_path / "ctc-input.json")}
+    (tmp_path / "ctc").mkdir()
+    write_json(tmp_path / "ctc/summary.json", {
+        "device": "cpu", "aligner_sha256": "aligner", "input_sha256": inputs_sha["ctc"],
+        "rows": [{"parent": row["id"], "file": row["file"], "hash": row["waveform_sha256"], "decoded": "clear skies"}
+                 for row in clips],
+    })
+    write_json(tmp_path / "whisper.json", {
+        "device": "cpu", "asr_model_sha256": "asr", "catalog_sha256": inputs_sha["whisper"],
+        "temperature_fallback": False,
+        "rows": [{"id": row["id"], "input_sha256": row["waveform_sha256"], "reference": row["text"], "language": "en",
+                  "transcript": "skies" if miss == "whisper" and row["id"] == chosen["150"] else "clear skies"}
+                 for row in clips],
+    })
+    acoustic = {"search_sha256": digest(tmp_path / "search.json"), "cases": 2,
+                "zero_misses": [], "word_inputs": inputs_sha,
+                "shortlist": {"anger": [] if miss == "effort" else ["selected"], "happiness": []},
+                "word_candidates": {"anger": ["selected"], "happiness": []}}
+    write_json(tmp_path / "acoustic.json", acoustic)
+    decide(SimpleNamespace(root=tmp_path, search_sha256=acoustic["search_sha256"],
+                           acoustic_sha256=digest(tmp_path / "acoustic.json"), ctc=tmp_path / "ctc/summary.json",
+                           ctc_sha256=digest(tmp_path / "ctc/summary.json"), aligner_sha256="aligner",
+                           whisper=tmp_path / "whisper.json", whisper_sha256=digest(tmp_path / "whisper.json"),
+                           asr_sha256="asr"))
+    path = tmp_path / "validation-decision.json"
+    result = json.loads(path.read_bytes())
+    assert result["passed_optimizer_validation"] is admitted
+    assert result["chosen_by_style"] == selected
+    assert result["gates"] == {"zero_pcm": True, "effort": miss != "effort", "ctc_words": True,
+                               "whisper_words": miss != "whisper"}
+    assert result["lexical"]["anger"]["selected"]["word_clocks"]["whisper"]["150"]["words"] == 2
+    assert not (tmp_path / "fitting-decision.json").exists()
+    output = tmp_path / "candidate"
+    args = SimpleNamespace(root=tmp_path, out=output, search_sha256=acoustic["search_sha256"],
+                           validation_decision_sha256=digest(path))
+    if admitted:
+        seal_validation(args)
+        tensors = load_file(output / "fit/conditions.safetensors")
+        assert all(torch.equal(tensors[kind], load_file(bank)[f"selected.{kind}"]) for kind in PARAMETERS)
+        staged = json.loads((output / "preflight.json").read_bytes())
+        assert staged["eligible"] and staged["independent_audio_opened"] is False
+    else:
+        with pytest.raises(ValueError, match="complete passing optimizer-validation"):
+            seal_validation(args)
+        assert not output.exists()
+
+
 def test_whisper_pair_requires_two_overlapping_word_clocks():
     from admit_whisper_word_pairs import supported_words
 

@@ -12,7 +12,7 @@ import torch
 from audit_opening_breath import digest, read_pinned, write_json
 from confirm_four_affect_strength import clock_transcripts
 from fit_waveform_vocal_effort import FEATURES, decode, features
-from search_native_effort import BASELINE, read_asset
+from search_native_effort import BASELINE, VALIDATION_CANDIDATE, read_asset
 from training_suite.evals.transcription import word_error_counts
 
 
@@ -50,12 +50,25 @@ def eligible(rows, rule):
             and (row["ordered"] > baseline["ordered"] or row["unit_mae_db"] < baseline["unit_mae_db"])]
 
 
+def validation_arms(plan):
+    changed = set(plan["changed_styles"])
+    styles = set(plan["styles"])
+    if (not changed or not changed <= styles or plan["proposals"] != [BASELINE, VALIDATION_CANDIDATE]
+            or len(plan["cases"]) != plan["optimizer_validation_count"]
+            or {row["style"] for row in plan["cases"]} != styles or any(
+                (row["arms"][BASELINE] != row["arms"][VALIDATION_CANDIDATE]) != (row["style"] in changed)
+                for row in plan["cases"])):
+        raise ValueError("Optimizer validation must compare only the frozen candidate across the full paired split")
+    return {style: [VALIDATION_CANDIDATE] if style in changed else [] for style in plan["styles"]}
+
+
 @torch.no_grad()
 def acoustic(args):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
         raise RuntimeError("Search waveform scoring requires explicit CPU scope")
     torch.set_num_threads(1)
     plan = read_pinned(args.root / "search.json", args.search_sha256)
+    validation = plan.get("phase") == "optimizer-validation"
     calibration = read_asset(plan["inputs"]["calibration"])
     if calibration["features"] != list(FEATURES):
         raise ValueError("The original calibrated waveform coordinates changed")
@@ -82,27 +95,31 @@ def acoustic(args):
                    if captures[row["stock"]]["waveform_sha256"] != captures[row["zero"]]["waveform_sha256"]]
     stats = score_arms(plan, measured)
     choices = {style: eligible(arms, plan["selection"]) if not zero_misses else [] for style, arms in stats.items()}
-    required = sorted({uid for row in plan["cases"] if choices[row["style"]]
-                       for name in (BASELINE, *choices[row["style"]]) for uid in row["arms"][name].values()})
+    word_candidates = validation_arms(plan) if validation else choices
+    required = sorted({uid for row in plan["cases"] if word_candidates[row["style"]]
+                       for name in (BASELINE, *word_candidates[row["style"]]) for uid in row["arms"][name].values()})
     whisper_path, ctc_path = (args.root / filename for filename in ("whisper-catalog.json", "ctc-input.json"))
     write_json(whisper_path, {"cases": [clips[key] for key in required]})
     write_json(ctc_path, {"review": [
-        {"parent": key, "annotation": clips[key]["text"], "review_stratum": "fitting-only",
+        {"parent": key, "annotation": clips[key]["text"],
+         "review_stratum": "optimizer-validation" if validation else "fitting-only",
          "speaker": "phosphor-default",
          "playback": {"file": clips[key]["file"], "sha256": clips[key]["waveform_sha256"]}}
         for key in required
     ]})
     write_json(args.root / "acoustic.json", {
-        "scope": "Original Talker fitting PCM with recomputed excitation and fixed voice conditioning",
+        "scope": ("Original Talker optimizer-validation PCM with recomputed excitation and fixed voice conditioning"
+                  if validation else "Original Talker fitting PCM with recomputed excitation and fixed voice conditioning"),
         "search_sha256": args.search_sha256, "render_sha256": args.render_sha256,
         "candidate_clips_to_transcribe": len(required), "zero_misses": zero_misses,
         "cases": len(plan["cases"]), "recordings": len(captures), "by_style": stats, "shortlist": choices,
         "word_inputs": {"whisper": digest(whisper_path), "ctc": digest(ctc_path)},
-    })
+    } | ({"word_candidates": word_candidates} if validation else {}))
 
 
 def decide(args):
     plan = read_pinned(args.root / "search.json", args.search_sha256)
+    validation = plan.get("phase") == "optimizer-validation"
     acoustic_result = read_pinned(args.root / "acoustic.json", args.acoustic_sha256)
     if acoustic_result["search_sha256"] != args.search_sha256:
         raise ValueError("Acoustic proposal selection does not bind this fitting plan")
@@ -123,7 +140,9 @@ def decide(args):
             transcripts = clock_transcripts(report, clips, name)
             clocks[name] = {case: word_error_counts(clips[case]["text"], transcript)
                             for case, transcript in transcripts.items()}
-    shortlist = acoustic_result["shortlist"]
+    shortlist = acoustic_result["word_candidates"] if validation else acoustic_result["shortlist"]
+    if validation and (not clips or shortlist != validation_arms(plan)):
+        raise ValueError("Validation requires both word clocks on the exact frozen changed directions")
     strengths = [str(grade) for grade in plan["strengths"]]
     limit = plan["selection"]["max_added_word_edits_at_each_strength_each_clock"]
     results, selected = {}, {}
@@ -146,10 +165,28 @@ def decide(args):
             passes = len(comparisons) == 2 and all(row["trial_edits"] - row["baseline_edits"] <= limit
                                                   for clock in comparisons.values() for row in clock.values())
             results[style][arm] = {"passed": passes, "word_clocks": comparisons}
-        passing = [arm for arm, outcome in results[style].items() if outcome["passed"]]
-        metrics = acoustic_result["by_style"][style]
-        selected[style] = max(passing, key=lambda arm: (metrics[arm]["ordered"], -metrics[arm]["unit_mae_db"]),
-                              default=BASELINE)
+        if not validation:
+            passing = [arm for arm, outcome in results[style].items() if outcome["passed"]]
+            metrics = acoustic_result["by_style"][style]
+            selected[style] = max(passing, key=lambda arm: (metrics[arm]["ordered"], -metrics[arm]["unit_mae_db"]),
+                                  default=BASELINE)
+    if validation:
+        changed = plan["changed_styles"]
+        gates = {"zero_pcm": not acoustic_result["zero_misses"],
+                 "effort": all(VALIDATION_CANDIDATE in acoustic_result["shortlist"][style] for style in changed)}
+        for clock in ("ctc", "whisper"):
+            gates[f"{clock}_words"] = all(
+                row["trial_edits"] - row["baseline_edits"] <= limit
+                for style in changed for row in results[style][VALIDATION_CANDIDATE]["word_clocks"][clock].values()
+            )
+        write_json(args.root / "validation-decision.json", {
+            "scope": "Reader- and script-disjoint optimizer validation. Independent qualification remains unopened.",
+            "search_sha256": args.search_sha256, "acoustic_sha256": args.acoustic_sha256,
+            "word_receipts": {"ctc": args.ctc_sha256, "whisper": args.whisper_sha256},
+            "chosen_by_style": plan["chosen_by_style"], "changed_styles": changed, "cases": len(plan["cases"]),
+            "gates": gates, "lexical": results, "passed_optimizer_validation": all(gates.values()),
+        })
+        return
     write_json(args.root / "fitting-decision.json", {
         "scope": "Fitting selection only. No validation or independent qualification audio accessed.",
         "search_sha256": args.search_sha256, "acoustic_sha256": args.acoustic_sha256,

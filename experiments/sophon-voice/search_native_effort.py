@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import os
 from pathlib import Path
+import shutil
 
 from safetensors.torch import load_file, save_file
 import torch
@@ -18,7 +19,12 @@ from training_suite.training.sophon_voice.latent_targets import (
 
 STRENGTHS = (50, 100, 150)
 BASELINE = "guarded"
+VALIDATION_CANDIDATE = "selected"
 PROPOSALS = (BASELINE, "condition-forward", "condition-backward", "curvature-forward", "curvature-backward")
+PARAMETERS = ("global_condition", "strength_curvature")
+INPUTS = ("audit", "registration", "sources", "targets", "calibration", "previous", "guarded", "hold")
+SELECTION = {"min_ordered_fraction_change": 0., "min_target_mae_reduction_db": 0.,
+             "max_added_word_edits_at_each_strength_each_clock": 0}
 
 
 def read_asset(asset):
@@ -58,10 +64,55 @@ def proposals(previous, guarded):
 
 
 def prepare(args):
-    paths = {name: getattr(args, name) for name in
-             ("audit", "registration", "sources", "targets", "calibration", "previous", "guarded", "hold")}
+    paths = {name: getattr(args, name) for name in INPUTS}
     inputs = {name: {"path": str(path.resolve()), "sha256": digest(path)} for name, path in paths.items()}
-    audit, registration, sources, targets, calibration, previous, guarded, hold = map(read_asset, inputs.values())
+    prepare_panel(args.out, inputs)
+
+
+def prepare_validation(args):
+    root = args.fitting_root
+    fitting = read_pinned(root / "search.json", args.search_sha256)
+    decision = read_pinned(root / "fitting-decision.json", args.fitting_decision_sha256)
+    acoustic = read_pinned(root / "acoustic.json", decision["acoustic_sha256"])
+    registration = read_asset(fitting["inputs"]["registration"])
+    paired = {row["case"] for row in read_asset(fitting["inputs"]["targets"])["rows"]}
+    fitting_ids = [row["id"] for row in fitting["cases"]]
+    if (fitting.get("phase") is not None or fitting["selection"] != SELECTION
+            or decision["search_sha256"] != args.search_sha256 or acoustic["search_sha256"] != args.search_sha256
+            or sorted(fitting_ids) != sorted(paired & set(registration["groups"]["train"]))
+            or acoustic["cases"] != len(fitting_ids) or acoustic["recordings"] != len(fitting["trials"])
+            or acoustic["zero_misses"] or set(decision["selected"]) != set(fitting["styles"])):
+        raise ValueError("Validation requires the original sealed fitting search and decision")
+    changed = [style for style in fitting["styles"] if decision["selected"][style] != BASELINE]
+    if not changed:
+        raise ValueError("No fitting proposal passed both word clocks")
+    if set(changed) != set(decision["updated_styles"]) or any(
+        decision["selected"][style] not in acoustic["shortlist"][style]
+        or not decision["lexical"][style][decision["selected"][style]]["passed"]
+        for style in changed
+    ):
+        raise ValueError("Only the fitting-stage winners may enter optimizer validation")
+    for name, receipt in (("ctc", "ctc/summary.json"), ("whisper", "whisper.json")):
+        read_pinned(root / receipt, decision["word_receipts"][name])
+    path = root / "proposals.safetensors"
+    if digest(path) != fitting["proposals_sha256"]:
+        raise ValueError("The rendered proposal bank changed after fitting")
+    tensors = load_file(path)
+    bank = {BASELINE: tuple(tensors[f"{BASELINE}.{kind}"] for kind in PARAMETERS)}
+    bank[VALIDATION_CANDIDATE] = tuple(torch.stack([
+        tensors[f"{decision['selected'][style]}.{kind}"][index]
+        for index, style in enumerate(fitting["styles"])
+    ]) for kind in PARAMETERS)
+    validation = {"phase": "optimizer-validation", "fitting_search_sha256": args.search_sha256,
+                  "fitting_decision_sha256": args.fitting_decision_sha256, "chosen_by_style": decision["selected"],
+                  "changed_styles": changed}
+    prepare_panel(args.out, fitting["inputs"], bank=bank, validation=validation)
+
+
+def prepare_panel(out, inputs, *, bank=None, validation=None):
+    audit, registration, sources, targets, calibration, previous, guarded, hold = (
+        read_asset(inputs[name]) for name in INPUTS
+    )
     if (targets["native_registration_sha256"] != inputs["registration"]["sha256"]
             or targets["frozen_hold_sha256"] != inputs["hold"]["sha256"]
             or targets["calibration_sha256"] != inputs["calibration"]["sha256"]
@@ -72,7 +123,9 @@ def prepare(args):
             or any(fit["audit_sha256"] != inputs["audit"]["sha256"]
                    or fit["registration_sha256"] != inputs["registration"]["sha256"] for fit in (previous, guarded))):
         raise ValueError("Use one original Talker, paired optimizer split and guarded checkpoint lineage")
-    bank = proposals(checkpoint(args.previous, previous, audit), checkpoint(args.guarded, guarded, audit))
+    if bank is None:
+        bank = proposals(checkpoint(Path(inputs["previous"]["path"]), previous, audit),
+                         checkpoint(Path(inputs["guarded"]["path"]), guarded, audit))
     paired = {row["case"]: row for row in targets["rows"]}
     optimizer = {split: sorted(key for key in keys if key in paired) for split, keys in registration["groups"].items()}
     if (sum(map(len, optimizer.values())) != len(paired) or len(paired) != len(targets["rows"])
@@ -80,8 +133,9 @@ def prepare(args):
         raise ValueError("The effort targets must cover two disjoint registered cohorts")
     protected = [row for cohort in hold["cohorts"].values() for row in cohort]
     for field, held_field in (("actor", "speaker"), ("script_sha256", "script_sha256")):
-        fitting, validation = ({paired[key][field] for key in optimizer[split]} for split in ("train", "validation"))
-        if fitting & validation or (fitting | validation) & {row[held_field] for row in protected}:
+        fitting_values = {paired[key][field] for key in optimizer["train"]}
+        held_values = {paired[key][field] for key in optimizer["validation"]}
+        if fitting_values & held_values or (fitting_values | held_values) & {row[held_field] for row in protected}:
             raise ValueError("Effort fitting, validation and independent qualification must be disjoint")
     original = {item["id"]: item for item in sources["cases"]}
     styles = guarded["styles"]
@@ -110,7 +164,7 @@ def prepare(args):
             if ((row["split"], *identity[1:]) != identity or identity != registered
                     or (reference["speaker"], reference["script_sha256"]) != identity[2:4]):
                 raise ValueError(f"Paired utterance or split changed for {key}")
-            if split != "train":
+            if split != ("validation" if validation is not None else "train"):
                 continue
             index = styles.index(row["style"])
             stock = add_trial(reference, None)
@@ -121,23 +175,22 @@ def prepare(args):
                           "actor": row["actor"], "stock": stock, "zero": zero, "arms": arms,
                           "target_effort_delta_db": row["waveform_effort_delta_db"]})
 
-    args.out.mkdir(mode=0o700)
-    write_json(args.out / "panel.json", panel)
-    save_file(vectors, args.out / "vectors.safetensors")
+    out.mkdir(mode=0o700)
+    write_json(out / "panel.json", panel)
+    save_file(vectors, out / "vectors.safetensors")
     save_file({f"{name}.{kind}": vector.clone() for name, pair in bank.items()
-               for kind, vector in zip(("global_condition", "strength_curvature"), pair, strict=True)},
-              args.out / "proposals.safetensors")
-    write_json(args.out / "search.json", {
-        "scope": "Fitting-only control-space search scored in the original emitted PCM",
-        "inputs": inputs, "panel_sha256": digest(args.out / "panel.json"),
-        "vectors_sha256": digest(args.out / "vectors.safetensors"),
-        "proposals_sha256": digest(args.out / "proposals.safetensors"),
+               for kind, vector in zip(PARAMETERS, pair, strict=True)}, out / "proposals.safetensors")
+    write_json(out / "search.json", {
+        "scope": ("Fitting-only control-space search scored in the original emitted PCM" if validation is None
+                  else "Original emitted PCM comparison on all paired optimizer-validation examples"),
+        "inputs": inputs, "panel_sha256": digest(out / "panel.json"),
+        "vectors_sha256": digest(out / "vectors.safetensors"),
+        "proposals_sha256": digest(out / "proposals.safetensors"),
         "delivery_panel_sha256": delivery_panel_digest({uid: vectors.get(uid) for uid in trials}, seeds),
-        "styles": styles, "strengths": list(STRENGTHS), "proposals": list(PROPOSALS),
+        "styles": styles, "strengths": list(STRENGTHS), "proposals": list(bank),
         "optimizer_validation_count": len(optimizer["validation"]), "optimizer_validation_audio_opened": False,
         "trials": trials, "seeds": seeds, "cases": cases,
-        "selection": {"min_ordered_fraction_change": 0., "min_target_mae_reduction_db": 0.,
-                      "max_added_word_edits_at_each_strength_each_clock": 0},
+        "selection": SELECTION, **(validation or {}),
     })
 
 
@@ -170,12 +223,77 @@ def render(args):
         raise ValueError("Native fit proposals require complete byte-exact source replays")
 
 
+def seal_validation(args):
+    root = args.root
+    plan = read_pinned(root / "search.json", args.search_sha256)
+    decision_path = root / "validation-decision.json"
+    decision = read_pinned(decision_path, args.validation_decision_sha256)
+    required_gates = {"zero_pcm", "effort", "ctc_words", "whisper_words"}
+    if (plan.get("phase") != "optimizer-validation" or decision["search_sha256"] != args.search_sha256
+            or decision["chosen_by_style"] != plan["chosen_by_style"]
+            or decision["changed_styles"] != plan["changed_styles"] or not plan["changed_styles"]
+            or decision["cases"] != plan["optimizer_validation_count"]
+            or decision["gates"].keys() != required_gates
+            or any(value is not True for value in decision["gates"].values())
+            or decision["passed_optimizer_validation"] is not True):
+        raise ValueError("A complete passing optimizer-validation decision is required")
+    acoustic = read_pinned(root / "acoustic.json", decision["acoustic_sha256"])
+    if (acoustic["search_sha256"] != args.search_sha256 or acoustic["cases"] != len(plan["cases"])
+            or acoustic["zero_misses"]):
+        raise ValueError("The validation decision differs from the emitted waveform receipt")
+    for name, receipt in (("ctc", "ctc/summary.json"), ("whisper", "whisper.json")):
+        read_pinned(root / receipt, decision["word_receipts"][name])
+    path = root / "proposals.safetensors"
+    if digest(path) != plan["proposals_sha256"]:
+        raise ValueError("The validated parameter bank changed")
+    tensors = load_file(path)
+    registration = plan["inputs"]["registration"]
+    read_asset(registration)
+    parent = read_asset(plan["inputs"]["guarded"])
+    args.out.mkdir(mode=0o700)
+    fit = args.out / "fit"
+    fit.mkdir(mode=0o700)
+    registration_path = args.out / "registration.json"
+    shutil.copyfile(registration["path"], registration_path)
+    condition_path = fit / "conditions.safetensors"
+    save_file({kind: tensors[f"{VALIDATION_CANDIDATE}.{kind}"] for kind in PARAMETERS}, condition_path)
+    summary_path = fit / "summary.json"
+    write_json(summary_path, {
+        "scope": "Optimizer-validated conditioning candidate for independent development qualification",
+        "audit_sha256": plan["inputs"]["audit"]["sha256"], "registration_sha256": registration["sha256"],
+        "voice_sha256": parent["voice_sha256"], "styles": plan["styles"], "seed": parent["seed"],
+        "graded_latent_strengths": [grade / 100 for grade in plan["strengths"]],
+        "initial_fit_sha256": plan["inputs"]["guarded"]["sha256"],
+        "fitting_search_sha256": plan["fitting_search_sha256"],
+        "fitting_decision_sha256": plan["fitting_decision_sha256"],
+        "validation_search_sha256": args.search_sha256,
+        "best": {"condition_sha256": digest(condition_path), "optimizer_validation_sha256": args.validation_decision_sha256,
+                 "changed_styles": plan["changed_styles"]},
+    })
+    preflight = args.out / "preflight.json"
+    write_json(preflight, {
+        "eligible": True, "fresh_held_registration_sha256": plan["inputs"]["hold"]["sha256"],
+        "optimizer_validation_sha256": args.validation_decision_sha256,
+        "validation_search_sha256": args.search_sha256,
+        "independent_audio_opened": False,
+    })
+    evidence = (registration_path, condition_path, summary_path, preflight, decision_path, root / "search.json")
+    with (args.out / "fit-evidence.sha256").open("x", encoding="utf-8") as stream:
+        for item in evidence:
+            stream.write(f"{digest(item)}  {item.resolve()}\n")
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     register = commands.add_parser("prepare")
-    for name in ("audit", "registration", "sources", "targets", "calibration", "previous", "guarded", "hold", "out"):
+    for name in (*INPUTS, "out"):
         register.add_argument(f"--{name}", type=Path, required=True)
+    validation = commands.add_parser("prepare-validation")
+    validation.add_argument("--fitting-root", type=Path, required=True)
+    validation.add_argument("--out", type=Path, required=True)
+    validation.add_argument("--search-sha256", required=True)
+    validation.add_argument("--fitting-decision-sha256", required=True)
     capture = commands.add_parser("render")
     for name in ("model", "upstream", "root"):
         capture.add_argument(f"--{name}", type=Path, required=True)
@@ -183,5 +301,11 @@ if __name__ == "__main__":
     capture.add_argument("--gpu", required=True)
     capture.add_argument("--memory-mib", type=int, required=True)
     capture.add_argument("--resume", action="store_true")
+    seal = commands.add_parser("seal-validation")
+    seal.add_argument("--root", type=Path, required=True)
+    seal.add_argument("--out", type=Path, required=True)
+    seal.add_argument("--search-sha256", required=True)
+    seal.add_argument("--validation-decision-sha256", required=True)
     options = parser.parse_args()
-    (prepare if options.command == "prepare" else render)(options)
+    {"prepare": prepare, "prepare-validation": prepare_validation, "render": render,
+     "seal-validation": seal_validation}[options.command](options)

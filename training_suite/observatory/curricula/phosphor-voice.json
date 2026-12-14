@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 601,
+  "revision": 602,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1654,9 +1654,8 @@
     {
       "id": "delivery-native-instruction-echo",
       "title": "Train conversational replies to preserve the system instruction boundary",
-      "status": "running",
-      "estimate_minutes": 175,
-      "note": "The coverage-trained comparison found instruction copying in six of 42 adapted replies versus five of 42 frozen. Rerun the original 432 updates on the same warm start and recordings with the existing instruction-copy contrast weighted 0.1 on 81 acoustic slots. Original typed and acoustic validation inputs stay fixed."
+      "status": "done",
+      "note": "Completed all 432 updates, including 81 registered instruction contrasts, and all 317 retained validation checks. Sealed update 432 at validation loss 0.486211 and verified GPU 2 lease release. The independent tests still determine the outcome."
     },
     {
       "id": "delivery-native-instruction-echo-qualification",

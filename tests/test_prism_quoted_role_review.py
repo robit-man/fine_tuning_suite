@@ -4,6 +4,23 @@ from pathlib import Path
 import pytest
 
 
+def test_reply_attribution_keeps_reordered_spans_and_excludes_authored_words(monkeypatch):
+    prism = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(prism))
+    from audit_native_reply_attribution import attributable_runs, words
+
+    first = words("Read aloud until the sentence ends with punctuation.")
+    second = words("Pause immediately when the recorded caller interrupts you.")
+    expected = words("Meet me at the station just before sunrise.")
+    instructions = first + ["then"] + second + ["for", "example"] + expected
+    answer = second + ["and"] + first + expected
+    assert attributable_runs(answer, instructions, (expected,)) == [
+        {"answer_word_offset": 0, "source_word_offset": 9, "words": 8},
+        {"answer_word_offset": 9, "source_word_offset": 0, "words": 8},
+    ]
+    assert attributable_runs(expected, instructions, (expected,)) == []
+
+
 def test_quoted_role_review_checks_completeness_and_recomputes_words_and_cues(monkeypatch):
     prism = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
     monkeypatch.syspath_prepend(str(prism))

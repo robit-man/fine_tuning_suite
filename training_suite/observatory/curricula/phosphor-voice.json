@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 595,
+  "revision": 597,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1664,6 +1664,12 @@
       "status": "waiting",
       "estimate_minutes": 120,
       "note": "After the fit and verified scope release, run all 138 acoustic and 48 typed attempts with the selected checkpoint and unchanged parent. Audit copied instruction spans, empty replies and original quotation, fixed-reading and tool retention gates from the same sealed attempts."
+    },
+    {
+      "id": "delivery-native-instruction-echo-attribution",
+      "title": "Trace copied wording to system instructions or the registered caller",
+      "status": "waiting",
+      "note": "Verified 276 archived attempts from two paired comparisons. Every instruction-only occurrence matched the existing contiguous-copy audit. Caller-only spans occurred separately in three to five of 42 conversational replies across arms. The aggregate historical report is protected and the current report waits on the sealed qualification."
     },
     {
       "id": "delivery-native-quoted-role-corpus-expansion",

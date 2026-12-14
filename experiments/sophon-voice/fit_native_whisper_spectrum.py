@@ -18,6 +18,7 @@ from probe_native_whisper_excitation import (
     wav,
 )
 from sklearn.linear_model import Ridge
+from whisper_guard_features import BAND_TEXTURE, FEATURE_WIDTHS, band_texture
 
 from training_suite.evals.transcription import word_error_rate
 
@@ -30,18 +31,21 @@ class SpectralStreamState:
 
 class WhisperVoicingGuard:
     def __init__(self, receipt):
-        if receipt["feature"] != "stock-mel-shape-and-previous-change":
-            raise ValueError("Whisper guard requires original causal mel features")
+        self.feature = receipt["feature"]
+        if self.feature not in FEATURE_WIDTHS:
+            raise ValueError("Unknown causal mel feature in the fitted whisper guard")
         gate = receipt["gate"]
         self.coef = np.asarray(gate["coef"], dtype=np.float64)
         self.intercept = float(gate["intercept"])
         self.threshold = float(gate["threshold"])
-        if self.coef.shape != (160,) or not all(
+        if self.coef.shape != (FEATURE_WIDTHS[self.feature],) or not all(
             np.isfinite(value).all() for value in (self.coef, self.intercept, self.threshold)
         ):
             raise ValueError("Invalid fitted whisper guard")
 
     def __call__(self, features):
+        if self.feature == BAND_TEXTURE:
+            features = band_texture(features)
         scores = np.einsum("fi,i->f", features, self.coef, dtype=np.float64) + self.intercept
         return scores >= self.threshold
 

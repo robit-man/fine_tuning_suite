@@ -11,6 +11,7 @@ from probe_native_whisper_excitation import RATE, read_audio
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
+from whisper_guard_features import BAND_TEXTURE, FEATURE_WIDTHS, MEL_SHAPE, band_texture
 
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -149,6 +150,8 @@ def fit(args):
             print(f"Calibrating on {name}", flush=True)
         inputs.append(native_inputs(stock_file, stock_pin, mel_file, mel_pin))
     spectral, energy, truth, split = (np.concatenate(values) for values in zip(*inputs, strict=True))
+    if args.feature == BAND_TEXTURE:
+        spectral = band_texture(spectral)
     voices = np.repeat(names, [len(data[2]) for data in inputs]) if args.voice_bank else None
     energy_counts, _ = fit_view(energy, truth, split, voices)
     spectral_counts, gate = fit_view(spectral, truth, split, voices)
@@ -166,7 +169,7 @@ def fit(args):
     write_json(
         args.out,
         {
-            "feature": "stock-mel-shape-and-previous-change",
+            "feature": args.feature,
             "scope": ("Out-of-fold pYIN calibration on matched training scripts" if voices is not None
                       else "Out-of-fold pYIN diagnostics on training scripts; not a rendered audio measurement"),
             "stock_sha256": args.stock_sha256,
@@ -188,6 +191,7 @@ if __name__ == "__main__":
     for name in ("stock", "mels"):
         cli.add_argument(f"--{name}-sha256", required=True)
     cli.add_argument("--base-voice", default="default")
+    cli.add_argument("--feature", choices=FEATURE_WIDTHS, default=MEL_SHAPE)
     cli.add_argument("--voice-bank", nargs=5, action="append", default=[],
                      metavar=("VOICE", "STOCK", "STOCK_SHA256", "MELS", "MELS_SHA256"))
     cli.add_argument("--audit-voice-transfer", action="store_true")

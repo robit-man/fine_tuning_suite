@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 650,
+  "revision": 653,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2988,9 +2988,9 @@
     {
       "id": "parity-native-whisper-guard-opened-replay",
       "title": "Check the refitted Whisper guard on both opened conditioning voices",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 38,
-      "note": "All 624 renders completed. The new guard ordered 50/52 default and 36/52 enrolled strengths versus 49/52 and 11/52. The enrolled voice remains below 39 required. Default strongest CTC edits fell to 43 from 47 neutral, while Whisper rose from 22 to 135 over 536 words. One transcript contributed 112 edits. The original gate miss is preserved. Enrolled CTC and Whisper score the same captures."
+      "note": "All 624 renders and both word clocks are sealed. Ordering reached 50/52 default and 36/52 enrolled against 39 required per voice. Across 536 words, strongest default recorded 43 CTC and 135 Whisper edits versus 47 and 22 neutral. Strongest enrolled recorded 55 and 23 versus 57 and 28 neutral, passing both word gates and missing ordering. Both authenticated reports verified all 260 WAVs per voice in Chromium."
     },
     {
       "id": "parity-native-whisper-guard-balanced-third-clock",
@@ -3009,6 +3009,27 @@
       "title": "Fit the Whisper guard with a third conditioning voice",
       "status": "done",
       "note": "All 288 records sealed. Within-voice held-script voiced retention was 7520/7915 default, 7533/7583 ex02, and 7292/7399 ex03. Omitting each entire conditioning voice gave 625/7915 default, 7516/7583 ex02, and 6170/7399 ex03. The omitted test covers matched fitting texts and exposes inconsistent cross-voice transfer."
+    },
+    {
+      "id": "parity-native-whisper-voice-invariant-features",
+      "title": "Measure voice transfer of local spectral voicing features",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "On 288 fitting records, normalized band texture raised the lowest omitted-voice voiced-frame recall from 7.9% to 86.3% and unvoiced protection from 43.7% to 59.1%. Each omitted voice was absent from fitting and threshold calibration. Opened development audio and both reserved voices were excluded."
+    },
+    {
+      "id": "parity-native-whisper-texture-fit",
+      "title": "Fit and verify the normalized spectral voicing guard",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The exact 288-record fit reproduced all held-script and omitted-voice counts. All 6,912 packet comparisons matched bit for bit across 43,674 source mel frames at strengths 0, 0.375 and 0.75. Zero strength preserved neutral mels for both guards."
+    },
+    {
+      "id": "parity-native-whisper-texture-opened-replay",
+      "title": "Evaluate the normalized guard on original Talker waveforms",
+      "status": "waiting",
+      "estimate_minutes": 43,
+      "note": "The development registration preserves both 52-script panels, the original neutral PCM, the previous guard, the same strengths and both word gates. Native replay waits for coordination and shared broker admission. Independent human qualification follows separately."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

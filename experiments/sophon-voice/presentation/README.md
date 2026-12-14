@@ -120,6 +120,12 @@ Pass each returned tar and digest to `prepare_whisper_holdout_reads.py stage` us
 
 Run `score_whisper_third_recognizer.py` when the original word clocks disagree on a sealed native comparison. Use the exact comparison digest and pinned independent CPU checkpoint. For a comparison between two fitted guards, pass `--compare-guards` to both the diagnostic and report. Show all waveforms and the original registered pass or miss alongside the third recognizer.
 
+### Verify a fitted Whisper voicing guard
+
+Register the original Talker PCM and matching native mel captures for each fitting voice. Record the voice, stock, mel and source digests, the matched fitting scripts, and the reserved voices and scripts. Run `compare_whisper_guard_features.py` with the pinned registration to compare features on fitting data. Keep each omitted voice out of both the fit and its threshold calibration. Record the retained voiced and protected unvoiced frame counts for every voice.
+
+Use `fit_whisper_voicing_guard.py --feature normalized-band-texture` with the same banks and `--audit-voice-transfer` to reproduce the registered feature result. Pass the digest-pinned fit registration, guard and native replay registration to `verify_whisper_guard_packets.py`. Record the neutral identity and bit equality across packet boundaries at the registered strengths. This check measures the mel transform. For the original Talker waveform report, replay both guards with the same spectral fit, strengths and frozen native source, then run both original word clocks and the acoustic decision. Run the frozen independent human and listening gates before promoting weights.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

@@ -112,6 +112,8 @@ Run `audit_opening_breath.py align` on the staged `manifest.json` and `audit_pla
 
 Use `review_graded_affect_reads.py score` with one `--rating REVIEWER CSV SHA256` per independent listener. An adjacent step needs at least two judgments and a majority for the higher requested grade. Ties and omissions stay in the record. Admit a group only when all three steps meet the rule. The resulting split counts measure the corpus available for training and optimizer checks.
 
+Use `fit_ravdess_ordinal_strength.py` to compare training on observed intensity distributions with the prior fit using only supported orders. Pin the original ratings join, waveform archive, prior fit and independent endpoint manifest. The ordinal training target counts wins across the two clips' independently observed ratings, with ties counting half. Report the original 79 scored contrasts and the coverage of each held-actor and held-statement fold. Keep the MEAD endpoint results descriptive because they measure publisher directions.
+
 ### Collect held Whisper readings
 
 Register [the 24 held prompts](../whisper_holdout_prompts.json) with `prepare_whisper_holdout_reads.py register`. Pass each earlier native fitting or opened panel with `--exclude PANEL SHA256`. Build the microphone worksheet with `prepare_recording_packet.py` and publish its receipt in `recording_packets`. The worksheet has one independent evaluation group. Assign reader codes outside fitting and preserve the same words, microphone position, and gain across neutral and whispered takes.

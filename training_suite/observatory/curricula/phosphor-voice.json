@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 669,
+  "revision": 671,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2702,6 +2702,13 @@
       "status": "done",
       "estimate_minutes": 5,
       "note": "Across 79 listener-ordered RAVDESS pairs, holding out speaker and statement, the gain-independent readout ordered 74, recorded level 78 and the combined readout 76. The gain-independent candidate missed the frozen selection rule. On 23 independent MEAD publisher-directed endpoint pairs, the combined readout ordered all 23; that panel has no listener strength judgments."
+    },
+    {
+      "id": "parity-four-affect-ordinal-strength-fit",
+      "title": "Fit affect strength from original listener rating distributions",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "The fit used 356 recognized contrasts from 347 original recordings, with the scored actor and statement excluded in every fold. On 79 frozen listener-ordered pairs, the distribution model ordered 75, the reproduced hard-order model 74, and recorded level 78. The distribution fit gained two anger pairs and lost one surprise pair, reducing macro accuracy from 98.0% to 93.8%. It did not advance. On 23 publisher-directed MEAD endpoints it ordered 22 versus 20 for the previous gain-independent fit."
     },
     {
       "id": "parity-native-four-affect-graded-guarded-reserve",

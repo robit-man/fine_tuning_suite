@@ -818,6 +818,21 @@ def test_ravdess_grade_order_requires_two_supported_intervals():
     assert rank_group(rows)[0] is None
 
 
+def test_ravdess_ordinal_fit_counts_ties_and_preserves_rating_direction():
+    from fit_ravdess_listener_readout import fit
+    from fit_ravdess_ordinal_strength import stronger_probability
+
+    assert stronger_probability([1, 3], [2, 3]) == .625
+    assert stronger_probability([2, 3], [1, 3]) == .375
+    rows = [{"actor": actor, "style": "anger"} for actor in (1, 2, 3)]
+    values = np.array([[1.], [2.], [3.]])
+    probabilities = np.array([.625, .875, .75])
+    coefficients = fit(rows, values, probabilities)
+    assert coefficients[0] > 0
+    np.testing.assert_allclose(fit(rows, values, 1 - probabilities), -coefficients)
+    np.testing.assert_allclose(fit(rows, values, np.full(3, .5)), [0.])
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

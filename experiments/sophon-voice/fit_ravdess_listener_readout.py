@@ -41,7 +41,7 @@ def measure(rows, predictions):
     return {"styles": summary, "macro_accuracy": float(np.mean([row["correct"] / row["pairs"] for row in summary.values()]))}
 
 
-def fit(rows, values):
+def fit(rows, values, probabilities=None):
     cells = Counter((row["style"], row["actor"]) for row in rows)
     actors = Counter(style for style, _ in cells)
     weights = np.asarray([1. / (cells[row["style"], row["actor"]] * actors[row["style"]]) for row in rows])
@@ -49,11 +49,18 @@ def fit(rows, values):
     mirrored = np.vstack((values, -values))
     scaler = StandardScaler(with_mean=False).fit(mirrored, sample_weight=weights)
     model = LogisticRegression(C=.3, fit_intercept=False, max_iter=300)
-    model.fit(scaler.transform(mirrored), np.repeat((1, 0), len(values)), sample_weight=weights)
+    scaled = scaler.transform(mirrored)
+    labels = np.repeat((1, 0), len(values))
+    if probabilities is None:
+        model.fit(scaled, labels, sample_weight=weights)
+    else:
+        keep = np.tile(probabilities, 2)
+        model.fit(np.tile(scaled, (2, 1)), np.r_[labels, 1 - labels],
+                  sample_weight=np.r_[weights * keep, weights * (1 - keep)])
     return model.coef_[0] / scaler.scale_
 
 
-def crossfit(rows, values):
+def crossfit(rows, values, probabilities=None):
     actors = np.asarray([row["actor"] for row in rows])
     scripts = np.asarray([row["statement"] for row in rows])
     estimates = np.full(len(values), np.nan)
@@ -63,7 +70,8 @@ def crossfit(rows, values):
             continue
         learn = (actors != actor) & (scripts != script)
         training = [row for row, include in zip(rows, learn, strict=True) if include]
-        estimates[test] = values[test] @ fit(training, values[learn])
+        target = None if probabilities is None else probabilities[learn]
+        estimates[test] = values[test] @ fit(training, values[learn], target)
     if not np.isfinite(estimates).all():
         raise ValueError("The readout has unevaluated actor and statement combinations")
     return estimates

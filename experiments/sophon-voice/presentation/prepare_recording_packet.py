@@ -11,21 +11,26 @@ from tempfile import TemporaryDirectory
 from build_report import ASSETS, OBSERVATORY_STATIC, RECORDING_ASSETS, pinned
 from training_suite.sophon_segment_pacing import STYLES
 from training_suite.training.sophon_voice.graded_readings import DIRECTIONS, PROTOCOL, TAKE_GUIDANCE
+from training_suite.training.sophon_voice.whisper_readings import PROTOCOL as WHISPER_HOLDOUT
 
 
 def prepare(registration, expected, output):
     plan = json.loads(pinned(registration, expected))
     graded = plan.get("protocol") == PROTOCOL
-    styles = DIRECTIONS if graded else STYLES
+    whisper_holdout = plan.get("protocol") == WHISPER_HOLDOUT
+    styles = DIRECTIONS if graded else {"whisper"} if whisper_holdout else STYLES
     cases = [dict((key, row[key]) for key in ("id", "split", "style", "text")) for row in plan["cases"]]
-    if len({row["id"] for row in cases}) != len(cases) or {row["split"] for row in cases} != {"train", "dev"}:
-        raise ValueError("The packet needs unique passages and both registered reader groups")
+    splits = {"holdout"} if whisper_holdout else {"train", "dev"}
+    if len({row["id"] for row in cases}) != len(cases) or {row["split"] for row in cases} != splits:
+        raise ValueError("The packet needs unique passages and the registered reader groups")
     if any(not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", row["id"])
            or not row["text"].strip() or row["style"] not in styles for row in cases):
         raise ValueError("A passage has an invalid identifier, text or delivery style")
     registration_data = {"registration_sha256": expected, "cases": cases}
     if graded:
         registration_data.update(protocol=PROTOCOL, directions=DIRECTIONS, take_guidance=TAKE_GUIDANCE)
+    if whisper_holdout:
+        registration_data["protocol"] = WHISPER_HOLDOUT
     if output.exists():
         raise FileExistsError(output)
     with TemporaryDirectory(prefix=".recording-packet-", dir=output.parent) as workspace:

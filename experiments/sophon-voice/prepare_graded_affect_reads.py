@@ -48,7 +48,7 @@ def register(args):
                          "cases": list(cases.values())})
 
 
-def archive_recordings(path, pin, registration_pin):
+def archive_recordings(path, pin, registration_pin, *, protocol=PROTOCOL):
     if digest(Path(path)) != pin:
         raise ValueError(f"Returned archive digest changed: {path}")
     with tarfile.open(path, "r:") as archive:
@@ -60,8 +60,8 @@ def archive_recordings(path, pin, registration_pin):
         if "capture.json" not in files:
             raise ValueError("The returned archive has no capture manifest")
         capture = json.load(archive.extractfile(files["capture.json"]))
-        if capture.get("protocol") != PROTOCOL or capture["registration_sha256"] != registration_pin:
-            raise ValueError("The returned recordings must bind the graded worksheet registration")
+        if capture.get("protocol") != protocol or capture["registration_sha256"] != registration_pin:
+            raise ValueError("The returned recordings must bind their worksheet registration")
         recordings = capture["recordings"]
         expected = {f"audio/{row['case']}-{row['take']}.wav" for row in recordings}
         if len(expected) != len(recordings) or files.keys() != expected | {"capture.json"}:

@@ -34,6 +34,15 @@ def stock_labels(signal, mel_frames):
     return labels, eligible
 
 
+def voicing_counts(labels, retained):
+    return {
+        "voiced_frames": int(np.count_nonzero(labels)),
+        "voiced_retained": int(np.count_nonzero(labels & retained)),
+        "unvoiced_frames": int(np.count_nonzero(~labels)),
+        "unvoiced_protected": int(np.count_nonzero(~labels & ~retained)),
+    }
+
+
 def fit_view(features, labels, groups, voices=None):
     script_weight = 1 / np.bincount(groups)[groups]
     if voices is not None:
@@ -64,21 +73,24 @@ def fit_view(features, labels, groups, voices=None):
     threshold = min(thresholds)
     retained = scores >= threshold
 
-    def counts(mask):
-        return {
-            "voiced_frames": int(np.count_nonzero(mask & labels)),
-            "voiced_retained": int(np.count_nonzero(mask & labels & retained)),
-            "unvoiced_frames": int(np.count_nonzero(mask & ~labels)),
-            "unvoiced_protected": int(np.count_nonzero(mask & ~labels & ~retained)),
-        }
-
-    report = counts(np.ones(len(labels), dtype=bool))
+    report = voicing_counts(labels, retained)
     if voices is not None:
         report["conditioning_voices"] = {
-            str(voice): counts(mask) for voice, mask in zip(np.unique(voices), masks, strict=True)
+            str(voice): voicing_counts(labels[mask], retained[mask]) for voice, mask in zip(np.unique(voices), masks, strict=True)
         }
     weights, bias = train(np.arange(len(labels)))
     return report, {"coef": weights.tolist(), "intercept": bias, "threshold": threshold}
+
+
+def conditioning_voice_audit(features, labels, groups, voices):
+    """Measure transfer to each omitted conditioning voice on the matched fitting scripts."""
+    result = {}
+    for name in np.unique(voices):
+        test = voices == name
+        _, gate = fit_view(features[~test], labels[~test], groups[~test], voices[~test])
+        score = np.einsum("fi,i->f", features[test], gate["coef"], dtype=np.float64) + gate["intercept"]
+        result[str(name)] = voicing_counts(labels[test], score >= gate["threshold"])
+    return result
 
 
 def native_inputs(stock_file, stock_pin, mel_file, mel_pin):
@@ -120,6 +132,8 @@ def fit(args):
     names = [bank[0] for bank in banks]
     if len(set(names)) != len(names):
         raise ValueError("Use a distinct conditioning voice for each calibration bank")
+    if args.audit_voice_transfer and len(names) < 3:
+        raise ValueError("The held-conditioning audit requires at least two training voices per omission")
     inputs, sequences, voice_pins = [], [], []
     for name, stock_file, stock_pin, mel_file, mel_pin in banks:
         stock = read_pinned(stock_file, stock_pin)
@@ -143,6 +157,11 @@ def fit(args):
         coverage["conditioning_voices"] = {
             voice: {"voice_sha256": pin, "stock_sha256": stock_pin, "mels_sha256": mel_pin}
             for (voice, _, stock_pin, _, mel_pin), pin in zip(banks, voice_pins, strict=True)
+        }
+    if args.audit_voice_transfer:
+        coverage["held_conditioning_audit"] = {
+            "scope": "One conditioning voice omitted from fitting and threshold calibration. Matched training scripts.",
+            "score": conditioning_voice_audit(spectral, truth, split, voices),
         }
     write_json(
         args.out,
@@ -171,4 +190,5 @@ if __name__ == "__main__":
     cli.add_argument("--base-voice", default="default")
     cli.add_argument("--voice-bank", nargs=5, action="append", default=[],
                      metavar=("VOICE", "STOCK", "STOCK_SHA256", "MELS", "MELS_SHA256"))
+    cli.add_argument("--audit-voice-transfer", action="store_true")
     fit(cli.parse_args())

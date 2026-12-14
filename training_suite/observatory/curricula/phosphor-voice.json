@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 646,
+  "revision": 650,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2990,13 +2990,38 @@
       "title": "Check the refitted Whisper guard on both opened conditioning voices",
       "status": "waiting",
       "estimate_minutes": 38,
-      "note": "All 624 renders completed. On 520 unique recordings, stock and previous-guard WAVs match byte for byte. The new guard ordered 50/52 default and 36/52 enrolled strengths versus 49/52 and 11/52. The enrolled voice remains below 39 required. Its peak-strength median enrollment cosine moved by −0.0227 from neutral. CTC and Whisper score the same captures, with separate live clocks and a planned next voice."
+      "note": "All 624 renders completed. The new guard ordered 50/52 default and 36/52 enrolled strengths versus 49/52 and 11/52. The enrolled voice remains below 39 required. Default strongest CTC edits fell to 43 from 47 neutral, while Whisper rose from 22 to 135 over 536 words. One transcript contributed 112 edits. The original gate miss is preserved. Enrolled CTC and Whisper score the same captures."
+    },
+    {
+      "id": "parity-native-whisper-guard-balanced-third-clock",
+      "title": "Check the default-voice Whisper word spike with a third recognizer",
+      "status": "done",
+      "note": "Parakeet scored all 260 default-voice waveforms. It counted 16 strongest-setting edits for the two-voice guard, versus 17 for the original guard and 21 neutral over 536 words. It transcribed the ten-word line with 112 Whisper edits without an error. The authenticated word-audit report keeps the full original CTC and Whisper gate miss."
     },
     {
       "id": "parity-native-whisper-guard-enrollment-expansion",
       "title": "Prepare additional fitting and independent Whisper conditioning voices",
       "status": "done",
       "note": "Both original Talker profiles reproduced byte for byte on CPU. The ex02 fitting reference and the separate EARS research reference are outside all 96 fitting and 52 opened scripts. The EARS profile and ex01 remain excluded from fitting. Independent audio and word qualification follow separately."
+    },
+    {
+      "id": "parity-native-whisper-third-voice-training",
+      "title": "Fit the Whisper guard with a third conditioning voice",
+      "status": "done",
+      "note": "All 288 records sealed. Within-voice held-script voiced retention was 7520/7915 default, 7533/7583 ex02, and 7292/7399 ex03. Omitting each entire conditioning voice gave 625/7915 default, 7516/7583 ex02, and 6170/7399 ex03. The omitted test covers matched fitting texts and exposes inconsistent cross-voice transfer."
+    },
+    {
+      "id": "parity-native-whisper-third-voice-opened-replay",
+      "title": "Measure the three-voice Whisper guard on opened controls",
+      "status": "waiting",
+      "estimate_minutes": 43,
+      "note": "All 312 new candidate replays are sealed and the GPU was released. Strength ordering reached 48/52 on default and 41/52 on ex01, above 39 required per voice. Median enrollment cosine changes at strongest strength were −0.0091 default and −0.0161 ex01. Original control audio is exact. The CPU word clocks are running before any decision about independent qualification."
+    },
+    {
+      "id": "parity-native-whisper-human-holdout",
+      "title": "Collect independent conversational and longer whispered readings",
+      "status": "waiting",
+      "note": "The authenticated 24-passage worksheet, paired browser recording and original archive intake are verified. Both recognizers rejected the off-script browser fixture before admission. Await independent human readers and the paired text and listening checks."
     },
     {
       "id": "parity-native-whisper-packet-fresh-third-clock",

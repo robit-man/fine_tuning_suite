@@ -9,13 +9,21 @@ from pathlib import Path
 def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phosphor held whisper evaluation",
             baseline_label="Previous guarded fit", candidate_label="Expanded guarded fit", compare_guards=False):
     baseline, candidate = ("previous-guard", "balanced-guard") if compare_guards else ("previous", "expanded")
+    registration_file = f"{candidate}-registration.json"
+    registration_raw = (run / registration_file).read_bytes()
+    registration = json.loads(registration_raw)
+    source = registration.get("source_inventory")
+    human_file = source["path"] if source else "source.json"
     sources, values = {}, {}
-    for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
-                           ("whisper", "native-whisper-score.json"), ("registration", f"{candidate}-registration.json")):
+    for name, filename in (("comparison", "pilot-decision.json"), ("human", human_file),
+                           ("whisper", "native-whisper-score.json")):
         raw = (run / filename).read_bytes()
         sources[name] = {"label": name.capitalize(), "path": filename, "sha256": sha256(raw).hexdigest()}
         values[name] = json.loads(raw)
-    decision, human, whisper, registration = (values[key] for key in ("comparison", "human", "whisper", "registration"))
+    if source and sources["human"]["sha256"] != source["sha256"]:
+        raise ValueError("The human reference inventory must match the sealed native registration")
+    sources["registration"] = {"label": "Registration", "path": registration_file, "sha256": sha256(registration_raw).hexdigest()}
+    decision, human, whisper = (values[key] for key in ("comparison", "human", "whisper"))
     enrolled = "voice_transfer" in registration
     voice_label = "reproduced English enrollment" if enrolled else "pinned default clone"
     voice_group = "Held enrolled voice" if enrolled else "Held default clone"

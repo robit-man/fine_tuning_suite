@@ -204,7 +204,7 @@ async function exportPairs() {
   controls();
   try {
     const manifest = {registration_sha256: packet.registration_sha256, recordings: []};
-    if (graded) manifest.protocol = packet.protocol;
+    if (packet.protocol) manifest.protocol = packet.protocol;
     const entries = [];
     for (const row of paired()) {
       for (const take of arms) {
@@ -238,6 +238,13 @@ try {
   packet = await response.json();
   graded = packet.protocol === "graded-affect-v1";
   if (graded) configureGradedTakes();
+  if (packet.protocol === "matched-whisper-holdout-v1") {
+    document.title = "Whisper reference recordings | Voice evaluation";
+    element("title").textContent = "Whisper reference recordings";
+    element("reading-instructions").textContent =
+      "Read each passage once in your usual voice and once in a whisper. Keep the words, microphone position, and gain fixed.";
+    group.replaceChildren(new Option("Independent review", "holdout"));
+  }
   chooseGroup();
   status.textContent = "Enter your reader code and choose a passage.";
   reader.addEventListener("input", controls);

@@ -112,6 +112,14 @@ Run `audit_opening_breath.py align` on the staged `manifest.json` and `audit_pla
 
 Use `review_graded_affect_reads.py score` with one `--rating REVIEWER CSV SHA256` per independent listener. An adjacent step needs at least two judgments and a majority for the higher requested grade. Ties and omissions stay in the record. Admit a group only when all three steps meet the rule. The resulting split counts measure the corpus available for training and optimizer checks.
 
+### Collect held Whisper readings
+
+Register [the 24 held prompts](../whisper_holdout_prompts.json) with `prepare_whisper_holdout_reads.py register`. Pass each earlier native fitting or opened panel with `--exclude PANEL SHA256`. Build the microphone worksheet with `prepare_recording_packet.py` and publish its receipt in `recording_packets`. The worksheet has one independent evaluation group. Assign reader codes outside fitting and preserve the same words, microphone position, and gain across neutral and whispered takes.
+
+Pass each returned tar and digest to `prepare_whisper_holdout_reads.py stage` using `--archive TAR SHA256`. The intake preserves the captured WAVs and prepares separate model-rate copies and word inventories. Run `audit_opening_breath.py align` and `audit_playback_words.py` on the appropriate staged inventories, then run `prepare_whisper_holdout_reads.py admit` with the manifest and both pinned word results. The automatic check retains pairs with no word edits from either recognizer. Keep incomplete pairs and clock disagreements for review. Reserve the recordings for qualifying a frozen checkpoint.
+
+Run `score_whisper_third_recognizer.py` when the original word clocks disagree on a sealed native comparison. Use the exact comparison digest and pinned independent CPU checkpoint. For a comparison between two fitted guards, pass `--compare-guards` to both the diagnostic and report. Show all waveforms and the original registered pass or miss alongside the third recognizer.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

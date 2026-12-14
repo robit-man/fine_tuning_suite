@@ -8,6 +8,9 @@ if [[ $# != 7 ]]; then
     exit 2
 fi
 owner=$1 stage=$2 receipt=$3 renderer=$4 stock=$5 clips=$6 budget=$7
+pattern=${TALKER_REPLAY_ARTIFACT_PATTERN:-render/*.wav}
+gpus=${TALKER_REPLAY_GPUS:-0,1,2}
+expected_duration=${TALKER_REPLAY_EXPECTED_SECONDS:-540}
 mkdir -p "$receipt/admission"
 
 report() {
@@ -32,7 +35,7 @@ for ((attempt=1; ; attempt++)); do
         continue
     fi
     placement_code=0
-    placement=$(python3 -m training_suite.observatory fit --want "$budget" --floor "$budget" --gpus 0,1,2 --shell \
+    placement=$(python3 -m training_suite.observatory fit --want "$budget" --floor "$budget" --gpus "$gpus" --shell \
         2> "$prefix-placement.log") || placement_code=$?
     if (( placement_code == 3 )); then
         sleep 20
@@ -45,13 +48,14 @@ for ((attempt=1; ; attempt++)); do
 
     ledger "Requesting $budget MiB on GPU $idx for $clips original Talker waveforms. Other owners keep their scopes."
     report status=running "resources=gpu:$idx,lease:$owner,path:$receipt" 'log=Broker handoff and original Talker launch.'
-    payload=$(jq -nc --arg id "$owner-render" --arg stage "$stage" --arg pattern "$receipt/render/*.wav" \
+    payload=$(jq -nc --arg id "$owner-render" --arg stage "$stage" --arg pattern "$receipt/$pattern" \
         --arg resources "gpu:$idx,lease:$owner,path:$receipt" --argjson total "$clips" \
         '{id:$id,workflow:$id,curriculum:"phosphor-voice",stage:$stage,kind:"eval",type:"glob",pattern:$pattern,
-          total:$total,unit:"waveforms",title:"Original Talker waveform replay",resources:($resources|split(","))}')
+          total:$total,unit:"waveforms",title:"Original Talker waveform replay",resources:($resources|split(",")),
+          complete_on_total:false}')
     python3 -m training_suite.observatory attach "$payload" >/dev/null || true
     code=0
-    docker gpu run --gpu "$gpu" --owner "$owner" --vram-mib "$budget" --expected-duration 540 --ttl 120 \
+    docker gpu run --gpu "$gpu" --owner "$owner" --vram-mib "$budget" --expected-duration "$expected_duration" --ttl 120 \
         --justification 'Replay the registered Talker panel in the original synthesis configuration' \
         --ready-timeout 240 --ready-command "test -s '$receipt/render/ready.json'" \
         -- /bin/bash -c 'touch "$1"; shift; exec /bin/bash "$@"' \
@@ -64,7 +68,10 @@ for ((attempt=1; ; attempt++)); do
     done
     if (( code == 0 )); then
         cp "$prefix-after.json" "$receipt/broker-replay-after.json"
-        ledger "Original Talker replay finished and the broker confirmed release. Recognition continues on CPU."
+        mapfile -t captured < <(compgen -G "$receipt/$pattern" || true)
+        python3 -m training_suite.observatory push "$owner-render" status=done "done=${#captured[@]}" "total=$clips" \
+            unit=waveforms "resources=path:$receipt" >/dev/null || true
+        ledger "Original Talker replay finished and the broker confirmed release. Downstream processing can continue on CPU."
         exit 0
     fi
     if [[ ! -e $prefix-worker-started ]] && rg -q 'insufficient VRAM after existing external lease reservations' "$prefix-broker.log"; then

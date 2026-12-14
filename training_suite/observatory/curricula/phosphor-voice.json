@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 630,
+  "revision": 632,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2944,9 +2944,15 @@
     {
       "id": "parity-native-whisper-packet-fresh-confirmation",
       "title": "Confirm Whisper packet strength on new held-reader scripts",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 36,
-      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. Both recognizers decoded all 256 originals and admitted 52 of 128 pairs (13 and 39 from the two held readers). A matched comparison on those 52 scripts is rendering with the same guard on both checkpoints. The authenticated listening report is queued behind both native word scores."
+      "note": "Both source recognizers admitted 52 of 128 fresh script pairs across the two held readers. Native rendering completed 364 captures and both clocks scored 260 unique WAVs. The candidate passed recorded component gates with 52/52 exact neutrals, 49/52 ordered strengths and unit CTC/Whisper edits of 51/22 versus stock 47/22 over 536 words. The previous fit had 50/52 ordering and 52/135 unit edits. Its Whisper transcript on one 6.16-second take contained 114 edits, including repeated insertions. The authenticated report and the Copy share link passed."
+    },
+    {
+      "id": "parity-native-whisper-packet-fresh-review",
+      "title": "Check default-clone identity and collect matched blind listening",
+      "status": "waiting",
+      "note": "CAM++ measured all 260 native waveforms and 104 matched human references. Candidate median enrollment cosine change is −0.0017 at half strength and −0.0123 at the strongest setting. All 104 matched blind comparisons are published at original PCM level. Listener ratings and deployed microphone qualification remain open."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 574,
+  "revision": 575,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2741,15 +2741,14 @@
     {
       "id": "parity-native-whisper-expanded-phone-fit",
       "title": "Fit both whisper strengths against expanded native phonetic targets",
-      "status": "running",
-      "estimate_minutes": 10,
-      "note": "Fit a shared band update using all 77 admitted native training anchors and the guard calibrated on their original mel clock. Use four script-disjoint training folds, fixed HiFT excitation and the registered correction-norm limit. Keep both previously opened and held waveforms out of optimization. Original Talker replay with both word clocks is conditional on a valid fit."
+      "status": "done",
+      "note": "Completed all 77 training anchors and four script-disjoint folds in 12 minutes. The selected update reduced half-strength phone loss from 0.038904 to 0.038515 and maximum-strength loss from 0.106107 to 0.105112. Maximum correction-norm shift was 0.225%. The held and opened evaluation WAVs stayed outside fitting."
     },
     {
       "id": "parity-native-whisper-expanded-phone-replay",
       "title": "Check the expanded phonetic update at both native strengths",
       "status": "waiting",
-      "note": "Wait for the expanded training-fold decision. Replay a selected candidate with original Talker PCM at all three registered strengths on the 21 opened scripts. Keep both independent word clocks and compare against the prior guarded result."
+      "note": "The sealed fit advanced. The 63-waveform original Talker replay is registered and queued for broker capacity. It will use three unchanged strengths, the 21 opened scripts, the exact neutral anchor and both independent word clocks. The GPU recently had no 6,200 MiB compatible share."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 619,
+  "revision": 620,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2612,6 +2612,13 @@
       "status": "waiting",
       "estimate_minutes": 30,
       "note": "Epoch three completed all 204 deterministic native captures, including 48 exact-zero controls. The authenticated preview serves 20 original-level clips. Both word clocks retain the +1.00 percentage-point upper confidence bound at unit strength. The first CPU scorer stopped on a mistyped Whisper SHA-256. The corrected asset checks verified before resuming both word and acoustic scores from the original capture receipts. Reserve, blind preference and live device validation remain separate."
+    },
+    {
+      "id": "parity-native-four-affect-reserve",
+      "title": "Confirm graded affect on independent readers and scripts",
+      "status": "waiting",
+      "estimate_minutes": 30,
+      "note": "Reserve scripts and Parquet row groups stay separate from fitting and development. Release requires a sealed passing result for the identical checkpoint and all four development gates. The reserve repeats 204 native renders, 144 adjacent-strength checks, 48 exact-zero replays and both independent word clocks."
     },
     {
       "id": "parity-native-four-affect-transfer",

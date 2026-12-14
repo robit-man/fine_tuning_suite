@@ -34,15 +34,12 @@ import io
 import ipaddress
 import json
 import math
-import os
 import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
-from pathlib import Path
-from struct import Struct
 from urllib.parse import urlsplit
 
 from websockets.asyncio.server import Server, ServerConnection, serve
@@ -51,8 +48,8 @@ from websockets.exceptions import ConnectionClosed
 
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
+from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES, INPUT_HEADER, OUTPUT_HEADER, PATH, PROTOCOL, read_acoustic_token
 from training_suite.sophon_acoustic_session import (
-    INPUT_FRAME_BYTES,
     AcousticTurnCancelled,
     AcousticTurnDone,
     AcousticTurnEvent,
@@ -61,11 +58,7 @@ from training_suite.sophon_acoustic_session import (
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_speech import SAMPLE_RATE
 
-PROTOCOL = "robit.acoustic-session.v2"
-PATH = "/acoustic"
 _SPEECH_VARIANT_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
-INPUT_HEADER = Struct("!I")
-OUTPUT_HEADER = Struct("!QI")
 _OUTPUT_PCM_BYTES = SAMPLE_RATE * 20 // 1_000 * 2
 _MAX_CONTROL_BYTES = 1024
 _MAX_IMAGE_BYTES = 512 * 1024
@@ -253,16 +246,6 @@ def _validate_local_url(url: str, schemes: set[str]) -> bool:
         )
     except ValueError:
         return False
-
-
-def read_acoustic_token(path: Path) -> str:
-    with path.open(encoding="ascii") as handle:
-        if os.fstat(handle.fileno()).st_mode & 0o077:
-            raise ValueError("the acoustic token file must be readable only by its owner")
-        token = handle.read(257).strip()
-    if not 24 <= len(token) <= 256 or not token.isascii() or not all(33 <= ord(char) <= 126 for char in token):
-        raise ValueError("invalid acoustic token")
-    return token
 
 
 def _handshake(socket: ServerConnection, request: Request, paths: Mapping[str, SessionFactory],

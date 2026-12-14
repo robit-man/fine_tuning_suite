@@ -1,0 +1,104 @@
+"""Build a presentation manifest for the sealed held whisper comparison."""
+
+from argparse import ArgumentParser
+from hashlib import sha256
+import json
+from pathlib import Path
+
+
+def prepare(run, out, *, capture_date):
+    sources, values = {}, {}
+    for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
+                           ("whisper", "native-whisper-score.json"), ("registration", "expanded-registration.json")):
+        raw = (run / filename).read_bytes()
+        sources[name] = {"label": name.capitalize(), "path": filename, "sha256": sha256(raw).hexdigest()}
+        values[name] = json.loads(raw)
+    decision, human, whisper, registration = (values[key] for key in ("comparison", "human", "whisper", "registration"))
+    count = decision["cases"]
+    if len(human["rows"]) != count or len(decision["rows"]) != 5 * count or decision["audio_tracks"] != 5 * count:
+        raise ValueError("The report requires every selected script and all five unique recordings")
+    by_id = {row["id"]: (row, index) for index, row in enumerate(whisper["rows"])}
+    if len(by_id) != len(decision["rows"]) or by_id.keys() != {row["id"] for row in decision["rows"]}:
+        raise ValueError("The independent transcript receipt must cover every recorded take")
+
+    names = {"stock": "Original neutral", "previous-half": "Previous fit, half strength",
+             "previous-unit": "Previous fit, strongest setting", "expanded-half": "Expanded fit, half strength",
+             "expanded-unit": "Expanded fit, strongest setting"}
+    examples = {}
+    for row in decision["rows"]:
+        word_row, index = by_id[row["id"]]
+        if word_row["input_sha256"] != row["sha256"]:
+            raise ValueError("The displayed transcript was decoded from a different recording")
+        item = examples.setdefault(row["case"], {"id": row["case"], "reference": row["text"], "tracks": []})
+        if item["reference"] != row["text"]:
+            raise ValueError("A matched take changed the registered wording")
+        item["tracks"].append({"label": names[row["level"]], "path": row["file"], "sha256": row["sha256"],
+                               "transcript": {"source": "whisper", "pointer": f"/rows/{index}/transcript"},
+                               "transcript_source": "Automatic Whisper transcript"})
+    if set(examples) != {row["id"] for row in human["rows"]} or any(len(item["tracks"]) != 5 for item in examples.values()):
+        raise ValueError("Each held prompt must preserve its matched stock and four directed takes")
+
+    def pointer(path):
+        return {"source": "comparison", "pointer": path}
+
+    def metric(name, detail, baseline, candidate, *, denominator=None, gate=None):
+        row = {"group": "Held default clone", "name": name, "detail": detail,
+               "baseline": {"value": pointer(baseline)}, "candidate": {"value": pointer(candidate)}}
+        if denominator:
+            for arm in ("baseline", "candidate"):
+                row[arm]["denominator"] = pointer(denominator)
+        if gate:
+            row["gate"] = gate
+        return row
+
+    inventory = decision["word_totals"]["stock"]
+    gates = registration["gates"]
+    metrics = [
+        metric("Exact neutral audio", "Zero-strength output must preserve the original PCM", "/neutral_exact",
+               "/neutral_exact", denominator="/cases", gate={"operator": "=", "target": 1, "display": "Every case"}),
+        metric("Ordered strengths", "Voiced fraction falls at both steps", "/decisions/previous/ordered",
+               "/decisions/expanded/ordered", denominator="/cases",
+               gate={"operator": ">=", "target": gates["minimum_ordered_case_fraction"], "display": "At least 75%"}),
+        metric("Voicing error at the strongest setting", "Distance from the matched human whisper change",
+               "/decisions/previous/voicing_error/unit", "/decisions/expanded/voicing_error/unit",
+               gate={"operator": "<", "target": pointer("/decisions/expanded/voicing_error/stock"), "display": "Below neutral"}),
+    ]
+    for level, label in (("half", "half strength"), ("unit", "strongest setting")):
+        for clock in ("ctc", "whisper"):
+            key = f"{clock}_edits"
+            target = inventory[key] / inventory["words"] + gates["maximum_added_wer_each_clock_at_each_strength"]
+            metrics.append(metric(f"{clock.upper() if clock == 'ctc' else 'Whisper'} word edits at {label}",
+                                  f"Neutral has {inventory[key]} edits over {inventory['words']} words",
+                                  f"/word_totals/previous-{level}/{key}", f"/word_totals/expanded-{level}/{key}",
+                                  denominator="/word_totals/stock/words",
+                                  gate={"operator": "<=", "target": target, "display": "Within 1.5 points of neutral"}))
+
+    expanded = decision["decisions"]["expanded"]
+    registered = human["registered_source_pairs"]
+    scope = "Held scripts and actors outside the optimizer. Recorded native Talker rendering with its pinned default clone."
+    status = "passed" if expanded["pilot_pass"] else "missed the gate"
+    take_summary = f"Scored all {5 * count} native WAVs. The expanded fit {status} on the {count} selected held scripts."
+    manifest = {"schema": 1, "title": "Phosphor held whisper evaluation", "date": capture_date, "scope": scope,
+                "summary": take_summary, "arms": {"baseline": "Previous guarded fit", "candidate": "Expanded guarded fit"},
+                "sources": sources, "metrics": metrics,
+                "setup": [{"label": "Source coverage", "value": f"{count} of {registered} human script pairs passed both word clocks"},
+                          {"label": "Playback", "value": "Original mono 24 kHz PCM at the recorded level"},
+                          {"label": "Strengths", "value": ", ".join(str(value) for value in registration["strengths"].values())}],
+                "audio": {"selection": "Every held script at every strength for both checkpoints. Neutral is shown once.",
+                          "examples": list(examples.values())},
+                "method": ["The two checkpoints use the same original Talker, guard, default conditioning voice and scheduled vocoder.",
+                           "Independent CTC and Whisper word clocks score each synthesized waveform."],
+                "qualifications": [{"name": "Held source coverage", "detail": f"The lexical agreement rule excluded {registered - count} human pairs before synthesis."},
+                                   {"name": "Release evaluation", "detail": "Cross-provider preference, other voice profiles and calibrated physical interruptions require separate evidence."}]}
+    with out.open("x") as handle:
+        json.dump(manifest, handle, indent=2, allow_nan=False)
+        handle.write("\n")
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--run", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--date", required=True)
+    args = parser.parse_args()
+    prepare(args.run, args.out, capture_date=args.date)

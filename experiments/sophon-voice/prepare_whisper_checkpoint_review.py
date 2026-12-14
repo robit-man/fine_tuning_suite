@@ -1,0 +1,99 @@
+"""Blind matched whisper checkpoint renders for independent listening."""
+
+from argparse import ArgumentParser
+from pathlib import Path
+import wave
+
+from audit_opening_breath import digest, read_pinned, write_json
+from voice_parity_review import write_preference_packet
+
+
+STRENGTHS = {
+    "half": "Read in a gentle whisper and keep each word clear.",
+    "unit": "Read in a strongly whispered voice and keep each word clear.",
+}
+
+
+def inventory(rows, recording_root, *, prefix=None):
+    recordings = {}
+    recording_root = recording_root.resolve(strict=True)
+    for row in rows:
+        level = row["arm"] if prefix is None else row["level"].removeprefix(prefix + "-")
+        if level not in STRENGTHS:
+            continue
+        key = row["case"], level
+        audio = (recording_root / row["file"]).resolve(strict=True)
+        if key in recordings or not audio.is_relative_to(recording_root) or digest(audio) != row["sha256"]:
+            raise ValueError(f"Replay did not supply a unique pinned recording for {key}")
+        with wave.open(str(audio), "rb") as stream:
+            if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate(), stream.getnframes()) != (
+                    1, 2, 24000, row["samples"]):
+                raise ValueError(f"Replay changed the original PCM format or sample count for {key}")
+        recordings[key] = {**row, "path": audio}
+    return recordings
+
+
+def prepare(args):
+    if args.key.resolve().is_relative_to(args.out.resolve()) or args.receipt.resolve().is_relative_to(args.out.resolve()):
+        raise ValueError("Keep the organizer key and source receipt outside the reviewer directory")
+    if args.out.exists() or args.key.exists() or args.receipt.exists():
+        raise FileExistsError("Choose new paths for the review packet, key and receipt")
+
+    pins = {}
+    if args.held:
+        source, checksum = args.held
+        comparison = read_pinned(Path(source), checksum)
+        base = inventory(comparison["rows"], Path(source).parent, prefix="previous")
+        candidate = inventory(comparison["rows"], Path(source).parent, prefix="expanded")
+        expected_cases = comparison["cases"]
+        pins["held_comparison"] = checksum
+        scope = "Blind checkpoint comparison on the fresh held whisper panel"
+    else:
+        baseline = read_pinned(Path(args.previous[0]), args.previous[1])
+        expanded = read_pinned(Path(args.expanded[0]), args.expanded[1])
+        base = inventory(baseline["rows"], Path(args.previous[2]))
+        candidate = inventory(expanded["rows"], Path(args.expanded[2]))
+        if baseline["cases"] != expanded["cases"]:
+            raise ValueError("Both opened development receipts must cover the same case count")
+        expected_cases = expanded["cases"]
+        pins.update(previous=args.previous[1], expanded=args.expanded[1])
+        scope = "Blind checkpoint comparison on the opened whisper development panel"
+
+    if not expected_cases or base.keys() != candidate.keys() or len(base) != 2 * expected_cases:
+        raise ValueError("Every case must have both matched strengths in both checkpoints")
+    items, takes = {}, {"phosphor": {}, "reference": {}}
+    for (case, level), previous in base.items():
+        current = candidate[case, level]
+        if any(previous[key] != current[key] for key in ("text", "samples", "source_audio_sha256")):
+            raise ValueError(f"The two checkpoints must share the text, neutral anchor and duration for {case}")
+        identity = f"{case}-{level}"
+        items[identity] = {"family": case, "slice": level, "direction": STRENGTHS[level], "text": current["text"]}
+        takes["phosphor"][identity] = current
+        takes["reference"][identity] = previous
+
+    review_id, rows = write_preference_packet(args.out, items, takes, args.seed, title="Whisper strength listening review")
+    write_json(args.key, {"scope": scope, "review_id": review_id, "route": "guarded-native-whisper",
+                          "reference_model_id": "Previous guarded whisper fit", "phosphor_model_id": "Expanded whisper fit",
+                          "source_sha256": pins, "seed": args.seed, "cases": rows})
+    args.key.chmod(0o600)
+    for row in rows.values():
+        for take in row["audio"].values():
+            if digest(args.out / take["file"]) != take["sha256"]:
+                raise ValueError("A blinded clip differs from its original recording")
+    assets = {str(path.relative_to(args.out)): digest(path) for path in sorted(args.out.rglob("*")) if path.is_file()}
+    write_json(args.receipt, {"scope": scope, "source_sha256": pins, "pairs": len(rows), "files": assets})
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--held", nargs=2, metavar=("COMPARISON", "SHA256"))
+    parser.add_argument("--previous", nargs=3, metavar=("DECISION", "SHA256", "AUDIO_DIRECTORY"))
+    parser.add_argument("--expanded", nargs=3, metavar=("DECISION", "SHA256", "AUDIO_DIRECTORY"))
+    for name in ("out", "key", "receipt"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--seed", type=int, default=20261213)
+    args = parser.parse_args()
+    if ((args.held and (args.previous or args.expanded))
+            or (not args.held and not (args.previous and args.expanded))):
+        parser.error("provide either one held comparison or both opened development decisions")
+    prepare(args)

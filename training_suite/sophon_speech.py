@@ -21,10 +21,10 @@ from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
+from training_suite.sophon_acoustic_protocol import OUTPUT_SAMPLE_RATE as SAMPLE_RATE
 from training_suite.sophon_segment_pacing import SegmentPacing
 from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
 
-SAMPLE_RATE = 24_000
 MAX_TEXT_CHARS = 512
 MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * 60
 PCM_TYPE = "audio/pcm;rate=24000;channels=1;format=s16le"

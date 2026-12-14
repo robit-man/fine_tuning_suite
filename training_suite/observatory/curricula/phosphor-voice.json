@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 568,
+  "revision": 573,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1776,8 +1776,14 @@
     {
       "id": "delivery-native-spoken-intent-host-weight-reuse-replay",
       "title": "Check complete spoken turns with the opt-in BF16 weight cache",
-      "status": "waiting",
-      "note": "Replay the same four pinned recorded-input cases on the same GPU with only the bounded host expert weight cache enabled. Measure complete playout and tool behavior and compare timing only when the server committed identical PCM. The service profile used for deployment stays on eager defaults."
+      "status": "done",
+      "note": "All four isolated device cases finished. Two server-native PCM commits matched byte for byte, neither with a paired client PCM timestamp. One exact-input case changed tool arguments. The 172.2 to 123.0 second server PCM difference was on nonidentical input and supplies no paired speed estimate. Both GPU scopes released."
+    },
+    {
+      "id": "delivery-native-spoken-intent-fixed-pcm-replay",
+      "title": "Compare eager and cached decoding on identical acoustic frames",
+      "status": "running",
+      "note": "The first comparison had one exact pair, two committed-turn timeouts and six capacity refusals. The next preflight stopped before admitting a trial and the broker released. With the original Talker voice digest now preflighted, the new eager arm committed the same 670-frame fixture. Its 300-second response budget and bounded pre-input capacity wait apply equally to both routes."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -2711,14 +2717,26 @@
     {
       "id": "parity-native-whisper-expanded-held-cohort",
       "title": "Reserve fresh paired whisper scripts for the expanded checkpoint",
-      "status": "running",
-      "note": "Reserved all 109 unused Expresso scripts on two actors outside the optimizer cohort, excluding training sources, opened scripts and the earlier independent pilot. Both recognizers are auditing all 218 original human recordings before native replay."
+      "status": "done",
+      "note": "Both recognizers audited all 218 recordings across 109 reserved scripts. The frozen common-word rule admitted 46 pairs, with 13 from ex03 and 33 from ex04. The receipt retains all 63 exclusions and the per-actor lexical support breakdown."
     },
     {
       "id": "parity-native-whisper-expanded-held-replay",
       "title": "Compare the expanded whisper checkpoint on fresh original Talker clips",
-      "status": "waiting",
-      "note": "After both human word clocks verify the held recordings, replay all admitted scripts with the prior and expanded checkpoints. Keep the same guard, default clone, neutral PCM, three strengths, independent word clocks and frozen component thresholds."
+      "status": "failed",
+      "note": "Both independent clocks scored all 230 unique waveforms across 46 admitted scripts. The expanded fit preserved every neutral clip and ordered 42/46 strengths versus 41/46 previously. Maximum-strength CTC counted 45 versus 38 neutral edits over 367 words, two edits beyond the frozen allowance. All remaining component checks passed. The prior release stays unchanged."
+    },
+    {
+      "id": "parity-native-whisper-expanded-guard-fit",
+      "title": "Fit causal phonation protection from the expanded training captures",
+      "status": "done",
+      "note": "The new guard used all 96 pinned neutral training waveforms. On its script folds it retained 7,520 of 7,915 voiced frames and protected 2,125 of 3,518 active unvoiced frames, compared with 395 for the equal-recall energy baseline. The previously held cohort stayed outside fitting."
+    },
+    {
+      "id": "parity-native-whisper-expanded-guard-replay",
+      "title": "Replay the training-only phonation guard on the opened native panel",
+      "status": "running",
+      "note": "The original Talker rendered all 63 waveforms on the 21 opened scripts and released the 8,500 MiB scope. Both independent CPU recognizers use the same PCM and thresholds as the previous guard. This comparison tests the guard change before another independent cohort is opened."
     },
     {
       "id": "voice-evaluation-presentation",

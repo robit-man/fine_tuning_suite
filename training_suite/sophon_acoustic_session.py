@@ -20,12 +20,12 @@ from uuid import uuid4
 from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS as TURN_REASONING_LEVELS, TURN_REASONING
+from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES
 from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
 
 if TYPE_CHECKING:
     from training_suite.training.omni_encoder_bridge import BridgeOutput
 
-INPUT_FRAME_BYTES = AUDIO_SAMPLE_RATE * 20 // 1_000 * 2
 NativeOutput = NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure
 _LOG = logging.getLogger(__name__)
 _INPUT_DIGEST_LOG = logging.getLogger(f"{__name__}.input_digest")

@@ -8,7 +8,9 @@ import logging
 from contextlib import contextmanager
 from functools import partial
 from hashlib import sha256
+from pathlib import Path
 from threading import Event, get_ident
+from types import SimpleNamespace
 
 import pytest
 
@@ -98,6 +100,55 @@ def test_native_socket_records_only_the_committed_pcm_with_its_trace_identity(tm
 
     asyncio.run(check())
     assert frames and all(frame == bytes(INPUT_FRAME_BYTES) for frame in frames)
+
+
+def test_fixed_pcm_replay_commits_the_complete_fixture_without_a_playback_ack(tmp_path, monkeypatch):
+    experiments = Path(__file__).resolve().parents[1] / "experiments"
+    for directory in ("phosphor-prism", "sophon-omni-native"):
+        monkeypatch.syspath_prepend(str(experiments / directory))
+    from replay_prism_exact_pcm import capture, fixed_fixture
+
+    raw = b"\x2c\x01" * (INPUT_FRAME_BYTES // 2 + 9)
+    (tmp_path / "fixture.pcm").write_bytes(raw)
+    fixture = fixed_fixture(tmp_path / "inventory.json", {"prompt_sha256": "fixture", "pcm_sha256": sha256(raw).hexdigest()})
+    expected = raw + bytes(-len(raw) % INPUT_FRAME_BYTES)
+    out = tmp_path / "captures"
+    out.mkdir()
+    observed = tmp_path / "pcm"
+    token = "test-token-for-an-operator-session"
+
+    def run_turn(*_args, await_commit, **_options):
+        if await_commit():
+            yield NativeSpeechFrame(b"\x17\x01" * 240)
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(run_turn, lambda *_: object(), trace_input_pcm_dir=observed) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    @contextmanager
+    def use_workspace(_path, _append):
+        yield SimpleNamespace(snapshot=dict)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, token=token, port=0, max_sessions=1) as server:
+            case = {"id": "fixture", "initial_files": {}, "turns": [{}]}
+            args = SimpleNamespace(out=out, url=_url(server), timeout=3, capacity_timeout=3)
+            async with connect(args.url, additional_headers={"Authorization": f"Bearer {token}"}, proxy=None) as held:
+                assert (await _read(held))["type"] == "session.ready"
+                pending = asyncio.create_task(capture(args, case, fixture, token, use_workspace))
+                await asyncio.sleep(.25)
+                assert not list(observed.glob("*.pcm"))
+            result = await pending
+            assert result["error"] is None and result["terminal_status"] == "ok"
+            assert result["precommit_capacity_refusals"] >= 1
+            assert result["fixture"]["committed_pcm_sha256"] == sha256(expected).hexdigest()
+            assert result["commit_sent_to_first_nonzero_pcm_ms"] >= 0
+            assert [event["type"] for event in result["events"]] == ["input.committed", "response.done"]
+            pcm, = observed.iterdir()
+            assert pcm.read_bytes() == expected
+
+    asyncio.run(check())
 
 
 def test_tool_enabled_loopback_requires_the_operator_token():

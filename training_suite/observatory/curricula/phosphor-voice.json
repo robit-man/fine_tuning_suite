@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 676,
+  "revision": 678,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1626,6 +1626,13 @@
       "note": "Both clocks measured all 26 gaps on eight original recordings from two new readers and four held scripts. The frozen 655 ms target reduced later CTC error from 850 to 337 ms and raised later Whisper error from 256 to 421 ms. It did not advance to native replay. In 11 held disagreements where Whisper reported adjacent times and CTC at least 250 ms, none of the CTC intervals contained 250 ms of continuous quiet at any tested level. Preserve the frozen miss and the original-clock diagnostics."
     },
     {
+      "id": "delivery-native-pause-word-clock-diagnosis",
+      "title": "Diagnose timing differences at natural sentence boundaries",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Compared all 68 original boundaries. Parakeet measured at least 250 ms in all 15 cases where original Whisper reported adjacent times and CTC reported a long gap. Whisper with voice activity detection recovered 10 of those cases and reduced median difference from Parakeet from 170 to 140 ms across all 68, and from 250 to 120 ms across the 26 held boundaries. CTC differed from Parakeet by 480 ms overall. These results diagnose timing and preserve the original qualification miss."
+    },
+    {
       "id": "delivery-native-pause-boundary-streaming",
       "title": "Measure pacing, word retention and interruption on incremental Talker streams",
       "status": "done",
@@ -3113,7 +3120,7 @@
       "title": "Evaluate the relative-envelope guard on original Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 20,
-      "note": "The default and enrolled 52-script panels use the same frozen baseline, strengths, seed, recognizers and thresholds. The 312-render replay is registered. Neural Commits has inference priority on GPU 2 with a peer estimate of 01:45–02:00 PST for the current window. Check the ledger and broker before requesting the 8,500 MiB share."
+      "note": "GPU 2 was admitted at 01:45 PST with 8,500 MiB after the broker verified the Neural Commits release. Both frozen 52-script panels keep the original strengths and scorers. Capture 312 candidate waveforms, then measure acoustics and identity, publish the fixed 40-clip listening report, and score words on both clocks."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

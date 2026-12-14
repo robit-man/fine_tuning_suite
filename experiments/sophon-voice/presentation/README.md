@@ -120,6 +120,8 @@ For an ordinary-reading timing target, use `prepare_natural_pace_panel.py regist
 
 Use `audit_pacing_clock_disagreement.py` to examine the original CTC interval when Whisper reports adjacent times. It reports the longest quiet run at three clip-relative levels on 10 ms frames. Preserve the clock outputs and qualification decision. Breath and other audible material can occur within a word gap.
 
+Use `capture_pacing_recognizer.py` on the original pacing manifests to compare an independent Parakeet transducer and a diagnostic Whisper run with voice activity detection. Pin both model files, the original word clocks and the original recording hashes. The diagnostic recognizers share the same 16 kHz PCM conversion. Pass their receipts to `compare_pacing_recognizers.py`. Report timing coverage, then compare the two Whisper settings on boundaries timed by Parakeet and both Whisper runs. Retain the original gate decisions.
+
 ### Collect held Whisper readings
 
 Register [the 24 held prompts](../whisper_holdout_prompts.json) with `prepare_whisper_holdout_reads.py register`. Pass each earlier native fitting or opened panel with `--exclude PANEL SHA256`. Build the microphone worksheet with `prepare_recording_packet.py` and publish its receipt in `recording_packets`. The worksheet has one independent evaluation group. Assign reader codes outside fitting and preserve the same words, microphone position, and gain across neutral and whispered takes.

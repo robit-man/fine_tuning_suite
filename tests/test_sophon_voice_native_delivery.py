@@ -886,6 +886,22 @@ def test_pacing_quiet_run_is_bounded_to_the_measured_interval():
     assert quiet_run(signal, 1000, .205, .39) == {"-25": 180., "-30": 180., "-35": 180.}
 
 
+def test_pacing_clock_diagnostic_reports_common_denominators():
+    from compare_pacing_recognizers import summarize
+
+    rows = [
+        {"gap_seconds": {"ctc": .4, "whisper": 0., "parakeet": .3, "whisper-vad": .28},
+         "original_zero_gap_disagreement": True},
+        {"gap_seconds": {"ctc": .4, "whisper": 0., "parakeet": None, "whisper-vad": .32},
+         "original_zero_gap_disagreement": True},
+    ]
+    result = summarize(rows)
+    assert result["common_whisper_comparisons"] == 1
+    assert result["common_whisper_parakeet_median_difference_ms"] == {"whisper": 300., "whisper-vad": 20.}
+    assert result["diagnostic_gaps_at_disagreements"]["parakeet"]["measured"] == 1
+    assert result["diagnostic_gaps_at_disagreements"]["whisper-vad"]["at_least_250_ms"] == 2
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

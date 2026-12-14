@@ -772,6 +772,23 @@ def test_whisper_spectral_projection_matches_single_frame_and_batched_packets():
     assert torch.equal(streamed, expected)
 
 
+def test_whisper_voicing_texture_history_is_exact_across_packet_boundaries():
+    from whisper_guard_features import HISTORY_FRAMES, band_texture, with_history
+
+    rng = np.random.default_rng(41)
+    texture = band_texture(rng.normal(size=(29, 160)).astype(np.float32))
+    for frames in HISTORY_FRAMES:
+        expected, _ = with_history(texture, frames)
+        for width in (1, 3, 12):
+            history = None
+            chunks = []
+            for start in range(0, len(texture), width):
+                projected, history = with_history(texture[start:start + width], frames, history)
+                chunks.append(projected)
+            assert np.array_equal(np.concatenate(chunks), expected)
+        assert np.array_equal(expected[:, :176], texture)
+
+
 def test_native_whisper_vocoder_applies_only_new_frames_and_restores_original_mels():
     torch = pytest.importorskip("torch")
     pytest.importorskip("sklearn")

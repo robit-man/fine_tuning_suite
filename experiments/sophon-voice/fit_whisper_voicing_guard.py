@@ -11,7 +11,7 @@ from probe_native_whisper_excitation import RATE, read_audio
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
-from whisper_guard_features import BAND_TEXTURE, FEATURE_WIDTHS, MEL_SHAPE, band_texture
+from whisper_guard_features import BAND_TEXTURE, MEL_SHAPE, band_texture
 
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -191,7 +191,7 @@ if __name__ == "__main__":
     for name in ("stock", "mels"):
         cli.add_argument(f"--{name}-sha256", required=True)
     cli.add_argument("--base-voice", default="default")
-    cli.add_argument("--feature", choices=FEATURE_WIDTHS, default=MEL_SHAPE)
+    cli.add_argument("--feature", choices=(MEL_SHAPE, BAND_TEXTURE), default=MEL_SHAPE)
     cli.add_argument("--voice-bank", nargs=5, action="append", default=[],
                      metavar=("VOICE", "STOCK", "STOCK_SHA256", "MELS", "MELS_SHA256"))
     cli.add_argument("--audit-voice-transfer", action="store_true")

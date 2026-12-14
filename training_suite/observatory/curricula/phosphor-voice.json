@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 656,
+  "revision": 660,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3036,14 +3036,28 @@
       "title": "Evaluate the normalized guard on original Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 43,
-      "note": "All 312 candidate waveforms are sealed and the broker confirmed release. Zero strength preserved original PCM on both 52-script panels. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The authenticated acoustic report verified 40 original-level tracks. The complete CPU word scoring is queued behind the three-voice comparison."
+      "note": "All 312 candidate waveforms are sealed and the broker confirmed release. Zero strength preserved original PCM on both 52-script panels. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The authenticated acoustic report verified 40 original-level tracks. Both CPU word clocks have started."
+    },
+    {
+      "id": "parity-native-whisper-texture-history",
+      "title": "Fit causal voicing history on registered native speech",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The 288-record fit reproduced every control count. The frozen rule selected 80 ms of past texture. Lowest omitted-voice recall rose from 86.3% to 89.9%, unvoiced protection from 59.1% to 63.4%, and switches in constant-label spans fell from 6.43% to 5.92%. The native runtime verified all 6,912 packet comparisons across both guards with exact neutral mels."
+    },
+    {
+      "id": "parity-native-whisper-history-opened-replay",
+      "title": "Qualify the causal history guard on native Talker waveforms",
+      "status": "waiting",
+      "estimate_minutes": 43,
+      "note": "Preserve both original 52-script panels, prior guard PCM, fixed strengths and both frozen word gates. The selected 80 ms history sees past frames only. Schedule the bounded replay through the shared GPU ledger. Score both word clocks and clone similarity on the original audio."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",
       "title": "Measure the three-voice Whisper guard on opened controls",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 43,
-      "note": "Strength ordering reached 48/52 default and 41/52 enrolled against 39 required per voice. Default CTC was 51 and 47 versus 47 neutral. Whisper was 134 and 135 versus 22 neutral over 536 words, missing both frozen word checks. Independent Parakeet counted 18 and 18 versus 21 neutral and read the ten-word outlier exactly. The enrolled word clocks continue."
+      "note": "Both clocks scored all 520 recordings. Strength ordering reached 48/52 default and 41/52 enrolled. Enrolled passed the word gates: strongest CTC and Whisper made 56 and 26 edits versus 57 and 28 neutral over 536 words. Default Whisper counted 134 and 135 versus 22 neutral, missing both frozen word checks. Independent Parakeet counted 18 and 18 versus 21 neutral and read the outlier exactly."
     },
     {
       "id": "parity-native-whisper-human-holdout",

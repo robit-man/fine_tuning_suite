@@ -58,7 +58,8 @@ def check_case(engine, core, args, sources, refs, target, conditions, styles, sc
     reference = projected_frames(model, spec, native_retention(model, spec, native, example, neutral),
                                  training=True).detach()
     anchor = prepare_anchor(engine, core, refs, ref_path.stem, native[0].cuda(), reference)
-    zero = anchored_mel(engine, core, anchor, reference, training=False)
+    # Match the differentiable adapter kernel used to freeze the neutral anchor.
+    zero = anchored_mel(engine, core, anchor, reference.detach().requires_grad_(), training=False)
     torch.testing.assert_close(zero, anchor.original_mel, rtol=0., atol=0.)
     style = styles.index(target["style"])
     warm = conditions[:, style].detach()

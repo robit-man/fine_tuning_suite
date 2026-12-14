@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 749,
+  "revision": 752,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2725,6 +2725,13 @@
       "note": "All 513 original WAVs decoded. Parakeet matched 241 canonical passages. Whisper and Parakeet agreed on 195 takes and suggested ten grade groups across anger, happiness and surprise. All three clocks agreed on 63 takes. The original admission stays at one complete anger group. Independent transcript and listener judgments remain open."
     },
     {
+      "id": "parity-four-affect-transcript-crosswalk",
+      "status": "failed",
+      "title": "Verify additional complete acted grades against the original spoken words",
+      "estimate_minutes": 5,
+      "note": "The pinned metadata crosswalk proposed 26 same-text grade groups, 25 with canonical scripts. Both word clocks completed on all 91 original WAVs. Sixteen matched both clocks, 32 matched Whisper alone and three matched CTC alone. No complete group passed the unchanged words requirement. The original archive, all misses and separate acoustic readouts are sealed."
+    },
+    {
       "id": "parity-four-affect-ravdess-listener-grades",
       "title": "Screen original affect takes using raw listener strength ratings",
       "status": "done",
@@ -3376,10 +3383,17 @@
     },
     {
       "id": "parity-native-whisper-cross-voice-waveform-replay",
-      "status": "pending",
+      "status": "running",
       "title": "Compare disjoint cross-voice phonation gain on original Talker output",
       "estimate_minutes": 25,
-      "note": "CPU preflight sealed the four held-script readouts, all 97 replay cases and existing comparison thresholds. Render 679 development waveforms under the previous-profile and matched-uniform controls, then apply both pinned word clocks. The replay is queued behind GPU coordination. The independent listening reserve stays sealed."
+      "note": "All 679 development waveforms rendered and the broker verified GPU release. The 97 neutral and 194 previous-profile controls matched earlier PCM bytes; all 388 packet comparisons passed. Ordering reached 93/97 against 94/97 prior and 91/97 matched uniform. CTC on all 679 waveforms recorded 175 edits across both strengths against 173 and 178. Whisper continues on CPU. The authenticated preview has 42 original-level clips and a verified clipboard share round trip."
+    },
+    {
+      "id": "parity-native-whisper-lexical-guard-disjoint-data",
+      "status": "running",
+      "title": "Measure lexical retention on disjoint fitting voices",
+      "estimate_minutes": 12,
+      "note": "Rendered all 203 fitting waveforms, including 29 exact neutral controls on nonoverlapping scripts. The broker verified GPU release. Acoustic and CTC scoring finished. Whisper and a queued CPU fit remain. The fit compares a causal lexical-protection readout against a per-strength constant in four held-script and both omitted-conditioning folds."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

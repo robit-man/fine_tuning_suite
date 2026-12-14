@@ -1206,7 +1206,7 @@ def test_whisper_direction_plan_keeps_the_original_spectral_radius():
 def test_whisper_opening_contrast_preserves_norm_and_native_packet_boundaries():
     import torch
 
-    from fit_native_whisper_spectrum import OpeningContrast, SpectralStreamState, adapter_change, apply_adapter
+    from fit_native_whisper_spectrum import OpeningContrast, OpeningContrastProfile, SpectralStreamState, adapter_change, apply_adapter
 
     rng = np.random.default_rng(6)
     weights = {"bias": rng.normal(0., .03, size=80), "coef": rng.normal(0., .002, size=(80, 160))}
@@ -1214,6 +1214,10 @@ def test_whisper_opening_contrast_preserves_norm_and_native_packet_boundaries():
     mel[:, :2] = -12.
     mel[:, 4] = -12.
     contrast = OpeningContrast(7, (.06, -.06))
+    profile = OpeningContrastProfile(7, (.375, .75), ((.06, -.06), (.06, .06)))
+    assert profile.at_strength(.375) == contrast
+    assert profile.at_strength(.75) == OpeningContrast(7, (.06, .06))
+    assert profile.at_strength(.5625) == OpeningContrast(7, (.06, 0.))
 
     def options():
         return {"causal_floor": -9.5, "state": SpectralStreamState()}
@@ -1227,10 +1231,11 @@ def test_whisper_opening_contrast_preserves_norm_and_native_packet_boundaries():
     torch.testing.assert_close(changed.mean(dim=0), torch.zeros(14, dtype=changed.dtype), atol=1e-12, rtol=0.)
     assert changed.abs().max() <= 1.5
 
-    for strength in (0., .375, .75):
-        full = apply_adapter(mel, weights, 1.5, 5., strength=strength, opening=contrast, **options())
+    for strength in (0., .375, .5625, .75):
+        opening = profile.at_strength(strength)
+        full = apply_adapter(mel, weights, 1.5, 5., strength=strength, opening=opening, **options())
         streaming = options()
-        packets = [apply_adapter(chunk, weights, 1.5, 5., strength=strength, opening=contrast, **streaming)
+        packets = [apply_adapter(chunk, weights, 1.5, 5., strength=strength, opening=opening, **streaming)
                    for chunk in mel.split(3, dim=-1)]
         assert torch.equal(full, torch.cat(packets, dim=-1))
         if strength == 0.:

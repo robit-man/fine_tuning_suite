@@ -13,7 +13,8 @@ import torch
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
 from fit_native_whisper_spectrum import (
-    OpeningContrast, OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file,
+    OpeningContrast, OpeningContrastProfile, OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard,
+    apply_adapter, input_file,
 )
 from native_delivery_pitch import load_engine
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
@@ -24,6 +25,8 @@ def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None):
     """Transform each newly emitted mel frame once, before the original overlapping vocoder windows."""
     state = SpectralStreamState()
     transformed = None
+    if isinstance(opening, OpeningContrastProfile):
+        opening = opening.at_strength(strength)
 
     def vocode(hift, windows):
         nonlocal transformed
@@ -77,7 +80,11 @@ def render(args, registration):
     with np.load(assets, allow_pickle=False) as weights:
         smooth = smooth_spectral_weights({name: weights[name] for name in ("coef", "bias")}, plan["smoothing_mel_bins"])
         opening = None
-        if "opening_contrast" in fit:
+        if "opening_contrast_profile" in fit:
+            profile = fit["opening_contrast_profile"]
+            opening = OpeningContrastProfile(fit["opening_fade_frames"], tuple(profile["strengths"]),
+                                             tuple(tuple(amounts) for amounts in profile["amounts"]))
+        elif "opening_contrast" in fit:
             opening = OpeningContrast(fit["opening_fade_frames"], tuple(fit["opening_contrast"]))
         elif "opening_fade_frames" in fit:
             endpoint = {name: weights[f"opening_{name}"] for name in ("coef", "bias")}

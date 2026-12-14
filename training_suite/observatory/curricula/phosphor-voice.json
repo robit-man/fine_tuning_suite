@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 734,
+  "revision": 736,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2713,9 +2713,16 @@
     {
       "id": "parity-four-affect-mead-mirror",
       "title": "Screen publicly mirrored MEAD recordings at all three acted intensities",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Verified the 455,565,895-byte audio mirror against its recorded LFS digest. Staged 513 original mirrored WAVs across nine new actors at the frozen common and generic slots. The CTC inventory is complete. Whisper is scoring the same waveforms and the independent blind worksheet waits on matched grade groups."
+      "note": "Both word clocks scored 513 original WAVs. CTC matched a publisher passage for 66, Whisper for 231, and both agreed on 65. One anger group retained the neutral take and all three acted grades. A private worksheet pairs the three adjacent levels. Independent listener votes remain open."
+    },
+    {
+      "id": "parity-four-affect-mead-mirror-transducer",
+      "title": "Diagnose transcript disagreement on the mirrored MEAD recordings",
+      "status": "done",
+      "estimate_minutes": 9,
+      "note": "All 513 original WAVs decoded. Parakeet matched 241 canonical passages. Whisper and Parakeet agreed on 195 takes and suggested ten grade groups across anger, happiness and surprise. All three clocks agreed on 63 takes. The original admission stays at one complete anger group. Independent transcript and listener judgments remain open."
     },
     {
       "id": "parity-four-affect-ravdess-listener-grades",
@@ -3314,9 +3321,16 @@
     {
       "id": "parity-native-whisper-opening-contrast-fit",
       "title": "Fit a causal opening correction that follows spectral motion",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 19,
-      "note": "Compare eight bounded onset directions relative to the original spectral shape and frame-to-frame motion on the same 97 fitting recordings. Preserve the original spectral cap, correction norm, exact neutral PCM, both strengths and all six grouped objectives. The reserved 51 scripts stay outside the fit."
+      "note": "All 97 original PCM anchors and eight native directions scored. Five grouped objectives improved, while full-strength opening-word NLL rose from 1.223519 to 1.228894. Two directions improved all six objectives on the pooled complete bank, but none passed the four script-disjoint folds. A CPU screen of 32 bounded half- and full-strength pairs cleared all six grouped objectives. The 51 independent scripts remain sealed."
+    },
+    {
+      "id": "parity-native-whisper-opening-strength-profile",
+      "title": "Confirm separately fitted opening contrast at half and full strength",
+      "status": "pending",
+      "estimate_minutes": 10,
+      "note": "Use smooth interpolation between the registered .375 and .75 strengths. Repeat the three exact native direction renders that cover the fitted profile and all four script-disjoint folds. Preserve neutral PCM, all six objectives and the original norm cap before any independent replay."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

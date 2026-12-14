@@ -98,6 +98,30 @@ class OpeningContrast:
         return bound_change(adjusted, limit)
 
 
+@dataclass(frozen=True)
+class OpeningContrastProfile:
+    frames: int
+    strengths: tuple[float, float]
+    amounts: tuple[tuple[float, float], tuple[float, float]]
+
+    def __post_init__(self):
+        if (len(self.strengths) != 2 or len(self.amounts) != 2 or not np.isfinite(self.strengths).all()
+                or not 0 < self.strengths[0] < self.strengths[1]):
+            raise ValueError("Use two ordered positive opening contrast strengths")
+        for amounts in self.amounts:
+            OpeningContrast(self.frames, amounts)
+
+    def at_strength(self, strength):
+        low, high = self.strengths
+        first, last = self.amounts
+        if strength <= low:
+            return OpeningContrast(self.frames, first)
+        if strength >= high:
+            return OpeningContrast(self.frames, last)
+        fraction = (strength - low) / (high - low)
+        return OpeningContrast(self.frames, tuple(a + fraction * (b - a) for a, b in zip(first, last, strict=True)))
+
+
 def opening_fade(active, state, frames):
     """Count elapsed frames from first activity, including subsequent gaps."""
     age = state.onset_age

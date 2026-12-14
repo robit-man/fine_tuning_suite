@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 723,
+  "revision": 724,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3258,9 +3258,9 @@
     {
       "id": "parity-native-whisper-opening-fresh-source",
       "title": "Register fresh matched Whisper transcripts for independent replay",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 30,
-      "note": "Preregistered 128 new default–whisper pairs, 64 per existing held reader, after excluding 248 additional normalized scripts from prior panels and fitting data. Verified 127 matched original pairs. One was excluded by the registered audio screen. The original CPU word clocks and paired admission run before any candidate replay."
+      "note": "Preregistered 128 new default–whisper scripts after excluding 248 additional normalized transcripts from prior panels and fitting data. One pair failed the original audio screen. Both CPU word clocks scored all 254 remaining takes. The frozen admission accepted 51 of 127 pairs from two previously held readers, 39 ex04 and 12 ex03. These transcripts remain outside fitting and reserved for native replay after a fit qualifies."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 739,
+  "revision": 740,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3335,16 +3335,16 @@
     {
       "id": "parity-native-whisper-opening-strength-profile-held",
       "title": "Replay the strength profile on 51 independent scripts and two native voices",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 38,
-      "note": "Render original stock, previous and candidate controls on both registered voices. Preserve every exact neutral, run both word clocks on all 510 distinct voice-and-arm waveforms, and apply the unchanged acoustic and lexical gates before deployment."
+      "note": "Both word clocks scored 510 paired tracks across two voices. All 102 neutral PCM controls were exact. The default clone ordered 48/51 and lowered Whisper edits at both strengths, but CTC edits rose from 50 to 56 and 66 over 385 words. The enrolled voice ordered 35/51, below 39 required, and Whisper edits rose from 24 to 31 and 30 over 385 words. Both engineering listening reports retain all 510 original-level tracks and every missed gate."
     },
     {
       "id": "parity-native-whisper-word-voicing-fit-source",
       "title": "Measure original human voicing changes on matched fitting words",
       "status": "done",
       "estimate_minutes": 3,
-      "note": "Measured 521 word-level voicing targets from 77 original human fitting pairs. The native CTC and Whisper clocks admitted 498 aligned targets across all 77 scripts, with 189 opening and 309 later words. Both independent script and audio inventories stayed outside fitting."
+      "note": "Measured 521 matched human word-level voicing targets across 77 original fitting scripts. The native CTC and Whisper clocks admitted 498 aligned targets. The original neutral stock audio supported 496 measurable spans, including 189 opening and 307 later words. Both independent scripts and source PCM stayed outside fitting."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

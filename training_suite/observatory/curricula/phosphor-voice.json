@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 709,
+  "revision": 711,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3198,6 +3198,13 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Reproduced every original decision and completed both fits. Rising-only recovered 63 additional default voiced frames and reached 90.20% recall, 66.71% unvoiced protection and 6.61% stable-span switches. It missed the 90.93% recall requirement by 58 default voiced frames. Signed changes met protection but missed recall and stability. Neither fit advanced."
+    },
+    {
+      "id": "parity-native-whisper-score-history",
+      "title": "Fit Whisper decisions with a short causal score history",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Completed both score histories across the four omitted voices. The 60 ms fit reached 90.07% voiced recall, 66.98% unvoiced protection and 6.59% stable-span switches. The 40 ms fit reached 89.99%, 66.93% and 6.60% respectively. Neither matched the adjacent-frame recall of 90.20% or the required 90.93%. The 58-frame adjacent-score gap remains."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

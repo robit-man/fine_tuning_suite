@@ -172,6 +172,8 @@ Use `audit_whisper_hysteresis_errors.py` with the sealed hysteresis result to lo
 
 Use `fit_whisper_nonlinear_hysteresis.py --trend` with a pinned recall audit to compare recent score changes inside active spans. Fit and calibrate on grouped-script predictions and exclude the test voice. Use the audit only to verify the earlier mild hysteresis control. The comparison must preserve the original fitting recall rule, held-voice protection and switch criteria.
 
+Use `--trend history` to compare a current score against the mean of the preceding 40 or 60 ms within the same active span. Verify that splitting packets keeps the same history and that a silence boundary clears it. Use the same mild hysteresis, calibration, and held-voice gates as the adjacent-frame comparison.
+
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.
 
 Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.

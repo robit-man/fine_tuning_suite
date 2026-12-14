@@ -1,6 +1,7 @@
 """Calibrate causal hysteresis on the nonlinear guard's original Talker frames."""
 
 from argparse import ArgumentParser
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -17,14 +18,27 @@ from fit_whisper_fourth_voice import summary
 
 MARGINS = {"mild": (.1, .35), "strong": (.2, .65)}
 TRENDS = ("rising", "signed")
+HISTORY = {"rising-40ms": 2, "rising-60ms": 3}
 TREND_GAIN = .5
 TREND_LIMIT = 2.
 
 
 def trend_scores(scores, active, start, mode, previous=None):
-    """Use only the immediately preceding active score in the current span."""
+    """Use only the preceding active scores in the current span."""
     if mode is None or not len(scores):
         return scores, previous
+    if mode in HISTORY:
+        history = deque(() if previous is None else previous, maxlen=HISTORY[mode])
+        adjusted = scores.copy()
+        for index, value in enumerate(scores):
+            if start[index] or not active[index]:
+                history.clear()
+            if active[index]:
+                if history:
+                    rise = float(value) - sum(history) / len(history)
+                    adjusted[index] += TREND_GAIN * max(0., min(TREND_LIMIT, rise))
+                history.append(float(value))
+        return adjusted, tuple(history) if history else None
     history = np.r_[scores[0] if previous is None else previous, scores[:-1]]
     change = np.where(active & ~start, scores - history, 0.)
     lower = 0. if mode == "rising" else -TREND_LIMIT
@@ -93,8 +107,9 @@ def fit(args):
             raise ValueError("The original fitting-frame cache did not reproduce on the full mel clock")
     profile = previous["profiles"][args.profile]
     control = summary({name: row["earlier"] for name, row in attribution["results"].items()})
-    modes = dict.fromkeys(MARGINS) if not args.trend else {name: name for name in TRENDS}
-    margins_by_profile = MARGINS if not args.trend else dict.fromkeys(TRENDS, MARGINS["mild"])
+    trends = HISTORY if args.trend == "history" else TRENDS
+    modes = dict.fromkeys(MARGINS) if not args.trend else {name: name for name in trends}
+    margins_by_profile = MARGINS if not args.trend else dict.fromkeys(trends, MARGINS["mild"])
     omitted = {name: {} for name in modes}
     calibration = {name: {} for name in modes}
     audit = read_pinned(args.recall_audit, args.recall_audit_sha256) if args.trend else None
@@ -137,6 +152,8 @@ def fit(args):
         guard = {**model, "threshold": threshold, "hysteresis_margins": margins}
         if modes[selected] is not None:
             guard["score_trend"] = {"mode": modes[selected], "gain": TREND_GAIN, "limit": TREND_LIMIT}
+            if selected in HISTORY:
+                guard["score_trend"]["history_frames"] = HISTORY[selected]
     write_json(args.out, {
         "scope": "Causal hysteresis calibrated at 95% voiced recall on training-script predictions. Omitted voices remain excluded.",
         "attribution_sha256": args.attribution_sha256, "aligned_sha256": args.aligned_sha256,
@@ -155,7 +172,7 @@ if __name__ == "__main__":
     parser.add_argument("--attribution-sha256", required=True)
     parser.add_argument("--aligned-sha256", required=True)
     parser.add_argument("--profile", required=True)
-    parser.add_argument("--trend", action="store_true")
+    parser.add_argument("--trend", nargs="?", const="adjacent", choices=("adjacent", "history"))
     parser.add_argument("--recall-audit", type=Path)
     parser.add_argument("--recall-audit-sha256")
     options = parser.parse_args()

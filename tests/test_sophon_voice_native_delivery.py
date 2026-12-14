@@ -1149,6 +1149,22 @@ def test_whisper_score_trend_uses_only_the_previous_active_frame_across_packets(
     np.testing.assert_array_equal(signed, np.concatenate((first, second, last)))
 
 
+def test_whisper_score_history_retains_its_window_across_packets_and_clears_on_silence():
+    from fit_whisper_nonlinear_hysteresis import trend_scores
+
+    scores = np.array([-1., -.5, 0., .5, 3., .5, 1.])
+    active = np.array([True, True, True, True, False, True, True])
+    start = np.array([True, False, False, False, True, True, False])
+    full, _ = trend_scores(scores, active, start, "rising-60ms")
+    first, carry = trend_scores(scores[:2], active[:2], start[:2], "rising-60ms")
+    middle, carry = trend_scores(scores[2:5], active[2:5], start[2:5], "rising-60ms", carry)
+    tail, _ = trend_scores(scores[5:], active[5:], start[5:], "rising-60ms", carry)
+
+    assert carry is None
+    np.testing.assert_allclose(full, [-1., -.25, .375, 1., 3., .5, 1.25])
+    np.testing.assert_array_equal(full, np.concatenate((first, middle, tail)))
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

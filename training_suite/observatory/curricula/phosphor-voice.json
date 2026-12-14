@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 726,
+  "revision": 728,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3265,9 +3265,23 @@
     {
       "id": "parity-native-whisper-opening-fade-fit",
       "title": "Fit causal opening Whisper bands without changing the sustained spectrum",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 16,
-      "note": "Register the original 14 signed directions with the 800 ms opening fade and score all 77 original fitting takes. Preserve both strengths, all six held-script objectives, the two percent residual norm limit, and exact original PCM. Reserve the separate 51-pair panel for independent replay after a qualifying fit."
+      "note": "All 924 CPU packet comparisons, all 77 original PCM anchors, all 14 native directions and all four held training folds completed. One direction improved all six objectives across the pooled fitting data, with improvement on all six for ex02 and only two for ex01. The held folds missed four of six objectives and the norm shift was 0.74%. No checkpoint advanced. GPU 1 was released and the independent 51-pair panel stayed sealed."
+    },
+    {
+      "id": "parity-native-whisper-opening-actor-source",
+      "title": "Find additional balanced training transcripts for opening-word retention",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "The original publisher snapshot has 262 ex01 and 252 ex02 matched pairs before exclusions. The existing source exclusions leave 115 and 109. All 224 were screened in the previous tranche, so no unused pair remains in this fitting split. The independent transcripts and readers stayed excluded."
+    },
+    {
+      "id": "parity-native-whisper-opening-ears-source",
+      "title": "Check original regular and whispered EARS recordings from new readers",
+      "status": "pending",
+      "estimate_minutes": 4,
+      "note": "Pinned EARS metadata contains ten exact regular–whisper scripts outside the sealed Whisper and pacing holdouts. Check the original publisher archives for two additional reader IDs. Preserve the original waveform hashes and distinguish file availability from word-clock admission."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

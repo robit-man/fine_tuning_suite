@@ -267,6 +267,16 @@ def build(manifest, output, root):
     primary = [row["status"] for row in rows if "gate" in row]
     status = "miss" if "miss" in primary else "pending" if not primary or "pending" in primary else "pass"
     stage = {"miss": "Component gate missed", "pending": "Awaiting evidence", "pass": "Component gates passed"}[status]
+    decision = spec.get("registered_decision")
+    if decision is not None:
+        if not isinstance(decision, dict):
+            raise ValueError("The registered decision requires a reference to pinned evidence")
+        eligible = resolve(decision, records)
+        if type(eligible) is not bool:
+            raise ValueError("The registered decision must resolve to a boolean")
+        if "pending" in primary or status != ("pass" if eligible else "miss"):
+            raise ValueError("The report gates disagree with the sealed registered decision")
+        stage = "Registered gates passed" if eligible else "Registered gate missed"
     facts = "".join(f'<div><dt>{escape(item["label"])}</dt><dd>{escape(item["value"])}</dd></div>' for item in spec["setup"])
     methods = "".join(f'<li>{escape(item)}</li>' for item in spec["method"])
     pending = "".join(f'<li><strong>{escape(item["name"])}</strong><span>{escape(item["detail"])}</span></li>'
@@ -285,6 +295,8 @@ def build(manifest, output, root):
                 **{name: spec[name] for name in ("title", "date", "scope", "setup", "method", "qualifications")},
                 "verdict": status, "sources": provenance, "metrics": rows,
                 "selection": spec["audio"]["selection"], "examples": examples}
+        if decision is not None:
+            data["registered_decision"] = {**decision, "passed": eligible}
         if reviews:
             data["listening_reviews"] = reviews
         if recordings:

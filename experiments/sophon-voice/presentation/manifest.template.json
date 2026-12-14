@@ -11,6 +11,7 @@
     {"label": "Hardware and clock", "value": "Device, start event and end event"}
   ],
   "sources": {"score": {"label": "Sealed score receipt", "path": "relative/path/to/summary.json", "sha256": "REPLACE_WITH_SHA256"}},
+  "registered_decision": {"source": "score", "pointer": "/eligible_for_independent_replay"},
   "metrics": [
     {
       "group": "Registered checks",

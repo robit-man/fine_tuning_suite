@@ -278,6 +278,43 @@ def test_published_report_verifies_sources_and_copies_only_selected_audio(tmp_pa
     assert not (tmp_path / "corrupt").exists()
 
 
+def test_report_checks_gates_against_registered_decision(tmp_path):
+    score = tmp_path / "decision.json"
+    score.write_text(json.dumps({"eligible_for_independent_replay": False, "ordered": 9, "cases": 10}))
+    manifest = tmp_path / "manifest.json"
+    spec = {
+        "schema": 1, "title": "Fitting comparison", "date": "2026-01-01",
+        "scope": "Development replay", "summary": "The comparative gate missed.",
+        "arms": {"baseline": "Previous", "candidate": "Candidate"},
+        "setup": [], "method": [], "qualifications": [],
+        "audio": {"selection": "No audio selected", "examples": []},
+        "sources": {"score": {"path": score.name, "sha256": sha256(score.read_bytes()).hexdigest(),
+                              "label": "Sealed score"}},
+        "registered_decision": {"source": "score", "pointer": "/eligible_for_independent_replay"},
+        "metrics": [{"name": "Ordered cases", "group": "Absolute limit", "detail": "Frozen threshold",
+                     "candidate": {"value": {"source": "score", "pointer": "/ordered"},
+                                   "denominator": {"source": "score", "pointer": "/cases"}},
+                     "gate": {"operator": ">=", "target": .75, "display": "At least 75%"}}],
+    }
+    manifest.write_text(json.dumps(spec))
+    build = report_builder()
+    output = tmp_path / "report"
+    with pytest.raises(ValueError, match="disagree with the sealed registered decision"):
+        build(manifest, output, tmp_path)
+    assert not output.exists()
+
+    spec["metrics"].append({"name": "Improve over the previous profile", "group": "Advancement",
+                            "detail": "Require one improved measure and no worse measure.",
+                            "candidate": {"value": 0},
+                            "gate": {"operator": "=", "target": 1, "display": "Required"}})
+    manifest.write_text(json.dumps(spec))
+    build(manifest, output, tmp_path)
+    results = json.loads((output / "results.json").read_text())
+    assert results["verdict"] == "miss"
+    assert results["registered_decision"] == {**spec["registered_decision"], "passed": False}
+    assert "Registered gate missed" in (output / "index.html").read_text()
+
+
 def test_native_comparison_report_blinds_all_pairs_and_checks_delivery_pcm(tmp_path, monkeypatch):
     presentation = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation"
     monkeypatch.syspath_prepend(str(presentation))

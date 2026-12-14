@@ -1,4 +1,4 @@
-"""Bind and score frozen native affect development without opening the reserve."""
+"""Bind and score disjoint native affect development and reserve panels."""
 
 import argparse
 import math
@@ -14,7 +14,7 @@ def load(path):
     return read_pinned(path, digest(path))
 
 
-def cohort(plan):
+def cohort(plan, name="development"):
     styles = plan["styles"]
     if not styles or len(set(styles)) != len(styles) or tuple(plan["levels_percent"]) != LEVELS:
         raise ValueError("Unexpected direction or strength registration")
@@ -45,25 +45,47 @@ def cohort(plan):
             raise ValueError("Development would read a reserve Parquet row group")
         actors.update(seen_actors)
         row_groups.update(seen_groups)
-    return {row["id"]: row for row in development}
+    return {row["id"]: row for row in plan["cohorts"][name]}
 
 
-def freeze(out, hold):
+def freeze(out, hold, name="development"):
     plan = load(hold)
-    cases = cohort(plan)
+    cases = cohort(plan, name)
     if any(digest(Path(path)) != expected for path, expected in plan["sources"].items()):
         raise ValueError("A registered source metadata receipt changed")
     write_json(out / "panel.json", [[ident, "en", row["text"]] for ident, row in cases.items()])
     write_json(out / "human" / "registration.json", {
-        "scope": "Reader- and script-disjoint development following verified optimizer selection",
+        "scope": f"Reader- and script-disjoint {name} after verified checkpoint qualification",
+        "cohort": name,
         "hold_sha256": digest(hold), "revision": plan["revision"], "style_order": ["neutral", *plan["styles"]],
-        "development_triplets": len(cases), "cases": list(cases.values()),
+        "registered_cases": len(cases), "development_triplets": len(cases), "cases": list(cases.values()),
     })
 
 
-def ready(out, hold, fit, source):
+def verify_development(decision, hold_pin, fit_pin, condition):
+    required = {"strength_order", "zero_pcm", "whisper_words", "ctc_words"}
+    if (decision["passed_development_screen"] is not True or decision["gates"].keys() != required
+            or any(decision["gates"][gate] is not True for gate in required)
+            or decision["fit_sha256"] != fit_pin or decision["hold_sha256"] != hold_pin
+            or decision["condition_sha256"] != condition or decision["reserve_audio_read"] is not False):
+        raise ValueError("A sealed passing development decision for this condition and panel is required")
+
+
+def verify_release(development, hold_pin, fit_pin, condition):
+    seal = development / "qualification.sha256"
+    decision_path = development / "decision.json"
+    matches = [checksum for line in seal.read_text().splitlines()
+               for checksum, _, filename in (line.partition("  "),) if filename == str(decision_path)]
+    if len(matches) != 1:
+        raise ValueError("The development qualification must seal exactly one decision")
+    evidence = read_pinned(decision_path, matches[0])
+    verify_development(evidence, hold_pin, fit_pin, condition)
+    return matches[0]
+
+
+def ready(out, hold, fit, source, name="development", development=None):
     plan = load(hold)
-    cases = cohort(plan)
+    cases = cohort(plan, name)
     registration = load(fit / "registration.json")
     summary = load(fit / "fit/summary.json")
     condition = fit / "fit/conditions.safetensors"
@@ -73,6 +95,14 @@ def ready(out, hold, fit, source):
             or set(summary["styles"]) != set(plan["styles"]) or digest(condition) != condition_pin
             or not preflight["eligible"] or preflight["fresh_held_registration_sha256"] != digest(hold)):
         raise ValueError("The selected condition does not match the frozen holdout and optimizer")
+    hold_pin = digest(hold)
+    fit_pin = digest(fit / "fit/summary.json")
+    release = {}
+    if name == "reserve":
+        if development is None:
+            raise ValueError("Reserve access requires the sealed development receipt")
+        release = {"development": str(development),
+                   "development_decision_sha256": verify_release(development, hold_pin, fit_pin, condition_pin)}
     held_actors = {row["speaker"] for rows in plan["cohorts"].values() for row in rows}
     held_scripts = {row["script_sha256"] for rows in plan["cohorts"].values() for row in rows}
     fit_train_actors = {registration["links"][key]["speaker_id"] for key in registration["groups"]["train"]}
@@ -89,22 +119,26 @@ def ready(out, hold, fit, source):
             row["script_sha256"] in held_scripts for row in selected):
         raise ValueError("The fitting-only acoustic scale has incomplete or overlapping directions")
     expected = [[key, "en", row["text"]] for key, row in cases.items()]
-    if (load(out / "panel.json") != expected or load(out / "human/registration.json")["cases"] != list(cases.values())):
-        raise ValueError("The staged panel differs from the frozen development scripts")
+    staged = load(out / "human/registration.json")
+    if (load(out / "panel.json") != expected or staged["cases"] != list(cases.values())
+            or staged.get("cohort", "development") != name or staged["hold_sha256"] != hold_pin):
+        raise ValueError("The staged panel differs from its frozen scripts or cohort")
     write_json(out / "training-features.json", {"feature_names": scale["features"], "source_sha256": digest(source),
               "train_readers": sorted(fit_train_actors), "scale_source_counts": dict(Counter(row["direction"] for row in selected)),
               "pairs": {"train": [{"acoustic_target": row["contrast"]} for row in selected]}})
-    write_json(out / "access.json", {"scope": "Development only. Reserve Parquet row groups are excluded.",
-              "hold_sha256": digest(hold), "condition_sha256": condition_pin, "fit_sha256": digest(fit / "fit/summary.json")})
+    write_json(out / "access.json", {"scope": f"Frozen {name} only", "cohort": name, "hold_sha256": hold_pin,
+              "condition_sha256": condition_pin, "fit_sha256": fit_pin, **release})
 
 
-def bind(out, hold):
+def bind(out, hold, name="development"):
     plan = load(hold)
-    cases = cohort(plan)
+    cases = cohort(plan, name)
     human = load(out / "human/audio.json")
-    if (load(out / "access.json")["hold_sha256"] != digest(hold)
+    access = load(out / "access.json")
+    split = "dev" if name == "development" else "reserve"
+    if (access["hold_sha256"] != digest(hold) or access.get("cohort", "development") != name
             or human["input_registration_sha256"] != digest(out / "human/registration.json")):
-        raise ValueError("Development access or audio provenance is missing")
+        raise ValueError("The frozen cohort access or audio provenance is missing")
     expected = {(key, style) for key in cases for style in ("neutral", *plan["styles"])}
     actual, manifest = set(), []
     for row in human["audio"]:
@@ -114,16 +148,17 @@ def bind(out, hold):
         if (key not in expected or key in actual or row["speaker"] != cases[ident]["speaker"]
                 or row["script_sha256"] != cases[ident]["script_sha256"] or row["file"] != f"pcm/{path.name}"
                 or digest(path) != row["sha256"]):
-            raise ValueError("A recorded development take failed provenance or completeness")
+            raise ValueError("A recorded take failed provenance or completeness")
         actual.add(key)
-        manifest.append({"id": f"{ident}-{style}", "speaker_id": row["speaker"], "split": "dev",
+        manifest.append({"id": f"{ident}-{style}", "speaker_id": row["speaker"], "split": split,
                          "audio": {"path": path.relative_to(out).as_posix(), "sha256": row["sha256"]}})
     if actual != expected:
         raise ValueError("The matched development audio inventory is incomplete")
     write_json(out / "human-corpus.json", {"samples": manifest})
     panel_pin = digest(out / "panel.json")
     write_json(out / "registration.json", {
-        "scope": "Fresh matched native component development", "seed": plan["seed"], "hold_sha256": digest(hold),
+        "scope": f"Fresh matched native component {name}", "seed": plan["seed"], "hold_sha256": digest(hold),
+        "human_split": split, "cohort": name,
         "source_manifest_sha256": digest(out / "human-corpus.json"),
         "target_source_sha256": digest(out / "training-features.json"),
         "by_style": {style: {"panel": "panel.json", "sha256": panel_pin, "level_panel": "panel.json",
@@ -135,8 +170,8 @@ def bind(out, hold):
     })
 
 
-def evaluate(plan, wave, ctc):
-    cases = cohort(plan)
+def evaluate(plan, wave, ctc, name="development"):
+    cases = cohort(plan, name)
     keys = {(style, ident) for style in plan["styles"] for ident in cases}
     arms = ("stock", *LEVELS)
     expected_ctc = {(style, ident, arm) for style, ident in keys for arm in arms}
@@ -157,7 +192,7 @@ def evaluate(plan, wave, ctc):
     by_style = defaultdict(lambda: defaultdict(Counter))
     for (style, ident), row in indexed.items():
         if set(row["lexical"]) != set(arms) or row["script"] != cases[ident]["script_sha256"]:
-            raise ValueError("A development word score changed its registered strength or script")
+            raise ValueError("A word score changed its registered strength or script")
         for arm, lexical in row["lexical"].items():
             independent = observed[style, ident, arm]
             if lexical["waveform_sha256"] != independent["waveform_sha256"]:
@@ -173,31 +208,39 @@ def evaluate(plan, wave, ctc):
     return gates, by_style
 
 
-def decide(out, hold, fit):
+def decide(out, hold, fit, name="development"):
     plan = load(hold)
     wave, ctc = (load(out / name) for name in ("report.json", "ctc-score.json"))
     fit_file = fit / "fit/summary.json"
     fit_pin = digest(fit_file)
     access = load(out / "access.json")
-    if (wave["fit_sha256"] != fit_pin or access["hold_sha256"] != digest(hold) or access["fit_sha256"] != fit_pin
+    if (access.get("cohort", "development") != name or wave["fit_sha256"] != fit_pin
+            or access["hold_sha256"] != digest(hold) or access["fit_sha256"] != fit_pin
             or wave["registration_sha256"] != digest(out / "registration.json")):
         raise ValueError("The waveform score belongs to a different selected fit or held panel")
-    gates, by_style = evaluate(plan, wave, ctc)
-    write_json(out / "decision.json", {"gates": gates, "passed_development_screen": all(gates.values()),
-               "component_only": True, "reserve_audio_read": False, "hold_sha256": digest(hold), "fit_sha256": fit_pin,
+    release = {}
+    if name == "reserve":
+        prior = verify_release(Path(access["development"]), digest(hold), fit_pin, access["condition_sha256"])
+        if prior != access["development_decision_sha256"]:
+            raise ValueError("The reserve decision must retain its original development release")
+        release = {"development_decision_sha256": prior}
+    gates, by_style = evaluate(plan, wave, ctc, name)
+    write_json(out / "decision.json", {"gates": gates, f"passed_{name}_screen": all(gates.values()),
+               "cohort": name, "component_only": True, "reserve_audio_read": name == "reserve",
+               "hold_sha256": digest(hold), "fit_sha256": fit_pin, **release,
                "condition_sha256": access["condition_sha256"], "word_counts_by_style_and_strength": by_style,
                "waveform_report_sha256": digest(out / "report.json"), "ctc_sha256": digest(out / "ctc-score.json")})
-    manifest(out, plan, fit_file, wave, ctc)
+    manifest(out, plan, fit_file, wave, ctc, name)
 
 
-def manifest(out, plan, fit_file, wave, ctc):
+def manifest(out, plan, fit_file, wave, ctc, name="development"):
     root = fit_file.parent.parent.parent
 
     def point(source, pointer):
         return {"source": source, "pointer": pointer}
 
     metrics = []
-    for name, source, pointer, total, operator, threshold in (
+    for label, source, pointer, total, operator, threshold in (
         ("Ordered strength steps", "delivery", "/overall/adjacent_levels_ordered", "/overall/adjacent_levels_total",
          ">=", plan["minimum_adjacent_strength_order"]),
         ("Exact neutral controls", "delivery", "/overall/zero_pcm_matches", "/overall/zero_pcm_cases", "=", 1),
@@ -208,7 +251,7 @@ def manifest(out, plan, fit_file, wave, ctc):
         metric = {"value": point(source, pointer)}
         if total:
             metric["denominator"] = point(source, total)
-        metrics.append({"group": "Frozen component checks", "name": name, "detail": "Matched native waveform comparison on all registered scripts.",
+        metrics.append({"group": "Frozen component checks", "name": label, "detail": "Matched native waveform comparison on all registered scripts.",
                         "candidate": metric,
                         "gate": {"operator": operator, "target": threshold, "display": f"{operator} {threshold:g}"}})
     for style in plan["styles"]:
@@ -217,7 +260,7 @@ def manifest(out, plan, fit_file, wave, ctc):
                         "detail": "Projection toward the same-reader human reference.", "candidate": {
             "value": point("delivery", f"{base}/adjacent_levels_ordered"),
             "denominator": point("delivery", f"{base}/adjacent_levels_total")}})
-    case = plan["cohorts"]["development"][0]["id"]
+    case = plan["cohorts"][name][0]["id"]
     examples = []
     for row in wave["rows"]:
         if row["case"] != case:
@@ -234,8 +277,8 @@ def manifest(out, plan, fit_file, wave, ctc):
         examples.append({"id": f"{style}-{case}", "reference": row["lexical"]["stock"]["reference"],
                          "direction": style, "tracks": tracks})
     files = {"delivery": out / "report.json", "ctc": out / "ctc-score.json", "decision": out / "decision.json", "fit": fit_file}
-    write_json(out / "report-manifest.json", {"schema": 1, "title": "Phosphor four-direction affect controls",
-              "date": datetime.now(timezone.utc).date().isoformat(), "scope": "Frozen development with disjoint readers and scripts",
+    write_json(out / "report-manifest.json", {"schema": 1, "title": f"Phosphor four-direction affect controls · {name}",
+              "date": datetime.now(timezone.utc).date().isoformat(), "scope": f"Frozen {name} with disjoint readers and scripts",
               "summary": (f"{wave['overall']['adjacent_levels_ordered']} of {wave['overall']['adjacent_levels_total']} ordered steps. "
                           f"Independent CTC scored {ctc['independent_scripts']} scripts."),
               "arms": {"baseline": "Original Talker", "candidate": "Selected native affect conditions"},
@@ -243,10 +286,10 @@ def manifest(out, plan, fit_file, wave, ctc):
                         {"label": "Condition digest", "value": load(fit_file)["best"]["condition_sha256"]}],
               "sources": {name: {"label": name, "path": path.relative_to(root).as_posix(), "sha256": digest(path)}
                           for name, path in files.items()}, "metrics": metrics,
-              "audio": {"selection": "First registered development script at all strengths, original PCM level.", "examples": examples},
+              "audio": {"selection": f"First registered {name} script at all strengths, original PCM level.", "examples": examples},
               "method": ["Same-reader recorded contrast defines strength direction. The acoustic scale uses fitting readers only.",
                          "Whisper and CTC use the same captured sound. Confidence intervals resample whole scripts."],
-              "qualifications": [{"name": "Independent confirmation", "detail": "Reserve, blind preference and clone transfer retain separate gates."},
+              "qualifications": [{"name": "Independent confirmation", "detail": "Blind preference and clone transfer retain separate gates."},
                                  {"name": "Device validation", "detail": "Use Egg or this workstation for physical microphone and speaker tests."}]})
 
 
@@ -257,10 +300,12 @@ if __name__ == "__main__":
     parser.add_argument("--hold", type=Path, required=True)
     parser.add_argument("--fit", type=Path)
     parser.add_argument("--source", type=Path)
+    parser.add_argument("--cohort", choices=("development", "reserve"), default="development")
+    parser.add_argument("--development", type=Path)
     args = parser.parse_args()
     if (args.step in ("ready", "decide") and args.fit is None) or (args.step == "ready" and args.source is None):
         parser.error("This step requires its fit or acoustic source receipt")
-    actions = {"freeze": (freeze, ()), "ready": (ready, (args.fit, args.source)),
-               "bind": (bind, ()), "decide": (decide, (args.fit,))}
+    actions = {"freeze": (freeze, (args.cohort,)), "ready": (ready, (args.fit, args.source, args.cohort, args.development)),
+               "bind": (bind, (args.cohort,)), "decide": (decide, (args.fit, args.cohort))}
     action, inputs = actions[args.step]
     action(args.out, args.hold, *inputs)

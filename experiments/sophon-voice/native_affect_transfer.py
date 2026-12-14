@@ -9,11 +9,8 @@ import numpy as np
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_cadence_response import CLONE_MARGIN
-from qualify_native_affect import evaluate
+from qualify_native_affect import evaluate, verify_development
 from score_native_delivery import LEVELS
-
-
-DEVELOPMENT_GATES = {"strength_order", "zero_pcm", "whisper_words", "ctc_words"}
 
 
 def sealed_json(path, evidence):
@@ -31,15 +28,6 @@ def evidence_files(path):
             raise ValueError(f"Invalid evidence inventory: {path}")
         entries[name] = expected
     return entries
-
-
-def verify_development(decision, hold_pin, fit_pin, condition):
-    gates = decision["gates"]
-    if (decision["passed_development_screen"] is not True or gates.keys() != DEVELOPMENT_GATES
-            or any(gates[gate] is not True for gate in DEVELOPMENT_GATES)
-            or decision["fit_sha256"] != fit_pin or decision["hold_sha256"] != hold_pin
-            or decision["condition_sha256"] != condition or decision["reserve_audio_read"] is not False):
-        raise ValueError("Voice transfer requires a sealed passing development decision for this condition and panel")
 
 
 def release(run, development, fit):

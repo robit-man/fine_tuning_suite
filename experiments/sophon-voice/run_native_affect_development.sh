@@ -8,8 +8,10 @@ out=$1 fit=$2 hold=$3
 model=/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-audio-buffer-recovery.ZssO13/model
 native=/eval/speech-to-speech/environments/sophon-32b-e2e/.venv/bin/python
 cpu=$PWD/.venv-test/bin/python
-stage=parity-native-four-affect-development
-owner=phosphor-voice-esd-four-affect-development
+name=development
+if [[ ${4:-} != --render ]]; then name=${7:-development}; fi
+stage=parity-native-four-affect-$name
+owner=phosphor-voice-esd-four-affect-$name
 export PYTHONPATH="$PWD/experiments/sophon-voice:$PWD:/eval/fine-tuning-suite/sophon-omni-native/dependencies/native-runtime"
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
 sha() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -52,7 +54,7 @@ if [[ ${4:-} == --render ]]; then
     exit 0
 fi
 
-source_dir=$4 fit_unit=$5 mode=${6:-}
+source_dir=$4 fit_unit=$5 mode=${6:-} development=${8:-}
 source experiments/sophon-voice/native_affect_scoring_assets.sh
 phase=
 obs() { python3 -m training_suite.observatory push "$@" >/dev/null || true; }
@@ -70,19 +72,20 @@ finish() {
         detach "$owner"
         if [[ -n $phase ]]; then
             detach "$phase"
-            obs "$phase" status=failed "resources=path:$out" "log=Scoring stopped at exit $code. Inspect the pinned development logs."
+            obs "$phase" status=failed "resources=path:$out" "log=Scoring stopped at exit $code. Inspect the pinned evaluation logs."
         fi
-        obs "$owner" status=failed "resources=path:$out" "log=Frozen development exited $code. Preserve outputs and the sealed reserve."
+        obs "$owner" status=failed "resources=path:$out" "log=Frozen $name exited $code. Preserve outputs and the sealed reserve."
     fi
     exit "$code"
 }
 trap finish EXIT
 attach() {
-    local workflow=$1 title=$2 path=$3 resources=$4 total=$5 pattern=$6 unit=${7:-takes} spec
+    local workflow=$1 title=$2 path=$3 resources=$4 total=$5 pattern=$6 unit=${7:-takes} process=${8:-} spec
     spec=$(jq -nc --arg wf "$workflow" --arg stage "$stage" --arg title "$title" --arg path "$path" \
-        --arg scope "$resources" --argjson total "$total" --arg pattern "$pattern" --arg unit "$unit" \
+        --arg scope "$resources" --argjson total "$total" --arg pattern "$pattern" --arg unit "$unit" --arg process "$process" \
         '{workflow:$wf,stage:$stage,curriculum:"phosphor-voice",kind:"eval",type:"regex",path:$path,title:$title,
-          pattern:$pattern,total:$total,unit:$unit,resources:($scope|split(",")),start_on_progress:true,complete_on_total:false}')
+          pattern:$pattern,total:$total,unit:$unit,resources:($scope|split(",")),start_on_progress:true,complete_on_total:false}
+          + (if $process=="" then {} else {process:$process,on_exit:"running"} end)')
     python3 -m training_suite.observatory attach "$spec" >/dev/null || true
 }
 measure() {
@@ -93,10 +96,15 @@ measure() {
     attach "$phase" "$title" "$out/$file" "cpu,path:$out" "$total" "$pattern"
     "$@" > "$out/$file" 2>&1
     detach "$phase"
-    obs "$phase" status=done "done=$total" "resources=path:$out" "log=Completed. Retained $file in the development receipt."
+    obs "$phase" status=done "done=$total" "resources=path:$out" "log=Completed. Retained $file in the $name receipt."
     phase=
 }
 qualify=("$cpu" experiments/sophon-voice/qualify_native_affect.py)
+cohort_args=(--out "$out" --hold "$hold" --cohort "$name")
+if [[ $name == reserve ]]; then
+    [[ -n $development ]] || { echo 'Reserve evaluation requires a development receipt directory.' >&2; exit 2; }
+    cohort_args+=(--development "$development")
+fi
 verify_plan
 verify_affect_scoring_assets
 regex='^(?P<done>[0-9]+)/(?P<total>[0-9]+) '
@@ -104,10 +112,15 @@ word_takes=$((n*${#styles[@]}))
 directed=$((word_takes*${#arms[@]}))
 reference_takes=$((n*(${#styles[@]}+1)))
 if [[ $mode != --score-only ]]; then
-    obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=waiting title='Qualify four affect directions on fresh development speech' \
+    obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=waiting "title=Qualify four affect directions on fresh $name speech" \
         done=0 "total=$render_total" unit=renders "resources=path:$out" \
-        'log=Waiting for completed optimizer selection. Both fresh held audio cohorts remain sealed.'
+        "log=Waiting for the qualified checkpoint to release the frozen $name panel."
     while systemctl --user is-active --quiet "$fit_unit"; do sleep 15; done
+    if [[ $name == reserve ]] && { [[ ! -s $development/qualification.sha256 ]] ||
+            ! jq -e '.passed_development_screen==true' "$development/decision.json" >/dev/null; }; then
+        obs "$owner" status=skipped 'log=The development gates did not release the independently registered reserve. Its source audio remains sealed.'
+        exit 0
+    fi
     if [[ ! -s $fit/fit-evidence.sha256 ]]; then
         obs "$owner" status=skipped 'log=The native fit ended without sealed optimizer evidence. The two fresh audio cohorts remain sealed.'
         exit 0
@@ -120,11 +133,12 @@ if [[ $mode != --score-only ]]; then
     fi
     condition=$(jq -er '.best.condition_sha256' "$fit/fit/summary.json")
     rg -Fxq -- "$condition  $fit/fit/conditions.safetensors" "$fit/fit-evidence.sha256"
-    "${qualify[@]}" ready --out "$out" --hold "$hold" --fit "$fit" --source "$source_dir/four-affect-targets.json"
-    obs "$owner" status=running "resources=cpu,path:$out" 'log=Selected checkpoint verified. Open only registered development WAVs. Reserve stays sealed.'
-    measure human-references 'Capture exact frozen human development references' "$reference_takes" human/capture.log \
-        '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u "$out/human/capture-development.py"
-    "${qualify[@]}" bind --out "$out" --hold "$hold"
+    "${qualify[@]}" ready "${cohort_args[@]}" --fit "$fit" --source "$source_dir/four-affect-targets.json"
+    obs "$owner" status=running "resources=cpu,path:$out" "log=Checkpoints and cohort release verified. Read only the registered $name takes."
+    measure human-references "Capture exact frozen human $name references" "$reference_takes" human/capture.log \
+        '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u experiments/sophon-voice/capture_native_affect_references.py \
+        --out "$out" --hold "$hold" --cohort "$name"
+    "${qualify[@]}" bind "${cohort_args[@]}"
 
     for ((attempt=1; ; attempt++)); do
         obs "$owner" status=waiting "resources=path:$out" 'log=Waiting for a shared single-GPU lease to render the original Talker.'
@@ -136,11 +150,17 @@ if [[ $mode != --score-only ]]; then
             ledger "Requesting $FIT_MIB MiB on GPU $FIT_INDEX to render $render_total frozen original Talker takes. Peer reservations are preserved."
             logfile="$out/render-$attempt.log"
             touch "$logfile"
-            attach "$owner" 'Render four graded affect controls' "$logfile" "$scope" "$render_total" \
-                '^render (?P<done>[0-9]+)/(?P<total>[0-9]+) ' renders
+            process=$(python3 - "$runner" "$out" <<'PROCESS'
+import re
+import sys
+print(r"^/bin/bash " + re.escape(sys.argv[1]) + " " + re.escape(sys.argv[2]) + r" .* --render GPU-")
+PROCESS
+            )
+            attach "$owner" "Render four graded affect controls on $name" "$logfile" "$scope" "$render_total" \
+                '^render (?P<done>[0-9]+)/(?P<total>[0-9]+) ' renders "$process"
             code=0
             docker gpu run --owner "$owner" --gpu "$FIT_UUID" --vram-mib "$FIT_MIB" --expected-duration 1200 --ttl 120 \
-                --justification 'Frozen reader-disjoint four-direction original Talker development evaluation' \
+                --justification "Frozen reader-disjoint four-direction original Talker $name evaluation" \
                 --ready-timeout 240 --ready-command "test -s '$out/stock/$first/stock/ready.json'" -- \
                 /bin/bash -c 'touch "$1"; shift; exec /bin/bash "$@"' _ "$out/worker-$attempt.started" \
                 "$runner" "$out" "$fit" "$hold" --render "$FIT_UUID" "$FIT_MIB" > "$logfile" 2>&1 || code=$?
@@ -193,11 +213,11 @@ measure ctc 'Score native words on the independent CTC clock' "$((word_takes+dir
     --inputs "$out/ctc-input.json" --inputs-sha256 "$(sha "$out/ctc-input.json")" --out "$out/ctc" --include-word-offsets --progress
 "$cpu" "$out/score-ctc.py" score --out "$out"
 verify_plan
-"${qualify[@]}" decide --out "$out" --hold "$hold" --fit "$fit"
+"${qualify[@]}" decide "${cohort_args[@]}" --fit "$fit"
 "$cpu" experiments/sophon-voice/presentation/build_report.py --manifest "$out/report-manifest.json" \
     --input-root "$(dirname "$(dirname "$out")")" --out "$out/listening-report"
 sha256sum "$out"/{registration.json,access.json,training-features.json,human/audio.json,report.json,ctc-score.json,decision.json,report-manifest.json,listening-report/results.json} > "$out/qualification.sha256"
 status=failed
-if jq -e '.passed_development_screen' "$out/decision.json" >/dev/null; then status="done"; fi
+if jq -e --arg cohort "$name" '.["passed_"+$cohort+"_screen"]' "$out/decision.json" >/dev/null; then status="done"; fi
 obs "$owner" "status=$status" "done=$render_total" "resources=path:$out" \
-    "log=Frozen development decisions sealed. $(jq -c .gates "$out/decision.json"). Reserve and live validation remain separate."
+    "log=Frozen $name decisions sealed. $(jq -c .gates "$out/decision.json"). Live validation retains separate gates."

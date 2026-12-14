@@ -224,7 +224,7 @@ def report(args):
             for role in ("neutral", "directed"):
                 recorded = samples[case[role]]
                 entry = recorded["audio"]
-                if recorded["speaker_id"] != case["actor"] or recorded["split"] != "dev":
+                if recorded["speaker_id"] != case["actor"] or recorded["split"] != plan.get("human_split", "dev"):
                     raise ValueError("timing correspondence used a different human reference actor")
                 human_audio[case[role]] = (args.corpus.parent / entry["path"], entry["sha256"])
     inputs = {**{path: sha for path, sha in human_audio.values()},

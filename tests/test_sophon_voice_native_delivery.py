@@ -1464,9 +1464,11 @@ def test_frozen_affect_keeps_all_four_directions_and_both_word_clocks(frozen_aff
 
 
 def test_native_affect_transfer_requires_the_same_passing_frozen_fit():
-    from native_affect_transfer import DEVELOPMENT_GATES, verify_development
+    from qualify_native_affect import verify_development
 
-    decision = {"gates": dict.fromkeys(DEVELOPMENT_GATES, True), "passed_development_screen": True,
+    gates = ("strength_order", "zero_pcm", "whisper_words", "ctc_words")
+
+    decision = {"gates": dict.fromkeys(gates, True), "passed_development_screen": True,
                 "fit_sha256": "fit", "condition_sha256": "condition", "hold_sha256": "hold", "reserve_audio_read": False}
     verify_development(decision, "hold", "fit", "condition")
     with pytest.raises(ValueError, match="sealed passing development"):
@@ -1497,3 +1499,52 @@ def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_coh
     hold["cohorts"]["development"][0]["script_sha256"] = transcript_digest(sources["two"]["text_verbatim"])
     with pytest.raises(ValueError, match="nonoverlapping enrollments"):
         eligibility(hold, manifest, profiles)
+
+
+def test_reserve_freeze_uses_only_separate_registered_scripts(frozen_affect_cohort, tmp_path):
+    from audit_opening_breath import write_json
+    from qualify_native_affect import freeze
+
+    frozen_affect_cohort.update(sources={}, revision="fixed-revision")
+    hold = tmp_path / "hold.json"
+    write_json(hold, frozen_affect_cohort)
+    out = tmp_path / "reserve"
+    (out / "human").mkdir(parents=True)
+    freeze(out, hold, "reserve")
+    panel = json.loads((out / "panel.json").read_text())
+    reference = json.loads((out / "human/registration.json").read_text())
+    assert [row[0] for row in panel] == [row["id"] for row in frozen_affect_cohort["cohorts"]["reserve"]]
+    assert reference["cohort"] == "reserve" and {row["speaker"] for row in reference["cases"]} == {"reader-r"}
+    assert list((out / "human").iterdir()) == [out / "human/registration.json"]
+
+
+def test_reserve_audio_requires_the_same_passing_development_decision(frozen_affect_cohort, tmp_path):
+    from audit_opening_breath import digest, write_json
+    from capture_native_affect_references import acquire
+    from qualify_native_affect import freeze, verify_release
+
+    frozen_affect_cohort.update(sources={}, revision="fixed-revision")
+    hold = tmp_path / "hold.json"
+    write_json(hold, frozen_affect_cohort)
+    out = tmp_path / "reserve"
+    (out / "human").mkdir(parents=True)
+    freeze(out, hold, "reserve")
+    development = tmp_path / "development"
+    development.mkdir()
+    decision_file = development / "decision.json"
+    decision = {"passed_development_screen": True, "hold_sha256": digest(hold), "fit_sha256": "frozen-fit",
+                "condition_sha256": "frozen-condition", "reserve_audio_read": False,
+                "gates": dict.fromkeys(("strength_order", "zero_pcm", "whisper_words", "ctc_words"), True)}
+    write_json(decision_file, decision)
+    seal = development / "qualification.sha256"
+    seal.write_text(f"{digest(decision_file)}  {decision_file}\n")
+    assert verify_release(development, digest(hold), "frozen-fit", "frozen-condition") == digest(decision_file)
+    write_json(out / "access.json", {"cohort": "reserve", "hold_sha256": digest(hold), "fit_sha256": "frozen-fit",
+               "condition_sha256": "different-condition", "development": str(development),
+               "development_decision_sha256": digest(decision_file)})
+    with pytest.raises(ValueError, match="sealed passing development"):
+        acquire(out, hold, "reserve")
+    assert not (out / "human/original").exists()
+    decision_file.write_text(json.dumps({**decision, "passed_development_screen": False}))
+    with pytest.raises(ValueError, match="digest mismatch"):
+        verify_release(development, digest(hold), "frozen-fit", "frozen-condition")

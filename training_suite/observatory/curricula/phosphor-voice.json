@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 666,
+  "revision": 669,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3050,7 +3050,7 @@
       "title": "Evaluate the normalized guard on original Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 43,
-      "note": "All 312 candidate waveforms are sealed and the broker confirmed release. Zero strength preserved original PCM on both 52-script panels. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The authenticated acoustic report verified 40 original-level tracks. Both CPU word clocks have started."
+      "note": "All 312 candidate waveforms are sealed. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The default intermediate setting missed the Whisper word gate with 134 edits versus 22 neutral over 536 words. Both default recognizers and enrolled CTC finished. The enrolled Whisper readout continues."
     },
     {
       "id": "parity-native-whisper-texture-history",
@@ -3062,9 +3062,9 @@
     {
       "id": "parity-native-whisper-history-opened-replay",
       "title": "Qualify the causal history guard on native Talker waveforms",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 18,
-      "note": "All 312 candidate waveforms are sealed and the shared GPU lease is released. Default passed the development checks: 51/52 ordered strengths and strongest CTC/Whisper edits of 52/27 versus 47/22 neutral over 536 words. Enrolled ordered 38/52 against 39 required and its word clocks continue. Both voices retain 156 pinned byte-identical inputs and 104 freshly decoded recordings."
+      "note": "Both recognizers scored all 520 recordings. Default passed with 51/52 ordered strengths and strongest CTC/Whisper edits of 52/27 versus 47/22 neutral over 536 words. Enrolled passed both word checks with strongest edits of 55/25 versus 57/28 neutral, but ordered 38/52 against 39 required. Both authenticated listening reports and their share links passed browser verification."
     },
     {
       "id": "parity-native-whisper-confidence-fit",
@@ -3072,6 +3072,27 @@
       "status": "done",
       "estimate_minutes": 4,
       "note": "The 288-record fit reproduced every hard gate count. All three ramps missed the frozen training-only selection rule. The widest raised worst omitted-voice voiced gain from 89.9% to 90.2%, reduced unvoiced protection from 63.4% to 62.2%, and increased stable-span changes from 5.92% to 6.29%. Keep the hard history fit for the active waveform comparison."
+    },
+    {
+      "id": "parity-native-whisper-relative-envelope-fit",
+      "title": "Fit utterance-relative native spectral features across voices",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The 288-record fit reproduced the previous history gate exactly. The 250 ms envelope raised worst omitted-voice recall from 89.9% to 90.9% and unvoiced protection from 63.4% to 66.5%. Stable-span changes fell from 5.92% to 5.80%. All 6,912 streaming packet comparisons were bit-identical and both zero-strength transforms kept the original mels."
+    },
+    {
+      "id": "parity-native-whisper-vocoder-component-preflight",
+      "title": "Compare the CPU vocoder component with original scheduled speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Original CPU HiFT on two fitting scripts across three voices reached 0.18 percentage points median absolute stock voicing difference, with a 7.53-point maximum. Only 3/6 showed the ordered strength response. Two initial attempts stopped on missing environment dependencies. The successful run informs diagnosis and the native Talker waveform remains the strength reference."
+    },
+    {
+      "id": "parity-native-whisper-relative-envelope-opened",
+      "title": "Evaluate the relative-envelope guard on original Talker waveforms",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "note": "The default and enrolled 52-script panels use the same frozen baseline, strengths, seed, recognizers and thresholds. The 312-render replay is registered. Neural Commits has inference priority on GPU 2 with a peer estimate of 01:45–02:00 PST for the current window. Check the ledger and broker before requesting the 8,500 MiB share."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

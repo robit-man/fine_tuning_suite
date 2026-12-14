@@ -130,6 +130,10 @@ Use `compare_whisper_guard_history.py` with the same fitting registration to com
 
 Use `fit_whisper_guard_confidence.py` with the pinned history fit and fitting registration when testing continuous gain. Reproduce the hard history coefficients and omitted-voice counts before comparing ramps. The fitting test measures retained voiced gain, protection of unvoiced frames and gain variation in stable spans. Native ordered strengths and both word gates still require original Talker waveforms.
 
+Use `fit_whisper_guard_relative_envelope.py` with the pinned fitting registration, exact history receipt and original spectral plan to compare utterance-relative features at 250, 500 and 1,000 ms. Report the previous guard alongside each fit and preserve the original active-frame denominator. The envelope updates only on active original mel frames. For a candidate that meets the training rule, verify packet equality and exact neutral mels before replaying the frozen default and enrolled voice panels with both word recognizers.
+
+Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.
+
 When a native replay preserves its original control WAVs, use `reuse_native_word_clocks.py prepare` with the sealed prior decision to stage the new inputs. Decode both new catalogs with the same pinned models and settings, then run `reuse_native_word_clocks.py merge` with the reuse plan digest before scoring the full catalogs. The merge preserves which inputs were decoded in each run. The report shows the reused counts alongside full coverage. Run `observe_whisper_comparison.py --fresh-only` with the new recording count and the separate `--reference-takes` count from the timing receipts.
 
 ## Run the live lab

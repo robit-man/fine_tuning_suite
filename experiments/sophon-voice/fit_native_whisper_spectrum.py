@@ -18,7 +18,19 @@ from probe_native_whisper_excitation import (
     wav,
 )
 from sklearn.linear_model import Ridge
-from whisper_guard_features import BAND_TEXTURE, BAND_TEXTURE_HISTORY, FEATURE_WIDTHS, HISTORY_FRAMES, band_texture, with_history
+from whisper_guard_features import (
+    BAND_TEXTURE,
+    BAND_TEXTURE_HISTORY,
+    BAND_TEXTURE_RELATIVE_ENVELOPE,
+    ENVELOPE_TIMES_MS,
+    FEATURE_WIDTHS,
+    HISTORY_FRAMES,
+    MEL_FRAME_MS,
+    EnvelopeState,
+    band_texture,
+    difference,
+    with_history,
+)
 
 from training_suite.evals.transcription import word_error_rate
 
@@ -28,6 +40,7 @@ class SpectralStreamState:
     previous_shape: np.ndarray | None = None
     peak_level: float = -float("inf")
     guard_history: np.ndarray | None = None
+    guard_envelope: EnvelopeState | None = None
 
 
 class WhisperVoicingGuard:
@@ -36,10 +49,18 @@ class WhisperVoicingGuard:
         if self.feature not in FEATURE_WIDTHS:
             raise ValueError("Unknown causal mel feature in the fitted whisper guard")
         self.history_frames = None
-        if self.feature == BAND_TEXTURE_HISTORY:
+        self.envelope_decay = None
+        if self.feature in (BAND_TEXTURE_HISTORY, BAND_TEXTURE_RELATIVE_ENVELOPE):
             self.history_frames = receipt["history_frames"]
             if type(self.history_frames) is not int or self.history_frames not in HISTORY_FRAMES:
                 raise ValueError("Invalid whisper guard lookback")
+        if self.feature == BAND_TEXTURE_RELATIVE_ENVELOPE:
+            time_ms = receipt["envelope_time_ms"]
+            self.floor = float(receipt["activity_floor_log_mel"])
+            self.margin = float(receipt["inactive_log_mel_margin"])
+            if type(time_ms) is not int or time_ms not in ENVELOPE_TIMES_MS or not np.isfinite([self.floor, self.margin]).all():
+                raise ValueError("Invalid whisper guard envelope calibration")
+            self.envelope_decay = np.exp(-MEL_FRAME_MS / time_ms)
         gate = receipt["gate"]
         self.coef = np.asarray(gate["coef"], dtype=np.float64)
         self.intercept = float(gate["intercept"])
@@ -49,15 +70,24 @@ class WhisperVoicingGuard:
         ):
             raise ValueError("Invalid fitted whisper guard")
 
-    def __call__(self, features, *, state=None):
+    def __call__(self, features, *, state=None, levels=None):
         if self.feature == BAND_TEXTURE:
             features = band_texture(features)
         elif self.history_frames is not None:
             texture = band_texture(np.ascontiguousarray(features))
             previous = None if state is None else state.guard_history
-            features, history = with_history(texture, self.history_frames, previous)
+            contextual, history = with_history(texture, self.history_frames, previous)
             if state is not None:
                 state.guard_history = history
+            if self.envelope_decay is not None:
+                if levels is None:
+                    raise ValueError("The relative spectral envelope requires the original frame levels")
+                envelope = state.guard_envelope if state is not None and state.guard_envelope is not None else EnvelopeState()
+                relative = difference(features[:, :80], levels, self.envelope_decay, self.floor, self.margin, envelope)
+                contextual = np.column_stack((contextual, relative))
+                if state is not None:
+                    state.guard_envelope = envelope
+            features = contextual
         scores = np.einsum("fi,i->f", features, self.coef, dtype=np.float64) + self.intercept
         return scores >= self.threshold
 
@@ -160,7 +190,7 @@ def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_f
         cutoff = np.maximum(peak - inactive_margin, causal_floor)
     change[level < cutoff] = 0.
     if guard is not None:
-        retained = guard(features, state=state) if isinstance(guard, WhisperVoicingGuard) else guard(features)
+        retained = guard(features, state=state, levels=level) if isinstance(guard, WhisperVoicingGuard) else guard(features)
         change[~retained] = 0.
     return torch.from_numpy((original + strength * change).T.astype(np.float32))
 

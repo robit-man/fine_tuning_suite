@@ -31,9 +31,7 @@ def load_bank(bank, registry, reference):
     return scripts, stock_file, mel_file, zip(takes, mels["rows"], strict=True)
 
 
-def samples(registry):
-    features = {frames: [] for frames in (0, *HISTORY_FRAMES)}
-    labels, groups, voices, stable = [], [], [], []
+def native_examples(registry):
     reference, used = None, set(registry["reserved_voices"])
     names = [bank["name"] for bank in registry["conditioning_banks"]]
     if len(names) < 3 or len(set(names)) != len(names):
@@ -55,17 +53,26 @@ def samples(registry):
                 raise ValueError(f"PCM and mel frame counts differ for {name}/{take['id']}")
             truth, active = stock_labels(pcm, len(matrix))
             # Match the reduction order of the established active-row projection.
-            texture = band_texture(np.ascontiguousarray(frame_context(matrix)))
-            features[0].append(texture[active])
-            for frames in HISTORY_FRAMES:
-                contextual, _ = with_history(texture, frames)
-                features[frames].append(contextual[active])
-            same = np.r_[False, active[1:] & active[:-1] & (truth[1:] == truth[:-1])]
-            stable.append(same[active])
-            labels.append(truth[active])
-            groups.append(np.full(np.count_nonzero(active), group))
-            voices.append(np.full(np.count_nonzero(active), name))
+            context = np.ascontiguousarray(frame_context(matrix))
+            levels = np.ascontiguousarray(matrix).mean(axis=1)
+            yield name, group, context, levels, truth, active
             print(f"{group + 1}/{len(reference)} native stock labels for {name}", flush=True)
+
+
+def samples(registry):
+    features = {frames: [] for frames in (0, *HISTORY_FRAMES)}
+    labels, groups, voices, stable = [], [], [], []
+    for name, group, context, _, truth, active in native_examples(registry):
+        texture = band_texture(context)
+        features[0].append(texture[active])
+        for frames in HISTORY_FRAMES:
+            contextual, _ = with_history(texture, frames)
+            features[frames].append(contextual[active])
+        same = np.r_[False, active[1:] & active[:-1] & (truth[1:] == truth[:-1])]
+        stable.append(same[active])
+        labels.append(truth[active])
+        groups.append(np.full(np.count_nonzero(active), group))
+        voices.append(np.full(np.count_nonzero(active), name))
     banks = {frames: np.concatenate(rows) for frames, rows in features.items()}
     return banks, *(np.concatenate(records) for records in (labels, groups, voices, stable))
 

@@ -789,6 +789,19 @@ def test_whisper_voicing_texture_history_is_exact_across_packet_boundaries():
         assert np.array_equal(expected[:, :176], texture)
 
 
+def test_whisper_relative_envelope_is_causal_and_ignores_inactive_frames():
+    from whisper_guard_features import EnvelopeState, difference
+
+    shapes = np.array([[10., -10.], [1., -1.], [3., -3.], [-10., 10.], [4., -4.]], dtype=np.float32)
+    levels = np.array([-10., -1., -1., -10., -1.])
+    whole = difference(shapes, levels, .5, -9.5, 5., EnvelopeState())
+    state = EnvelopeState()
+    pieces = [difference(shapes[start:end], levels[start:end], .5, -9.5, 5., state)
+              for start, end in ((0, 2), (2, 4), (4, 5))]
+    assert np.array_equal(whole, np.concatenate(pieces))
+    assert np.array_equal(whole, [[0., 0.], [0., 0.], [2., -2.], [0., 0.], [2., -2.]])
+
+
 def test_ravdess_grade_order_requires_two_supported_intervals():
     from prepare_ravdess_listener_grades import permutation_p, rank_group
 

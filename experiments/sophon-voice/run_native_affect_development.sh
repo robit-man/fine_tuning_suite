@@ -17,7 +17,7 @@ if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
     stage=parity-native-four-affect-calibrated-$name
 fi
 qualification=${AFFECT_QUALIFICATION_LABEL:-}
-if [[ $qualification == graded || $qualification == graded-guarded ]]; then
+if [[ $qualification == graded || $qualification == graded-guarded || $qualification == mel-batch ]]; then
     owner=$owner-$qualification
     stage=parity-native-four-affect-$qualification-$name
 fi
@@ -180,7 +180,7 @@ if [[ $mode != --score-only ]]; then
         obs "$owner" status=waiting "resources=path:$out" 'log=Waiting for a shared single-GPU lease to render the original Talker.'
         docker gpu discover > "$out/broker-$attempt.json"
         if jq -e '.available and (.gpu_health.admission_blocked|not) and (.inference_hold.active|not)' "$out/broker-$attempt.json" >/dev/null &&
-            placement=$(python3 -m training_suite.observatory fit --want 8500 --floor 7600 --gpus 0,1,2 --shell); then
+            placement=$(python3 -m training_suite.observatory fit --want 8500 --floor 7600 --gpus "${AFFECT_QUALIFICATION_GPUS:-0,1,2}" --shell); then
             eval "$placement"
             scope="gpu:$FIT_INDEX,lease:$owner,path:$out"
             ledger "Requesting $FIT_MIB MiB on GPU $FIT_INDEX to render $render_total frozen original Talker takes. Peer reservations are preserved."

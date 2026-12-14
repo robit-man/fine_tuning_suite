@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 849,
+  "revision": 850,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2821,6 +2821,18 @@
       "title": "Verify the batch-trained condition on 42 held optimizer pairs",
       "status": "waiting",
       "note": "Start only after the original fitting waveform review seals a winner. Render the selected condition and the guarded reference on the same 42 reader- and script-disjoint pairs. Verify all word clocks and effort without changing the selected condition. Keep independent development and reserve audio closed unless the complete held gate passes."
+    },
+    {
+      "id": "parity-native-four-affect-mel-batch-development",
+      "title": "Qualify the fixed batch-trained voice on frozen development speech",
+      "status": "waiting",
+      "note": "Require the full passing held optimizer decision before opening any registered development audio. Apply the original frozen strength, exact neutral and both word-clock gates to the same sealed candidate."
+    },
+    {
+      "id": "parity-native-four-affect-mel-batch-reserve",
+      "title": "Check the batch-trained voice on the independent reserve",
+      "status": "waiting",
+      "note": "Open the reserved recordings only after the frozen development decision passes for the exact same checkpoint. Blind listening, clone transfer, cross-provider comparison and physical conversation remain separate release requirements."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

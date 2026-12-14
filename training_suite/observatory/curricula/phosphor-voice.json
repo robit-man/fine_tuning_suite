@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 626,
+  "revision": 628,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2644,9 +2644,23 @@
     {
       "id": "parity-native-four-affect-context-gain",
       "title": "Test whether pre-synthesis text state predicts affect strength response",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 4,
-      "note": "Regress the native gain response from verified pre-synthesis text memory in fitting-only, reader-disjoint folds. Compare with the fixed per-direction gain schedule and retain all 96 ordered steps. The test informs the next model fit and leaves the independent source cohorts sealed."
+      "note": "Held-reader text-state prediction tied the fixed schedule at 58/96. Anger changed from 15/24 to 16/24 and happiness from 9/24 to 12/24. Sadness fell from 16/24 to 13/24 and surprise from 18/24 to 17/24. No text-conditioned gain selector advanced."
+    },
+    {
+      "id": "parity-native-four-affect-graded-fit",
+      "title": "Fit nonlinear affect conditions at three strengths",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Warm-start the selected four-direction fit and learn how each conditioning direction bends with strength. Fit .5, 1 and 1.5 against paired Talker latent targets on the 113 training examples. Hold 60 optimizer validation examples fixed and require both native lexical replay losses to hold at each strength. Generated audio qualification remains separate."
+    },
+    {
+      "id": "parity-native-four-affect-graded-development",
+      "title": "Qualify the graded Talker candidate on recorded development speech",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Run only if the graded optimizer seals a selected checkpoint. Render the same registered development panel at the unchanged requested strengths and retain exact neutral PCM, acoustic order, both independent word clocks and all misses. The reserve remains sealed until this exact checkpoint passes."
     },
     {
       "id": "parity-native-four-affect-transfer",

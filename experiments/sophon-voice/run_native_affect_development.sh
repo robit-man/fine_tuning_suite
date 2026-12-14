@@ -16,6 +16,10 @@ if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
     owner=$owner-calibrated
     stage=parity-native-four-affect-calibrated-$name
 fi
+if [[ ${AFFECT_QUALIFICATION_LABEL:-} == graded ]]; then
+    owner=$owner-graded
+    stage=parity-native-four-affect-graded-$name
+fi
 export PYTHONPATH="$PWD/experiments/sophon-voice:$PWD:/eval/fine-tuning-suite/sophon-omni-native/dependencies/native-runtime"
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
 sha() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -68,6 +72,7 @@ source_dir=$4 fit_unit=$5 mode=${6:-} development=${8:-}
 source experiments/sophon-voice/native_affect_scoring_assets.sh
 phase=
 obs() { python3 -m training_suite.observatory push "$@" >/dev/null || true; }
+stage_status() { python3 -m training_suite.observatory stage phosphor-voice "$stage" "$@" >/dev/null || true; }
 detach() { python3 -m training_suite.observatory detach "$1" >/dev/null || true; }
 ledger() {
     { flock -x 8
@@ -85,6 +90,9 @@ finish() {
             obs "$phase" status=failed "resources=path:$out" "log=Scoring stopped at exit $code. Inspect the pinned evaluation logs."
         fi
         obs "$owner" status=failed "resources=path:$out" "log=Frozen $name exited $code. Preserve outputs and the sealed reserve."
+        if [[ ${AFFECT_QUALIFICATION_LABEL:-} == graded ]]; then
+            stage_status status=failed "note=Frozen $name exited $code before sealing all decisions."
+        fi
     fi
     exit "$code"
 }
@@ -247,3 +255,6 @@ status=failed
 if jq -e --arg cohort "$name" '.["passed_"+$cohort+"_screen"]' "$out/decision.json" >/dev/null; then status="done"; fi
 obs "$owner" "status=$status" "done=$render_total" "resources=path:$out" \
     "log=Frozen $name decisions sealed. $(jq -c .gates "$out/decision.json"). Live validation retains separate gates."
+if [[ ${AFFECT_QUALIFICATION_LABEL:-} == graded ]]; then
+    stage_status "status=$status" "note=Frozen graded $name decisions sealed. $(jq -c .gates "$out/decision.json")."
+fi

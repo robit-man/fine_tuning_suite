@@ -10,6 +10,7 @@ from safetensors.torch import load_file
 import torch
 
 from hift_reference_oracle import verify
+from training_suite.training.sophon_voice.affect_strength import apply_strength
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import capture_targets, read_panel
 
@@ -35,11 +36,19 @@ def run(args):
             raise ValueError("the learned condition does not match the audited voice or selected style")
         checkpoint = args.summary.parent / "conditions.safetensors"
         verify(checkpoint, best["condition_sha256"])
-        vectors = load_file(checkpoint)["global_condition"]
+        tensors = load_file(checkpoint)
+        vectors = tensors["global_condition"]
+        curvature = tensors.get("strength_curvature")
         width = audit["representation"]["talker_hidden_width"]
         if vectors.shape != (len(fit["styles"]), width) or not torch.isfinite(vectors).all():
             raise ValueError("unexpected native delivery condition shape or values")
-        condition = vectors[fit["styles"].index(args.style)].float().contiguous() * args.strength
+        if bool(fit.get("graded_latent_strengths")) != (curvature is not None):
+            raise ValueError("the fitted strength representation differs from the condition tensors")
+        if curvature is not None and (curvature.shape != vectors.shape or not torch.isfinite(curvature).all()):
+            raise ValueError("unexpected strength curvature shape or values")
+        index = fit["styles"].index(args.style)
+        condition = apply_strength(vectors[index].float().contiguous(), args.strength,
+                                   curvature[index].float().contiguous() if curvature is not None else None)
         identity.update(arm=f"{args.style}-{round(args.strength * 100)}", delivery_style=args.style,
                         delivery_strength=args.strength, overlay_sha256=best["condition_sha256"],
                         delivery_fit_sha256=args.summary_sha256,

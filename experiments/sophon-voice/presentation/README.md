@@ -33,6 +33,8 @@ Use `whisper_held_report.py` after both native word clocks seal the held checkpo
 
 For a new held comparison, set `--title`, `--baseline-label` and `--candidate-label` to distinguish the exact scope and checkpoint arms. Verify the same five audio tracks per admitted script through the browser and verify the authenticated report and Copy share link before sharing the archive.
 
+Create independent scorer logs before starting both processes and their progress attachments. Show CTC and Whisper separately so a quick CTC finish cannot distort the Whisper ETA. If a scorer fails after verified GPU release, verify the sealed render registration, original waveform digests and catalogs, then rerun the incomplete CPU clocks against those same WAVs. Preserve the original failure log and the registered gate.
+
 Attach Observatory render progress to `comparison/*/*-replay.wav` for native captures with exact replay. Each completed prompt and arm has one matched replay file. The worker also writes the original WAV, so a glob that includes both files doubles the visible progress.
 
 For a sealed native reply comparison, run [the source attribution audit](../../phosphor-prism/audit_native_reply_attribution.py) on the paired instruction-copy audit, evaluation journal, native report and input registration. Pass its result and the unchanged qualification decision to [`native_reply_attribution_report.py`](native_reply_attribution_report.py) with both SHA-256 digests. Publish the aggregate report on the authenticated archive route. It excludes raw system instructions and response text, and covers generated reply text before synthesis.

@@ -19,6 +19,7 @@ from torch.utils.checkpoint import checkpoint
 
 from fit_talker_code_targets import emit
 from hift_reference_oracle import sha256, verify
+from training_suite.training.sophon_voice import affect_strength
 from training_suite.training.sophon_voice.analysis_encoder import _atomic, _json
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
@@ -27,16 +28,20 @@ from training_suite.training.sophon_voice.talker import refine_from_zero, teache
 
 GUARDED_PITCH_STRENGTHS = (.5, 1., 1.5)
 PITCH_REPLAY_GUARDS = ("replay_code_loss", "replay_opening_code_loss", "pitch_near_mean_abs_shift_st")
+GRADED_STRENGTHS = (.5, 1., 1.5)
+LEXICAL_GUARDS = ("replay_code_loss", "replay_opening_code_loss")
 
 
 class DeliveryConditions(nn.Module):
     """Learn style inputs and a small residual in the Talker's global condition space."""
 
-    def __init__(self, model, style_count):
+    def __init__(self, model, style_count, *, graded=False):
         super().__init__()
         inputs = model.para_up[0].in_features
         self.prototypes = nn.Parameter(torch.zeros(style_count, inputs, device=model.mu.device))
         self.residual = nn.Parameter(torch.zeros(style_count, model.bos.numel(), device=model.mu.device))
+        if graded:
+            self.curvature = nn.Parameter(torch.zeros_like(self.residual))
 
     def forward(self, model):
         baseline = model.para_up(torch.zeros_like(self.prototypes[:1]))
@@ -125,12 +130,14 @@ def projected_frames(model, spec, decoded, *, training):
             else native_refinement(hidden, base))
 
 
-def objective(model, spec, adapter, example, condition, *, training, pitch=None, separate_native=False):
+def objective(model, spec, adapter, example, condition, *, training, pitch=None, separate_native=False,
+              neutral_anchor=None, strength=1.):
     target, memory, codes, clock = example
     frames, memory, codes = (tensor.cuda() for tensor in (target, memory, codes))
     decoded, actual = decode(model, spec, frames, memory, clock, clock["training_target_cursors"], condition)
     predicted = projected_frames(model, spec, decoded, training=training)
-    latent = F.smooth_l1_loss(predicted / model.sd, frames / model.sd)
+    target_frames = frames if neutral_anchor is None else torch.lerp(neutral_anchor.to(frames), frames, strength)
+    latent = F.smooth_l1_loss(predicted / model.sd, target_frames / model.sd)
     logits, _, _ = emit(adapter, predicted, len(codes))
     lexical = F.cross_entropy(logits, codes)
     advance = decoded.advance_logits[0, :-1].softmax(-1) @ torch.arange(model.adv.out_features, device="cuda").float()
@@ -292,6 +299,7 @@ def fit(args):
     phrase_waveform_guard = getattr(args, "phrase_waveform_guard", None)
     phrase_batch = getattr(args, "phrase_batch", None)
     guarded_pitch = getattr(args, "guarded_native_pitch", False)
+    graded = getattr(args, "graded_latent_response", False)
     condition_space = phrase_balance or guarded_pitch
     phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
     phrase_error_options = {"absolute_error": True} if phrase_absolute_error else {}
@@ -329,7 +337,7 @@ def fit(args):
         import native_phrase_delivery as acoustic_phrase
 
         phrase = acoustic_phrase.read_phrase_inputs(args, rows, links, groups, styles, core)
-    controls = DeliveryConditions(model, len(styles))
+    controls = DeliveryConditions(model, len(styles), graded=graded)
     if args.initial_fit:
         initialize_conditions(controls, args, audit, styles)
     if phrase_group_diagnostic:
@@ -392,6 +400,9 @@ def fit(args):
     if guarded_pitch:
         contract.update(guarded_native_pitch_strengths=list(GUARDED_PITCH_STRENGTHS),
                         guarded_native_pitch_validation=list(PITCH_REPLAY_GUARDS))
+    if graded:
+        contract.update(graded_latent_strengths=list(GRADED_STRENGTHS), graded_lexical_guards=list(LEXICAL_GUARDS),
+                        strength_implementation_sha256=sha256(Path(affect_strength.__file__)))
     if phrase_fit:
         contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
                         phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
@@ -490,6 +501,14 @@ def fit(args):
             metrics.update(waveform.measure(key, mel, anchor.original_mel, phrase.targets[key][1], training=training))
         return loss, metrics
 
+    @lru_cache(maxsize=6)
+    @torch.no_grad()
+    def neutral_latent_anchor(key):
+        frames, memory, _, clock = sources[key]
+        decoded, _ = decode(model, model_module, frames.cuda(), memory.cuda(), clock,
+                            clock["training_target_cursors"], None)
+        return projected_frames(model, model_module, decoded, training=False)
+
     def evaluate_case(key, condition, *, training, waveform=None, strength=1.):
         anchor = word_pitch_anchor(key)
         pitch = None
@@ -497,7 +516,9 @@ def fit(args):
             def pitch(predicted):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training,
                                                  **phrase_error_options)
+        neutral = neutral_latent_anchor(key) if graded and strength != 1 else None
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
+                                neutral_anchor=neutral, strength=strength,
                                 separate_native=bool(condition_space or phrase_group_diagnostic or waveform is not None))
         if args.native_replay:
             native, reference, anchor = replay[key]
@@ -543,10 +564,20 @@ def fit(args):
     def train_case(key):
         style = links[key]["style"]
         style_index = by_style[style]
+        scale = len(groups["train"]) / (len(styles) * weights[style])
+        if graded:
+            values = []
+            for strength in GRADED_STRENGTHS:
+                vector = affect_strength.apply_strength(controls(model)[style_index], strength, controls.curvature[style_index])
+                loss, _ = evaluate_case(key, vector, training=True, strength=strength)
+                value = scale * (loss + .02 * vector.square().mean()) / len(GRADED_STRENGTHS)
+                value.backward()
+                values.append(value.detach())
+            norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
+            return torch.stack(values).sum(), {"decision": "apply", "gradient_norm": float(norm)}
         condition = controls(model)[style_index]
         if condition_space:
             condition = condition.detach().requires_grad_()
-        scale = len(groups["train"]) / (len(styles) * weights[style])
         regularization = .02 * condition.square().mean()
         if guarded_pitch:
             value, direction, decision = train_guarded_pitch(key, condition, regularization)
@@ -660,6 +691,21 @@ def fit(args):
     @torch.no_grad()
     def score(validation_pass, update):
         tables = {"candidate": controls(model)}
+        if graded:
+            metrics = {strength: Counter() for strength in GRADED_STRENGTHS}
+            keys = groups["validation"]
+            for index, key in enumerate(keys, 1):
+                style = by_style[links[key]["style"]]
+                for strength in GRADED_STRENGTHS:
+                    vector = affect_strength.apply_strength(tables["candidate"][style], strength, controls.curvature[style])
+                    loss, terms = evaluate_case(key, vector, training=False, strength=strength)
+                    metrics[strength].update({name: float(value) for name, value in terms.items()})
+                    metrics[strength]["loss"] += float(loss)
+                print(json.dumps({"phase": "validation", "update": update, "done": index, "total": len(keys), "key": key}),
+                      flush=True)
+            by_strength = {str(strength): score_summary(values, len(keys)) for strength, values in metrics.items()}
+            return {**by_strength["1.0"], "graded_response": by_strength,
+                    "loss": sum(values["loss"] for values in by_strength.values()) / len(by_strength)}
         if not guarded_pitch:
             return score_conditions(tables, validation_pass=validation_pass, validation_update=update)["candidate"]
         at_strength = {strength: score_conditions(tables, validation_update=update, strength=strength)["candidate"]
@@ -784,17 +830,26 @@ def fit(args):
                 for strength, fields in observed["pitch_replay_guards"].items() for key in PITCH_REPLAY_GUARDS
             )
         improves_phrase = not phrase_fit or all(observed[name] < previous[name] for name in acoustic_phrase.ERROR_FIELDS)
-        if observed["loss"] < previous["loss"] and improves_pitch and improves_phrase:
+        preserves_words = not graded or all(
+            fields[key] <= progress["baseline"]["graded_response"][strength][key]
+            for strength, fields in observed["graded_response"].items() for key in LEXICAL_GUARDS
+        )
+        if observed["loss"] < previous["loss"] and improves_pitch and improves_phrase and preserves_words:
             with torch.no_grad():
                 states = controls(model).detach().cpu().contiguous()
             progress["best"] = {"epoch": epoch + 1, "metrics": observed, "states": states}
+            if graded:
+                progress["best"]["curvature"] = controls.curvature.detach().cpu().contiguous()
         progress.update(epoch=epoch + 1, step=0)
         save_training_state(checkpoint_path, contract, controls, optimizer, progress)
     best = progress["best"]
     accepted = None
     if best is not None:
         path = args.out / "conditions.safetensors"
-        _atomic(path, lambda file: file.write(save({"global_condition": best["states"]})))
+        tensors = {"global_condition": best["states"]}
+        if graded:
+            tensors["strength_curvature"] = best["curvature"]
+        _atomic(path, lambda file: file.write(save(tensors)))
         accepted = {"epoch": best["epoch"], "metrics": best["metrics"], "condition_sha256": sha256(path)}
         _json(args.out / "best.json", accepted)
     summary = {**contract, "baseline": progress["baseline"], "epochs": progress["history"], "best": accepted}
@@ -833,6 +888,8 @@ if __name__ == "__main__":
     cli.add_argument("--native-pitch-trajectories-sha256")
     cli.add_argument("--guarded-native-pitch", action="store_true",
                      help="Train emitted strength levels with common descent for pitch and lexical replay")
+    cli.add_argument("--graded-latent-response", action="store_true",
+                     help="Train a nonlinear graded condition with paired native latent targets and lexical replay")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
@@ -887,8 +944,10 @@ if __name__ == "__main__":
     if bool(options.phrase_balance) != bool(options.phrase_balance_sha256) or (
             options.phrase_balance and (not options.phrase_fit or options.phrase_gradient_diagnostic or options.checkpoint_review)):
         cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")
+    if options.graded_latent_response and (not options.lexical_replay or options.pitch_targets or options.checkpoint_review):
+        cli.error("graded latent response requires native lexical replay and its own fitting run")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
-            options.native_pitch_trajectories or options.phrase_fit):
+            options.native_pitch_trajectories or options.phrase_fit or options.graded_latent_response):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")
     if bool(options.checkpoint_review) != bool(options.checkpoint_review_sha256) or (
             options.checkpoint_review and (not (options.native_pitch_trajectories or options.phrase_fit) or options.resume)):

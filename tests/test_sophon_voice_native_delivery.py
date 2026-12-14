@@ -1535,6 +1535,21 @@ def test_native_affect_applied_gain_keeps_registered_requested_arms():
     assert delivery_strength(registration, "surprise", "0") == 0
 
 
+def test_graded_affect_response_preserves_original_zero_and_unit_anchors():
+    torch = pytest.importorskip("torch")
+    from training_suite.training.sophon_voice.affect_strength import apply_strength
+
+    base = torch.tensor([-2., 1.])
+    curvature = torch.tensor([1., 2.], requires_grad=True)
+    assert torch.equal(apply_strength(base, 0, curvature), apply_strength(base, 0))
+    assert torch.equal(apply_strength(base, 1, curvature), base)
+    assert torch.equal(apply_strength(base, .5, curvature), torch.tensor([-1.25, 0.]))
+    high = apply_strength(base, 1.5, curvature)
+    assert torch.equal(high, torch.tensor([-2.25, 3.]))
+    high.sum().backward()
+    assert torch.equal(curvature.grad, torch.tensor([.75, .75]))
+
+
 def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_cohort):
     pytest.importorskip("torch")
     pytest.importorskip("safetensors")

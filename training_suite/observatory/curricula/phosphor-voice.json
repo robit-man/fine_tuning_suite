@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 769,
+  "revision": 774,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3470,6 +3470,34 @@
       "title": "Align native, neutral and whisper speech within the same phones",
       "estimate_minutes": 8,
       "note": "Sealed 384 phone lattices from the 128 fitting pairs. Triple agreement on every phone supported 41/128 pairs and 342/5,959 word-clock frames. The same-frame phone alignment and word-linear fits both missed unchanged stock in both actor folds. The original coverage and fit gates missed. No weights were retained."
+    },
+    {
+      "id": "parity-native-whisper-character-aligned-supervision",
+      "status": "failed",
+      "title": "Train whisper delivery against character timings verified on the original speech",
+      "estimate_minutes": 7,
+      "note": "Confirmed identical transcripts and word timing on all 384 inputs. Character alignment retained 127/128 pairs, 758 confirmed words and 5,955/5,959 eligible frames. Learned mel MAE was 0.9275 and 0.9597 versus 0.9220 and 0.9590 with word-linear alignment. Both folds missed the original fit gate. No weights were retained."
+    },
+    {
+      "id": "parity-native-whisper-additional-native-reader-inputs",
+      "status": "done",
+      "title": "Prepare full native content features for four additional whisper readers",
+      "estimate_minutes": 4,
+      "note": "Sealed 60 original content-code and mel inputs from the four additional fitting readers. All mels matched the previously measured features exactly. The 56 inputs over 12 seconds retained full content, with at most 39.9 ms of clock drift across all 60 and six bit-exact shorter reference checks. The baked voice stays pinned."
+    },
+    {
+      "id": "parity-native-whisper-additional-native-reader-capture",
+      "status": "running",
+      "title": "Capture original Talker reconstructions for four additional fitting readers",
+      "estimate_minutes": 5,
+      "note": "Use the pinned baked voice and the original frozen E2 and HiFT on the 60 newly extracted inputs. Preserve original-level waveform and mel hashes for the cross-reader fitting comparison. Coordinate a short GPU 1 scope with Adjacent and keep the Ollama and peer inference GPU 2 scopes undisturbed."
+    },
+    {
+      "id": "parity-native-whisper-native-reader-balanced-fit",
+      "status": "planned",
+      "title": "Test whether additional native readers improve the learned whisper direction",
+      "estimate_minutes": 4,
+      "note": "Test the additional-reader model and the old corpus on common held frames in six fitting-reader folds. Exclude shared scripts before training, including repeated EARS passages across different readers. Require the same native stock and constant controls before preview or independent evaluation."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

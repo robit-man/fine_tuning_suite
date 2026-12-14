@@ -133,6 +133,7 @@ def align(args):
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
     results = []
+    characters_requested = getattr(args, "include_character_offsets", False)
     with torch.inference_mode():
         for row in source["review"]:
             audio_path = args.inputs.parent / row["playback"]["file"]
@@ -144,7 +145,8 @@ def align(args):
             inputs = processor(wav, sampling_rate=processor.feature_extractor.sampling_rate, return_tensors="pt")
             logits = model(**inputs.to(device)).logits[0]
             confidence, labels = logits.softmax(-1).max(-1)
-            hypothesis = processor.tokenizer.decode(labels.tolist(), output_word_offsets=True)
+            hypothesis = processor.tokenizer.decode(labels.tolist(), output_word_offsets=True,
+                                                    output_char_offsets=characters_requested)
             expected = words(row["annotation"])
             prefix_n = min(len(expected), 2)
             matching = prefix_n > 0 and words(hypothesis.text)[:prefix_n] == expected[:prefix_n]
@@ -170,6 +172,15 @@ def align(args):
                         spans.append({"word": terms[0], "start_s": begin * clock, "end_s": end * clock,
                                       "posterior_mean": confidence[begin:end].mean().item()})
                 result.update(seconds=len(audio) / rate, word_spans=spans)
+            if characters_requested:
+                characters = []
+                for item in hypothesis.char_offsets:
+                    symbol = item["char"]
+                    begin, end = (item[key] for key in ("start_offset", "end_offset"))
+                    if symbol.strip() and end > begin:
+                        characters.append({"character": symbol, "start_s": begin * clock, "end_s": end * clock,
+                                           "posterior_peak": confidence[begin:end].max().item()})
+                result["character_spans"] = characters
             results.append(result)
             if args.progress:
                 print(f"{len(results)}/{len(source['review'])} {row['parent']}", flush=True)
@@ -200,6 +211,7 @@ if __name__ == "__main__":
     ctc.add_argument("--gpu")
     ctc.add_argument("--memory-mib", type=int)
     ctc.add_argument("--include-word-offsets", action="store_true")
+    ctc.add_argument("--include-character-offsets", action="store_true")
     ctc.add_argument("--progress", action="store_true")
     ctc.set_defaults(run=align)
     args = parser.parse_args()

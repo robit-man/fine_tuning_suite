@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 691,
+  "revision": 694,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3121,6 +3121,20 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Completed all four omitted-voice fits on 42,821 frames. Each fitting voice's lowest-scored 10% of voiced frames and highest-scored 25% of unvoiced frames received twice the weight before preserving equal label mass. The lowest recall rose from 90.93% to 94.66%, lowest unvoiced protection fell from 66.53% to 49.12%, and stable-span switches rose from 6.72% to 6.73%. The original gates blocked advancement."
+    },
+    {
+      "id": "parity-native-whisper-periodicity-audit",
+      "title": "Measure waveform periodicity where the Whisper guard changed",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Reproduced both guards on 384 original recordings and 42,821 active frames. In the default voice, 478 recovered voiced frames had median autocorrelation 0.499 and 1,168 newly admitted stock-unvoiced frames had median 0.298. In the fourth voice, 2,694 frames protected as stock-unvoiced had 0.887 median, close to 0.891 on 7,526 retained voiced frames. The original labels and gate results are preserved."
+    },
+    {
+      "id": "parity-native-whisper-pitch-range-audit",
+      "title": "Check pitch coverage on the fourth and default fitting voices",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Reproduced the stock decisions on 192 original recordings and 23,344 active frames. Raising the ceiling to 800 Hz recovered 450 default-voice frames and 162 fourth-voice frames. Only 88 default and three fourth-voice recoveries exceeded 475 Hz. The fourth voice still had 1,759 doubly unvoiced interior frames with median waveform autocorrelation 0.920. The upper limit does not account for most of the fourth-voice disagreement."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

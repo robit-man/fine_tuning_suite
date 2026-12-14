@@ -979,6 +979,24 @@ def test_whisper_tail_weight_targets_opposite_ends_without_changing_label_mass()
     np.testing.assert_allclose(weights[[0, 7, 8, 15]], 2. * weights[[1, 6, 9, 14]])
 
 
+def test_whisper_periodicity_uses_original_mel_centers_and_waveform_structure():
+    from audit_whisper_periodicity import MEL_HOP, RATE, waveform_evidence
+
+    samples = np.arange(MEL_HOP * 14)
+    tone = np.sin(2. * np.pi * 180. * samples / RATE)
+    noise = np.random.default_rng(3).normal(size=samples.size)
+    delayed = np.r_[np.zeros(MEL_HOP), tone[:-MEL_HOP]]
+
+    regular, level = waveform_evidence(tone)
+    irregular, _ = waveform_evidence(noise)
+    _, delayed_level = waveform_evidence(delayed)
+
+    assert regular.shape == irregular.shape == level.shape == (14,)
+    assert regular[3:-3].min() > .85
+    assert irregular[3:-3].max() < .2
+    np.testing.assert_allclose(delayed_level[1:10] - delayed_level[7], level[:9] - level[6], atol=1e-7)
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

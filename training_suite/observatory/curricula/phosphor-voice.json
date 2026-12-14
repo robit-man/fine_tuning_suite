@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 759,
+  "revision": 763,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3422,6 +3422,27 @@
       "title": "Compare native excitation mixtures with spectral whisper control",
       "estimate_minutes": 10,
       "note": "All 203 waveform scores are sealed. Stock restoration was byte-exact on 29 cases, and both clocks reused the 87 identical control inputs. The source mixture met the word limits and ordered 2/29 versus 22/29 previous and 5/29 excitation-norm matched. The strongest setting's median paired change in local periodicity stayed below 0.001 in magnitude for both voices. The authenticated report has 28 verified original-level clips."
+    },
+    {
+      "id": "parity-native-whisper-human-codec-oracle",
+      "status": "running",
+      "title": "Verify human whisper supervision through the original codec and vocoder",
+      "estimate_minutes": 28,
+      "note": "Verified 256 native features, including 69 short recordings, and all 512 original-level reconstructions. The broker confirmed GPU 1 release after a normal retry. Acoustic ordering is 95/128 with code-only E2 and 128/128 with measured mel into HiFT, against 127/128 in the human sources. Both word clocks are tracked in the scoring workflows."
+    },
+    {
+      "id": "parity-native-whisper-paired-mel-fit",
+      "status": "failed",
+      "title": "Fit a causal whisper mel residual from matched human readings",
+      "estimate_minutes": 6,
+      "note": "Verified exact zero strength and causal prefix output in both folds. The learned residual beat the constant and both code-only controls on the 49-pair ex02 fold with mel MAE 1.2796 versus 1.2964 constant. On the 79-pair ex01 fold it reached 1.1843 versus 1.1630 constant and 1.0747 stock. The frozen two-fold gate missed. No checkpoint was saved."
+    },
+    {
+      "id": "parity-native-whisper-mel-reader-transfer",
+      "status": "done",
+      "title": "Separate recording-level changes from whisper spectral transfer across readers",
+      "estimate_minutes": 5,
+      "note": "Extracted original mel features for all 30 admitted EARS fitting pairs and verified exact frontend agreement on six Expresso clips. Over 158 fitting pairs, the level-centered fit beat both controls in five of six script-disjoint reader folds. The one-pair p005 fold missed at 0.673 versus 0.586 unchanged. Median broadband shifts ranged from −1.580 to +0.453 log mel units. This original-human diagnostic saved no deployment checkpoint."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

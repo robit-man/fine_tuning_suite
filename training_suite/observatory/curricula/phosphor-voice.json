@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 850,
+  "revision": 851,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2806,33 +2806,39 @@
     {
       "id": "parity-native-four-affect-mel-lexical-batches",
       "title": "Fit native spectral effort with measured lexical and timing protection",
-      "status": "running",
-      "estimate_minutes": 45,
-      "note": "Train on all 75 fitting pairs in 14 fixed reader-mixed batches. Check each proposed step at all three strengths against measured spectral, opening and full lexical, cursor and stopping objectives. Recheck every changed direction over all its fitting pairs before selecting a candidate for waveform scoring. The 42 optimizer-validation pairs and the independent cohorts remain closed."
+      "status": "failed",
+      "estimate_minutes": 34,
+      "note": "Completed 14 batches on all 75 fitting pairs and accepted six local updates. The full fitting recheck rejected all four accumulated controls under the same spectral, lexical and timing guards. No checkpoint advanced. The 42 optimizer-validation pairs and the independent cohorts stayed closed. Released GPU 1 for peer inference."
     },
     {
       "id": "parity-native-four-affect-mel-waveform-review",
       "title": "Verify batch-trained effort controls on original fitting waveforms",
-      "status": "waiting",
-      "note": "Start after the batch fit seals a selected condition. Render the candidate and the guarded reference on all 75 original fitting pairs. Check identical zero-strength PCM, the frozen waveform effort readout and both CPU word clocks before selecting any direction for the 42 held optimizer-validation pairs."
+      "status": "skipped",
+      "note": "The batch fit selected no condition. The fitting waveform review stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-optimizer-validation",
       "title": "Verify the batch-trained condition on 42 held optimizer pairs",
-      "status": "waiting",
-      "note": "Start only after the original fitting waveform review seals a winner. Render the selected condition and the guarded reference on the same 42 reader- and script-disjoint pairs. Verify all word clocks and effort without changing the selected condition. Keep independent development and reserve audio closed unless the complete held gate passes."
+      "status": "skipped",
+      "note": "The batch fit selected no condition. The 42 held optimizer recordings stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-batch-development",
       "title": "Qualify the fixed batch-trained voice on frozen development speech",
-      "status": "waiting",
-      "note": "Require the full passing held optimizer decision before opening any registered development audio. Apply the original frozen strength, exact neutral and both word-clock gates to the same sealed candidate."
+      "status": "skipped",
+      "note": "No validated batch checkpoint advanced to the independent development recordings."
     },
     {
       "id": "parity-native-four-affect-mel-batch-reserve",
       "title": "Check the batch-trained voice on the independent reserve",
+      "status": "skipped",
+      "note": "No validated batch checkpoint advanced to the independent reserve."
+    },
+    {
+      "id": "parity-native-four-affect-mel-global-fit",
+      "title": "Fit each affect against all of its registered fitting pairs",
       "status": "waiting",
-      "note": "Open the reserved recordings only after the frozen development decision passes for the exact same checkpoint. Blind listening, clone transfer, cross-provider comparison and physical conversation remain separate release requirements."
+      "note": "Use one joint gradient over all fitting pairs for each affect, starting from the original guarded condition. Measure the unchanged spectral, opening and full lexical, cursor and stopping objectives at all three strengths before accepting any step. Reuse the fixed step radii and leave the 42 held optimizer pairs and independent cohorts closed. The run is queued behind peer inference placement on GPU 1."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

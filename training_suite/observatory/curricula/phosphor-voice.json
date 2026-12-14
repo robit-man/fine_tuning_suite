@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 634,
+  "revision": 636,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2674,7 +2674,7 @@
       "title": "Qualify the lexical-protected affect candidate on generated speech",
       "status": "running",
       "estimate_minutes": 18,
-      "note": "The guarded checkpoint passed optimizer selection. Initial reference acquisition stopped before source access on a missing system audio dependency. The pinned CPU environment captured all 60 registered development references on retry. Render and score the same exact condition with both lexical clocks and the original strength and neutral gates."
+      "note": "All 60 human references and 204 native renders completed. The first independent acoustic read found 48/48 exact neutral controls and 93/144 ordered steps, below the required 108. The same 12 scripts with the previous condition had 94 ordered steps. The two lexical clocks are still scoring the complete inventory. The 20-clip preview and authenticated share link passed."
     },
     {
       "id": "parity-native-four-affect-graded-guarded-reserve",
@@ -2966,7 +2966,14 @@
       "title": "Test the confirmed Whisper checkpoint on an alternate English enrollment",
       "status": "waiting",
       "estimate_minutes": 28,
-      "note": "Apply the same guard and frozen packet checkpoint to one reproduced English clone, with its enrollment script outside the 52 evaluation scripts. Compare the same requested strengths against that clone's original neutral output, and score both word recognizers on every native take."
+      "note": "Apply the same guard and frozen packet checkpoint to one reproduced English clone, with its enrollment script outside the 52 evaluation scripts. The initial view lacked the base tokenizer. The corrected view uses the pinned stock bootstrap files, completed all 364 native renders, and has both lexical clocks scoring the original recordings."
+    },
+    {
+      "id": "parity-native-whisper-packet-fresh-third-clock",
+      "title": "Cross-check the fresh Whisper comparison with Parakeet",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "The pinned independent transducer decoded all 260 native WAVs. At strongest strength Parakeet counted 17 edits for both checkpoints versus 21 for original neutral over 536 words. It decoded the ten-word clip that contributed 114 baseline Whisper edits exactly for both checkpoints. The original CTC and Whisper decisions remain frozen."
     },
     {
       "id": "voice-evaluation-presentation",

@@ -930,6 +930,39 @@ def test_whisper_continuity_resets_at_the_next_active_span():
     np.testing.assert_allclose(adjusted[[0, 2, 3, 4]], scores[[0, 2, 3, 4]])
 
 
+def test_whisper_calibration_preserves_recall_in_each_fitting_voice():
+    from audit_whisper_voice_calibration import threshold_for_scores
+
+    scores = np.r_[np.arange(20), -10_000, np.arange(-10, 10), -20_000]
+    voices = np.repeat(["first", "second"], 21)
+    labels = np.tile(np.r_[np.ones(20, dtype=bool), False], 2)
+
+    thresholds = threshold_for_scores(scores, labels, voices)
+
+    assert thresholds == {"first": 1.0, "second": -9.0}
+    for voice in thresholds:
+        assert (scores[(voices == voice) & labels] >= min(thresholds.values())).mean() >= .95
+
+
+def test_whisper_balanced_weights_preserve_mass_for_each_voice():
+    from fit_whisper_balanced_calibration import frame_weights
+
+    data = SimpleNamespace(
+        scripts=np.array(["a", "a", "a", "a", "b", "b", "c", "c", "c"]),
+        voices=np.array(["first"] * 6 + ["second"] * 3),
+        truth=np.array([True, True, True, False, True, False, False, False, True]),
+        steady=np.array([False, True, True, False, True, True, False, True, True]),
+    )
+
+    weights = frame_weights(data, boundary_weight=1.5)
+
+    for voice, label_mass in (("first", 1.0), ("second", .5)):
+        for label in (True, False):
+            assert weights[(data.voices == voice) & (data.truth == label)].sum() == pytest.approx(label_mass)
+    assert weights[0] / weights[1] == pytest.approx(1.5)
+    assert weights[6] / weights[7] == pytest.approx(1.5)
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

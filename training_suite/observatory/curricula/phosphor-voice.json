@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 685,
+  "revision": 689,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3100,6 +3100,20 @@
       "status": "done",
       "estimate_minutes": 4,
       "note": "The 288-record fit reproduced every hard gate count. All three ramps missed the frozen training-only selection rule. The widest raised worst omitted-voice voiced gain from 89.9% to 90.2%, reduced unvoiced protection from 63.4% to 62.2%, and increased stable-span changes from 5.92% to 6.29%. Keep the hard history fit for the active waveform comparison."
+    },
+    {
+      "id": "parity-native-whisper-fourth-calibration-audit",
+      "title": "Trace the unvoiced protection loss in the four-voice fit",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Reproduced both fits across the same 42,821 original fitting frames. The new voice set the lowest calibration threshold in all three legacy test folds. Omitted-default unvoiced protection fell from 71.80% to 38.66%. With the expanded classifier and a diagnostic threshold based on the original calibration voices, it reached 63.53%. At the exact original recall it reached 69.02%. Omitted-default ROC AUC changed from 0.886 to 0.880. Both diagnostic thresholds stay outside deployment."
+    },
+    {
+      "id": "parity-native-whisper-balanced-calibration",
+      "title": "Fit voicing classifiers with balanced labels across voices",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Completed all eight omitted-voice fits on 42,821 original fitting frames. Equal label mass per voice raised the lowest recall from 90.93% to 94.92% and lowered stable-span switches from 6.72% to 6.46%. With extra boundary weight, the best worst-voice unvoiced protection was 56.20% against 66.53% required. Neither variant qualified under the original operating rule."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

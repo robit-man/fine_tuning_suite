@@ -188,6 +188,8 @@ Use `check_whisper_training_vocoder.py` on the registered fitting records to mea
 
 When a native replay preserves its original control WAVs, use `reuse_native_word_clocks.py prepare` with the sealed prior decision to stage the new inputs. Decode both new catalogs with the same pinned models and settings, then run `reuse_native_word_clocks.py merge` with the reuse plan digest before scoring the full catalogs. The merge preserves which inputs were decoded in each run. The report shows the reused counts alongside full coverage. Run `observe_whisper_comparison.py --fresh-only` with the new recording count and the separate `--reference-takes` count from the timing receipts.
 
+For a supervised word-clock forecast, launch `observe_whisper_comparison.py` with the repository as its working directory and on `PYTHONPATH`. Bind it to the scoring service. The two recognizers for one voice run concurrently and the voice banks run in sequence. Keep live throughput and the historical estimate for the next bank visible separately.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

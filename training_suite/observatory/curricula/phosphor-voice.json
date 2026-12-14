@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 716,
+  "revision": 717,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3230,9 +3230,9 @@
     {
       "id": "parity-native-whisper-onset-waveforms",
       "title": "Qualify the onset-supervised Whisper guard on original Talker waveforms",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 22,
-      "note": "Replay both pinned 52-case voice banks with the same Talker, registered strengths and original spectral fit. Retain the previous guard and verified word inputs for exact reuse. Re-run both word clocks on changed audio and measure ordered strength and clone similarity. The broker releases the replay scope before CPU scoring."
+      "note": "Captured 312 candidate WAVs, released GPU 2 and scored all 520 original-level recordings with both word clocks. Completed 408 fresh recognitions and reused 632 exact inputs. Default ordered 45/52 and missed unit CTC retention at 57 versus 47 edits over 536 words. Enrolled passed both word checks at 55 CTC and 25 Whisper unit edits versus 57 and 28 stock, but ordered 38/52 against 39 required. Exact neutral held on all 104 cases. Verified both authenticated listening reports and their copied share links. The final scoreboard was reconciled from sealed word receipts after a summary-command error."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

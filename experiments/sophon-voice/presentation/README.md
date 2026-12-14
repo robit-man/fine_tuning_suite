@@ -180,6 +180,8 @@ Use `--trend history --onset-supervision` with `--onset-reference` and its recei
 
 For a qualifying nonlinear guard, pin its exported score, history and hysteresis alongside the original causal relative-envelope settings. Run `verify_whisper_guard_packets.py` against the registered linear guard using all original fitting mel banks. Record exact neutral identity and equality at each packet width. Run the original Talker on the registered strength and word panels after packet verification, then follow with independent listening and device qualification.
 
+For a multi-bank Talker replay, set `TALKER_REPLAY_READY_RELATIVE_PATH` to the first renderer's actual readiness file, such as `default/balanced-guard/ready.json`. The renderer writes this file after loading the model on its reserved device. Use the broker-confirmed release as the handoff to CPU scoring.
+
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.
 
 Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.

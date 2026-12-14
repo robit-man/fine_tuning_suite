@@ -9,6 +9,8 @@ if [[ $# != 7 ]]; then
 fi
 owner=$1 stage=$2 receipt=$3 renderer=$4 stock=$5 clips=$6 budget=$7
 pattern=${TALKER_REPLAY_ARTIFACT_PATTERN:-render/*.wav}
+ready_relative=${TALKER_REPLAY_READY_RELATIVE_PATH:-render/ready.json}
+printf -v ready_command 'test -s %q' "$receipt/$ready_relative"
 gpus=${TALKER_REPLAY_GPUS:-0,1,2}
 expected_duration=${TALKER_REPLAY_EXPECTED_SECONDS:-540}
 mkdir -p "$receipt/admission"
@@ -57,7 +59,7 @@ for ((attempt=1; ; attempt++)); do
     code=0
     docker gpu run --gpu "$gpu" --owner "$owner" --vram-mib "$budget" --expected-duration "$expected_duration" --ttl 120 \
         --justification 'Replay the registered Talker panel in the original synthesis configuration' \
-        --ready-timeout 240 --ready-command "test -s '$receipt/render/ready.json'" \
+        --ready-timeout 240 --ready-command "$ready_command" \
         -- /bin/bash -c 'touch "$1"; shift; exec /bin/bash "$@"' \
         _ "$prefix-worker-started" "$renderer" "$receipt" "$stock" "$gpu" "$(( budget - 600 ))" \
         > "$prefix-broker.log" 2>&1 || code=$?

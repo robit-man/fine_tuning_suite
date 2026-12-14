@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 753,
+  "revision": 757,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3394,6 +3394,27 @@
       "title": "Measure lexical retention on disjoint fitting voices",
       "estimate_minutes": 12,
       "note": "Both word clocks and acoustics finished on all 203 fitting waveforms, including 29 exact neutral controls on distinct scripts. The expansion added 374 word-by-strength observations, for 2,922 across 116 scripts. The learned lexical-risk readout missed the per-strength constant in all four held-script folds and both omitted-conditioning folds. Retain the sealed data for later fits. No lexical-risk weights advanced."
+    },
+    {
+      "id": "parity-native-whisper-phonetic-mel-projection",
+      "status": "failed",
+      "title": "Fit neutral phonetic directions and protect them during whisper control",
+      "estimate_minutes": 4,
+      "note": "All 106 exact neutral Talker anchors supplied 1,733 supported teacher frames. Learned spectral directions improved over the constant in all four held-script folds and missed both conditioning-omission folds. The fixed cosine basis had lower error in all four script folds. Keep both controls and use the archived matched four-voice fitting banks to address representation transfer."
+    },
+    {
+      "id": "parity-native-whisper-balanced-phonetic-projection",
+      "status": "failed",
+      "title": "Fit phone probabilities across matched native conditioning voices",
+      "estimate_minutes": 5,
+      "note": "All 384 exact neutral anchors supplied 12,274 usable phone frames. The learned projection beat the constant on four script folds and eight of 16 joint held-voice and script folds. Several classifier fits reached their iteration limit. The fixed cosine comparator beat the constant on all 20 folds when rechecked to optimizer convergence."
+    },
+    {
+      "id": "parity-native-whisper-phonetic-projection-waveforms",
+      "status": "running",
+      "title": "Compare fixed spectral-envelope protection on native whisper output",
+      "estimate_minutes": 17,
+      "note": "All 679 native fitting waveforms rendered and the GPU 1 scope released. The 97 neutral and 194 previous-profile waveforms matched the prior PCM bytes. All 388 packet comparisons passed. The protected correction and control matched their frame norms to numerical precision. Both word clocks are scoring the 388 changed clips with 291 verified prior recognition inputs reused per clock."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

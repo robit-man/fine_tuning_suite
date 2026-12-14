@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 820,
+  "revision": 821,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3700,7 +3700,7 @@
       "status": "running",
       "title": "Generate neutral supervision for every remaining fitting transcript",
       "estimate_minutes": 10,
-      "note": "The passing half-strength generated-neutral correction is the teacher for the six reader- and script-disjoint fits. Reuse 22 exact generated donors and generate 116 remaining unique fitting texts on the pinned stock Talker. The 13,700 MiB GPU 2 scope reached readiness. Mel extraction and both CPU word clocks are queued, with separate generation and mel broker receipts."
+      "note": "The passing half-strength generated-neutral correction is the teacher for the six reader- and script-disjoint fits. The original Talker generated and reproduced all 116 remaining donor waveforms exactly, supplementing 22 previously sealed donors. The generation lease cleared. GPU 2 mel extraction and both CPU word clocks launched from those exact outputs, with separate broker release receipts."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 628,
+  "revision": 630,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2651,16 +2651,30 @@
     {
       "id": "parity-native-four-affect-graded-fit",
       "title": "Fit nonlinear affect conditions at three strengths",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 18,
-      "note": "Warm-start the selected four-direction fit and learn how each conditioning direction bends with strength. Fit .5, 1 and 1.5 against paired Talker latent targets on the 113 training examples. Hold 60 optimizer validation examples fixed and require both native lexical replay losses to hold at each strength. Generated audio qualification remains separate."
+      "note": "All 113 graded updates and both 60-example validation passes completed. Mean held loss fell from 1.57239 to 1.56977. Native opening lexical replay worsened at half and unit strength, so no checkpoint advanced. GPU release and the recovered evidence seal verified."
     },
     {
       "id": "parity-native-four-affect-graded-development",
       "title": "Qualify the graded Talker candidate on recorded development speech",
+      "status": "skipped",
+      "estimate_minutes": 18,
+      "note": "The first graded fit selected no checkpoint. Development stayed unopened and the reserve source audio remains sealed."
+    },
+    {
+      "id": "parity-native-four-affect-graded-guarded-fit",
+      "title": "Fit graded affect with lexical protection at every update",
+      "status": "waiting",
+      "estimate_minutes": 12,
+      "note": "Restart from the same qualified warm-start bytes. During each update, protect complete and opening lexical replay across all three strengths while reducing the registered latent and speech losses. Keep the original 113 fitting and 60 validation examples and the original checkpoint selection gates."
+    },
+    {
+      "id": "parity-native-four-affect-graded-guarded-development",
+      "title": "Qualify the lexical-protected affect candidate on generated speech",
       "status": "waiting",
       "estimate_minutes": 18,
-      "note": "Run only if the graded optimizer seals a selected checkpoint. Render the same registered development panel at the unchanged requested strengths and retain exact neutral PCM, acoustic order, both independent word clocks and all misses. The reserve remains sealed until this exact checkpoint passes."
+      "note": "Release the frozen native development comparison only when the guarded optimizer selects matching weights. Measure strength order, exact neutral audio, CTC and Whisper independently. Keep all reserve source audio sealed until this exact checkpoint passes development."
     },
     {
       "id": "parity-native-four-affect-transfer",

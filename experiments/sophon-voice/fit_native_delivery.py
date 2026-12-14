@@ -300,7 +300,8 @@ def fit(args):
     phrase_batch = getattr(args, "phrase_batch", None)
     guarded_pitch = getattr(args, "guarded_native_pitch", False)
     graded = getattr(args, "graded_latent_response", False)
-    condition_space = phrase_balance or guarded_pitch
+    guarded_graded = getattr(args, "guard_graded_lexical", False)
+    condition_space = phrase_balance or guarded_pitch or guarded_graded
     phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
     phrase_error_options = {"absolute_error": True} if phrase_absolute_error else {}
     native_pitch = None
@@ -348,13 +349,14 @@ def fit(args):
         import phrase_common_descent as balanced
 
         balanced.verify_registration(args)
-    if guarded_pitch:
+    if guarded_pitch or guarded_graded:
         from phrase_common_descent import common_direction
 
     if condition_space:
         # The optimizer must apply the verified direction in condition space without momentum or rescaling.
         controls.prototypes.requires_grad_(False)
-        optimizer = torch.optim.SGD([controls.residual], lr=args.rate, foreach=False)
+        parameters = [controls.residual, controls.curvature] if guarded_graded else [controls.residual]
+        optimizer = torch.optim.SGD(parameters, lr=args.rate, foreach=False)
     else:
         optimizer = torch.optim.AdamW(controls.parameters(), lr=args.rate, foreach=False)
     if phrase_batch:
@@ -403,6 +405,9 @@ def fit(args):
     if graded:
         contract.update(graded_latent_strengths=list(GRADED_STRENGTHS), graded_lexical_guards=list(LEXICAL_GUARDS),
                         strength_implementation_sha256=sha256(Path(affect_strength.__file__)))
+    if guarded_graded:
+        contract["graded_lexical_common_descent"] = True
+        contract["graded_lexical_solver_sha256"] = sha256(Path(sys.modules[common_direction.__module__].__file__))
     if phrase_fit:
         contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
                         phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
@@ -561,10 +566,30 @@ def fit(args):
         direction, decision = common_direction(torch.stack(gradients))
         return torch.stack(losses).mean() + regularization.detach(), direction, decision
 
+    def train_guarded_strengths(key, index, scale):
+        coefficients = torch.stack((controls(model)[index], controls.curvature[index])).detach().requires_grad_()
+        gradients, losses = [], []
+        for strength in GRADED_STRENGTHS:
+            vector = affect_strength.apply_strength(coefficients[0], strength, coefficients[1])
+            loss, terms = evaluate_case(key, vector, training=True, strength=strength)
+            objectives = (loss + .02 * vector.square().mean(), *(terms[name] for name in LEXICAL_GUARDS))
+            gradients.extend(torch.autograd.grad(value, coefficients, retain_graph=number + 1 < len(objectives))[0]
+                             for number, value in enumerate(objectives))
+            losses.append(objectives[0].detach())
+        direction, decision = common_direction(torch.stack(gradients))
+        if direction is not None:
+            for parameter, update in zip((controls.residual, controls.curvature), direction, strict=True):
+                gradient = torch.zeros_like(parameter)
+                gradient[index] = update * (scale * update.numel() ** .5)
+                parameter.grad = gradient
+        return scale * torch.stack(losses).mean(), decision
+
     def train_case(key):
         style = links[key]["style"]
         style_index = by_style[style]
         scale = len(groups["train"]) / (len(styles) * weights[style])
+        if guarded_graded:
+            return train_guarded_strengths(key, style_index, scale)
         if graded:
             values = []
             for strength in GRADED_STRENGTHS:
@@ -806,6 +831,8 @@ def fit(args):
                 outcome = decision["decision"]
                 counts[outcome] = counts.get(outcome, 0) + 1
                 phase = "native-pitch-common-descent" if guarded_pitch else "phrase-common-descent"
+                if guarded_graded:
+                    phase = "graded-lexical-common-descent"
                 event = {"phase": phase, "step": epoch * by_epoch + step, "case": key, **decision}
                 if phrase_batch:
                     event["batch_cases"] = keys
@@ -890,6 +917,8 @@ if __name__ == "__main__":
                      help="Train emitted strength levels with common descent for pitch and lexical replay")
     cli.add_argument("--graded-latent-response", action="store_true",
                      help="Train a nonlinear graded condition with paired native latent targets and lexical replay")
+    cli.add_argument("--guard-graded-lexical", action="store_true",
+                     help="Require one condition-space update to improve all graded and lexical losses")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
@@ -946,6 +975,8 @@ if __name__ == "__main__":
         cli.error("common-descent training needs a pinned balanced registration and the original phrase fit")
     if options.graded_latent_response and (not options.lexical_replay or options.pitch_targets or options.checkpoint_review):
         cli.error("graded latent response requires native lexical replay and its own fitting run")
+    if options.guard_graded_lexical and not options.graded_latent_response:
+        cli.error("graded lexical common descent requires graded native latent response")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
             options.native_pitch_trajectories or options.phrase_fit or options.graded_latent_response):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")

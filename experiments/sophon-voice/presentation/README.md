@@ -168,6 +168,10 @@ Use `fit_whisper_nonlinear_guard.py --align-tail` when the training voices' 95%-
 
 Use `fit_whisper_nonlinear_hysteresis.py` with a sealed aligned fit to test causal entry and retention margins. Keep unscored frames in the mel stream for state updates and keep the original stock frame selection for scoring. Reproduce the aligned framewise counts before comparison. Calibrate the complete stateful decision to 95% fitting recall, check the original held-voice gates and verify packet and utterance resets before waveform replay.
 
+Use `audit_whisper_hysteresis_errors.py` with the sealed hysteresis result to locate recall misses on the full mel clock. Check that short runs, onsets, offsets and interiors account for every voiced frame. The held-label oracle shows the best protection attainable at the required recall for a fixed set of scores. Keep its thresholds diagnostic and use the registered fitting-only rule for candidate calibration.
+
+Use `fit_whisper_nonlinear_hysteresis.py --trend` with a pinned recall audit to compare recent score changes inside active spans. Fit and calibrate on grouped-script predictions and exclude the test voice. Use the audit only to verify the earlier mild hysteresis control. The comparison must preserve the original fitting recall rule, held-voice protection and switch criteria.
+
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.
 
 Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.

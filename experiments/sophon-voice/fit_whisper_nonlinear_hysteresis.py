@@ -16,6 +16,20 @@ from fit_whisper_fourth_voice import summary
 
 
 MARGINS = {"mild": (.1, .35), "strong": (.2, .65)}
+TRENDS = ("rising", "signed")
+TREND_GAIN = .5
+TREND_LIMIT = 2.
+
+
+def trend_scores(scores, active, start, mode, previous=None):
+    """Use only the immediately preceding active score in the current span."""
+    if mode is None or not len(scores):
+        return scores, previous
+    history = np.r_[scores[0] if previous is None else previous, scores[:-1]]
+    change = np.where(active & ~start, scores - history, 0.)
+    lower = 0. if mode == "rising" else -TREND_LIMIT
+    adjusted = scores + TREND_GAIN * np.clip(change, lower, TREND_LIMIT)
+    return adjusted, float(scores[-1]) if active[-1] else None
 
 
 @njit
@@ -32,14 +46,14 @@ def hysteresis(scores, active, start, cutoff, enter, keep, latch=False):
     return decision, latch
 
 
-def thresholds_for_hysteresis(frames, scores, margins):
+def thresholds_for_hysteresis(frames, scores, margins, *, recall_floor=MIN_VOICED_RECALL):
     thresholds = {}
     for voice in np.unique(frames.voices):
         selected = frames.voices == voice
         bank = frames.subset(selected)
         predictions = scores[selected]
         target = bank.eligible & bank.truth
-        required = int(np.ceil(target.sum() * MIN_VOICED_RECALL))
+        required = int(np.ceil(target.sum() * recall_floor))
         if not required:
             raise ValueError(f"No voiced calibration frames for {voice}")
         low = float(predictions.min()) - max(margins) - 1.
@@ -79,8 +93,13 @@ def fit(args):
             raise ValueError("The original fitting-frame cache did not reproduce on the full mel clock")
     profile = previous["profiles"][args.profile]
     control = summary({name: row["earlier"] for name, row in attribution["results"].items()})
-    omitted = {name: {} for name in MARGINS}
-    calibration = {name: {} for name in MARGINS}
+    modes = dict.fromkeys(MARGINS) if not args.trend else {name: name for name in TRENDS}
+    margins_by_profile = MARGINS if not args.trend else dict.fromkeys(TRENDS, MARGINS["mild"])
+    omitted = {name: {} for name in modes}
+    calibration = {name: {} for name in modes}
+    audit = read_pinned(args.recall_audit, args.recall_audit_sha256) if args.trend else None
+    if audit is not None and (audit["attribution_sha256"] != args.attribution_sha256 or audit["profile"] != "mild"):
+        raise ValueError("Use the mild hysteresis recall audit on the same fitting frames")
     for voice in np.unique(frames.voices):
         test = frames.voices == voice
         learning, held = frames.subset(~test), frames.subset(test)
@@ -90,9 +109,16 @@ def fit(args):
         baseline = threshold_for_scores(oof[keep], learning.truth[keep], learning.voices[keep])
         if counts(held, actual >= min(baseline.values())) != previous["omitted"][args.profile][str(voice)]:
             raise ValueError(f"The aligned framewise control drifted for {voice}")
-        for name, margins in MARGINS.items():
-            points = thresholds_for_hysteresis(learning, oof, margins)
-            prediction, _ = hysteresis(actual, held.active, held.start, min(points.values()), *margins)
+        if audit is not None:
+            mild = min(thresholds_for_hysteresis(learning, oof, MARGINS["mild"]).values())
+            preserved = audit["voices"][str(voice)]
+            if abs(mild - preserved["registered_cutoff"]) > 1e-10:
+                raise ValueError(f"The original mild hysteresis threshold drifted for {voice}")
+        for name, margins in margins_by_profile.items():
+            learning_scores, _ = trend_scores(oof, learning.active, learning.start, modes[name])
+            test_scores, _ = trend_scores(actual, held.active, held.start, modes[name])
+            points = thresholds_for_hysteresis(learning, learning_scores, margins)
+            prediction, _ = hysteresis(test_scores, held.active, held.start, min(points.values()), *margins)
             omitted[name][str(voice)] = counts(held, prediction)
             calibration[name][str(voice)] = points
             print(f"Completed {name} nonlinear hysteresis omitting {voice}", flush=True)
@@ -105,16 +131,20 @@ def fit(args):
     guard = None
     if selected is not None:
         scores, model = calibrate(frames, profile["width"], profile["tail_alignment"])
-        margins = MARGINS[selected]
+        margins = margins_by_profile[selected]
+        scores, _ = trend_scores(scores, frames.active, frames.start, modes[selected])
         threshold = min(thresholds_for_hysteresis(frames, scores, margins).values())
         guard = {**model, "threshold": threshold, "hysteresis_margins": margins}
+        if modes[selected] is not None:
+            guard["score_trend"] = {"mode": modes[selected], "gain": TREND_GAIN, "limit": TREND_LIMIT}
     write_json(args.out, {
         "scope": "Causal hysteresis calibrated at 95% voiced recall on training-script predictions. Omitted voices remain excluded.",
         "attribution_sha256": args.attribution_sha256, "aligned_sha256": args.aligned_sha256,
         "frames": len(eligible.truth), "full_mel_frames": len(frames.truth), "aligned_profile": profile,
-        "aligned_reference": previous["results"][args.profile], "profiles": MARGINS, "control": control,
+        "aligned_reference": previous["results"][args.profile], "profiles": margins_by_profile, "control": control,
         "results": results, "omitted": omitted, "calibration_by_fold": calibration,
-        "selected": selected, "guard": guard,
+        "selected": selected, "guard": guard, "trend_modes": modes,
+        "recall_audit_sha256": args.recall_audit_sha256,
     })
 
 
@@ -125,4 +155,10 @@ if __name__ == "__main__":
     parser.add_argument("--attribution-sha256", required=True)
     parser.add_argument("--aligned-sha256", required=True)
     parser.add_argument("--profile", required=True)
-    fit(parser.parse_args())
+    parser.add_argument("--trend", action="store_true")
+    parser.add_argument("--recall-audit", type=Path)
+    parser.add_argument("--recall-audit-sha256")
+    options = parser.parse_args()
+    if options.trend and (options.recall_audit is None or options.recall_audit_sha256 is None):
+        parser.error("--trend requires the pinned --recall-audit and --recall-audit-sha256")
+    fit(options)

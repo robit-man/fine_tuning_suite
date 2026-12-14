@@ -1116,6 +1116,39 @@ def test_whisper_nonlinear_hysteresis_holds_voicing_and_resets_at_quiet_spans():
     np.testing.assert_array_equal(all_frames, np.concatenate((first, final)))
 
 
+def test_whisper_recall_audit_respects_boundaries_in_the_full_mel_clock():
+    from audit_whisper_hysteresis_errors import location_counts
+
+    frames = SimpleNamespace(truth=np.ones(13, dtype=bool), eligible=np.ones(13, dtype=bool),
+                             start=np.r_[True, np.zeros(9, dtype=bool), True, False, False])
+    opened = np.ones(13, dtype=bool)
+    opened[[1, 4, 8, 10]] = False
+
+    assert location_counts(frames, opened) == {
+        "short_run": {"frames": 3, "missed": 1}, "onset": {"frames": 3, "missed": 1},
+        "offset": {"frames": 3, "missed": 1}, "interior": {"frames": 4, "missed": 1},
+    }
+
+
+def test_whisper_score_trend_uses_only_the_previous_active_frame_across_packets():
+    from fit_whisper_nonlinear_hysteresis import trend_scores
+
+    scores = np.array([-1., .5, -2.5, 3., .3, .4])
+    active = np.array([True, True, True, False, True, True])
+    start = np.array([True, False, False, True, True, False])
+
+    rising, _ = trend_scores(scores, active, start, "rising")
+    signed, _ = trend_scores(scores, active, start, "signed")
+    first, carry = trend_scores(scores[:2], active[:2], start[:2], "signed")
+    second, carry = trend_scores(scores[2:4], active[2:4], start[2:4], "signed", carry)
+    last, _ = trend_scores(scores[4:], active[4:], start[4:], "signed", carry)
+
+    np.testing.assert_allclose(rising, [-1., 1.25, -2.5, 3., .3, .45])
+    np.testing.assert_allclose(signed, [-1., 1.25, -3.5, 3., .3, .45])
+    assert carry is None
+    np.testing.assert_array_equal(signed, np.concatenate((first, second, last)))
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

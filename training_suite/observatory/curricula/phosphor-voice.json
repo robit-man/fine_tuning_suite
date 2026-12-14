@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 706,
+  "revision": 709,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3184,6 +3184,20 @@
       "status": "failed",
       "estimate_minutes": 5,
       "note": "Reproduced the aligned framewise control and ran 58,232 continuous mel frames, scoring all 42,821 registered frames. Mild hysteresis improved worst recall from 88.63% to 89.40% and met protection at 66.80% and switches at 6.32%. Its recall missed 90.93% required on the default voice by 121 retained frames. Strong hysteresis raised recall to 89.69% but missed protection at 65.28%. No fit advanced."
+    },
+    {
+      "id": "parity-native-whisper-hysteresis-recall-audit",
+      "title": "Locate remaining nonlinear Whisper voiced-frame misses",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Reproduced all omitted-voice counts on 58,232 original mel frames. Of 839 default-voice misses, 309 were in short runs and 312 at longer-run onsets, versus 115 at offsets and 103 in interiors. A shared lower cutoff could recover the required recall, but worst unvoiced protection fell to 62.12%. The held-label cutoffs are diagnostic."
+    },
+    {
+      "id": "parity-native-whisper-score-trend",
+      "title": "Fit causal Whisper decisions with short score trends",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Reproduced every original decision and completed both fits. Rising-only recovered 63 additional default voiced frames and reached 90.20% recall, 66.71% unvoiced protection and 6.61% stable-span switches. It missed the 90.93% recall requirement by 58 default voiced frames. Signed changes met protection but missed recall and stability. Neither fit advanced."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

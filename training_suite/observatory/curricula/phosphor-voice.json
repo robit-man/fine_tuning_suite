@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 774,
+  "revision": 779,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3487,17 +3487,31 @@
     },
     {
       "id": "parity-native-whisper-additional-native-reader-capture",
-      "status": "running",
+      "status": "done",
       "title": "Capture original Talker reconstructions for four additional fitting readers",
       "estimate_minutes": 5,
-      "note": "Use the pinned baked voice and the original frozen E2 and HiFT on the 60 newly extracted inputs. Preserve original-level waveform and mel hashes for the cross-reader fitting comparison. Coordinate a short GPU 1 scope with Adjacent and keep the Ollama and peer inference GPU 2 scopes undisturbed."
+      "note": "All 60 full-duration original E2 and HiFT reconstructions succeeded with the pinned baked voice. Both repeated mel references were bit-exact. Waveform and mel hashes are sealed. The broker verified GPU 1 release before CPU fitting and word analysis began."
     },
     {
       "id": "parity-native-whisper-native-reader-balanced-fit",
-      "status": "planned",
+      "status": "failed",
       "title": "Test whether additional native readers improve the learned whisper direction",
       "estimate_minutes": 4,
-      "note": "Test the additional-reader model and the old corpus on common held frames in six fitting-reader folds. Exclude shared scripts before training, including repeated EARS passages across different readers. Require the same native stock and constant controls before preview or independent evaluation."
+      "note": "All six script-disjoint folds completed on 158 pairs. Additional readers improved learned mel MAE on four affected folds and preserved the two folds with identical eligible training inputs. On the 79-pair and 49-pair Expresso folds, learned MAE reached 0.8653 and 0.9420 while the fitted constant reached 0.8210 and 0.9280. No fold cleared every control and no checkpoint advanced."
+    },
+    {
+      "id": "parity-native-whisper-reader-regularized-fit",
+      "status": "failed",
+      "title": "Train a reader-balanced whisper control with a bounded adaptive correction",
+      "estimate_minutes": 4,
+      "note": "The bounded, partially reader-balanced fit reduced learned mel error in all six held folds and beat all controls for ex01, ex02, p007 and p008. The p005 and p006 folds reached 0.6404 and 0.8735 versus unchanged native 0.5856 and 0.8299. Exact zero strength and causal prefixes verified in all six folds. The full gate missed and no checkpoint advanced."
+    },
+    {
+      "id": "parity-native-whisper-long-reader-word-clocks",
+      "status": "failed",
+      "title": "Measure words and phonation on the longer original Talker reconstructions",
+      "estimate_minutes": 5,
+      "note": "Both clocks scored all 60 original WAVs. Native reconstructions preserved the expected voiced-fraction order in 26/30 pairs against 29/30 original human pairs. The sole p005 original missed that acoustic direction and stays in the denominator. Across 1,227 words per style, neutral CTC edits rose 58 to 78 and neutral Whisper edits 27 to 32. Directed CTC rose 122 to 191 and Whisper rose 39 to 81. The code-only word gate missed. All eight authenticated listening clips and Copy share link passed Chromium verification."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 746,
+  "revision": 747,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3351,14 +3351,14 @@
       "title": "Fit and test causal phonation gain on original Talker fitting voices",
       "status": "failed",
       "estimate_minutes": 12,
-      "note": "All 679 original-level WAVs scored on both word clocks. Neutral stayed exact for 97/97 and all 388 packet checks passed. The learned gain met the absolute limits but ordered 92/97 against 94/97 for the previous profile and 91/97 for matched uniform gain. Across both strengths it made 288 word edits versus 286 for each control, so neither comparative rule passed. The report contains 42 fixed examples. Both lexical risk models stayed diagnostic. One omitted-voice fold had no disjoint training scripts."
+      "note": "All 679 original-level WAVs scored on both word clocks. Neutral stayed exact for 97/97 and all 388 packet checks passed. The learned gain met the absolute limits but ordered 92/97 against 94/97 for the previous profile and 91/97 for matched uniform gain. Across both strengths it made 288 word edits versus 286 for each control, so neither comparative rule passed. The report contains 42 original-level tracks across six fixed examples. Both lexical risk models stayed diagnostic. One omitted-voice fold had no disjoint training scripts."
     },
     {
       "id": "parity-native-whisper-causal-phonation-fresh-source",
       "title": "Reserve new human reading pairs before evaluating a causal phonation candidate",
       "estimate_minutes": 18,
-      "status": "running",
-      "note": "Selection was fixed before development decisions. Captured all 256 original recordings for 128 pairs from two held readers after excluding 1,601 prior or fitting scripts. CTC is complete and the second clock is in progress."
+      "status": "done",
+      "note": "Both word clocks scored all 256 original human recordings. The frozen rule admitted 56 of 128 same-reader pairs, with 19 from ex03 and 37 from ex04. The other 72 remain in the exclusion receipt. All 112 admitted human acoustic references and the fresh panel are sealed for a passing development checkpoint."
     },
     {
       "id": "parity-native-whisper-disjoint-voice-source",

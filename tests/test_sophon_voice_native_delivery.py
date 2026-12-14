@@ -176,7 +176,10 @@ def test_native_spectral_batch_step_preserves_every_registered_guard():
         return (distance,) * len(OBJECTIVES), distance
 
     original = torch.zeros(2, 2)
-    updated, trace = update_batch([measured, measured], original, (4., .1))
+    gradient_pairs = []
+    updated, trace = update_batch([measured, measured], original, (4., .1),
+                                  gradient_progress=gradient_pairs.append)
+    assert gradient_pairs == [1, 2]
     assert trace["accepted_radius"] == .1
     assert [trial["accepted"] for trial in trace["trials"]] == [False, True]
     assert updated[0, 0].item() == pytest.approx(.1)

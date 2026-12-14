@@ -78,11 +78,11 @@ def check_schedule(plan, audit_sha256):
     return by_id
 
 
-def batch_losses(evaluators, current, *, with_gradient=False):
+def batch_losses(evaluators, current, *, with_gradient=False, progress=None):
     current = current.detach().requires_grad_()
     totals = current.new_zeros((len(GRADED_STRENGTHS), len(OBJECTIVES)), dtype=torch.float64)
     gradients = current.new_zeros((*totals.shape, *current.shape)) if with_gradient else None
-    for evaluate in evaluators:
+    for number, evaluate in enumerate(evaluators, 1):
         for level, strength in enumerate(GRADED_STRENGTHS):
             terms, _ = evaluate(current, strength, protect_timing=True)
             totals[level].add_(torch.stack(terms).detach())
@@ -90,6 +90,8 @@ def batch_losses(evaluators, current, *, with_gradient=False):
                 for objective, term in enumerate(terms):
                     vector, = torch.autograd.grad(term, current, retain_graph=objective + 1 < len(terms))
                     gradients[level, objective].add_(vector.detach())
+        if progress is not None:
+            progress(number)
     totals /= len(evaluators)
     if not torch.isfinite(totals).all():
         raise ValueError("Measured objective losses must be finite")
@@ -100,8 +102,8 @@ def accepts(before, after):
     return bool((after <= before).all() and (after[:, 0] < before[:, 0]).any())
 
 
-def update_batch(evaluators, start, radii):
-    before, gradients = batch_losses(evaluators, start, with_gradient=True)
+def update_batch(evaluators, start, radii, *, gradient_progress=None):
+    before, gradients = batch_losses(evaluators, start, with_gradient=True, progress=gradient_progress)
     direction, solution = common_direction(gradients.flatten(0, 1))
     trace = {"before": before.cpu().tolist(), "common_descent": solution, "trials": [], "accepted_radius": None}
     if direction is None:
@@ -152,15 +154,23 @@ def fit(args, plan, targets):
             or [row["cases"] for row in history] != [row["cases"] for row in batches[:len(history)]]):
         raise ValueError("Resume must preserve the registered batch order and finite control geometry")
     _json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib, "pid": os.getpid()})
+    completed_pairs = sum(len(row["cases"]) for row in history)
     for number, batch in enumerate(batches[len(history):], len(history) + 1):
         key = setup.styles.index(batch["style"])
+        style = batch["style"]
+
+        def report_gradient(pairs):
+            print(f"Spectral gradient pairs {completed_pairs + pairs}/{plan['fitting_cases']} {style}", flush=True)
+
         evaluators = make_evaluators(setup, paths, targets, batch)
-        updated, trace = update_batch(evaluators, controls[:, key], plan["line_search_l2_radii"])
+        updated, trace = update_batch(evaluators, controls[:, key], plan["line_search_l2_radii"],
+                                      gradient_progress=report_gradient)
         controls[:, key].copy_(updated)
         history.append({**batch, **trace})
         save_progress(progress, identity, controls, history)
         del evaluators
-        print(f"Spectral batches {number}/{len(batches)} {batch['style']} accepted_radius={trace['accepted_radius']}",
+        completed_pairs += len(batch["cases"])
+        print(f"Spectral batches {number}/{len(batches)} {style} accepted_radius={trace['accepted_radius']}",
               flush=True)
 
     # Measure spillover from later updates across every batch for each changed style.

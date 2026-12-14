@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 851,
+  "revision": 852,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2838,7 +2838,32 @@
       "id": "parity-native-four-affect-mel-global-fit",
       "title": "Fit each affect against all of its registered fitting pairs",
       "status": "waiting",
+      "estimate_minutes": 40,
       "note": "Use one joint gradient over all fitting pairs for each affect, starting from the original guarded condition. Measure the unchanged spectral, opening and full lexical, cursor and stopping objectives at all three strengths before accepting any step. Reuse the fixed step radii and leave the 42 held optimizer pairs and independent cohorts closed. The run is queued behind peer inference placement on GPU 1."
+    },
+    {
+      "id": "parity-native-four-affect-mel-global-waveform-review",
+      "title": "Verify the jointly fitted controls on original fitting waveforms",
+      "status": "waiting",
+      "note": "Start after a passing whole-affect fitting decision. Apply the unchanged waveform effort, exact neutral and dual word gates to all 75 original fitting pairs."
+    },
+    {
+      "id": "parity-native-four-affect-mel-global-optimizer-validation",
+      "title": "Verify the same controls on the 42 held optimizer pairs",
+      "status": "waiting",
+      "note": "Use only the fixed waveform-qualified condition. Verify effort, exact neutral, and both word clocks on the reader- and script-disjoint recordings."
+    },
+    {
+      "id": "parity-native-four-affect-mel-global-development",
+      "title": "Test the fixed whole-affect candidate on independent development speech",
+      "status": "waiting",
+      "note": "Open the frozen panel only after the exact condition passes all held optimizer gates."
+    },
+    {
+      "id": "parity-native-four-affect-mel-global-reserve",
+      "title": "Confirm the fixed whole-affect candidate on independent reserve speech",
+      "status": "waiting",
+      "note": "Open the reserve only after the same checkpoint passes frozen development. The provider reference, blind studies and physical conversation retain their own release requirements."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

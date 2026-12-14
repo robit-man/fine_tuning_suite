@@ -17,7 +17,7 @@ if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
     stage=parity-native-four-affect-calibrated-$name
 fi
 qualification=${AFFECT_QUALIFICATION_LABEL:-}
-if [[ $qualification == graded || $qualification == graded-guarded || $qualification == mel-batch ]]; then
+if [[ $qualification == graded || $qualification == graded-guarded || $qualification == mel-batch || $qualification == mel-global ]]; then
     owner=$owner-$qualification
     stage=parity-native-four-affect-$qualification-$name
 fi

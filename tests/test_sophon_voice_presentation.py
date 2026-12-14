@@ -30,6 +30,62 @@ def live_lab(monkeypatch):
     return module
 
 
+def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pending(tmp_path, monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.syspath_prepend(str(scripts / "presentation"))
+    from native_effort_preview import preview
+
+    def store(path, value):
+        data = json.dumps(value).encode()
+        path.write_bytes(data)
+        return sha256(data).hexdigest()
+
+    run = tmp_path / "review"
+    render = run / "render"
+    render.mkdir(parents=True)
+    fit = tmp_path / "fit.json"
+    fit_pin = store(fit, {"best": {"styles": ["anger"], "condition_sha256": "condition"},
+                          "optimizer_validation_audio_opened": False, "voice_sha256": "voice", "audit_sha256": "audit",
+                          "fitting_envelope": {"anger": {"accepted": True}}})
+    strengths = [50, 100, 150]
+    arms = {arm: {str(level): f"{arm}-{level}" for level in strengths} for arm in ("guarded", "selected")}
+    takes = ["stock", "zero", *(take for group in arms.values() for take in group.values())]
+    cases = [{"id": "fitting-01", "style": "anger", "stock": "stock", "zero": "zero", "arms": arms}]
+    plan_pin = store(run / "search.json", {"cases": cases, "trials": dict.fromkeys(takes), "batch_fit_sha256": fit_pin,
+                                          "optimizer_validation_audio_opened": False, "declared_changed_styles": ["anger"],
+                                          "proposals": list(arms), "strengths": strengths,
+                                          "delivery_panel_sha256": "delivery", "panel_sha256": "panel"})
+    source_pin = store(render / "source.json", {"search_sha256": plan_pin, "voice_sha256": "voice", "audit_sha256": "audit",
+                                               "delivery_panel_sha256": "delivery", "panel_sha256": "panel",
+                                               "independent_render_phase": True, "sample_rate_hz": 24000})
+    rows = []
+    for index, take in enumerate(takes):
+        path = render / f"{take}.wav"
+        with wave.open(str(path), "wb") as output:
+            output.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            output.writeframes(bytes((index if index > 1 else 0, 0)) * 240)
+        raw = path.read_bytes()
+        checksum = sha256(raw).hexdigest()
+        (render / f"{take}-replay.wav").write_bytes(raw)
+        rows.append({"id": take, "tagged_text": "The fitting line.", "waveform_sha256": checksum,
+                     "replay_sha256": checksum, "native_replay_exact": True})
+    render_pin = store(render / "summary.json", {"rows": rows, **dict.fromkeys(("planned", "completed", "replay_exact"), len(rows))})
+
+    spec = preview(run, tmp_path, fit, plan_pin, render_pin, source_pin)
+    manifest = tmp_path / "manifest.json"
+    store(manifest, spec)
+    out = tmp_path / "report"
+    report_builder()(manifest, out, tmp_path)
+    report = json.loads((out / "results.json").read_text())
+    assert report["verdict"] == "pending"
+    assert [metric["status"] for metric in report["metrics"]] == ["pass", "pending"]
+    assert len(report["examples"][0]["tracks"]) == 7
+    (render / "guarded-50-replay.wav").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="exact replay changed"):
+        preview(run, tmp_path, fit, plan_pin, render_pin, source_pin)
+
+
 def test_graded_recording_packet_assembles_only_complete_reader_groups(tmp_path, monkeypatch):
     voice_scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(voice_scripts))

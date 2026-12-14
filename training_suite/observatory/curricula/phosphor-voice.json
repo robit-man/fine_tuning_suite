@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 833,
+  "revision": 834,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3749,7 +3749,7 @@
       "status": "waiting",
       "title": "Qualify the frozen norm-matched whisper on new source pairs",
       "estimate_minutes": 12,
-      "note": "The norm-matched basis, original spectral profile, five waveform arms, two word clocks and speaker retention margin were frozen before candidate generation. Both clocks scored all 66 human clips and admitted 13 of 33 previously unopened Expresso scripts, seven from ex03 and six from ex04. All 13 prompts and 26 paired source recordings verified. The frozen panel defines 65 generated waveforms. Phosphor holds no training GPU lease and the replay awaits preparation and inference coordination. The broader independent listening gate remains open."
+      "note": "Both human word clocks scored all 66 source clips and admitted 13 of 33 previously unopened scripts. The replay runner verified the frozen profile, basis, five waveform arms and both-strength paired clone margin. The original student registration and panel reproduced. CPU verification checked candidate digest refusal and passing and failing report outcomes. The 65 native waveform jobs await a scoped GPU 1 window while Adjacent transcription retries its consumer startup. The broader independent listening gate remains open."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

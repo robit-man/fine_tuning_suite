@@ -55,11 +55,16 @@ def prepare(args):
                     for row in rendered["rows"] for level, track in (("half", "half"), ("unit", "full"))]
             return inventory(rows, source.parent)
 
-        base, candidate = (prompted_profile(profile) for profile in ("existing", "student"))
+        projection = "candidate_lock_sha256" in registration
+        candidate_profile = "projected_norm" if projection else "student"
+        if projection and rendered.get("projection_registration_sha256") != registration["candidate_lock_sha256"]:
+            raise ValueError("Use the frozen supplemental candidate for blind review")
+        base, candidate = (prompted_profile(profile) for profile in ("existing", candidate_profile))
         expected_cases = len(registration["cases"])
         pins.update(prompted_render=checksum, registration=rendered["registration_sha256"])
-        scope = "Blinded comparison of the existing and distilled controls on independent prompted scripts"
-        reference_label, candidate_label = "Existing spectral whisper", "Distilled whisper correction"
+        scope = "Blinded comparison of two whisper controls on independent prompted scripts"
+        reference_label = "Existing spectral whisper"
+        candidate_label = "Norm-matched whisper projection" if projection else "Distilled whisper correction"
     elif args.held:
         source, checksum = args.held
         comparison = read_pinned(Path(source), checksum)

@@ -71,6 +71,10 @@ def registered_cases(config, capture, origin, fit, source):
             raise ValueError("Independent capture must come from the exact frozen prompted panel")
     elif (digest(source / "native/summary.json") != config["generated_summary_sha256"] or len(cases) != 22):
         raise ValueError("Use all 22 registered development prompts and their original generation")
+    if independent and "candidate_lock_sha256" in config:
+        if any(case["fold"] is not None for case in cases.values()):
+            raise ValueError("The supplemental projection does not use a student checkpoint")
+        return cases
     for case in cases.values():
         fold = fit["folds"][case["fold"]]
         held = {row["id"] for row in fold["held"]}
@@ -82,8 +86,17 @@ def registered_cases(config, capture, origin, fit, source):
 
 def projection_controls(args, config, profile):
     plan = read_pinned(args.projection_registration, args.projection_registration_sha256)
-    preflight = read_pinned(args.projection_registration.parent / "projection-preflight.json", plan["numerical_preflight_sha256"])
     strengths = [profile["strengths"][name] for name in ("stock", "half", "unit")]
+    if config.get("cohort") == "independent":
+        if (config["candidate_lock_sha256"] != args.projection_registration_sha256
+                or config["source_registration_sha256"] != plan["supplemental_source_registration"]["sha256"]
+                or config["profile_sha256"] != plan["spectral_profile"]["sha256"]
+                or config["native_arms"] != plan["native_arms"]
+                or strengths != plan["strengths"] or profile["gates"] != plan["gates"]):
+            raise ValueError("Use the frozen supplemental candidate and profile")
+        projection = SpeakerProjection.load(args.projection_axes, plan["basis"]["sha256"], plan["cap"])
+        return projection, plan["scope"], (("projected_norm", True),)
+    preflight = read_pinned(args.projection_registration.parent / "projection-preflight.json", plan["numerical_preflight_sha256"])
     if (config.get("cohort", "development") != "development"
             or plan["source_registration_sha256"] != args.registration_sha256
             or plan["spectral_profile_sha256"] != config["profile_sha256"]
@@ -95,7 +108,7 @@ def projection_controls(args, config, profile):
             or preflight["norm_match_cap"] != plan["norm_match_cap"]):
         raise ValueError("Projection comparison requires the frozen development plan and matching numerical preflight")
     projection = SpeakerProjection.load(args.projection_axes, plan["speaker_axes_sha256"], plan["norm_match_cap"])
-    return projection, plan["scope"]
+    return projection, plan["scope"], (("projected", False), ("projected_norm", True))
 
 
 def run(args):
@@ -107,25 +120,33 @@ def run(args):
     verify_speech_assets(args.model, audit)
     capture = read_manifest(args.source / "native/summary.json", args.source / "capture-evidence.sha256")
     origin = read_manifest(args.source / "native/source.json", args.source / "capture-evidence.sha256")
-    fit = read_manifest(args.fit / "fit/fit.json", args.fit / "fit-evidence.sha256")
-    if (digest(args.fit / "fit/fit.json") != config["student_fit_sha256"]
-            or capture["replay_exact"] != capture["planned"] or origin["voice_sha256"] != audit["conditioning"]["sha256"]
+    fit = None
+    if "candidate_lock_sha256" not in config:
+        fit_path = args.fit / "fit/fit.json"
+        fit = read_manifest(fit_path, args.fit / "fit-evidence.sha256")
+        if digest(fit_path) != config["student_fit_sha256"]:
+            raise ValueError("Use the frozen student fitting receipt")
+    elif not args.projection_registration:
+        raise ValueError("The supplemental capture requires its frozen projection registration")
+    if (capture["replay_exact"] != capture["planned"] or origin["voice_sha256"] != audit["conditioning"]["sha256"]
             or origin["audit_sha256"] != profile["native_audit"]["sha256"]
             or origin["waveform_seed"] != "run_seed_plus_zero_based_panel_index"):
-        raise ValueError("Verify the frozen generated source, its original voice, and the student fit")
+        raise ValueError("Verify the frozen generated source and original voice")
     cases = registered_cases(config, capture, origin, fit, args.source)
     projection = None
     scope = config.get("scope", "Prompted native student comparison")
     if args.projection_registration:
-        projection, scope = projection_controls(args, config, profile)
+        projection, scope, variants = projection_controls(args, config, profile)
     half, full = (profile["strengths"][name] for name in ("half", "unit"))
     arms = [("stock", 0., 0., None), ("existing_half", half, 0., None), ("existing_full", full, 0., None)]
     if projection is None:
         arms.extend((("student_half", half, .5, None), ("student_full", full, 1., None)))
     else:
-        for label, match_norm in (("projected", False), ("projected_norm", True)):
+        for label, match_norm in variants:
             postprocess = partial(projection, match_norm=match_norm)
             arms.extend(((f"{label}_half", half, 0., postprocess), (f"{label}_full", full, 0., postprocess)))
+    if "native_arms" in config and [arm[0] for arm in arms] != config["native_arms"]:
+        raise ValueError("Rendered arms must match the frozen comparison")
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
         raise ValueError("Prompted comparison requires the exact broker-scoped CUDA device")
     fraction = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory

@@ -28,6 +28,7 @@ def changes(values, reference):
 def score(args):
     run = args.run.resolve(strict=True)
     levels = PROMPTED_LEVELS if args.prompted else LEVELS
+    clone_minimum = None
     if args.prompted:
         rendered = read_pinned(run / "rendered.json", args.comparison_sha256)
         registration = read_pinned(run / "registration.json", args.human_sha256)
@@ -35,6 +36,15 @@ def score(args):
         if (registration["cohort"] != "independent" or rendered["registration_sha256"] != args.human_sha256
                 or original["panel_sha256"] != registration["panel_sha256"]):
             raise ValueError("Prompted speaker scoring requires the same independent render and human registration")
+        if "candidate_lock_sha256" in registration:
+            candidate_sha = registration["candidate_lock_sha256"]
+            candidate = read_pinned(run / "projection-registration.json", candidate_sha)
+            levels = ("stock", "existing_half", "existing_full", "projected_norm_half", "projected_norm_full")
+            clone_minimum = candidate["paired_median_enrollment_delta_from_stock_minimum"]
+            if (rendered.get("projection_registration_sha256") != candidate_sha
+                    or tuple(candidate["native_arms"]) != levels or candidate["native_arms"] != registration["native_arms"]
+                    or registration["clone_delta_minimum"] != clone_minimum):
+                raise ValueError("The original paired clone gate and its five arms must match the candidate lock")
         takes = [{"case": row["id"], "level": level, **track}
                  for row in rendered["rows"] for level, track in row["arms"].items()]
         comparison = {"cases": len(rendered["rows"]), "audio_tracks": len(takes), "rows": takes}
@@ -95,14 +105,14 @@ def score(args):
         if level.startswith("expanded-"):
             other = level.replace("expanded-", "previous-", 1)
             entry["enrollment_change_from_previous_fit"] = changes(scores, [row["takes"][other]["enrollment_cosine"] for row in rows])
-        if level.startswith("student_"):
-            other = level.replace("student_", "existing_", 1)
+        if level.startswith(("student_", "projected_norm_")):
+            other = f"existing_{level.rsplit('_', 1)[1]}"
             entry["enrollment_change_from_existing_profile"] = changes(
                 scores, [row["takes"][other]["enrollment_cosine"] for row in rows])
         summary[level] = entry
     actors = sorted({row["actor"] for row in rows})
     calibrated = {actor: [row["human_neutral_to_whisper_cosine"] for row in rows if row["actor"] == actor] for actor in actors}
-    write_json(args.out, {
+    receipt = {
         "scope": "Fixed default clone identity diagnostic. Human pairs show how this scorer responds to natural whisper from the same actor.",
         "case_count": len(rows), "native_waveforms": comparison["audio_tracks"], "human_waveforms": 2 * len(rows),
         "comparison_sha256": args.comparison_sha256, "source_sha256": args.human_sha256,
@@ -110,7 +120,12 @@ def score(args):
         "speaker_model_sha256": args.speaker_model_sha256, "onnxruntime": ort.__version__,
         "strengths": summary, "human_calibration": {actor: {"pairs": len(values), "median_cosine": float(np.median(values))}
                                                     for actor, values in calibrated.items()}, "rows": rows,
-    })
+    }
+    if clone_minimum is not None:
+        deltas = {level: summary[level]["enrollment_change_from_stock"]["median_delta"] for level in levels[-2:]}
+        receipt["clone_gate"] = {"minimum_median_delta": clone_minimum, "from_stock": deltas,
+                                 "pass": all(value >= clone_minimum for value in deltas.values())}
+    write_json(args.out, receipt)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,17 @@ def read(path):
 
 
 def registered_profiles(work, render, registration):
+    if "candidate_lock_sha256" in registration:
+        expected = registration["candidate_lock_sha256"]
+        plan = read_pinned(work / "projection-registration.json", expected)
+        profiles = ("existing", "projected_norm")
+        if (registration["cohort"] != "independent" or render.get("projection_registration_sha256") != expected
+                or plan["supplemental_source_registration"]["sha256"] != registration["source_registration_sha256"]
+                or plan["spectral_profile"]["sha256"] != registration["profile_sha256"]
+                or tuple(plan["native_arms"]) != profile_arms(profiles)
+                or plan["native_arms"] != registration["native_arms"]):
+            raise ValueError("Score only the frozen supplemental projection arms")
+        return profiles
     if "projection_registration_sha256" not in render:
         return PROFILES
     plan = read_pinned(work / "projection-registration.json", render["projection_registration_sha256"])

@@ -24,17 +24,35 @@ if [[ -n ${PROMPTED_HOLDOUT_WORKER:-} ]]; then
                 --gpu "$gpu" --memory-mib "$budget" --seed 20261215 > "$work/capture.log" 2>&1
             ;;
         arms)
+            projection_args=()
+            if [[ -f "$work/projection-registration.json" ]]; then
+                candidate="$work/projection-registration.json"
+                projection_args=(
+                    --projection-registration "$candidate"
+                    --projection-registration-sha256 "$(jq -er .candidate_lock_sha256 "$work/registration.json")"
+                    --projection-axes "$(jq -er .basis.path "$candidate")"
+                )
+            fi
             exec "${runner[@]}" "$experiment/render_prompted_whisper_student.py" \
                 --registration "$work/registration.json" --registration-sha256 "$(sha "$work/registration.json")" \
                 --profile "$profile" --source "$work" --fit "$fitting" --model "$model" --upstream "$upstream" \
-                --out "$work" --gpu "$gpu" --memory-mib "$budget" > "$work/render.log" 2>&1
+                --out "$work" --gpu "$gpu" --memory-mib "$budget" "${projection_args[@]}" > "$work/render.log" 2>&1
             ;;
         *) exit 2 ;;
     esac
 fi
 
-if [[ $# != 4 ]]; then
-    echo 'Usage: run_prompted_whisper_holdout.sh SOURCE DEVELOPMENT FITTING CLOCK_REFERENCE' >&2
+projection=0 prepare_only=0
+while [[ ${1:-} == --* ]]; do
+    case "$1" in
+        --projection) projection=1 ;;
+        --prepare-only) prepare_only=1 ;;
+        *) break ;;
+    esac
+    shift
+done
+if [[ $# != 4 || $1 == --* ]]; then
+    echo 'Usage: run_prompted_whisper_holdout.sh [--projection] [--prepare-only] SOURCE DEVELOPMENT FITTING CLOCK_REFERENCE' >&2
     exit 2
 fi
 source_run=$1 development=$2 fitting=$3 clocks=$4
@@ -43,6 +61,14 @@ root=$(dirname "$fitting")
 runner=("$python" -u "$root/native-entry.py")
 stage=parity-native-whisper-prompted-independent
 base=phosphor-voice-whisper-prompted-independent
+source_service=$base-source.service
+prepare_args=()
+if (( projection )); then
+    stage=parity-native-whisper-speaker-retention-independent
+    base=phosphor-voice-whisper-constrained-independent
+    source_service=phosphor-voice-whisper-supplemental-source.service
+    prepare_args+=(--projection)
+fi
 phase=$base-waveform-plan
 obs() {
     local workflow=$1
@@ -57,23 +83,36 @@ flock -n 9
 obs "$phase" status=waiting "resources=path:$source_run" 'title=Wait for independent paired-source admission' \
     'log=The stock and graded renders await the current human source service and both frozen word clocks. No CUDA scope held.'
 while ! test -s "$source_run/clock-evidence.sha256"; do
-    systemctl --user is-active --quiet "$base-source.service" || test -s "$source_run/clock-evidence.sha256"
+    systemctl --user is-active --quiet "$source_service" || test -s "$source_run/clock-evidence.sha256"
     sleep 8
 done
 sha256sum --strict --quiet -c "$source_run/clock-evidence.sha256" "$source_run/source-evidence.sha256" \
     "$source_run/qualification-plan.sha256" "$development/score-evidence.sha256" "$fitting/fit-evidence.sha256" "$clocks/clock-evidence.sha256"
+if (( projection )); then
+    sha256sum --strict --quiet -c "$source_run/candidate-lock.sha256"
+fi
 if ! test -s "$work/registration.json"; then
     pending=$(mktemp -d "$source_run/qualification-prepare.XXXXXX")
-    "${runner[@]}" "$experiment/prepare_prompted_whisper_holdout.py" "$source_run" "$development" "$fitting" "$pending/work"
+    "${runner[@]}" "$experiment/prepare_prompted_whisper_holdout.py" "$source_run" "$development" "$fitting" "$pending/work" "${prepare_args[@]}"
+    (cd "$pending/work" && sha256sum registration.json panel.json profile.txt > preparation-evidence.sha256)
     mv -T "$pending/work" "$work"
     rmdir "$pending"
 fi
-profile=$(jq -er .profile.path "$source_run/fresh-registration.json")
-printf '%s\n' "$profile" > "$work/profile.txt"
+if [[ -s "$work/preparation-evidence.sha256" ]]; then
+    (cd "$work" && sha256sum --strict --quiet -c preparation-evidence.sha256)
+fi
+if (( projection )); then
+    cmp "$work/projection-registration.json" "$source_run/candidate-lock.json"
+    [[ "$(sha "$work/projection-registration.json")" == "$(jq -er .candidate_lock_sha256 "$work/registration.json")" ]]
+fi
+profile=$(cat "$work/profile.txt")
 count=$(jq -er '.cases | length' "$work/registration.json")
 tracks=$((5 * count))
 obs "$phase" status=done "done=$count" "total=$count" unit=prompts "resources=path:$work" \
-    'log=The independent admission, exact source identities, profile and single student checkpoint verified.'
+    'log=The independent admission, exact source identities, profile and selected candidate verified.'
+if (( prepare_only )); then
+    exit 0
+fi
 
 # A positive share on GPU 1 leaves the peer inference placement on GPU 2 untouched.
 export TALKER_REPLAY_GPUS=1 TALKER_REPLAY_EXPECTED_SECONDS=420

@@ -80,7 +80,9 @@ def build(work, manifest):
     rendered = read_manifest(work / "rendered.json", work / "native-evidence.sha256")
     if score["render_sha256"] != digest(work / "rendered.json") or manifest.parent != work:
         raise ValueError("Use the sealed evaluation directory for the portable report manifest")
-    projection = "projected" in score["decisions"]
+    projection = "projected_norm" in score["decisions"]
+    independent = score.get("cohort") == "independent"
+    supplemental = projection and independent
     labels = {arm: LABELS[arm] for arm in score["totals"]}
     order = sorted(rendered["rows"], key=lambda row: (row["arms"]["stock"]["samples"], row["id"]))
     indices = [index * (len(order) - 1) // 5 for index in range(6)]
@@ -96,10 +98,9 @@ def build(work, manifest):
             pinned(audio, take["sha256"])
             tracks.append({"label": label, "path": take["file"], "sha256": take["sha256"]})
         clips.append({"id": row["id"], "reference": row["text"], "tracks": tracks})
-    independent = score.get("cohort") == "independent"
     gate = work / "report-decision.json"
     passed = [key for key, value in score["decisions"].items() if value.get("waveform_pass", value.get("development_pass"))]
-    write_json(gate, {"score_sha256": digest(result), "passed": passed, "any_passed": bool(passed)})
+    decision = {"score_sha256": digest(result), "passed": passed, "any_passed": bool(passed)}
     cohort = "independent" if independent else "development"
     title = ("Phosphor speaker-preserving whisper comparison" if projection
              else f"Phosphor prompted whisper {cohort} comparison")
@@ -108,6 +109,10 @@ def build(work, manifest):
         qualification = (f"Source screening retained {score['source_pairs']} of {score['prescreen_registered_pairs']} paired scripts. "
                          f"Frozen recognition admitted {score['prompts']} across two held readers. "
                          "The waveform decision covers word retention and graded voicing. Blind listening and deployed voice gates require their own results.")
+        if supplemental:
+            qualification = (f"Frozen recognition admitted {score['prompts']} of {score['source_pairs']} source pairs "
+                             "across two held readers. The candidate decision covers word retention, graded voicing and paired "
+                             "clone identity at both strengths. Independent listening and live voice need separate evidence.")
     else:
         recognition = (f"Both frozen CPU recognizers scored {(len(labels) - 1) * score['prompts']} additional waveforms "
                        f"and reused the {score['prompts']} bit-exact neutral controls.")
@@ -124,17 +129,17 @@ def build(work, manifest):
         "setup": [{"label": "Synthesis", "value": "Original Sophon Talker and HiFT on A100 GPU 1"},
                   {"label": "Waveforms", "value": "Original 24 kHz mono PCM at unity gain"}],
         "method": ["Each arm starts from the same complete text-generated native frames and sample clock.",
-                   ("The projection removes the fitted speaker directions from the whispered spectral change. One arm also matches the residual norm within a fixed bound."
+                   ("The projection removes the fitted speaker directions from the whispered spectral change. "
+                    "The norm-matched profile matches the residual norm within a fixed bound."
                     if projection else "The student uses the native E2 condition and warped mel with causal history. The human recordings contribute only paired voicing references for scoring."),
                    recognition],
         "qualifications": [{"name": f"{cohort.capitalize()} cohort", "detail": qualification}],
-        "sources": {"score": {"path": result.name, "sha256": digest(result), "label": "Prompted native score"},
-                    "decision": {"path": gate.name, "sha256": digest(gate), "label": "Registered waveform decision"}},
+        "sources": {"score": {"path": result.name, "sha256": digest(result), "label": "Prompted native score"}},
         "registered_decision": {"source": "decision", "pointer": "/any_passed", "gate_aggregation": "any_group"},
         "metrics": list(metrics(score)),
         "audio": {"selection": "Six evenly spaced original durations, including the shortest and longest prompts. Each example has every arm.", "examples": clips},
     }
-    if independent and (work / "identity-evidence.sha256").is_file():
+    if independent and (supplemental or (work / "identity-evidence.sha256").is_file()):
         path = work / "identity.json"
         identity = read_manifest(path, work / "identity-evidence.sha256")
         if identity["comparison_sha256"] != score["render_sha256"] or identity["case_count"] != score["prompts"]:
@@ -146,7 +151,22 @@ def build(work, manifest):
                 "detail": "CAM++ cosine similarity to the pinned clone enrollment.",
                 "baseline": {"value": {"source": "identity", "pointer": "/strengths/stock/median_enrollment_cosine"}},
                 "candidate": {"value": {"source": "identity", "pointer": f"/strengths/{profile}_full/median_enrollment_cosine"}}})
-    if projection and (work / "identity-development.sha256").is_file():
+        if supplemental:
+            minimum = identity["clone_gate"]["minimum_median_delta"]
+            for metric in document["metrics"]:
+                if metric["group"] == GROUPS["existing"]:
+                    metric.pop("gate", None)
+            for level in ("half", "full"):
+                document["metrics"].append({"name": f"Median paired clone similarity change at {level} strength",
+                    "group": GROUPS["projected_norm"], "detail": "CAM++ enrollment cosine change from matched neutral stock.",
+                    "baseline": {"value": {"source": "identity", "pointer":
+                        f"/strengths/existing_{level}/enrollment_change_from_stock/median_delta"}},
+                    "candidate": {"value": {"source": "identity", "pointer": f"/clone_gate/from_stock/projected_norm_{level}"}},
+                    "gate": {"operator": ">=", "target": minimum, "display": "Registered minimum paired similarity change"}})
+            decision["identity_sha256"] = digest(path)
+            decision["candidate_pass"] = "projected_norm" in passed and identity["clone_gate"]["pass"]
+            document["registered_decision"].update(pointer="/candidate_pass", gate_aggregation="all")
+    if projection and not independent and (work / "identity-development.sha256").is_file():
         path = work / "identity-development.json"
         identity = read_manifest(path, work / "identity-development.sha256")
         if identity["render_sha256"] != score["render_sha256"] or identity["score_sha256"] != digest(result):
@@ -162,6 +182,8 @@ def build(work, manifest):
         document["listening_reviews"] = [{"id": "prompted-whisper-blind", "title": "Blind whisper comparison",
             "description": "Compare the two profiles for naturalness and requested strength at the original playback level.",
             "directory": "reviewers", "receipt": {"path": review.name, "sha256": digest(review)}}]
+    write_json(gate, decision)
+    document["sources"]["decision"] = {"path": gate.name, "sha256": digest(gate), "label": "Registered component decision"}
     write_json(manifest, document)
 
 

@@ -48,7 +48,7 @@ def common_descent(first, second):
     return second + first_weight * difference
 
 
-def phonetic_loss(model, decoder, original, stock, strengths, *, lexical=None):
+def phonetic_loss(model, decoder, original, stock, strengths, *, lexical=None, apply_change=None):
     with torch.no_grad():
         target_log = posterior(model, stock)
         target_probability = target_log.exp()
@@ -58,7 +58,8 @@ def phonetic_loss(model, decoder, original, stock, strengths, *, lexical=None):
     def losses(direction):
         result, lexical_losses, opening_losses = [], [], []
         for amount in strengths:
-            predicted = posterior(model, decoder(original + amount * direction))
+            mel = original + amount * direction if apply_change is None else apply_change(original, amount, direction)
+            predicted = posterior(model, decoder(mel))
             frame_loss = F.kl_div(predicted, target_log, log_target=True, reduction="none").sum(dim=-1)
             result.append(frame_loss @ active)
             if lexical is not None:

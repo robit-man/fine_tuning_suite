@@ -1300,35 +1300,45 @@ def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_p
             digest(target / f"{identity}.wav") for identity in ("neutral", "directed")]
 
 
-def test_native_whisper_vocoder_applies_only_new_frames_and_restores_original_mels():
+@pytest.mark.parametrize("use_opening", [False, True])
+def test_native_whisper_vocoder_applies_only_new_frames_and_restores_original_mels(use_opening):
     torch = pytest.importorskip("torch")
     pytest.importorskip("sklearn")
-    from fit_native_whisper_spectrum import SpectralStreamState, apply_adapter
+    from fit_native_whisper_spectrum import OpeningSpectrum, SpectralStreamState, apply_adapter
     from render_native_whisper_packets import whisper_vocoder
 
     plan = {"max_log_mel_delta": .8, "inactive_log_mel_margin": 5., "activity_floor_log_mel": -9.5}
-    original = torch.tensor([[[1., 2., -6., 4.], [3., 5., -6., 2.], [2., 3., -6., 3.]]])
+    original = torch.tensor([[[-12., 2., -6., 4., 1.], [-12., 5., -6., 2., 0.], [-12., 3., -6., 3., 2.]]])
     rng = np.random.default_rng(8)
     weights = {"coef": rng.normal(size=(3, 6)), "bias": rng.normal(size=3)}
+    opening = OpeningSpectrum(3, {name: -value for name, value in weights.items()}) if use_opening else None
     sampled = []
 
     def native(_hift, windows):
         sampled.append([renderer.mel_cum[:, :, offset:].clone() for renderer, offset, _ in windows])
         return [None] * len(windows)
 
-    emit = whisper_vocoder(native, weights, .75, plan)
-    renderer = SimpleNamespace(mel_cum=original[:, :, :2])
+    emit = whisper_vocoder(native, weights, .75, plan, opening=opening)
+    renderer = SimpleNamespace(mel_cum=original[:, :, :1])
     emit(None, [(renderer, 0, False)])
-    assert torch.equal(renderer.mel_cum, original[:, :, :2])
+    assert torch.equal(renderer.mel_cum, original[:, :, :1])
+    renderer.mel_cum = original[:, :, :2]
+    emit(None, [(renderer, 0, False)])
     renderer.mel_cum = original
     emit(None, [(renderer, 0, False), (renderer, 2, True)])
     expected = apply_adapter(original[0], weights, .8, 5., strength=.75, causal_floor=-9.5,
-                             state=SpectralStreamState()).unsqueeze(0)
+                             state=SpectralStreamState(), opening=opening).unsqueeze(0)
+    stock = apply_adapter(original[0], weights, .8, 5., strength=.75, causal_floor=-9.5,
+                          state=SpectralStreamState()).unsqueeze(0)
 
     assert renderer.mel_cum is original
-    assert torch.equal(sampled[0][0], expected[:, :, :2])
-    assert torch.equal(sampled[1][0], expected)
-    assert torch.equal(sampled[1][1], expected[:, :, 2:])
+    assert torch.equal(sampled[0][0], expected[:, :, :1])
+    assert torch.equal(sampled[1][0], expected[:, :, :2])
+    assert torch.equal(sampled[2][0], expected)
+    assert torch.equal(sampled[2][1], expected[:, :, 2:])
+    assert torch.equal(expected[:, :, [0, 2]], original[:, :, [0, 2]])
+    assert torch.equal(expected[:, :, -1], stock[:, :, -1])
+    assert torch.equal(expected[:, :, 1], stock[:, :, 1]) is not use_opening
 
 
 def test_fresh_phrase_component_registration_leaves_original_training_probes_out(tmp_path):

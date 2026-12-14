@@ -51,6 +51,28 @@ class SpectralStreamState:
     guard_was_active: bool = False
     guard_previous_score: float | tuple[float, ...] | None = None
     guard_latch: bool = False
+    onset_age: int | None = None
+
+
+@dataclass(frozen=True)
+class OpeningSpectrum:
+    frames: int
+    weights: dict[str, np.ndarray]
+
+    def __post_init__(self):
+        if type(self.frames) is not int or self.frames <= 0:
+            raise ValueError("The spectral fade requires a positive duration in native mel frames")
+
+    def fade(self, active, state):
+        """Count elapsed frames from first activity, including subsequent gaps."""
+        age = state.onset_age
+        if age is None:
+            starts = np.flatnonzero(active)
+            if not len(starts):
+                return np.zeros(len(active))
+            age = -int(starts[0])
+        state.onset_age = age + len(active)
+        return np.clip(1. - (age + np.arange(len(active))) / self.frames, 0., 1.)
 
 
 class WhisperVoicingGuard:
@@ -220,12 +242,20 @@ def fit_adapter(human, references, ids, alpha, *, balance_actors=False):
     return fit_residual(examples, alpha, balance_actors=balance_actors)
 
 
-def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None, guard=None):
+def bound_change(change, limit):
+    change -= change.mean(axis=1, keepdims=True)
+    change *= limit / np.maximum(limit, np.abs(change).max(axis=1, keepdims=True))
+    return change
+
+
+def adapter_change(mel, weights, limit, inactive_margin, *, causal_floor=None, state=None, guard=None, opening=None):
     if state is not None and causal_floor is None:
         raise ValueError("Streaming state requires the causal activity floor")
+    if opening is not None and state is None:
+        raise ValueError("The opening spectral fade requires causal streaming state")
     original = mel.T.numpy()
     if not len(original):
-        return mel
+        return torch.zeros_like(mel)
     if state is not None:
         original = np.ascontiguousarray(original)
     features = frame_context(original, state.previous_shape if state is not None else None)
@@ -234,8 +264,7 @@ def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_f
     else:
         # The reduction order must be independent of the number of frames in a packet.
         change = np.einsum("fi,bi->fb", features, weights["coef"], dtype=np.float64) + weights["bias"]
-    change -= change.mean(axis=1, keepdims=True)
-    change *= limit / np.maximum(limit, np.abs(change).max(axis=1, keepdims=True))
+    bound_change(change, limit)
     level = original.mean(axis=1)
     if causal_floor is None:
         cutoff = level.max() - inactive_margin
@@ -246,11 +275,31 @@ def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_f
             state.peak_level = float(peak[-1])
             state.previous_shape = features[-1, :original.shape[1]].copy()
         cutoff = np.maximum(peak - inactive_margin, causal_floor)
-    change[level < cutoff] = 0.
+    active = level >= cutoff
+    if opening is not None:
+        fade = opening.fade(active, state)
+        local = fade > 0.
+        if local.any():
+            endpoint = np.einsum("fi,bi->fb", features[local], opening.weights["coef"], dtype=np.float64)
+            endpoint += opening.weights["bias"]
+            bound_change(endpoint, limit)
+            change[local] += fade[local, None] * (endpoint - change[local])
+    change[~active] = 0.
     if guard is not None:
         retained = guard(features, state=state, levels=level) if isinstance(guard, WhisperVoicingGuard) else guard(features)
         change[~retained] = 0.
-    return torch.from_numpy((original + strength * change).T.astype(np.float32))
+    return torch.from_numpy(change.T)
+
+
+def add_spectral_change(mel, strength, change):
+    return torch.from_numpy((mel.numpy() + strength * change.numpy()).astype(np.float32))
+
+
+def apply_adapter(mel, weights, limit, inactive_margin, *, strength=1., causal_floor=None, state=None, guard=None,
+                  opening=None):
+    change = adapter_change(mel, weights, limit, inactive_margin, causal_floor=causal_floor, state=state, guard=guard,
+                            opening=opening)
+    return add_spectral_change(mel, strength, change) if mel.shape[-1] else mel
 
 
 def input_file(item):

@@ -12,13 +12,13 @@ import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
-from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file
+from fit_native_whisper_spectrum import OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file
 from native_delivery_pitch import load_engine
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, _wav, replay_latents
 
 
-def whisper_vocoder(native, weights, strength, plan, guard=None):
+def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None):
     """Transform each newly emitted mel frame once, before the original overlapping vocoder windows."""
     state = SpectralStreamState()
     transformed = None
@@ -34,7 +34,8 @@ def whisper_vocoder(native, weights, strength, plan, guard=None):
             raise RuntimeError("The native mel prefix narrowed during incremental rendering")
         new = original[0, :, seen:].detach().float().cpu()
         block = apply_adapter(new, weights, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
-                              strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state, guard=guard)
+                              strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state, guard=guard,
+                              opening=opening)
         block = block.to(original.device, dtype=original.dtype).unsqueeze(0)
         transformed = block if transformed is None else torch.cat((transformed, block), dim=-1)
         render.mel_cum = transformed
@@ -73,6 +74,13 @@ def render(args, registration):
     engine, core = load_engine(args.model, replay=True)
     with np.load(assets, allow_pickle=False) as weights:
         smooth = smooth_spectral_weights({name: weights[name] for name in ("coef", "bias")}, plan["smoothing_mel_bins"])
+        opening = None
+        if "opening_fade_frames" in fit:
+            endpoint = {name: weights[f"opening_{name}"] for name in ("coef", "bias")}
+            if any(value.shape != smooth[name].shape or not np.isfinite(value).all()
+                   for name, value in endpoint.items()):
+                raise ValueError("The opening spectral weights must match the parent bands")
+            opening = OpeningSpectrum(fit["opening_fade_frames"], smooth_spectral_weights(endpoint, plan["smoothing_mel_bins"]))
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     rows, ctc, whisper = [], [], []
@@ -89,7 +97,7 @@ def render(args, registration):
         with wave.open(str(reference), "rb") as archived:
             original = archived.readframes(archived.getnframes())
         for arm, strength in registration["strengths"].items():
-            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan, guard) if strength else None
+            handler = whisper_vocoder(engine.EN._hift_batch, smooth, strength, plan, guard, opening) if strength else None
             pcm = replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
                                  take["native_decoder_batches"], vocode=handler)
             if len(pcm) != len(original) or (not strength and pcm != original):

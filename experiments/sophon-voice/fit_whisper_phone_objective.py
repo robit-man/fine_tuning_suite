@@ -18,7 +18,10 @@ import torch
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
 from compare_native_vocoder_energy import load_model, vocode
-from fit_native_whisper_spectrum import SpectralStreamState, WhisperVoicingGuard, apply_adapter, frame_context, input_file
+from fit_native_whisper_spectrum import (
+    OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, adapter_change, add_spectral_change,
+    apply_adapter, frame_context, input_file,
+)
 from native_delivery_pitch import load_engine
 from probe_whisper_phone_retention import common_descent, phone_teacher, phonetic_loss
 from whisper_lexical_targets import register_lexical_targets
@@ -68,6 +71,26 @@ def spectral_update(original, weights, plan, guard, basis, smoothing):
     torch.testing.assert_close(start, baseline, atol=1e-6, rtol=1e-5)
     if not start.norm() > 0:
         raise ValueError("The native training case has no active whisper correction")
+    return residual
+
+
+def scaled_weights(weights, gains):
+    return {"coef": weights["coef"] * gains[:, None], "bias": weights["bias"] * gains}
+
+
+def opening_update(original, weights, plan, guard, basis, frames):
+    smoothing = plan["smoothing_mel_bins"]
+    parent = smooth_spectral_weights(weights, smoothing)
+
+    def residual(parameters):
+        opening = None
+        if parameters.ne(0).any():
+            updated = scaled_weights(weights, (1 + basis @ parameters).numpy())
+            opening = OpeningSpectrum(frames, smooth_spectral_weights(updated, smoothing))
+        return adapter_change(original, parent, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
+                              causal_floor=plan["activity_floor_log_mel"], state=SpectralStreamState(), guard=guard,
+                              opening=opening)
+
     return residual
 
 
@@ -121,7 +144,7 @@ def original_packet_renderer(args, mels):
     return setup
 
 
-def collect_examples(args, plan, spectral, weights, basis, lexical_targets):
+def collect_examples(args, plan, spectral, weights, basis, lexical_targets, opening_frames=None):
     audit, mels, admission, guard = (input_file(plan[key]) for key in ("audit", "mels", "admission", "guard"))
     training = read_pinned(args.training_plan, args.training_plan_sha256)
     guard_banks = {bank["mels_sha256"] for bank in guard.get("conditioning_voices", {}).values()}
@@ -168,9 +191,14 @@ def collect_examples(args, plan, spectral, weights, basis, lexical_targets):
 
             with torch.no_grad():
                 torch.testing.assert_close(render(original), stock, rtol=0, atol=0)
-        residual = spectral_update(original, weights, spectral, protect, basis, smoothing)
+        if opening_frames is None:
+            residual = spectral_update(original, weights, spectral, protect, basis, smoothing)
+            transform = None
+        else:
+            residual = opening_update(original, weights, spectral, protect, basis, opening_frames)
+            transform = add_spectral_change
         phonetics = phonetic_loss(teacher, render, original, stock, plan["strengths"],
-                                  lexical=lexical_targets.get(identity))
+                                  lexical=lexical_targets.get(identity), apply_change=transform)
 
         def losses(params):
             return phonetics(residual(params))
@@ -178,8 +206,12 @@ def collect_examples(args, plan, spectral, weights, basis, lexical_targets):
         zero = torch.zeros(basis.shape[1], dtype=basis.dtype)
         if args.native_excitation_grid:
             with torch.no_grad():
-                return Example(identity, row["actor"], scripts[identity], residual(zero).norm().item(), losses,
-                               residual, losses(zero), None, None)
+                anchor = residual(zero)
+                norm = anchor.norm().item()
+                if not np.isfinite(norm) or norm <= 0.:
+                    raise ValueError(f"Invalid baseline spectral correction for {identity}")
+                return Example(identity, row["actor"], scripts[identity], norm, losses,
+                               residual, phonetics(anchor), None, None)
         zero.requires_grad_(True)
         baseline = losses(zero)
         gradient = torch.stack([torch.autograd.grad(value, zero, retain_graph=index == 0)[0]
@@ -341,14 +373,24 @@ def fit(args):
     with np.load(checkpoint, allow_pickle=False) as weights:
         weights = {key: weights[key] for key in ("coef", "bias")}
     basis = band_basis()
-    directions = planned_directions(read_pinned(args.direction_plan, args.direction_plan_sha256), basis) if args.direction_plan else None
+    direction_plan = read_pinned(args.direction_plan, args.direction_plan_sha256) if args.direction_plan else {}
+    directions = planned_directions(direction_plan, basis) if args.direction_plan else None
+    opening_frames = direction_plan.get("opening_fade_frames")
+    if opening_frames is not None:
+        if not (args.window_clock and args.opening_lexical and type(opening_frames) is int and opening_frames > 0):
+            raise ValueError("An opening fade requires a positive native frame count and all six packet objectives")
+        timing = input_file(direction_plan["timing_evidence"])
+        if (opening_frames * .02 not in timing["fade_durations_s"]
+                or timing["parent_registration_sha256"] != args.registration_sha256
+                or timing["lexical_plan_sha256"] != args.lexical_plan_sha256):
+            raise ValueError("The opening fade must come from the same pinned native fitting transcripts")
     lexical_targets, lexical_coverage = {}, []
     if args.lexical_plan:
         lexical_spec = read_pinned(args.lexical_plan, args.lexical_plan_sha256)
         lexical_targets, lexical_coverage = register_lexical_targets(
             lexical_spec, plan, args.training_plan_sha256, opening_objective=args.opening_lexical,
         )
-    examples = collect_examples(args, plan, spectral, weights, basis, lexical_targets)
+    examples = collect_examples(args, plan, spectral, weights, basis, lexical_targets, opening_frames)
     receipt = {"inputs": "native-input", "registration_sha256": args.registration_sha256,
                "training_plan_sha256": args.training_plan_sha256, "plan_sha256": plan["spectral"]["sha256"],
                "admission_sha256": plan["admission"]["sha256"],
@@ -368,6 +410,9 @@ def fit(args):
                           metrics=["phone_drift_half", "phone_drift_unit", "lexical_nll_half", "lexical_nll_unit"])
             if args.opening_lexical:
                 result["metrics"].extend(("opening_lexical_nll_half", "opening_lexical_nll_unit"))
+        if opening_frames is not None:
+            result.update(scope="Causal opening spectral update scored as original native packet PCM",
+                          opening_fade_frames=opening_frames, timing_sha256=direction_plan["timing_evidence"]["sha256"])
         receipt.update(result)
         save_fit(args.out, receipt, weights, basis, update, max(RADII))
         return
@@ -400,8 +445,11 @@ def save_fit(out, receipt, weights, basis, update, radius):
     receipt["selected_radius"] = radius if update is not None else None
     if update is not None:
         gains = (1 + basis @ update).numpy()
+        updated = scaled_weights(weights, gains)
+        if "opening_fade_frames" in receipt:
+            updated = {**weights, **{f"opening_{name}": value for name, value in updated.items()}}
         path = out / "spectral-residual.npz"
-        np.savez(path, coef=weights["coef"] * gains[:, None], bias=weights["bias"] * gains)
+        np.savez(path, **updated)
         receipt.update(band_gains=gains.tolist(), weights_sha256=digest(path))
     write_json(out / "fit.json", receipt)
 

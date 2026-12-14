@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 725,
+  "revision": 726,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3261,6 +3261,13 @@
       "status": "done",
       "estimate_minutes": 1,
       "note": "Compared four causal fade durations on 77 fitting takes from ex01 and ex02 using their two pinned native word clocks. At 800 ms, mean opening-word weights were 0.48 and 0.53 and later-word weights were 0.01 and 0.03. This supports testing an onset-localized spectral update. Fitting and native waveform qualification are pending. The prospective held transcripts were excluded."
+    },
+    {
+      "id": "parity-native-whisper-opening-fade-fit",
+      "title": "Fit causal opening Whisper bands without changing the sustained spectrum",
+      "status": "pending",
+      "estimate_minutes": 16,
+      "note": "Register the original 14 signed directions with the 800 ms opening fade and score all 77 original fitting takes. Preserve both strengths, all six held-script objectives, the two percent residual norm limit, and exact original PCM. Reserve the separate 51-pair panel for independent replay after a qualifying fit."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

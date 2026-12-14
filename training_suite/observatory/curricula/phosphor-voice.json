@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 733,
+  "revision": 734,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3310,6 +3310,13 @@
       "status": "failed",
       "estimate_minutes": 9,
       "note": "Both new banks scored all 14 directions at both strengths, yielding 97 exact controls including previously measured cases. Held folds reduced phonetic drift at both strengths, while both opening losses rose. No direction met all six objectives. The minimax audit selected zero in all four folds and pooled. The mean 800 ms fade weight was 0.50 and 0.56 on opening words and below 0.003 on later words in both new banks. GPU 1 released and the independent bank remains sealed."
+    },
+    {
+      "id": "parity-native-whisper-opening-contrast-fit",
+      "title": "Fit a causal opening correction that follows spectral motion",
+      "status": "pending",
+      "estimate_minutes": 19,
+      "note": "Compare eight bounded onset directions relative to the original spectral shape and frame-to-frame motion on the same 97 fitting recordings. Preserve the original spectral cap, correction norm, exact neutral PCM, both strengths and all six grouped objectives. The reserved 51 scripts stay outside the fit."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

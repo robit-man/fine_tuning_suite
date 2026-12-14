@@ -63,16 +63,51 @@ class OpeningSpectrum:
         if type(self.frames) is not int or self.frames <= 0:
             raise ValueError("The spectral fade requires a positive duration in native mel frames")
 
-    def fade(self, active, state):
-        """Count elapsed frames from first activity, including subsequent gaps."""
-        age = state.onset_age
-        if age is None:
-            starts = np.flatnonzero(active)
-            if not len(starts):
-                return np.zeros(len(active))
-            age = -int(starts[0])
-        state.onset_age = age + len(active)
-        return np.clip(1. - (age + np.arange(len(active))) / self.frames, 0., 1.)
+    def adjust(self, change, features, fade, limit):
+        endpoint = np.einsum("fi,bi->fb", features, self.weights["coef"], dtype=np.float64)
+        endpoint += self.weights["bias"]
+        bound_change(endpoint, limit)
+        return change + fade[:, None] * (endpoint - change)
+
+
+MAX_OPENING_CONTRAST = .2
+
+
+@dataclass(frozen=True)
+class OpeningContrast:
+    frames: int
+    amounts: tuple[float, float]
+
+    def __post_init__(self):
+        if (type(self.frames) is not int or self.frames <= 0 or len(self.amounts) != 2
+                or not np.isfinite(self.amounts).all() or sum(map(abs, self.amounts)) > MAX_OPENING_CONTRAST):
+            raise ValueError("Use two finite opening contrast amounts within the bounded causal fade")
+
+    def adjust(self, change, features, fade, limit):
+        """Turn the opening correction relative to the stock spectral shape and motion."""
+        bands = change.shape[1]
+        axes = features.reshape(len(features), 2, bands).astype(np.float64)
+        axes -= axes.mean(axis=-1, keepdims=True)
+        axis_energy = np.einsum("fab,fab->fa", axes, axes)
+        along = np.einsum("fb,fab->fa", change, axes) / np.maximum(axis_energy, 1e-12)
+        delta = np.einsum("fa,a,fab->fb", along, np.asarray(self.amounts), axes)
+        adjusted = change - fade[:, None] * delta
+        old_norm = np.sqrt(np.einsum("fb,fb->f", change, change))
+        new_norm = np.sqrt(np.einsum("fb,fb->f", adjusted, adjusted))
+        adjusted *= (old_norm / np.maximum(new_norm, 1e-12))[:, None]
+        return bound_change(adjusted, limit)
+
+
+def opening_fade(active, state, frames):
+    """Count elapsed frames from first activity, including subsequent gaps."""
+    age = state.onset_age
+    if age is None:
+        starts = np.flatnonzero(active)
+        if not len(starts):
+            return np.zeros(len(active))
+        age = -int(starts[0])
+    state.onset_age = age + len(active)
+    return np.clip(1. - (age + np.arange(len(active))) / frames, 0., 1.)
 
 
 class WhisperVoicingGuard:
@@ -277,13 +312,10 @@ def adapter_change(mel, weights, limit, inactive_margin, *, causal_floor=None, s
         cutoff = np.maximum(peak - inactive_margin, causal_floor)
     active = level >= cutoff
     if opening is not None:
-        fade = opening.fade(active, state)
+        fade = opening_fade(active, state, opening.frames)
         local = fade > 0.
         if local.any():
-            endpoint = np.einsum("fi,bi->fb", features[local], opening.weights["coef"], dtype=np.float64)
-            endpoint += opening.weights["bias"]
-            bound_change(endpoint, limit)
-            change[local] += fade[local, None] * (endpoint - change[local])
+            change[local] = opening.adjust(change[local], features[local], fade[local], limit)
     change[~active] = 0.
     if guard is not None:
         retained = guard(features, state=state, levels=level) if isinstance(guard, WhisperVoicingGuard) else guard(features)

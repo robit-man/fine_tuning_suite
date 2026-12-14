@@ -19,7 +19,7 @@ from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
 from compare_native_vocoder_energy import load_model, vocode
 from fit_native_whisper_spectrum import (
-    OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, adapter_change, add_spectral_change,
+    OpeningContrast, OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, adapter_change, add_spectral_change,
     apply_adapter, frame_context, input_file,
 )
 from native_delivery_pitch import load_engine
@@ -85,8 +85,11 @@ def opening_update(original, weights, plan, guard, basis, frames):
     def residual(parameters):
         opening = None
         if parameters.ne(0).any():
-            updated = scaled_weights(weights, (1 + basis @ parameters).numpy())
-            opening = OpeningSpectrum(frames, smooth_spectral_weights(updated, smoothing))
+            if basis is None:
+                opening = OpeningContrast(frames, tuple(parameters.tolist()))
+            else:
+                updated = scaled_weights(weights, (1 + basis @ parameters).numpy())
+                opening = OpeningSpectrum(frames, smooth_spectral_weights(updated, smoothing))
         return adapter_change(original, parent, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
                               causal_floor=plan["activity_floor_log_mel"], state=SpectralStreamState(), guard=guard,
                               opening=opening)
@@ -173,7 +176,9 @@ def collect_examples(args, plan, spectral, weights, basis, lexical_targets, open
         packet_renderer = None
         hift, source = load_model(args.upstream, audit, args.weights, seed=20261213)
     protect = WhisperVoicingGuard(guard)
-    smoothing = torch.from_numpy(smooth_spectral_weights({"eye": np.eye(basis.shape[0])}, spectral["smoothing_mel_bins"])["eye"])
+    if opening_frames is None:
+        smoothing = torch.from_numpy(smooth_spectral_weights({"eye": np.eye(basis.shape[0])}, spectral["smoothing_mel_bins"])["eye"])
+    controls = 2 if basis is None else basis.shape[1]
 
     def example(row):
         identity = row["id"]
@@ -207,7 +212,7 @@ def collect_examples(args, plan, spectral, weights, basis, lexical_targets, open
         def losses(params):
             return phonetics(residual(params))
 
-        zero = torch.zeros(basis.shape[1], dtype=basis.dtype)
+        zero = torch.zeros(controls, dtype=torch.float64)
         if args.native_excitation_grid:
             with torch.no_grad():
                 anchor = residual(zero)
@@ -271,13 +276,13 @@ def search_directions(basis, paired_bands=False):
     return torch.stack(directions)
 
 
-def measure_grid(examples, directions):
+def measure_grid(examples, directions, *, radius=max(RADII)):
     """Save the original packet scores so the same directions can be checked on more scripts."""
     scores = []
     with torch.no_grad():
         for done, case in enumerate(examples, 1):
-            candidates = [case.losses(direction * max(RADII)).tolist() for direction in directions]
-            shifts = [abs(case.residual(direction * max(RADII)).norm().item() / case.residual_norm - 1)
+            candidates = [case.losses(direction * radius).tolist() for direction in directions]
+            shifts = [abs(case.residual(direction * radius).norm().item() / case.residual_norm - 1)
                       for direction in directions]
             scores.append({"id": case.identity, "actor": case.actor, "script": case.script, "parent": case.baseline.tolist(),
                            "candidates": candidates, "norm_shifts": shifts})
@@ -285,9 +290,8 @@ def measure_grid(examples, directions):
     return scores
 
 
-def select_grid(rows, directions, selection):
+def select_grid(rows, directions, selection, *, radius=max(RADII)):
     """Apply the original actor-balanced, script-grouped gate to measured packet scores."""
-    radius = max(RADII)
     baseline = torch.tensor([row["parent"] for row in rows], dtype=torch.float32)
     measured = torch.tensor([row["candidates"] for row in rows], dtype=baseline.dtype)
     norm_shift = torch.tensor([row["norm_shifts"] for row in rows], dtype=torch.float64)
@@ -460,13 +464,18 @@ def save_fit(out, receipt, weights, basis, update, radius):
     out.mkdir(mode=0o700)
     receipt["selected_radius"] = radius if update is not None else None
     if update is not None:
-        gains = (1 + basis @ update).numpy()
-        updated = scaled_weights(weights, gains)
-        if "opening_fade_frames" in receipt:
-            updated = {**weights, **{f"opening_{name}": value for name, value in updated.items()}}
+        if basis is None:
+            updated = weights
+            receipt["opening_contrast"] = update.tolist()
+        else:
+            gains = (1 + basis @ update).numpy()
+            updated = scaled_weights(weights, gains)
+            if "opening_fade_frames" in receipt:
+                updated = {**weights, **{f"opening_{name}": value for name, value in updated.items()}}
+            receipt["band_gains"] = gains.tolist()
         path = out / "spectral-residual.npz"
         np.savez(path, **updated)
-        receipt.update(band_gains=gains.tolist(), weights_sha256=digest(path))
+        receipt["weights_sha256"] = digest(path)
     write_json(out / "fit.json", receipt)
 
 

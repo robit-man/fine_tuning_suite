@@ -1203,6 +1203,40 @@ def test_whisper_direction_plan_keeps_the_original_spectral_radius():
         planned_directions({**valid, "directions": [[0., 1., 0., 0., -1., 0.]]}, basis)
 
 
+def test_whisper_opening_contrast_preserves_norm_and_native_packet_boundaries():
+    import torch
+
+    from fit_native_whisper_spectrum import OpeningContrast, SpectralStreamState, adapter_change, apply_adapter
+
+    rng = np.random.default_rng(6)
+    weights = {"bias": rng.normal(0., .03, size=80), "coef": rng.normal(0., .002, size=(80, 160))}
+    mel = torch.as_tensor(rng.normal(0., .8, size=(80, 14)), dtype=torch.float32)
+    mel[:, :2] = -12.
+    mel[:, 4] = -12.
+    contrast = OpeningContrast(7, (.06, -.06))
+
+    def options():
+        return {"causal_floor": -9.5, "state": SpectralStreamState()}
+
+    parent = adapter_change(mel, weights, 1.5, 5., **options())
+    changed = adapter_change(mel, weights, 1.5, 5., opening=contrast, **options())
+    assert not torch.equal(changed[:, 2:9], parent[:, 2:9])
+    assert torch.equal(changed[:, 9:], parent[:, 9:])
+    assert not changed[:, [0, 1, 4]].any()
+    torch.testing.assert_close(changed.norm(dim=0), parent.norm(dim=0), atol=1e-12, rtol=1e-12)
+    torch.testing.assert_close(changed.mean(dim=0), torch.zeros(14, dtype=changed.dtype), atol=1e-12, rtol=0.)
+    assert changed.abs().max() <= 1.5
+
+    for strength in (0., .375, .75):
+        full = apply_adapter(mel, weights, 1.5, 5., strength=strength, opening=contrast, **options())
+        streaming = options()
+        packets = [apply_adapter(chunk, weights, 1.5, 5., strength=strength, opening=contrast, **streaming)
+                   for chunk in mel.split(3, dim=-1)]
+        assert torch.equal(full, torch.cat(packets, dim=-1))
+        if strength == 0.:
+            assert torch.equal(full, mel)
+
+
 def test_whisper_joint_direction_respects_both_objectives_and_the_l1_budget():
     from probe_whisper_joint_opening_direction import minimax_direction
 

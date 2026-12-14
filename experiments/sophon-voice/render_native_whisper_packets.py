@@ -12,7 +12,9 @@ import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
 from compare_expanded_whisper_spectrum import smooth_spectral_weights
-from fit_native_whisper_spectrum import OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file
+from fit_native_whisper_spectrum import (
+    OpeningContrast, OpeningSpectrum, SpectralStreamState, WhisperVoicingGuard, apply_adapter, input_file,
+)
 from native_delivery_pitch import load_engine
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, _wav, replay_latents
@@ -75,7 +77,9 @@ def render(args, registration):
     with np.load(assets, allow_pickle=False) as weights:
         smooth = smooth_spectral_weights({name: weights[name] for name in ("coef", "bias")}, plan["smoothing_mel_bins"])
         opening = None
-        if "opening_fade_frames" in fit:
+        if "opening_contrast" in fit:
+            opening = OpeningContrast(fit["opening_fade_frames"], tuple(fit["opening_contrast"]))
+        elif "opening_fade_frames" in fit:
             endpoint = {name: weights[f"opening_{name}"] for name in ("coef", "bias")}
             if any(value.shape != smooth[name].shape or not np.isfinite(value).all()
                    for name, value in endpoint.items()):

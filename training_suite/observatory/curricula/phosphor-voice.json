@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 713,
+  "revision": 715,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3212,6 +3212,20 @@
       "status": "failed",
       "estimate_minutes": 6,
       "note": "Completed both auxiliary fits on all four omitted voices. At weight 0.15, lowest recall reached 91.54% and stable-span switches fell to 6.41%. Worst protection was 66.28%, six ex02 unvoiced frames short of the 66.53% gate. Weight 0.40 cleared protection but missed recall and switches. Neither fit advanced."
+    },
+    {
+      "id": "parity-native-whisper-onset-score-history",
+      "title": "Combine learned voicing onsets with causal score history",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Reproduced the adjacent-frame onset fit on all four omitted voices. The 40 ms history qualified at 91.36% lowest voiced recall, 66.99% lowest unvoiced protection and 6.36% stable-span switches. The original gates were 90.93%, 66.53% and below 6.72%. The 60 ms history missed protection. The 40 ms coefficients are sealed for native qualification."
+    },
+    {
+      "id": "parity-native-whisper-onset-packets",
+      "title": "Verify the qualified onset guard on original native mel packets",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Run the sealed nonlinear guard with its 40 ms history and mild hysteresis beside the registered relative-envelope control. Check packet equality at four widths and three strengths across all 384 original mel arrays. Require exact neutral mels before native waveform replay."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

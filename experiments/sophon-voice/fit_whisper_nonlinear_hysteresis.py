@@ -124,7 +124,10 @@ def fit(args):
     modes = dict.fromkeys(MARGINS) if not args.trend else {name: name for name in trends}
     margins_by_profile = MARGINS if not args.trend else dict.fromkeys(trends, MARGINS["mild"])
     onset_weights = ONSET_WEIGHTS if args.onset_supervision else dict.fromkeys(modes, 0.)
-    if args.onset_supervision:
+    combine_history = args.onset_supervision and args.trend == "history"
+    if combine_history:
+        onset_weights = dict.fromkeys(HISTORY, ONSET_WEIGHTS["onset-0.15"])
+    elif args.onset_supervision:
         modes = dict.fromkeys(ONSET_WEIGHTS, "rising")
         margins_by_profile = dict.fromkeys(ONSET_WEIGHTS, MARGINS["mild"])
     omitted = {name: {} for name in modes}
@@ -132,6 +135,11 @@ def fit(args):
     audit = read_pinned(args.recall_audit, args.recall_audit_sha256) if args.trend else None
     if audit is not None and (audit["attribution_sha256"] != args.attribution_sha256 or audit["profile"] != "mild"):
         raise ValueError("Use the mild hysteresis recall audit on the same fitting frames")
+    onset_reference = read_pinned(args.onset_reference, args.onset_reference_sha256) if combine_history else None
+    if onset_reference is not None and (onset_reference["attribution_sha256"] != args.attribution_sha256
+                                        or onset_reference["aligned_sha256"] != args.aligned_sha256
+                                        or onset_reference["recall_audit_sha256"] != args.recall_audit_sha256):
+        raise ValueError("Use the original onset-supervised adjacent-frame results")
     for voice in np.unique(frames.voices):
         test = frames.voices == voice
         learning, held = frames.subset(~test), frames.subset(test)
@@ -146,12 +154,23 @@ def fit(args):
             preserved = audit["voices"][str(voice)]
             if abs(mild - preserved["registered_cutoff"]) > 1e-10:
                 raise ValueError(f"The original mild hysteresis threshold drifted for {voice}")
+        auxiliary_scores = {}
         for name, margins in margins_by_profile.items():
             compared, held_scores = oof, actual
-            if onset_weights[name]:
-                compared, candidate = calibrate(learning, profile["width"], profile["tail_alignment"],
-                                                 onset_weights[name])
-                held_scores = portable_logits(held.features, candidate)
+            weight = onset_weights[name]
+            if weight:
+                if weight not in auxiliary_scores:
+                    compared, candidate = calibrate(learning, profile["width"], profile["tail_alignment"], weight)
+                    held_scores = portable_logits(held.features, candidate)
+                    auxiliary_scores[weight] = compared, held_scores
+                    if onset_reference is not None:
+                        adjacent, _ = trend_scores(compared, learning.active, learning.start, "rising")
+                        threshold = min(thresholds_for_hysteresis(learning, adjacent, margins).values())
+                        adjacent_held, _ = trend_scores(held_scores, held.active, held.start, "rising")
+                        baseline, _ = hysteresis(adjacent_held, held.active, held.start, threshold, *margins)
+                        if counts(held, baseline) != onset_reference["omitted"]["onset-0.15"][str(voice)]:
+                            raise ValueError(f"The onset-supervised adjacent guard drifted for {voice}")
+                compared, held_scores = auxiliary_scores[weight]
             learning_scores, _ = trend_scores(compared, learning.active, learning.start, modes[name])
             test_scores, _ = trend_scores(held_scores, held.active, held.start, modes[name])
             points = thresholds_for_hysteresis(learning, learning_scores, margins)
@@ -183,7 +202,7 @@ def fit(args):
         "aligned_reference": previous["results"][args.profile], "profiles": margins_by_profile, "control": control,
         "results": results, "omitted": omitted, "calibration_by_fold": calibration,
         "selected": selected, "guard": guard, "trend_modes": modes, "onset_loss_weights": onset_weights,
-        "recall_audit_sha256": args.recall_audit_sha256,
+        "recall_audit_sha256": args.recall_audit_sha256, "onset_reference_sha256": args.onset_reference_sha256,
     })
 
 
@@ -198,9 +217,14 @@ if __name__ == "__main__":
     parser.add_argument("--recall-audit", type=Path)
     parser.add_argument("--recall-audit-sha256")
     parser.add_argument("--onset-supervision", action="store_true")
+    parser.add_argument("--onset-reference", type=Path)
+    parser.add_argument("--onset-reference-sha256")
     options = parser.parse_args()
-    if options.onset_supervision and options.trend != "adjacent":
-        parser.error("--onset-supervision uses the registered --trend adjacent decision")
+    if options.onset_supervision and not options.trend:
+        parser.error("--onset-supervision requires a registered score trend")
+    if options.onset_supervision and options.trend == "history" and (
+            options.onset_reference is None or options.onset_reference_sha256 is None):
+        parser.error("Onset-supervised history requires the pinned adjacent-frame result")
     if options.trend and (options.recall_audit is None or options.recall_audit_sha256 is None):
         parser.error("--trend requires the pinned --recall-audit and --recall-audit-sha256")
     fit(options)

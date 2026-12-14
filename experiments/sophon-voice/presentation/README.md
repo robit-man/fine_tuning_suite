@@ -176,6 +176,8 @@ Use `--trend history` to compare a current score against the mean of the precedi
 
 Use `--trend adjacent --onset-supervision` to train the shared nonlinear representation to recognize unvoiced frames, voiced onsets, and established voicing. Derive the onset targets from continuous pinned stock speech while respecting recording and activity boundaries. Fit the auxiliary head with the same training-only scripts. Score the ordinary exported binary voicing head, recalibrate the causal guard and report the original held-voice gates.
 
+Use `--trend history --onset-supervision` with `--onset-reference` and its receipt digest to compare both registered histories on the same onset-supervised network. Reproduce the adjacent-frame control for every omitted voice before testing the two histories, then use the original fitting-only recall rule for both cutoffs.
+
 Bind the acoustic scorer to the original baseline decision whose rows identify the stock, expanded half and expanded unit waveforms. Check the per-waveform digests when reusing acoustic measurements. Use `observe_whisper_comparison.py --fresh-only` for exact-input word reuse runs. It reads each bank's fresh manifest and reports parallel CTC and Whisper work within each voice and sequential time across voices.
 
 Use `check_whisper_training_vocoder.py` on the registered fitting records to measure whole-utterance CPU HiFT against original scheduled neutral audio. Report per-voice voicing differences and the number of cases with ordered strengths. Keep this component result separate from the scheduled Talker waveform and lexical qualification.

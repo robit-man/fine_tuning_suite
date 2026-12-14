@@ -77,7 +77,7 @@ def human_scores(run):
     return rows
 
 
-def native_catalog(run, *, write=False, compare_fits=False, compare_guards=False):
+def native_catalog(run, *, write=False, verify_catalog=True, compare_fits=False, compare_guards=False):
     rows = {}
     arms = GUARD_ARMS if compare_guards else FIT_ARMS if compare_fits else ARMS
     baseline, plan = (read(run / f"{arm}-registration.json") for arm in arms)
@@ -132,9 +132,23 @@ def native_catalog(run, *, write=False, compare_fits=False, compare_guards=False
     for name, catalog in (("native-ctc.json", {"review": ctc}), ("native-whisper.json", {"cases": whisper})):
         if write:
             write_json(run / name, catalog)
-        elif read(run / name) != catalog:
+        elif verify_catalog and read(run / name) != catalog:
             raise ValueError(f"The scoring catalog changed: {name}")
     return plan, rows
+
+
+def acoustic_contrasts(rows, cases, human, arm):
+    contrasts = []
+    for case in sorted(cases):
+        expected = (human[case]["directed"]["active_fraction_voiced"]
+                    - human[case]["neutral"]["active_fraction_voiced"])
+        stock, half, unit = (rows[case, level]["active_fraction_voiced"]
+                             for level in ("stock", f"{arm}-half", f"{arm}-unit"))
+        contrasts.append({"case": case, "ordered": stock > half > unit, "human_delta": expected,
+                          "stock_error": abs(expected), "unit_error": abs(unit - stock - expected)})
+    ordered = sum(case["ordered"] for case in contrasts)
+    errors = {level: mean(row[f"{level}_error"] for row in contrasts) for level in ("stock", "unit")}
+    return ordered, errors, contrasts
 
 
 def compare(run, *, compare_fits=False, compare_guards=False):
@@ -159,15 +173,7 @@ def compare(run, *, compare_fits=False, compare_guards=False):
     decisions = {}
     gates = plan["gates"]
     for arm in arms:
-        contrasts = []
-        for case in sorted(cases):
-            expected = (human[case]["directed"]["active_fraction_voiced"]
-                        - human[case]["neutral"]["active_fraction_voiced"])
-            stock, half, unit = (rows[case, level]["active_fraction_voiced"] for level in ("stock", f"{arm}-half", f"{arm}-unit"))
-            contrasts.append({"case": case, "ordered": stock > half > unit, "human_delta": expected,
-                              "stock_error": abs(expected), "unit_error": abs(unit - stock - expected)})
-        ordered = sum(case["ordered"] for case in contrasts)
-        errors = {level: mean(row[f"{level}_error"] for row in contrasts) for level in ("stock", "unit")}
+        ordered, errors, contrasts = acoustic_contrasts(rows, cases, human, arm)
         limit = gates["maximum_added_wer_each_clock_at_each_strength"] * totals["stock"]["words"]
         pass_words = all(totals[f"{arm}-{level}"][f"{clock}_edits"] - totals["stock"][f"{clock}_edits"] <= limit
                          for level in LEVELS[1:] for clock in ("ctc", "whisper"))

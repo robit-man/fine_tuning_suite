@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 643,
+  "revision": 646,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2990,7 +2990,13 @@
       "title": "Check the refitted Whisper guard on both opened conditioning voices",
       "status": "waiting",
       "estimate_minutes": 38,
-      "note": "The fit is sealed. Compare old and new guards with fixed spectral weights on all 52 opened scripts per voice. Render 624 waveforms, then run both word clocks on 520 unique waveforms. Recognition is estimated from previous 260-track CPU passes. Keep independent scripts and further enrolled-voice qualification separate."
+      "note": "All 624 renders completed. On 520 unique recordings, stock and previous-guard WAVs match byte for byte. The new guard ordered 50/52 default and 36/52 enrolled strengths versus 49/52 and 11/52. The enrolled voice remains below 39 required. Its peak-strength median enrollment cosine moved by −0.0227 from neutral. CTC and Whisper score the same captures, with separate live clocks and a planned next voice."
+    },
+    {
+      "id": "parity-native-whisper-guard-enrollment-expansion",
+      "title": "Prepare additional fitting and independent Whisper conditioning voices",
+      "status": "done",
+      "note": "Both original Talker profiles reproduced byte for byte on CPU. The ex02 fitting reference and the separate EARS research reference are outside all 96 fitting and 52 opened scripts. The EARS profile and ex01 remain excluded from fitting. Independent audio and word qualification follow separately."
     },
     {
       "id": "parity-native-whisper-packet-fresh-third-clock",

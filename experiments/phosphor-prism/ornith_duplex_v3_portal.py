@@ -19,6 +19,7 @@ from jsonschema import Draft202012Validator
 
 FIXTURE_CALL_ID_HEADER = "X-Phosphor-Fixture-Call-Id-Sha256"
 CALL_ID_DIGEST = re.compile(r"[0-9a-f]{64}")
+UNIX_SOCKET_PATH_BYTES = 108
 
 
 def argument_digest(arguments):
@@ -200,7 +201,12 @@ def isolated_client_command(argv, directory, ports):
     """Expose only the local Portal, the decoder and the original speech worker to the benchmark client."""
     if not ports or any(type(port) is not int or not 1024 <= port <= 65535 for port in ports):
         raise ValueError("benchmark endpoint ports must be explicit non-privileged ports")
-    with TemporaryDirectory(prefix="ornith-v3-") as temporary, ExitStack() as cleanup:
+    with ExitStack() as cleanup:
+        temporary = cleanup.enter_context(TemporaryDirectory(prefix="ornith-v3-"))
+        # Linux sockaddr_un reserves a byte for the terminator. The caller's
+        # scratch directory can be much longer than the relay socket allows.
+        if len(os.fsencode(Path(temporary) / str(max(ports)))) >= UNIX_SOCKET_PATH_BYTES:
+            temporary = cleanup.enter_context(TemporaryDirectory(prefix="ornith-v3-", dir="/tmp"))
         pairs = []
         for port in sorted(set(ports)):
             endpoint = Path(temporary) / str(port)

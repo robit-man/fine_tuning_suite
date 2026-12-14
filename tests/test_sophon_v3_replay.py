@@ -3,6 +3,8 @@
 import asyncio
 import importlib
 import json
+import os
+import tempfile
 import time
 import wave
 from pathlib import Path
@@ -163,6 +165,37 @@ def test_v3_ornith_links_parallel_fixture_receipts_by_call_id(monkeypatch):
     assert unlinked["unlinked_fixture_receipts"] == [0, 1]
     duplicated = bridge.link_native_results(events, [*receipts, receipts[0]], {name}, 99_000, require_call_ids=True)
     assert [call["args"]["amount"] for call in duplicated["calls"]] == [100]
+
+
+def test_v3_isolated_client_uses_a_short_socket_when_tmpdir_is_long(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"))
+    bridge = importlib.import_module("ornith_duplex_v3_portal")
+    long_tmp = tmp_path / ("long-path-" * 12)
+    long_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(long_tmp))
+
+    sockets, stopped = [], []
+    relay = object()
+
+    def open_relay(command, *, start_new_session):
+        endpoint = Path(command[1].removeprefix("UNIX-LISTEN:").split(",")[0])
+        assert start_new_session and len(os.fsencode(endpoint)) < bridge.UNIX_SOCKET_PATH_BYTES
+        sockets.append(endpoint)
+        return relay
+
+    monkeypatch.setattr(bridge.subprocess, "Popen", open_relay)
+    monkeypatch.setattr(bridge, "stop_relay", stopped.append)
+    monkeypatch.setattr(Path, "is_socket", lambda path: path in sockets)
+
+    with bridge.isolated_client_command(["fixture"], tmp_path, [23871]) as invocation:
+        endpoint, = sockets
+        assert endpoint.parent.parent == Path("/tmp")
+        assert not endpoint.is_relative_to(long_tmp)
+        assert str(endpoint) in invocation and str(endpoint.parent) in invocation
+        assert str(tmp_path) in invocation
+
+    assert stopped == [relay]
+    assert not endpoint.parent.exists() and not any(long_tmp.iterdir())
 
 
 def test_v3_audio_checks_recorded_waveform_rate_against_its_receipt(replay_tools, tmp_path):

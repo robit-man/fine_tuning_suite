@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 573,
+  "revision": 574,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2735,8 +2735,21 @@
     {
       "id": "parity-native-whisper-expanded-guard-replay",
       "title": "Replay the training-only phonation guard on the opened native panel",
+      "status": "done",
+      "note": "Scored all 63 native waveforms with both word clocks. The new guard passed the opened component screen with 21/21 exact neutrals and 18/21 ordered strengths, down from 21/21 with the previous guard. Full-strength CTC edits rose from 26 to 31 and Whisper from eight to ten. Half-strength CTC improved from 32 to 31. Keep the existing guard for qualification."
+    },
+    {
+      "id": "parity-native-whisper-expanded-phone-fit",
+      "title": "Fit both whisper strengths against expanded native phonetic targets",
       "status": "running",
-      "note": "The original Talker rendered all 63 waveforms on the 21 opened scripts and released the 8,500 MiB scope. Both independent CPU recognizers use the same PCM and thresholds as the previous guard. This comparison tests the guard change before another independent cohort is opened."
+      "estimate_minutes": 10,
+      "note": "Fit a shared band update using all 77 admitted native training anchors and the guard calibrated on their original mel clock. Use four script-disjoint training folds, fixed HiFT excitation and the registered correction-norm limit. Keep both previously opened and held waveforms out of optimization. Original Talker replay with both word clocks is conditional on a valid fit."
+    },
+    {
+      "id": "parity-native-whisper-expanded-phone-replay",
+      "title": "Check the expanded phonetic update at both native strengths",
+      "status": "waiting",
+      "note": "Wait for the expanded training-fold decision. Replay a selected candidate with original Talker PCM at all three registered strengths on the 21 opened scripts. Keep both independent word clocks and compare against the prior guarded result."
     },
     {
       "id": "voice-evaluation-presentation",

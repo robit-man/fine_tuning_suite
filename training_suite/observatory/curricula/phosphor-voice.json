@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 732,
+  "revision": 733,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2715,7 +2715,7 @@
       "title": "Screen publicly mirrored MEAD recordings at all three acted intensities",
       "status": "pending",
       "estimate_minutes": 12,
-      "note": "Verify the pinned archive and preserve the original mirrored audio bytes. Use both existing word clocks to verify same-actor, same-script contrast groups for anger, happiness, sadness and surprise. Publisher directions remain distinct from ratings of heard intensity."
+      "note": "Verified the 455,565,895-byte audio mirror against its recorded LFS digest. Staged 513 original mirrored WAVs across nine new actors at the frozen common and generic slots. The CTC inventory is complete. Whisper is scoring the same waveforms and the independent blind worksheet waits on matched grade groups."
     },
     {
       "id": "parity-four-affect-ravdess-listener-grades",
@@ -3300,16 +3300,16 @@
     {
       "id": "parity-native-whisper-opening-ears-native-bank",
       "title": "Capture native opening-word training controls with two fitting voices",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Capture each new supported script once with the pinned default Talker and the earlier EARS fitting enrollment. The reserved qualification enrollments and 51 scripts stay outside fitting. Preserve exact stock PCM, the original overlapping HiFT windows, and both word clocks for all captured takes."
+      "note": "Both fitting voices captured all ten scripts. All 20 original PCM controls and overlapping HiFT windows replayed exactly, and both word clocks admitted all 20. The pinned phone inventory supplied 49 opening and 712 whole-utterance lexical targets. The reserved enrollment and 51 qualification scripts stayed outside fitting."
     },
     {
       "id": "parity-native-whisper-opening-ears-extended-fit",
       "title": "Fit the causal opening control across original and additional scripts",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 9,
-      "note": "Measure the same 14 directions at both strengths with the two newly captured original Talker banks. Combine those scores with the 77 already measured fitting waveforms. Keep the same six objectives, correction norm cap and four held-script folds, with both recordings of a shared script in the same fold."
+      "note": "Both new banks scored all 14 directions at both strengths, yielding 97 exact controls including previously measured cases. Held folds reduced phonetic drift at both strengths, while both opening losses rose. No direction met all six objectives. The minimax audit selected zero in all four folds and pooled. The mean 800 ms fade weight was 0.50 and 0.56 on opening words and below 0.003 on later words in both new banks. GPU 1 released and the independent bank remains sealed."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

@@ -45,6 +45,7 @@ def _interrupted_tool_history(receipts):
 
 
 _INTERRUPTED_NOTE = "[Runtime: the reply to this earlier audio was interrupted.]"
+_FAILED_NOTE = "[Runtime: this earlier turn ended before its final reply. Recorded tool results can establish completed effects.]"
 
 
 class PhosphorConversation:
@@ -83,25 +84,29 @@ class PhosphorConversation:
         finally:
             gate = options.get("await_commit")
             committed = gate.committed() if isinstance(gate, AcousticCommitGate) else released
-            if committed and (cancelled.is_set() or (completed and settled and not speech_failed)):
-                self._remember(user, media, receipts, cancelled)
+            failed = not completed or not settled or speech_failed
+            tool_receipts = any(message["role"] == "tool" for message in receipts)
+            if committed and (cancelled.is_set() or not failed or tool_receipts):
+                self._remember(user, media, receipts, cancelled, failed)
 
     def _history(self):
-        for (user, *receipts), cancelled, _, _, _ in self._turns:
-            if cancelled.is_set():
+        for (user, *receipts), cancelled, failed, _, _, _ in self._turns:
+            if cancelled.is_set() or failed:
                 content = user["content"]
-                note = {"type": "text", "text": _INTERRUPTED_NOTE}
-                yield {**user, "content": [*content, note] if isinstance(content, list) else _INTERRUPTED_NOTE}
+                text = _INTERRUPTED_NOTE if cancelled.is_set() else _FAILED_NOTE
+                note = {"type": "text", "text": text}
+                yield {**user, "content": [*content, note] if isinstance(content, list) else text}
                 yield from _interrupted_tool_history(receipts)
             else:
                 yield user
                 yield from receipts
 
-    def _remember(self, original_user, media, receipts, cancelled):
+    def _remember(self, original_user, media, receipts, cancelled, failed):
         # Retain the actual voice across turns without a second decode or an invented transcript.
         span = media.embeddings[media.attention_mask].detach().to("cpu") if media is not None else None
         audio_rows = len(span) if span is not None else 0
-        chars = len(_INTERRUPTED_NOTE) + sum(len(message["content"]) for message in receipts)
+        note = _FAILED_NOTE if failed and not cancelled.is_set() else _INTERRUPTED_NOTE
+        chars = len(note) + sum(len(message["content"]) for message in receipts)
         if audio_rows > self._audio_rows or chars > self._receipt_chars:
             return
         user = {"role": "user", "content": ""}
@@ -113,8 +118,8 @@ class PhosphorConversation:
             if feature is not None and feature.row_count <= self._visual_rows:
                 user["content"] = [{"type": feature.kind, "_projected_visual": feature.for_history()}]
                 visual_rows = feature.row_count
-        self._turns.append(([user, *receipts], cancelled, audio_rows, chars, visual_rows))
-        while (sum(rows for _, _, rows, _, _ in self._turns) > self._audio_rows
-               or sum(size for _, _, _, size, _ in self._turns) > self._receipt_chars
-               or sum(rows for _, _, _, _, rows in self._turns) > self._visual_rows):
+        self._turns.append(([user, *receipts], cancelled, failed, audio_rows, chars, visual_rows))
+        while (sum(rows for _, _, _, rows, _, _ in self._turns) > self._audio_rows
+               or sum(size for _, _, _, _, size, _ in self._turns) > self._receipt_chars
+               or sum(rows for _, _, _, _, _, rows in self._turns) > self._visual_rows):
             self._turns.popleft()

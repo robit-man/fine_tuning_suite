@@ -21,7 +21,7 @@ from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS as TURN_REASONING_LEVELS, TURN_REASONING
 from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES
-from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolBudgetExhausted, NativeToolResult
 
 if TYPE_CHECKING:
     from training_suite.training.omni_encoder_bridge import BridgeOutput
@@ -69,6 +69,7 @@ class NativeTurnRunner(Protocol):
 class AcousticTurnDone:
     status: Literal["ok", "error"]
     error: str | None = None
+    error_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -355,7 +356,8 @@ class AcousticTurnSession:
                     live_transcript.record("reply", generation=turn.generation, text=event.text,
                                            tool_calls=[call.name for call in event.calls])
                 else:
-                    live_transcript.record("done", generation=turn.generation, status=event.status, error=event.error)
+                    live_transcript.record("done", generation=turn.generation, status=event.status,
+                                           error=event.error, error_code=event.error_code)
             self._changed.notify_all()
             return True
 
@@ -400,8 +402,13 @@ class AcousticTurnSession:
         except Exception as exc:
             if self._await_commit(turn):
                 self._trace(turn, "worker_error")
-                _LOG.exception("Native acoustic generation %d failed", turn.generation)
-                self._emit(turn, AcousticTurnDone("error", str(exc)))
+                if isinstance(exc, NativeToolBudgetExhausted):
+                    code = "tool_budget_exhausted"
+                    _LOG.warning("Native acoustic generation %d reached its tool budget", turn.generation)
+                else:
+                    code = "generation_failed"
+                    _LOG.exception("Native acoustic generation %d failed", turn.generation)
+                self._emit(turn, AcousticTurnDone("error", str(exc), code))
             return
         if self._await_commit(turn):
             self._trace(turn, "worker_done")

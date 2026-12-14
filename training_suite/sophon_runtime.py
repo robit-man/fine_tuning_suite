@@ -49,6 +49,26 @@ _FORMAT_REPAIR = (
     "For a direct answer, provide regular spoken text. If a tool is needed, use its declared schema and valid native "
     "tool-call syntax."
 )
+_TOOL_LIMIT_REPLY = (
+    "The tool budget for this turn is exhausted. No more tool calls can run. Use the results already received "
+    "to answer the caller, and state which requested work is still unverified or unfinished."
+)
+
+
+class NativeToolBudgetExhausted(RuntimeError):
+    """The turn requested tool execution beyond its configured budget."""
+
+
+def _with_system_notice(history, audio_index, notice):
+    if history and history[0]["role"] == "system":
+        content = history[0]["content"]
+        content = ([*content, {"type": "text", "text": notice}] if isinstance(content, list)
+                   else f"{content}\n\n{notice}")
+        system = {**history[0], "content": content}
+        return [system, *history[1:]], audio_index
+    if audio_index is not None:
+        audio_index += 1
+    return [{"role": "system", "content": notice}, *history], audio_index
 
 
 @dataclass(frozen=True)
@@ -271,6 +291,9 @@ class NativeTurnRuntime:
             if not visible_names <= validators.keys():
                 raise ValueError("tool selection expanded beyond the configured catalog")
             prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
+            prompt_audio_index = audio_index
+            if definitions and round_index == max_tool_rounds:
+                prompt, prompt_audio_index = _with_system_notice(prompt, audio_index, _TOOL_LIMIT_REPLY)
             release = await_commit if round_index == 0 else None
             trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
@@ -278,17 +301,17 @@ class NativeTurnRuntime:
                 if (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
                     turn, continuing = yield from self._complete_with_speech_prefix(
-                        prompt, media, visible, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
-                        trace_round,
+                        prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, language, release, resources,
+                        speech_text, trace_round,
                     )
                 else:
-                    turn = self._complete_turn(prompt, media, visible, audio_index, max_new_tokens, cancel,
+                    turn = self._complete_turn(prompt, media, visible, prompt_audio_index, max_new_tokens, cancel,
                                                trace_decode=trace_round)
                 if turn is None or cancel.is_set():
                     return
                 if turn.calls:
                     if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
-                        raise RuntimeError("native tool execution budget exhausted")
+                        raise NativeToolBudgetExhausted("native tool execution budget exhausted")
                     rejected_calls = {}
                     malformed = set()
                     turn = replace(turn, calls=tuple(_string_arguments(call, validators) for call in turn.calls))
@@ -444,13 +467,7 @@ class NativeTurnRuntime:
                     return None
                 if prefix_sent:
                     raise
-                if history and history[0]["role"] == "system":
-                    system = {**history[0], "content": history[0]["content"] + "\n\n" + _FORMAT_REPAIR}
-                    repair_history = [system, *history[1:]]
-                else:
-                    repair_history = [{"role": "system", "content": _FORMAT_REPAIR}, *history]
-                    if audio_index is not None:
-                        audio_index += 1
+                repair_history, audio_index = _with_system_notice(history, audio_index, _FORMAT_REPAIR)
                 if trace_decode is not None:
                     options["trace_decode"] = lambda timing: trace_decode({**timing, "format_retry": True})
                 turn = self.backplane.complete_turn(

@@ -28,7 +28,8 @@ from training_suite.sophon_acoustic_websocket import (
     AcousticWebSocketSession,
     serve_acoustic_websocket,
 )
-from training_suite.sophon_runtime import NativeSpeechFrame, NativeTurnRuntime
+from training_suite.sophon_harness_session import PhosphorConversation
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 
 pytest_plugins = ("test_sophon_mcp",)
 
@@ -290,6 +291,56 @@ def test_loopback_commits_then_streams_typed_mcp_and_binary_pcm(mcp_tools):
             assert await asyncio.to_thread(stopped.wait, 3)
 
     asyncio.run(check())
+
+
+def test_tool_budget_error_keeps_completed_effects_for_the_next_committed_turn():
+    torch = pytest.importorskip("torch")
+    call = '<tool_call>{"name":"save_note","arguments":{}}</tool_call><|im_end|>'
+    model = ScriptedBackplane(call, call, "The note was saved.<|im_end|>")
+    definitions = [{"type": "function", "function": {"name": "save_note", "parameters": {"type": "object"}}}]
+    dispatched = []
+
+    def dispatch(request, _cancelled):
+        dispatched.append(request.id)
+        return NativeToolResult(request, "ok", {"saved": True})
+
+    def embed(_pcm, _cancelled):
+        return SimpleNamespace(embeddings=torch.ones(1, 2, 2), attention_mask=torch.tensor([[True, True]]))
+
+    @contextmanager
+    def factory():
+        runtime = NativeTurnRuntime(model)
+        conversation = PhosphorConversation(partial(runtime.run_committed_turn, tools=definitions, dispatch=dispatch,
+                                                      speak=False, max_tool_rounds=1))
+        with AcousticTurnSession(conversation, embed) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            async with connect(_url(server), proxy=None) as socket:
+                assert (await _read(socket))["type"] == "session.ready"
+                first = await _stage(socket, 0)
+                await _control(socket, "input.commit", generation=first)
+                assert (await _read(socket))["type"] == "input.committed"
+                call_event, result_event, terminal = [await _read(socket) for _ in range(3)]
+                assert call_event["type"] == "response.tool.call" and call_event["name"] == "save_note"
+                assert result_event["type"] == "tool.result" and result_event["data"] == {"saved": True}
+                assert terminal == {"type": "response.done", "generation": first, "status": "error",
+                                    "error_code": "tool_budget_exhausted"}
+                await _control(socket, "playback.finished", generation=first)
+                assert (await _read(socket))["type"] == "playback.acknowledged"
+                second = await _stage(socket, 1)
+                await _control(socket, "input.commit", generation=second)
+                assert (await _read(socket))["type"] == "input.committed"
+                assert (await _read(socket))["text"] == "The note was saved."
+                assert (await _read(socket))["status"] == "ok"
+                assert dispatched == [result_event["id"]]
+
+    asyncio.run(check())
+    history = model.prompts[-1][0]
+    assert "ended before its final reply" in history[1]["content"]
+    assert history[2]["tool_calls"][0]["id"] == history[3]["tool_call_id"] == dispatched[0]
+    assert json.loads(history[3]["content"])["data"] == {"saved": True}
 
 
 @pytest.mark.parametrize("kind", ["image", "video"])

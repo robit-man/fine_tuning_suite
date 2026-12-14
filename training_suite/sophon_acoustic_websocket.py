@@ -390,9 +390,12 @@ class _Connection:
         elif isinstance(event, NativeSpeechFailure):
             await self._send_current(generation, {"type": "response.speech_error", "generation": generation})
         elif isinstance(event, AcousticTurnDone):
-            await self._send_current(generation, {
+            payload = {
                 "type": "response.done", "generation": generation, "status": event.status,
-            })
+            }
+            if event.error_code:
+                payload["error_code"] = event.error_code
+            await self._send_current(generation, payload)
         else:
             raise TypeError("unrecognized native acoustic event")
 

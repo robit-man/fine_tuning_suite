@@ -9,7 +9,7 @@ import pytest
 
 from training_suite.models.native_turn import NativeAssistantFormatError, NativeAssistantTurn, NativeToolCall, decode_native_turn
 from training_suite.sophon_acoustic_session import AcousticCommitGate
-from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
+from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolBudgetExhausted, NativeToolResult, NativeTurnRuntime
 from training_suite.sophon_speech import SophonSpeech
 
 
@@ -512,11 +512,21 @@ def test_bounded_tool_budget_still_stops_at_its_limit():
     pytest.importorskip("referencing")
     model = ScriptedBackplane(*([_CALL] * 9))
     runtime = NativeTurnRuntime(model, object())
-    with pytest.raises(RuntimeError, match="budget exhausted"):
+    emitted = []
+
+    def dispatch(call, _cancelled):
+        emitted.append(call)
+        return NativeToolResult(call, "ok", {})
+
+    with pytest.raises(NativeToolBudgetExhausted, match="budget exhausted"):
         list(runtime.run_committed_turn(
-            _USER, tools=_DEFINITIONS, speak=False, max_tool_rounds=8,
-            dispatch=lambda call, _cancelled: NativeToolResult(call, "ok", {}),
+            _USER, media=object(), tools=_DEFINITIONS, speak=False, max_tool_rounds=8, dispatch=dispatch,
         ))
+    assert len(emitted) == 8
+    prompt, _, _, audio_index = model.prompts[-1]
+    assert "No more tool calls can run" in prompt[0]["content"]
+    assert audio_index == 1 and prompt[audio_index] == _USER[0]
+    assert sum(message["role"] == "tool" for message in prompt) == 8
     with pytest.raises(ValueError, match="invalid native tool execution budget"):
         list(runtime.run_committed_turn(_USER, speak=False, max_tool_rounds=9))
 

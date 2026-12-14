@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 575,
+  "revision": 576,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1783,7 +1783,7 @@
       "id": "delivery-native-spoken-intent-fixed-pcm-replay",
       "title": "Compare eager and cached decoding on identical acoustic frames",
       "status": "running",
-      "note": "The first comparison had one exact pair, two committed-turn timeouts and six capacity refusals. The next preflight stopped before admitting a trial and the broker released. With the original Talker voice digest now preflighted, the new eager arm committed the same 670-frame fixture. Its 300-second response budget and bounded pre-input capacity wait apply equally to both routes."
+      "note": "The eager arm finished with two committed-turn timeouts, a tool-budget error and one speech completion. The cached first case spoke after 247.7 seconds and left the requested file absent, while eager timed out on that same input. Full fixture, action and response matching still runs on the cached arm. The revised failure feedback and committed receipt history passed a separate loopback regression."
     },
     {
       "id": "delivery-native-quoted-role-context-fit",
@@ -2724,7 +2724,7 @@
       "id": "parity-native-whisper-expanded-held-replay",
       "title": "Compare the expanded whisper checkpoint on fresh original Talker clips",
       "status": "failed",
-      "note": "Both independent clocks scored all 230 unique waveforms across 46 admitted scripts. The expanded fit preserved every neutral clip and ordered 42/46 strengths versus 41/46 previously. Maximum-strength CTC counted 45 versus 38 neutral edits over 367 words, two edits beyond the frozen allowance. All remaining component checks passed. The prior release stays unchanged."
+      "note": "Both registered clocks scored all 230 unique waveforms across 46 admitted scripts. Maximum-strength CTC counted 45 versus 38 neutral edits over 367 words, two edits beyond the frozen allowance. Independent Parakeet counted 28 versus 30 at the same strength. The authenticated 230-clip report presents all three clocks and the original failed gate."
     },
     {
       "id": "parity-native-whisper-expanded-guard-fit",
@@ -2748,7 +2748,7 @@
       "id": "parity-native-whisper-expanded-phone-replay",
       "title": "Check the expanded phonetic update at both native strengths",
       "status": "waiting",
-      "note": "The sealed fit advanced. The 63-waveform original Talker replay is registered and queued for broker capacity. It will use three unchanged strengths, the 21 opened scripts, the exact neutral anchor and both independent word clocks. The GPU recently had no 6,200 MiB compatible share."
+      "note": "The first 8,500 MiB request lost capacity between discovery and broker admission. The Talker did not start and no render was produced. The identical 63-waveform replay is queued with bounded polling and a fresh admission attempt after any refusal before startup. It keeps the same 21 opened scripts, three strengths and two word clocks."
     },
     {
       "id": "voice-evaluation-presentation",

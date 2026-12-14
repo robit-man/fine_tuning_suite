@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-def prepare(run, out, *, capture_date):
+def prepare(run, out, *, capture_date, parakeet=None):
     sources, values = {}, {}
     for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
                            ("whisper", "native-whisper-score.json"), ("registration", "expanded-registration.json")):
@@ -73,6 +73,35 @@ def prepare(run, out, *, capture_date):
                                   denominator="/word_totals/stock/words",
                                   gate={"operator": "<=", "target": target, "display": "Within 1.5 points of neutral"}))
 
+    methods = ["The two checkpoints use the same original Talker, guard, default conditioning voice and scheduled vocoder.",
+               "Independent CTC and Whisper word clocks score each synthesized waveform."]
+    if parakeet is not None:
+        relative = parakeet.resolve(strict=True).relative_to(run.resolve())
+        raw = parakeet.read_bytes()
+        diagnostic = json.loads(raw)
+        expected = {row["id"]: (row["sha256"], row["level"], row["words"]) for row in decision["rows"]}
+        observed = {row["id"]: (row["sha256"], row["level"], row["words"]) for row in diagnostic["rows"]}
+        if (diagnostic["comparison_sha256"] != sources["comparison"]["sha256"] or observed != expected
+                or len(diagnostic["rows"]) != len(expected)):
+            raise ValueError("The third recognizer must cover the identical sealed native cohort")
+        for level, totals in diagnostic["edits"].items():
+            rows = [row for row in diagnostic["rows"] if row["level"] == level]
+            if totals["words"] != inventory["words"] or totals["parakeet_edits"] != sum(row["parakeet_edits"] for row in rows):
+                raise ValueError("The third recognizer totals disagree with the original denominator or saved transcripts")
+        sources["parakeet"] = {"label": "Parakeet diagnostic", "path": str(relative), "sha256": sha256(raw).hexdigest()}
+
+        def parakeet_measure(level):
+            return {"value": {"source": "parakeet", "pointer": f"/edits/{level}/parakeet_edits"},
+                    "denominator": pointer("/word_totals/stock/words")}
+
+        neutral = diagnostic["edits"]["stock"]["parakeet_edits"]
+        for level, label in (("half", "half strength"), ("unit", "strongest setting")):
+            metrics.append({"group": "Independent diagnostic", "name": f"Parakeet word edits at {label}",
+                            "detail": f"Neutral has {neutral} edits over {inventory['words']} words",
+                            "baseline": parakeet_measure(f"previous-{level}"),
+                            "candidate": parakeet_measure(f"expanded-{level}")})
+        methods.append("Parakeet scored the same waveforms after 16 kHz resampling. The registered decision uses the original two recognizers.")
+
     expanded = decision["decisions"]["expanded"]
     registered = human["registered_source_pairs"]
     scope = "Held scripts and actors outside the optimizer. Recorded native Talker rendering with its pinned default clone."
@@ -86,8 +115,7 @@ def prepare(run, out, *, capture_date):
                           {"label": "Strengths", "value": ", ".join(str(value) for value in registration["strengths"].values())}],
                 "audio": {"selection": "Every held script at every strength for both checkpoints. Neutral is shown once.",
                           "examples": list(examples.values())},
-                "method": ["The two checkpoints use the same original Talker, guard, default conditioning voice and scheduled vocoder.",
-                           "Independent CTC and Whisper word clocks score each synthesized waveform."],
+                "method": methods,
                 "qualifications": [{"name": "Held source coverage", "detail": f"The lexical agreement rule excluded {registered - count} human pairs before synthesis."},
                                    {"name": "Release evaluation", "detail": "Cross-provider preference, other voice profiles and calibrated physical interruptions require separate evidence."}]}
     with out.open("x") as handle:
@@ -100,5 +128,6 @@ if __name__ == "__main__":
     parser.add_argument("--run", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--date", required=True)
+    parser.add_argument("--parakeet", type=Path, help="Verified diagnostic receipt inside the held replay directory")
     args = parser.parse_args()
-    prepare(args.run, args.out, capture_date=args.date)
+    prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet)

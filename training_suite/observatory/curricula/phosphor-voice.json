@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 843,
+  "revision": 844,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2782,6 +2782,18 @@
       "title": "Verify selected effort controls on the held optimizer split",
       "status": "waiting",
       "note": "Wait for the complete fitting word-clock decision. A passing candidate will render all 42 reader- and script-disjoint optimizer-validation pairs, with the same locked condition against guarded at each strength. Independent development and reserve audio remain closed. Skip this stage if the fitting decision selects no update."
+    },
+    {
+      "id": "parity-native-four-affect-mel-spectral-objective",
+      "title": "Qualify native spectral effort supervision and prepare fitting targets",
+      "status": "done",
+      "note": "The full fitting report locates the largest median effort gap in spectral balance for each of the four directions. Original native mel features ordered 430/450 held AVID effort differences with 2.59 dB MAE and passed the gain and mel-gradient checks. On 312 verified archived replays, the decoder mel predicted 238/242 material shifts in the emitted WAVs, with 0.31 dB median absolute transfer error across all 288 comparisons. Measured 75 fitting targets from 100 original recordings. Held optimizer and independent recordings stayed closed."
+    },
+    {
+      "id": "parity-native-four-affect-mel-lexical-fit",
+      "title": "Fit native graded affect with spectral effort and lexical protection",
+      "status": "waiting",
+      "note": "Verify the calibrated mel-effort gradient reaches the original Talker condition on the fitting split. Combine the spectral loss with native lexical replay before running a fit. Use original synthesized audio for optimizer validation, exact neutral and independent word and affect gates."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

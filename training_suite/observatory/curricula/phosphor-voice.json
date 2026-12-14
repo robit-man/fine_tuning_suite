@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 757,
+  "revision": 759,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3411,10 +3411,17 @@
     },
     {
       "id": "parity-native-whisper-phonetic-projection-waveforms",
-      "status": "running",
+      "status": "failed",
       "title": "Compare fixed spectral-envelope protection on native whisper output",
       "estimate_minutes": 17,
-      "note": "All 679 native fitting waveforms rendered and the GPU 1 scope released. The 97 neutral and 194 previous-profile waveforms matched the prior PCM bytes. All 388 packet comparisons passed. The protected correction and control matched their frame norms to numerical precision. Both word clocks are scoring the 388 changed clips with 291 verified prior recognition inputs reused per clock."
+      "note": "Both word clocks covered all 679 waveforms, including 291 exact prior inputs per clock. All 97 neutral PCM controls and 388 packet comparisons passed. The protected correction met the absolute limits and ordered 92/97 versus 94/97 previous and 92/97 frame-norm matched. Combined word edits were 281 versus 286 and 280. Neither comparative rule passed. The authenticated report has 42 verified original-level clips."
+    },
+    {
+      "id": "parity-native-whisper-source-mixture-development",
+      "status": "failed",
+      "title": "Compare native excitation mixtures with spectral whisper control",
+      "estimate_minutes": 10,
+      "note": "All 203 waveform scores are sealed. Stock restoration was byte-exact on 29 cases, and both clocks reused the 87 identical control inputs. The source mixture met the word limits and ordered 2/29 versus 22/29 previous and 5/29 excitation-norm matched. The strongest setting's median paired change in local periodicity stayed below 0.001 in magnitude for both voices. The authenticated report has 28 verified original-level clips."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

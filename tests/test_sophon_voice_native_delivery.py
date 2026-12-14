@@ -105,6 +105,23 @@ def test_whisper_phone_gradient_preserves_both_strength_objectives():
     torch.testing.assert_close(common_descent(half, -unit.flip(0)), torch.zeros_like(half))
 
 
+def test_trajectory_pitch_strength_keeps_near_and_material_word_classes(monkeypatch):
+    torch = pytest.importorskip("torch")
+    import native_delivery_pitch as pitch
+
+    anchor = SimpleNamespace(target_st=torch.tensor([1.2, 0.8]), reference_st=torch.zeros(2))
+    native_st = torch.zeros(2)
+    monkeypatch.setattr(pitch, "render_relative_pitch", lambda core, anchor, predicted, **_: predicted)
+
+    for strength in (0.5, 1.0, 1.5):
+        output = torch.tensor([1.2 * strength, 0.0], requires_grad=True)
+        loss, terms = pitch.trajectory_pitch_loss(None, anchor, output, native_st, training=True, strength=strength)
+        assert terms["pitch_material_contexts"].item() == 1
+        assert terms["pitch_near_contexts"].item() == 1
+        assert loss.item() == pytest.approx(0)
+        torch.testing.assert_close(torch.autograd.grad(loss, output)[0], torch.zeros(2))
+
+
 def test_whisper_phone_distillation_learns_offsets_on_guarded_frames():
     torch = pytest.importorskip("torch")
     pytest.importorskip("sklearn")

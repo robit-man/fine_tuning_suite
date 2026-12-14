@@ -166,7 +166,7 @@ def pitch_loss(core, anchor, predicted, *, training, absolute_error=False):
     }
 
 
-def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training):
+def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training, strength=1.):
     """Correct material recorded errors and preserve pitch already close to the target."""
     from prepare_delivery_word_pitch import MATERIAL_SEMITONES
 
@@ -175,6 +175,7 @@ def trajectory_pitch_loss(core, anchor, predicted, native_st, *, training):
     material = desired.abs() >= MATERIAL_SEMITONES
     near = ~material
     material_count, near_count = material.sum(), near.sum()
+    desired = desired * strength
     correction = F.smooth_l1_loss(movement[material] / PITCH_SCALE_ST, desired[material] / PITCH_SCALE_ST, reduction="sum")
     correction = correction / material_count.clamp_min(1)
     near_movement = movement[near].abs().sum()

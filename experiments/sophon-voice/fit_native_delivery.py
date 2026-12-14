@@ -25,6 +25,10 @@ from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
 from training_suite.training.sophon_voice.talker import refine_from_zero, teacher_forced_frames
 
 
+GUARDED_PITCH_STRENGTHS = (.5, 1., 1.5)
+PITCH_REPLAY_GUARDS = ("replay_code_loss", "replay_opening_code_loss", "pitch_near_mean_abs_shift_st")
+
+
 class DeliveryConditions(nn.Module):
     """Learn style inputs and a small residual in the Talker's global condition space."""
 
@@ -287,6 +291,8 @@ def fit(args):
     phrase_group_diagnostic = getattr(args, "phrase_group_diagnostic", None)
     phrase_waveform_guard = getattr(args, "phrase_waveform_guard", None)
     phrase_batch = getattr(args, "phrase_batch", None)
+    guarded_pitch = getattr(args, "guarded_native_pitch", False)
+    condition_space = phrase_balance or guarded_pitch
     phrase_absolute_error = getattr(args, "phrase_absolute_error", False)
     phrase_error_options = {"absolute_error": True} if phrase_absolute_error else {}
     native_pitch = None
@@ -334,6 +340,10 @@ def fit(args):
         import phrase_common_descent as balanced
 
         balanced.verify_registration(args)
+    if guarded_pitch:
+        from phrase_common_descent import common_direction
+
+    if condition_space:
         # The optimizer must apply the verified direction in condition space without momentum or rescaling.
         controls.prototypes.requires_grad_(False)
         optimizer = torch.optim.SGD([controls.residual], lr=args.rate, foreach=False)
@@ -379,6 +389,9 @@ def fit(args):
         contract["initial_fit_sha256"] = args.initial_fit_sha256
     if native_pitch:
         contract["native_pitch_trajectories_sha256"] = args.native_pitch_trajectories_sha256
+    if guarded_pitch:
+        contract.update(guarded_native_pitch_strengths=list(GUARDED_PITCH_STRENGTHS),
+                        guarded_native_pitch_validation=list(PITCH_REPLAY_GUARDS))
     if phrase_fit:
         contract.update(phrase_fit_sha256=args.phrase_fit_sha256, phrase_loss_weight=acoustic_phrase.LOSS_WEIGHT,
                         phrase_source_sha256=sha256(Path(acoustic_phrase.__file__)))
@@ -477,7 +490,7 @@ def fit(args):
             metrics.update(waveform.measure(key, mel, anchor.original_mel, phrase.targets[key][1], training=training))
         return loss, metrics
 
-    def evaluate_case(key, condition, *, training, waveform=None):
+    def evaluate_case(key, condition, *, training, waveform=None, strength=1.):
         anchor = word_pitch_anchor(key)
         pitch = None
         if anchor is not None:
@@ -485,13 +498,13 @@ def fit(args):
                 return acoustic_pitch.pitch_loss(core, anchor, predicted, training=training,
                                                  **phrase_error_options)
         loss, terms = objective(model, model_module, adapter, sources[key], condition, training=training, pitch=pitch,
-                                separate_native=bool(phrase_balance or phrase_group_diagnostic or waveform is not None))
+                                separate_native=bool(condition_space or phrase_group_diagnostic or waveform is not None))
         if args.native_replay:
             native, reference, anchor = replay[key]
             conditioned = native_retention(model, model_module, native, sources[key], condition)
             extra, measures = retention_loss(model, reference, conditioned)
             loss = loss + extra
-            if phrase_balance or phrase_group_diagnostic or waveform is not None:
+            if condition_space or phrase_group_diagnostic or waveform is not None:
                 terms["native_loss"] = terms["native_loss"] + extra
             terms.update(measures)
             if anchor is not None:
@@ -507,27 +520,46 @@ def fit(args):
                 if emitted is not None:
                     pitch_anchor, native_st = emitted
                     extra, measures = acoustic_pitch.trajectory_pitch_loss(core, pitch_anchor, predicted, native_st,
-                                                                          training=training)
+                                                                          training=training, strength=strength)
                     loss = loss + extra
                     terms.update(measures)
         return loss, terms
+
+    def train_guarded_pitch(key, condition, regularization):
+        gradients, losses = [], []
+        for strength in GUARDED_PITCH_STRENGTHS:
+            scaled = condition * strength
+            loss, terms = evaluate_case(key, scaled, training=True, strength=strength)
+            fields = ("native_loss", "replay_code_loss", "replay_opening_code_loss",
+                      "pitch_correction_loss", "pitch_preservation_loss")
+            objectives = [terms[name] for name in fields if name in terms]
+            objectives[0] = objectives[0] + .02 * scaled.square().mean()
+            gradients.extend(torch.autograd.grad(value, condition, retain_graph=i + 1 < len(objectives))[0]
+                             for i, value in enumerate(objectives))
+            losses.append(loss.detach())
+        direction, decision = common_direction(torch.stack(gradients))
+        return torch.stack(losses).mean() + regularization.detach(), direction, decision
 
     def train_case(key):
         style = links[key]["style"]
         style_index = by_style[style]
         condition = controls(model)[style_index]
-        if phrase_balance:
+        if condition_space:
             condition = condition.detach().requires_grad_()
-        loss, terms = evaluate_case(key, condition, training=True)
         scale = len(groups["train"]) / (len(styles) * weights[style])
         regularization = .02 * condition.square().mean()
-        value = scale * (loss + regularization)
-        if not phrase_balance:
-            value.backward()
-            norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
-            return value.detach(), {"decision": "apply", "gradient_norm": float(norm)}
-        terms["native_loss"] = terms["native_loss"] + regularization
-        direction, decision = balanced.objective_gradients(terms, condition, acoustic_phrase.AXIS_LOSSES)
+        if guarded_pitch:
+            value, direction, decision = train_guarded_pitch(key, condition, regularization)
+            value = value * scale
+        else:
+            loss, terms = evaluate_case(key, condition, training=True)
+            value = scale * (loss + regularization)
+            if not phrase_balance:
+                value.backward()
+                norm = nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
+                return value.detach(), {"decision": "apply", "gradient_norm": float(norm)}
+            terms["native_loss"] = terms["native_loss"] + regularization
+            direction, decision = balanced.objective_gradients(terms, condition, acoustic_phrase.AXIS_LOSSES)
         if direction is not None:
             gradient = torch.zeros_like(controls.residual)
             gradient[style_index] = direction * (scale * condition.numel() ** .5)
@@ -577,7 +609,7 @@ def fit(args):
 
     @torch.no_grad()
     def score_conditions(tables, *, subset=None, phase=None, validation_pass=None, validation_update=None,
-                         allow_unmeasured_pitch=False):
+                         allow_unmeasured_pitch=False, strength=1.):
         metrics = {name: Counter() for name in tables}
         pitch_optional = False
         if allow_unmeasured_pitch:
@@ -589,15 +621,20 @@ def fit(args):
         for index, key in enumerate(subset, 1):
             style = by_style[links[key]["style"]]
             for name, vectors in tables.items():
-                loss, terms = evaluate_case(key, vectors[style], training=False)
+                loss, terms = evaluate_case(key, vectors[style] * strength, training=False, strength=strength)
                 metrics[name].update({field: float(value) for field, value in terms.items()})
                 metrics[name]["loss"] += float(loss)
             if phrase_fit and len(tables) == 1:
                 print(json.dumps({"phase": "phrase-validation", "done": index, "total": len(subset), "key": key,
                                   "pass": validation_pass}), flush=True)
             if validation_update is not None:
-                print(json.dumps({"phase": "validation", "update": validation_update,
-                                  "done": index, "total": len(subset), "key": key}), flush=True)
+                event = {"phase": "validation", "update": validation_update,
+                         "done": index, "total": len(subset), "key": key}
+                if guarded_pitch:
+                    event.update(strength=strength,
+                                 done=index + GUARDED_PITCH_STRENGTHS.index(strength) * len(subset),
+                                 total=len(GUARDED_PITCH_STRENGTHS) * len(subset))
+                print(json.dumps(event), flush=True)
             if phase:
                 print(json.dumps({"phase": phase, "done": index, "total": len(subset), "key": key,
                                   "arms": len(tables)}), flush=True)
@@ -622,8 +659,14 @@ def fit(args):
 
     @torch.no_grad()
     def score(validation_pass, update):
-        return score_conditions({"candidate": controls(model)}, validation_pass=validation_pass,
-                                validation_update=update)["candidate"]
+        tables = {"candidate": controls(model)}
+        if not guarded_pitch:
+            return score_conditions(tables, validation_pass=validation_pass, validation_update=update)["candidate"]
+        at_strength = {strength: score_conditions(tables, validation_update=update, strength=strength)["candidate"]
+                       for strength in GUARDED_PITCH_STRENGTHS}
+        guards = {str(strength): {key: metrics[key] for key in PITCH_REPLAY_GUARDS}
+                  for strength, metrics in at_strength.items()}
+        return {**at_strength[1.], "pitch_replay_guards": guards}
 
     if phrase_group_diagnostic:
         vectors_path = args.out / "native-component-gradients.safetensors" if args.phrase_group_components else None
@@ -712,11 +755,12 @@ def fit(args):
             value, decision = train_batch(keys) if phrase_batch else train_case(key)
             if decision["decision"] == "apply":
                 optimizer.step()
-            if phrase_balance:
+            if condition_space:
                 counts = progress.setdefault("common_descent_decisions", {})
                 outcome = decision["decision"]
                 counts[outcome] = counts.get(outcome, 0) + 1
-                event = {"phase": "phrase-common-descent", "step": epoch * by_epoch + step, "case": key, **decision}
+                phase = "native-pitch-common-descent" if guarded_pitch else "phrase-common-descent"
+                event = {"phase": phase, "step": epoch * by_epoch + step, "case": key, **decision}
                 if phrase_batch:
                     event["batch_cases"] = keys
                 print(json.dumps(event), flush=True)
@@ -733,6 +777,12 @@ def fit(args):
         if native_pitch:
             improves_pitch = (improves_pitch and observed["pitch_material_mae_st"] < previous["pitch_material_mae_st"]
                               and observed["pitch_near_mean_abs_shift_st"] <= previous["pitch_near_mean_abs_shift_st"])
+        if guarded_pitch:
+            warm_guards = progress["baseline"]["pitch_replay_guards"]
+            improves_pitch = improves_pitch and all(
+                fields[key] <= warm_guards[strength][key]
+                for strength, fields in observed["pitch_replay_guards"].items() for key in PITCH_REPLAY_GUARDS
+            )
         improves_phrase = not phrase_fit or all(observed[name] < previous[name] for name in acoustic_phrase.ERROR_FIELDS)
         if observed["loss"] < previous["loss"] and improves_pitch and improves_phrase:
             with torch.no_grad():
@@ -748,7 +798,7 @@ def fit(args):
         accepted = {"epoch": best["epoch"], "metrics": best["metrics"], "condition_sha256": sha256(path)}
         _json(args.out / "best.json", accepted)
     summary = {**contract, "baseline": progress["baseline"], "epochs": progress["history"], "best": accepted}
-    if phrase_balance:
+    if condition_space:
         summary["common_descent_decisions"] = progress["common_descent_decisions"]
     _json(args.out / "summary.json", summary)
 
@@ -781,6 +831,8 @@ if __name__ == "__main__":
     cli.add_argument("--pitch-targets-sha256")
     cli.add_argument("--native-pitch-trajectories", type=Path)
     cli.add_argument("--native-pitch-trajectories-sha256")
+    cli.add_argument("--guarded-native-pitch", action="store_true",
+                     help="Train emitted strength levels with common descent for pitch and lexical replay")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
     cli.add_argument("--phrase-fit", type=Path)
@@ -811,6 +863,8 @@ if __name__ == "__main__":
     if bool(options.native_pitch_trajectories) != bool(options.native_pitch_trajectories_sha256) or (
             options.native_pitch_trajectories and not options.pitch_targets):
         cli.error("native pitch trajectories require pinned word pitch supervision")
+    if options.guarded_native_pitch and (not options.native_pitch_trajectories or options.checkpoint_review):
+        cli.error("guarded native pitch requires emitted trajectories and a training run")
     if bool(options.phrase_fit) != bool(options.phrase_fit_sha256) or (
             options.phrase_fit and (options.native_pitch_trajectories or not options.pitch_targets)):
         cli.error("phrase training needs a pinned phrase registration and the original word pitch targets")

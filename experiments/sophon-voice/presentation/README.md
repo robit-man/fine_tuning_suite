@@ -128,6 +128,8 @@ Use `fit_whisper_voicing_guard.py --feature normalized-band-texture` with the sa
 
 Use `compare_whisper_guard_history.py` with the same fitting registration to compare 20, 40 and 80 ms of past spectral texture. Reproduce the established current-frame control counts exactly. Select a history only if it retains the weakest voice recall and unvoiced protection while reducing guard switches in active spans whose voicing labels agree. Compute the history before selecting active frames so quiet spans stay on the original mel clock. Reset the state for every utterance and verify bit equality across packet sizes before rendering.
 
+When a native replay preserves its original control WAVs, use `reuse_native_word_clocks.py prepare` with the sealed prior decision to stage the new inputs. Decode both new catalogs with the same pinned models and settings, then run `reuse_native_word_clocks.py merge` with the reuse plan digest before scoring the full catalogs. The merge preserves which inputs were decoded in each run. The report shows the reused counts alongside full coverage. Run `observe_whisper_comparison.py --fresh-only` with the new recording count and the separate `--reference-takes` count from the timing receipts.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

@@ -121,6 +121,22 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
     registered = human["registered_source_pairs"]
     qualifications = [{"name": "Held source coverage", "detail": f"The lexical agreement rule excluded {registered - count} human pairs before synthesis."},
                       {"name": "Release evaluation", "detail": "Cross-provider preference, other voice profiles and calibrated physical interruptions require separate evidence."}]
+    if (reuse := whisper.get("reused_identical_inputs")) is not None:
+        raw = (run / "native-ctc/summary.json").read_bytes()
+        ctc = json.loads(raw)
+        ctc_reuse = ctc["reused_identical_inputs"]
+        reused = reuse["count"]
+        if (ctc_reuse["plan_sha256"] != reuse["plan_sha256"] or ctc_reuse["count"] != reused
+                or not 0 <= reused <= decision["audio_tracks"]):
+            raise ValueError("Both word clocks must report the same exact-waveform reuse coverage")
+        sources["ctc"] = {"label": "CTC word receipt", "path": "native-ctc/summary.json", "sha256": sha256(raw).hexdigest()}
+        for clock, label in (("ctc", "CTC"), ("whisper", "Whisper")):
+            metrics.append({"name": f"{label} identical inputs reused", "group": voice_group,
+                            "detail": "The prior and current word-clock catalogs and original WAV digests matched",
+                            "candidate": {"value": {"source": clock, "pointer": "/reused_identical_inputs/count"},
+                                          "denominator": pointer("/audio_tracks")}})
+        methods.append(f"Both word clocks reused {reused} byte-identical inputs from a sealed comparison and decoded "
+                       f"{decision['audio_tracks'] - reused} inputs in this run.")
     if identity is not None:
         relative = identity.resolve(strict=True).relative_to(run.resolve())
         raw = identity.read_bytes()

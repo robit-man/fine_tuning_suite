@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 660,
+  "revision": 661,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3049,8 +3049,8 @@
       "id": "parity-native-whisper-history-opened-replay",
       "title": "Qualify the causal history guard on native Talker waveforms",
       "status": "waiting",
-      "estimate_minutes": 43,
-      "note": "Preserve both original 52-script panels, prior guard PCM, fixed strengths and both frozen word gates. The selected 80 ms history sees past frames only. Schedule the bounded replay through the shared GPU ledger. Score both word clocks and clone similarity on the original audio."
+      "estimate_minutes": 18,
+      "note": "All 312 candidate waveforms are sealed and the shared GPU lease is released. Ordered strengths reached 51/52 default and 38/52 enrolled against 39 required. Median clone cosine change at strongest strength was −0.0137 default and −0.0229 enrolled. Both CPU word clocks are scoring 104 new WAVs per voice. They reuse 156 pinned byte-identical inputs per voice and keep all 520 waveforms in the decision."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

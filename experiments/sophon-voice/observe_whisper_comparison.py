@@ -18,8 +18,10 @@ CLOCKS = {
 }
 
 
-def progress(bank, clock, takes):
+def progress(bank, clock, takes, *, fresh_only=False):
     log, result, pattern = CLOCKS[clock]
+    if fresh_only:
+        log, result = f"new-{log}", f"new-{result}"
     try:
         receipt = json.loads((bank / result).read_text())
     except (FileNotFoundError, json.JSONDecodeError):
@@ -70,7 +72,10 @@ def clock_eta(samples, done, total, reference):
 
 
 def observe(args):
-    prior = reference_times(args.reference, args.takes)
+    reference_takes = args.reference_takes or args.takes
+    prior = reference_times(args.reference, reference_takes)
+    for clock in CLOCKS:
+        prior[clock] *= args.takes / reference_takes
     history = {(bank, clock): [] for bank in args.bank for clock in CLOCKS}
     seal_since = {}
     with args.journal.open("a") as journal:
@@ -79,7 +84,7 @@ def observe(args):
                                    capture_output=True, text=True, check=True, timeout=5).stdout.strip()
             if state in ("failed", "inactive"):
                 for name, clock in history:
-                    done, status = progress(args.run / name, clock, args.takes)
+                    done, status = progress(args.run / name, clock, args.takes, fresh_only=args.fresh_only)
                     final = {"done": "done", "waiting": "skipped", "running": "failed"}[status]
                     report(f"{args.workflow}-{name}-{clock}", status=final, done=done, total=args.takes,
                            resources=[f"path:{args.run / name}"])
@@ -94,7 +99,7 @@ def observe(args):
                 bank = args.run / name
                 values, completion, clocks = [], [], {}
                 for clock in CLOCKS:
-                    done, status = progress(bank, clock, args.takes)
+                    done, status = progress(bank, clock, args.takes, fresh_only=args.fresh_only)
                     samples = history[name, clock]
                     if done and (not samples or done > samples[-1][1]):
                         samples.append((now, done))
@@ -143,4 +148,6 @@ if __name__ == "__main__":
     cli.add_argument("--bank", action="append", required=True)
     cli.add_argument("--reference", action="append", required=True, type=Path)
     cli.add_argument("--takes", type=int, required=True)
+    cli.add_argument("--reference-takes", type=int, help="Recordings per clock in each prior receipt")
+    cli.add_argument("--fresh-only", action="store_true", help="Follow new recordings in an exact-input reuse run")
     observe(cli.parse_args())

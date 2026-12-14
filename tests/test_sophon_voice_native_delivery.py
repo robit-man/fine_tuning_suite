@@ -789,6 +789,54 @@ def test_whisper_voicing_texture_history_is_exact_across_packet_boundaries():
         assert np.array_equal(expected[:, :176], texture)
 
 
+def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
+    from reuse_native_word_clocks import CLOCKS, merge, prepare
+
+    def put(path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+
+    source, target = (tmp_path / name for name in ("prior", "candidate"))
+    for root, directed in ((source, b"old candidate"), (target, b"new candidate")):
+        root.mkdir()
+        clips = {"neutral": b"same recording", "directed": directed}
+        for identity, audio in clips.items():
+            (root / f"{identity}.wav").write_bytes(audio)
+        put(root / "native-ctc.json", {"review": [
+            {"parent": identity, "annotation": "Keep the words.",
+             "playback": {"file": f"{identity}.wav", "sha256": digest(root / f"{identity}.wav")}}
+            for identity in clips]})
+        put(root / "native-whisper.json", {"cases": [
+            {"id": identity, "text": "Keep the words.", "file": f"{identity}.wav",
+             "waveform_sha256": digest(root / f"{identity}.wav")} for identity in clips]})
+    decision = source / "pilot-decision.json"
+    put(decision, {"audio_tracks": 2})
+    for clock in CLOCKS.values():
+        put(source / clock["score"], {
+            **dict.fromkeys(clock["config"], "pinned"),
+            clock["pin"]: digest(source / clock["catalog"]),
+            "rows": [{clock["id"]: identity, clock["wav"]: digest(source / f"{identity}.wav")}
+                     for identity in ("neutral", "directed")],
+        })
+    prepare(target, source, digest(decision))
+    plan = target / "word-clock-reuse.json"
+    for key, clock in CLOCKS.items():
+        selected = json.loads(plan.read_text())["clocks"][key]
+        assert selected["reused"] == ["neutral"] and selected["fresh"] == ["directed"]
+        put(target / f"new-{clock['score']}", {
+            **dict.fromkeys(clock["config"], "pinned"),
+            clock["pin"]: digest(target / f"new-{clock['catalog']}"),
+            "rows": [{clock["id"]: "directed", clock["wav"]: digest(target / "directed.wav")}],
+        })
+    merge(target, source, digest(plan))
+    for clock in CLOCKS.values():
+        result = json.loads((target / clock["score"]).read_text())
+        assert result[clock["pin"]] == digest(target / clock["catalog"])
+        assert result["reused_identical_inputs"]["count"] == 1
+        assert [row[clock["wav"]] for row in result["rows"]] == [
+            digest(target / f"{identity}.wav") for identity in ("neutral", "directed")]
+
+
 def test_native_whisper_vocoder_applies_only_new_frames_and_restores_original_mels():
     torch = pytest.importorskip("torch")
     pytest.importorskip("sklearn")

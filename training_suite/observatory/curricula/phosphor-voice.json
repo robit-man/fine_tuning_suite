@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 620,
+  "revision": 621,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2609,22 +2609,29 @@
     {
       "id": "parity-native-four-affect-development",
       "title": "Qualify four graded affect directions on fresh development speech",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 30,
-      "note": "Epoch three completed all 204 deterministic native captures, including 48 exact-zero controls. The authenticated preview serves 20 original-level clips. Both word clocks retain the +1.00 percentage-point upper confidence bound at unit strength. The first CPU scorer stopped on a mistyped Whisper SHA-256. The corrected asset checks verified before resuming both word and acoustic scores from the original capture receipts. Reserve, blind preference and live device validation remain separate."
+      "note": "All 204 native replays matched, including 48 exact-zero controls. Both word-error rates fell 4.44 percentage points at unit strength, each with a zero upper confidence bound. Graded acoustic ordering reached 94 of 144 against the required 108, so this checkpoint missed the development gate. The authenticated scored report serves 20 original-level clips."
     },
     {
       "id": "parity-native-four-affect-reserve",
       "title": "Confirm graded affect on independent readers and scripts",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 30,
-      "note": "Reserve scripts and Parquet row groups stay separate from fitting and development. Release requires a sealed passing result for the identical checkpoint and all four development gates. The reserve repeats 204 native renders, 144 adjacent-strength checks, 48 exact-zero replays and both independent word clocks."
+      "note": "The conditional evaluation verified 12 separately registered scripts and skipped this checkpoint after the development ordering miss. All 60 reserve source takes stay sealed until a matching checkpoint passes all four development gates."
+    },
+    {
+      "id": "parity-native-four-affect-calibration",
+      "title": "Calibrate graded affect on fitting readers",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "note": "Render a fixed ten-arm grid on 32 fitting references across four readers. Select grades separately per direction using leave-one-reader-out acoustic checks and the existing 75% threshold. Word retention needs its own pass before a calibrated schedule can enter development. Current development and reserve scripts stay outside calibration."
     },
     {
       "id": "parity-native-four-affect-transfer",
       "title": "Qualify four-direction affect across distinct enrolled voices",
-      "status": "waiting",
-      "note": "Reproduced both registered English conditioning profiles byte for byte. Verify original Talker assets and enrollment-script separation before comparing the same frozen neutral and graded controls on the default voice and both enrollments. The full comparison requires a passing four-direction development decision."
+      "status": "skipped",
+      "note": "Both registered English conditioning profiles reproduced byte for byte. The three original Talker configurations remain pinned. The current condition missed development ordering, so the alternate voice comparison remains gated."
     },
     {
       "id": "parity-local-delivery",
@@ -2876,14 +2883,21 @@
     {
       "id": "parity-native-whisper-expanded-packet-paired-fit",
       "title": "Search paired spectral changes for word preservation at both strengths",
-      "status": "waiting",
-      "note": "The scheduled packet fit finished all 77 exact neutral anchors, 77 control-grid rows and four script-disjoint folds. The 0.04-radius candidate passed all four pooled lexical objectives and the correction-norm gate. Its weight digest is verified. The trainer exited and the broker is still resolving the original GPU 1 release."
+      "status": "done",
+      "note": "The scheduled packet fit finished 77 exact anchors, 77 control-grid rows and four disjoint folds. The selected 0.04-radius model passed the four pooled lexical losses and norm protection. After the owner expired, the broker released GPU 1 and the separately leased native replay started."
     },
     {
       "id": "parity-native-whisper-expanded-packet-paired-replay",
       "title": "Check a selected paired-band update with both independent word clocks",
-      "status": "waiting",
-      "note": "The selected paired-band checkpoint is preserved. The handoff watcher waits for the exact training lease to release, then renders the same 21 previously opened development scripts and runs both independent word clocks against the unchanged guard."
+      "status": "done",
+      "note": "The recovered packet arm passed the opened 21-script screen. It ordered 20 versus 18 scripts for the prior guard, retained all 21 original neutral clips and made 30 CTC edits at both strengths over 154 words. Whisper made eight and ten edits. A separately frozen script comparison is active."
+    },
+    {
+      "id": "parity-native-whisper-packet-fresh-confirmation",
+      "title": "Confirm Whisper packet strength on new held-reader scripts",
+      "status": "running",
+      "estimate_minutes": 36,
+      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. All 256 originals passed capture and provenance. Both source word clocks use the same hashes. Once both finish, the frozen native comparison will pair the earlier guard and the selected packet checkpoint on every newly admitted script. Both readers remain outside the optimizer."
     },
     {
       "id": "voice-evaluation-presentation",

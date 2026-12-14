@@ -1497,3 +1497,24 @@ def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_coh
     hold["cohorts"]["development"][0]["script_sha256"] = transcript_digest(sources["two"]["text_verbatim"])
     with pytest.raises(ValueError, match="nonoverlapping enrollments"):
         eligibility(hold, manifest, profiles)
+
+
+def test_four_affect_strength_selection_excludes_the_scored_reader():
+    from calibrate_four_affect_strength import ARMS, STANDARD, fold_calibration
+
+    readers = ("a", "b", "c", "d")
+    registration = {"panels": {"anger": {}}, "acoustic_scale_inputs_by_reader": {reader: [[1.] * 7] for reader in readers}}
+    rows = [{"style": "anger", "id": f"{reader}-{index}", "script": f"script-{reader}-{index}", "fold": reader}
+            for reader in readers for index in range(2)]
+    neutral = np.ones(7)
+    motion = np.array([1., 0., 0., 0., 0., 0., 0.])
+    original = {arm: neutral + (0 if arm == "stock" else int(arm)) * motion / 100 for arm in ARMS}
+    voice = {(row["style"], row["id"]): ((neutral, neutral + motion), dict(original)) for row in rows}
+    baseline = fold_calibration(registration, rows, voice)["anger"]
+    assert baseline["proposed_schedule"] == STANDARD
+    for row in rows[:2]:
+        voice["anger", row["id"]][1]["100"] = neutral - motion
+    check = fold_calibration(registration, rows, voice)["anger"]["folds"][0]
+    assert check["reader"] == "a"
+    assert check["schedule"] == STANDARD
+    assert check["ordered"] < check["adjacent"]

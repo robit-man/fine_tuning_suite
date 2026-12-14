@@ -17,6 +17,15 @@ VOICE = Path("voices/chelsie.safetensors")
 ENGLISH = ("prompt_mu.en", "prompt_mel.en", "spk.en")
 
 
+def link_bootstrap_base(view, stock):
+    # engine220 imports the original base configuration and tokenizer during startup.
+    base = (stock / "base").resolve(strict=True)
+    names = ("config.json", "tokenizer.json", "tokenizer_config.json")
+    pins = {name: digest(base / name) for name in names}
+    (view / "base").symlink_to(base, target_is_directory=True)
+    return pins
+
+
 def eligibility(hold, manifest, profiles):
     development = cohort(hold)
     frozen = [row for rows in hold["cohorts"].values() for row in rows]
@@ -45,6 +54,8 @@ def voice_view(folder, model, base_audit, base_pin, profile_path, profile_sha):
         raise ValueError("The reproduced voice profile changed")
     voice = VoicePrompt.from_baked_payload(raw)
     main = folder / "model"
+    main.mkdir(parents=True)
+    bootstrap = link_bootstrap_base(main, model)
     for name in base_audit["assets"]:
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts:
@@ -68,7 +79,7 @@ def voice_view(folder, model, base_audit, base_pin, profile_path, profile_sha):
     audit["conditioning"] = {"sha256": baked_sha, "tensors": inventory}
     audit["scope"] = "Original native model with a verified English enrollment applied to its acoustic conditioning."
     audit["voice_transfer"] = {"parent_audit_sha256": base_pin, "enrolled_profile_sha256": profile_sha,
-                               "english_tensors": list(ENGLISH)}
+                               "english_tensors": list(ENGLISH), "bootstrap_base_sha256": bootstrap}
     verify_speech_assets(main, audit)
     audit_path = folder / "audit.json"
     write_json(audit_path, audit)

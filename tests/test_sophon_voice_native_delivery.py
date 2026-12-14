@@ -1573,6 +1573,23 @@ def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_coh
         eligibility(hold, manifest, profiles)
 
 
+def test_enrollment_view_links_the_original_bootstrap_tokenizer(tmp_path):
+    from prepare_native_voice_transfer import link_bootstrap_base
+
+    stock = tmp_path / "stock"
+    base = stock / "base"
+    base.mkdir(parents=True)
+    view = tmp_path / "enrolled"
+    view.mkdir()
+    for name in ("config.json", "tokenizer.json", "tokenizer_config.json"):
+        (base / name).write_text(f"{name}\n")
+
+    pins = link_bootstrap_base(view, stock)
+
+    assert (view / "base").resolve() == base
+    assert pins == {file.name: digest(file) for file in base.iterdir()}
+
+
 def test_four_affect_strength_selection_excludes_the_scored_reader():
     from calibrate_four_affect_strength import ARMS, STANDARD, fold_calibration
 

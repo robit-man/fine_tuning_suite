@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import math
 from pathlib import Path
+import re
 
 from safetensors.torch import load_file, save_file
 import torch
@@ -27,6 +28,10 @@ from training_suite.evals.transcription import word_error_rate
 UPDATES = 48
 LEVEL_BOUND = .18
 SHAPE_BOUND = .3
+
+
+def count_reference_words(text):
+    return len(re.findall(r"\w+", text.casefold()))
 
 
 @dataclass
@@ -203,6 +208,7 @@ def evaluate(acoustic, model, held, heads):
     results = []
     for row in held:
         stock, previous = combined(row, heads)
+        count = count_reference_words(row.text)
         assert model(previous[None], 0.).data_ptr() == previous.data_ptr()
         candidate = model(previous[None])[0]
         cut = previous.shape[-1] // 2
@@ -214,8 +220,8 @@ def evaluate(acoustic, model, held, heads):
             logits = acoustic.logits(audio, row)
             words = acoustic.processor.tokenizer.decode(logits.argmax(-1).tolist()).strip()
             arms[name] = {"loss": float(acoustic.loss(logits, row)), "decoded": words,
-                          "edits": round(len(row.text.split()) * word_error_rate(row.text, words))}
-        results.append({"id": row.take.key, "registered_text": row.text, "words": len(row.text.split()), "arms": arms})
+                          "edits": round(count * word_error_rate(row.text, words))}
+        results.append({"id": row.take.key, "registered_text": row.text, "words": count, "arms": arms})
     return results
 
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 790,
+  "revision": 797,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3550,17 +3550,45 @@
     },
     {
       "id": "parity-native-whisper-train-direct-word-retention",
-      "status": "running",
+      "status": "failed",
       "title": "Train the whisper correction with direct word retention in the original vocoder",
       "estimate_minutes": 7,
-      "note": "Train a bounded shared correction over the existing learned shape and level arms using original HiFT audio and the pinned CTC transcript loss. Run six reader- and transcript-disjoint folds. Validation regenerates excitation for each arm and preserves the full signed waveforms. A separate full-waveform score will keep both word clocks and phonation in the gate. CPU training leaves GPU 2 available for peer inference."
+      "note": "Completed all 288 shared gradient updates and 158 fresh-excitation validation windows with no exclusions. The direct loss decreased in three of six held fitting folds. With the word-error scorer's contraction tokenization, decoded edits remained 230 across 264 window words, compared with 200 for stock. The full waveform and window decisions remain separate."
     },
     {
       "id": "parity-native-whisper-train-direct-word-retention-audio",
-      "status": "planned",
+      "status": "failed",
       "title": "Verify complete original waveforms after direct word training",
       "estimate_minutes": 9,
-      "note": "After the six fitting folds seal, replay the same 42 original code-only whisper inputs at half and full restoration strength. Reproduce the old combined shape and level audio on each reader, retain exact zero-strength behavior, and score both complete word clocks against the same human sources. GPU 2 stays assigned to peer inference."
+      "note": "All 84 original HiFT waveforms verified and all six stock and combined controls reproduced exactly. Across 1,330 words the half-strength correction reached 241 CTC and 82 Whisper edits and full strength reached 247 and 81, against 219 and 84 stock and 241 and 76 previous combined. Both learned arms ordered 42/42 and missed word retention. Authenticated comparison and Copy share link verified all 30 WAVs. GPU 1 was released after a normal retry."
+    },
+    {
+      "id": "parity-native-whisper-full-utterance-word-retention-fit",
+      "status": "failed",
+      "title": "Fit direct word retention with complete utterance context",
+      "estimate_minutes": 10,
+      "note": "Completed all 216 shared updates and held-reader evaluation on 158 full utterances after fixing the inference-tensor gradient and CUDA prefix precision. Peak reserved memory was 6,820 MiB and all six native stock checks were bit-exact. Mean CTC loss fell in five folds. With the word-error scorer's contraction tokenization, decoded errors rose from 576 to 585 across 2,273 words. Stock had 484. The fitting word decision missed and GPU 1 released."
+    },
+    {
+      "id": "parity-native-whisper-full-utterance-word-retention-audio",
+      "status": "failed",
+      "title": "Score full-utterance-trained whisper with both original word recognizers",
+      "estimate_minutes": 9,
+      "note": "All 84 native waveforms and both word clocks completed. At 1,330 words, half strength reached 243 CTC and 77 Whisper edits and full strength reached 247 and 85, compared with 219 and 84 stock. Both strengths ordered all 42 pairs and missed word retention. Stock and prior combined replays matched on all six readers. GPU 1 release verified after a normal retry."
+    },
+    {
+      "id": "parity-native-whisper-aligned-transcript-posterior-fit",
+      "status": "done",
+      "title": "Train word timing from confident original measured-mel speech",
+      "estimate_minutes": 6,
+      "note": "Registered 7,532 confident character frames across all 158 fitting utterances. Full held CTC edits fell from 484 to 475 over 2,273 words. Three reader folds improved, two tied and ex02 rose from 100 to 104. Original stock parity verified on all six readers. Peak reserved memory was 7,138 MiB and the GPU 1 scope released."
+    },
+    {
+      "id": "parity-native-whisper-aligned-transcript-posterior-audio",
+      "status": "running",
+      "title": "Verify aligned-character whisper correction on the two frozen word clocks",
+      "estimate_minutes": 7,
+      "note": "All 84 original HiFT waveforms are captured from unchanged stock whisper at the two registered correction strengths. All six stock and prior combined controls matched exactly. The broker accepted the normal retry after the worker exited and GPU 1 released. Both word clocks are running on CPU across 84 new and 42 exact reused inputs each."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

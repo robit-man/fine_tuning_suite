@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 763,
+  "revision": 767,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3425,10 +3425,10 @@
     },
     {
       "id": "parity-native-whisper-human-codec-oracle",
-      "status": "running",
+      "status": "failed",
       "title": "Verify human whisper supervision through the original codec and vocoder",
       "estimate_minutes": 28,
-      "note": "Verified 256 native features, including 69 short recordings, and all 512 original-level reconstructions. The broker confirmed GPU 1 release after a normal retry. Acoustic ordering is 95/128 with code-only E2 and 128/128 with measured mel into HiFT, against 127/128 in the human sources. Both word clocks are tracked in the scoring workflows."
+      "note": "Both clocks scored all 512 reconstructions. Code-only E2 ordered 95/128 and missed the word gate. Measured-mel HiFT ordered 128/128 and met both Whisper ASR limits. Its CTC increased over source by 16 edits neutral and 38 whisper across 1,046 reference words per style, missing the +1.5-point limit. All 512 met the duration tolerance. Rebuilt the decision from retained scores after a boolean serialization failure. Broker release and all 16 original-level audio clips in the protected report were verified."
     },
     {
       "id": "parity-native-whisper-paired-mel-fit",
@@ -3443,6 +3443,26 @@
       "title": "Separate recording-level changes from whisper spectral transfer across readers",
       "estimate_minutes": 5,
       "note": "Extracted original mel features for all 30 admitted EARS fitting pairs and verified exact frontend agreement on six Expresso clips. Over 158 fitting pairs, the level-centered fit beat both controls in five of six script-disjoint reader folds. The one-pair p005 fold missed at 0.673 versus 0.586 unchanged. Median broadband shifts ranged from −1.580 to +0.453 log mel units. This original-human diagnostic saved no deployment checkpoint."
+    },
+    {
+      "id": "parity-native-whisper-level-centered-fit",
+      "status": "failed",
+      "title": "Train the level-centered whisper direction on the original Talker reconstruction",
+      "estimate_minutes": 3,
+      "note": "Both folds retained exact zero strength, causal prefix equality and per-frame broadband mel mean. Learned spectral MAE was 0.9333 and 0.9798 versus constant 0.8545 and 0.9640. The native shape candidate missed both folds. No checkpoint advanced."
+    },
+    {
+      "id": "parity-native-whisper-e2-conditioning-supervision",
+      "status": "done",
+      "title": "Prepare exact native conditioning targets for a decoder-internal whisper fit",
+      "estimate_minutes": 4,
+      "note": "Sealed all 256 native conditioning and measured mel inputs across all 128 pairs. Code identities match the original frontend, and both clocks support 6,468 neutral and 7,537 whisper mel frames. The baked clone and separated fitting folds remain pinned. CPU workflow released all resources."
+    },
+    {
+      "id": "parity-native-whisper-e2-conditioning-fit",
+      "status": "failed",
+      "title": "Verify gradients for whisper inside the original E2 flow",
+      "note": "Completed 48 gradient updates across the two fitting-actor folds and verified bit-exact zero strength on all 16 held pilot cases. Candidate mel MAE rose from 0.8800 to 1.0288 on ex01 and fell from 1.0127 to 1.0087 on ex02. The pilot missed the two-fold rule and exported no weights. The broker verified GPU 1 release and the GPU ledger shows the handoff."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

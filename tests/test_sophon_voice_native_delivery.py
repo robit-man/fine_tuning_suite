@@ -866,6 +866,26 @@ def test_pacing_directions_preserve_numerical_ties():
     assert delta_direction(.02) == 1
 
 
+def test_natural_pacing_selection_requires_both_clocks_at_later_gaps():
+    from fit_natural_pace_targets import advancement
+
+    metrics = {
+        "stock": {"all": {"ctc": .6, "whisper": .4}, "later": {"ctc": .7, "whisper": .5}},
+        "ordinary_median": {"all": {"ctc": .4, "whisper": .36}, "later": {"ctc": .5, "whisper": .42}},
+        "text_context": {"all": {"ctc": .2, "whisper": .2}, "later": {"ctc": .4, "whisper": .5}},
+    }
+    assert advancement(metrics) == "ordinary_median"
+    metrics["ordinary_median"]["all"]["whisper"] = .45
+    assert advancement(metrics) is None
+
+
+def test_pacing_quiet_run_is_bounded_to_the_measured_interval():
+    from audit_pacing_clock_disagreement import quiet_run
+
+    signal = np.r_[np.ones(100), np.zeros(300), np.ones(100)]
+    assert quiet_run(signal, 1000, .205, .39) == {"-25": 180., "-30": 180., "-35": 180.}
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

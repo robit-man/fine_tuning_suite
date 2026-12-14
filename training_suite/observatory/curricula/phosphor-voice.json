@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 673,
+  "revision": 676,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1610,6 +1610,20 @@
       "title": "Collect matched human readings across multiple sentence breaks",
       "status": "waiting",
       "note": "The report offers 18 training and six optimizer passages. Two clocks measured 3 of 10 later Basis sample contrasts. Parakeet timed 60/60 original training contrasts but matched 23/34 strong directions. The full Basis and BYU archive routes returned HTTP 403. A separate published pacing source supplied eight verified original takes, one reader and one matched script. Both clocks measured 27 of 30 later junctions and agreed on 21 after resolving numerical ties. The multi-reader collection stays open."
+    },
+    {
+      "id": "delivery-native-pause-ordinary-reading-fit",
+      "title": "Fit natural pause duration across ordinary readers and passages",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "Both clocks measured all 42 boundaries on six scripts and two fitting readers. The cross-fitted ordinary median reduced later-gap MAE from 822 to 315 ms on CTC and from 428 to 299 ms on Whisper. It had the best worst-case relative error across both clocks and boundary groups. Original floating-point WAVs were preserved after correcting the initial parser."
+    },
+    {
+      "id": "delivery-native-pause-ordinary-reading-held",
+      "title": "Check the frozen ordinary pause target on new readers and passages",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "Both clocks measured all 26 gaps on eight original recordings from two new readers and four held scripts. The frozen 655 ms target reduced later CTC error from 850 to 337 ms and raised later Whisper error from 256 to 421 ms. It did not advance to native replay. In 11 held disagreements where Whisper reported adjacent times and CTC at least 250 ms, none of the CTC intervals contained 250 ms of continuous quiet at any tested level. Preserve the frozen miss and the original-clock diagnostics."
     },
     {
       "id": "delivery-native-pause-boundary-streaming",

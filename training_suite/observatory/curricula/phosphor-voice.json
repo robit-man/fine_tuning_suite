@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 731,
+  "revision": 732,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2709,6 +2709,13 @@
       "status": "done",
       "estimate_minutes": 12,
       "note": "Both word clocks scored 254 original MEAD recordings and matched 34 takes exactly to a registered shared passage. The neutral-to-strong inventory has 23 pairs across four actors and four passages: seven anger, six happiness, six sadness and four surprise. The original archive downloads returned quota responses. The EAT archive provides only the two endpoints."
+    },
+    {
+      "id": "parity-four-affect-mead-mirror",
+      "title": "Screen publicly mirrored MEAD recordings at all three acted intensities",
+      "status": "pending",
+      "estimate_minutes": 12,
+      "note": "Verify the pinned archive and preserve the original mirrored audio bytes. Use both existing word clocks to verify same-actor, same-script contrast groups for anger, happiness, sadness and surprise. Publisher directions remain distinct from ratings of heard intensity."
     },
     {
       "id": "parity-four-affect-ravdess-listener-grades",

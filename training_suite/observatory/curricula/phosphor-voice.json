@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 625,
+  "revision": 626,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2623,23 +2623,30 @@
     {
       "id": "parity-native-four-affect-calibration",
       "title": "Calibrate graded affect on fitting readers",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 25,
-      "note": "Render a fixed ten-arm grid on 32 fitting references across four readers. Select grades separately per direction using leave-one-reader-out acoustic checks and the existing 75% threshold. Word retention needs its own pass before a calibrated schedule can enter development. Current development and reserve scripts stay outside calibration."
+      "note": "All 320 native captures completed and the broker verified release. Using the unchanged PCM and native acoustic stack, calibrated versus original ordering was 58/96 for both. Only surprise met 18/24. Anger was 15/24, happiness 9/24 and sadness 16/24. Over all 56 shared gain schedules, the optimistic fitted bound still missed for anger and happiness at 17/24 each."
     },
     {
       "id": "parity-native-four-affect-word-retention",
       "title": "Check word retention at the calibrated affect strength",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 8,
-      "note": "After the acoustic gate passes, CTC and Whisper score the same original native PCM at the unit gain selected without each fitting reader. Retain matched stock, original unit and proposed unit evidence. Both script-clustered upper bounds must meet the registered word-error ceiling before the calibrated schedule can enter a separate development comparison."
+      "note": "The acoustic stage missed. No calibrated schedule was released for word retention or development."
     },
     {
       "id": "parity-native-four-affect-calibrated-development",
       "title": "Recheck the calibrated affect strengths on development readers",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 18,
-      "note": "Wait for the fitting-only acoustic and both word gates to seal the exact schedule. Then rerun the registered development panel on the same checkpoint at the proposed gains. Keep the original and applied strengths visible. Reserve and enrollment transfer require this exact schedule to pass development."
+      "note": "The calibrated schedule did not pass fitting admission. The comparison reopened no development waveforms, and reserve source audio stays sealed."
+    },
+    {
+      "id": "parity-native-four-affect-context-gain",
+      "title": "Test whether pre-synthesis text state predicts affect strength response",
+      "status": "waiting",
+      "estimate_minutes": 4,
+      "note": "Regress the native gain response from verified pre-synthesis text memory in fitting-only, reader-disjoint folds. Compare with the fixed per-direction gain schedule and retain all 96 ordered steps. The test informs the next model fit and leaves the independent source cohorts sealed."
     },
     {
       "id": "parity-native-four-affect-transfer",

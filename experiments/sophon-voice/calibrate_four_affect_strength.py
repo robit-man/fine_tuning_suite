@@ -171,9 +171,18 @@ def score(out, capture, pin, voice):
                "training_acoustic_gate_passed": admitted})
 
 
+def preflight():
+    import librosa
+    from probe_perceived_strength import features
+
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+        raise RuntimeError("Affect calibration uses CPU waveform analysis")
+    print(f"Native acoustic preflight loaded {features.__module__} and {librosa.pyin.__name__} with librosa {librosa.__version__}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=("prepare", "score"))
+    parser.add_argument("step", choices=("prepare", "score", "preflight"))
     for field in ("out", "fit", "source", "hold", "audit", "capture"):
         parser.add_argument(f"--{field}", required=field == "out", type=Path)
     parser.add_argument("--registration-sha256")
@@ -181,5 +190,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.step == "prepare":
         prepare(args.out, args.fit, args.source, args.hold, args.audit)
-    else:
+    elif args.step == "score":
         score(args.out, args.capture, args.registration_sha256, args.voice_sha256)
+    else:
+        preflight()

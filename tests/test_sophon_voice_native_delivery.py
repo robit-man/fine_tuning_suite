@@ -1029,6 +1029,33 @@ def test_whisper_peak_agreement_weights_keep_each_recording_in_the_fit():
     assert weights[5] > weights[4]
 
 
+def test_whisper_timing_distinguishes_utterance_onset_from_new_active_spans():
+    from fit_whisper_timing_calibration import timing_masks
+
+    active = np.r_[False, False, np.ones(11, dtype=bool), False, True, True, True, True]
+    timing = timing_masks(active)
+
+    np.testing.assert_array_equal(np.flatnonzero(active & timing["utterance-onset"]), np.arange(2, 12))
+    np.testing.assert_array_equal(np.flatnonzero(active & timing["span-onset"]), [2, 3, 4, 14, 15, 16])
+
+
+def test_whisper_envelope_peak_release_recovers_on_the_same_frame_across_packets():
+    from whisper_guard_features import EnvelopeState, difference
+
+    shapes = np.arange(5, dtype=np.float32)[:, None]
+    levels = np.array([0., -4., -4., -4., -4.])
+
+    unchanged = difference(shapes, levels, .5, -8., 2., EnvelopeState())
+    released = difference(shapes, levels, .5, -8., 2., EnvelopeState(), peak_release=1.)
+    packet_state = EnvelopeState()
+    first = difference(shapes[:2], levels[:2], .5, -8., 2., packet_state, peak_release=1.)
+    final = difference(shapes[2:], levels[2:], .5, -8., 2., packet_state, peak_release=1.)
+
+    np.testing.assert_array_equal(unchanged, np.zeros_like(shapes))
+    np.testing.assert_array_equal(released[:3, 0], [0., 0., 2.])
+    np.testing.assert_array_equal(released, np.concatenate((first, final)))
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

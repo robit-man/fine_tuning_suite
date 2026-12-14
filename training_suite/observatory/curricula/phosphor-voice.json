@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 697,
+  "revision": 700,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3149,6 +3149,20 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Finished all four omitted-voice fits on 42,821 original labeled frames. The weakest recall rose from 90.93% to 95.34% and stable-span switches fell from 6.72% to 6.00%. The lowest unvoiced protection fell from 66.53% to 42.27%, missing the original gate. No guard coefficients advanced to native packet or waveform qualification."
+    },
+    {
+      "id": "parity-native-whisper-timing-calibration",
+      "title": "Fit causal Whisper thresholds for onsets and established speech",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Reproduced the original four-bank decisions on 42,821 frames. Separate active-span thresholds gave 93.16% worst voiced recall and 59.14% unvoiced protection against 66.53% required. Utterance-onset thresholds gave 95.04% recall and 37.09% protection. Active-span onset exposed a clock disparity of 381 default frames versus 2,353 fourth-voice frames on the same 96 scripts. Neither policy qualified."
+    },
+    {
+      "id": "parity-native-whisper-envelope-activity",
+      "title": "Fit Whisper envelopes with causal peak release and absolute activity",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Reproduced every original envelope feature and completed all eight omitted-voice fits. The absolute-floor profile changed 6,200 fourth-voice frames and 1,870 default frames. It raised lowest recall from 90.93% to 95.22% and reduced stable-span switches from 6.72% to 6.54%, while lowest unvoiced protection fell to 44.66% against 66.53% required. The releasing peak reached 41.79% protection. Neither profile advanced."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

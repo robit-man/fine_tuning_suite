@@ -41,10 +41,10 @@ def with_history(texture, frames, previous=None):
     return np.column_stack((texture, past / frames)), timeline[-frames:].copy()
 
 
-def difference(shapes, levels, decay, floor, margin, state):
+def difference(shapes, levels, decay, floor, margin, state, *, peak_release=0.):
     residual = np.zeros_like(shapes)
     for index, (shape, level) in enumerate(zip(shapes, levels, strict=True)):
-        state.peak = max(state.peak, float(level))
+        state.peak = max(state.peak - peak_release, float(level))
         if level < max(floor, state.peak - margin):
             continue
         if state.envelope is None:

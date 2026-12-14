@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 831,
+  "revision": 832,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3739,10 +3739,17 @@
     },
     {
       "id": "parity-native-whisper-speaker-retention-fit",
-      "status": "running",
+      "status": "done",
       "title": "Fit strong whisper delivery while preserving the cloned speaker",
       "estimate_minutes": 10,
-      "note": "The first 154-waveform development replay kept both word clocks within their limits, with 17 CTC edits at full strength for each projection versus 20 for existing whisper over 510 words. Median voiced-fraction reduction fell from 0.269 to 0.107 and 0.123. Paired CAM++ enrollment changes worsened from -0.0080 to -0.0169 and -0.0215. No projection advanced. The authenticated report includes 42 original-level clips. A follow-on fit constrains the speaker directions outside the common whisper subspace. It passed the same 88 packet checks and is running the next matched native replay and CPU scoring."
+      "note": "The first projections met the development word allowances but weakened voicing and clone retention. The follow-up protected shared whisper directions before removing speaker components. It passed all 88 packet checks, rendered 154 waveforms with 66 byte-exact controls, and released GPU 1. The norm-matched variant passed the development waveform gates. At full strength it scored 20 CTC and 11 Whisper edits over 510 words versus 20 and 13 for existing whisper. It ordered 21/22 scripts. Median voiced-fraction reduction was 0.225 versus 0.269. The paired CAM++ enrollment difference improved by 0.0028 over existing whisper. Both authenticated reports each contain 42 original-level clips."
+    },
+    {
+      "id": "parity-native-whisper-speaker-retention-independent",
+      "status": "waiting",
+      "title": "Qualify the frozen norm-matched whisper on new source pairs",
+      "estimate_minutes": 12,
+      "note": "The norm-matched basis, original spectral profile, five waveform arms, two word clocks and speaker retention margin were frozen before candidate generation. The additional reserve has 33 previously unopened Expresso scripts, disjoint from the earlier 128 registrations. All 66 human source clips were captured. Both word clocks screen the human pairs on CPU before admission. Native replay is queued behind inference placement. This supplementary panel does not replace the broader independent listening gate."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

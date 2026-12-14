@@ -117,7 +117,8 @@ def build(work, manifest):
                                   "listening and physical gates are separate.")
     document = {
         "schema": 1, "date": date.today().isoformat(), "title": title,
-        "scope": "Native Talker generation from text with the pinned default voice and graded whisper controls.",
+        "scope": (score["scope"] if projection else
+                  "Native Talker generation from text with the pinned default voice and graded whisper controls."),
         "summary": f"The comparison covers {score['prompts']} matched prompts and {score['words']} reference words per arm.",
         "arms": {"baseline": "Original neutral Talker", "candidate": "Graded whisper profiles"},
         "setup": [{"label": "Synthesis", "value": "Original Sophon Talker and HiFT on A100 GPU 1"},

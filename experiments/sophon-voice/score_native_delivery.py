@@ -21,6 +21,12 @@ ARMS = {"stock": ("stock",), "candidate": ("100", "0", "50", "150")}
 LEVELS = ("0", "50", "100", "150")
 
 
+def delivery_strength(registration, style, arm):
+    schedule = registration.get("effective_percent_by_direction")
+    effective = int(arm) if schedule is None else schedule[style][LEVELS.index(arm)]
+    return effective / 100
+
+
 def capture_rows(root, registration, phase, voice_sha256, fit_pin=None, condition_pin=None, *, arms=None):
     records, pins, setting_sets = {}, {}, []
     selected = ARMS[phase] if arms is None else tuple(arms)
@@ -48,10 +54,12 @@ def capture_rows(root, registration, phase, voice_sha256, fit_pin=None, conditio
             if arm == "stock":
                 if source["arm"] != "stock" or source["overlay_sha256"] is not None:
                     raise ValueError("a modified condition appeared in the original Talker arm")
-            elif (source["delivery_fit_sha256"] != fit_pin or source["overlay_sha256"] != condition_pin
-                  or source["delivery_style"] != style or source["delivery_strength"] != int(arm) / 100
-                  or source["arm"] != f"{style}-{arm}"):
-                raise ValueError(f"native render used a different fitted condition: {style}/{arm}")
+            else:
+                strength = delivery_strength(registration, style, arm)
+                if (source["delivery_fit_sha256"] != fit_pin or source["overlay_sha256"] != condition_pin
+                        or source["delivery_style"] != style or source["delivery_strength"] != strength
+                        or source["arm"] != f"{style}-{round(strength * 100)}"):
+                    raise ValueError(f"native render used a different fitted condition: {style}/{arm}")
             setting_sets.append({key: source[key] for key in SETTINGS})
             pins[f"{style}/{arm}"] = {"summary_sha256": digest(summary_path),
                                      "source_sha256": digest(directory / "source.json")}
@@ -224,7 +232,7 @@ def report(args):
             for role in ("neutral", "directed"):
                 recorded = samples[case[role]]
                 entry = recorded["audio"]
-                if recorded["speaker_id"] != case["actor"] or recorded["split"] != "dev":
+                if recorded["speaker_id"] != case["actor"] or recorded["split"] != plan.get("human_split", "dev"):
                     raise ValueError("timing correspondence used a different human reference actor")
                 human_audio[case[role]] = (args.corpus.parent / entry["path"], entry["sha256"])
     inputs = {**{path: sha for path, sha in human_audio.values()},

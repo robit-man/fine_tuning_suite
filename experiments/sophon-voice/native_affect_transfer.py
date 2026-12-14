@@ -9,11 +9,9 @@ import numpy as np
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_cadence_response import CLONE_MARGIN
-from qualify_native_affect import evaluate
+from qualify_native_affect import evaluate, verify_development
+from score_native_delivery import delivery_strength
 from score_native_delivery import LEVELS
-
-
-DEVELOPMENT_GATES = {"strength_order", "zero_pcm", "whisper_words", "ctc_words"}
 
 
 def sealed_json(path, evidence):
@@ -31,15 +29,6 @@ def evidence_files(path):
             raise ValueError(f"Invalid evidence inventory: {path}")
         entries[name] = expected
     return entries
-
-
-def verify_development(decision, hold_pin, fit_pin, condition):
-    gates = decision["gates"]
-    if (decision["passed_development_screen"] is not True or gates.keys() != DEVELOPMENT_GATES
-            or any(gates[gate] is not True for gate in DEVELOPMENT_GATES)
-            or decision["fit_sha256"] != fit_pin or decision["hold_sha256"] != hold_pin
-            or decision["condition_sha256"] != condition or decision["reserve_audio_read"] is not False):
-        raise ValueError("Voice transfer requires a sealed passing development decision for this condition and panel")
 
 
 def release(run, development, fit):
@@ -60,7 +49,8 @@ def release(run, development, fit):
     paired = sealed_json(development / "registration.json", development_seal)
     panel = run / "panel.json"
     panel_pin = registration["panel_sha256"]
-    verify_development(decision, registration["hold_sha256"], digest(fit_path), condition)
+    schedule_pin = paired.get("strength_schedule_sha256")
+    verify_development(decision, registration["hold_sha256"], digest(fit_path), condition, schedule_pin)
     if (digest(panel) != panel_pin or digest(development / "panel.json") != panel_pin
             or any(spec["sha256"] != panel_pin or spec["level_sha256"] != panel_pin for spec in paired["by_style"].values())
             or paired["hold_sha256"] != registration["hold_sha256"]):
@@ -95,6 +85,7 @@ def release(run, development, fit):
     write_json(run / "access.json", {"scope": "Same frozen development scripts on the enrolled English voices",
               "parent_fit_sha256": digest(fit_path), "condition_sha256": condition,
               "development_decision_sha256": digest(development / "decision.json"),
+              "strength_schedule_sha256": schedule_pin,
               "reserve_audio_read": False, "receipts": receipts})
 
 
@@ -149,13 +140,16 @@ def decide(run, development):
         sealed = evidence_files(out / "qualification.sha256")
         wave, ctc = sealed_json(wave_path, sealed), sealed_json(ctc_path, sealed)
         expected_fit = access["parent_fit_sha256"] if name == "stock" else access["receipts"][name]["fit_sha256"]
-        if wave["fit_sha256"] != expected_fit or wave["registration_sha256"] != digest(out / "registration.json"):
+        panel = sealed_json(out / "registration.json", sealed)
+        if (wave["fit_sha256"] != expected_fit or wave["registration_sha256"] != digest(out / "registration.json")
+                or panel.get("strength_schedule_sha256") != access.get("strength_schedule_sha256")):
             raise ValueError(f"The acoustic score belongs to another voice transfer for {name}")
         source_hashes[name] = {"waveform": digest(wave_path), "ctc": digest(ctc_path)}
         results[name] = assess(hold, wave, ctc)
         wave_by_voice[name] = (out, wave)
     write_json(run / "decision.json", {"scope": "Per-voice, per-direction native component transfer",
                "condition_sha256": access["condition_sha256"], "hold_sha256": registration["hold_sha256"],
+               "strength_schedule_sha256": access.get("strength_schedule_sha256"),
                "passed_voice_transfer": all(result["pass"] for result in results.values()),
                "voices": results, "score_sources": source_hashes, "reserve_audio_read": False})
     manifest(run, hold, wave_by_voice)
@@ -170,6 +164,7 @@ def manifest(run, hold, wave_by_voice):
                             "sha256": digest(receipt)}}
     for voice, (out, wave) in wave_by_voice.items():
         group = "Default voice" if voice == "stock" else f"Enrolled voice {voice}"
+        panel = sealed_json(out / "registration.json", evidence_files(out / "qualification.sha256"))
         files = {f"{voice}_waveform": out / "report.json", f"{voice}_ctc": out / "ctc-score.json"}
         sources.update({key: {"label": key.replace("_", " "), "path": path.relative_to(root).as_posix(),
                               "sha256": digest(path)} for key, path in files.items()})
@@ -197,7 +192,10 @@ def manifest(run, hold, wave_by_voice):
                 phase = "stock" if arm == "stock" else "candidate"
                 path = out / phase / style / arm / f"{case['id']}.wav"
                 take = match["lexical"][arm]
-                tracks.append({"label": "Original Talker" if arm == "stock" else f"Strength {int(arm) / 100:g}",
+                label = "Original Talker" if arm == "stock" else f"Strength {int(arm) / 100:g}"
+                if panel.get("strength_schedule_sha256") and arm != "stock":
+                    label += f" (applied gain {delivery_strength(panel, style, arm):g})"
+                tracks.append({"label": label,
                                "path": path.relative_to(root).as_posix(), "sha256": take["waveform_sha256"],
                                "transcript": take["transcript"], "transcript_source": "Automatic Whisper transcript"})
             examples.append({"id": f"{voice}-{style}-{case['id']}", "reference": case["text"],

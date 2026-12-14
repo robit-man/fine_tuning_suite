@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 752,
+  "revision": 753,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3383,17 +3383,17 @@
     },
     {
       "id": "parity-native-whisper-cross-voice-waveform-replay",
-      "status": "running",
+      "status": "failed",
       "title": "Compare disjoint cross-voice phonation gain on original Talker output",
       "estimate_minutes": 25,
-      "note": "All 679 development waveforms rendered and the broker verified GPU release. The 97 neutral and 194 previous-profile controls matched earlier PCM bytes; all 388 packet comparisons passed. Ordering reached 93/97 against 94/97 prior and 91/97 matched uniform. CTC on all 679 waveforms recorded 175 edits across both strengths against 173 and 178. Whisper continues on CPU. The authenticated preview has 42 original-level clips and a verified clipboard share round trip."
+      "note": "Both word clocks scored all 679 development waveforms. Neutral and previous-profile controls matched earlier PCM bytes, and all 388 packet comparisons passed. The fitted gain met the absolute limits but ordered 93/97 against 94/97 prior and 91/97 matched uniform. The combined word clocks gave 287 edits against 286 and 283, so neither comparison passed. The authenticated scored report has 42 original-level clips and a verified clipboard share round trip. The independent listening reserve stays sealed."
     },
     {
       "id": "parity-native-whisper-lexical-guard-disjoint-data",
-      "status": "running",
+      "status": "failed",
       "title": "Measure lexical retention on disjoint fitting voices",
       "estimate_minutes": 12,
-      "note": "Rendered all 203 fitting waveforms, including 29 exact neutral controls on nonoverlapping scripts. The broker verified GPU release. Acoustic and CTC scoring finished. Whisper and a queued CPU fit remain. The fit compares a causal lexical-protection readout against a per-strength constant in four held-script and both omitted-conditioning folds."
+      "note": "Both word clocks and acoustics finished on all 203 fitting waveforms, including 29 exact neutral controls on distinct scripts. The expansion added 374 word-by-strength observations, for 2,922 across 116 scripts. The learned lexical-risk readout missed the per-strength constant in all four held-script folds and both omitted-conditioning folds. Retain the sealed data for later fits. No lexical-risk weights advanced."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

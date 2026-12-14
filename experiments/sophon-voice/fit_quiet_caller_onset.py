@@ -14,6 +14,8 @@ from sklearn.preprocessing import StandardScaler
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_acoustic_playback_echo import load_capture
+from training_suite.sophon_echo import caller_features, caller_normalization
+from training_suite.sophon_echo import pcm16_bytes as pcm
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
@@ -22,13 +24,8 @@ FRAME = 512
 PACKET = 320
 START_FRAME = 32
 SIGNAL_FRAMES = 112
-GAIN_LIMIT = 24
 LEVELS = (8, 16)
 MODES = ("quiet", "overlap")
-
-
-def pcm(values):
-    return np.rint(values * 32768).clip(-32768, 32767).astype("<i2").tobytes()
 
 
 def human_audio(spec):
@@ -57,22 +54,14 @@ def human_audio(spec):
 
 def read_features(detector, audio, estimate, *, echo_similarity=False):
     chunks = audio.reshape(-1, FRAME)
-    energy = np.mean(chunks ** 2, axis=1)
-    # Fixed causal envelope with a slower decay keeps pauses at a consistent gain.
-    peak = 0.0
-    envelope = []
-    for power in energy:
-        peak = max(power, 0.9 * peak)
-        envelope.append(peak)
-    gain = np.clip(0.04 / np.sqrt(np.maximum(envelope, 1e-8)), 1, GAIN_LIMIT)
+    gain, energy, _ = caller_normalization(chunks)
     detector.reset()
     raw = np.asarray(detector(pcm(audio)))
     detector.reset()
     normalized = np.asarray(detector(pcm((chunks * gain[:, None]).ravel())))
     echo_frames = estimate.reshape(-1, FRAME)
     echo = np.mean(echo_frames ** 2, axis=1)
-    odds = [np.log(np.clip(p, 1e-5, 1) / np.clip(1 - p, 1e-5, 1)) for p in (raw, normalized)]
-    components = [*odds, np.log10(energy + 1e-9), np.log10(echo + 1e-9), np.log(gain)]
+    features = caller_features(raw, normalized, energy, echo, gain)
     if echo_similarity:
         similarities = []
         for lag in (-32, -16, 0, 16, 32):
@@ -81,8 +70,8 @@ def read_features(detector, audio, estimate, *, echo_similarity=False):
             playback = echo_frames[:, max(0, -lag):FRAME - max(0, lag)]
             product = np.linalg.norm(residual, axis=1) * np.linalg.norm(playback, axis=1)
             similarities.append(np.abs(np.sum(residual * playback, axis=1)) / np.maximum(product, 1e-9))
-        components.append(np.max(similarities, axis=0))
-    return np.column_stack(components), raw
+        features = np.column_stack((features, np.max(similarities, axis=0)))
+    return features, raw
 
 
 def observations(detector, room, echo, callers, mode, *, echo_similarity=False, adjust_echo=None):

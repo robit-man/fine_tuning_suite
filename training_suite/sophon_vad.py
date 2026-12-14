@@ -33,10 +33,23 @@ class SileroSpeechProbability:
         self._session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
         if self._session.get_providers() != ["CPUExecutionProvider"]:
             raise RuntimeError("the Silero detector requires the configured CPU provider")
+        self._sample_rate = np.array(16_000, dtype=np.int64)
+        self._initialize_stream()
+
+    def _initialize_stream(self) -> None:
+        import numpy as np
+
         self._state = np.zeros((2, 1, 128), dtype=np.float32)
         self._context = np.zeros(64, dtype=np.float32)
         self._remaining = np.empty(0, dtype=np.float32)
-        self._sample_rate = np.array(16_000, dtype=np.int64)
+
+    def fork(self) -> SileroSpeechProbability:
+        """Start an independent recurrent stream on the same verified inference session."""
+        stream = SileroSpeechProbability.__new__(SileroSpeechProbability)
+        stream._session = self._session
+        stream._sample_rate = self._sample_rate
+        stream._initialize_stream()
+        return stream
 
     def reset(self) -> None:
         """Clear the stream state while retaining the loaded inference session."""

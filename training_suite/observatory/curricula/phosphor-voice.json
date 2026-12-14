@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 586,
+  "revision": 593,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1958,8 +1958,38 @@
     {
       "id": "delivery-native-pause-multichannel-stream-parity",
       "title": "Verify the two-channel candidate on native microphone packets",
-      "status": "planned",
-      "note": "Bind both channel filters, the fixed onset model and the threshold to the native acquisition profile. Reproduce the recorded detector scores and original microphone PCM clocks through the packet-streaming client, then qualify independent physical overlap, audible cancellation and the next audible answer."
+      "status": "done",
+      "note": "The native microphone client's normal capture and boundary path reproduced every residual PCM packet, detector decision and boundary across six recorded Egg playback controls and 96 offline caller mixes. Integer packet preparation preserved all 102 prior turn summaries."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-live-playback",
+      "title": "Verify fresh Egg playback through the authenticated native acoustic transport",
+      "status": "done",
+      "note": "The authenticated native gateway accepted all 400 fresh live Egg packets with zero false onsets and commits. The exact Talker fixture was present in the synchronized digital reference and the primary physical microphone. Independent physical caller overlap remains open."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-quiet-caller",
+      "title": "Check the two-channel profile with quiet callers and idle playback",
+      "status": "failed",
+      "note": "With idle playback, stock Silero completed 70 of 96 quiet caller mixes and the always-on paired model completed 68. Turn splits rose from three to eight. Both had zero false onsets in the six real quiet room prefixes."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-gated-replay",
+      "title": "Preserve stock caller detection when synchronized playback is idle",
+      "status": "failed",
+      "note": "The immediate playback switch reproduced all 70/96 idle caller completions and left all playback-only controls quiet. It lowered overlap completion to 53/96, below the prior detector's 56/96, after switching modes near the playback tail."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-held-replay",
+      "title": "Retain the overlap detector through an accepted interruption",
+      "status": "done",
+      "note": "The 512 ms playback and accepted-turn hold reproduced the original overlap improvement from 56 to 60 of 96 mixes, preserved all 70/96 idle completions and produced zero false onsets across 12 controls. Exact packet and turn-event parity held for all 102 playback cases."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-held-live-control",
+      "title": "Check the held-detector profile on fresh Egg playback",
+      "status": "done",
+      "note": "The held-detector profile passed 400 live Egg playback-only packets through the authenticated gateway with zero onsets or commits. Verified both the digital reference and the physical primary microphone. Audible interruption and replacement from an independent physical caller remain open."
     },
     {
       "id": "delivery-native-pause-echo-stream",
@@ -2803,14 +2833,26 @@
     {
       "id": "parity-native-whisper-expanded-packet-fit",
       "title": "Fit word preservation on the expanded original Talker packet clock",
-      "status": "waiting",
-      "note": "The expanded training packet registration verifies 96 original captures and 560 phone targets over 77 admitted training scripts. Fit the bounded spectral search through exact native packet PCM and require both strengths to improve the phone and transcript losses on disjoint folds. Opened and held evaluation scripts stay excluded."
+      "status": "failed",
+      "note": "Verified all 77 original PCM anchors, 560 admitted transcript phone targets and four script folds. The single-band search worsened held-fold half-strength phone drift by 9.31% under mean ranking and 5.55% under worst-objective ranking. No update passed all four original losses and the correction-norm gate."
     },
     {
       "id": "parity-native-whisper-expanded-packet-replay",
       "title": "Qualify a selected packet lexical update on the opened native panel",
+      "status": "skipped",
+      "note": "The single-band update missed its training gate. The 63-waveform opened replay did not run and its inputs remain pinned."
+    },
+    {
+      "id": "parity-native-whisper-expanded-packet-paired-fit",
+      "title": "Search paired spectral changes for word preservation at both strengths",
       "status": "waiting",
-      "note": "The handoff waits for an update that passes the training-fold and correction-norm gates and for verified GPU release. Run 63 original Talker renders on the same 21 development scripts and score their 126 word-clock results against the same recalibrated guard before opening another held cohort."
+      "note": "Use the same 77 training scripts, original packet clock, four phonetic and transcript losses and norm limit. Score 72 signed single- and paired-band directions with worst-objective ranking inside each script-disjoint fold. Opened and held recordings stay outside selection."
+    },
+    {
+      "id": "parity-native-whisper-expanded-packet-paired-replay",
+      "title": "Check a selected paired-band update with both independent word clocks",
+      "status": "waiting",
+      "note": "Wait for an admissible paired-band update and verified GPU release. Replay the unchanged 21-script development panel through the original Talker and score both word clocks against the same guard."
     },
     {
       "id": "voice-evaluation-presentation",

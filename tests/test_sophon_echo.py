@@ -63,6 +63,53 @@ def test_filter_checks_profile_identity_and_frame_order(tmp_path):
     assert processor(output) == []
 
 
+@pytest.mark.parametrize(("playback_floor", "hold_ms", "expected"), [
+    (None, 0, [1.0, 1.0, 0.0]),
+    (1 / 32768, 0, [1.0, 0.1, 0.1]),
+    (1 / 32768, 32, [1.0, 1.0, 0.1]),
+])
+def test_paired_profile_scores_both_channels_and_sends_only_primary_residual(tmp_path, playback_floor, hold_ms, expected):
+    path, _ = profile(tmp_path)
+    manifest = json.loads(path.read_text())
+    manifest["schema"] = 2
+    manifest["capture"].update(channels=3, reference_channel=2, microphone_channels=[0, 1])
+    impulses = ([0.25, 0.5], [0.125, 0.5, 0.25])
+    manifest["echo_filters"] = impulses
+    manifest["onset"]["fit"] = {"center": [0] * 10, "scale": [1] * 10,
+                               "coef": [0] * 5 + [1] + [0] * 4, "intercept": 0}
+    if playback_floor is None:
+        manifest.pop("playback_floor")
+    else:
+        manifest["playback_floor"] = playback_floor
+    manifest["playback_hold_ms"] = hold_ms
+    path.write_text(json.dumps(manifest))
+
+    class Detector:
+        def fork(self):
+            return Detector()
+
+        def __call__(self, pcm):
+            signal = np.frombuffer(pcm, dtype="<i2").reshape(-1, 512)
+            return np.where(np.max(signal, axis=1) >= 1000, 0.9, 0.1).tolist()
+
+    processor = PlaybackAwareInput(path, sha256(path.read_bytes()).hexdigest(), Detector())
+    reference = np.zeros(6 * 320, dtype="<i2")
+    reference[:128] = 400
+    primary = (np.arange(len(reference)) % 1000).astype("<i2")
+    secondary = np.full_like(reference, 1600)
+    secondary[1024:] = 0
+    microphones = [near + np.convolve(reference, taps)[:len(reference)]
+                   for near, taps in zip((primary, secondary), impulses, strict=True)]
+    recorded = np.column_stack((*microphones, reference)).astype("<i2")
+    outputs, scores = [], []
+    for start in range(0, len(reference), 320):
+        output = processor.filter(recorded[start:start + 320].tobytes())
+        outputs.append(output)
+        scores.extend(processor(output))
+    assert b"".join(outputs) == primary.tobytes()
+    assert scores == expected
+
+
 def test_supplemental_continuation_cannot_start_an_idle_turn(tmp_path, monkeypatch):
     path, _ = profile(tmp_path)
     manifest = json.loads(path.read_text())

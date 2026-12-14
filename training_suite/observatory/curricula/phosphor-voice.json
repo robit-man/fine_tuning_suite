@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 636,
+  "revision": 641,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2672,16 +2672,22 @@
     {
       "id": "parity-native-four-affect-graded-guarded-development",
       "title": "Qualify the lexical-protected affect candidate on generated speech",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 18,
-      "note": "All 60 human references and 204 native renders completed. The first independent acoustic read found 48/48 exact neutral controls and 93/144 ordered steps, below the required 108. The same 12 scripts with the previous condition had 94 ordered steps. The two lexical clocks are still scoring the complete inventory. The 20-clip preview and authenticated share link passed."
+      "note": "All 60 human references and 204 native renders completed. Exact neutral audio passed 48/48. Both lexical gates passed. At unit strength CTC improved from 16 to 2 edits and Whisper from 20 to 8 over 360 words each. Graded ordering reached 93/144 against 108 required. The complete scored report and share link are verified."
+    },
+    {
+      "id": "parity-four-affect-graded-readings",
+      "title": "Collect and verify matched human affect grades",
+      "status": "waiting",
+      "note": "Existing listener evidence supports four of 455 matched spoken three-level groups, all anger. The authenticated worksheet registers 32 fresh passages across four directions, split between fitting and optimizer prompts. All four browser recording, export and intake paths passed a local fixture. Await human readings, independent word checks and blind ordering judgments."
     },
     {
       "id": "parity-native-four-affect-graded-guarded-reserve",
       "title": "Confirm passing graded affect on the sealed reserve",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 18,
-      "note": "The independent reserve remains sealed while graded development runs. A passing decision must bind the same checkpoint, condition digest and held registration before any of the 60 reserve takes can be acquired."
+      "note": "The guarded checkpoint missed development strength ordering. The reserve supervisor exited without acquiring any of the 60 independent takes."
     },
     {
       "id": "parity-native-four-affect-transfer",
@@ -2964,9 +2970,28 @@
     {
       "id": "parity-native-whisper-packet-voice-transfer",
       "title": "Test the confirmed Whisper checkpoint on an alternate English enrollment",
+      "status": "failed",
+      "note": "The corrected model view completed 364 native renders and both clocks scored 260 WAVs. All 52 neutral controls were exact. On 536 words, expanded maximum strength kept CTC at 57 edits and improved Whisper from 28 to 26. Both checkpoints ordered only 11 of 52 against 39 required. The authenticated report includes both arms and all 260 original-level tracks."
+    },
+    {
+      "id": "parity-native-whisper-guard-transfer-audit",
+      "title": "Measure how the Whisper guard transfers between conditioning voices",
+      "status": "done",
+      "note": "All 104 original native mel streams reproduced exact stock PCM. The guard allowed 6587/8725 eligible default-clone frames and 1242/7495 eligible ex01 frames. Median pre-guard change was 0.271 and 0.278 log-mel respectively, while applied change fell from 0.227 to 0.041."
+    },
+    {
+      "id": "parity-native-whisper-guard-multivoice-training",
+      "title": "Fit the causal Whisper guard across conditioning voices",
       "status": "waiting",
-      "estimate_minutes": 28,
-      "note": "Apply the same guard and frozen packet checkpoint to one reproduced English clone, with its enrollment script outside the 52 evaluation scripts. The initial view lacked the base tokenizer. The corrected view uses the pinned stock bootstrap files, completed all 364 native renders, and has both lexical clocks scoring the original recordings."
+      "estimate_minutes": 12,
+      "note": "Recover original Talker mel frames and neutral PCM for the same 96 existing fitting scripts on reproduced ex03. Reuse default native anchors, group folds by transcript and report voicing recall and unvoiced protection per conditioning voice. The 52 opened transfer scripts and ex01 conditioning are excluded from training. Retain a fresh script and conditioning voice reserve for qualification."
+    },
+    {
+      "id": "parity-native-whisper-guard-opened-replay",
+      "title": "Check the refitted Whisper guard on both opened conditioning voices",
+      "status": "waiting",
+      "estimate_minutes": 14,
+      "note": "After the 192 native training records finish, compare old and new guards with fixed spectral weights on all 52 opened scripts per voice. Require voice-specific ordering, word retention at both strengths and exact neutral PCM. Keep independent scripts and further enrolled-voice qualification separate."
     },
     {
       "id": "parity-native-whisper-packet-fresh-third-clock",

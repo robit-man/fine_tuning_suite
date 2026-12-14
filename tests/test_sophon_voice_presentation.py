@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tarfile
 from types import SimpleNamespace
 import wave
 
@@ -27,6 +28,113 @@ def live_lab(monkeypatch):
     module = util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_graded_recording_packet_assembles_only_complete_reader_groups(tmp_path, monkeypatch):
+    voice_scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(voice_scripts))
+    monkeypatch.syspath_prepend(str(voice_scripts / "presentation"))
+    from prepare_graded_affect_reads import register, stage
+    from prepare_recording_packet import prepare
+    from training_suite.training.sophon_voice.graded_readings import PROTOCOL, TAKES
+
+    def digest(path):
+        return sha256(path.read_bytes()).hexdigest()
+
+    prompts = voice_scripts / "graded_affect_prompts.json"
+    registration = tmp_path / "registration.json"
+    register(SimpleNamespace(prompts=prompts, prompts_sha256=digest(prompts), out=registration))
+    pin = digest(registration)
+    packet = tmp_path / "packet"
+    prepare(registration, pin, packet)
+    spec = json.loads((packet / "registration.json").read_text())
+    assert spec["protocol"] == PROTOCOL and tuple(spec["take_guidance"]) == TAKES
+    assert len(spec["cases"]) == 32
+
+    example = spec["cases"][0]["id"]
+    held = next(row["id"] for row in spec["cases"] if row["split"] == "dev")
+    recordings = []
+    for index, (case, reader, take) in enumerate([
+        *((example, "reader-one", take) for take in TAKES),
+        (held, "reader-two", "neutral"),
+    ], 1):
+        clip = tmp_path / f"fixture-{index}.wav"
+        with wave.open(str(clip), "wb") as output:
+            output.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
+            output.writeframes((index.to_bytes(2, "little") + b"\0\0") * 36_000)
+        recordings.append({"case": case, "reader": reader, "take": take, "path": f"audio/{case}-{take}.wav",
+                           "sample_rate_hz": 24_000, "sha256": digest(clip)})
+    capture = tmp_path / "capture.json"
+    archive = tmp_path / "readings.tar"
+
+    def return_readings():
+        capture.write_text(json.dumps({"protocol": PROTOCOL, "registration_sha256": pin, "recordings": recordings}))
+        with tarfile.open(archive, "w") as tar:
+            tar.add(capture, arcname="capture.json")
+            for index, row in enumerate(recordings, 1):
+                tar.add(tmp_path / f"fixture-{index}.wav", arcname=row["path"])
+
+    return_readings()
+    staged = tmp_path / "staged"
+    stage(SimpleNamespace(registration=registration, registration_sha256=pin,
+                          archive=[(archive, digest(archive))], out=staged))
+    manifest = json.loads((staged / "manifest.json").read_text())
+    assert list(manifest["groups"][0]["takes"]) == list(TAKES)
+    assert manifest["complete_by_group_and_style"]["train/anger"] == 1
+    assert len(manifest["review"]) == 4
+    assert manifest["omissions"] == [{"case": held, "reader": "reader-two",
+                                      "missing_or_invalid_takes": ["subtle", "clear", "strong"]}]
+    assert all(digest(staged / row["playback"]["file"]) == row["playback"]["sha256"] for row in manifest["review"])
+    assert all(digest(staged / row["original_playback"]["file"]) == row["source_sha256"] for row in manifest["review"])
+    catalog = json.loads((staged / "whisper-catalog.json").read_text())
+    assert [row["id"] for row in catalog["cases"]] == [row["parent"] for row in manifest["review"]]
+
+    recordings[-1]["reader"] = "reader-one"
+    return_readings()
+    mixed = tmp_path / "mixed"
+    with pytest.raises(ValueError, match="cannot appear in both groups"):
+        stage(SimpleNamespace(registration=registration, registration_sha256=pin,
+                              archive=[(archive, digest(archive))], out=mixed))
+    assert not mixed.exists()
+
+
+def test_graded_affect_review_admits_only_supported_adjacent_steps(tmp_path, monkeypatch):
+    import csv
+
+    voice_scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(voice_scripts))
+    from review_graded_affect_reads import score
+
+    packet = tmp_path / "blind"
+    packet.mkdir()
+    asset = packet / "index.html"
+    asset.write_text("Fixture worksheet")
+    key = tmp_path / "organizer.json"
+    cases = {f"pair-{number}": {"family": "fixture", "slice": grade,
+                              "audio": {"A": {"arm": "lower"}, "B": {"arm": "higher"}}}
+             for number, grade in enumerate(("subtle", "clear", "strong"), 1)}
+    key.write_text(json.dumps({"protocol": "graded-affect-v1", "review_id": "fixture",
+                               "assets": {"index.html": sha256(asset.read_bytes()).hexdigest()},
+                               "manifest_sha256": "a" * 64, "cases": cases, "word_omissions": [],
+                               "groups": {"fixture": {"split": "train", "case": "example"}}}))
+    ratings = []
+    for name in ("listener-one", "listener-two"):
+        path = tmp_path / f"{name}.csv"
+        with path.open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("case", "instruction_adherence", "review_id"))
+            for case in cases:
+                vote = "TIE" if name == "listener-two" and case == "pair-3" else "B"
+                writer.writerow((case, vote, "fixture"))
+        ratings.append((name, path, sha256(path.read_bytes()).hexdigest()))
+    result = tmp_path / "decision.json"
+    score(SimpleNamespace(key=key, key_sha256=sha256(key.read_bytes()).hexdigest(), packet=packet,
+                          rating=ratings, out=result))
+    decision = json.loads(result.read_text())
+    assert decision["admitted_by_split"] == {}
+    assert decision["groups"][0]["steps"]["subtle"]["ordered"] is True
+    assert decision["groups"][0]["steps"]["strong"]["ordered"] is False
+    assert decision["groups"][0]["steps"]["strong"]["votes"] == {"higher": 1, "tie": 1}
 
 
 @pytest.mark.parametrize("scripts", [("blind-review.js",), ("point-cue-review.css", "point-cue-review.js")])

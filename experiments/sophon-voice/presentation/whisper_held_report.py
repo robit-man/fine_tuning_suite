@@ -15,6 +15,9 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
         sources[name] = {"label": name.capitalize(), "path": filename, "sha256": sha256(raw).hexdigest()}
         values[name] = json.loads(raw)
     decision, human, whisper, registration = (values[key] for key in ("comparison", "human", "whisper", "registration"))
+    enrolled = "voice_transfer" in registration
+    voice_label = "reproduced English enrollment" if enrolled else "pinned default clone"
+    voice_group = "Held enrolled voice" if enrolled else "Held default clone"
     count = decision["cases"]
     if len(human["rows"]) != count or len(decision["rows"]) != 5 * count or decision["audio_tracks"] != 5 * count:
         raise ValueError("The report requires every selected script and all five unique recordings")
@@ -43,7 +46,7 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
         return {"source": "comparison", "pointer": path}
 
     def metric(name, detail, baseline, candidate, *, denominator=None, gate=None):
-        row = {"group": "Held default clone", "name": name, "detail": detail,
+        row = {"group": voice_group, "name": name, "detail": detail,
                "baseline": {"value": pointer(baseline)}, "candidate": {"value": pointer(candidate)}}
         if denominator:
             for arm in ("baseline", "candidate"):
@@ -74,7 +77,7 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
                                   denominator="/word_totals/stock/words",
                                   gate={"operator": "<=", "target": target, "display": "Within 1.5 points of neutral"}))
 
-    methods = ["The two checkpoints use the same original Talker, guard, default conditioning voice and scheduled vocoder.",
+    methods = [f"Both checkpoints use the same original Talker, guard, {voice_label} and scheduled vocoder.",
                "Independent CTC and Whisper word clocks score each synthesized waveform."]
     if parakeet is not None:
         relative = parakeet.resolve(strict=True).relative_to(run.resolve())
@@ -119,7 +122,7 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
         fields = (("median_paired_stock_cosine", "Neutral match", "Median CAM++ cosine to the matched synthetic neutral take"),
                   ("enrollment_change_from_stock/median_delta", "Enrollment change",
                    "Median within-script CAM++ change from neutral against the baked enrollment"))
-        metrics.extend({"group": "Default clone diagnostic", "name": f"{label} at {strength}", "detail": detail,
+        metrics.extend({"group": f"{voice_group} diagnostic", "name": f"{label} at {strength}", "detail": detail,
                         "baseline": {"value": {"source": "identity", "pointer": f"/strengths/previous-{level}/{field}"}},
                         "candidate": {"value": {"source": "identity", "pointer": f"/strengths/expanded-{level}/{field}"}}}
                        for level, strength in (("half", "half strength"), ("unit", "strongest setting"))
@@ -130,7 +133,7 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
         methods.append(f"CAM++ compares the same {decision['audio_tracks']} native WAVs with their paired neutral audio and the baked enrollment. Matched human pairs show the scorer's response to natural whisper.")
 
     expanded = decision["decisions"]["expanded"]
-    scope = "Held scripts and actors outside the optimizer. Recorded native Talker rendering with its pinned default clone."
+    scope = f"Held scripts and actors outside the optimizer. Recorded native Talker rendering with the {voice_label}."
     status = "passed" if expanded["pilot_pass"] else "missed the gate"
     take_summary = f"Scored all {5 * count} native WAVs. {candidate_label} {status} on the {count} selected held scripts."
     manifest = {"schema": 1, "title": title, "date": capture_date, "scope": scope,

@@ -8,12 +8,13 @@ import re
 from statistics import mean
 
 from audit_opening_breath import digest, read_pinned, write_json
-from probe_native_whisper_excitation import RATE, active_voicing
 from training_suite.evals.transcription import word_error_rate
+from training_suite.training.sophon_voice.data import SAMPLE_RATE as RATE
 
 
 ARMS = ("unguarded", "guarded")
 FIT_ARMS = ("previous", "expanded")
+GUARD_ARMS = ("previous-guard", "balanced-guard")
 LEVELS = ("stock", "half", "unit")
 
 
@@ -48,6 +49,7 @@ def word_scores(catalog, ctc_path, whisper_catalog, whisper_path):
 
 
 def measure_audio(path):
+    from probe_native_whisper_excitation import active_voicing
     from scipy.signal import resample_poly
     import soundfile
 
@@ -75,9 +77,9 @@ def human_scores(run):
     return rows
 
 
-def native_catalog(run, *, write=False, compare_fits=False):
+def native_catalog(run, *, write=False, compare_fits=False, compare_guards=False):
     rows = {}
-    arms = FIT_ARMS if compare_fits else ARMS
+    arms = GUARD_ARMS if compare_guards else FIT_ARMS if compare_fits else ARMS
     baseline, plan = (read(run / f"{arm}-registration.json") for arm in arms)
     if compare_fits:
         fields = {"arm", "expanded_fit"}
@@ -85,6 +87,13 @@ def native_catalog(run, *, write=False, compare_fits=False):
             key: value for key, value in plan.items() if key not in fields}
         if not paired or "voicing_guard" not in plan:
             raise ValueError("Match both fit arms on the same panel, strengths and original voicing guard")
+    elif compare_guards:
+        fields = {"arm", "voicing_guard"}
+        paired = {key: value for key, value in baseline.items() if key not in fields} == {
+            key: value for key, value in plan.items() if key not in fields}
+        if (not paired or "voicing_guard" not in baseline or "voicing_guard" not in plan
+                or baseline["voicing_guard"]["sha256"] == plan["voicing_guard"]["sha256"]):
+            raise ValueError("Match both fitted guards on the same panel, strengths and spectral fit")
     elif {key: value for key, value in plan.items() if key not in {"arm", "voicing_guard"}} != {
             key: value for key, value in baseline.items() if key != "arm"}:
         raise ValueError("Match both guard arms on the same source, panel, strengths and fit")
@@ -128,16 +137,16 @@ def native_catalog(run, *, write=False, compare_fits=False):
     return plan, rows
 
 
-def compare(run, *, compare_fits=False):
+def compare(run, *, compare_fits=False, compare_guards=False):
     human_receipt = read(run / "human-voicing.json")
     human = human_receipt["rows"]
-    plan, rows = native_catalog(run, compare_fits=compare_fits)
+    plan, rows = native_catalog(run, compare_fits=compare_fits, compare_guards=compare_guards)
     scores = word_scores(run / "native-ctc.json", run / "native-ctc" / "summary.json",
                          run / "native-whisper.json", run / "native-whisper-score.json")
     cases = {row["id"] for row in plan["cases"]}
     if set(human) != cases or human_receipt["source_sha256"] != plan["source_inventory"]["sha256"]:
         raise ValueError("The human references must cover the same cases")
-    arms = FIT_ARMS if compare_fits else ARMS
+    arms = GUARD_ARMS if compare_guards else FIT_ARMS if compare_fits else ARMS
     totals = {arm: Counter() for arm in ("stock", *(f"{arm}-{level}" for arm in arms for level in LEVELS[1:]))}
     waveform_rows = []
     for row in rows.values():
@@ -173,12 +182,14 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("human", "catalog", "compare"))
     parser.add_argument("run", type=Path)
-    parser.add_argument("--compare-fits", action="store_true", help="Compare two fits with the same prior voicing guard")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--compare-fits", action="store_true", help="Compare two fits with the same prior voicing guard")
+    comparison.add_argument("--compare-guards", action="store_true", help="Compare two fitted guards with the same spectral fit")
     args = parser.parse_args()
     if args.phase == "human":
         write_json(args.run / "human-voicing.json", {"source_sha256": digest(args.run / "source.json"),
                                                     "rows": human_scores(args.run)})
     elif args.phase == "catalog":
-        native_catalog(args.run, write=True, compare_fits=args.compare_fits)
+        native_catalog(args.run, write=True, compare_fits=args.compare_fits, compare_guards=args.compare_guards)
     else:
-        compare(args.run, compare_fits=args.compare_fits)
+        compare(args.run, compare_fits=args.compare_fits, compare_guards=args.compare_guards)

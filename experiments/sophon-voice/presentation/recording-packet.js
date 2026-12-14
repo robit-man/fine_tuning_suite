@@ -9,10 +9,43 @@ const directions = {
   sad: "Read with quiet disappointment or sadness.",
   whisper: "Read in a whisper, with clear words and natural pauses.",
 };
-const arms = ["neutral", "directed"];
+let arms = ["neutral", "directed"];
 const textEncoder = new TextEncoder();
 const takes = new Map();
 let packet, previewUrls = [], capture, exporting = false;
+let graded = false;
+
+function configureGradedTakes() {
+  arms = Object.keys(packet.take_guidance);
+  element("title").textContent = "Graded affect readings";
+  element("reading-instructions").textContent =
+    "Read each passage at all four grades. Keep the words, microphone position and recording gain fixed. A take runs for up to 24 seconds.";
+  download.textContent = "Download complete readings";
+  const container = element("reading-takes");
+  container.replaceChildren();
+  const direction = document.createElement("p");
+  direction.id = "direction";
+  container.before(direction);
+  for (const arm of arms) {
+    const take = document.createElement("div");
+    take.className = "take";
+    const heading = document.createElement("strong");
+    heading.textContent = arm[0].toUpperCase() + arm.slice(1) + " take";
+    const guidance = document.createElement("p");
+    guidance.textContent = packet.take_guidance[arm];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "primary";
+    button.id = "record-" + arm;
+    const player = document.createElement("audio");
+    player.id = "play-" + arm;
+    player.setAttribute("aria-label", "Play " + arm + " take");
+    player.controls = true;
+    player.hidden = true;
+    take.append(heading, guidance, button, player);
+    container.append(take);
+  }
+}
 
 function wav(chunks, rate, length) {
   const header = new ArrayBuffer(44);
@@ -65,13 +98,14 @@ function controls() {
   stop.disabled = !capture?.node || capture.stopping;
   for (const arm of arms) element(`record-${arm}`).disabled = Boolean(capture) || exporting || !validReader();
   download.disabled = Boolean(capture) || exporting || !paired().length;
-  element("pair-count").textContent = `${paired().length} of ${groupCases().length} passages have both takes.`;
+  const takeCount = graded ? "all four takes" : "both takes";
+  element("pair-count").textContent = `${paired().length} of ${groupCases().length} passages have ${takeCount}.`;
 }
 
 function display() {
   const row = current();
   element("text").textContent = row.text;
-  element("direction").textContent = directions[row.style];
+  element("direction").textContent = (graded ? packet.directions : directions)[row.style];
   for (const url of previewUrls) URL.revokeObjectURL(url);
   previewUrls = [];
   for (const arm of arms) {
@@ -115,7 +149,7 @@ function finish(recording, limit) {
       audio: wav(recording.chunks, rate, recording.length), rate,
     });
     status.textContent = limit ? "Reached 24 seconds. Play the take and check the ending before downloading."
-                               : `${recording.arm === "neutral" ? "Neutral" : "Directed"} take recorded.`;
+                               : recording.arm[0].toUpperCase() + recording.arm.slice(1) + " take recorded.";
   }
   display();
 }
@@ -170,6 +204,7 @@ async function exportPairs() {
   controls();
   try {
     const manifest = {registration_sha256: packet.registration_sha256, recordings: []};
+    if (graded) manifest.protocol = packet.protocol;
     const entries = [];
     for (const row of paired()) {
       for (const take of arms) {
@@ -188,7 +223,7 @@ async function exportPairs() {
     link.download = `matched-readings-${readerCode()}-${group.value}.tar`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    status.textContent = `Downloaded ${manifest.recordings.length / 2} complete pairs.`;
+    status.textContent = `Downloaded ${manifest.recordings.length / arms.length} complete ${graded ? "passages" : "pairs"}.`;
   } catch (error) {
     status.textContent = `The archive could not be downloaded. ${error.message}`;
   } finally {
@@ -201,6 +236,8 @@ try {
   const response = await fetch("registration.json");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   packet = await response.json();
+  graded = packet.protocol === "graded-affect-v1";
+  if (graded) configureGradedTakes();
   chooseGroup();
   status.textContent = "Enter your reader code and choose a passage.";
   reader.addEventListener("input", controls);

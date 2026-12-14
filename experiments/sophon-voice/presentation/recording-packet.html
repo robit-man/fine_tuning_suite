@@ -14,14 +14,14 @@
     <section class="col" aria-labelledby="title">
       <section class="card curriculum">
         <h1 class="cur-title" id="title">Matched readings</h1>
-        <p>Read the same passage twice using the two delivery instructions. Keep the words as written. A take runs for up to 24 seconds.</p>
+        <p id="reading-instructions">Read the same passage twice using the two delivery instructions. Keep the words as written. A take runs for up to 24 seconds.</p>
         <div class="actions">
           <label>Reader code <input id="reader" type="text" maxlength="40" autocomplete="off" required></label>
           <label>Reader group <select id="group"><option value="train">Training</option><option value="dev">Optimizer check</option></select></label>
           <label>Passage <select id="passage"></select></label>
         </div>
         <p class="utterance" id="text"></p>
-        <div class="takes">
+        <div class="takes" id="reading-takes">
           <div class="take"><strong>Neutral take</strong><p>Read conversationally in your usual voice.</p>
             <button type="button" id="record-neutral" class="primary" disabled>Record neutral</button>
             <audio id="play-neutral" aria-label="Play neutral take" controls hidden></audio></div>

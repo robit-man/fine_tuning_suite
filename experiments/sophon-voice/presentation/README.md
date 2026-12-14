@@ -95,6 +95,23 @@ Add it to `recording_packets` in the report manifest using `id`, `title`, `descr
 
 Assign each reader one code and one group. The worksheet records neutral and directed takes at the browser capture rate and exports complete pairs in a tar archive with `capture.json` and the original WAVs. Readers keep the tab open until they download. Extract returned archives into a private directory, verify the hashes in the manifest and combine records against the original registration. Use `prepare_matched_boundary_reads.py prepare` to qualify the matched corpus before measuring both word clocks. Keep browser fixture archives out of the returned readings.
 
+### Collect graded affect readings
+
+Use [the graded affect prompts](../graded_affect_prompts.json) with `prepare_graded_affect_reads.py register` to seal separate fitting and optimizer passages. Build the microphone worksheet from that registration with `prepare_recording_packet.py` and publish its receipt in `recording_packets`. Each passage uses the same words for neutral, subtle, clear and strong readings. Keep the microphone position and capture gain fixed. Assign each reader one code and one group.
+
+```bash
+PYTHONPATH="$PWD" python3 experiments/sophon-voice/prepare_graded_affect_reads.py stage \
+  --registration /path/to/registration.json --registration-sha256 "$REGISTRATION_SHA256" \
+  --archive /path/to/returned-readings.tar "$ARCHIVE_SHA256" \
+  --out /path/to/staged-graded-readings
+```
+
+Repeat `--archive` for each return. Intake reads the WAVs directly from the tar, verifies every original digest, keeps complete four-take groups together and logs incomplete passages. The manifest includes model-rate audio, links to the original capture digests and the intended grades. Use both word recognizers on the matched text and obtain blind judgments of heard strength before admitting a recording as graded supervision. Keep the original returned archives in private storage and keep browser fixture recordings out of the corpus.
+
+Run `audit_opening_breath.py align` on the staged `manifest.json` and `audit_playback_words.py` on `whisper-catalog.json`. Pass the staged manifest and both SHA-256-pinned score files to `review_graded_affect_reads.py prepare`. Each take in a listening group must match the registered words through both clocks. The review packet randomizes the presentation of the three adjacent comparisons. Keep the key private and publish only the blinded listening directory.
+
+Use `review_graded_affect_reads.py score` with one `--rating REVIEWER CSV SHA256` per independent listener. An adjacent step needs at least two judgments and a majority for the higher requested grade. Ties and omissions stay in the record. Admit a group only when all three steps meet the rule. The resulting split counts measure the corpus available for training and optimizer checks.
+
 ## Run the live lab
 
 Use the broker for the original Talker. The isolated lab worker verifies the pinned speech audit, runs the original Talker and acknowledges enrolled voice IDs. Private prompt profiles are read from the live state directory. Use the existing `docker gpu discover` and `training_suite.observatory fit` workflow to select and inspect the GPU lease before running the following command. `$FIT_UUID` and `$FIT_MIB` are the broker's selected values.

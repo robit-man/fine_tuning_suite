@@ -12,6 +12,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
+from training_suite.training.sophon_voice.data import transcript_digest
+
 MEL_HOP = 480
 ANALYSIS_WINDOW = 1536
 MIN_VOICED_RECALL = 0.95
@@ -32,8 +34,11 @@ def stock_labels(signal, mel_frames):
     return labels, eligible
 
 
-def fit_view(features, labels, groups):
+def fit_view(features, labels, groups, voices=None):
     script_weight = 1 / np.bincount(groups)[groups]
+    if voices is not None:
+        cells = np.unique(np.column_stack((groups, voices)), axis=0, return_inverse=True)[1]
+        script_weight = 1 / np.bincount(cells)[cells]
 
     def train(rows):
         weights = script_weight[rows]
@@ -48,27 +53,39 @@ def fit_view(features, labels, groups):
     for learn, test in GroupKFold(n_splits=4).split(features, labels, groups=groups):
         weights, bias = train(learn)
         scores[test] = np.einsum("fi,i->f", features[test], weights, dtype=np.float64) + bias
-    positive = np.sort(scores[labels])
-    required = int(np.ceil(MIN_VOICED_RECALL * len(positive)))
-    threshold = float(positive[-required])
+    masks = [np.ones(len(labels), dtype=bool)] if voices is None else [voices == voice for voice in np.unique(voices)]
+    thresholds = []
+    for mask in masks:
+        positive = np.sort(scores[mask & labels])
+        if not len(positive):
+            raise ValueError("Each conditioning voice needs voiced calibration frames")
+        required = int(np.ceil(MIN_VOICED_RECALL * len(positive)))
+        thresholds.append(float(positive[-required]))
+    threshold = min(thresholds)
     retained = scores >= threshold
-    voiced = int(labels.sum())
-    unvoiced = int((~labels).sum())
-    counts = {
-        "voiced_frames": voiced,
-        "voiced_retained": int(np.count_nonzero(labels & retained)),
-        "unvoiced_frames": unvoiced,
-        "unvoiced_protected": int(np.count_nonzero(~labels & ~retained)),
-    }
+
+    def counts(mask):
+        return {
+            "voiced_frames": int(np.count_nonzero(mask & labels)),
+            "voiced_retained": int(np.count_nonzero(mask & labels & retained)),
+            "unvoiced_frames": int(np.count_nonzero(mask & ~labels)),
+            "unvoiced_protected": int(np.count_nonzero(mask & ~labels & ~retained)),
+        }
+
+    report = counts(np.ones(len(labels), dtype=bool))
+    if voices is not None:
+        report["conditioning_voices"] = {
+            str(voice): counts(mask) for voice, mask in zip(np.unique(voices), masks, strict=True)
+        }
     weights, bias = train(np.arange(len(labels)))
-    return counts, {"coef": weights.tolist(), "intercept": bias, "threshold": threshold}
+    return report, {"coef": weights.tolist(), "intercept": bias, "threshold": threshold}
 
 
-def fit(args):
-    mels = read_pinned(args.mels, args.mels_sha256)
-    stock = read_pinned(args.stock, args.stock_sha256)
+def native_inputs(stock_file, stock_pin, mel_file, mel_pin):
+    mels = read_pinned(mel_file, mel_pin)
+    stock = read_pinned(stock_file, stock_pin)
     if (
-        mels["stock_sha256"] != args.stock_sha256
+        mels["stock_sha256"] != stock_pin
         or mels["sample_rate_hz"] != RATE
         or mels["mel_hop_samples"] != MEL_HOP
         or stock["completed"] != stock["replay_exact"]
@@ -76,7 +93,7 @@ def fit(args):
         raise ValueError("Voicing calibration requires the exact native training replay and sample clock")
     spectral, energy, labels, groups = [], [], [], []
     for group, (take, mel) in enumerate(zip(stock["rows"], mels["rows"], strict=True)):
-        path = args.mels.parent / mel["file"]
+        path = mel_file.parent / mel["file"]
         if (
             mel["id"] != take["id"]
             or mel["waveform_sha256"] != take["waveform_sha256"]
@@ -84,7 +101,7 @@ def fit(args):
         ):
             raise ValueError(f"Stock audio and its mel diverged for {take['id']}")
         matrix = np.load(path, allow_pickle=False).T
-        signal = read_audio(args.stock.parent / f"{take['id']}.wav", take["waveform_sha256"])
+        signal = read_audio(stock_file.parent / f"{take['id']}.wav", take["waveform_sha256"])
         if matrix.shape != (len(signal) // MEL_HOP, 80) or len(signal) % MEL_HOP:
             raise ValueError(f"Stock audio and mel lengths disagree for {take['id']}")
         marked, active = stock_labels(signal, len(matrix))
@@ -93,21 +110,54 @@ def fit(args):
         labels.append(marked[active])
         groups.append(np.full(int(active.sum()), group))
         print(f"{group + 1}/{len(mels['rows'])} native stock labels", flush=True)
-    truth, split = np.concatenate(labels), np.concatenate(groups)
-    energy_counts, _ = fit_view(np.concatenate(energy), truth, split)
-    spectral_counts, gate = fit_view(np.concatenate(spectral), truth, split)
+    return tuple(np.concatenate(values) for values in (spectral, energy, labels, groups))
+
+
+def fit(args):
+    banks = [(args.base_voice, args.stock, args.stock_sha256, args.mels, args.mels_sha256)]
+    banks.extend((voice, Path(stock), stock_pin, Path(mels), mel_pin)
+                 for voice, stock, stock_pin, mels, mel_pin in args.voice_bank)
+    names = [bank[0] for bank in banks]
+    if len(set(names)) != len(names):
+        raise ValueError("Use a distinct conditioning voice for each calibration bank")
+    inputs, sequences, voice_pins = [], [], []
+    for name, stock_file, stock_pin, mel_file, mel_pin in banks:
+        stock = read_pinned(stock_file, stock_pin)
+        if len(banks) > 1:
+            sequence = [(take["id"], take["language"], take["tagged_text"]) for take in stock["rows"]]
+            if len({(language, transcript_digest(text)) for _, language, text in sequence}) != len(sequence):
+                raise ValueError("The voice-balanced calibration requires unique fitting transcripts")
+            sequences.append(sequence)
+            source_file = stock_file.with_name("source.json")
+            voice_pins.append(read_pinned(source_file, digest(source_file))["voice_sha256"])
+            if sequence != sequences[0] or len(set(voice_pins)) != len(voice_pins):
+                raise ValueError("Match transcripts across distinct native conditioning voices")
+            print(f"Calibrating on {name}", flush=True)
+        inputs.append(native_inputs(stock_file, stock_pin, mel_file, mel_pin))
+    spectral, energy, truth, split = (np.concatenate(values) for values in zip(*inputs, strict=True))
+    voices = np.repeat(names, [len(data[2]) for data in inputs]) if args.voice_bank else None
+    energy_counts, _ = fit_view(energy, truth, split, voices)
+    spectral_counts, gate = fit_view(spectral, truth, split, voices)
+    coverage = {}
+    if voices is not None:
+        coverage["conditioning_voices"] = {
+            voice: {"voice_sha256": pin, "stock_sha256": stock_pin, "mels_sha256": mel_pin}
+            for (voice, _, stock_pin, _, mel_pin), pin in zip(banks, voice_pins, strict=True)
+        }
     write_json(
         args.out,
         {
             "feature": "stock-mel-shape-and-previous-change",
-            "scope": "Out-of-fold pYIN diagnostics on training scripts; not a rendered audio measurement",
+            "scope": ("Out-of-fold pYIN calibration on matched training scripts" if voices is not None
+                      else "Out-of-fold pYIN diagnostics on training scripts; not a rendered audio measurement"),
             "stock_sha256": args.stock_sha256,
             "mels_sha256": args.mels_sha256,
-            "scripts": len(groups),
+            "scripts": int(np.unique(split).size),
             "minimum_voiced_recall": MIN_VOICED_RECALL,
             "energy": energy_counts,
             "spectral": spectral_counts,
             "gate": gate,
+            **coverage,
         },
     )
 
@@ -118,4 +168,7 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
     for name in ("stock", "mels"):
         cli.add_argument(f"--{name}-sha256", required=True)
+    cli.add_argument("--base-voice", default="default")
+    cli.add_argument("--voice-bank", nargs=5, action="append", default=[],
+                     metavar=("VOICE", "STOCK", "STOCK_SHA256", "MELS", "MELS_SHA256"))
     fit(cli.parse_args())

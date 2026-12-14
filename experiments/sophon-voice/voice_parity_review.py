@@ -148,7 +148,7 @@ def read_audio_index(path, pin, registration, registration_pin, route, *, refere
     return index, rows
 
 
-def write_preference_packet(out, items, takes, seed, *, title="Voice listening review"):
+def write_preference_packet(out, items, takes, seed, *, title="Voice listening review", arms=ARMS, instructions=None):
     out.mkdir(mode=0o700)
     (out / "audio").mkdir()
     rng = Random(seed)
@@ -162,7 +162,7 @@ def write_preference_packet(out, items, takes, seed, *, title="Voice listening r
         writer.writerow(RATINGS_COLUMNS)
         for number, key in enumerate(cases, 1):
             opaque = f"pair-{number:03d}"
-            order = list(ARMS)
+            order = list(arms)
             rng.shuffle(order)
             item = items[key]
             rows[opaque] = {"original_case": key, "family": item["family"], "slice": item["slice"], "audio": {}}
@@ -178,7 +178,8 @@ def write_preference_packet(out, items, takes, seed, *, title="Voice listening r
                 audio[label].update(file=relative, sha256=row["sha256"])
             writer.writerow([opaque, "", "", "", review_id])
             html.append(review_pair(opaque, item, rows[opaque]["audio"]))
-    write_review_page(out, review_id, html, title=title)
+    page_options = {"instructions": instructions} if instructions is not None else {}
+    write_review_page(out, review_id, html, title=title, **page_options)
     return review_id, rows
 
 

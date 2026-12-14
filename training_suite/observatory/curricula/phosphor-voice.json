@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 641,
+  "revision": 643,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2982,16 +2982,15 @@
     {
       "id": "parity-native-whisper-guard-multivoice-training",
       "title": "Fit the causal Whisper guard across conditioning voices",
-      "status": "waiting",
-      "estimate_minutes": 12,
-      "note": "Recover original Talker mel frames and neutral PCM for the same 96 existing fitting scripts on reproduced ex03. Reuse default native anchors, group folds by transcript and report voicing recall and unvoiced protection per conditioning voice. The 52 opened transfer scripts and ex01 conditioning are excluded from training. Retain a fresh script and conditioning voice reserve for qualification."
+      "status": "done",
+      "note": "The corrected ex03 model view produced 96 exact native replays. Across 192 training records with matched transcript folds, the shared threshold retained 7520/7915 default and 7296/7399 ex03 voiced frames, protecting 1772/3518 and 1002/2241 active unvoiced frames. The 52 opened scripts and ex01 conditioning stayed outside fitting."
     },
     {
       "id": "parity-native-whisper-guard-opened-replay",
       "title": "Check the refitted Whisper guard on both opened conditioning voices",
       "status": "waiting",
-      "estimate_minutes": 14,
-      "note": "After the 192 native training records finish, compare old and new guards with fixed spectral weights on all 52 opened scripts per voice. Require voice-specific ordering, word retention at both strengths and exact neutral PCM. Keep independent scripts and further enrolled-voice qualification separate."
+      "estimate_minutes": 38,
+      "note": "The fit is sealed. Compare old and new guards with fixed spectral weights on all 52 opened scripts per voice. Render 624 waveforms, then run both word clocks on 520 unique waveforms. Recognition is estimated from previous 260-track CPU passes. Keep independent scripts and further enrolled-voice qualification separate."
     },
     {
       "id": "parity-native-whisper-packet-fresh-third-clock",
@@ -3005,6 +3004,12 @@
       "title": "Prepare reproducible voice evaluation reports for colleagues",
       "status": "done",
       "note": "Built the frozen 264-render word-control report with verified metric sources, twelve original-level WAVs and downloadable results. The ordering miss remains 28/66 against the 75% gate. Verified the blind listening page and packet-bound rating export in Chromium. The local cadence panel has 99 pairs and 198 byte-verified WAVs. Independent ratings are pending."
+    },
+    {
+      "id": "parity-matched-provider-reference-capture",
+      "title": "Capture the matched ElevenLabs voice-control reference",
+      "status": "waiting",
+      "note": "Both routes and all 240 matched text-and-direction requests are pinned. Reference capture awaits an ElevenLabs API credential available to the workstation. Provider audio, matched blind judgments and calibrated physical conversation each need their own evidence."
     },
     {
       "id": "voice-evaluation-live-lab",

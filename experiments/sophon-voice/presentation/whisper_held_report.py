@@ -7,10 +7,11 @@ from pathlib import Path
 
 
 def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phosphor held whisper evaluation",
-            baseline_label="Previous guarded fit", candidate_label="Expanded guarded fit"):
+            baseline_label="Previous guarded fit", candidate_label="Expanded guarded fit", compare_guards=False):
+    baseline, candidate = ("previous-guard", "balanced-guard") if compare_guards else ("previous", "expanded")
     sources, values = {}, {}
     for name, filename in (("comparison", "pilot-decision.json"), ("human", "source.json"),
-                           ("whisper", "native-whisper-score.json"), ("registration", "expanded-registration.json")):
+                           ("whisper", "native-whisper-score.json"), ("registration", f"{candidate}-registration.json")):
         raw = (run / filename).read_bytes()
         sources[name] = {"label": name.capitalize(), "path": filename, "sha256": sha256(raw).hexdigest()}
         values[name] = json.loads(raw)
@@ -18,6 +19,8 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
     enrolled = "voice_transfer" in registration
     voice_label = "reproduced English enrollment" if enrolled else "pinned default clone"
     voice_group = "Held enrolled voice" if enrolled else "Held default clone"
+    if compare_guards:
+        voice_group = "Development enrolled voice" if enrolled else "Development default clone"
     count = decision["cases"]
     if len(human["rows"]) != count or len(decision["rows"]) != 5 * count or decision["audio_tracks"] != 5 * count:
         raise ValueError("The report requires every selected script and all five unique recordings")
@@ -25,9 +28,9 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
     if len(by_id) != len(decision["rows"]) or by_id.keys() != {row["id"] for row in decision["rows"]}:
         raise ValueError("The independent transcript receipt must cover every recorded take")
 
-    names = {"stock": "Original neutral", "previous-half": f"{baseline_label}, half strength",
-             "previous-unit": f"{baseline_label}, strongest setting", "expanded-half": f"{candidate_label}, half strength",
-             "expanded-unit": f"{candidate_label}, strongest setting"}
+    names = {"stock": "Original neutral", f"{baseline}-half": f"{baseline_label}, half strength",
+             f"{baseline}-unit": f"{baseline_label}, strongest setting", f"{candidate}-half": f"{candidate_label}, half strength",
+             f"{candidate}-unit": f"{candidate_label}, strongest setting"}
     examples = {}
     for row in decision["rows"]:
         word_row, index = by_id[row["id"]]
@@ -60,12 +63,12 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
     metrics = [
         metric("Exact neutral audio", "Zero-strength output must preserve the original PCM", "/neutral_exact",
                "/neutral_exact", denominator="/cases", gate={"operator": "=", "target": 1, "display": "Every case"}),
-        metric("Ordered strengths", "Voiced fraction falls at both steps", "/decisions/previous/ordered",
-               "/decisions/expanded/ordered", denominator="/cases",
+        metric("Ordered strengths", "Voiced fraction falls at both steps", f"/decisions/{baseline}/ordered",
+               f"/decisions/{candidate}/ordered", denominator="/cases",
                gate={"operator": ">=", "target": gates["minimum_ordered_case_fraction"], "display": "At least 75%"}),
         metric("Voicing error at the strongest setting", "Distance from the matched human whisper change",
-               "/decisions/previous/voicing_error/unit", "/decisions/expanded/voicing_error/unit",
-               gate={"operator": "<", "target": pointer("/decisions/expanded/voicing_error/stock"), "display": "Below neutral"}),
+               f"/decisions/{baseline}/voicing_error/unit", f"/decisions/{candidate}/voicing_error/unit",
+               gate={"operator": "<", "target": pointer(f"/decisions/{candidate}/voicing_error/stock"), "display": "Below neutral"}),
     ]
     for level, label in (("half", "half strength"), ("unit", "strongest setting")):
         for clock in ("ctc", "whisper"):
@@ -73,11 +76,12 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
             target = inventory[key] / inventory["words"] + gates["maximum_added_wer_each_clock_at_each_strength"]
             metrics.append(metric(f"{clock.upper() if clock == 'ctc' else 'Whisper'} word edits at {label}",
                                   f"Neutral has {inventory[key]} edits over {inventory['words']} words",
-                                  f"/word_totals/previous-{level}/{key}", f"/word_totals/expanded-{level}/{key}",
+                                  f"/word_totals/{baseline}-{level}/{key}", f"/word_totals/{candidate}-{level}/{key}",
                                   denominator="/word_totals/stock/words",
                                   gate={"operator": "<=", "target": target, "display": "Within 1.5 points of neutral"}))
 
-    methods = [f"Both checkpoints use the same original Talker, guard, {voice_label} and scheduled vocoder.",
+    constant = "spectral fit" if compare_guards else "guard"
+    methods = [f"Both arms use the same original Talker, {constant}, {voice_label} and scheduled vocoder.",
                "Independent CTC and Whisper word clocks score each synthesized waveform."]
     if parakeet is not None:
         relative = parakeet.resolve(strict=True).relative_to(run.resolve())
@@ -102,8 +106,8 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
         for level, label in (("half", "half strength"), ("unit", "strongest setting")):
             metrics.append({"group": "Independent diagnostic", "name": f"Parakeet word edits at {label}",
                             "detail": f"Neutral has {neutral} edits over {inventory['words']} words",
-                            "baseline": parakeet_measure(f"previous-{level}"),
-                            "candidate": parakeet_measure(f"expanded-{level}")})
+                            "baseline": parakeet_measure(f"{baseline}-{level}"),
+                            "candidate": parakeet_measure(f"{candidate}-{level}")})
         methods.append("Parakeet scored the same waveforms after 16 kHz resampling. The registered decision uses the original two recognizers.")
 
     registered = human["registered_source_pairs"]
@@ -123,8 +127,8 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
                   ("enrollment_change_from_stock/median_delta", "Enrollment change",
                    "Median within-script CAM++ change from neutral against the baked enrollment"))
         metrics.extend({"group": f"{voice_group} diagnostic", "name": f"{label} at {strength}", "detail": detail,
-                        "baseline": {"value": {"source": "identity", "pointer": f"/strengths/previous-{level}/{field}"}},
-                        "candidate": {"value": {"source": "identity", "pointer": f"/strengths/expanded-{level}/{field}"}}}
+                        "baseline": {"value": {"source": "identity", "pointer": f"/strengths/{baseline}-{level}/{field}"}},
+                        "candidate": {"value": {"source": "identity", "pointer": f"/strengths/{candidate}-{level}/{field}"}}}
                        for level, strength in (("half", "half strength"), ("unit", "strongest setting"))
                        for field, label, detail in fields)
         for actor, calibration in sorted(speaker["human_calibration"].items()):
@@ -132,17 +136,21 @@ def prepare(run, out, *, capture_date, parakeet=None, identity=None, title="Phos
                                    "detail": f"Median matched same-actor cosine {calibration['median_cosine']:.3f} over {calibration['pairs']} natural speech pairs."})
         methods.append(f"CAM++ compares the same {decision['audio_tracks']} native WAVs with their paired neutral audio and the baked enrollment. Matched human pairs show the scorer's response to natural whisper.")
 
-    expanded = decision["decisions"]["expanded"]
+    scored_candidate = decision["decisions"][candidate]
     scope = f"Held scripts and actors outside the optimizer. Recorded native Talker rendering with the {voice_label}."
-    status = "passed" if expanded["pilot_pass"] else "missed the gate"
-    take_summary = f"Scored all {5 * count} native WAVs. {candidate_label} {status} on the {count} selected held scripts."
+    panel = "held"
+    if compare_guards:
+        scope = f"Opened scripts outside guard fitting. Recorded native Talker rendering with the {voice_label}."
+        panel = "development"
+    status = "passed" if scored_candidate["pilot_pass"] else "missed the gate"
+    take_summary = f"Scored all {5 * count} native WAVs. {candidate_label} {status} on the {count} {panel} scripts."
     manifest = {"schema": 1, "title": title, "date": capture_date, "scope": scope,
                 "summary": take_summary, "arms": {"baseline": baseline_label, "candidate": candidate_label},
                 "sources": sources, "metrics": metrics,
                 "setup": [{"label": "Source coverage", "value": f"{count} of {registered} human script pairs passed both word clocks"},
                           {"label": "Playback", "value": "Original mono 24 kHz PCM at the recorded level"},
                           {"label": "Strengths", "value": ", ".join(str(value) for value in registration["strengths"].values())}],
-                "audio": {"selection": "Every held script at every strength for both checkpoints. Neutral is shown once.",
+                "audio": {"selection": "Every script at every strength for both arms. Neutral is shown once.",
                           "examples": list(examples.values())},
                 "method": methods,
                 "qualifications": qualifications}
@@ -161,6 +169,8 @@ if __name__ == "__main__":
     parser.add_argument("--candidate-label", default="Expanded guarded fit")
     parser.add_argument("--parakeet", type=Path, help="Verified diagnostic receipt inside the held replay directory")
     parser.add_argument("--identity", type=Path, help="Verified speaker diagnostic inside the held replay directory")
+    parser.add_argument("--compare-guards", action="store_true", help="Report the prior and voice-balanced guard comparison")
     args = parser.parse_args()
     prepare(args.run, args.out, capture_date=args.date, parakeet=args.parakeet, identity=args.identity,
-            title=args.title, baseline_label=args.baseline_label, candidate_label=args.candidate_label)
+            title=args.title, baseline_label=args.baseline_label, candidate_label=args.candidate_label,
+            compare_guards=args.compare_guards)

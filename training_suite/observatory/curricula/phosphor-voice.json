@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 744,
+  "revision": 746,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3349,9 +3349,9 @@
     {
       "id": "parity-native-whisper-causal-phonation-replay",
       "title": "Fit and test causal phonation gain on original Talker fitting voices",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 12,
-      "note": "The native replay rendered 679 WAVs on three fitting banks and released GPU 1. Matched acoustic ordering is 94/97 for the previous profile, 92/97 for causal gain, and 91/97 for uniform gain. Both pinned CPU word clocks are scoring the full inventory."
+      "note": "All 679 original-level WAVs scored on both word clocks. Neutral stayed exact for 97/97 and all 388 packet checks passed. The learned gain met the absolute limits but ordered 92/97 against 94/97 for the previous profile and 91/97 for matched uniform gain. Across both strengths it made 288 word edits versus 286 for each control, so neither comparative rule passed. The report contains 42 fixed examples. Both lexical risk models stayed diagnostic. One omitted-voice fold had no disjoint training scripts."
     },
     {
       "id": "parity-native-whisper-causal-phonation-fresh-source",
@@ -3359,6 +3359,13 @@
       "estimate_minutes": 18,
       "status": "running",
       "note": "Selection was fixed before development decisions. Captured all 256 original recordings for 128 pairs from two held readers after excluding 1,601 prior or fitting scripts. CTC is complete and the second clock is in progress."
+    },
+    {
+      "id": "parity-native-whisper-disjoint-voice-source",
+      "status": "running",
+      "title": "Register fitting scripts unique to each native conditioning voice",
+      "estimate_minutes": 11,
+      "note": "Registered 64 matched human fitting pairs, 32 for each native fitting condition, on disjoint scripts. Captured 63 complete pairs; one matched set failed the frozen audio screen. Both pinned word clocks will establish training admission before native capture."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

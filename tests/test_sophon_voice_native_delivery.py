@@ -789,6 +789,22 @@ def test_whisper_voicing_texture_history_is_exact_across_packet_boundaries():
         assert np.array_equal(expected[:, :176], texture)
 
 
+def test_ravdess_grade_order_requires_two_supported_intervals():
+    from prepare_ravdess_listener_grades import permutation_p, rank_group
+
+    low, middle, high = [1] * 10, [3] * 10, [5] * 10
+    assert permutation_p(low, high) == pytest.approx(2 / 184756)
+    rows = [{"file": name, "matched_intensity": ratings}
+            for name, ratings in (("A", low), ("B", middle), ("C", middle), ("D", high))]
+    chosen, pairs = rank_group(rows)
+    names, steps = chosen
+    assert names == ("A", "B", "D")
+    assert all(step["gap"] == 2 and step["holm_p"] < 0.05 for step in steps)
+    assert len(pairs) == 6
+    rows[-1]["matched_intensity"] = middle
+    assert rank_group(rows)[0] is None
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

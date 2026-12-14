@@ -128,6 +128,8 @@ Use `fit_whisper_voicing_guard.py --feature normalized-band-texture` with the sa
 
 Use `compare_whisper_guard_history.py` with the same fitting registration to compare 20, 40 and 80 ms of past spectral texture. Reproduce the established current-frame control counts exactly. Select a history only if it retains the weakest voice recall and unvoiced protection while reducing guard switches in active spans whose voicing labels agree. Compute the history before selecting active frames so quiet spans stay on the original mel clock. Reset the state for every utterance and verify bit equality across packet sizes before rendering.
 
+Use `fit_whisper_guard_confidence.py` with the pinned history fit and fitting registration when testing continuous gain. Reproduce the hard history coefficients and omitted-voice counts before comparing ramps. The fitting test measures retained voiced gain, protection of unvoiced frames and gain variation in stable spans. Native ordered strengths and both word gates still require original Talker waveforms.
+
 When a native replay preserves its original control WAVs, use `reuse_native_word_clocks.py prepare` with the sealed prior decision to stage the new inputs. Decode both new catalogs with the same pinned models and settings, then run `reuse_native_word_clocks.py merge` with the reuse plan digest before scoring the full catalogs. The merge preserves which inputs were decoded in each run. The report shows the reused counts alongside full coverage. Run `observe_whisper_comparison.py --fresh-only` with the new recording count and the separate `--reference-takes` count from the timing receipts.
 
 ## Run the live lab

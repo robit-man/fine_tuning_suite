@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 661,
+  "revision": 666,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2685,9 +2685,23 @@
     {
       "id": "parity-four-affect-external-graded-source",
       "title": "Inspect original graded speech for the four-affect curriculum",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Sealed the 985 WAVs from the EAT reproduction ZIP. The four actors have neutral and strongest takes only. Download requests for eight original actor audio archives returned quota errors. The endpoint-only audit copies 254 archived WAVs and checks their actual words against the 13 publisher passages using both recognizers. Intermediate grades remain an open data requirement."
+      "note": "Both word clocks scored 254 original MEAD recordings and matched 34 takes exactly to a registered shared passage. The neutral-to-strong inventory has 23 pairs across four actors and four passages: seven anger, six happiness, six sadness and four surprise. The original archive downloads returned quota responses. The EAT archive provides only the two endpoints."
+    },
+    {
+      "id": "parity-four-affect-ravdess-listener-grades",
+      "title": "Screen original affect takes using raw listener strength ratings",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Verified 1,440 original audio-only rating groups with the publisher's neutral/calm baseline coding. The 192 speaker and script groups yielded two complete graded triplets, both anger. The original listeners support 79 ordered contrasts: 62 anger, five happiness, seven sadness and five surprise. The data have two fixed statements."
+    },
+    {
+      "id": "parity-four-affect-listener-strength-readout",
+      "title": "Fit a gain-independent affect readout from partial human rankings",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Across 79 listener-ordered RAVDESS pairs, holding out speaker and statement, the gain-independent readout ordered 74, recorded level 78 and the combined readout 76. The gain-independent candidate missed the frozen selection rule. On 23 independent MEAD publisher-directed endpoint pairs, the combined readout ordered all 23; that panel has no listener strength judgments."
     },
     {
       "id": "parity-native-four-affect-graded-guarded-reserve",
@@ -3050,7 +3064,14 @@
       "title": "Qualify the causal history guard on native Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 18,
-      "note": "All 312 candidate waveforms are sealed and the shared GPU lease is released. Ordered strengths reached 51/52 default and 38/52 enrolled against 39 required. Median clone cosine change at strongest strength was −0.0137 default and −0.0229 enrolled. Both CPU word clocks are scoring 104 new WAVs per voice. They reuse 156 pinned byte-identical inputs per voice and keep all 520 waveforms in the decision."
+      "note": "All 312 candidate waveforms are sealed and the shared GPU lease is released. Default passed the development checks: 51/52 ordered strengths and strongest CTC/Whisper edits of 52/27 versus 47/22 neutral over 536 words. Enrolled ordered 38/52 against 39 required and its word clocks continue. Both voices retain 156 pinned byte-identical inputs and 104 freshly decoded recordings."
+    },
+    {
+      "id": "parity-native-whisper-confidence-fit",
+      "title": "Calibrate continuous Whisper gain from the native voicing scores",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The 288-record fit reproduced every hard gate count. All three ramps missed the frozen training-only selection rule. The widest raised worst omitted-voice voiced gain from 89.9% to 90.2%, reduced unvoiced protection from 63.4% to 62.2%, and increased stable-span changes from 5.92% to 6.29%. Keep the hard history fit for the active waveform comparison."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

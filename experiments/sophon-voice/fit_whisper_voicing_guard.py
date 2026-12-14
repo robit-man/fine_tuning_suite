@@ -44,7 +44,7 @@ def voicing_counts(labels, retained):
     }
 
 
-def fit_view(features, labels, groups, voices=None):
+def fit_voicing_logits(features, labels, groups, voices=None):
     script_weight = 1 / np.bincount(groups)[groups]
     if voices is not None:
         cells = np.unique(np.column_stack((groups, voices)), axis=0, return_inverse=True)[1]
@@ -63,6 +63,12 @@ def fit_view(features, labels, groups, voices=None):
     for learn, test in GroupKFold(n_splits=4).split(features, labels, groups=groups):
         weights, bias = train(learn)
         scores[test] = np.einsum("fi,i->f", features[test], weights, dtype=np.float64) + bias
+    weights, bias = train(np.arange(len(labels)))
+    return scores, weights, bias
+
+
+def fit_view(features, labels, groups, voices=None):
+    scores, weights, bias = fit_voicing_logits(features, labels, groups, voices)
     masks = [np.ones(len(labels), dtype=bool)] if voices is None else [voices == voice for voice in np.unique(voices)]
     thresholds = []
     for mask in masks:
@@ -79,7 +85,6 @@ def fit_view(features, labels, groups, voices=None):
         report["conditioning_voices"] = {
             str(voice): voicing_counts(labels[mask], retained[mask]) for voice, mask in zip(np.unique(voices), masks, strict=True)
         }
-    weights, bias = train(np.arange(len(labels)))
     return report, {"coef": weights.tolist(), "intercept": bias, "threshold": threshold}
 
 

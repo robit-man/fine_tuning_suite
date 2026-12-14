@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 852,
+  "revision": 853,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2864,6 +2864,12 @@
       "title": "Confirm the fixed whole-affect candidate on independent reserve speech",
       "status": "waiting",
       "note": "Open the reserve only after the same checkpoint passes frozen development. The provider reference, blind studies and physical conversation retain their own release requirements."
+    },
+    {
+      "id": "parity-native-four-affect-mel-radius-refinement",
+      "title": "Register intermediate fitting steps from measured guard failures",
+      "status": "waiting",
+      "note": "Use the sealed whole-affect fitting receipt to locate intervals where adjacent tested steps missed different guards. Preserve the original data and thresholds, keep previously accepted step sizes and propose intermediate sizes for exact Talker replay. The registration reads fitting losses only."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

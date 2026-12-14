@@ -186,6 +186,37 @@ def test_native_spectral_batch_step_preserves_every_registered_guard():
     assert torch.equal(original, torch.zeros(2, 2))
 
 
+def test_native_spectral_radius_refinement_preserves_fitting_registration():
+    from refine_native_spectral_radii import feasible_interval, refine
+
+    assert feasible_interval([[-1., .2]], [[-1., .3]]) is None
+    assert feasible_interval([[0., -.1]], [[0., -.2]]) is None
+    groups = [{"style": "anger", "cases": ["a"]}, {"style": "sadness", "cases": ["s"]}]
+    plan = {"batches": groups, "strengths": [.5, 1., 1.5], "line_search_l2_radii": [2., 1.],
+            "inputs": {"guarded": {"sha256": "guard"}}, "optimizer_validation_audio_opened": False}
+    fit = {"contract": {"plan_sha256": "plan"}, "initial_fit_sha256": "guard",
+           "graded_latent_strengths": plan["strengths"], "objectives": ["native_mel_effort", "words"],
+           "optimizer_validation_audio_opened": False, "batches": [
+               {**groups[0], "before": [[1., 1.]] * 3, "accepted_radius": None, "trials": [
+                   {"condition_step_l2": 2., "losses": [[1.2, .6]] * 3, "accepted": False},
+                   {"condition_step_l2": 1., "losses": [[.6, 1.2]] * 3, "accepted": False},
+               ]},
+               {**groups[1], "before": [[1., 1.]] * 3, "accepted_radius": 2., "trials": [
+                   {"condition_step_l2": 2., "losses": [[.9, 1.]] * 3, "accepted": True},
+               ]},
+           ]}
+
+    adjusted = refine(plan, fit, "plan", "fit")
+    assert adjusted["batches"] == groups
+    assert adjusted["optimizer_validation_audio_opened"] is False
+    assert plan["line_search_l2_radii"] == [2., 1.]
+    assert adjusted["line_search_l2_radii"] == pytest.approx([2., 1.58333333, 1.5, 1.41666667])
+    proposal, = adjusted["radius_refinement"]["proposals"]
+    assert proposal["measured_endpoints"] == [1., 2.]
+    with pytest.raises(ValueError, match="sealed whole-affect fit"):
+        refine(plan, fit, "different", "fit")
+
+
 def test_batch_waveform_review_binds_only_measured_condition_updates(tmp_path, monkeypatch):
     from safetensors.torch import save_file
     import torch

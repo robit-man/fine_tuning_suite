@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 580,
+  "revision": 586,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1924,6 +1924,42 @@
       "title": "Fit acoustic echo filters across more playback recordings",
       "status": "failed",
       "note": "The 64 ms fit raised median echo reduction from 7.89 to 9.11 dB on three separate calibration recordings with zero false starts. It increased complete turns from 38 to 43 of 72 opened CREMA-D overlap mixes and reduced median onset delay from 440 to 336 ms. Both filters triggered on one of six physical playback-only controls, so neither filter qualified for deployment."
+    },
+    {
+      "id": "delivery-native-pause-nonlinear-echo-calibration",
+      "title": "Fit residual playback echo from the synchronized digital reference",
+      "status": "failed",
+      "note": "The nonlinear component improved median echo reduction by 0.57 dB on three disjoint calibration captures. The opened trial retained the false onset on the same physical playback-only clip and reduced complete caller mixes from 43 to 40 of 72. The deployed duplex gate remains open."
+    },
+    {
+      "id": "delivery-native-pause-echo-array-calibration",
+      "title": "Check synchronized raw microphones for a more stable playback path",
+      "status": "failed",
+      "note": "Channel three reduced median residual playback relative to the room floor from 5.74 to 2.67 dB on disjoint calibration. It removed the single false onset in six opened physical playback-only controls, but complete offline caller mixes fell from 43 to 30 of 72 and misses without an onset rose from five to 21."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-caller-fit",
+      "title": "Train caller detection from two synchronized raw microphone channels",
+      "status": "failed",
+      "note": "Both refits rejected all six playback-only controls. The matched single-channel refit completed 30 of 72 caller mixes and the two-channel refit completed 26. The previous detector completed 43 and triggered once on playback only. The physical overlap gate remains open."
+    },
+    {
+      "id": "delivery-native-pause-caller-threshold-audit",
+      "title": "Check the playback-rejection and caller-retention tradeoff",
+      "status": "done",
+      "note": "The two-channel model completed 49/72 opened mixes with zero false playback-only onsets at 0.4. No single-channel threshold reached 43/72 with zero false onsets. The original frozen gate still records the 0.9 result."
+    },
+    {
+      "id": "delivery-native-pause-fresh-multichannel-controls",
+      "title": "Check the fixed two-channel detector on new Egg playback and callers",
+      "status": "done",
+      "note": "Threshold 0.4 stayed quiet on all six fresh physical playback-only captures, as did baseline. With eight disjoint LibriTTS-R readers, complete offline caller mixes rose from 56 to 60 of 96 and median onset on complete turns fell from 294 to 224 ms. The reader-overlap check preserved the original captures and stopped the first attempt before scoring."
+    },
+    {
+      "id": "delivery-native-pause-multichannel-stream-parity",
+      "title": "Verify the two-channel candidate on native microphone packets",
+      "status": "planned",
+      "note": "Bind both channel filters, the fixed onset model and the threshold to the native acquisition profile. Reproduce the recorded detector scores and original microphone PCM clocks through the packet-streaming client, then qualify independent physical overlap, audible cancellation and the next audible answer."
     },
     {
       "id": "delivery-native-pause-echo-stream",

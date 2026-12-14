@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 830,
+  "revision": 831,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3739,10 +3739,10 @@
     },
     {
       "id": "parity-native-whisper-speaker-retention-fit",
-      "status": "waiting",
+      "status": "running",
       "title": "Fit strong whisper delivery while preserving the cloned speaker",
       "estimate_minutes": 10,
-      "note": "Paired development speaker scores sealed for all 110 waveforms. Fitted two centered speaker spectral directions from 288 matched neutral anchors across three fitting voices and 96 scripts, excluding both independently held readers and their scripts. Both candidate projections passed 88 numerical checks for exact zero, packet parity and frame-level gain retention. Native development replay must now check both word clocks, graded voicing and paired speaker identity before another independent qualification."
+      "note": "The first 154-waveform development replay kept both word clocks within their limits, with 17 CTC edits at full strength for each projection versus 20 for existing whisper over 510 words. Median voiced-fraction reduction fell from 0.269 to 0.107 and 0.123. Paired CAM++ enrollment changes worsened from -0.0080 to -0.0169 and -0.0215. No projection advanced. The authenticated report includes 42 original-level clips. A follow-on fit constrains the speaker directions outside the common whisper subspace. It passed the same 88 packet checks and is running the next matched native replay and CPU scoring."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

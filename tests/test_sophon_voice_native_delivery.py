@@ -963,6 +963,22 @@ def test_whisper_balanced_weights_preserve_mass_for_each_voice():
     assert weights[6] / weights[7] == pytest.approx(1.5)
 
 
+def test_whisper_tail_weight_targets_opposite_ends_without_changing_label_mass():
+    from fit_whisper_tail_calibration import emphasize_tails
+
+    data = SimpleNamespace(
+        voices=np.repeat(["first", "second"], 8),
+        truth=np.tile([True] * 4 + [False] * 4, 2),
+    )
+    scores = np.r_[np.tile(np.arange(4), 2), np.tile(np.arange(4) + 10, 2)]
+    base = np.repeat([.25, .5], 8)
+
+    weights = emphasize_tails(data, scores, base)
+
+    np.testing.assert_allclose(weights.reshape(4, 4).sum(axis=1), [1., 1., 2., 2.])
+    np.testing.assert_allclose(weights[[0, 7, 8, 15]], 2. * weights[[1, 6, 9, 14]])
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 689,
+  "revision": 691,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3114,6 +3114,13 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Completed all eight omitted-voice fits on 42,821 original fitting frames. Equal label mass per voice raised the lowest recall from 90.93% to 94.92% and lowered stable-span switches from 6.72% to 6.46%. With extra boundary weight, the best worst-voice unvoiced protection was 56.20% against 66.53% required. Neither variant qualified under the original operating rule."
+    },
+    {
+      "id": "parity-native-whisper-tail-calibration",
+      "title": "Refit the Whisper guard around difficult voicing decisions",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Completed all four omitted-voice fits on 42,821 frames. Each fitting voice's lowest-scored 10% of voiced frames and highest-scored 25% of unvoiced frames received twice the weight before preserving equal label mass. The lowest recall rose from 90.93% to 94.66%, lowest unvoiced protection fell from 66.53% to 49.12%, and stable-span switches rose from 6.72% to 6.73%. The original gates blocked advancement."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

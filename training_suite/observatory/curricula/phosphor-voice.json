@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 728,
+  "revision": 729,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3279,9 +3279,16 @@
     {
       "id": "parity-native-whisper-opening-ears-source",
       "title": "Check original regular and whispered EARS recordings from new readers",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Pinned EARS metadata contains ten exact regular–whisper scripts outside the sealed Whisper and pacing holdouts. Check the original publisher archives for two additional reader IDs. Preserve the original waveform hashes and distinguish file availability from word-clock admission."
+      "note": "Both publisher archives and all 40 original WAVs verified. Both word clocks scored every take. The frozen shared-word rule admitted 10 of 20 pairs, one from p005 and nine from p006. Median supported timing on whispered words was 59.8% and 85.9%, respectively. The two readers supply uneven support, so a second source tranche uses the identical ten scripts and admission rule."
+    },
+    {
+      "id": "parity-native-whisper-opening-ears-balanced-source",
+      "title": "Screen two additional EARS readers for balanced fitting support",
+      "status": "pending",
+      "estimate_minutes": 5,
+      "note": "Pin the same ten EARS script pairs and check original publisher archives p007 and p008 in addition to the first two readers. Keep the exact-timing threshold and the independent Whisper qualification panel sealed."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

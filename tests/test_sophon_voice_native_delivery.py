@@ -917,6 +917,19 @@ def test_whisper_forecast_counts_fresh_recordings_for_each_voice_and_clock(tmp_p
     assert progress(tmp_path / "enrolled", "whisper", 0, fresh_only=True) == (0, "done")
 
 
+def test_whisper_continuity_resets_at_the_next_active_span():
+    from fit_whisper_voicing_continuity import continuity
+
+    scores = np.array([2., 0., -2., 0., 0.])
+    active = np.array([True, True, False, True, True])
+    start = np.array([True, False, True, True, False])
+    parameters = {"prior": .5, "enter": .2, "retain": .8}
+    assert np.array_equal(continuity(scores, active, start, parameters, 0.), scores)
+    adjusted = continuity(scores, active, start, parameters, 1.)
+    assert adjusted[1] > 0.
+    np.testing.assert_allclose(adjusted[[0, 2, 3, 4]], scores[[0, 2, 3, 4]])
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 679,
+  "revision": 685,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3109,6 +3109,27 @@
       "note": "The 288-record fit reproduced the previous history gate exactly. The 250 ms envelope raised worst omitted-voice recall from 89.9% to 90.9% and unvoiced protection from 63.4% to 66.5%. Stable-span changes fell from 5.92% to 5.80%. All 6,912 streaming packet comparisons were bit-identical and both zero-strength transforms kept the original mels."
     },
     {
+      "id": "parity-native-whisper-voicing-continuity",
+      "title": "Fit causal voicing continuity from original Talker speech",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Reproduced the relative-envelope control on 30,910 fitting frames. All three symmetric and four asymmetric candidates reduced stable-span switches and raised worst omitted-voice recall. They all reduced unvoiced protection. The closest candidate lowered switches from 5.80% to 5.34% and protection from 66.53% to 66.09%. No candidate advanced."
+    },
+    {
+      "id": "parity-native-whisper-fourth-voice-source",
+      "title": "Capture a fourth fitting voice for Whisper control",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "A different original EARS reader reproduced twice on CPU. The final enrollment reference excludes earlier pacing and Whisper panels. Captured 96 exact native waveform replays and 96 original mel arrays. Both existing reserved voices remain outside the fitting cohort. The broker confirmed GPU 2 release."
+    },
+    {
+      "id": "parity-native-whisper-fourth-voice-fit",
+      "title": "Fit the same Whisper guard across four conditioning voices",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Reproduced the three-bank fit and compared both models on the same four omitted voices across 42,821 fitting frames. Worst voiced recall rose from 90.93% to 95.00% and stable-span switches fell from 6.72% to 6.35%. Worst unvoiced protection fell from 66.53% to 38.66%, with the largest loss on the omitted default voice. The refit did not advance."
+    },
+    {
       "id": "parity-native-whisper-vocoder-component-preflight",
       "title": "Compare the CPU vocoder component with original scheduled speech",
       "status": "done",
@@ -3118,9 +3139,9 @@
     {
       "id": "parity-native-whisper-relative-envelope-opened",
       "title": "Evaluate the relative-envelope guard on original Talker waveforms",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 20,
-      "note": "All 312 candidate waveforms sealed and the broker confirmed GPU 2 release. Acoustic ordering reached 51/52 on the default voice and 38/52 on the enrolled voice, against 39 per voice. The first acoustic attempt used a later receipt with different arm names. The retry used the original frozen baseline decisions. Both word clocks score the full banks using 102 fresh default and 88 fresh enrolled recordings per clock. The protected listening report contains 40 tracks from eight fixed examples."
+      "note": "Both recognizers scored all 520 waveforms. Both voices passed word retention. Default at strongest made 51 CTC and 24 Whisper edits versus 47 and 22 neutral. Enrolled made 58 and 22 versus 57 and 28 neutral. Acoustic ordering reached 51/52 default and 38/52 enrolled against 39 required, so the candidate did not advance. The two scored listening reports and share links were verified."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

@@ -42,14 +42,18 @@ def run(args):
                 or sequence[position - 1:position + 2] != context["words"]):
             raise ValueError(f"native trajectory does not match the registered word context: {name}")
         if name not in trajectories:
-            path = args.stock.parent / f"{name}.safetensors"
+            path = Path(pair["native_latent_file"])
+            if path.name != f"{name}.safetensors":
+                raise ValueError(f"native trajectory filename does not match the registered capture: {name}")
             audio = path.with_suffix(".wav")
             if (not capture["native_replay_exact"] or capture["replay_sha256"] != capture["waveform_sha256"]
                     or digest(audio) != capture["waveform_sha256"] or digest(path) != capture["latent_sha256"]):
                 raise ValueError(f"expected a verified native trajectory and exact emitted baseline: {name}")
             trajectories[name] = {"path": str(path), "latent_sha256": capture["latent_sha256"],
                                   "waveform_sha256": capture["waveform_sha256"], "samples": capture["replay_samples"]}
-        if capture["latent_sha256"] != pair["native_latent_sha256"] or capture["latent_shape"][0] != pair["native_frames"]:
+        if (trajectories[name]["path"] != pair["native_latent_file"]
+                or capture["latent_sha256"] != pair["native_latent_sha256"]
+                or capture["latent_shape"][0] != pair["native_frames"]):
             raise ValueError(f"native frame source does not match the fitted example: {key}")
         windows = context["clocks"]["native"]
         if len(windows) != 3 or any(not 0 <= start < end <= capture["replay_samples"] / 24000 + 1e-8

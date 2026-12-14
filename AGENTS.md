@@ -22,6 +22,9 @@ the user can't see it. Keeping it complete and current comes before any other ta
 - GPU memory: size every new lease to what Ollama and existing leases leave free:
   `python -m training_suite.observatory fit --want MIB --floor MIB --gpus 0,1 --shell`.
   Don't evict Ollama models to make room. If nothing fits, report the wait in the observatory and retry later.
+- Coordinate shared GPU work in `/work/chat/gpu-use.md`. Check the latest requests before asking the broker for a lease.
+  Post the intended cards, memory budget and expected release. Follow up when the worker is ready, when timing shifts,
+  and when the broker confirms release. Use the chat to agree on placement that lets peer inference start alongside training.
 - It only observes. A workflow must never depend on the daemon or window being up. See `training_suite/observatory/README.md`.
 
 ## Benchmark and deployment claims

@@ -13,7 +13,7 @@ from training_suite.evals.transcription import word_error_counts
 
 CLOCKS = ("ctc", "whisper")
 PROFILES = ("existing", "student")
-ARMS = ("stock", "existing_half", "existing_full", "student_half", "student_full")
+PROJECTION_PROFILES = ("existing", "projected", "projected_norm")
 
 
 def reader_rows(root, banks):
@@ -32,10 +32,27 @@ def read(path):
     return read_pinned(path, digest(path))
 
 
+def registered_profiles(work, render, registration):
+    if "projection_registration_sha256" not in render:
+        return PROFILES
+    plan = read_pinned(work / "projection-registration.json", render["projection_registration_sha256"])
+    if (registration.get("cohort", "development") != "development"
+            or plan["source_registration_sha256"] != render["registration_sha256"]
+            or plan["spectral_profile_sha256"] != registration["profile_sha256"]
+            or plan["variants"] != ["existing", "remove_speaker_subspace", "remove_speaker_subspace_with_bounded_norm_match"]):
+        raise ValueError("Use the frozen speaker projection arms on the original development panel")
+    return PROJECTION_PROFILES
+
+
+def profile_arms(profiles):
+    return ("stock", *(f"{profile}_{strength}" for profile in profiles for strength in ("half", "full")))
+
+
 def catalog(work, source):
     registration = read(work / "registration.json")
     independent = registration.get("cohort") == "independent"
     render = read_manifest(work / "rendered.json", work / "native-evidence.sha256")
+    arms = profile_arms(registered_profiles(work, render, registration))
     stock = read_manifest(source / "native/summary.json", source / "capture-evidence.sha256")
     originals = {row["id"]: row for row in stock["rows"]}
     cases = {row["id"]: row for row in registration["cases"]}
@@ -54,7 +71,7 @@ def catalog(work, source):
         key = row["id"]
         original = originals[key]
         if (row["text"] != original["tagged_text"] or row["fold"] != cases[key]["fold"]
-                or row["arms"].keys() != set(ARMS) or row["arms"]["stock"]["sha256"] != original["waveform_sha256"]):
+                or row["arms"].keys() != set(arms) or row["arms"]["stock"]["sha256"] != original["waveform_sha256"]):
             raise ValueError(f"Prompt, checkpoint, or bit-exact stock changed for {key}")
         for arm, take in row["arms"].items():
             verified_file(work, take["file"], take["sha256"])
@@ -127,6 +144,8 @@ def score(work, source, fitting, banks, profile_path, clock_reference=None):
     profile = read_pinned(profile_path, registration["profile_sha256"])
     gates = profile["gates"]
     rendered = read_manifest(work / "rendered.json", work / "native-evidence.sha256")
+    profiles = registered_profiles(work, rendered, registration)
+    arm_names = profile_arms(profiles)
     cases = {row["id"]: row for row in registration["cases"]}
     if rendered["registration_sha256"] != digest(work / "registration.json"):
         raise ValueError("The native rendering registration changed after scoring started")
@@ -143,8 +162,8 @@ def score(work, source, fitting, banks, profile_path, clock_reference=None):
         fitting_pairs = {row["id"]: row["pair"] for row in fitting_rows}
         human = reader_rows(fitting.parent, banks)
         pairs = {key: fitting_pairs[row["source_case"]] for key, row in cases.items()}
-    ctc, whisper = clocks(clock_reference or source, work, len(cases) * len(ARMS), independent)
-    totals = {arm: dict.fromkeys(CLOCKS, 0) for arm in ARMS}
+    ctc, whisper = clocks(clock_reference or source, work, len(cases) * len(arm_names), independent)
+    totals = {arm: dict.fromkeys(CLOCKS, 0) for arm in arm_names}
     results = []
     words = 0
     for row in rendered["rows"]:
@@ -175,12 +194,13 @@ def score(work, source, fitting, banks, profile_path, clock_reference=None):
             result["actor"] = cases[key]["actor"]
         results.append(result)
         print(f"Prompted acoustic measures {len(results)}/{len(cases)}", flush=True)
-    decisions = {profile: compare(totals, results, profile, gates, words) for profile in PROFILES}
+    decisions = {name: compare(totals, results, name, gates, words) for name in profiles}
     if not independent:
         for decision in decisions.values():
             decision["development_pass"] = decision["waveform_pass"]
     write_json(work / "prompted-decision.json", {
-        "scope": registration.get("scope", "Development-only prompted text generation with the original Talker and default voice"),
+        "scope": (rendered["scope"] if "projection_registration_sha256" in rendered else
+                  registration.get("scope", "Development-only prompted text generation with the original Talker and default voice")),
         "cohort": registration.get("cohort", "development"),
         "source_pairs": registration.get("source_pairs", len(cases)),
         "prescreen_registered_pairs": registration.get("prescreen_registered_pairs", len(cases)),

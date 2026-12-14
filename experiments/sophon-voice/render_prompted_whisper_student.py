@@ -1,6 +1,7 @@
 """Exercise the single-pass correction on text-generated speech and native vocoder packets."""
 
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import sys
@@ -19,6 +20,7 @@ from render_native_whisper_packets import load_whisper_profile, whisper_vocoder
 from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
 from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
 from verify_whisper_teacher_packets import CausalCorrection
+from whisper_speaker_projection import SpeakerProjection
 
 
 def student_hooks(native_vocoder, model, strength):
@@ -78,6 +80,24 @@ def registered_cases(config, capture, origin, fit, source):
     return cases
 
 
+def projection_controls(args, config, profile):
+    plan = read_pinned(args.projection_registration, args.projection_registration_sha256)
+    preflight = read_pinned(args.projection_registration.parent / "projection-preflight.json", plan["numerical_preflight_sha256"])
+    strengths = [profile["strengths"][name] for name in ("stock", "half", "unit")]
+    if (config.get("cohort", "development") != "development"
+            or plan["source_registration_sha256"] != args.registration_sha256
+            or plan["spectral_profile_sha256"] != config["profile_sha256"]
+            or plan["profile_strengths"] != strengths
+            or preflight["axes_sha256"] != plan["speaker_axes_sha256"]
+            or preflight["profile_sha256"] != config["profile_sha256"]
+            or preflight["checks"] != 4 * len(config["cases"])
+            or preflight["variants"] != plan["variants"]
+            or preflight["norm_match_cap"] != plan["norm_match_cap"]):
+        raise ValueError("Projection comparison requires the frozen development plan and matching numerical preflight")
+    projection = SpeakerProjection.load(args.projection_axes, plan["speaker_axes_sha256"], plan["norm_match_cap"])
+    return projection, plan["scope"]
+
+
 def run(args):
     config = read_pinned(args.registration, args.registration_sha256)
     profile = read_pinned(args.profile, config["profile_sha256"])
@@ -94,6 +114,18 @@ def run(args):
             or origin["waveform_seed"] != "run_seed_plus_zero_based_panel_index"):
         raise ValueError("Verify the frozen generated source, its original voice, and the student fit")
     cases = registered_cases(config, capture, origin, fit, args.source)
+    projection = None
+    scope = config.get("scope", "Prompted native student comparison")
+    if args.projection_registration:
+        projection, scope = projection_controls(args, config, profile)
+    half, full = (profile["strengths"][name] for name in ("half", "unit"))
+    arms = [("stock", 0., 0., None), ("existing_half", half, 0., None), ("existing_full", full, 0., None)]
+    if projection is None:
+        arms.extend((("student_half", half, .5, None), ("student_full", full, 1., None)))
+    else:
+        for label, match_norm in (("projected", False), ("projected_norm", True)):
+            postprocess = partial(projection, match_norm=match_norm)
+            arms.extend(((f"{label}_half", half, 0., postprocess), (f"{label}_full", full, 0., postprocess)))
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or torch.cuda.device_count() != 1:
         raise ValueError("Prompted comparison requires the exact broker-scoped CUDA device")
     fraction = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
@@ -114,27 +146,24 @@ def run(args):
             key = item["id"]
             case = cases[key]
             fold = case["fold"]
-            if fold not in models:
+            if projection is None and fold not in models:
                 checkpoint = fit["folds"][fold]["checkpoint"]
                 model_path = verified_file(args.fit / "fit", checkpoint["file"], checkpoint["sha256"])
                 models[fold] = load_checkpoint(model_path).cuda()
-            model = models[fold]
             latent = verified_file(args.source / "native", f"{key}.safetensors", item["latent_sha256"])
             original = verified_file(args.source / "native", f"{key}.wav", item["waveform_sha256"])
             frames = load_file(latent, device="cuda")["frames"]
             with wave.open(str(original), "rb") as stream:
                 stock_pcm = stream.readframes(stream.getnframes())
             variants = {}
-            for arm, whisper_strength, student_strength in (
-                ("stock", 0., 0.), ("existing_half", profile["strengths"]["half"], 0.),
-                ("existing_full", profile["strengths"]["unit"], 0.),
-                ("student_half", profile["strengths"]["half"], .5), ("student_full", profile["strengths"]["unit"], 1.),
-            ):
+            for arm, whisper_strength, student_strength, postprocess in arms:
                 torch.manual_seed(origin["seed"] + index)
-                condition, vocoder = student_hooks(engine.EN._hift_batch, model, student_strength) if student_strength else (
-                    None, engine.EN._hift_batch
-                )
-                voiced = whisper_vocoder(vocoder, weights, whisper_strength, plan, guard, opening, phonation) if whisper_strength else None
+                vocoder = engine.EN._hift_batch
+                condition = None
+                if student_strength:
+                    condition, vocoder = student_hooks(vocoder, models[fold], student_strength)
+                voiced = (whisper_vocoder(vocoder, weights, whisper_strength, plan, guard, opening, phonation,
+                                          postprocess=postprocess) if whisper_strength else None)
                 pcm = replay_latents(core, engine, item["language"], frames, item["native_adapter_plans"],
                                      item["native_decoder_batches"], condition=condition, vocode=voiced)
                 if len(pcm) != len(stock_pcm) or (arm == "stock" and pcm != stock_pcm):
@@ -143,10 +172,11 @@ def run(args):
                 _wav(target, pcm)
                 variants[arm] = {"file": f"audio/{target.name}", "sha256": digest(target), "samples": len(pcm) // 2}
             rows.append({"id": key, "text": item["tagged_text"], "fold": fold, "arms": variants})
-            print(f"Prompted whisper student {index + 1}/{len(cases)}", flush=True)
-    write_json(args.out / "rendered.json", {"scope": config.get("scope", "Prompted native student comparison"),
-                                           "rows": rows, "gpu": args.gpu,
-                                           "registration_sha256": args.registration_sha256})
+            print(f"Prompted whisper replay {index + 1}/{len(cases)}", flush=True)
+    receipt = {"scope": scope, "rows": rows, "gpu": args.gpu, "registration_sha256": args.registration_sha256}
+    if projection is not None:
+        receipt["projection_registration_sha256"] = args.projection_registration_sha256
+    write_json(args.out / "rendered.json", receipt)
 
 
 if __name__ == "__main__":
@@ -154,6 +184,12 @@ if __name__ == "__main__":
     for name in ("registration", "profile", "source", "fit", "model", "upstream", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--registration-sha256", required=True)
+    parser.add_argument("--projection-registration", type=Path)
+    parser.add_argument("--projection-registration-sha256")
+    parser.add_argument("--projection-axes", type=Path)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
-    run(parser.parse_args())
+    args = parser.parse_args()
+    if sum(bool(option) for option in (args.projection_registration, args.projection_registration_sha256, args.projection_axes)) not in (0, 3):
+        parser.error("supply the projection registration, its digest and the speaker axes together")
+    run(args)

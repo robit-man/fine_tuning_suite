@@ -22,7 +22,7 @@ from training_suite.training.sophon_voice.latent_targets import SAMPLE_RATE, _wa
 from whisper_phonation_gain import WhisperPhonationGain
 
 
-def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None, phonation=None):
+def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None, phonation=None, *, postprocess=None):
     """Transform each newly emitted mel frame once, before the original overlapping vocoder windows."""
     state = SpectralStreamState()
     transformed = None
@@ -42,6 +42,8 @@ def whisper_vocoder(native, weights, strength, plan, guard=None, opening=None, p
         block = apply_adapter(new, weights, plan["max_log_mel_delta"], plan["inactive_log_mel_margin"],
                               strength=strength, causal_floor=plan["activity_floor_log_mel"], state=state, guard=guard,
                               opening=opening, phonation=phonation)
+        if postprocess is not None:
+            block = postprocess(new, block)
         block = block.to(original.device, dtype=original.dtype).unsqueeze(0)
         transformed = block if transformed is None else torch.cat((transformed, block), dim=-1)
         render.mel_cum = transformed

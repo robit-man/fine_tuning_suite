@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 624,
+  "revision": 625,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2635,6 +2635,13 @@
       "note": "After the acoustic gate passes, CTC and Whisper score the same original native PCM at the unit gain selected without each fitting reader. Retain matched stock, original unit and proposed unit evidence. Both script-clustered upper bounds must meet the registered word-error ceiling before the calibrated schedule can enter a separate development comparison."
     },
     {
+      "id": "parity-native-four-affect-calibrated-development",
+      "title": "Recheck the calibrated affect strengths on development readers",
+      "status": "waiting",
+      "estimate_minutes": 18,
+      "note": "Wait for the fitting-only acoustic and both word gates to seal the exact schedule. Then rerun the registered development panel on the same checkpoint at the proposed gains. Keep the original and applied strengths visible. Reserve and enrollment transfer require this exact schedule to pass development."
+    },
+    {
       "id": "parity-native-four-affect-transfer",
       "title": "Qualify four-direction affect across distinct enrolled voices",
       "status": "skipped",
@@ -2904,7 +2911,7 @@
       "title": "Confirm Whisper packet strength on new held-reader scripts",
       "status": "running",
       "estimate_minutes": 36,
-      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. All 256 originals passed capture and provenance. CTC decoded all 256 source recordings and Whisper is finishing the same inventory. The frozen native comparison applies the same guard to both checkpoints on every newly admitted script. Both readers remain outside the optimizer. The authenticated listening report is queued behind the sealed native scores."
+      "note": "The 128 new same-reader neutral and whisper pairs exclude all 1,335 registered training and previously opened script hashes. Both recognizers decoded all 256 originals and admitted 52 of 128 pairs (13 and 39 from the two held readers). A matched comparison on those 52 scripts is rendering with the same guard on both checkpoints. The authenticated listening report is queued behind both native word scores."
     },
     {
       "id": "voice-evaluation-presentation",

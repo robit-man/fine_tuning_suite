@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 653,
+  "revision": 654,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3029,7 +3029,7 @@
       "title": "Evaluate the normalized guard on original Talker waveforms",
       "status": "waiting",
       "estimate_minutes": 43,
-      "note": "The development registration preserves both 52-script panels, the original neutral PCM, the previous guard, the same strengths and both word gates. Native replay waits for coordination and shared broker admission. Independent human qualification follows separately."
+      "note": "All 312 candidate waveforms are sealed and the broker confirmed release. Zero strength preserved original PCM on both 52-script panels. Ordering reached 52/52 default and 38/52 enrolled against 39 required per voice. The authenticated acoustic report verified 40 original-level tracks. The complete CPU word scoring is queued behind the three-voice comparison."
     },
     {
       "id": "parity-native-whisper-third-voice-opened-replay",

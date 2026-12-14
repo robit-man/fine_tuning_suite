@@ -14,7 +14,8 @@ from torch.nn import functional as F
 
 from audit_opening_breath import digest, read_pinned, write_json
 from fit_native_delivery import (GRADED_STRENGTHS, LEXICAL_GUARDS, lexical_replay_loss, load_example,
-                                 load_native_replay, native_retention, prepare_lexical_anchor, projected_frames)
+                                 load_native_replay, native_retention, prepare_lexical_anchor, projected_frames,
+                                 retention_loss)
 from fit_native_mel_effort import FEATURES, spectral_profile
 from native_delivery_pitch import load_engine
 from native_phrase_delivery import anchored_mel, prepare_anchor
@@ -42,13 +43,11 @@ def spectral_readout(coefficients, mel):
     return spectral_profile(mel.double()) @ coefficients
 
 
-def check_case(engine, core, args, sources, refs, target, conditions, styles, scale):
-    key = target["case"]
-    row = sources[key]
+def prepare_evaluation(engine, core, target_folder, row, refs, target, scale):
     pair = row["pair"]
     ref_path = Path(pair["native_latent_file"])
     native = load_native_replay(pair)
-    example = load_example(row, args.paired_frames.parent)
+    example = load_example(row, target_folder)
     model, spec, adapter = core.m, engine.S, core.m2
     with torch.no_grad():
         decoded = native_retention(model, spec, native, example, None)
@@ -61,25 +60,38 @@ def check_case(engine, core, args, sources, refs, target, conditions, styles, sc
     # Match the differentiable adapter kernel used to freeze the neutral anchor.
     zero = anchored_mel(engine, core, anchor, reference.detach().requires_grad_(), training=False)
     torch.testing.assert_close(zero, anchor.original_mel, rtol=0., atol=0.)
+    desired = float(target["native_mel_effort_delta_db"])
+
+    def evaluate(current, strength, *, protect_timing=False):
+        control = apply_strength(current[0], strength, current[1])
+        conditioned = native_retention(model, spec, native, example, control)
+        predicted = projected_frames(model, spec, conditioned, training=True)
+        mel = anchored_mel(engine, core, anchor, predicted, training=True)
+        effort = refs.readout(mel) - anchor.reference_response
+        spectral = F.smooth_l1_loss(effort / scale, effort.new_tensor(strength * desired / scale))
+        _, words = lexical_replay_loss(adapter, predicted, lexical)
+        losses = (spectral, *(words[name].double() for name in LEXICAL_GUARDS))
+        if protect_timing:
+            _, timing = retention_loss(model, decoded, conditioned)
+            losses += (timing["replay_cursor_loss"].double(), timing["replay_stop_loss"].double())
+        return losses, effort
+
+    return evaluate
+
+
+def check_case(engine, core, args, sources, refs, target, conditions, styles, scale):
+    key = target["case"]
+    evaluate = prepare_evaluation(engine, core, args.paired_frames.parent, sources[key], refs, target, scale)
     style = styles.index(target["style"])
     warm = conditions[:, style].detach()
     coefficient = warm.clone().requires_grad_()
     desired = float(target["native_mel_effort_delta_db"])
     measures, gradients = [], []
 
-    def evaluate(current, strength):
-        control = apply_strength(current[0], strength, current[1])
-        predicted = projected_frames(model, spec, native_retention(model, spec, native, example, control), training=True)
-        mel = anchored_mel(engine, core, anchor, predicted, training=True)
-        effort = refs.readout(mel) - anchor.reference_response
-        spectral = F.smooth_l1_loss(effort / scale, effort.new_tensor(strength * desired / scale))
-        _, words = lexical_replay_loss(adapter, predicted, lexical)
-        return torch.stack([spectral, *(words[name].double() for name in LEXICAL_GUARDS)]), effort
-
     initial = []
     for strength in GRADED_STRENGTHS:
         losses, effort = evaluate(coefficient, strength)
-        initial.append(losses.detach())
+        initial.append(torch.stack(losses).detach())
         current = [torch.autograd.grad(item, coefficient, retain_graph=i + 1 < len(losses))[0]
                    for i, item in enumerate(losses)]
         gradients.extend(current)
@@ -94,7 +106,7 @@ def check_case(engine, core, args, sources, refs, target, conditions, styles, sc
         before = torch.stack(initial)
         for radius in (.015, .05):
             proposed = (warm - radius * step_direction).requires_grad_()
-            after = torch.stack([evaluate(proposed, strength)[0].detach() for strength in GRADED_STRENGTHS])
+            after = torch.stack([torch.stack(evaluate(proposed, strength)[0]).detach() for strength in GRADED_STRENGTHS])
             changes = (after - before).cpu()
             finite_checks.append({"condition_step_l2": radius, "loss_changes": changes.tolist(),
                                   "all_losses_nonincreasing": bool((changes <= 0.).all()),
@@ -104,7 +116,7 @@ def check_case(engine, core, args, sources, refs, target, conditions, styles, sc
             "common_descent": decision, "finite_checks": finite_checks}
 
 
-def run(args):
+def load_setup(args):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-") or torch.cuda.device_count() != 1:
         raise ValueError("Use the exact scoped CUDA device")
@@ -153,19 +165,26 @@ def run(args):
     torch.manual_seed(anchors["seed"])
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model)
+    return SimpleNamespace(engine=engine, core=core, sources=sources, refs=refs, scale=scale,
+                           targets=targets["rows"], controls=controls, styles=guarded["styles"])
+
+
+def run(args):
+    setup = load_setup(args)
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
-    cases = choose_cases(targets["rows"], guarded["styles"])
+    cases = choose_cases(setup.targets, setup.styles)
     results = []
     for index, case in enumerate(cases, 1):
-        item = check_case(engine, core, args, sources, refs, case, controls, guarded["styles"], scale)
+        item = check_case(setup.engine, setup.core, args, setup.sources, setup.refs, case, setup.controls,
+                          setup.styles, setup.scale)
         results.append(item)
         print(f"Native spectral fitting gradient {index}/{len(cases)} {item['case']}", flush=True)
     write_json(args.out / "report.json", {
         "scope": "Original Talker condition-space spectral and lexical gradient preflight on fitting speech",
         "anchors_sha256": args.anchors_sha256, "targets_sha256": args.targets_sha256,
         "guarded_sha256": args.guarded_sha256, "source_sha256": digest(Path(__file__)),
-        "fitting_effort_scale_db": scale, "cases": len(results),
+        "fitting_effort_scale_db": setup.scale, "cases": len(results),
         "shared_gradient_cases": sum(row["common_descent"]["decision"] == "apply" for row in results),
         "finite_shared_improvement_cases": sum(any(check["all_losses_nonincreasing"] and check["effort_improved"]
                                                    for check in row["finite_checks"]) for row in results),

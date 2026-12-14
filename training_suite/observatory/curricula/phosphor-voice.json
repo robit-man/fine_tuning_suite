@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 846,
+  "revision": 849,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2806,8 +2806,21 @@
     {
       "id": "parity-native-four-affect-mel-lexical-batches",
       "title": "Fit native spectral effort with measured lexical and timing protection",
+      "status": "running",
+      "estimate_minutes": 45,
+      "note": "Train on all 75 fitting pairs in 14 fixed reader-mixed batches. Check each proposed step at all three strengths against measured spectral, opening and full lexical, cursor and stopping objectives. Recheck every changed direction over all its fitting pairs before selecting a candidate for waveform scoring. The 42 optimizer-validation pairs and the independent cohorts remain closed."
+    },
+    {
+      "id": "parity-native-four-affect-mel-waveform-review",
+      "title": "Verify batch-trained effort controls on original fitting waveforms",
       "status": "waiting",
-      "note": "Combine the 75 fitting examples into fixed reader-mixed batches by direction. Check each proposed shared gradient at bounded step sizes against measured lexical, spectral, cursor and stopping objectives. Preserve the separate 42 optimizer-validation pairs and the frozen independent cohorts."
+      "note": "Start after the batch fit seals a selected condition. Render the candidate and the guarded reference on all 75 original fitting pairs. Check identical zero-strength PCM, the frozen waveform effort readout and both CPU word clocks before selecting any direction for the 42 held optimizer-validation pairs."
+    },
+    {
+      "id": "parity-native-four-affect-mel-optimizer-validation",
+      "title": "Verify the batch-trained condition on 42 held optimizer pairs",
+      "status": "waiting",
+      "note": "Start only after the original fitting waveform review seals a winner. Render the selected condition and the guarded reference on the same 42 reader- and script-disjoint pairs. Verify all word clocks and effort without changing the selected condition. Keep independent development and reserve audio closed unless the complete held gate passes."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

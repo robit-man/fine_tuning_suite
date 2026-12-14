@@ -69,6 +69,41 @@ def prepare(args):
     prepare_panel(args.out, inputs)
 
 
+def prepare_batch_review(args):
+    basis = read_pinned(args.waveform_plan, args.waveform_plan_sha256)
+    batch_plan = read_pinned(args.batch_plan, args.batch_plan_sha256)
+    fit = read_pinned(args.fit_summary, args.fit_summary_sha256)
+    inputs = basis["inputs"]
+    batch_inputs = batch_plan["inputs"]
+    planned = sorted(case for batch in batch_plan["batches"] for case in batch["cases"])
+    if (basis.get("phase") is not None or basis["selection"] != SELECTION or not fit["best"]
+            or fit["contract"]["plan_sha256"] != args.batch_plan_sha256
+            or basis["styles"] != fit["styles"] or fit["optimizer_validation_audio_opened"] is not False
+            or batch_plan["optimizer_validation_audio_opened"] is not False
+            or sorted(row["id"] for row in basis["cases"]) != planned
+            or [row["cases"] for row in fit["batches"]] != [batch["cases"] for batch in batch_plan["batches"]]
+            or inputs["guarded"]["sha256"] != batch_inputs["guarded"]["sha256"]
+            or inputs["registration"]["sha256"] != batch_inputs["optimizer"]["sha256"]
+            or fit["initial_fit_sha256"] != inputs["guarded"]["sha256"]
+            or fit["registration_sha256"] != inputs["registration"]["sha256"]
+            or fit["audit_sha256"] != inputs["audit"]["sha256"]):
+        raise ValueError("Require a selected batch candidate and its original fitting waveform registration")
+    audit = read_asset(inputs["audit"])
+    warm = checkpoint(Path(inputs["guarded"]["path"]), read_asset(inputs["guarded"]), audit)
+    trained = checkpoint(args.fit_summary, fit, audit)
+    bank = {BASELINE: tuple(warm[name] for name in PARAMETERS),
+            VALIDATION_CANDIDATE: tuple(trained[name] for name in PARAMETERS)}
+    changed = [style for idx, style in enumerate(fit["styles"])
+               if any(not torch.equal(warm[kind][idx], trained[kind][idx]) for kind in PARAMETERS)]
+    if (not changed or changed != fit["best"]["styles"]
+            or any(fit["fitting_envelope"][style]["accepted"] is not True for style in changed)):
+        raise ValueError("A waveform review may use only the condition updates selected by the complete fitting sweep")
+    prepare_panel(args.out, inputs, bank=bank, review={"batch_plan_sha256": args.batch_plan_sha256,
+                                                      "batch_fit_sha256": args.fit_summary_sha256,
+                                                      "waveform_basis_sha256": args.waveform_plan_sha256,
+                                                      "declared_changed_styles": changed})
+
+
 def prepare_validation(args):
     root = args.fitting_root
     fitting = read_pinned(root / "search.json", args.search_sha256)
@@ -109,7 +144,7 @@ def prepare_validation(args):
     prepare_panel(args.out, fitting["inputs"], bank=bank, validation=validation)
 
 
-def prepare_panel(out, inputs, *, bank=None, validation=None):
+def prepare_panel(out, inputs, *, bank=None, validation=None, review=None):
     audit, registration, sources, targets, calibration, previous, guarded, hold = (
         read_asset(inputs[name]) for name in INPUTS
     )
@@ -181,8 +216,9 @@ def prepare_panel(out, inputs, *, bank=None, validation=None):
     save_file({f"{name}.{kind}": vector.clone() for name, pair in bank.items()
                for kind, vector in zip(PARAMETERS, pair, strict=True)}, out / "proposals.safetensors")
     write_json(out / "search.json", {
-        "scope": ("Fitting-only control-space search scored in the original emitted PCM" if validation is None
-                  else "Original emitted PCM comparison on all paired optimizer-validation examples"),
+        "scope": ("Original emitted PCM comparison on all paired optimizer-validation examples" if validation
+                  else "Original emitted PCM review of the registered batch fitting candidate" if review
+                  else "Fitting-only control-space search scored in the original emitted PCM"),
         "inputs": inputs, "panel_sha256": digest(out / "panel.json"),
         "vectors_sha256": digest(out / "vectors.safetensors"),
         "proposals_sha256": digest(out / "proposals.safetensors"),
@@ -190,7 +226,7 @@ def prepare_panel(out, inputs, *, bank=None, validation=None):
         "styles": styles, "strengths": list(STRENGTHS), "proposals": list(bank),
         "optimizer_validation_count": len(optimizer["validation"]), "optimizer_validation_audio_opened": False,
         "trials": trials, "seeds": seeds, "cases": cases,
-        "selection": SELECTION, **(validation or {}),
+        "selection": SELECTION, **(validation or {}), **(review or {}),
     })
 
 
@@ -294,6 +330,11 @@ if __name__ == "__main__":
     validation.add_argument("--out", type=Path, required=True)
     validation.add_argument("--search-sha256", required=True)
     validation.add_argument("--fitting-decision-sha256", required=True)
+    batch_review = commands.add_parser("prepare-batch-review")
+    batch_review.add_argument("--out", type=Path, required=True)
+    for name in ("waveform-plan", "batch-plan", "fit-summary"):
+        batch_review.add_argument(f"--{name}", type=Path, required=True)
+        batch_review.add_argument(f"--{name}-sha256", required=True)
     capture = commands.add_parser("render")
     for name in ("model", "upstream", "root"):
         capture.add_argument(f"--{name}", type=Path, required=True)
@@ -307,5 +348,5 @@ if __name__ == "__main__":
     seal.add_argument("--search-sha256", required=True)
     seal.add_argument("--validation-decision-sha256", required=True)
     options = parser.parse_args()
-    {"prepare": prepare, "prepare-validation": prepare_validation, "render": render,
+    {"prepare": prepare, "prepare-batch-review": prepare_batch_review, "prepare-validation": prepare_validation, "render": render,
      "seal-validation": seal_validation}[options.command](options)

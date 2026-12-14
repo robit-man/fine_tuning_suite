@@ -155,6 +155,34 @@ def test_native_effort_held_gate_keeps_the_fitting_choice(tmp_path, miss, admitt
         assert not output.exists()
 
 
+def test_native_spectral_batch_step_preserves_every_registered_guard():
+    import torch
+
+    from fit_native_spectral_batches import OBJECTIVES, accepts, update_batch
+
+    before = torch.ones(3, len(OBJECTIVES))
+    lower_effort = before.clone()
+    lower_effort[:, 0] -= .1
+    assert accepts(before, lower_effort)
+    for objective in range(1, len(OBJECTIVES)):
+        worse = lower_effort.clone()
+        worse[-1, objective] += .0001
+        assert not accepts(before, worse)
+    assert not accepts(before, before)
+
+    def measured(current, strength, *, protect_timing):
+        assert protect_timing
+        distance = (current[0, 0] - strength).square()
+        return (distance,) * len(OBJECTIVES), distance
+
+    original = torch.zeros(2, 2)
+    updated, trace = update_batch([measured, measured], original, (4., .1))
+    assert trace["accepted_radius"] == .1
+    assert [trial["accepted"] for trial in trace["trials"]] == [False, True]
+    assert updated[0, 0].item() == pytest.approx(.1)
+    assert torch.equal(original, torch.zeros(2, 2))
+
+
 def test_whisper_pair_requires_two_overlapping_word_clocks():
     from admit_whisper_word_pairs import supported_words
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 767,
+  "revision": 769,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3463,6 +3463,13 @@
       "status": "failed",
       "title": "Verify gradients for whisper inside the original E2 flow",
       "note": "Completed 48 gradient updates across the two fitting-actor folds and verified bit-exact zero strength on all 16 held pilot cases. Candidate mel MAE rose from 0.8800 to 1.0288 on ex01 and fell from 1.0127 to 1.0087 on ex02. The pilot missed the two-fold rule and exported no weights. The broker verified GPU 1 release and the GPU ledger shows the handoff."
+    },
+    {
+      "id": "parity-native-whisper-phone-aligned-supervision",
+      "status": "failed",
+      "title": "Align native, neutral and whisper speech within the same phones",
+      "estimate_minutes": 8,
+      "note": "Sealed 384 phone lattices from the 128 fitting pairs. Triple agreement on every phone supported 41/128 pairs and 342/5,959 word-clock frames. The same-frame phone alignment and word-linear fits both missed unchanged stock in both actor folds. The original coverage and fit gates missed. No weights were retained."
     },
     {
       "id": "parity-native-whisper-opening-fresh-source",

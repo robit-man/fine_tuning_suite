@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 802,
+  "revision": 807,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3610,6 +3610,41 @@
       "title": "Replay the dual-recognizer correction through original Talker and score both word clocks",
       "estimate_minutes": 7,
       "note": "All 84 replay waveforms and both word clocks completed after correcting the scorer's two admission filenames. GPU 1 released and all six stock checks matched. Across 1,330 words, full-strength CTC improved to 202 edits from 219 stock and 209 aligned. Whisper reached 87 versus 84 stock and 87 aligned. Half strength reached 210 and 92. Both strengths ordered 36/42 and missed the two-word-clock gate. The authenticated report preserves the original PCM examples and the previous aligned comparison."
+    },
+    {
+      "id": "parity-native-whisper-native-state-fit",
+      "status": "done",
+      "title": "Train whisper reconstruction from original E2 state and source spectral timing",
+      "estimate_minutes": 6,
+      "note": "All six frozen speaker and transcript folds completed 720 spectral and 216 waveform steps with a peak of 8,814 MiB reserved. Source spectral error fell for every omitted reader versus the prior dual-recognizer head. On 158 held fitting reads, Torch CTC edits rose from 478 to 497 over 2,273 words. Original stock had 484. The fit released GPU 1 before replay."
+    },
+    {
+      "id": "parity-native-whisper-native-state-audio",
+      "status": "failed",
+      "title": "Replay the E2-state whisper fit and measure both frozen word clocks",
+      "estimate_minutes": 7,
+      "note": "Both frozen CPU clocks scored all 84 candidate waveforms. Over 1,330 reference words, half strength reached 214 CTC and 79 Whisper edits, versus 219 and 84 stock. It ordered 37/42. Full strength ordered 42/42 with 247 and 92 word edits. Neither met the lexical limits. All six stock and six earlier combined controls matched exactly. The broker confirmed GPU 1 release after an ordinary retry."
+    },
+    {
+      "id": "parity-native-whisper-expanded-source-anchors",
+      "status": "done",
+      "title": "Recover independently timed words missing from original whisper supervision",
+      "estimate_minutes": 5,
+      "note": "Decoded all 158 original fitting recordings with pinned CPU Parakeet. Added 318 nonoverlapping timings across 105 takes, corroborated by at least one original source clock. Timings agreed on 1,721 of 1,814 existing anchors with a 50 ms median center difference on those agreeing anchors. The 249 of 1,330 fitting-panel metric words without original source anchors accounted for 47 of the previous dual correction's 62 shared substitution or deletion positions."
+    },
+    {
+      "id": "parity-native-whisper-expanded-source-anchor-fit",
+      "status": "running",
+      "title": "Retrain the causal whisper correction with expanded source timing supervision",
+      "estimate_minutes": 5,
+      "note": "Use the same dual-recognizer initialization, native E2 conditioning, optimizer schedule and six frozen reader and transcript splits. Change only the timed source supervision. Keep held evaluation on the same original support and replay both correction strengths before considering independent qualification."
+    },
+    {
+      "id": "parity-native-whisper-expanded-source-anchor-audio",
+      "status": "planned",
+      "title": "Compare expanded timing supervision on the original whisper audio and both word clocks",
+      "estimate_minutes": 6,
+      "note": "Regenerate both strengths on the same 42 fitting-only clips with the original speaker condition, HiFT and seeds. Preserve the earlier native-state result and the word and voicing gates."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

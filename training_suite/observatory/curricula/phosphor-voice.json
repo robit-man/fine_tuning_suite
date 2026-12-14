@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 600,
+  "revision": 601,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2605,7 +2605,7 @@
       "id": "parity-qualification",
       "title": "Qualify controls across speakers and compare with Eleven v4 and v4 Turbo",
       "status": "waiting",
-      "note": "Five public Eleven v4 affect examples exposed one local collapse. Fury and excitement produced identical PCM through the local lab. All five original local takes are in the authenticated report. The first human affect screen admitted 9 of 30 triplets, below 12. The next 60 triplets are scoring. The original frontend encoded 24 of 27 word-admitted recordings. Six complete fitting scripts await exact native reference capture and word alignment. The 240 registered Infinity Talia provider requests still await an API credential. Blind ratings and physical conversation stay open."
+      "note": "Five public Eleven v4 affect examples exposed one local collapse. Fury and excitement produced identical PCM through the local lab. All five original local takes are in the authenticated report. The first human affect screen admitted 9 of 30 triplets, below 12. The combined source admits 41 of 90 fitting triplets across six readers. Global prosody reached 59/82 against a 75% screen. Word-position readouts reached 58/82 on CTC and 59/82 on Whisper. The original native codec provides 29 complete fitting scripts. The paired frame recovery and native condition fit are queued with a pinned optimizer reader split. The 240 registered Infinity Talia provider requests still await an API credential. Blind ratings and physical conversation stay open."
     },
     {
       "id": "parity-local-delivery",

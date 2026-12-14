@@ -16,9 +16,9 @@ from fit_e2_reference_residual import write_waveform
 from fit_whisper_full_utterance_words import FullAcousticPath, FullWordResidual, prepared_inputs
 from fit_whisper_phone_aligned_mels import read_manifest
 from fit_whisper_same_take import input_rows
-from fit_whisper_waveform_words import anchors, count_reference_words
+from fit_whisper_waveform_words import anchors
 from hift_reference_oracle import sha256
-from training_suite.evals.transcription import word_error_rate
+from training_suite.evals.transcription import word_error_counts
 
 
 UPDATES = 36
@@ -121,7 +121,6 @@ def score(acoustic, model, held, archive, proof_dir, actor):
         end = stock.shape[-1] // 2
         torch.testing.assert_close(model(stock[..., :end]), candidate[..., :end], atol=2e-6, rtol=1e-5)
         values = {}
-        count = count_reference_words(row.text)
         for name, mel in (("stock", stock[0]), ("candidate", candidate[0])):
             pcm, _ = acoustic.render(mel, row.seed)
             if index == 0 and name == "stock":
@@ -130,8 +129,8 @@ def score(acoustic, model, held, archive, proof_dir, actor):
                     raise ValueError(f"Original native stock reconstruction changed for {actor}")
             logits = acoustic.logits(pcm, row)
             decoded = acoustic.processor.tokenizer.decode(logits.argmax(-1).tolist()).strip()
-            values[name] = {"ctc_loss": float(acoustic.loss(logits, row)), "decoded": decoded,
-                            "edits": round(count * word_error_rate(row.text, decoded))}
+            edits, count = word_error_counts(row.text, decoded)
+            values[name] = {"ctc_loss": float(acoustic.loss(logits, row)), "decoded": decoded, "edits": edits}
         measurements.append({"id": row.take.key, "registered_text": row.text, "words": count, "arms": values})
         print(f"Aligned posterior held {actor} {len(measurements)}/{len(held)}", flush=True)
     return measurements

@@ -14,9 +14,9 @@ from fit_e2_reference_residual import load_frozen_decoder, write_waveform
 from fit_paired_whisper_mel import verified_file
 from fit_whisper_phone_aligned_mels import read_manifest
 from fit_whisper_same_take import input_rows
-from fit_whisper_waveform_words import AcousticPath, Window, WordResidual, count_reference_words, initialize_heads
+from fit_whisper_waveform_words import AcousticPath, Window, WordResidual, initialize_heads
 from safetensors.torch import save_file
-from training_suite.evals.transcription import word_error_rate
+from training_suite.evals.transcription import word_error_counts
 
 
 UPDATES = 36
@@ -154,7 +154,6 @@ def fit(acoustic, training, heads, seed, preflight):
 def score(acoustic, model, held, heads, evidence, proofs, actor):
     results = []
     for index, row in enumerate(held):
-        count = count_reference_words(row.text)
         stock, combined = base_mels(row, heads)
         value = combined[None]
         if model(value, 0.) is not value:
@@ -171,8 +170,8 @@ def score(acoustic, model, held, heads, evidence, proofs, actor):
                     raise ValueError(f"Complete native stock PCM changed for {row.take.key}")
             logits = acoustic.logits(audio, row)
             hypothesis = acoustic.processor.tokenizer.decode(logits.argmax(-1).tolist()).strip()
-            arms[name] = {"loss": float(acoustic.loss(logits, row)), "decoded": hypothesis,
-                          "edits": round(count * word_error_rate(row.text, hypothesis))}
+            edits, count = word_error_counts(row.text, hypothesis)
+            arms[name] = {"loss": float(acoustic.loss(logits, row)), "decoded": hypothesis, "edits": edits}
         results.append({"id": row.take.key, "registered_text": row.text, "words": count, "arms": arms})
         print(f"Complete waveform held {actor} {len(results)}/{len(held)}", flush=True)
     return results

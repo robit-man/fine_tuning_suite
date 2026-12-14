@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 797,
+  "revision": 798,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3581,14 +3581,14 @@
       "status": "done",
       "title": "Train word timing from confident original measured-mel speech",
       "estimate_minutes": 6,
-      "note": "Registered 7,532 confident character frames across all 158 fitting utterances. Full held CTC edits fell from 484 to 475 over 2,273 words. Three reader folds improved, two tied and ex02 rose from 100 to 104. Original stock parity verified on all six readers. Peak reserved memory was 7,138 MiB and the GPU 1 scope released."
+      "note": "Registered 7,532 confident character frames across all 158 fitting utterances. Full held CTC edits fell from 484 to 475 over 2,273 words. Three reader folds improved, two tied and ex02 rose from 100 to 104. The −0.40 point cohort change had a descriptive script-cluster interval of −1.87 to +1.05 points. Original stock parity verified on all six readers. Peak reserved memory was 7,138 MiB and the GPU 1 scope released."
     },
     {
       "id": "parity-native-whisper-aligned-transcript-posterior-audio",
-      "status": "running",
+      "status": "failed",
       "title": "Verify aligned-character whisper correction on the two frozen word clocks",
       "estimate_minutes": 7,
-      "note": "All 84 original HiFT waveforms are captured from unchanged stock whisper at the two registered correction strengths. All six stock and prior combined controls matched exactly. The broker accepted the normal retry after the worker exited and GPU 1 released. Both word clocks are running on CPU across 84 new and 42 exact reused inputs each."
+      "note": "All 84 original HiFT waveforms and complete word clocks verified, with six exact stock and prior combined checks. Across 1,330 words, full strength reached 209 CTC and 87 Whisper edits against 219 and 84 stock, and ordered 37/42 against 36/42. Half strength reached 220 and 90 and ordered 36/42. Both still exceeded the human-reference word limits. Chromium verified the 30-track protected report and clipboard link. GPU 1 released after a verified normal broker retry."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

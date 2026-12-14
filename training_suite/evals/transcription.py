@@ -12,7 +12,8 @@ import httpx
 from training_suite.core.config import DEFAULT_OLLAMA_URL
 
 
-def word_error_rate(expected: str, actual: str) -> float:
+def word_error_counts(expected: str, actual: str) -> tuple[int, int]:
+    """Return edit distance and reference length using the same word tokenizer."""
     reference = re.findall(r"\w+", expected.casefold())
     hypothesis = re.findall(r"\w+", actual.casefold())
     if not reference:
@@ -24,7 +25,12 @@ def word_error_rate(expected: str, actual: str) -> float:
             current.append(min(current[-1] + 1, previous[position] + 1,
                                previous[position - 1] + (word != candidate)))
         previous = current
-    return previous[-1] / len(reference)
+    return previous[-1], len(reference)
+
+
+def word_error_rate(expected: str, actual: str) -> float:
+    edits, words = word_error_counts(expected, actual)
+    return edits / words
 
 
 def ollama_transcription_smoke(model: str, *, audio: Path, expected_text: str,

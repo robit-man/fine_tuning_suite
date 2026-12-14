@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from hashlib import sha256
 import math
 from pathlib import Path
-import re
 
 from safetensors.torch import load_file, save_file
 import torch
@@ -22,16 +21,12 @@ from fit_paired_whisper_mel import HOP_SECONDS, verified_file
 from fit_whisper_frame_level import FrameLevel
 from fit_whisper_phone_aligned_mels import read_manifest
 from fit_whisper_same_take import SameTakeResidual, Take, center, input_rows
-from training_suite.evals.transcription import word_error_rate
+from training_suite.evals.transcription import word_error_counts
 
 
 UPDATES = 48
 LEVEL_BOUND = .18
 SHAPE_BOUND = .3
-
-
-def count_reference_words(text):
-    return len(re.findall(r"\w+", text.casefold()))
 
 
 @dataclass
@@ -208,7 +203,6 @@ def evaluate(acoustic, model, held, heads):
     results = []
     for row in held:
         stock, previous = combined(row, heads)
-        count = count_reference_words(row.text)
         assert model(previous[None], 0.).data_ptr() == previous.data_ptr()
         candidate = model(previous[None])[0]
         cut = previous.shape[-1] // 2
@@ -219,8 +213,8 @@ def evaluate(acoustic, model, held, heads):
             audio, _ = acoustic.render(mel, row.seed)
             logits = acoustic.logits(audio, row)
             words = acoustic.processor.tokenizer.decode(logits.argmax(-1).tolist()).strip()
-            arms[name] = {"loss": float(acoustic.loss(logits, row)), "decoded": words,
-                          "edits": round(count * word_error_rate(row.text, words))}
+            edits, count = word_error_counts(row.text, words)
+            arms[name] = {"loss": float(acoustic.loss(logits, row)), "decoded": words, "edits": edits}
         results.append({"id": row.take.key, "registered_text": row.text, "words": count, "arms": arms})
     return results
 

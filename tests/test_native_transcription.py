@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from training_suite.evals.transcription import ollama_transcription_smoke, word_error_rate
+from training_suite.evals.transcription import ollama_transcription_smoke, word_error_counts, word_error_rate
 
 
 @pytest.mark.parametrize("expected,actual,wer", [
@@ -15,6 +15,11 @@ from training_suite.evals.transcription import ollama_transcription_smoke, word_
 ])
 def test_word_error_rate_preserves_order_and_counts_edits(expected, actual, wer):
     assert word_error_rate(expected, actual) == pytest.approx(wer)
+
+
+def test_word_error_counts_uses_the_rate_denominator_for_contractions():
+    assert word_error_counts("It’s time, don’t wait.", "It is time") == (4, 6)
+    assert word_error_rate("It’s time, don’t wait.", "It is time") == pytest.approx(4 / 6)
 
 
 def test_native_asr_sends_recorded_audio_as_multipart_and_checks_words(tmp_path):

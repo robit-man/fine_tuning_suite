@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 829,
+  "revision": 830,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3732,10 +3732,17 @@
     },
     {
       "id": "parity-native-whisper-prompted-independent",
-      "status": "running",
+      "status": "waiting",
       "title": "Qualify both prompted whisper profiles on newly reserved scripts and readers",
       "estimate_minutes": 18,
-      "note": "Registered 128 new scripts, 64 per held Expresso reader, outside previous whisper inventories. Source screening retained 127 original neutral and whisper pairs. CTC completed all 254 source takes. Whisper is measuring the same files. The execution plan and one fixed student checkpoint are pinned before native outputs. The waiting runner starts after admission and requests GPU 1 only after peer placements settle, then scores independent words, graded voicing and speaker identity and builds a blind listening packet."
+      "note": "Both frozen clocks admitted 59 of 127 screened pairs across ex03 and ex04. All 59 stock takes replayed exactly and both GPU 1 scopes released. Across 427 words the existing full profile scored 40 CTC and 20 Whisper edits versus 48 and 20 neutral. It passed the waveform rules and ordered 53/59. The distilled full profile scored 62 and 23, missing the CTC allowance, and ordered 46/59. At full strength CAM++ median paired enrollment similarity declined by 0.0131 for the existing profile and 0.0559 for the distilled profile. The authenticated 30-clip report, Copy share link and 118 blinded comparisons are verified. Independent listener ratings are pending."
+    },
+    {
+      "id": "parity-native-whisper-speaker-retention-fit",
+      "status": "waiting",
+      "title": "Fit strong whisper delivery while preserving the cloned speaker",
+      "estimate_minutes": 10,
+      "note": "Paired development speaker scores sealed for all 110 waveforms. Fitted two centered speaker spectral directions from 288 matched neutral anchors across three fitting voices and 96 scripts, excluding both independently held readers and their scripts. Both candidate projections passed 88 numerical checks for exact zero, packet parity and frame-level gain retention. Native development replay must now check both word clocks, graded voicing and paired speaker identity before another independent qualification."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

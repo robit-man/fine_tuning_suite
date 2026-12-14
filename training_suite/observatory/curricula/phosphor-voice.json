@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 853,
+  "revision": 854,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2837,9 +2837,9 @@
     {
       "id": "parity-native-four-affect-mel-global-fit",
       "title": "Fit each affect against all of its registered fitting pairs",
-      "status": "waiting",
-      "estimate_minutes": 40,
-      "note": "Use one joint gradient over all fitting pairs for each affect, starting from the original guarded condition. Measure the unchanged spectral, opening and full lexical, cursor and stopping objectives at all three strengths before accepting any step. Reuse the fixed step radii and leave the 42 held optimizer pairs and independent cohorts closed. The run is queued behind peer inference placement on GPU 1."
+      "status": "done",
+      "estimate_minutes": 25,
+      "note": "Completed all 75 fitting pairs and all four affect decisions. The happiness update at radius 0.05 passed the unchanged spectral, lexical and timing guards on its 15 pairs and passed the final recheck. Anger, sadness and surprise retained their original guarded controls. GPU 1 released at 15:47 PST."
     },
     {
       "id": "parity-native-four-affect-mel-global-waveform-review",
@@ -2868,8 +2868,14 @@
     {
       "id": "parity-native-four-affect-mel-radius-refinement",
       "title": "Register intermediate fitting steps from measured guard failures",
+      "status": "done",
+      "note": "The sealed fitting receipt placed three anger proposals between approximately 0.01136 and 0.01158 and retained the accepted 0.05 happiness radius. The original data and thresholds are unchanged. The proposed steps still require exact Talker replay."
+    },
+    {
+      "id": "parity-native-four-affect-mel-refined-fit",
+      "title": "Replay refined affect steps through the original Talker",
       "status": "waiting",
-      "note": "Use the sealed whole-affect fitting receipt to locate intervals where adjacent tested steps missed different guards. Preserve the original data and thresholds, keep previously accepted step sizes and propose intermediate sizes for exact Talker replay. The registration reads fitting losses only."
+      "note": "Use only the radii registered from fitting losses and the original guarded warm start. Check all 75 fitting pairs at all three strengths. Wait for the first checkpoint's waveform and qualification workloads to release their GPU scopes, then coordinate new capacity with peer inference."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

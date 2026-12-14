@@ -35,8 +35,12 @@ def stage(args):
                 continue
             actor, style, grade, utterance = match.group("actor", "style", "grade", "utterance")
             first_generic = 31 if style == "neutral" else 21
-            if (1 <= int(utterance) <= 3 or first_generic <= int(utterance) < first_generic + 3) and (
-                    style != "neutral" or grade == "1"):
+            number = int(utterance)
+            if args.remaining_generic:
+                selected = first_generic + 3 <= number < first_generic + 10
+            else:
+                selected = 1 <= number <= 3 or first_generic <= number < first_generic + 3
+            if selected and (style != "neutral" or grade == "1"):
                 index[actor, style, int(grade), int(utterance)].append(name)
     if not index:
         raise ValueError("No eligible new actor and grade slots in the frozen source window")
@@ -75,6 +79,7 @@ def stage(args):
     if not takes:
         raise ValueError("The archive had no candidate recordings at the preregistered slots")
     write_json(root / "takes.json", {"archive_sha256": args.archive_sha256, "label_index_sha256": args.labels_sha256,
+                                      "source_window": "remaining_generic" if args.remaining_generic else "common_and_first_generic",
                                       "excluded_previous_actors": sorted(excluded_actors), "candidate_slots": len(index),
                                       "unresolved_slots": [list(key) for key, names in sorted(index.items()) if len(names) != 1],
                                       "missing_archive_members": sorted(chosen.keys() - found), "rows": takes})
@@ -148,5 +153,8 @@ if __name__ == "__main__":
             sub.add_argument(f"--{field}", type=Path, required=True)
         for field in hashes:
             sub.add_argument(f"--{field}-sha256", required=True)
+        if name == "stage":
+            sub.add_argument("--remaining-generic", action="store_true",
+                             help="Stage generic filenames after the first three slots in each style")
     options = cli.parse_args()
     options.run(options)

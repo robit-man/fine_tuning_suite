@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 836,
+  "revision": 838,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2716,6 +2716,39 @@
       "status": "done",
       "estimate_minutes": 12,
       "note": "Both word clocks scored 513 original WAVs. CTC matched a publisher passage for 66, Whisper for 231, and both agreed on 65. One anger group retained the neutral take and all three acted grades. A private worksheet pairs the three adjacent levels. Independent listener votes remain open."
+    },
+    {
+      "id": "parity-four-affect-mead-remaining-generic",
+      "title": "Recover additional same-script graded affect recordings",
+      "status": "done",
+      "estimate_minutes": 9,
+      "note": "The two pinned word clocks scored all 434 additional original recordings and recognized 26 canonical lines by both clocks. Reconciliation reused 513 existing observations and verified 91 matched takes over 947 recordings. Three newly complete groups use additional audio, two happiness and one surprise, all from one actor. The earlier anger group remains in the record."
+    },
+    {
+      "id": "parity-four-affect-mead-remaining-generic-listening",
+      "title": "Collect blind judgments on the newly matched MEAD grades",
+      "status": "waiting",
+      "note": "The three additional groups supply 12 original 16 kHz clips and nine blind adjacent-grade pairs. Await independent judgments of heard order before using acted grade as intensity supervision. Sadness and broader reader coverage are still open."
+    },
+    {
+      "id": "parity-vocal-effort-calibrated-source",
+      "title": "Acquire speaker-calibrated recordings at four vocal effort levels",
+      "status": "done",
+      "estimate_minutes": 14,
+      "note": "The publisher documentation and 2.4 GB full-band archive passed their checksums. There are 2,499 complete labelled sentence quartets after coalescing one identical label row. One unlabelled take remains outside the fit. Calibrated vocal effort and listener-judged affect have separate evidence."
+    },
+    {
+      "id": "parity-vocal-effort-calibrated-fit",
+      "title": "Fit a control readout for calibrated vocal effort",
+      "status": "done",
+      "estimate_minutes": 10,
+      "note": "The CPU readout used 524 fitting quartets and 150 speaker-, script- and session-disjoint held quartets. Normalized speech features ordered 422/450 measured adjacent differences. Recorded level ordered 449/450 at fixed gain and 350/450 with independent six-decibel gain changes. An actual waveform perturbation changed the normalized readout by under 0.000004 dB across 24 checks. On 32 archived fitting cases, native effort changed less than the human reference in anger, happiness and surprise. Median sadness moved in the opposite direction. This is a control readout and source diagnosis."
+    },
+    {
+      "id": "parity-native-four-affect-effort-targets",
+      "title": "Register original-source effort targets for the next graded affect fit",
+      "status": "done",
+      "note": "The calibrated readout measured 157 original waveforms. All 75 fitting and 42 optimizer-validation source pairs use word-verified neutral and directed takes with the same actor and script. The two optimizer cohorts share neither actors nor scripts. The generated development and reserve cohorts remain outside target construction. The target pack is ready for a native effort-supervised condition fit."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

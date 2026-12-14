@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 618,
+  "revision": 619,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2870,13 +2870,13 @@
       "id": "parity-native-whisper-expanded-packet-paired-fit",
       "title": "Search paired spectral changes for word preservation at both strengths",
       "status": "waiting",
-      "note": "Use the same 77 training scripts, original packet clock, four phonetic and transcript losses and norm limit. Score 72 signed single- and paired-band directions with worst-objective ranking inside each script-disjoint fold. Opened and held recordings stay outside selection."
+      "note": "The scheduled packet fit finished all 77 exact neutral anchors, 77 control-grid rows and four script-disjoint folds. The 0.04-radius candidate passed all four pooled lexical objectives and the correction-norm gate. Its weight digest is verified. The trainer exited and the broker is still resolving the original GPU 1 release."
     },
     {
       "id": "parity-native-whisper-expanded-packet-paired-replay",
       "title": "Check a selected paired-band update with both independent word clocks",
       "status": "waiting",
-      "note": "Wait for an admissible paired-band update and verified GPU release. Replay the unchanged 21-script development panel through the original Talker and score both word clocks against the same guard."
+      "note": "The selected paired-band checkpoint is preserved. The handoff watcher waits for the exact training lease to release, then renders the same 21 previously opened development scripts and runs both independent word clocks against the unchanged guard."
     },
     {
       "id": "voice-evaluation-presentation",

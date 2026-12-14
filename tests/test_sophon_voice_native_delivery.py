@@ -1056,6 +1056,28 @@ def test_whisper_envelope_peak_release_recovers_on_the_same_frame_across_packets
     np.testing.assert_array_equal(released, np.concatenate((first, final)))
 
 
+def test_whisper_nonlinear_export_preserves_scores_across_packet_sizes():
+    import torch
+    from sklearn.preprocessing import StandardScaler
+
+    from fit_whisper_nonlinear_guard import VoicingNet, portable_logits, portable_parameters
+
+    data = np.random.default_rng(14).normal(2., .25, size=(15, 7)).astype(np.float32)
+    scale = StandardScaler().fit(data)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(20)
+        candidate = VoicingNet(7, 8)
+    with torch.no_grad():
+        expected = candidate(torch.from_numpy(scale.transform(data))).numpy()
+
+    exported = portable_parameters(candidate, scale)
+    actual = portable_logits(data, exported)
+    packet_scores = np.concatenate([portable_logits(chunk, exported) for chunk in np.array_split(data, 5)])
+
+    np.testing.assert_allclose(actual, expected, atol=2e-6)
+    np.testing.assert_array_equal(actual, packet_scores)
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

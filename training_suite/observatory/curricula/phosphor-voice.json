@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 700,
+  "revision": 702,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3163,6 +3163,13 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Reproduced every original envelope feature and completed all eight omitted-voice fits. The absolute-floor profile changed 6,200 fourth-voice frames and 1,870 default frames. It raised lowest recall from 90.93% to 95.22% and reduced stable-span switches from 6.72% to 6.54%, while lowest unvoiced protection fell to 44.66% against 66.53% required. The releasing peak reached 41.79% protection. Neither profile advanced."
+    },
+    {
+      "id": "parity-native-whisper-nonlinear-guard",
+      "title": "Fit small nonlinear Whisper voicing guards on the original features",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Reproduced all four original comparison counts and fit both widths on 42,821 frames. The 32-unit guard reached 91.64% lowest voiced recall and 6.38% stable-span switches against 90.93% and 6.72% respectively. Its lowest unvoiced protection was 62.92% against 66.53% required. The 8-unit fit also missed recall. Neither advanced."
     },
     {
       "id": "parity-native-whisper-relative-envelope-fit",

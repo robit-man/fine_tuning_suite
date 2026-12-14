@@ -11,23 +11,44 @@ from nemo.collections.asr.models import ASRModel
 
 from audit_opening_breath import digest, read_pinned, write_json
 from score_native_whisper_transfer import FIT_ARMS, GUARD_ARMS
-from training_suite.evals.transcription import word_error_rate
+from training_suite.evals.transcription import word_error_counts
+
+
+def comparison_rows(args, root):
+    if not args.prompted:
+        decision = read_pinned(root / "pilot-decision.json", args.comparison_sha256)
+        arms = GUARD_ARMS if args.compare_guards else FIT_ARMS
+        levels = ("stock", *(f"{arm}-{strength}" for arm in arms for strength in ("half", "unit")))
+        return levels, decision["rows"], decision["cases"], decision["audio_tracks"]
+    decision = read_pinned(root / "prompted-decision.json", args.comparison_sha256)
+    rendered = read_pinned(root / "rendered.json", decision["render_sha256"])
+    levels = tuple(decision["totals"])
+    native = {row["id"]: row["arms"] for row in rendered["rows"]}
+    rows = []
+    for case in decision["rows"]:
+        key = case["id"]
+        for level, scored in case["arms"].items():
+            original = native[key][level]
+            if any(scored[name] != original[name] for name in ("sha256", "file")):
+                raise ValueError(f"Prompted score lost the original waveform for {key}/{level}")
+            rows.append({"id": f"{key}-{level}", "case": key, "level": level, "text": case["text"], "words": case["words"],
+                         "sha256": original["sha256"], "file": original["file"],
+                         "ctc_edits": scored["edits"]["ctc"], "whisper_edits": scored["edits"]["whisper"]})
+    return levels, rows, decision["prompts"], len(native) * len(levels)
 
 
 def recognize(args):
     root = args.run.resolve(strict=True)
-    decision = read_pinned(root / "pilot-decision.json", args.comparison_sha256)
     if torch.cuda.is_available() or digest(args.model) != args.model_sha256:
         raise ValueError("Use the pinned third recognizer with CUDA disabled")
-    arms = GUARD_ARMS if args.compare_guards else FIT_ARMS
-    levels = ("stock", *(f"{arm}-{strength}" for arm in arms for strength in ("half", "unit")))
-    rows = sorted(decision["rows"], key=lambda row: (row["case"], row["level"]))
+    levels, rows, planned_cases, planned_tracks = comparison_rows(args, root)
+    rows = sorted(rows, key=lambda row: (row["case"], row["level"]))
     cases = defaultdict(set)
     for row in rows:
         if row["level"] in cases[row["case"]]:
             raise ValueError(f"Repeated waveform arm for {row['case']}")
         cases[row["case"]].add(row["level"])
-    if (len(rows) != decision["audio_tracks"] or len(cases) != decision["cases"]
+    if (len(rows) != planned_tracks or len(cases) != planned_cases
             or any(takes != set(levels) for takes in cases.values())):
         raise ValueError("The independent recognizer requires all strengths for every case")
 
@@ -52,8 +73,10 @@ def recognize(args):
             for row, prediction, path in zip(batch, transcripts, paths, strict=True):
                 text = prediction if isinstance(prediction, str) else prediction.text
                 result = {key: row[key] for key in ("id", "case", "level", "words", "sha256", "ctc_edits", "whisper_edits")}
-                result.update(reference=row["text"], transcript=text, resampled_sha256=digest(path),
-                              parakeet_edits=round(row["words"] * word_error_rate(row["text"], text)))
+                errors, words = word_error_counts(row["text"], text)
+                if words != row["words"]:
+                    raise ValueError(f"Word denominator changed for {row['id']}")
+                result.update(reference=row["text"], transcript=text, resampled_sha256=digest(path), parakeet_edits=errors)
                 results.append(result)
                 progress.write(json.dumps(result) + "\n")
                 progress.flush()
@@ -73,5 +96,7 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
     for name in ("comparison", "model"):
         cli.add_argument(f"--{name}-sha256", required=True)
-    cli.add_argument("--compare-guards", action="store_true")
+    cohort = cli.add_mutually_exclusive_group()
+    cohort.add_argument("--compare-guards", action="store_true")
+    cohort.add_argument("--prompted", action="store_true", help="Use the pinned native prompted comparison")
     recognize(cli.parse_args())

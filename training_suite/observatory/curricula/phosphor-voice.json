@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 834,
+  "revision": 835,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3746,10 +3746,16 @@
     },
     {
       "id": "parity-native-whisper-speaker-retention-independent",
-      "status": "waiting",
+      "status": "failed",
       "title": "Qualify the frozen norm-matched whisper on new source pairs",
       "estimate_minutes": 12,
-      "note": "Both human word clocks scored all 66 source clips and admitted 13 of 33 previously unopened scripts. The replay runner verified the frozen profile, basis, five waveform arms and both-strength paired clone margin. The original student registration and panel reproduced. CPU verification checked candidate digest refusal and passing and failing report outcomes. The 65 native waveform jobs await a scoped GPU 1 window while Adjacent transcription retries its consumer startup. The broader independent listening gate remains open."
+      "note": "All 65 original waveforms and 13 exact neutral controls verified. Both GPU 1 scopes released. Across 95 words, neutral scored 13 CTC and 3 Whisper edits, existing full scored 14 and 5, and projected full scored 11 and 13. Both missed the registered full-strength word gate. Projection ordered 12/13 against 10/13 existing and passed the paired clone threshold at both strengths. Its full-strength median similarity to the enrollment improved by 0.0040 over existing, with a script interval spanning zero. Parakeet counted 4 full-strength edits versus 5 neutral and decoded the largest Whisper outlier exactly. The authenticated report includes all three clocks and preserves the original miss."
+    },
+    {
+      "id": "parity-native-whisper-speaker-retention-listening",
+      "status": "waiting",
+      "title": "Collect blind listener judgments on supplemental whisper",
+      "note": "The verified authenticated report has 30 original-level examples and a separate 26-pair blinded worksheet. The automatic word clocks disagree on specific full-strength utterances, so listen for word clarity alongside whisper strength and naturalness. Independent ratings, broader held evaluation and deployed voice remain open."
     },
     {
       "id": "parity-native-whisper-long-reader-word-clocks",

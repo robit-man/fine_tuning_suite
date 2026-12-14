@@ -177,6 +177,29 @@ def build(work, manifest):
                 document["metrics"].append({"name": f"Median enrollment change at {level} strength", "group": GROUPS[profile],
                     "detail": "Paired CAM++ cosine difference from the original neutral waveform.",
                     "candidate": {"value": {"source": "identity", "pointer": f"/summary/{profile}_{level}/median_delta"}}})
+    diagnostic_dir = work / "independent-word-diagnostic"
+    if (diagnostic_dir / "evidence.sha256").is_file():
+        diagnostic_path = diagnostic_dir / "word-attribution.json"
+        diagnostic = read_manifest(diagnostic_path, diagnostic_dir / "evidence.sha256")
+        if (diagnostic["comparison_sha256"] != digest(result) or diagnostic["cases"] != score["prompts"]
+                or diagnostic["tracks"] != score["prompts"] * len(labels)
+                or diagnostic["edits"].keys() != labels.keys()
+                or any(entry["words"] != score["words"] for entry in diagnostic["edits"].values())):
+            raise ValueError("The diagnostic recognizer must cover the complete scored native comparison")
+        document["sources"]["diagnostic"] = {"path": str(diagnostic_path.relative_to(work)),
+                                              "sha256": digest(diagnostic_path), "label": "Parakeet word diagnostic"}
+        document["method"].append("Parakeet independently decoded every original waveform after 16 kHz resampling. "
+                                  "The registered word gate uses CTC and Whisper ASR.")
+
+        def parakeet(arm):
+            return {"value": {"source": "diagnostic", "pointer": f"/edits/{arm}/parakeet_edits"},
+                    "denominator": pointer("/words")}
+
+        for profile in score["decisions"]:
+            for level in ("half", "full"):
+                document["metrics"].append({"name": f"Parakeet word edits at {level} strength",
+                    "group": GROUPS[profile], "detail": "Independent diagnostic on the same pinned PCM.",
+                    "baseline": parakeet("stock"), "candidate": parakeet(f"{profile}_{level}")})
     if independent and (work / "blind-review-receipt.json").is_file():
         review = work / "blind-review-receipt.json"
         document["listening_reviews"] = [{"id": "prompted-whisper-blind", "title": "Blind whisper comparison",

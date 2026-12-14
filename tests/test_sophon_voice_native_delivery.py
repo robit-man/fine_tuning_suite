@@ -1472,10 +1472,26 @@ def test_native_affect_transfer_requires_the_same_passing_frozen_fit():
                 "fit_sha256": "fit", "condition_sha256": "condition", "hold_sha256": "hold", "reserve_audio_read": False}
     verify_development(decision, "hold", "fit", "condition")
     with pytest.raises(ValueError, match="sealed passing development"):
+        verify_development(decision, "hold", "fit", "condition", "calibrated")
+    decision["strength_schedule_sha256"] = "calibrated"
+    verify_development(decision, "hold", "fit", "condition", "calibrated")
+    del decision["strength_schedule_sha256"]
+    with pytest.raises(ValueError, match="sealed passing development"):
         verify_development(decision, "hold", "fit", "different-condition")
     decision["gates"]["ctc_words"] = False
     with pytest.raises(ValueError, match="sealed passing development"):
         verify_development(decision, "hold", "fit", "condition")
+
+
+def test_native_affect_applied_gain_keeps_registered_requested_arms():
+    from score_native_delivery import delivery_strength
+
+    registration = {"effective_percent_by_direction": {"anger": [0, 25, 75, 175],
+                                                         "surprise": [0, 75, 125, 150]}}
+    assert delivery_strength({}, "anger", "100") == 1
+    assert delivery_strength(registration, "anger", "100") == .75
+    assert delivery_strength(registration, "surprise", "100") == 1.25
+    assert delivery_strength(registration, "surprise", "0") == 0
 
 
 def test_native_affect_transfer_excludes_the_enrollment_script(frozen_affect_cohort):

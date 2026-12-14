@@ -12,6 +12,10 @@ name=development
 if [[ ${4:-} != --render ]]; then name=${7:-development}; fi
 stage=parity-native-four-affect-$name
 owner=phosphor-voice-esd-four-affect-$name
+if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
+    owner=$owner-calibrated
+    stage=parity-native-four-affect-calibrated-$name
+fi
 export PYTHONPATH="$PWD/experiments/sophon-voice:$PWD:/eval/fine-tuning-suite/sophon-omni-native/dependencies/native-runtime"
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
 sha() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -24,6 +28,9 @@ first=${styles[0]}
 
 if [[ ${4:-} == --render ]]; then
     verify_plan
+    jq -e --slurpfile access "$out/access.json" '
+        .strength_schedule_sha256 == $access[0].strength_schedule_sha256
+        and .effective_percent_by_direction == $access[0].effective_percent_by_direction' "$out/registration.json" >/dev/null
     gpu=$5 mib=$6
     audit=/eval/fine-tuning-suite/sophon-voice/receipts/native-latent-scheduled-replay.mX6V5y/audit.json
     seed=$(jq -er '.seed' "$hold")
@@ -43,7 +50,10 @@ if [[ ${4:-} == --render ]]; then
         fi
         mkdir -p "$out/candidate/$style"
         for arm in "${arms[@]}"; do
-            strength=$(jq -nr --argjson arm "$arm" '$arm / 100')
+            strength=$(jq -er --arg style "$style" --argjson arm "$arm" '
+                if .effective_percent_by_direction then
+                    .effective_percent_by_direction[$style][([0,50,100,150]|index($arm))] / 100
+                else $arm / 100 end' "$out/registration.json")
             "$native" -u "$out/native-entry.py" experiments/sophon-voice/capture_native_delivery.py "${args[@]}" \
                 --summary "$fit/fit/summary.json" --summary-sha256 "$(sha "$fit/fit/summary.json")" \
                 --style "$style" --strength "$strength" --out "$out/candidate/$style/$arm"
@@ -101,6 +111,22 @@ measure() {
 }
 qualify=("$cpu" experiments/sophon-voice/qualify_native_affect.py)
 cohort_args=(--out "$out" --hold "$hold" --cohort "$name")
+schedule_args=()
+if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
+    obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=waiting "resources=path:$out" \
+        'log=Wait for the sealed fitting-only strength and word decisions before opening this cohort.'
+    while systemctl --user is-active --quiet phosphor-voice-four-affect-strength-word-check.service; do sleep 15; done
+    schedule=$AFFECT_STRENGTH_CHECK/affect-strength-schedule.json
+    if [[ ! -s $schedule ]]; then
+        obs "$owner" curriculum=phosphor-voice "stage=$stage" kind=eval status=skipped \
+            'log=Fitting-only calibration did not seal a passing strength schedule. This cohort remains unopened.'
+        exit 0
+    fi
+    sha256sum --strict --status -c "$AFFECT_STRENGTH_CHECK/evidence.sha256"
+    schedule_pin=$(sha "$schedule")
+    rg -Fxq -- "$schedule_pin  $schedule" "$AFFECT_STRENGTH_CHECK/evidence.sha256"
+    schedule_args=(--strength-schedule "$schedule" --strength-schedule-sha256 "$schedule_pin")
+fi
 if [[ $name == reserve ]]; then
     [[ -n $development ]] || { echo 'Reserve evaluation requires a development receipt directory.' >&2; exit 2; }
     cohort_args+=(--development "$development")
@@ -133,7 +159,7 @@ if [[ $mode != --score-only ]]; then
     fi
     condition=$(jq -er '.best.condition_sha256' "$fit/fit/summary.json")
     rg -Fxq -- "$condition  $fit/fit/conditions.safetensors" "$fit/fit-evidence.sha256"
-    "${qualify[@]}" ready "${cohort_args[@]}" --fit "$fit" --source "$source_dir/four-affect-targets.json"
+    "${qualify[@]}" ready "${cohort_args[@]}" "${schedule_args[@]}" --fit "$fit" --source "$source_dir/four-affect-targets.json"
     obs "$owner" status=running "resources=cpu,path:$out" "log=Checkpoints and cohort release verified. Read only the registered $name takes."
     measure human-references "Capture exact frozen human $name references" "$reference_takes" human/capture.log \
         '^progress (?P<done>[0-9]+)/(?P<total>[0-9]+) ' python3 -u experiments/sophon-voice/capture_native_affect_references.py \

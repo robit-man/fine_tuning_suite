@@ -27,6 +27,8 @@ if [[ ${4:-} == --render ]]; then
     sha256sum --strict --status -c "$run/access.sha256"
     voice=$5 gpu=$6 mib=$7
     out=$run/$voice/evaluation
+    jq -e --arg voice "$voice" --arg pin "$(sha "$out/registration.json")" \
+        '.receipts[$voice].registration_sha256 == $pin' "$run/access.json" >/dev/null
     fit_path=$out/transfer-fit/fit/summary.json
     model=$(voice_value "$voice" model)
     audit=$(voice_value "$voice" audit)
@@ -48,7 +50,10 @@ if [[ ${4:-} == --render ]]; then
         fi
         mkdir -p "$out/candidate/$style"
         for arm in "${arms[@]}"; do
-            strength=$(jq -nr --argjson arm "$arm" '$arm / 100')
+            strength=$(jq -er --arg style "$style" --argjson arm "$arm" '
+                if .effective_percent_by_direction then
+                    .effective_percent_by_direction[$style][([0,50,100,150]|index($arm))] / 100
+                else $arm / 100 end' "$out/registration.json")
             "${capture[@]}" "${args[@]}" --summary "$fit_path" --summary-sha256 "$fit_pin" \
                 --style "$style" --strength "$strength" --out "$out/candidate/$style/$arm"
             completed=$((completed+n))

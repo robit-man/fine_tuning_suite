@@ -62,16 +62,17 @@ def freeze(out, hold, name="development"):
     })
 
 
-def verify_development(decision, hold_pin, fit_pin, condition):
+def verify_development(decision, hold_pin, fit_pin, condition, schedule_pin=None):
     required = {"strength_order", "zero_pcm", "whisper_words", "ctc_words"}
     if (decision["passed_development_screen"] is not True or decision["gates"].keys() != required
             or any(decision["gates"][gate] is not True for gate in required)
             or decision["fit_sha256"] != fit_pin or decision["hold_sha256"] != hold_pin
-            or decision["condition_sha256"] != condition or decision["reserve_audio_read"] is not False):
+            or decision["condition_sha256"] != condition or decision["reserve_audio_read"] is not False
+            or decision.get("strength_schedule_sha256") != schedule_pin):
         raise ValueError("A sealed passing development decision for this condition and panel is required")
 
 
-def verify_release(development, hold_pin, fit_pin, condition):
+def verify_release(development, hold_pin, fit_pin, condition, schedule_pin=None):
     seal = development / "qualification.sha256"
     decision_path = development / "decision.json"
     matches = [checksum for line in seal.read_text().splitlines()
@@ -79,11 +80,29 @@ def verify_release(development, hold_pin, fit_pin, condition):
     if len(matches) != 1:
         raise ValueError("The development qualification must seal exactly one decision")
     evidence = read_pinned(decision_path, matches[0])
-    verify_development(evidence, hold_pin, fit_pin, condition)
+    verify_development(evidence, hold_pin, fit_pin, condition, schedule_pin)
     return matches[0]
 
 
-def ready(out, hold, fit, source, name="development", development=None):
+def released_schedule(path, pin, plan, hold_pin, fit_pin, condition_pin):
+    schedule = read_pinned(path, pin)
+    acoustic = read_pinned(path.parent.parent / "calibration.json", schedule["acoustic_sha256"])
+    words = read_pinned(path.parent / "decision.json", schedule["word_decision_sha256"])
+    matrix = schedule["effective_percent_by_direction"]
+    if (schedule["fit"]["sha256"] != fit_pin or schedule["conditions"]["sha256"] != condition_pin
+            or schedule["hold"]["sha256"] != hold_pin or not acoustic["training_acoustic_gate_passed"]
+            or not words["fitting_word_gate_passed"] or set(matrix) != set(plan["styles"])
+            or schedule["requested_percent"] != [int(arm) for arm in LEVELS]):
+        raise ValueError("The calibrated schedule must match the passing fitting gates, hold and selected fit")
+    for style, levels in matrix.items():
+        if (len(levels) != len(LEVELS) or levels[0] != 0 or levels[-1] > 200
+                or any(type(gain) is not int for gain in levels) or sorted(set(levels)) != levels
+                or levels != [int(gain) for gain in acoustic["by_style"][style]["proposed_schedule"]]):
+            raise ValueError(f"Invalid or changed native strength schedule for {style}")
+    return {"strength_schedule_sha256": pin, "effective_percent_by_direction": matrix}
+
+
+def ready(out, hold, fit, source, name="development", development=None, schedule=None, schedule_pin=None):
     plan = load(hold)
     cases = cohort(plan, name)
     registration = load(fit / "registration.json")
@@ -97,12 +116,12 @@ def ready(out, hold, fit, source, name="development", development=None):
         raise ValueError("The selected condition does not match the frozen holdout and optimizer")
     hold_pin = digest(hold)
     fit_pin = digest(fit / "fit/summary.json")
-    release = {}
+    release = released_schedule(schedule, schedule_pin, plan, hold_pin, fit_pin, condition_pin) if schedule else {}
     if name == "reserve":
         if development is None:
             raise ValueError("Reserve access requires the sealed development receipt")
-        release = {"development": str(development),
-                   "development_decision_sha256": verify_release(development, hold_pin, fit_pin, condition_pin)}
+        release.update(development=str(development), development_decision_sha256=verify_release(
+            development, hold_pin, fit_pin, condition_pin, schedule_pin))
     held_actors = {row["speaker"] for rows in plan["cohorts"].values() for row in rows}
     held_scripts = {row["script_sha256"] for rows in plan["cohorts"].values() for row in rows}
     fit_train_actors = {registration["links"][key]["speaker_id"] for key in registration["groups"]["train"]}
@@ -156,9 +175,10 @@ def bind(out, hold, name="development"):
         raise ValueError("The matched development audio inventory is incomplete")
     write_json(out / "human-corpus.json", {"samples": manifest})
     panel_pin = digest(out / "panel.json")
+    schedule = {key: access[key] for key in ("strength_schedule_sha256", "effective_percent_by_direction") if key in access}
     write_json(out / "registration.json", {
         "scope": f"Fresh matched native component {name}", "seed": plan["seed"], "hold_sha256": digest(hold),
-        "human_split": split, "cohort": name,
+        "human_split": split, "cohort": name, **schedule,
         "source_manifest_sha256": digest(out / "human-corpus.json"),
         "target_source_sha256": digest(out / "training-features.json"),
         "by_style": {style: {"panel": "panel.json", "sha256": panel_pin, "level_panel": "panel.json",
@@ -214,16 +234,20 @@ def decide(out, hold, fit, name="development"):
     fit_file = fit / "fit/summary.json"
     fit_pin = digest(fit_file)
     access = load(out / "access.json")
+    panel = load(out / "registration.json")
     if (access.get("cohort", "development") != name or wave["fit_sha256"] != fit_pin
             or access["hold_sha256"] != digest(hold) or access["fit_sha256"] != fit_pin
+            or any(panel.get(key) != access.get(key)
+                   for key in ("strength_schedule_sha256", "effective_percent_by_direction"))
             or wave["registration_sha256"] != digest(out / "registration.json")):
         raise ValueError("The waveform score belongs to a different selected fit or held panel")
-    release = {}
+    schedule_pin = access.get("strength_schedule_sha256")
+    release = {"strength_schedule_sha256": schedule_pin} if schedule_pin is not None else {}
     if name == "reserve":
-        prior = verify_release(Path(access["development"]), digest(hold), fit_pin, access["condition_sha256"])
+        prior = verify_release(Path(access["development"]), digest(hold), fit_pin, access["condition_sha256"], schedule_pin)
         if prior != access["development_decision_sha256"]:
             raise ValueError("The reserve decision must retain its original development release")
-        release = {"development_decision_sha256": prior}
+        release["development_decision_sha256"] = prior
     gates, by_style = evaluate(plan, wave, ctc, name)
     write_json(out / "decision.json", {"gates": gates, f"passed_{name}_screen": all(gates.values()),
                "cohort": name, "component_only": True, "reserve_audio_read": name == "reserve",
@@ -235,6 +259,7 @@ def decide(out, hold, fit, name="development"):
 
 def manifest(out, plan, fit_file, wave, ctc, name="development"):
     root = fit_file.parent.parent.parent
+    schedule = load(out / "registration.json").get("effective_percent_by_direction")
 
     def point(source, pointer):
         return {"source": source, "pointer": pointer}
@@ -271,7 +296,10 @@ def manifest(out, plan, fit_file, wave, ctc, name="development"):
             take = row["lexical"][arm]
             phase = "stock" if arm == "stock" else "candidate"
             path = out / phase / style / arm / f"{case}.wav"
-            tracks.append({"label": "Original Talker" if arm == "stock" else f"Strength {int(arm) / 100:g}",
+            label = "Original Talker" if arm == "stock" else f"Strength {int(arm) / 100:g}"
+            if schedule is not None and arm != "stock":
+                label += f" (applied gain {schedule[style][LEVELS.index(arm)] / 100:g})"
+            tracks.append({"label": label,
                            "path": path.relative_to(root).as_posix(), "sha256": take["waveform_sha256"],
                            "transcript": take["transcript"], "transcript_source": "Automatic Whisper transcript"})
         examples.append({"id": f"{style}-{case}", "reference": row["lexical"]["stock"]["reference"],
@@ -302,10 +330,15 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path)
     parser.add_argument("--cohort", choices=("development", "reserve"), default="development")
     parser.add_argument("--development", type=Path)
+    parser.add_argument("--strength-schedule", type=Path)
+    parser.add_argument("--strength-schedule-sha256")
     args = parser.parse_args()
     if (args.step in ("ready", "decide") and args.fit is None) or (args.step == "ready" and args.source is None):
         parser.error("This step requires its fit or acoustic source receipt")
-    actions = {"freeze": (freeze, (args.cohort,)), "ready": (ready, (args.fit, args.source, args.cohort, args.development)),
+    if bool(args.strength_schedule) != bool(args.strength_schedule_sha256):
+        parser.error("Supply the calibrated schedule and its pinned digest together")
+    actions = {"freeze": (freeze, (args.cohort,)), "ready": (ready, (args.fit, args.source, args.cohort, args.development,
+               args.strength_schedule, args.strength_schedule_sha256)),
                "bind": (bind, (args.cohort,)), "decide": (decide, (args.fit, args.cohort))}
     action, inputs = actions[args.step]
     action(args.out, args.hold, *inputs)

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import fcntl
 from hashlib import sha256
 import http.client
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,7 @@ CAPTURE_TIMEOUT = 90
 STOP_STATUSES = {401, 402, 403, 404, 429}
 
 
-def prepare(path, expected, route):
+def prepare(path, expected, route, *, pronunciation_bindings=None):
     data = path.read_bytes()
     if sha256(data).hexdigest() != expected:
         raise ValueError("reference request registration digest mismatch")
@@ -34,7 +35,7 @@ def prepare(path, expected, route):
     for key in registration["cases"]:
         if not re.fullmatch(r"[a-z0-9-]+", key):
             raise ValueError(f"invalid registered case name {key!r}")
-    return reference_requests(registration, expected, route)
+    return reference_requests(registration, expected, route, pronunciation_bindings=pronunciation_bindings)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -82,12 +83,17 @@ def capture_websocket(endpoint, voice, key, settings, inputs, started):
     from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
     from websockets.sync.client import connect
 
-    url = f"{endpoint}?{urlencode({**settings, 'output_format': OUTPUT_FORMAT})}"
+    handshake = dict(settings)
+    dictionaries = handshake.pop("pronunciation_dictionary_locators", None)
+    url = f"{endpoint}?{urlencode({**handshake, 'output_format': OUTPUT_FORMAT})}"
+    initialize = {"voices": [voice]}
+    if dictionaries is not None:
+        initialize["pronunciation_dictionary_locators"] = dictionaries
     pcm = bytearray()
     first_ms = last_ms = None
     try:
         with connect(url, additional_headers={"xi-api-key": key}, open_timeout=15, close_timeout=5) as connection:
-            connection.send(json.dumps({"voices": [voice]}))
+            connection.send(json.dumps(initialize))
             connection.send(json.dumps({"inputs": inputs}))
             connection.send(json.dumps({"close_socket": True}))
             while (remaining := started + CAPTURE_TIMEOUT - time.monotonic()) > 0:
@@ -122,6 +128,8 @@ def capture_websocket(endpoint, voice, key, settings, inputs, started):
 
 def capture_pcm(opener, voice, plan, key, payload):
     settings = {"model_id": payload["model_id"], "language_code": payload["language_code"]}
+    if "pronunciation_dictionary_locators" in payload:
+        settings["pronunciation_dictionary_locators"] = payload["pronunciation_dictionary_locators"]
     inputs = [{"text": payload["text"], "voice_id": voice}]
     started = time.monotonic()
     if plan["transport"] == "websocket":
@@ -150,7 +158,46 @@ def read_subset(path, expected, plan):
     return selection["cases"]
 
 
-def capture(plan, voice, out, key, *, resume=False, cases=None):
+def reuse_references(paths, out, index, requests):
+    """Carry forward original PCM for exactly the same recorded request."""
+    accepted = {}
+    waveforms = {}
+    for path in paths:
+        raw = path.read_bytes()
+        previous = json.loads(raw)
+        fields = ("registration_sha256", "route", "model_id", "output_format", "transport", "endpoint", "voice_id")
+        if any(previous.get(field) != index[field] for field in fields):
+            raise ValueError(f"Reusable captures must match the reference route, panel and voice: {path}")
+        recorded_plan = path.with_name("request-plan.json").read_bytes()
+        if sha256(recorded_plan).hexdigest() != previous["request_plan_sha256"]:
+            raise ValueError(f"Reusable capture request plan digest mismatch: {path}")
+        archived = {row["case"]: row for row in json.loads(recorded_plan)["requests"]}
+        for row in previous["attempts"]:
+            case = row["case"]
+            if case in accepted or "error" in row:
+                continue
+            source, target = archived.get(case), requests.get(case)
+            if source is None or (row["text"], row["controls"]) != (source["text"], source["payload"]):
+                raise ValueError(f"Reusable capture controls changed: {case}")
+            if target is None or (row["text"], row["controls"]) != (target["text"], target["payload"]):
+                continue
+            name = f"audio/{case}.wav"
+            if row["file"] != name or not row.get("captured_at"):
+                raise ValueError(f"Reusable capture WAV provenance is incomplete: {case}")
+            data = (path.parent / name).read_bytes()
+            if sha256(data).hexdigest() != row["sha256"]:
+                raise ValueError(f"Reusable capture PCM digest mismatch: {case}")
+            with wave.open(BytesIO(data), "rb") as pcm:
+                if (pcm.getframerate(), pcm.getnchannels(), pcm.getsampwidth()) != (24000, 1, 2):
+                    raise ValueError(f"Reusable capture PCM format mismatch: {case}")
+            waveforms[name] = data
+            accepted[case] = {**row, "reused_index_sha256": sha256(raw).hexdigest()}
+    for name, data in waveforms.items():
+        (out / name).write_bytes(data)
+    return [accepted[case] for case in requests if case in accepted]
+
+
+def capture(plan, voice, out, key, *, resume=False, cases=None, reuse_from=()):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", voice):
         raise ValueError("reference capture requires an explicit ElevenLabs voice ID")
     registered = {item["case"] for item in plan["requests"]}
@@ -160,6 +207,8 @@ def capture(plan, voice, out, key, *, resume=False, cases=None):
     blocked = [item["case"] for item in plan["requests"] if item["case"] in selected and item.get("blocked_reason")]
     if blocked:
         raise ValueError(f"Provider pronunciation controls are pending for {', '.join(blocked)}")
+    if resume and reuse_from:
+        raise ValueError("Import original captures when creating the new reference receipt")
     if not resume:
         out.mkdir(mode=0o700)
     with (out / ".capture.lock").open("a") as lock:
@@ -167,10 +216,10 @@ def capture(plan, voice, out, key, *, resume=False, cases=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ValueError("reference capture is already running in this directory") from error
-        return capture_locked(plan, voice, out, key, resume, selected)
+        return capture_locked(plan, voice, out, key, resume, selected, reuse_from)
 
 
-def capture_locked(plan, voice, out, key, resume, selected):
+def capture_locked(plan, voice, out, key, resume, selected, reuse_from=()):
     plan_path = out / "request-plan.json"
     path = out / "audio-index.json"
     if resume:
@@ -190,7 +239,7 @@ def capture_locked(plan, voice, out, key, resume, selected):
             raise ValueError("reference capture index changed its plan, voice or model")
         attempts = stored["attempts"]
     else:
-        attempts = []
+        attempts = reuse_references(reuse_from, out, index, requests)
     positions = {}
     for position, row in enumerate(attempts):
         case = row["case"]
@@ -290,13 +339,25 @@ def main():
     parser.add_argument("--resume", action="store_true", help="Retry failed and missing cases in the same capture")
     parser.add_argument("--case-subset", type=Path, help="Limit this capture to a registered case selection JSON file")
     parser.add_argument("--case-subset-sha256", help="Expected SHA-256 of the case selection JSON")
+    parser.add_argument("--pronunciation-bindings", type=Path, help="Reviewed versioned dictionary bindings JSON")
+    parser.add_argument("--pronunciation-bindings-sha256")
+    parser.add_argument("--reuse-from", type=Path, action="append", default=[],
+                        help="Import matching original PCM from an existing reference audio index")
     args = parser.parse_args()
     if bool(args.case_subset) != bool(args.case_subset_sha256):
         parser.error("--case-subset and --case-subset-sha256 are required together")
-    plan = prepare(args.registration, args.registration_sha256, args.route)
+    if bool(args.pronunciation_bindings) != bool(args.pronunciation_bindings_sha256):
+        parser.error("--pronunciation-bindings and its SHA-256 are required together")
+    bindings = None
+    if args.pronunciation_bindings:
+        source = args.pronunciation_bindings.read_bytes()
+        if sha256(source).hexdigest() != args.pronunciation_bindings_sha256:
+            parser.error("pronunciation bindings digest mismatch")
+        bindings = json.loads(source)
+    plan = prepare(args.registration, args.registration_sha256, args.route, pronunciation_bindings=bindings)
     if args.operation == "plan":
-        if args.resume or args.case_subset:
-            parser.error("--resume and --case-subset require capture")
+        if args.resume or args.case_subset or args.reuse_from:
+            parser.error("--resume, --case-subset and --reuse-from require capture")
         with args.out.open("x") as stream:
             stream.write(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
         return 0
@@ -313,7 +374,8 @@ def main():
     if not key or not args.voice_id:
         parser.error("capture requires an ElevenLabs API key and an explicit reference voice ID")
     cases = read_subset(args.case_subset, args.case_subset_sha256, plan) if args.case_subset else None
-    return 0 if capture(plan, args.voice_id, args.out, key, resume=args.resume, cases=cases) else 1
+    return 0 if capture(plan, args.voice_id, args.out, key, resume=args.resume, cases=cases,
+                        reuse_from=args.reuse_from) else 1
 
 
 if __name__ == "__main__":

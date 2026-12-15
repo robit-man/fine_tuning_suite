@@ -7,6 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from fit_graded_lexical_rehearsal import contributing_code_mask
+from fit_graded_order import strength_objective
 from score_native_grade_response import compare
 
 
@@ -68,3 +69,16 @@ def test_lexical_code_targets_include_projection_context_and_dropped_tokens():
     mask = contributing_code_mask(engine, projection, (0, 10, 6, 7), "cpu")
     # The emitted positions are 24, 26 and 27. Position 25 still conditions neighbors.
     assert mask.nonzero().flatten().tolist() == list(range(22, 31))
+
+
+def test_order_loss_requires_reference_magnitude_and_adjacent_progression():
+    endpoints = torch.tensor([[[1.5, 0., 0.], [3., 0., 0.]]])
+    steps = torch.tensor([.5, .25, .25])
+    ordered = torch.tensor([[[1.5, 0., 0.]], [[2.25, 0., 0.]], [[3., 0., 0.]]])
+    exact, measured = strength_objective(ordered, endpoints, steps)
+    weak, _ = strength_objective(ordered * .1, endpoints, steps)
+    reversed_order, _ = strength_objective(ordered.flip(0), endpoints, steps)
+    torch.testing.assert_close(measured, steps)
+    assert exact == 0
+    assert weak > exact
+    assert reversed_order > weak

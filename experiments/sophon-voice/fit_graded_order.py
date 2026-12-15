@@ -1,0 +1,245 @@
+"""Fit the adjacent native delivery steps with paired acoustic and lexical supervision."""
+
+from argparse import ArgumentParser
+from collections import Counter, defaultdict
+from pathlib import Path
+from random import Random
+from types import SimpleNamespace
+
+import numpy as np
+from safetensors.torch import load_file, save_file
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from audit_opening_breath import digest, read_pinned, write_json
+from capture_native_word_mels import load_audited_engine
+from fit_e2_reference_residual import differentiate_chunk
+from fit_graded_lexical_rehearsal import acoustic_groups, capture_assets, generated_example, lexical_loss
+from fit_graded_native_delivery import expected_rate, periodicity, prepare
+from fit_laugh_text_trajectory import log_pitch, predicted_frames
+from fit_talker_code_targets import emit
+from native_hift_replay import render_with_excitation
+
+
+class GradeKnots(nn.Module):
+    """Share a trainable correction basis across style directions and strengths."""
+
+    def __init__(self, initial, rank=12):
+        super().__init__()
+        self.register_buffer("initial", initial)
+        self.coefficients = nn.Parameter(torch.zeros(*initial.shape[:2], rank, device=initial.device))
+        self.basis = nn.Parameter(torch.empty(rank, initial.shape[-1], device=initial.device))
+        nn.init.normal_(self.basis, std=.35)
+
+    def forward(self, index, knot):
+        return self.initial[index, knot] + .12 * (self.coefficients[index, knot] @ self.basis).tanh()
+
+    def condition(self, index, blend, amplitude):
+        left = min(int(2 * blend), 1)
+        return amplitude * torch.lerp(self(index, left), self(index, left + 1), 2 * blend - left)
+
+
+def read_order(rows, permitted):
+    groups = defaultdict(list)
+    for row in rows:
+        if row["script"] not in permitted:
+            raise ValueError("An order label entered from a protected or unregistered script")
+        if not row["use_for_order"]:
+            continue
+        steps = np.asarray(row["training_steps"], dtype=float)
+        if steps.shape != (3,) or not np.isfinite(steps).all() or (steps <= 0).any() or not np.isclose(steps.sum(), 1.):
+            raise ValueError("The order targets must follow the registered increasing progression")
+        groups[row["script"], row["style"]].append(steps)
+    return {key: np.mean(values, axis=0) for key, values in groups.items()}
+
+
+def delivery_shift(engine, core, sample, condition):
+    voice = condition if sample.voice is None else sample.voice + condition
+    predicted, advance, stop = predicted_frames(
+        engine, core, sample.frames, sample.memory, sample.clock, voice, training=True
+    )
+    native_frames, native_advance, native_stop = sample.stock
+    logits, mu, _ = emit(core.m2, sample.frames + (predicted - native_frames), len(sample.code_reference))
+    blocks = list(sample.mels)
+    for index, stream, anchor in sample.streams:
+        start = index * stream.ch
+        updated = differentiate_chunk(stream, mu[None, :, start:start + blocks[index].shape[-1]], recompute=True)
+        blocks[index] = blocks[index] + (updated - anchor)
+    mel = torch.cat(blocks, dim=-1)
+    _, pitch = log_pitch(core.hift, mel)
+    audio = render_with_excitation(core.hift, mel, sample.hift_windows, recompute=True)
+    rate = expected_rate(advance[:len(sample.frames)])
+    measurements = torch.stack((sample.word_mel @ pitch, periodicity(audio, sample.samples, sample.lags),
+                                sample.word_talker @ rate), dim=-1)
+    lexical = F.kl_div(logits.log_softmax(-1), sample.code_reference, reduction="batchmean", log_target=True)
+    preserved = F.smooth_l1_loss(mel[..., ~sample.centers], torch.cat(sample.mels, dim=-1)[..., ~sample.centers])
+    timing = F.smooth_l1_loss(advance, native_advance) + F.smooth_l1_loss(stop, native_stop)
+    return measurements - sample.base, lexical + .3 * preserved + .12 * timing
+
+
+def strength_objective(shifts, endpoints, registered_steps):
+    scales = shifts.new_tensor([3., 6., .4])
+    goals = torch.stack((endpoints[:, 0], endpoints.mean(dim=1), endpoints[:, 1]))
+    features = shifts / scales
+    error = F.smooth_l1_loss(features, goals / scales, beta=.35)
+    if registered_steps is None:
+        return error, None
+    strong = endpoints[:, 1] / scales
+    magnitude = strong.square().sum()
+    if magnitude <= 1e-5:
+        return error, None
+    distances = (features * strong).sum(dim=(1, 2)) / magnitude
+    steps = distances - F.pad(distances[:-1], (1, 0))
+    order = F.smooth_l1_loss(steps, registered_steps, beta=.25)
+    reverse = F.relu(registered_steps * .25 - steps).mean()
+    return error + .55 * order + .30 * reverse, steps
+
+
+def acoustic_backward(engine, core, sample, control, index, steps, weight):
+    # Differentiate the small joint objective first, then recompute one native grade at a time.
+    # This preserves its joint gradient without retaining three vocoder graphs.
+    snapshots = []
+    for level in range(3):
+        shift, guard = delivery_shift(engine, core, sample, control(index, level))
+        snapshots.append(shift.detach())
+        del shift, guard
+    snapshot = torch.stack(snapshots)
+    projections = snapshot.requires_grad_(True)
+    loss, order = strength_objective(projections, sample.targets, steps)
+    (coefficients,) = torch.autograd.grad(loss * weight, projections)
+    guard = 0.
+    for level in range(3):
+        condition = control(index, level)
+        replay, preservation = delivery_shift(engine, core, sample, condition)
+        torch.testing.assert_close(replay.detach(), snapshot[level].detach(), rtol=2e-4, atol=3e-5)
+        (torch.sum(coefficients[level] * replay) + weight * preservation / 3
+         + .25 * condition.square().mean()).backward()
+        guard += float(preservation.detach()) / 3
+    return float(loss.detach()) + guard, None if order is None else order.detach().tolist()
+
+
+def run(args):
+    registration = read_pinned(args.response / "graded-lexical-rehearsal-registration.json", args.lexical_sha256)
+    recipe = read_pinned(args.previous / "ordinal-anchor-registration.json", args.order_sha256)
+    if recipe["lexical_rehearsal_registration_sha256"] != args.lexical_sha256:
+        raise ValueError("The ordinal and lexical recipes do not share the same source cohorts")
+    pins = registration["sources"]
+    plan_path = args.response / "plan.json"
+    plan = read_pinned(plan_path, (args.response / "plan.sha256").read_text().strip())
+    previous_fit = read_pinned(args.previous / "fit-3/summary.json", args.previous_fit_sha256)
+    if previous_fit["plan_sha256"] != digest(plan_path) or previous_fit["registration_sha256"] != args.lexical_sha256:
+        raise ValueError("The strength fit must warm start from the pinned lexical rehearsal")
+    checkpoint = args.previous / "fit-3/conditions.safetensors"
+    if digest(checkpoint) != previous_fit["conditions_sha256"]:
+        raise ValueError("The warm start changed")
+    initial = load_file(checkpoint)["global_condition"]
+    styles = previous_fit["styles"]
+    scripts = read_pinned(args.parent / "registration.json", pins["script_registration"])["rows"]
+    permitted = {row["id"] for row in scripts if row["split"] == "train"}
+    protected = {row["id"] for row in scripts if row["split"] == "dev"}
+    if set(recipe["held_scripts"]) != protected or set(registration["protected_held_scripts"]) != protected:
+        raise ValueError("The registered holdout changed")
+    order = read_order(recipe["rows"], permitted)
+    local = read_pinned(args.response / "local-native-aligned.json", pins["local_targets"])
+    groups = acoustic_groups(args, local)
+    if any(identifier in protected for _, identifier, _ in groups):
+        raise ValueError("A protected word entered the acoustic optimizer")
+    original_fit = read_pinned(args.parent / "fit-3/summary.json", plan["fit_sha256"])
+    inherited_path = args.parent / "fit-3/conditions.safetensors"
+    if digest(inherited_path) != original_fit["checkpoint_sha256"]:
+        raise ValueError("The native condition used to generate the retention evidence changed")
+    inherited = load_file(inherited_path)["global_condition"]
+    by_style = dict(zip(original_fit["styles"], inherited, strict=True))
+    reference = torch.stack([by_style.get(style, torch.zeros_like(inherited[0])) for style in styles])
+    drift = read_pinned(args.response / "grade-training-word-drift.json", pins["word_drift"])
+    scope = args.response / "capture-train"
+    identity = read_pinned(scope / "source.json", drift["capture_source_sha256"])
+    original = read_pinned(args.parent / "mels/summary.json", original_fit["mels_sha256"])
+    archived = capture_assets(args.parent, original["capture_summary_sha256"])
+    native = {row["id"]: row for row in read_pinned(scope / "summary.json", pins["capture"])["rows"]}
+    engine, core = load_audited_engine(args, identity)
+    core.hift.f0_predictor.to(torch.float64)
+    torch.manual_seed(20261216)
+    control = GradeKnots(initial.cuda())
+    original_control = SimpleNamespace(parent=reference.cuda())
+    args.out.mkdir(mode=0o700)
+    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    rehearsal = []
+    for name, inputs in (("code", registration["code_contrasts"]), ("retained", registration["clean_grade_rehearsal"])):
+        for item in inputs:
+            if item["script"] not in permitted:
+                raise ValueError("A protected script entered lexical rehearsal")
+            example = generated_example(args, engine, core, original_control, styles, plan, archived, native,
+                                        item, name == "code")
+            rehearsal.append((name, example))
+    acoustic, assets = [], {}
+    for position, ((root, identifier, style), targets) in enumerate(groups.items(), 1):
+        if root not in assets:
+            receipt = root / "mels/summary.json"
+            mel_sha = digest(receipt)
+            if mel_sha not in {row["mels_sha256"] for row in local["native_sources"]}:
+                raise ValueError("Unexpected native mel snapshot")
+            mels = read_pinned(receipt, mel_sha)
+            capture_source = read_pinned(root / "capture/source.json", mels["capture_source_sha256"])
+            rows = capture_assets(root, mels["capture_summary_sha256"])
+            mel_rows = {row["id"]: row for row in mels["rows"]}
+            indices = {key: index for index, key in enumerate(rows)}
+            assets[root] = rows, mel_rows, capture_source["seed"], indices
+        rows, mel_rows, seed, indices = assets[root]
+        torch.manual_seed(seed + indices[identifier])
+        prepared = prepare(root, engine, core, {"style": style}, rows[identifier], mel_rows[identifier], targets)
+        if prepared is not None:
+            acoustic.append(("acoustic", prepared))
+        print(f"prepare {position}/{len(groups)} {identifier} {style}", flush=True)
+    steps = {key: torch.as_tensor(value, dtype=torch.float32, device="cuda") for key, value in order.items()}
+    schedule = acoustic + rehearsal
+    strengths = Counter((lane, row.style) for lane, row in schedule)
+    optimizer = torch.optim.AdamW(control.parameters(), lr=.006, foreach=False)
+    outcomes = []
+    total = 2 * len(schedule)
+    for epoch in range(2):
+        for lane, sample in Random(20261216 + epoch).sample(schedule, len(schedule)):
+            optimizer.zero_grad(set_to_none=True)
+            index = styles.index(sample.style)
+            weight = (1.25 if lane == "acoustic" else 1.) / np.sqrt(strengths[lane, sample.style])
+            if lane == "acoustic":
+                identifier = sample.identifier
+                loss, measured = acoustic_backward(
+                    engine, core, sample, control, index, steps.get((sample.identifier, sample.style)), weight
+                )
+            else:
+                identifier = sample.key
+                condition = control.condition(index, *sample.setting)
+                term, measure = lexical_loss(engine, core, sample, condition)
+                (term * weight + .25 * condition.square().mean()).backward()
+                loss, measured = float(term.detach()), float(measure)
+            norm = torch.nn.utils.clip_grad_norm_(control.parameters(), 1., error_if_nonfinite=True)
+            optimizer.step()
+            outcomes.append({"lane": lane, "id": identifier, "style": sample.style, "loss": loss,
+                             "measured": measured, "gradient": float(norm)})
+            print(f"update {len(outcomes)}/{total} {lane} {sample.style} loss={loss:.6f}", flush=True)
+    path = args.out / "conditions.safetensors"
+    with torch.no_grad():
+        knots = torch.stack([torch.stack([control(i, j) for j in range(3)]) for i in range(len(styles))])
+    save_file({"global_condition": knots.cpu().contiguous()}, path)
+    write_json(args.out / "summary.json", {
+        "scope": "Direct fitted three-step ordinal acoustic supervision and generated lexical rehearsal",
+        "order_sha256": args.order_sha256, "lexical_registration_sha256": args.lexical_sha256,
+        "warm_start_sha256": args.previous_fit_sha256, "parent_fit_sha256": plan["fit_sha256"],
+        "plan_sha256": digest(plan_path), "conditions_sha256": digest(path), "styles": styles,
+        "grades": ["low", "medium", "high"], "protected_held_scripts": sorted(protected), "updates": outcomes,
+        "acoustic_examples": len(acoustic), "ordered_acoustic_examples": sum(
+            (row.identifier, row.style) in order for _, row in acoustic
+        ), "retained_rehearsals": len(rehearsal), "peak_mib": torch.cuda.max_memory_reserved() / 1024 ** 2,
+    })
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("parent", "response", "previous", "out", "audit", "model", "upstream"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("order-sha256", "lexical-sha256", "previous-fit-sha256", "gpu"):
+        parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--memory-mib", type=int, required=True)
+    run(parser.parse_args())

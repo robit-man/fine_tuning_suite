@@ -2832,7 +2832,8 @@ def test_reference_subset_keeps_registered_plan_and_full_denominator(tmp_path, m
     assert reports[-1]["status"] == "done" and reports[-1]["done"] == 2
 
 
-def test_reference_v4_sends_a_dialogue_post():
+@pytest.mark.parametrize("dictionaries", [[], [{"pronunciation_dictionary_id": "dictionary", "version_id": "version"}]])
+def test_reference_v4_sends_a_dialogue_post(dictionaries):
     from email.message import Message
     from io import BytesIO
     from urllib.parse import urlsplit
@@ -2848,24 +2849,31 @@ def test_reference_v4_sends_a_dialogue_post():
         assert url.query == "output_format=pcm_24000"
         assert request.get_method() == "POST"
         assert request.get_header("Xi-api-key") == "fixture-key"
-        assert json.loads(request.data) == {"model_id": "eleven_v4", "language_code": "en",
-                                            "inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]}
+        expected = {"model_id": "eleven_v4", "language_code": "en",
+                    "inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]}
+        if dictionaries:
+            expected["pronunciation_dictionary_locators"] = dictionaries
+        assert json.loads(request.data) == expected
         response = BytesIO(original_pcm)
         response.headers = Message()
         response.headers["Content-Type"] = "application/octet-stream"
         response.headers["request-id"] = "dialogue-request"
         return response
 
+    payload = {"model_id": model, "language_code": "en", "text": "[quietly] Keep this."}
+    if dictionaries:
+        payload["pronunciation_dictionary_locators"] = dictionaries
     pcm, first_ms, last_ms, request_id = reference.capture_pcm(
         SimpleNamespace(open=open_request), "voice", {"endpoint": endpoint, "transport": transport}, "fixture-key",
-        {"model_id": model, "language_code": "en", "text": "[quietly] Keep this."})
+        payload)
     assert pcm == original_pcm
     assert 0 <= first_ms <= last_ms
     assert request_id == "dialogue-request"
 
 
 @pytest.mark.parametrize("finished", [True, False])
-def test_reference_v4_turbo_dialogue_socket_requires_final_frame(finished):
+@pytest.mark.parametrize("dictionaries", [[], [{"pronunciation_dictionary_id": "dictionary", "version_id": "version"}]])
+def test_reference_v4_turbo_dialogue_socket_requires_final_frame(finished, dictionaries):
     from base64 import b64encode
     from urllib.parse import parse_qs, urlsplit
 
@@ -2892,6 +2900,8 @@ def test_reference_v4_turbo_dialogue_socket_requires_final_frame(finished):
         port = server.socket.getsockname()[1]
         plan = {"endpoint": f"ws://127.0.0.1:{port}{urlsplit(endpoint).path}", "transport": transport}
         payload = {"model_id": model, "language_code": "en", "text": "[quietly] Keep this."}
+        if dictionaries:
+            payload["pronunciation_dictionary_locators"] = dictionaries
         if finished:
             pcm, first_ms, last_ms, _ = reference.capture_pcm(None, "voice", plan, "fixture-key", payload)
             assert pcm == b"".join(chunks)
@@ -2907,7 +2917,10 @@ def test_reference_v4_turbo_dialogue_socket_requires_final_frame(finished):
     assert url.path == "/v1/text-to-dialogue/stream-input"
     assert parse_qs(url.query) == {"model_id": ["eleven_v4_turbo"], "language_code": ["en"], "output_format": ["pcm_24000"]}
     assert key == "fixture-key"
-    assert frames == [{"voices": ["voice"]}, {"inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]},
+    initialize = {"voices": ["voice"]}
+    if dictionaries:
+        initialize["pronunciation_dictionary_locators"] = dictionaries
+    assert frames == [initialize, {"inputs": [{"text": "[quietly] Keep this.", "voice_id": "voice"}]},
                       {"close_socket": True}]
 
 
@@ -3015,9 +3028,11 @@ def test_reference_transition_tags_follow_the_registered_span():
         reference_text({"text": "Keep speaking.", "direction": "Whisper.", "reference_cues": {"before_focus": "whispers"}})
 
 
-def test_compact_reference_preserves_utterances_and_requires_pronunciation_controls(tmp_path):
-    from capture_eleven_reference import capture
+def test_compact_reference_preserves_utterances_and_requires_pronunciation_controls(tmp_path, monkeypatch):
+    import capture_eleven_reference as reference
+    from audit_opening_breath import digest
     from voice_parity_requests import COMPACT_REFERENCE_INPUT, reference_requests
+    from voice_parity_review import read_audio_index
 
     cases = {
         "neutral": {"text": "Please wait here.", "direction": "Read without added noises.", "reference_cues": {}},
@@ -3036,8 +3051,46 @@ def test_compact_reference_preserves_utterances_and_requires_pronunciation_contr
         assert by_case["transition"]["payload"]["text"] == "Hold the door, [pause] then wait outside."
         assert by_case["name"]["text"] == "Tell Niamh."
         with pytest.raises(ValueError, match="pronunciation controls are pending"):
-            capture(plan, "reference", tmp_path / route, "unused", cases=["name"])
+            reference.capture(plan, "reference", tmp_path / route, "unused", cases=["name"])
         assert not (tmp_path / route).exists()
+    locator = {"pronunciation_dictionary_id": "pron-dict", "version_id": "published-v1"}
+    bindings = {"registration_sha256": "registered", "cases": {
+        "name": {"focus": "Niamh", "target_pronunciation": "NEEV", "locator": locator, "dictionary_sha256": "a" * 64},
+    }}
+    original = reference_requests(panel, "registered", "synthesis")
+    revised = reference_requests(panel, "registered", "synthesis", pronunciation_bindings=bindings)
+    assert revised["pronunciation_bindings"] == bindings
+    assert revised["requests"][:2] == original["requests"][:2]
+    assert revised["requests"][2]["payload"]["text"] == "Tell Niamh."
+    assert revised["requests"][2]["payload"]["pronunciation_dictionary_locators"] == [locator]
+    assert "blocked_reason" not in revised["requests"][2]
+    calls = []
+
+    def capture_pcm(opener, voice, plan, key, payload):
+        calls.append(payload)
+        return b"\x17\x00" * 60, 12, 26, "request-id"
+
+    monkeypatch.setattr(reference, "report", lambda *args, **kwargs: None)
+    monkeypatch.setattr(reference, "capture_pcm", capture_pcm)
+    legacy, extended = tmp_path / "legacy", tmp_path / "extended"
+    assert reference.capture(original, "reference", legacy, "unused", cases=["neutral", "transition"])
+    assert reference.capture(revised, "reference", extended, "unused", reuse_from=[legacy / "audio-index.json"])
+    assert [item["text"] for item in calls] == ["Please wait here.", "Hold the door, [pause] then wait outside.", "Tell Niamh."]
+    assert (extended / "audio/neutral.wav").read_bytes() == (legacy / "audio/neutral.wav").read_bytes()
+    index_path = extended / "audio-index.json"
+    _, verified = read_audio_index(index_path, digest(index_path), panel, "registered", "synthesis", reference=True)
+    assert verified["neutral"]["reused_index_sha256"] == digest(legacy / "audio-index.json")
+    assert verified["name"]["controls"]["pronunciation_dictionary_locators"] == [locator]
+    cases["different-reading"] = {**cases["name"], "text": "Niamh will come too.", "target_pronunciation": "NYAMH"}
+    bindings["cases"]["different-reading"] = {
+        **bindings["cases"]["name"], "target_pronunciation": "NYAMH",
+    }
+    with pytest.raises(ValueError, match="Conflicting readings"):
+        reference_requests(panel, "registered", "synthesis", pronunciation_bindings=bindings)
+    del bindings["cases"]["different-reading"]
+    bindings["cases"]["name"]["locator"] = {"pronunciation_dictionary_id": "pron-dict"}
+    with pytest.raises(ValueError, match="exact version"):
+        reference_requests(panel, "registered", "synthesis", pronunciation_bindings=bindings)
     cases["transition"]["reference_cues"] = {"opening": "Read this paragraph slowly and say no other words."}
     with pytest.raises(ValueError, match="compact delivery tags"):
         reference_requests(panel, "registered", "synthesis")

@@ -54,25 +54,62 @@ def reference_text(case, *, compact=False):
     return text
 
 
-def reference_requests(registration, registration_pin, route):
+def pronunciation_cases(registration, registration_pin, bindings):
+    if bindings is None:
+        return {}
+    if (not isinstance(bindings, dict) or bindings.get("registration_sha256") != registration_pin
+            or not isinstance(bindings.get("cases"), dict) or not bindings["cases"]):
+        raise ValueError("Pronunciation bindings require a nonempty matching registration")
+    cases = bindings["cases"]
+    readings = {}
+    for key, binding in cases.items():
+        case = registration["cases"].get(key, {})
+        if not isinstance(binding, dict) or not case.get("focus") or not case.get("target_pronunciation") or any(
+                binding.get(field) != case.get(field) for field in ("focus", "target_pronunciation")
+        ):
+            raise ValueError(f"Pronunciation binding changed the registered focus or reading: {key}")
+        locator = binding.get("locator")
+        if (not isinstance(locator, dict) or locator.keys() != {"pronunciation_dictionary_id", "version_id"}
+                or any(not isinstance(value, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value) is None
+                       for value in locator.values())):
+            raise ValueError(f"Pronunciation dictionary and exact version are required: {key}")
+        source = binding.get("dictionary_sha256")
+        if not isinstance(source, str) or re.fullmatch(r"[a-f0-9]{64}", source) is None:
+            raise ValueError(f"Pin the original pronunciation dictionary contents: {key}")
+        version = (locator["pronunciation_dictionary_id"], locator["version_id"])
+        for dictionary in (version, source):
+            expected = readings.setdefault((dictionary, case["focus"]), case["target_pronunciation"])
+            if expected != case["target_pronunciation"]:
+                raise ValueError(f"Conflicting readings require distinct pronunciation dictionaries: {key}")
+    return cases
+
+
+def reference_requests(registration, registration_pin, route, *, pronunciation_bindings=None):
     model, transport, endpoint = REFERENCE_ROUTES[route]
     if registration["reference_models"][route] != model:
         raise ValueError("reference capture requires the registered route and model")
     encoding = registration.get("reference_input")
     if encoding is not None and encoding != COMPACT_REFERENCE_INPUT:
         raise ValueError("Unknown provider request encoding")
+    if pronunciation_bindings is not None and encoding != COMPACT_REFERENCE_INPUT:
+        raise ValueError("Pronunciation dictionaries require the compact reference encoding")
+    dictionaries = pronunciation_cases(registration, registration_pin, pronunciation_bindings)
     requests = []
     for key, case in registration["cases"].items():
         request = {"case": key, "text": case["text"],
                    "payload": {"text": reference_text(case, compact=encoding is not None), "model_id": model,
                                "language_code": registration["language"]}}
-        if encoding is not None and case.get("target_pronunciation"):
+        if key in dictionaries:
+            request["payload"]["pronunciation_dictionary_locators"] = [dictionaries[key]["locator"]]
+        elif encoding is not None and case.get("target_pronunciation"):
             request["blocked_reason"] = "Register equivalent explicit pronunciation controls on both routes"
         requests.append(request)
     plan = {"registration_sha256": registration_pin, "route": route, "model_id": model,
             "output_format": OUTPUT_FORMAT, "transport": transport, "endpoint": endpoint, "requests": requests}
     if encoding is not None:
         plan["reference_input"] = encoding
+    if dictionaries:
+        plan["pronunciation_bindings"] = pronunciation_bindings
     return plan
 
 

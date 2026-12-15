@@ -112,8 +112,13 @@ def read_audio_index(path, pin, registration, registration_pin, route, *, refere
     if (index["registration_sha256"] != registration_pin or not index["model_id"] or not index["voice_id"]
             or index.get("output_format") != OUTPUT_FORMAT):
         raise ValueError("audio index does not bind the registered panel, model, voice and PCM format")
+    plan_pin = index.get("request_plan_sha256")
+    if not plan_pin:
+        raise ValueError("audio index does not bind a pinned request plan")
+    saved = read_pinned(path.with_name("request-plan.json"), plan_pin)
     if reference:
-        plan = reference_requests(registration, registration_pin, route)
+        plan = reference_requests(registration, registration_pin, route,
+                                  pronunciation_bindings=saved.get("pronunciation_bindings"))
         if any(index.get(field) != plan[field] for field in ("route", "model_id", "transport", "endpoint")):
             raise ValueError("reference audio index does not bind the registered dialogue route")
     else:
@@ -121,8 +126,7 @@ def read_audio_index(path, pin, registration, registration_pin, route, *, refere
         if (index.get("comparison_route") != route or index.get("capture_scope") != "registered-directed"
                 or not index.get("route")):
             raise ValueError("Phosphor comparison requires registered directed captures and their measured route")
-    plan_pin = index.get("request_plan_sha256")
-    if not plan_pin or read_pinned(path.with_name("request-plan.json"), plan_pin) != plan:
+    if saved != plan:
         raise ValueError("audio index does not bind the canonical directed request plan")
     expected_requests = {item["case"]: item["payload"] for item in plan["requests"]}
     rows = {item["case"]: item for item in index["attempts"]}

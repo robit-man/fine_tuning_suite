@@ -78,10 +78,18 @@ def run(args):
         "lexical_fit_sha256": selection["fit_sha256"], "overlay_sha256": fit["conditions_sha256"],
         "selection_sha256": args.selection_sha256, "delivery_panel_sha256": delivery_panel_digest(controls, seeds),
     }
+    punctuation_fit = None
+    if args.punctuation_fit is not None:
+        punctuation_fit = read_pinned(args.punctuation_fit, args.punctuation_fit_sha256)
+        if (punctuation_fit["voice_sha256"] != stock["voice_sha256"]
+                or punctuation_fit["native_source_revision"] != stock["upstream_commit"]):
+            raise ValueError("The punctuation component uses a different native voice or Talker")
+        identity["punctuation_fit_sha256"] = args.punctuation_fit_sha256
     result = capture_targets(
         upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel, seed=stock["seed"],
         lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=1.,
         track_cursors=True, independent_render_phase=True, delivery_conditions=controls, case_seeds=seeds,
+        track_advance=punctuation_fit is not None, punctuation_fit=punctuation_fit,
         resume=args.resume,
     )
     if result["completed"] != len(panel) or result["replay_exact"] != len(panel):
@@ -107,5 +115,10 @@ if __name__ == "__main__":
     for name in ("plan-sha256", "selection-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--punctuation-fit", type=Path)
+    parser.add_argument("--punctuation-fit-sha256")
     parser.add_argument("--resume", action="store_true")
-    run(parser.parse_args())
+    args = parser.parse_args()
+    if bool(args.punctuation_fit) != bool(args.punctuation_fit_sha256):
+        parser.error("Supply the punctuation component and its pinned SHA-256 together")
+    run(args)

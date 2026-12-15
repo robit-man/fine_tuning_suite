@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1332,
+  "revision": 1336,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4457,7 +4457,7 @@
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
       "status": "done",
-      "note": "The compact provider smoke reached eight exact Whisper transcripts. Both routes then recaptured 11 matched prompts, with 33 verified original tracks including Phosphor. Over 103 script words, CTC counted 10 Phosphor, zero Eleven v4 and one Turbo edit. Whisper counted six, zero and zero. Both clocks heard an archived Phosphor stage direction spoken aloud on one short clip. Full 120-case coverage and matched pronunciation overrides remain open."
+      "note": "The corrected capture supplied 11 matched cases on both provider routes. Reuse audit verified all 11 canonical WAVs per route. Each route has 89 eligible missing requests and 20 cases pending verified pronunciation dictionaries. The reference runner now supports versioned dictionaries over HTTP and WebSocket and can reuse exact prior PCM. The 120-case gate remains open."
     },
     {
       "id": "parity-matched-provider-compact-listening",
@@ -5906,8 +5906,26 @@
     {
       "id": "parity-voice-native-grade-order-fit",
       "title": "Train an ordered strength response with lexical retention",
-      "status": "planned",
-      "note": "Use the fitting-only reference trajectories and projection-aware code contrasts. Fit the adjacent strength steps directly with meaningful target movement and continuous acoustic supervision. Keep the same development gates and the separate provider and microphone-to-speaker qualification."
+      "status": "done",
+      "note": "Completed 196 joint updates, with 54 acoustic examples, 36 carrying measured order labels, and 44 lexical rehearsals. The checkpoint and GPU release verified. Receipt graded-order-fit.jICc1E."
+    },
+    {
+      "id": "parity-voice-native-grade-order-held",
+      "title": "Recheck ordered strength on fresh protected speech",
+      "status": "failed",
+      "note": "42 exact replays and 21 matching PCM controls. Ordering improved from 6/21 to 10/21 on shared measured cells. High speech-laugh held its final period for 20 native frames and added a trailing word under both recognizers. The fit remains experimental."
+    },
+    {
+      "id": "parity-voice-native-grade-order-punctuation",
+      "title": "Check the published punctuation component with the strength fit",
+      "status": "done",
+      "note": "42 exact replays, 21 matching archived controls, and 41 WAVs identical to the unguarded run. The changed high speech-laugh take lost its extra final word. Both word clocks found zero edits. Ordering stayed at 10/21 and high endpoint error still missed."
+    },
+    {
+      "id": "parity-voice-human-affect-endpoints",
+      "title": "Add verified human anger and happiness endpoints",
+      "status": "done",
+      "note": "Verified 67 endpoints from four human readers, 33 anger and 34 happiness, across 17 protected-split training scripts. All 17 matching native mel inputs reconstructed the original PCM byte for byte. The human sources carry one measured directed endpoint."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

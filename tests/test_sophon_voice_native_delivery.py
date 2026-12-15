@@ -217,6 +217,58 @@ def test_native_spectral_radius_refinement_preserves_fitting_registration():
         refine(plan, fit, "different", "fit")
 
 
+def test_joint_held_plan_preserves_guarded_rows_and_selects_only_fitting_winners(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    import torch
+    import prepare_joint_native_effort_validation as joint
+
+    styles = ["anger", "happiness", "sadness"]
+    cases = [{"id": style, "style": style, "actor": "reader", "script_sha256": style, "target_effort_delta_db": 1.}
+             for style in styles]
+    common = {"inputs": {"guarded": {"sha256": "guard"}}, "styles": styles, "cases": cases,
+              "optimizer_validation_count": 42}
+    base = torch.zeros(3, 2)
+
+    def review(name, selections, scores):
+        return SimpleNamespace(root=tmp_path / name, plan=common, decision={"selected": selections},
+                               acoustic={"by_style": {style: {selections[style]: {"ordered": value, "steps": 3,
+                                                                                "unit_mae_db": error}}
+                                                      for style, (value, error) in scores.items()}},
+                               changed=list(scores), search_pin=name + "-search", decision_pin=name + "-decision",
+                               evidence_pin=name + "-receipt")
+
+    def stage_branch(args):
+        args.out.mkdir()
+        tensor = base.clone()
+        if args.fitting_root.name == "direct":
+            tensor[:2] = 2.
+        else:
+            tensor[0] = 1.
+        save_file({f"guarded.{kind}": base.clone() for kind in joint.PARAMETERS}
+                  | {f"selected.{kind}": tensor.clone() for kind in joint.PARAMETERS},
+                  args.out / "proposals.safetensors")
+
+    observed = {}
+
+    def stage_joint(out, inputs, *, bank, validation):
+        out.mkdir()
+        observed.update(bank=bank, validation=validation)
+
+    monkeypatch.setattr(joint, "prepare_validation", stage_branch)
+    monkeypatch.setattr(joint, "prepare_panel", stage_joint)
+    reviews = {"refined": review("refined", {"anger": "selected"}, {"anger": (2, .5)}),
+               "direct": review("direct", {"anger": "probe", "happiness": "half"},
+                                {"anger": (2, .8), "happiness": (3, 1.)})}
+    output = tmp_path / "joint"
+    winners = joint.prepare(reviews, output)
+    assert {style: item["review"] for style, item in winners.items()} == {"anger": "refined", "happiness": "direct"}
+    assert observed["validation"]["chosen_by_style"]["sadness"] == "guarded"
+    assert observed["validation"]["changed_styles"] == ["anger", "happiness"]
+    for tensor in observed["bank"]["selected"]:
+        torch.testing.assert_close(tensor, torch.tensor([[1., 1.], [2., 2.], [0., 0.]]))
+    assert observed["validation"]["fitting_decision_sha256"] == joint.digest(output / "fitting-selection.json")
+
+
 def test_batch_waveform_review_binds_only_measured_condition_updates(tmp_path, monkeypatch):
     from safetensors.torch import save_file
     import torch

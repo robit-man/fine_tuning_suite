@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 855,
+  "revision": 856,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2882,6 +2882,30 @@
       "title": "Probe condition and curvature directly on original fitting waveforms",
       "status": "waiting",
       "note": "Use the sealed acoustic miss to register separate condition and curvature perturbations and a half joint step on the fitting panel. Compare measured PCM against the original guarded control. Keep the optimizer-validation and reserve recordings closed until a fixed candidate passes the original gates."
+    },
+    {
+      "id": "parity-native-four-affect-mel-refined-waveform-review",
+      "title": "Measure any refined affect updates on the original fitting waveforms",
+      "status": "waiting",
+      "note": "Wait for the sealed refined fit. Render only if it selected an update, after the direct waveform review finishes on GPU 1. Apply the original waveform effort, exact neutral and both word gates to the same 75 fitting pairs."
+    },
+    {
+      "id": "parity-native-four-affect-mel-joint-optimizer-validation",
+      "title": "Verify one fixed condition on the 42 held optimizer pairs",
+      "status": "waiting",
+      "note": "After the two fitting reviews close, select one passing candidate per changed direction using only the registered fitting scores. Verify effort, exact neutral and both word clocks on the same reader- and script-disjoint recordings. The independent cohorts remain closed until all four checks pass."
+    },
+    {
+      "id": "parity-native-four-affect-mel-joint-development",
+      "title": "Qualify the fixed jointly selected voice on independent development speech",
+      "status": "waiting",
+      "note": "Open the independent development panel only if the fixed condition passes all held optimizer checks. Keep the same voice identity, cues, strengths and word gates."
+    },
+    {
+      "id": "parity-native-four-affect-mel-joint-reserve",
+      "title": "Confirm the fixed jointly selected voice on independent reserve speech",
+      "status": "waiting",
+      "note": "Open the reserve only after the exact fixed condition passes independent development. Provider, blind listening and physical conversation retain their own requirements."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

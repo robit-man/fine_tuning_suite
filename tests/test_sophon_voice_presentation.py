@@ -138,6 +138,55 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
         ("Anger · alternate", "CTC word edits at 150%"), ("Anger · alternate", "WHISPER word edits at 150%")]
 
 
+def test_held_effort_report_preserves_word_results_when_acoustic_gate_fails(tmp_path, monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.syspath_prepend(str(scripts / "presentation"))
+    from native_effort_held_report import add_scores
+
+    def store(path, value):
+        data = json.dumps(value).encode()
+        path.write_bytes(data)
+        return sha256(data).hexdigest()
+
+    held = tmp_path / "held"
+    (held / "ctc").mkdir(parents=True)
+    clocks = {name: {str(grade): {"baseline_edits": 1, "trial_edits": 1, "words": 5}
+                     for grade in (50, 100, 150)}
+              for name in ("ctc", "whisper")}
+    receipts = {"ctc": store(held / "ctc/summary.json", {"rows": [{}]}),
+                "whisper": store(held / "whisper.json", {"rows": [{}]})}
+    acoustic_pin = store(held / "acoustic.json", {
+        "search_sha256": "plan", "render_sha256": "render", "candidate_clips_to_transcribe": 1,
+        "shortlist": {"happiness": []},
+        "by_style": {"happiness": {"guarded": {"ordered": 2, "steps": 3, "unit_mae_db": 2.},
+                                   "selected": {"ordered": 1, "steps": 3, "unit_mae_db": 2.}}},
+    })
+    decision_pin = store(held / "validation-decision.json", {
+        "search_sha256": "plan", "acoustic_sha256": acoustic_pin, "changed_styles": ["happiness"],
+        "gates": {"zero_pcm": True, "effort": False, "ctc_words": True, "whisper_words": True},
+        "word_receipts": receipts, "lexical": {"happiness": {"selected": {"word_clocks": clocks}}},
+        "passed_optimizer_validation": False,
+    })
+    report = {"schema": 1, "title": "Held", "date": "2026-12-14", "scope": "Held optimizer", "summary": "42 pairs.",
+              "arms": {"baseline": "Guarded", "candidate": "Fixed"}, "setup": [], "method": [], "sources": {},
+              "qualifications": [{"name": "Held", "detail": "Pending"}],
+              "audio": {"selection": "Example", "examples": [{"id": "happiness", "reference": "Words", "tracks": []}]},
+              "metrics": [{"group": "Held", "name": "Exact neutral", "detail": "Matched",
+                           "candidate": {"value": 1}, "gate": {"operator": "=", "target": 1, "display": "Exact"}},
+                          {"group": "Held", "name": "Pending", "detail": "Unscored"}]}
+    add_scores(report, held, tmp_path, "plan", "render", acoustic_pin, decision_pin)
+    manifest = tmp_path / "manifest.json"
+    store(manifest, report)
+    output = tmp_path / "report"
+    report_builder()(manifest, output, tmp_path)
+    result = json.loads((output / "results.json").read_text())
+    assert result["verdict"] == "miss"
+    assert result["registered_decision"]["passed"] is False
+    assert [row["status"] for row in result["metrics"] if "word edits" in row["name"]] == ["pass"] * 6
+    assert next(row for row in result["metrics"] if row["name"] == "Effort gate")["status"] == "miss"
+
+
 def test_graded_recording_packet_assembles_only_complete_reader_groups(tmp_path, monkeypatch):
     voice_scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(voice_scripts))

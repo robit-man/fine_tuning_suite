@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 864,
+  "revision": 865,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2936,15 +2936,15 @@
     {
       "id": "parity-native-four-affect-mel-damped-waveform-probes",
       "title": "Preserve unit effort while damping the strongest cue response",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 17,
-      "note": "All 460 original Talker waveforms replayed exactly, and all 75 neutral pairs matched. Three curves passed the acoustic and CTC checks. The best improved ordering from 20/45 to 24/45 and unit error from 6.00 to 5.75 dB. The independent CTC decodes also agreed on 60 exact repeat inputs from the earlier review. Whisper is scoring the full 150 clips on CPU after GPU 1 release."
+      "note": "All 460 original Talker waveforms replayed exactly, and all 75 neutral pairs matched. Three curves passed both word checks and the effort screen. The 50%-damped happiness curve improved ordering from 20/45 to 24/45 and unit error from 6.00 to 5.75 dB. At 50% cue strength, CTC edits fell from 2 to 1 and Whisper edits from 11 to 2 across 116 reference words. Both recognizers reproduced all 60 exact repeat outputs."
     },
     {
       "id": "parity-native-four-affect-mel-damped-optimizer-validation",
       "title": "Verify the fixed damped curve on 42 held optimizer pairs",
       "status": "waiting",
-      "note": "Open only when emitted effort, exact neutral and both word clocks admit the same fitting condition."
+      "note": "Registered 207 original Talker waveforms across 42 held reader- and script-disjoint pairs. The independent CPU audit verified that every selected and guarded tensor row matches the fitting bytes exactly. Render after the shared GPU peer window, then score the original acoustic and word gates."
     },
     {
       "id": "parity-native-four-affect-mel-damped-development",

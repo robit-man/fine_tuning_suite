@@ -14,15 +14,43 @@ from build_attack_targets import guards
 from safetensors.torch import load_file
 
 
+def articulation_settings(folder, plan, receipt):
+    import fit_mel_articulation as training
+
+    run = read_pinned(folder / "articulation/summary.json", plan["articulation"])
+    registration = read_pinned(folder / "articulation-plan.json", run["plan_sha256"])
+    old = read_pinned(folder / "reserve/fit.json", registration["baseline"])
+    index = next((i for i, item in enumerate(run["results"]) if item["passes"]), None)
+    if (
+        run["code_sha256"] != digest(Path(training.__file__))
+        or old["code_sha256"] != digest(Path(fit.__file__))
+        or registration["kind"] != "paired_mel_articulation_v1"
+        or not index
+        or run["selected"] != index
+        or run["results"][index] != receipt
+        or receipt["strength"] != registration["strengths"][index - 1]
+        or not all(
+            training.checks(run["results"][0]["changes"], receipt["changes"]).values()
+        )
+    ):
+        raise ValueError("Unqualified articulation candidate")
+    return read_pinned(folder / "reserve-plan.json", old["plan_sha256"]), old["centers"]
+
+
 def load_model(folder, plan):
     name = plan["model"]
     if plan["kind"] != "mel_residual_transfer_v1" or Path(name).name != name:
         raise ValueError("Unexpected fit")
     receipt = read_pinned(folder / name / "fit.json", plan["fit"])
-    settings = read_pinned(folder / (name + "-plan.json"), receipt["plan_sha256"])
+    if "articulation" in plan:
+        settings, bins = articulation_settings(folder, plan, receipt)
+    else:
+        if receipt["code_sha256"] != digest(Path(fit.__file__)):
+            raise ValueError("Changed training code")
+        settings = read_pinned(folder / (name + "-plan.json"), receipt["plan_sha256"])
+        bins = receipt["centers"]
     if (
-        receipt["code_sha256"] != digest(Path(fit.__file__))
-        or settings["kind"] != "paired_mel_signed_v1"
+        settings["kind"] != "paired_mel_signed_v1"
         or not receipt["held_out"]["passes"]
         or not receipt["train"]["passes"]
     ):
@@ -30,7 +58,7 @@ def load_model(folder, plan):
     path = folder / name / "model-5.safetensors"
     if len(receipt["fits"]) != 6 or receipt["fits"][-1]["sha256"] != digest(path):
         raise ValueError("Unverified weight file")
-    centers = np.asarray(receipt["centers"])
+    centers = np.asarray(bins)
     model = fit.MelResidual(
         centers, settings["limit_db"], 0, True, settings["quiet_margin"]
     )

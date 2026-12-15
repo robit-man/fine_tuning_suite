@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1129,
+  "revision": 1138,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5281,9 +5281,30 @@
     {
       "id": "parity-native-e2-mel-articulation",
       "title": "Protect consonant transitions during spectral training",
+      "status": "done",
+      "estimate_minutes": 15,
+      "note": "0.2 penalty passed training. Consonants changing by ≥0.5 dB fell from 141/408 to 70/408. No class worse. Gains 0.548/0.608 dB. Both larger penalties failed. All 24 exports and predictions reproduced, 225 tests passed. Subsequent validation missed word checks."
+    },
+    {
+      "id": "parity-native-e2-mel-art-transfer",
+      "title": "Check the articulation model on 53 additional scripts",
+      "status": "done",
+      "estimate_minutes": 1,
+      "note": "6/6. On 53 training scripts 188/2,225 consonants changed at least 0.5 dB. Median drop 0.592 dB initial and 0.788 dB later with 1,164 prefixes checked. Worst quiet change 0.220 dB."
+    },
+    {
+      "id": "parity-native-e2-mel-art-validation",
+      "title": "Validate consonant protection on original speech",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "Both arms passed 6/8 on 32 scripts. CTC edits 38→39 on each. Whisper edits 10→11 half, 10→9 full on 707 words. Consonant changes at full fell 399→122 out of 1,249. Short voiced opening and rough pauses remained on model listening. 96 report tracks verified. Second group stays closed."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-preservation",
+      "title": "Preserve phonetic distinctions while fitting spectral detail",
       "status": "planned",
       "estimate_minutes": 15,
-      "note": "Use training alignments to penalize unintended spectral changes by articulation and preserve vowel gains. Keep held checks frozen."
+      "note": "Measure upper-tail contrast changes and general phonetic consistency on training-only speech. Protect all vowel classes without phrase-specific rules. Retain acoustic, identity and individual content checks on both strengths. Keep opening and pause noise as separate work."
     },
     {
       "id": "parity-native-e2-mel-combined",

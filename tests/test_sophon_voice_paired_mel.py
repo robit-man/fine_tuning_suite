@@ -11,6 +11,7 @@ import audit_mel_coverage as coverage
 import audit_mel_residuals as gap
 import audit_paired_mel as audit
 import check_mel_transfer as transfer
+import fit_mel_articulation as articulation
 import fit_paired_mel as fit
 import package_eleven_mel as archive
 import score_paired_mel as score
@@ -18,6 +19,47 @@ import score_paired_mel as score
 BANK = np.r_[
     np.linspace(10, 2950, 45), np.linspace(3100, 6900, 19), np.linspace(7100, 12000, 16)
 ]
+
+
+def test_articulation_cost_balances_classes_and_ignores_unpaired_frames():
+    w = articulation.balance(np.array(["stop", "", "nasal", "stop"]))
+    assert w.tolist() == [0.25, 0.0, 0.5, 0.25]
+    with pytest.raises(ValueError, match="Missing consonant"):
+        articulation.balance(np.array([""]))
+
+
+def test_contrast_penalty_matches_a_direct_frontend_measurement():
+    centers = BANK.copy()
+    centers[52] = 4499
+    x = np.random.default_rng(25).normal(size=(8, 80))
+    change = np.random.default_rng(12).normal(size=(8, 19))
+    out = x.copy()
+    out[:, fit.geometry(centers)] -= change / fit.LEVEL
+    expected = audit.contrast(x, centers) - audit.contrast(out, centers)
+    np.testing.assert_allclose(
+        change @ articulation.contrast_weights(centers).numpy(), expected, atol=1e-6
+    )
+
+
+def test_fewer_changed_consonants_can_still_fail_an_individual_class():
+    def metrics(a, b):
+        return {
+            "all": {"affected": a + b},
+            "groups": {
+                "stop": {"affected": a, "positions": 8, "p90_db": a / 8},
+                "nasal": {"affected": b, "positions": 5, "p90_db": b / 5},
+            },
+        }
+
+    assert articulation.checks(metrics(7, 1), metrics(1, 2)) == {
+        "halved": True,
+        "count": False,
+        "p90": False,
+    }
+    after = metrics(1, 1)
+    after["groups"]["stop"]["positions"] = 7
+    with pytest.raises(ValueError, match="Changed class"):
+        articulation.checks(metrics(7, 1), after)
 
 
 def test_mel_label_preserves_eligible_word_mass_without_low_confidence_phones():

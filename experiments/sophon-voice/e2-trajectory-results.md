@@ -577,6 +577,41 @@ Across all 64 recordings the full model changed the first 40 ms by at most 0.082
 
 An absolute contrast change of at least 0.5 dB affected 43/65 nasals and 50/69 approximants in omitted training families. Full-strength PCM measurements found 134/178 and 116/173 affected nasals across the two panels, versus 56/398 and 70/408 fricatives. This pattern motivates an articulation-aware training loss. A causal link to the transcript errors remains unproven. Use training alignments only and retain the existing word gates.
 
+### Protecting consonants during paired training
+
+The previous correction changed the local contrast of 141/408 consonants by at least 0.5 dB on omitted training families. Before training we required a reduction by at least half. Counts and 90th percentile absolute changes had to stay at or below the baseline within every consonant class. Retain all eight prior checks in both the omitted-family and full-model evaluations. Select the smallest passing penalty before replay.
+
+The penalty averages the squared change in local contrast within each of the five consonant classes, then averages those five means. Only training positions contribute to the loss. Inference still uses current and preceding acoustic features. We repeated the original training on the same 40 families and compared each weight file and both prediction sets with the earlier signed model. The baseline matched exactly. All four runs reproduced byte for byte on a second attempt.
+
+| Penalty | Consonants changed by at least 0.5 dB | Initial gain | Later gain | Improved starts | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0 | 141/408 | 0.594 dB | 0.691 dB | 14/22 | Original control |
+| 0.2 | 70/408 | 0.548 dB | 0.608 dB | 14/22 | Advance to auxiliary speech |
+| 0.6 | 50/408 | 0.397 dB | 0.511 dB | 10/22 | Initial gain and coverage missed |
+| 1.8 | 27/408 | 0.454 dB | 0.528 dB | 13/22 | Initial gain missed, full fit missed both gains |
+
+With the selected penalty, changes fell from 43 to 9 on 65 nasals, 50 to 36 on 69 approximants, 29 to 13 on 142 stops and 19 to 12 on 122 fricatives. None of ten affricates crossed the threshold in either model. The 90th percentile fell in every class. On 53 additional training scripts, 188/2,225 consonants crossed the threshold in either direction, down from 667. Median reductions were 0.592 dB on 165 initial vowels and 0.788 dB on 984 later vowels. All six transfer checks passed. The largest quiet change was 0.220 dB and all 1,164 prefix checks passed.
+
+#### Native validation with consonant protection
+
+We replayed the same 32 validation recordings on A100 GPU 2 with the original conditioning and recognition models. Across all 128 renders, the source lengths and synthesis pitch and excitation digests matched. Original and disabled audio matched the prior stock WAVs byte for byte. The same 30/32 recordings yielded aligned phones. Both strengths passed the six acoustic checks. Every recording entered the two CPU word checks.
+
+| Validation measurement | Half | Full |
+| --- | ---: | ---: |
+| Median decrease on 88 initial vowels | 0.321 dB | 0.632 dB |
+| Median decrease on 567 later vowels | 0.331 dB | 0.656 dB |
+| Consonants changed by at least 0.5 dB | 23/1,249 | 122/1,249 |
+| Speech-band p99 change | 0.088 dB | 0.174 dB |
+| Worst active speech loss | 0.514 dB | 1.038 dB |
+| Median CAM++ similarity to stock | 0.99987 | 0.99952 |
+
+The full-strength count fell from 399 to 122 on the identical consonant positions. Of the 122 changes, 105 were decreases and 17 were increases. The earlier model had only three increases. The number of vowels decreasing by at least 1 dB fell from 291 to 157 of 655.
+
+The model listening pass repeated the same three validation pairs with freshly randomized track order. The short voiced fragment before the first word and the rough sounds in the pauses remained in both versions. No reliable preference emerged. For a separate comparison selected after inspecting a CTC error, both tracks sounded like “dry before noon”. The full model changed the local contrast at the D and R positions by 0.006 and 0.091 dB. It changed the AY position by 1.447 dB, the largest absolute change among 29 AY observations. This is an exploratory observation on a selected error. It does not establish the cause or justify a word-specific rule. Future training should measure large changes across all vowel types with training-only supervision.
+
+
+**Decision.** Both strengths passed 6/8 checks and missed both word gates. Over 707 reference words CTC edits rose from 38 to 39 on each arm, with “dry” decoded as “dri” at 0.88–1.16 seconds on sentence 06. Whisper edits went from 10 to 11 at half strength and 9 at full strength. Both improved sentence 01. Half regressed on list 04 and continuous 01. Full had no Whisper regressions. Chromium 151 verified all 96 report tracks. The separate 32-script group remained closed for this model. No candidate was promoted.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -630,6 +665,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-vowel-profile.BMZUbj` | `eleven-v4-mel.tar.gz` SHA-256 `877d20280e7ea2f9be8bca9b1a1b0e427296bfe0d574a4d085d274d866818f1e`. Read `MEL.md` for the spectral labels. |
 | `e2-vowel-profile.BMZUbj` | `profile/summary.json`, `repro/`, `transfer.json`, `reserve/fit.json` SHA-256 `55b64c9c5760b9d7717791f02c92b892602a94446f8e3541087306b2df815f73`. |
 | `e2-vowel-profile.BMZUbj` | `validation-report/index.html` and `held-report/index.html`. Summary hashes `a4db415110df81e80b66abaa21a918ffb7b4eb079dbd188d56e3602cd9095caf` and `6340a4dacff42f0d4fec0be9b7e4cd21a6271491fba6dda3ef6b3aaa7c4a2207`. See `validation-listening.json`, `residuals.json` and `coverage.json`. |
+| `e2-vowel-profile.BMZUbj` | `articulation/summary.json` SHA-256 `79604f7f017e619451faac0afd96ed13cf7b1f8864b2c20c5294120d5e9bc27e`. All of `art-repro/` matched. The baseline transfer results also reproduced with the expanded loader in `transfer-reproduction.json`. Only the code digest changed. |
+| `e2-vowel-profile.BMZUbj/protected-transfer` | `transfer.json` SHA-256 `7cf7c180f929d84190c391a97e2bdf5997c8529afc455204cbedba4cfaf849a8`. Full model SHA-256 `9613020ea269f6a51d01f9aa75c3c7f94e43e3d30cc5f8c93dc33005307bcbe0`. |
+| `e2-vowel-profile.BMZUbj/protected-transfer` | `validation-report/index.html`, `validation-comparison.json`, `validation-listening.json`, `validation-ctc-pair.json` and `validation-ctc-listening.json`. Validation summary SHA-256 `9efb291143ac048e62c766a4b165e7c4da6d287759f2bed7d3258e2157402d66`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

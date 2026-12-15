@@ -53,6 +53,20 @@ def spectrum(rows, x):
     }
 
 
+def rise_timing(waves):
+    """Compare peak rises on a common clock. This does not locate the word itself."""
+    if waves.ndim != 2 or waves.shape[1] != 2880 or not np.isfinite(waves).all():
+        raise ValueError("Expected complete 120 ms windows")
+    energy = (waves.reshape(len(waves), 24, 120) ** 2).mean(axis=2)
+    levels = 10 * np.log10(np.maximum(1e-12, energy))
+    changes = np.diff(levels, axis=1)[:, 6:22]
+    return {
+        "largest_rise_ms": (changes.argmax(axis=1) * 5 + 35).tolist(),
+        "median_rise_db": float(np.median(changes.max(axis=1))),
+        "median_5ms_db": np.median(levels, axis=0).tolist(),
+    }
+
+
 def run(args):
     p = args.root
     score = read_pinned(p / "decision.json", args.decision_sha256)
@@ -95,7 +109,11 @@ def run(args):
         series = [spectrum(clips, np.stack([r["wave"][t : t + 960] for r in clips])) for t in (0, 960, 1920)]
         if group in score["arms"] and not np.isclose(series[0]["median"], score["arms"][group]["correlation"]):
             raise ValueError("Different comparison set")
-        results[group] = {"ids": [r["id"] for r in clips], "windows": series}
+        results[group] = {
+            "ids": [r["id"] for r in clips],
+            "windows": series,
+            "timing": rise_timing(np.stack([r["wave"][:2880] for r in clips])),
+        }
         print(f"{i}/{len(data)} {group}", flush=True)
     write_json(
         args.out,

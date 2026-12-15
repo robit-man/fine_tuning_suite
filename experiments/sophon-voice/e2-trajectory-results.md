@@ -266,7 +266,69 @@ On the same 28 plain recordings, isolate the inputs to the vocoder's learned sou
 | Noise only | −29.29 dBFS | 0.610 | −61.46 dBFS | 0.556 |
 | Neither | −29.29 dBFS | 0.610 | −61.46 dBFS | 0.546 |
 
-The repeated signal survives removal of both components. The next comparison should separate shared initial mel structure from a response intrinsic to decoder startup, then examine the 40–80 ms rise against the independently timed human consonants. Keep the original pitch route, exact later-waveform requirement and all word checks. No source removal is proposed for playback.
+The repeated signal survives removal of both components. Keep the original pitch route, exact later-waveform requirement and all word checks. No source removal is proposed for playback.
+
+## First-word transitions and residual sound
+
+**Hold all candidates.** The new portable archive is `e2-learned-rise.JJu0dk/eleven-v4-rise.tar.gz`. It contains 23 original ElevenLabs training WAVs totaling 53.76 seconds, two speakers, 18 script families and 15 requested styles. The delivery observations remain separate from the requested controls. Human ratings are absent. There are 130 word records, including 102 eligible for supervised transition training. The provider balance at 05:56 PST was 14 characters. The shortest of the 33 pending requests required 24.
+
+The archive adds 16 consecutive 5 ms measurements per recording. Each contains linear energy, six spectral powers and explicit exclusion reasons. The first-word guard starts 20 ms before the first supported word. Sixteen recordings contributed 221 of the 368 possible bins. All 16 contributed through 40 ms and 11 through 80 ms. All seven excluded recordings and all earlier annotations remain available. Both archive builds produced the same bytes and all targets matched the training receipt.
+
+### Decoder startup
+
+The diagnostic used the pinned original voice, scheduled Talker frames, E2 and streaming HiFT on a shared NVIDIA A100 80 GB PCIe. It measured the first emitted 24 kHz PCM16 window. Each of 28 distinct plain readings had six feature conditions and three histories, for 504 windows. All 56 original and previously trained controls matched exactly. Every comparison retained the same excitation from sample zero. The extra history existed only inside this diagnostic.
+
+| Incoming features | Preceding history | 0–40 ms median dBFS | 40–80 ms median dBFS |
+| --- | --- | ---: | ---: |
+| Original | None | −29.36 | −35.42 |
+| Original | 800 ms of silence features | −33.08 | −36.26 |
+| Previous two-frame fit | None | −61.20 | −36.95 |
+| Measured quiet median for two frames | None | −110.59 | −40.34 |
+| Measured quiet median for three frames | None | −97.88 | −84.27 |
+
+Prior history alone left a strong pickup. Changing the initial features had a larger effect. The two-frame quiet control had zero supported first-window correlation pairs. The three-frame control had 271 of 318. Neither qualifies as a correction. Silence features throughout the block gave no measurable first-window signal. The earliest aligned native training word began at 60 ms. Human speech can also have meaningful energy before its alignment.
+
+### Learned energy and spectral targets
+
+Two three-frame models trained for 160 updates with 40 native scripts and 16 verified quiet targets. Validation used 32 other scripts with a different human reference speaker. All 72 original first windows reproduced exactly. Only the acoustic decoder received changed mels. The original pitch path and source were preserved. The full diagnostic used the same A100, stored default-voice Talker frames and scheduled decoding through complete original-level PCM16 WAVs. No live latency or microphone measurements were made.
+
+| Measure | Original | Energy only | Energy and spectrum |
+| --- | ---: | ---: | ---: |
+| Median 0–40 ms level in dBFS | −29.36 | −65.06 | −67.44 |
+| Median 40–80 ms level in dBFS | −35.42 | −62.06 | −63.48 |
+| Median normalized 0–40 ms correlation, 318 pairs | 0.491 | 0.843 | 0.580 |
+| Largest 5 ms rise at 80 ms among 28 plain readings | 3 | 15 | 22 |
+| Median largest rise between 35 and 110 ms in dB | 7.83 | 20.53 | 19.71 |
+| Supported first words out of 68 | 47 | 43 | 45 |
+| Supported starts and ends out of 68 | 40 | 37 | 39 |
+| CTC edits out of 703 words | 70 | 68 | 68 |
+| Whisper edits out of 703 words | 29 | 15 | 15 |
+| Cases with more edits on either recognizer | — | 4 | 5 |
+| Gates passed | — | 8/11 | 8/11 |
+
+All 68 stock and zero controls, four explicit opening events, pitch and excitation traces and every sample from 500 ms onward matched the original. Chromium verified the durations and digests of all 204 report tracks. The primary model missed the correlation ceiling of 0.245, lost first-word support on the medial sigh and paper-crane terminal laugh, and increased individual edits. One CTC output lost “The” before “drawer”. The other changes included “bus” becoming “buss” and “drawer” becoming “draw”. Automatic edits and alignment losses need separate listening review.
+
+Model listening covered the 28 complete plain primary recordings at original level with conditions visible. The repeated extra vowel before “Small crates” and “Someone” was much less prominent. The consonant could still enter abruptly. A low buzz was audible in several pauses. Separate raspy pulses followed “again”, flutter and a partial syllable followed “corner”, and chuckling sounds followed “meeting”. These later portions are byte-identical to stock. Keep pause noise and unfinished utterances separate from the opening loss.
+
+### Why a quieter start still needs validation
+
+The first 40 ms were mean-centered and decomposed with a rectangular DFT at 25 Hz resolution. Band contributions sum to the **mean** pair correlation. The registered decision still uses the median. Of the original mean of 0.483, the 250–1000 Hz band contributed 0.382. For the primary fit the band contributed 0.281 of 0.581. The largest positive bin moved from 425 to 900 Hz. Mean shared power across all bands fell from 0.0006062 to 0.000000116 in full-scale squared units. Normalization can give a large correlation for a very quiet waveform. It cannot establish audibility on its own.
+
+The 16 synthetic quiet references had mean correlation 0.043 over 117 pairs. Matched human training openings had mean 0.99999 across 769 pairs, almost entirely below 250 Hz. The human validation group had mean 0.157 across 484 pairs. Keep the human recordings for timing around aligned speech. Treat their opening backgrounds as potentially shared across takes.
+
+### Matched motion and spectral follow-ups
+
+The first motion attempt stopped before optimization because the interpolation omitted one interior point. A CPU regression reproduced it. The retry covered all nine allowed guard lengths. Both experiments completed 200 updates each on the same A100. The second started from the first experiment's primary model. Both used the same train and validation split, source and first-window reconstruction checks. Measurements below cover the batched validation decoder, with opening correlation on PCM16 and levels on the gain-adjusted float output. No full replay was admitted.
+
+| Validation on 32 recordings | 0–40 ms dBFS | Median correlation, 484 pairs | Most common rise time, count | Median rise dB | Protected energy MAE dB | Checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | −27.75 | 0.426 | 6 | 7.08 | 0.00 | — |
+| Matched energy | −65.24 | 0.609 | 9 | 7.99 | 1.54 | 4/5 |
+| Matched energy and motion | −67.56 | 0.780 | 6 | 6.81 | 1.56 | 4/5 |
+| Motion plus log-averaged provider levels | −80.88 | 0.723 | 10 | 9.66 | 1.62 | 4/5 |
+| Motion plus levels and 48 spectral bands | −83.00 | 0.715 | 10 | 10.84 | 1.64 | 3/5 |
+
+The motion objective distributed the rises over time. All four candidates missed the 0.213 correlation ceiling. The final spectral model also missed the 10.08 dB rise limit. Preserve the controls when testing how much independent variation reaches the first decoder frames and the gaps between words.
 
 ## Reproduction and receipts
 
@@ -298,6 +360,12 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-transition-context.z6vXhz` | `inputs.json`, `plan.json`, `labels.json`, `fit.json`, `interval-plan.json`, `interval.json`. Interval SHA-256 `f6cd274afc2721d697b4a0df43b4b33fc1013032c561f38dcf325fcac018d762` |
 | `e2-transition-context.z6vXhz/carry` | `source-plan.json`, `probe/windows.npz`, `probe/summary.json`, summary SHA-256 `04f6cecb44768a71db72d93ebdc6f9e576b745d1937222abc2d2e6ddfc9dc558` |
 | `e2-transition-context.z6vXhz/carry` | `excitation-plan.json`, `replay/renders.json`, `early.json`, `listening.json`, `report/index.html` and `decision.json`, decision SHA-256 `d966ab47d38d3b289388af34da25b223532f0220b8db65b51cec911c42fcc875` |
+| `e2-startup-response.pcuDw3` | `response-plan.json`, `training-audit.json`, `response/windows.npz`, `response/summary.json`, summary SHA-256 `db893a34e8c7e3441569eacbef823edcc1123522a640546e900aa3103f0ebe8f` |
+| `e2-learned-rise.JJu0dk` | `eleven-v4-rise.tar.gz`, SHA-256 `e39fb2140ea37241d07ad4e5d7d014c8e2f07243e521671dbcc48c5617def35d` |
+| `e2-learned-rise.JJu0dk` | `registration.sha256`, `report/index.html`, `report-check.json`, `listening.json`, `decision.json`, decision SHA-256 `ffacf52977ec7bb2d50675cb61a48d6e9657c77cf9d69b5e67a9aa9b4f632606` |
+| `e2-learned-rise.JJu0dk` | `timing-spectrum.json`, SHA-256 `f765c8c5c03c79bda2e948216fb4acc701e2015dbbaf8266414ccf7fd617d17b` |
+| `e2-opening-motion.eu17Om` | `attempt1/`, `trainer.py` from commit `ba8cc8a`, `motion.json`, `plan.json`, `fit/fit.json`, fit SHA-256 `a8b2177a305a47d5282fcde82eb25dda08e3b88b00869b6abe7083e2d3158471` |
+| `e2-opening-timbre.eyMBUy` | `parent-fit/`, `motion.json`, `plan.json`, `fit/fit.json`, fit SHA-256 `80d1e677ecd9229292a60959511145f6f01cb43d943a68747949a36b1cac186b` |
 | `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |

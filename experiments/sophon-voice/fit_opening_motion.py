@@ -13,7 +13,7 @@ from fit_opening_acoustics import capture, db, engine_for
 from fit_opening_codes import admitted, reserve_device
 from fit_opening_rise import BIN, OpeningRise, quiet_waveforms, speech_guard, targets
 from probe_startup_response import decode, excitation_for
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 from torch.nn import functional as F
 
 
@@ -149,6 +149,33 @@ def checks(a, b):
     }
 
 
+def spectral_db(wave):
+    """Power in 48 bands of 250 Hz each, excluding DC on the first 40 ms."""
+    if wave.ndim != 2 or wave.shape[1] < 960:
+        raise ValueError("Expected 40 ms of batched waveforms")
+    x = wave[:, :960]
+    window = torch.hann_window(960, periodic=False, device=x.device, dtype=x.dtype)
+    spectrum = torch.fft.rfft((x - x.mean(1, keepdim=True)) * window)
+    power = spectrum[:, 1:].abs().square()
+    power = torch.cat((2 * power[:, :-1], power[:, -1:]), dim=1)
+    power = power.reshape(len(x), 48, 10).sum(-1) / (960 * window.square().sum())
+    return 10 * power.clamp_min(1e-12).log10()
+
+
+def reference_spectrum(waves, codes):
+    rows = [r for r in codes["rows"] if r["eligible"]]
+    families = Counter((r["speaker"], r["family"]) for r in rows)
+    speakers = Counter(k[0] for k in families)
+    if len(speakers) < 2 or len(rows) != len(waves):
+        raise ValueError("Incomplete quiet target groups")
+    weights = torch.tensor(
+        [1 / (len(speakers) * speakers[r["speaker"]] * families[r["speaker"], r["family"]]) for r in rows],
+        dtype=torch.float64,
+    )
+    x = torch.tensor(np.stack([waves[r["id"]][:960] for r in rows]), dtype=torch.float64)
+    return weights @ db(x.reshape(len(rows), 8, BIN)), weights @ spectral_db(x)
+
+
 def run(args):
     reserve_device(args.gpu, args.memory_mib)
     plan = read_pinned(args.plan, args.plan_sha256)
@@ -158,13 +185,29 @@ def run(args):
     refs = read_pinned(args.plan.with_name("motion.json"), plan["motion"])
     waves = quiet_waveforms(Path(plan["corpus"]), plan["takes"], codes)
     reference, counts = targets(waves, codes)
+    timbre = plan["kind"] == "opening_timbre_v1"
     if (
-        plan["kind"] != "opening_motion_v1"
+        (not timbre and plan["kind"] != "opening_motion_v1")
         or refs != labels(plan)
         or plan["code"] != digest(Path(__file__))
         or set(refs) != set().union(*groups.values())
     ):
         raise ValueError("Unregistered first word data")
+    target_info = {}
+    if timbre:
+        folder = args.plan.parent / "parent-fit"
+        parent = read_pinned(folder / "fit.json", plan["motion_fit"])
+        path = folder / "joint.safetensors"
+        if (
+            parent["plan_sha256"] != plan["motion_plan"]
+            or parent["reference_ids"] != {k: list(g) for k, g in groups.items()}
+            or digest(path) != parent["weights"]["joint"]
+        ):
+            raise ValueError("Changed motion parent")
+        base = load_file(path)
+        floor, spectrum = reference_spectrum(waves, codes)
+        reference[:8, 0] = floor.numpy()
+        target_info = {"level_dbfs": floor.tolist(), "spectrum_db": spectrum.tolist()}
     torch.manual_seed(plan["seed"])
     engine, core = engine_for(args, audit)
     args.out.mkdir(mode=0o700)
@@ -184,6 +227,8 @@ def run(args):
     x, _, source, teacher, levels, mask = cohort("train")
     torch.manual_seed(plan["seed"])
     models = {name: OpeningRise().cuda() for name in ("level", "joint")}
+    if timbre:
+        models["level"].load_state_dict(base)
     models["joint"].load_state_dict(models["level"].state_dict())
     opt = torch.optim.Adam([p for m in models.values() for p in m.parameters()], lr=plan["learning_rate"])
     for step in range(1, plan["steps"] + 1):
@@ -193,7 +238,9 @@ def run(args):
         for name, model in models.items():
             changed = model(x[idx])
             audio = 0.5 * decode(hift, changed, source[idx])
-            loss = objective(audio, teacher[idx], levels[idx], mask[idx], motion_loss=name == "joint")
+            loss = objective(audio, teacher[idx], levels[idx], mask[idx], motion_loss=timbre or name == "joint")
+            if timbre and name == "joint":
+                loss = loss + ((spectral_db(audio) - spectrum.to(audio)) / 12).square().mean()
             loss = loss + 0.002 * (changed[:, :, :3] - x[idx, :, :3]).square().mean()
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite loss")
@@ -224,6 +271,7 @@ def run(args):
             "stats": {"validation": stats},
             "checks": {k: checks(stats["stock"], stats[k]) for k in models},
             "training_code_sha256": plan["code"],
+            "spectral_targets": target_info,
             "reference_ids": {k: list(g) for k, g in groups.items()},
             "exact_start_windows": sum(map(len, groups.values())),
             "target_counts": counts,

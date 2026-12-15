@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1010,
+  "revision": 1013,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4829,6 +4829,20 @@
       "estimate_minutes": 2,
       "status": "done",
       "note": "Full 40 ms cross-power decomposition. Principal positive bins 425 Hz stock and 900 Hz joint. 250–1000 Hz contributes 0.281 to joint mean correlation of 0.581. Human training first-window mean 0.99999 dominated by <250 Hz. Keep speech timing separate from the background signal."
+    },
+    {
+      "id": "parity-native-e2-timbre-fit",
+      "title": "Match the quiet reference spectrum while preserving human onset motion",
+      "estimate_minutes": 4,
+      "status": "failed",
+      "note": "Both 200-step fits and 142 tests finished. The primary candidate reached −83 dBFS but passed 3/5 validation checks. Repeated opening correlation 0.715 vs 0.213 ceiling and median rise 10.84 vs 10.08 dB. Level-only passed 4/5. Hold both checkpoints. GPU 2 released."
+    },
+    {
+      "id": "parity-native-e2-context-variation",
+      "title": "Measure variation before word attacks and inside pauses",
+      "estimate_minutes": 10,
+      "status": "planned",
+      "note": "Compare per-recording speech and quiet features upstream of HiFT. Separate short, coherent onsets from pause buzz and trailing bursts. Test context-conditioned targets without altering PCM, lowering gates, adding noise or training on the diagnostic panel."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

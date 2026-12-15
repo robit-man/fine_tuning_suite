@@ -146,3 +146,47 @@ def test_motion_validation_rejects_lost_pairs_and_a_fixed_rise():
     assert all(checks(stock, arm).values())
     arm.update(dominant=16, signal={"pairs": 19, "median": 0.1})
     assert {k for k, v in checks(stock, arm).items() if not v} == {"spread", "lower_shared"}
+
+
+def test_exact_spectrum_contributions_reconstruct_original_correlation_and_nyquist():
+    from audit_opening_spectrum import spectrum
+
+    t = np.arange(960)
+    x = np.sin(2 * np.pi * 17 * t / 960) + np.cos(np.pi * t)
+    rows = [{"first": "a"}, {"first": "b"}, {"first": "b"}]
+    y = spectrum(rows, np.array([x, x, x]))
+    assert y["pairs"] == 2 and y["mean"] == pytest.approx(1)
+    assert y["mean_cross_power"] == pytest.approx(1.5)
+    assert y["bands"][1]["mean_correlation_contribution"] == pytest.approx(1 / 3)
+    assert y["bands"][-1]["mean_correlation_contribution"] == pytest.approx(2 / 3)
+    with pytest.raises(ValueError):
+        spectrum(rows, np.zeros((3, 960)))
+
+
+def test_reference_spectrum_averages_in_db_and_is_invariant_to_duplicate_family_take():
+    from fit_opening_motion import reference_spectrum, spectral_db
+
+    x = np.sin(np.arange(960) * 2 * np.pi * 725 / 24000) * 1e-4
+    rows = [row("a", "A", "f"), row("b", "B", "f")]
+    waves = {"a": x, "b": x * 2}
+    a, b = reference_spectrum(waves, {"rows": rows})
+    c, d = reference_spectrum({**waves, "c": x}, {"rows": [*rows, row("c", "A", "f")]})
+    assert torch.allclose(a, c) and torch.allclose(b, d)
+    assert b.shape == (48,) and b.argmax() == 2
+    y = torch.tensor(x[None, :], requires_grad=True)
+    spectral_db(y).sum().backward()
+    assert torch.isfinite(y.grad).all()
+    assert not torch.allclose(y.grad, torch.zeros_like(y.grad))
+    with pytest.raises(ValueError):
+        spectral_db(y[:, :959])
+
+
+def test_peak_rise_tracks_pcm_clock_including_edges():
+    from audit_opening_spectrum import rise_timing
+
+    waves = np.full((3, 2880), 0.01)
+    for row, ms in zip(waves, [35, 80, 110], strict=True):
+        row[ms * 24 :] *= 10
+    result = rise_timing(waves)
+    assert result["largest_rise_ms"] == [35, 80, 110]
+    assert result["median_rise_db"] == pytest.approx(20)

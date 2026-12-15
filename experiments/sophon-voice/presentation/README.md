@@ -299,6 +299,10 @@ Extract to a new directory and verify `CONTENTS.sha256` and `rise-input.sha256` 
 
 Review complete original-level audio and measure the largest adjacent change in 5 ms RMS between 35 and 110 ms. Report its median magnitude and the histogram of peak times. A quiet first window can hide a sudden rise one frame later. For the paired motion experiment, generate `motion.json` using `fit_opening_motion.labels(plan)` and the pinned same-script human recordings. Pin the labels and trainer in the plan before running `fit_opening_motion.py`. Check the separate validation cohort for opening level, repeated signal, concentration of rise times, median jump and protected energy. Keep rejected arms in the evidence and reserve the full recognition and listening pipeline for qualifying fits.
 
+Run `audit_opening_spectrum.py --root RUN --decision-sha256 DECISION_PIN --out RUN/timing-spectrum.json` on CPU. Preserve every measured pair and report the frequency contributions to the mean separately from the median gate. Include the original human and synthetic reference groups. Keep normalized shape, absolute power and listening judgments distinct.
+
+For exact reproduction of the first motion experiment use the source from `ba8cc8a`. For a spectral continuation, pin the motion fit, its plan, the new trainer and the same motion labels. Copy the frozen motion fit to `parent-fit/` and use the `opening_timbre_v1` plan. Both arms start from the same primary weights. The comparison adds speaker-balanced level targets averaged in dB. The primary adds 48 frequency bands measured on the first 40 ms. Apply the unchanged five validation checks before any full replay.
+
 ### Evaluate learned speech endings
 
 Train `fit_terminal_readiness.py` with the pinned human endpoint plan, tokenizer, prior punctuation fit and digest, registered cadence archive and every `--exclude PANEL SHA`, including the paired synthetic texts. Use `--objective binary` or `--objective remaining_time`. Record four speaker folds, full fit, validation counts, exclusions and first eligible decisions. Reject any early decision or zero coverage at any stage. A timing pass admits only a native replay.

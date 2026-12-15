@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1323,
+  "revision": 1328,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5866,6 +5866,30 @@
       "title": "Evaluate the graded native voice checkpoint on fresh held speech",
       "status": "failed",
       "note": "All 28 fresh takes replayed exactly. Both recognizers recovered every word and all seven zero controls matched stock PCM and Talker frames. Strong pitch error fell from 2.79 to 2.61 semitones. Light pitch and harmonicity errors rose, and light CTC duration error doubled from 10 to 20 ms. Keep the fit experimental. The listening report retains all seven script-held comparisons."
+    },
+    {
+      "id": "parity-voice-native-grade-response",
+      "title": "Fit and qualify native voice strength from fresh generated speech",
+      "status": "failed",
+      "note": "All 410 native render and replay pairs verified. The best curve ordered 71 of 123 steps against the 75% gate. All curves added word edits and missed at least one provider endpoint. No curve advanced to the seven excluded held scripts. Receipt native-grade-response.PmzUJ9."
+    },
+    {
+      "id": "parity-voice-native-local-graded-targets",
+      "title": "Add verified local expression targets from existing audio",
+      "status": "done",
+      "note": "Recovered 98 local word targets from 36 training groups under exact three-word agreement on both archived clocks. All 13 additional native waveform and mel captures replayed exactly. Both native word clocks support 94 of the 98 recovered targets. Whole-script exclusions and held data stay protected. Receipt native-grade-response.PmzUJ9."
+    },
+    {
+      "id": "parity-voice-native-grade-codec-split",
+      "title": "Trace graded voice word errors through the original acoustic decoder",
+      "status": "done",
+      "note": "Both original controls replayed exactly on 31 matched fitting pairs. Restoring only hard codes recovered the original stock word counts on both clocks in 21/31. Restoring only the continuous residual recovered both in 11/31. Held checkpoint qualification remains open."
+    },
+    {
+      "id": "parity-voice-native-grade-lexical-rehearsal",
+      "title": "Fit the graded voice with generated lexical retention supervision",
+      "status": "planned",
+      "note": "Use the matched training-only examples whose retained hard codes restored both word checks. Preserve continuous delivery targets, and add the 94 verified local word anchors. Fit shared voice parameters and rerun fresh three-strength speech before opening the provider benchmark. The held scripts remain separate."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

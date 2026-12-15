@@ -1,0 +1,55 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+
+from score_native_grade_response import compare
+
+
+POLICY = {
+    "axis_scales": [3., 6., 80., 80.],
+    "huber_delta": 1.,
+    "ordinal_gate": .75,
+    "min_common_word_fraction": .65,
+}
+
+
+def recording(pitch, *, harmonicity=0., ctc=0):
+    return {"word_axes": {"0": [pitch, harmonicity, 0., 0.]}, "word_edits": [ctc, 0]}
+
+
+def case(medium, *, added_edits=0):
+    return {
+        "id": "reading",
+        "style": "fear",
+        "targets": {"0": [[1., 2.], [0., 0.], [0., 0.], [0., 0.]]},
+        "arms": {
+            "stock": recording(0.),
+            "previous-light": recording(.1),
+            "previous-strong": recording(.2),
+            "low": recording(1.),
+            "medium": recording(medium),
+            "high": recording(2., ctc=added_edits),
+            "other-direction": recording(0., harmonicity=None),
+        },
+    }
+
+
+def evaluate(row):
+    return compare([row], POLICY, "low", "medium", "high", ("previous-light", "previous-strong"))
+
+
+def test_grade_curves_use_the_mask_common_to_every_arm():
+    scored = evaluate(case(1.5))
+    assert (scored["scored_cells"], scored["registered_cells"]) == (3, 4)
+    assert scored["candidate_endpoint_loss"] == [0., 0.]
+    assert (scored["ordered_steps"], scored["registered_steps"]) == (3, 3)
+    assert scored["eligible"]
+
+
+def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():
+    scored = evaluate(case(2.5, added_edits=1))
+    assert scored["target_agreement_pass"]
+    assert scored["ordered_steps"] == 2
+    assert scored["additional_word_checks"] == 1
+    assert not scored["eligible"]

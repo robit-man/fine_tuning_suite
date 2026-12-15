@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1311,
+  "revision": 1313,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -22,7 +22,7 @@
     {
       "name": "Deployment",
       "target": "Pass blind listening, the matched ElevenLabs comparison, and live microphone-to-speaker evaluation",
-      "current": "The release checkpoint, matched provider listening, and full deployed microphone-to-speaker qualification are pending."
+      "current": "ElevenLabs parity is unverified. The corrected 11 of 120 archived Phosphor comparison scored 10 CTC and six Whisper edits over 103 words against zero and zero for Eleven v4, and one and zero for Turbo. A qualifying checkpoint, independent naturalness and instruction-adherence ratings, and physical microphone-to-speaker checks are pending."
     }
   ],
   "stages": [
@@ -5792,9 +5792,20 @@
     {
       "id": "parity-native-e2-mel-laugh-span-fit",
       "title": "Fit word-aligned spoken laughter while preserving lexical content",
+      "status": "done",
+      "note": "Verified 78 exact original Talker replays and both CPU word clocks on 156 human and native WAVs. Fit on 95 of 169 registered words from 22 of 23 training scripts. On 69 of 128 words from 16 held scripts, predicted spectral error moved from 5.25 to 5.18 and 5.13 dB at half and full strength. Original HiFT waveform and cue checks follow. Receipt word-aligned-laugh-fit.iGzNwr."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-span-replay",
+      "title": "Check half and full laughter strengths on held Talker replays",
+      "status": "failed",
+      "note": "All 48 native replays preserved sample counts, pitch and excitation. Zero reproduced all original WAVs. On 128 held words, CTC edits were 27/26/27 and Whisper edits were 18/17/49 at zero/half/full. Half raised CTC edits on one script. Full added 31 net Whisper edits from one repeated transcript. Measured spectral error moved from 5.254 to 5.233 and 5.225 dB across 69 words, worsening for one actor. Neither setting advanced."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-hift-fit",
+      "title": "Fit laughter acoustics against the original HiFT waveform response",
       "status": "planned",
-      "estimate_minutes": 30,
-      "note": "Use the verified explicit words and same-script Expresso contrasts for cue and content targets. Retain 24 matched native span diagnostics. Verify spoken words outside and inside the cue separately. Require fresh replay and independent cue review before playback qualification."
+      "note": "Reuse the matched human and native data, 78 exact native mel captures, and both sets of word clocks from word-aligned-laugh-fit.iGzNwr. Optimize measured within-word spectral contrasts through native HiFT on training speakers. Preserve stock consonants, pitch and excitation. Compare per-script words and per-actor acoustic transfer on the reserved 16 scripts before seeking independent cue ratings."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

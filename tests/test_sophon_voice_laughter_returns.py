@@ -12,8 +12,25 @@ import fit_pause_spectrum as pause
 import register_laughter_returns as registration
 import extract_laughter_returns as extraction
 import fit_laughter_return as detector
+import fit_word_laugh_spectrum as spectrum
 import plan_expression_returns as plan
 import package_expression_returns as pack
+
+
+def test_held_spectrum_is_causal_bounded_and_zero_at_disabled_strength():
+    rng = np.random.default_rng(10)
+    mel = rng.normal(-4., 1., (spectrum.MEL_BINS, 89)).astype(np.float32)
+    mel[:, 15:21] = -12.
+    checkpoint = {
+        "native_log_amplitude_floor": -9.,
+        "coefficients": rng.normal(0., .5, (1 + 2 * spectrum.GROUPS, spectrum.GROUPS)).tolist(),
+    }
+    full = spectrum.residual_bins(mel, checkpoint, 1.)
+    np.testing.assert_array_equal(spectrum.residual_bins(mel, checkpoint, 0.), np.zeros_like(mel))
+    np.testing.assert_array_equal(spectrum.residual_bins(mel, checkpoint, .5), full / 2)
+    np.testing.assert_allclose(spectrum.residual_bins(mel[:, :72], checkpoint, 1.), full[:, :72], atol=1e-7)
+    assert np.max(np.abs(full)) <= spectrum.MAX_DB / spectrum.DB_PER_LOG_AMPLITUDE + 1e-7
+    assert not full[:, 15:21].any()
 
 
 def test_distinct_controls_and_total_spending_limit():

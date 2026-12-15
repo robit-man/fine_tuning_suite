@@ -1139,6 +1139,31 @@ voice qualification because it damaged whole-line word retention. Nine paired
 lines accumulated more combined edits. Recognizer transcripts include repeated
 clauses and added speech near the end of some requests.
 
+### Word-aligned spectral fit on matched laughed readings
+
+The registration paired plain and laughed readings of the same script from the same Expresso actor. There were 23 fitting pairs from two actors and 16 validation pairs from two other actors on different scripts. Both independent word clocks processed all 78 human waveforms and 78 original Talker waveforms. The native comparison used the pinned default clone. All 78 archived Talker recordings replayed byte for byte, including on the pass that captured the 80-bin mel sequences and HiFT window schedule. Only training pairs contributed to the fitted coefficients and activity floor.
+
+The fit used 95 of 169 training words across 22 of 23 registered scripts. Each word needed an overlapping interval from both recognizers on all four recordings. The same requirement yielded 69 of 128 words across all 16 validation scripts. The training target is the remaining difference between human and native changes in gain-relative mel bands. The estimator weights actors and scripts equally and uses the current and preceding native frame. The residual applied before the original HiFT is bounded to 1.5 dB per mel bin at full strength. It uses no recognizer output or transcript at inference.
+
+| Estimated mean band error | Stock | Constant correction | Half strength | Full strength |
+| --- | ---: | ---: | ---: | ---: |
+| 95 training words | 5.03 dB | 4.86 dB | 4.87 dB | 4.73 dB |
+| 69 validation words | 5.25 dB | 5.19 dB | 5.18 dB | 5.13 dB |
+
+All 48 held replays finished. Zero strength preserved every original waveform hash. Both positive strengths preserved the pitch, excitation and PCM length on each held script.
+
+| Held original-level PCM | Zero | Half strength | Full strength |
+| --- | ---: | ---: | ---: |
+| Mean spectral error on 69 supported words | 5.254 dB | 5.233 dB | 5.225 dB |
+| CTC edits over 128 words | 27 | 26 | 27 |
+| Whisper edits over 128 words | 18 | 17 | 49 |
+| Exact on both clocks | 6/16 | 6/16 | 6/16 |
+| Scripts with more CTC edits than zero | 0/16 | 1/16 | 2/16 |
+
+Both strengths worsened spectral matching on actor ex03 and improved it on ex04. At full strength, the measured average improvement was 0.029 dB compared with the estimated 0.122 dB. One full-strength clip caused Whisper to repeatedly transcribe the same unrelated word and contributed all 31 added net Whisper edits. CTC improved on that clip from five to three edits. The waveforms had equal 6.16-second duration. Keep the recognizer disagreement in both denominators. Neither strength qualified on word retention, and the result supplies no independent rating of audible laughter or nuance.
+
+Reuse `word-aligned-laugh-fit.iGzNwr`. Its `plan.json`, `capture-registration.sha256`, all clock and mel evidence manifests, `fit-pins.json`, `fit-evidence.sha256` and `held-evidence.sha256` bind the run. The fit weights have SHA-256 `708cdfe6504d02bce1f11c096ec5bf38290797f6f015e576177889218f2b3d76`. The holdout score reuses archived CTC and Whisper results for the exact-zero waveforms and runs both word clocks on the 32 distinct positive-strength renders. The measured score is `held/scores.json`, SHA-256 `287b406d6eaffe307cb8a31a50c7fcaf451f80019281899d4cde9b0dfa421b20`. All outputs here are from the continuous native decoder, before the speaker. The next comparison should supervise the actual native HiFT response and keep these actors and scripts outside the fit.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

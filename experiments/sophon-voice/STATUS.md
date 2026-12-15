@@ -1,6 +1,27 @@
 # FT-VOICE-001 status
 
-The live Prism GPU 1 decoder is still on native low thinking, original visual weights, and the 54-tool catalog. The speech pilots ran on separate GPU 0 and GPU 2 leases. The deployed client and pinned three-recording voice remain the reference for the next candidate harness comparison.
+## Release and convergence · 2026-12-15
+
+Phosphor has yet to qualify for ElevenLabs parity. The original Talker and pinned default voice remain the deployment reference. Separate components have improved. No combined checkpoint has passed the registered speech, expression and live conversation gates. Elapsed training time and the Observatory's estimates for individual experiments do not establish a release date.
+
+| Requirement | Latest measured evidence | Decision |
+| --- | --- | --- |
+| Human waveform reconstruction | Word error was 3.49% on 200 held clips against 2.53% on human audio, an increase of 0.96 percentage points. | Pass for code-only reconstruction. |
+| Word fidelity and pronunciation | The expanded 97-update flow fit passed 3/7 frozen gates on 91 pairs. Fixed-script edits rose from 9 to 18. Neither held pronunciation contrast passed. | Pilot misses remain open. |
+| Direction, nuance and strength | The six-style pitch-supervised checkpoint made 141 edits over 1,660 words against 135 for stock and ordered 58/108 strength steps against a gate of 81. The same-script five-affect diagnostic produced identical Phosphor PCM for fury and excitement, whereas the published vendor takes were distinct. | Six-style qualification failed. The five-affect result is an identified diagnostic across different voices and routes. |
+| Word attacks, grain and laughter | The full first-vowel candidate passed 9/11 speech checks on 68 prompts. First-word support fell from 47 to 41. A separate 12-track workstation audition elicited reports of cracks, pops and broken laughter. The prefix-first laugh experiment increased CTC edits from 8 to 32 and Whisper edits from 8 to 23 over 137 words. | Rejected for release. Learn from the pinned original PCM and use the held speech guards. |
+| Matched provider comparison | The corrected compact cues yielded 33 tracks on 11/120 registered scripts. Across the same 103 words, CTC/Whisper edits were 10/6 for archived Phosphor, 0/0 for Eleven v4 and 1/0 for Eleven v4 Turbo. | Limited lexical comparison of the archived baseline. Independent naturalness and instruction-adherence ratings for a qualifying checkpoint are pending. |
+| Physical device | The release candidate must complete the actual microphone-to-speaker conversation, including interruption, the replacement reply, and the requested voice cues. | Pending for the same checkpoint being evaluated for release. |
+
+Keep the registered 120-case denominator, including unavailable pairs. The blinded release comparison requires both naturalness and instruction adherence to meet the existing preference gate on the frozen panel. The scorer requires every registered case to be rated and a one-sided family-bootstrap lower bound of at least 0.50 for each criterion. [Qualification contract](EXPRESSIVENESS.md) · [Registered scorer](voice_parity_review.py) · [Corrected provider diagnostics](/eval/fine-tuning-suite/sophon-voice/receipts/expressive-controls.Ikt529/whole-delivery-fit/parity-review/provider-capture.am5PPq/compact-reference-recapture.t02cKD/compact-reference-word-check.sAb0Kd/provider-diagnostics.json)
+
+### Experiment handoff
+
+- The matched 378-take ElevenLabs expression collection and 49-original human laughter archive are complete. Reuse the registered WAVs and labels. Preserve the distinction between requested expression, detector proposals and independently supported boundaries. [Collection and capture receipts](e2-trajectory-results.md#reproduction-and-receipts)
+- The plain, point and span native comparisons are complete. The native prefix split failed the word gate. Keep those trials in the results and reuse their byte-exact baseline for the next comparison. [Native tag and prefix results](e2-trajectory-results.md#human-speech-laugh-anchors-and-native-tag-behavior)
+- The word-aligned fit completed on 95 supported training words. In 16 held scripts, measured spectral error moved from 5.25 to 5.23 dB at half strength and 5.23 dB at full strength. Matching worsened for one held actor. Half strength added CTC edits on one script. Full strength increased aggregate Whisper edits from 18 to 49 over 128 words, due to a repeated transcription on one clip. Neither strength qualified. Reuse the 78 exact native captures, mel inputs and both clocks for the next comparison against actual HiFT output. No provider requests were required. [Fit and waveform comparison](e2-trajectory-results.md#word-aligned-spectral-fit-on-matched-laughed-readings) · [Held results](/eval/fine-tuning-suite/sophon-voice/receipts/word-aligned-laugh-fit.iGzNwr/held/scores.json)
+
+Update this handoff and the [Observatory curriculum](../../training_suite/observatory/curricula/phosphor-voice.json) with each gate outcome. Give the exact model or checkpoint, receipt and denominator for a new result. Reuse a complete capture or score when its input, code and configuration pins match. Keep superseded and failed results in the linked experiment reports.
 
 ## P0 source, decoder, and data evidence
 

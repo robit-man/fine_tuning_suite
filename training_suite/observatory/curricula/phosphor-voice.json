@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1072,
+  "revision": 1086,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5092,9 +5092,72 @@
     {
       "id": "parity-native-e2-attack-independent-time",
       "title": "Verify transition timing with independent acoustic evidence",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Check whether excess energy follows a preceding consonant or an early vowel on independent clocks. Keep intentional fricatives, breath and quiet speech as negative controls. Use training recordings only. Retain the failed +20 to +40 ms CTC result."
+      "note": "Full transcript phone alignment covered 217/225 recordings. 93/119 synthetic and 562/639 human observations supported both sides. Both high-band contrasts were higher on vowel starts relative to consonants in 4/4 retained synthetic and 9/12 human families. Model emissions have 20 ms resolution. Keep earlier CTC miss."
+    },
+    {
+      "id": "parity-native-e2-phone-capture",
+      "title": "Recover exact native mel inputs for the paired recordings",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "76/76 distinct native training recordings reproduced exactly. 9,418 acoustic frames with verified prefix availability. GPU 2 released with broker confirmation."
+    },
+    {
+      "id": "parity-native-e2-phone-corpus",
+      "title": "Package independent phone evidence on the ElevenLabs originals",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Two byte-identical packages with 368 phone observations on 122 of 130 words. 96 eligible initial phone labels across 16 families. Keep exclusions for low support, missing alignment, timing and transcript errors. All 23 original recordings unchanged."
+    },
+    {
+      "id": "parity-native-e2-phone-targets",
+      "title": "Check absolute energy and protected phone classes",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Collapsed repeats into 208 distinct internal paired native positions. 22/27 supported vowel starts across 15 families exceed both reference measures by 3 dB. 181 matched consonants, 739 frication guard frames, 1,701 quiet and 306 uncertain frames. No guard overlaps a positive."
+    },
+    {
+      "id": "parity-native-e2-phone-fit",
+      "title": "Fit native acoustic detection across held-out training scripts",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Both fits completed across 40 script families. Primary reached 3/22, 2 direct, 4/24 selections near a target, 3/306 uncertain. Acoustic 2/22 reached and 0 direct. Neither hit marked frication, quiet or matched consonants. Prior missing advance_dynamics fixed with pinned compatible traces before fitting. No validation."
+    },
+    {
+      "id": "parity-native-e2-phone-errors",
+      "title": "Audit detector misses against phone and text timing",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Both pooled out-of-fold rankings reached 0/22 targets at the lowest shared strict cutoff that avoided uncertain, frication and matched consonant frames. Joint selected two unrelated frames. Quiet guard excluded for this upper bound only. Keep the original pass rules."
+    },
+    {
+      "id": "parity-native-e2-phone-transfer",
+      "title": "Train a vowel-onset detector with additional speech examples",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "164 auxiliary vowel starts on 53 scripts. Excluded one embedded script and ten dictionary misses. Neural primary improved coverage to 8/22 with 7 direct. 9/52 selections near targets. Hit 2 frication, 1 matched consonant and 5 uncertain frames. Trees reached 4/22. No synthesis. 194 CPU tests passed."
+    },
+    {
+      "id": "parity-native-e2-phone-review",
+      "title": "Locate unpaired and protected detector triggers",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "52 neural selections included 19 unpaired vowel windows, 15 with no supported onset and 7 protected frames. Even an oracle cutoff per fold that blocks all uncertain, fricative and matched consonant frames could reach only 9/22, below 11 required. Preserve the miss."
+    },
+    {
+      "id": "parity-native-e2-phone-local",
+      "title": "Separate acoustic excess from vowel timing",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "Repeated fit produced identical weights and scores. Vowel excess error 6.16 dB vs 10.14 predicting zero. Reached 7/22 with 6 direct hits. 16/64 selections near target. Flagged 2 frication, 4 uncertain, 1 paired consonant and no quiet frames. No synthesis. 199 tests passed."
+    },
+    {
+      "id": "parity-native-e2-phone-context",
+      "title": "Distinguish word transitions from ongoing speech with matched controls",
+      "status": "planned",
+      "estimate_minutes": 9,
+      "note": "Compare high-band energy at internal word starts with within-word vowel peaks, adjacent consonants and matching decoder positions. Expand paired supervision beyond word initials only where the observed difference supports it. Preserve the 22-onset screen and all protected groups."
     },
     {
       "id": "parity-native-e2-contrast-recordings",

@@ -436,6 +436,42 @@ To control for recording differences, we subtracted the median consonant differe
 
 The registered follow-up **missed**. In the 20–40 ms interval after the CTC start, only 2/5 synthetic families and 10/18 human families showed greater vowel contrast against both surrounding speech and simultaneous speech. In the preceding 20 ms before the start, the corresponding figures were 5/5 and 15/18. During the first 20 ms they were 4/5 and 14/18. These earlier intervals are exploratory. CTC starts and dictionary initials are imperfect phonetic anchors. Test the transition with independently established timing before changing a speech loss. The data do not support attenuating all high-frequency peaks or sustained vowels.
 
+### Independent phone timing
+
+The English phone model received original training audio resampled from 24 to 16 kHz. It used OpenPronounce Wav2Vec2 base revision `2e12ec2f203c8bf6019647add921482fa593da21` on CPU with float32 inference. Full-transcript CTC alignment used the first dictionary pronunciation and no word timestamps. The center of the strongest emission of the first phone supplies each timing observation. The 20 ms stride and pronunciation assumptions limit precision. This second model does not establish a physical boundary or a perceived defect.
+
+The 225 records include 23 ElevenLabs recordings, 69 paired native entries, 111 human readings and 22 native readings of their scripts. There were 210 distinct WAV hashes. The dictionary lacked “kettle’s,” leaving two provider and six native entries unmapped. For the 23 original ElevenLabs recordings the new archive has 368 phone observations across 122/130 words. Ninety-six first phones across 16 families retain positive training weight. Exclusions overlap, with 19 transcript disputes, 12 unsupported word times, eight unmapped words and eight first-phone probabilities below 0.5. The two packages reproduced byte for byte.
+
+The primary 20 ms window was centered on the first phone peak. Both sides needed probability of at least 0.5 and a complete 200 ms context. Within each pair, subtract reference from native, then subtract the median consonant difference from the median vowel difference. Take medians within families and then across families. The following differences describe how the two sound classes compare. They are unsuitable as fixed attenuation amounts.
+
+| Training reference | Supported pairs of word positions | Recordings with both classes | Vowel and consonant observations in those recordings | Families higher on both measures | Relative to 200 ms speech | Relative to 20 ms speech |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ElevenLabs | 93/119 | 11 | 15 and 44 | 4/4 retained of 5 | +14.94 dB | +10.02 dB |
+| Human | 562/639 | 54 | 54 and 244 | 9/12 retained of 18 | +15.48 dB | +14.75 dB |
+
+Both sources met the preregistered requirement of retaining at least half the original mixed families with a majority positive on both measures. At +40 ms, only 2/4 synthetic and 5/12 human families supported both. The earlier word-clock miss remains. This evidence motivates studying the transition. It does not identify which part of the decoder produced the sound.
+
+### Training an onset detector
+
+Replaying the original 54 synthetic-paired and 22 human-paired native inputs on the A100 reproduced all 76 waveforms exactly. The 9,418 mel frames retain the original first available prefix. Across 208 distinct internal positions, 27 were supported vowel starts and 181 were consonants. Taking medians across all reference readings of each native position, 22 vowel starts in 15 families exceeded both local reference levels by at least 3 dB. The other five stayed out of the positive set. These are acoustic training targets, with human review still open.
+
+Each of five folds held out whole script families for scoring, used the next fold for calibration and fitted on the remaining three. The full training panel contains 40 families. Thresholds come from the larger of the highest protected calibration score and the 99.5th percentile outside the one-frame target neighborhood. Only strictly higher scores count. A hit within 20 ms counts toward coverage. The training screen requires at least 11/22 reached, at least six exact hits, at least 25% of selections near a target, no paired consonant hits and at most 0.1% hits in each protected group. All counts below are on excluded training folds.
+
+| Method | Reached | Exact | Selections near a target | Frication / 739 | Uncertain / 306 | Matched consonant / 181 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Acoustic trees | 2 | 0 | 2/26 | 0 | 1 | 0 |
+| Acoustic and text position trees | 3 | 2 | 4/24 | 0 | 3 | 0 |
+| Additional vowel examples, trees | 4 | 3 | 5/36 | 0 | 6 | 0 |
+| Additional vowel examples, neural | 8 | 7 | 9/52 | 2 | 5 | 1 |
+| Temporal neural, without protection score | 7 | 6 | 14/59 | 2 | 4 | 2 |
+| Temporal neural, with protection score | 7 | 6 | 16/64 | 2 | 4 | 1 |
+
+Every attempt avoided all 1,701 quiet frames. The initial run stopped before fitting when the older human-paired archive lacked fractional text progress. A compatible trace matched 97/97 archive entries including waveforms, latent hashes, text alignment and decoder schedules. The retry used that trace with the original splits and checks.
+
+The additional corpus supplied 164 guarded vowel starts on 53 scripts across 19,196 frames. One of 64 scripts contained a complete comparison prompt and ten lacked a full dictionary mapping. Their exclusions remain explicit. Of the 52 neural selections, 19 were near unpaired vowel starts, 15 had no supported start nearby, seven touched protected frames, nine were on or adjacent to targets, one was near a consonant and one was near another paired vowel. Even using test labels to compute an optimistic per-fold ranking bound, avoiding frication, uncertain frames and paired consonants limited coverage to 9/22. That diagnostic cannot be used for calibration.
+
+The temporal fit used four preceding states within the same recording and the current available prefix. It learned separate timing and protection probabilities plus a regression to the smaller of the two paired differences. Auxiliary examples never supplied regression targets. Mean absolute error was 6.16 dB on 27 vowels and 9.37 dB on 181 consonants. Predicting zero change yielded 10.14 and 11.20 dB respectively. Protection passed the local precision check at exactly 25% but missed coverage and three protection checks. **No detector qualified for synthesis.** No deployed voice, release weights or prior speech gates changed.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -481,6 +517,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-pause-events.iNPw2u/burst` | `eleven-v4-bursts.tar.gz`, SHA-256 `9bbf698389786d9147cb27d2def34c012a61537623ffcb70ee786e0c0f6c8372`. Two identical packages. `pairs.json`, `levels.json`, `human.json`, `controls.json` and `clock.json` SHA-256 `623b883ee0628301317096920b2dfc4b4c6e80f26a3506fdc1caa5107802d907`. |
 | `e2-context-variation.9wXfcd` | `pause-plan.json`, `fit/fit.json` SHA-256 `2c1d8e4c7a27deb53040e016ea9d5d79d78f357641021178fcca4bacd27491e4`, `listening.json`, `{validation,held}-locality.json` and `{validation,held}-report/index.html`. Chromium verified all 192 track hashes and durations. |
 | `e2-pause-events.iNPw2u/burst/repro` | After parameterizing the two measures, the controls and clock comparisons reproduced all cases and decisions. Only the code and dependency hashes changed. Clock SHA-256 `0b9acb6e3ab3584a486d3467265eb63a9fe10c986bbef5e94370d00571e1ec8e`. |
+| `e2-attack-clocks.F7ieFs` | `eleven-v4-phones.tar.gz` SHA-256 `a6ed5689fbcb3aa68b108cf9e2ca568a3b6a9bb3ed61063c1d3e0abcf4fb0e94`. Alignment and training evidence in `capture/summary.json`, `aligned.json`, `audit.json`, `native/summary.json`, `targets.json` and `extra/summary.json`. |
+| `e2-attack-clocks.F7ieFs` | `initial-fit.log`, `fit/fit.json`, `transfer/fit.json`, `review.json` SHA-256 `0ff6c70574c84b03b71de02467d5b3ae6dc5baafc660039a528bf6508f9340e9` and `local/fit.json`. Each completed experiment retains the scores, fold cutoffs and numeric weights. |
+| `e2-attack-clocks.F7ieFs/repro` | Repeated temporal fit with the final source revision. Both `weights.safetensors` and `predictions.npz` matched the first fit byte for byte. Fit receipt SHA-256 `19cb6a1ec323447c870526cdb0df2d8370f7c1e69e12cfa7750bd757c40e618d`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

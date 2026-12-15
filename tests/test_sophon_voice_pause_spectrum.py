@@ -436,3 +436,101 @@ def test_phase_report_checks_both_new_coverage_limits(monkeypatch):
         verify_checks({**detect, "targets": 21}, {**scores, "target_frames": 21}, broad=True)
     with pytest.raises(ValueError):
         verify_checks(detect, {**scores, "improved_sites": 2}, broad=True)
+
+
+def test_consecutive_spectrum_exactly_matches_continuous_clock_at_both_edges():
+    from fit_pause_spectrum import joined_levels
+
+    wave = np.random.default_rng(78).normal(size=48 * 480) * 0.06
+    # Place energy just outside both ends of the middle decoder output.
+    wave[16 * 480 - 120 : 16 * 480] = 0.31
+    wave[32 * 480 : 32 * 480 + 120] = 0.27
+    reference = energy(wave)
+    low, speech, _ = joined_levels(torch.tensor(wave, dtype=torch.float32)[None])
+    np.testing.assert_allclose(low[0], reference["low"][12:36], atol=0.0001)
+    np.testing.assert_allclose(speech[0], reference["speech_band"][12:36], atol=0.0001)
+    with pytest.raises(ValueError):
+        joined_levels(torch.zeros(1, 16 * 480))
+
+
+def test_neighbor_speech_can_drive_gradient_without_an_active_center():
+    generator = torch.Generator().manual_seed(7)
+    teacher = torch.randn(1, 48 * 480, generator=generator) * 0.04
+    audio = teacher.clone()
+    audio[:, 33 * 480 : 34 * 480] *= 0.1
+    audio.requires_grad_()
+    guard = torch.zeros(1, 24, dtype=torch.bool)
+    positive = torch.zeros(1, 16, dtype=torch.bool)
+    assert loss_for(audio, teacher, positive, guard, -60, joined=True).item() == 0
+    guard[0, 21] = True
+    loss = loss_for(audio, teacher, positive, guard, -60, joined=True)
+    assert loss.item() > 0
+    loss.backward()
+    assert torch.isfinite(audio.grad).all() and audio.grad[:, 33 * 480 : 34 * 480].abs().sum() > 0
+
+
+def test_three_neighboring_outputs_preserve_selection_and_speech_positions():
+    from fit_pause_spectrum import neighbors
+
+    active = np.zeros(96, bool)
+    active[58] = True
+    parts = {}
+    for i in (40, 56, 72):
+        parts[i] = (
+            torch.zeros(80, 56),
+            torch.ones(1, 100),
+            torch.from_numpy(active[i - 32 : i + 24]),
+            torch.from_numpy(active[i : i + 16]),
+            torch.arange(i, i + 16),
+            torch.full((16 * 480,), i),
+        )
+    (item,) = neighbors(parts, active)
+    assert item[0].shape == (3, 80, 56) and item[2][1, 34] and item[3][2]
+    assert item[4].tolist() == list(range(52, 76))
+    assert item[5][:: 16 * 480].tolist() == [40, 56, 72]
+    with pytest.raises(ValueError, match="neighbor"):
+        neighbors({56: parts[56], 72: parts[72]}, active)
+    active[0] = True
+    with pytest.raises(ValueError, match="Partial"):
+        neighbors(parts, active)
+
+
+def test_speech_audit_counts_loss_at_true_edge():
+    from audit_pause_transitions import speech_losses
+
+    raw = np.random.default_rng(10).normal(size=480 * 48) * 0.05
+    new = raw.copy()
+    new[31 * 480 : 32 * 480] *= 0.1
+    mask = np.arange(48) == 31
+    (entry,) = speech_losses(raw, new, mask, np.array([[0, 48, 16, 32, 0]]))
+    assert entry["edge_distance"] == 0 and entry["frame"] == 31
+    assert entry["loss_db"] > 2 and entry["reflected_loss_db"] > entry["loss_db"]
+    assert not speech_losses(raw, new, ~np.ones_like(mask), np.array([[0, 48, 16, 32, 0]]))
+
+
+def test_shared_onset_clock_counts_only_changed_samples_inside_window():
+    from audit_pause_transitions import compare_anchors
+
+    raw = np.random.default_rng(3).normal(size=12000) * 0.03
+    after = raw.copy()
+    after[:700] = 0
+    after[4220] = 0
+    anchors = {1: {"ctc": {"start_s": 0.2, "end_s": 0.3}}}
+    (row,) = compare_anchors({"stock": raw, "joined": after}, anchors)
+    assert row["changed"]["joined"] == 1
+
+
+def test_guard_bands_recompose_full_speech_and_include_nyquist():
+    from audit_pause_bands import bands, describe
+
+    t = np.arange(24 * 480) / 24000
+    tone = 0.1 * np.sin(2 * np.pi * 175 * t)
+    other = 0.02 * np.sin(2 * np.pi * 1100 * t) + 0.015 * np.cos(np.pi * np.arange(len(t)))
+    before = bands(tone + other)
+    after = bands(0.5 * tone + other)
+    event = describe(before, after, 12)
+    assert sum(event["fraction_of_lost_power"].values()) == pytest.approx(1)
+    assert event["fraction_of_lost_power"]["150-225"] > 0.999
+    assert event["loss_db"]["150-225"] == pytest.approx(6.0206, abs=1e-3)
+    assert event["loss_db"]["4025-12000"] == pytest.approx(0, abs=1e-6)
+    assert describe(after, before, 12)["fraction_of_lost_power"] is None

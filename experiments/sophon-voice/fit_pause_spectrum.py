@@ -91,11 +91,34 @@ def metrics(audio):
     return level(power[:, :, 1:6]), level(power[:, :, 6:161]), level(power[:, :, 161:-1])
 
 
-def loss_for(audio, teacher, positive, speech, target):
-    # A valid center at frame j is surrounded by samples [j-0.5, j+1.5).
-    # Use half-hop padding at each training crop edge. Score complete waveforms separately.
-    pred = metrics(F.pad(audio, (HOP // 2, HOP // 2), mode="reflect"))
-    truth = metrics(F.pad(teacher, (HOP // 2, HOP // 2), mode="reflect"))
+def joined_levels(audio):
+    """24 centers from three adjacent emissions. No padding at a packet boundary."""
+    if audio.ndim != 2 or audio.shape[1] != 48 * HOP:
+        raise ValueError("Expected three consecutive native outputs")
+    # Match the native output soft limiter. The inputs already have the original 0.5 gain.
+    amplitude = audio.abs()
+    emitted = torch.where(amplitude <= 0.6, audio, audio.sign() * (0.6 + 0.4 * torch.tanh((amplitude - 0.6) / 0.4)))
+    return metrics(emitted[:, 12 * HOP - HOP // 2 : 36 * HOP + HOP // 2])
+
+
+def loss_for(audio, teacher, positive, speech, target, *, joined=False):
+    if joined:
+        full = joined_levels(audio)
+        original = joined_levels(teacher)
+        pred = [a[:, 4:-4] for a in full]
+        truth = [a[:, 4:-4] for a in original]
+        # Penalize each window's worst local change. Neighboring speech can be
+        # affected even when the corresponding mel frame was left untouched.
+        penalty = audio.new_zeros(())
+        for band in (1, 2):
+            protected = speech & (original[band] >= -55)
+            excess = ((full[band] - original[band]).abs() - 2).relu()
+            penalty = penalty + ((excess * protected).amax(dim=1) / 3).square().mean()
+        speech = speech[:, 4:-4]
+    else:
+        pred = metrics(F.pad(audio, (HOP // 2, HOP // 2), mode="reflect"))
+        truth = metrics(F.pad(teacher, (HOP // 2, HOP // 2), mode="reflect"))
+        penalty = audio.new_zeros(())
     wanted = positive
     guard = speech
     error = ((pred[0] - target) / 12).square()
@@ -105,16 +128,40 @@ def loss_for(audio, teacher, positive, speech, target):
         keep = weight * (~wanted) if i == 0 else weight
         distance = F.smooth_l1_loss(pred[i].clamp_min(-80) / 4, truth[i].clamp_min(-80) / 4, reduction="none")
         loss = loss + (keep * distance).sum() / keep.sum().clamp_min(1)
-    return loss
+    return loss + penalty
 
 
-def training_windows(engine, core, clip, wave, row, active, ref):
+def neighbors(examples, active):
+    groups = []
+    for start, center in examples.items():
+        if not active[start : start + 16].any():
+            continue
+        if start - 16 not in examples or start + 16 not in examples:
+            raise ValueError("Missing neighboring native output")
+        adjacent = [examples[start + i] for i in (-16, 0, 16)]
+        mel, source, mask, _, guard, audio = zip(*adjacent, strict=True)
+        groups.append(
+            (
+                torch.stack(mel),
+                torch.stack(source),
+                torch.stack(mask),
+                center[3],
+                torch.cat(guard)[12:36],
+                torch.cat(audio),
+            )
+        )
+    if sum(int(row[2][1, 32:48].sum()) for row in groups) != int(active.sum()):
+        raise ValueError("Partial native windows contain active frames")
+    return groups
+
+
+def training_windows(engine, core, clip, wave, row, active, ref, *, joined=False):
     """Save the true oscillator input for each native training window. Verify the whole utterance."""
     renderer = SimpleNamespace(mel_cum=None, off=0)
     mel = torch.from_numpy(clip["mel"]).cuda().unsqueeze(0)
     windows = iter(clip["windows"].tolist())
     parts = []
-    examples = []
+    examples = {}
     for count in row["native_decoder_batches"]:
         info = [next(windows) for _ in range(count)]
         stop = info[0][1]
@@ -135,27 +182,33 @@ def training_windows(engine, core, clip, wave, row, active, ref):
                 raise ValueError("Original clock changed")
             pcm = engine.Render.after_wav(renderer, wav, offset)
             parts.append((np.clip(pcm, -1, 1) * 32767).astype("<i2"))
-            if not collect or not active[start:finish].any():
+            if not collect or (not joined and not active[start:finish].any()):
                 continue
             if start - offset != 32 or finish - start != 16 or len(signals) != 1:
                 raise ValueError("Different training schedule")
             positive = ref["target"] & active
-            examples.append(
-                (
-                    mel[0, :, offset:end],
-                    signals[0][0],
-                    torch.from_numpy(active[offset:end]),
-                    torch.from_numpy(positive[start:finish]),
-                    torch.from_numpy(ref["speech"][start:finish]),
-                    wav[0, -16 * HOP :].float() * 0.5,
-                )
+            examples[start] = (
+                mel[0, :, offset:end],
+                signals[0][0],
+                torch.from_numpy(active[offset:end]),
+                torch.from_numpy(positive[start:finish]),
+                torch.from_numpy(ref["speech"][start:finish]),
+                wav[0, -16 * HOP :].float() * 0.5,
             )
     if next(windows, None) is not None or not np.array_equal(np.concatenate(parts), wave * 32768):
         raise ValueError("Cached incoming features did not reconstruct the entire original recording")
-    return examples
+    return neighbors(examples, active) if joined else list(examples.values())
+
+
+def modify(model, mel, active):
+    if mel.ndim == 4:
+        return model(mel.flatten(0, 1), active.flatten(0, 1)).reshape_as(mel)
+    return model(mel, active)
 
 
 def decode(hift, mel, source):
+    if mel.ndim == 4:
+        return decode(hift, mel.flatten(0, 1), source.flatten(0, 1)).reshape(len(mel), -1)
     padding = hift.f0_predictor.condnet[0].causal_padding
     return hift.decode(mel[:, :, :-padding], source, finalize=False)[:, -16 * HOP :] * 0.5
 
@@ -170,7 +223,7 @@ def collect(engine, core, plan, split, det):
         row = rows[record["id"]]
         active = select(clip, row, det, training=split == "train")
         ref = reference(clip, wave)
-        chunks = training_windows(engine, core, clip, wave, row, active, ref)
+        chunks = training_windows(engine, core, clip, wave, row, active, ref, joined=plan.get("joined", False))
         pooled.extend(chunks)
         active_sites += int((active & ref["target"]).sum())
         print(f"capture {split} {i}/{len(rows)} {row['id']} exact", flush=True)
@@ -189,11 +242,13 @@ def validation(hift, packed, models):
     mel, source, active, positive, _guard, _teacher = packed
 
     def levels(x):
+        if mel.ndim == 4:
+            return joined_levels(x)[0][:, 4:-4]
         return metrics(F.pad(x, (HOP // 2, HOP // 2), mode="reflect"))[0]
 
     result = {}
     for name, model in {"stock": None, **models}.items():
-        values = mel if model is None else model(mel, active)
+        values = mel if model is None else modify(model, mel, active)
         audio = torch.cat([decode(hift, a, b) for a, b in zip(values.split(6), source.split(6), strict=True)])
         if not torch.isfinite(audio).all():
             raise ValueError("Invalid output audio")
@@ -221,7 +276,14 @@ def run(args):
     x = collect(engine, core, plan, "train", det)
     hift = core.hift
     with torch.no_grad():
-        if not torch.equal(decode(hift, x[0][:1], x[1][:1]), x[-1][:1]):
+        joined = plan.get("joined", False)
+        if joined:
+            original = torch.cat(
+                [decode(hift, m[None], a[None]) for m, a in zip(x[0][0], x[1][0], strict=True)], dim=1
+            )
+        else:
+            original = decode(hift, x[0][:1], x[1][:1])
+        if not torch.equal(original, x[-1][:1]):
             raise ValueError("Differentiable reference diverged from original native decoder")
     torch.manual_seed(plan["seed"])
     models = {k: PauseSpectrum(n).cuda() for k, n in plan["channels"].items()}
@@ -232,9 +294,9 @@ def run(args):
         optimizer.zero_grad(set_to_none=True)
         losses = []
         for model in models.values():
-            changed = model(mel, active)
+            changed = modify(model, mel, active)
             predicted = decode(hift, changed, source)
-            loss = loss_for(predicted, teacher, positive, speech, plan["level"])
+            loss = loss_for(predicted, teacher, positive, speech, plan["level"], joined=joined)
             if not loss.isfinite():
                 raise ValueError("Nonfinite loss")
             loss.backward()
@@ -262,7 +324,9 @@ def run(args):
             "training_targets": int(x[3].sum()),
             "validation_windows": len(val[0]),
             "exact_sources": 96,
-            "scope": "Diagnostic 320 ms native windows with reflected STFT edges. Full waveform controls required.",
+            "scope": "Three consecutive outputs with real neighboring context. Full waveform controls required."
+            if joined
+            else "Diagnostic 320 ms native windows with reflected STFT edges. Full waveform controls required.",
         },
     )
     print("validation complete", flush=True)

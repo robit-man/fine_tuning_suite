@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1035,
+  "revision": 1052,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4924,9 +4924,86 @@
     {
       "id": "parity-native-e2-pause-errors",
       "title": "Measure missed pause events and transition errors on training folds",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "Reproduce out-of-fold decisions and identify whether noise events are missed at the edge of the acoustic buffer or at a word boundary. Use only the 64 training scripts. Track speech damage, onset artifacts and cue preservation separately."
+      "note": "Reproduced 25/64 training sites, 68/366 target frames and just 10/64 site peaks. 7/88 sentence targets, 22/98 clause, 39/179 list. All ten speech flags were marked by Whisper only. The phone recognizer had nonblank evidence within 40 ms on 3/10 flags and 48/366 target frames. Preserve both original speech clocks."
+    },
+    {
+      "id": "parity-native-e2-pause-phase",
+      "title": "Train pause timing against distance to speech and text movement",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Weighted detector passed all checks on training folds 33/64 sites, 96/366 frames, and validation 20/31 sites, 67/227 frames. 9/10,013 speech and 40/10,972 outside flags on validation. Uniform missed speech at 12/10,013. No final access."
+    },
+    {
+      "id": "parity-native-e2-phase-windows",
+      "title": "Check training windows against predictions from held folds",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "All 181 selections and 96 eligible targets fit inside 55 complete native windows from predictions on the four omitted folds. No partial windows."
+    },
+    {
+      "id": "parity-native-e2-phase-spectrum",
+      "title": "Fit the native decoder correction on fold predictions",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "120 updates, 55 fold-selected native windows, 96 target frames and 96 exact original WAVs. Primary crop validation reduction 14.54 dB on 67 selected centers. Repeat on full scripts."
+    },
+    {
+      "id": "parity-native-e2-phase-replay",
+      "title": "Replay and score the broader pause correction",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Primary improved 20/31 sites, 9/31 quieter peaks. Median drop 14.94 dB on 67 selected frames, 0.34 dB across all targets. One speech frame lost 6.23 dB vs maximum 6. Wider arm 10.37 dB. All 32 controls exact. No final replay."
+    },
+    {
+      "id": "parity-native-e2-phase-content",
+      "title": "Check all words and original-level listening examples",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Original to primary Whisper 10 to 10, CTC 38 to 37 over 707 words. No worse scripts. Overall 9/10 with acoustic guard miss. Wide CTC 39, overall 7/10. All 96 browser tracks verified. Final group remains closed."
+    },
+    {
+      "id": "parity-native-e2-joined-audit",
+      "title": "Measure speech changes across neighboring decoder outputs",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Every selected training and validation window has two complete neighbors. All four over-limit frames outside selected frames. Primary loss at last frame of a training-size crop was 5.97 dB reflected vs 6.23 dB in real context. The wide arm also damaged interior frames."
+    },
+    {
+      "id": "parity-native-e2-joined-fit",
+      "title": "Train over consecutive decoder outputs with speech protection",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "120 updates using 55 groups of three consecutive outputs and 96 selected training targets. 96 original recordings exact. 16.27 dB initial reduction for 67 validation targets. Full checks required."
+    },
+    {
+      "id": "parity-native-e2-joined-replay",
+      "title": "Verify full scripts and speech loss with the same limits",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Both arms improved 20/31 sites and 10/31 peaks. Primary 16.31 dB selected reduction, 0.79 dB total power drop. Worst active loss 6.12 dB, above 6. Wide arm 4.92 dB, passed acoustic checks. Not substituting the diagnostic model. GPU released."
+    },
+    {
+      "id": "parity-native-e2-joined-content",
+      "title": "Verify recognition on the continuous training candidate",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Both word checks passed on 32 scripts and 707 reference tokens. Whisper 10 to 10 edits on both, CTC 38 to 37 on the primary and 38 to 38 on the comparison. 96 tracks verified in Chromium. Primary 9/10, comparison 10/10 on validation only."
+    },
+    {
+      "id": "parity-native-e2-joined-attacks",
+      "title": "Verify speech transitions around corrected pauses",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "639/704 words have supported starts, distinct from 707 edit tokens. In 40 changed windows the joined primary peak at 4–10 kHz moved by at most 0.20 dB. Three marked speech frames lost over 2 dB vs five with isolated crops. Internal sharp attacks need independent training."
+    },
+    {
+      "id": "parity-native-e2-guard-bands",
+      "title": "Locate speech loss by frequency on all active frames",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Reproduced the fixed guard on 8,892 active speech frames per arm. At 2.39 s the joined primary lost 7.44 dB at 150–225 Hz, 0.19 dB at 250–1000 Hz and 0.60 dB overall. 99.86% of guard power lost was in 150–225 Hz. No relaxation."
     },
     {
       "id": "parity-native-e2-contrast-recordings",

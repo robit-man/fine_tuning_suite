@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 919,
+  "revision": 920,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3169,9 +3169,9 @@
     {
       "id": "parity-native-sadness-stationary-replay",
       "title": "Replay steady speech with fitted boundary protection",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 34,
-      "note": "All 153 graded tracks retained original samples outside the edits. The full fitted replay reached its target in 45, 10, and 0 of 51 scripts at the three grades. Unit-strength shortfall fell from 4.55 to 2.36 seconds. CTC found 21, 23, and 24 edits of 355 against 21 in stock, so the two higher grades missed CTC word retention. The pinned voice inventory finished and Whisper is still scoring."
+      "note": "All 153 graded tracks retained original samples outside their edits. Only 45, 10, and 0 of 51 clips reached their duration targets. Both word-timing gates missed. Whisper word retention and pause protection passed, as did clone identity. The CTC word and pause gates missed. The frozen score covers all 255 tracks."
     },
     {
       "id": "parity-native-sadness-cadence-word-clock-equivalence",
@@ -3257,8 +3257,8 @@
       "id": "parity-native-affect-pcm-periodic-pitch",
       "title": "Test pitch-synchronous changes on original Talker waveforms",
       "status": "pending",
-      "estimate_minutes": 6,
-      "note": "Test 144 traces over three strengths on the matching pronunciation guards. Move pitch-synchronous grains in sustained voiced regions, retain the original sample counts, and verify actual emitted F0. Run independent word and voice checks before treating this as an eligible control."
+      "estimate_minutes": 35,
+      "note": "All 144 graded PCM replays retained source samples outside the voiced edit ranges. In those ranges, all 48 cases had comparable pitch and the unit median range increased 5.6% against the 6.7% target. Edited-region movement followed the intended order on 108 of 144 steps. The whole-utterance pitch, both word clocks, and the pinned clone score are evaluating the registered 336 tracks."
     },
     {
       "id": "parity-native-affect-human-dynamics-fit",

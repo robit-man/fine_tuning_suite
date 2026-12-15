@@ -144,11 +144,57 @@ def run(args):
                                            "cases": plan["cases"], "original_tracks": len(controls), "rows": outputs})
 
 
+def register(args):
+    plan, original_takes = panel(args)
+    replay = read_pinned(args.out / "render.json", args.replay_sha256)
+    if (replay["source_search_sha256"] != args.search_sha256 or replay["source_render_sha256"] != args.render_sha256
+            or replay["cases"] != plan["cases"]):
+        raise ValueError("Use the same fitting scripts and anchors as the original pitch replay")
+    render = args.out / "render"
+    rows = {}
+    for entry in replay["rows"]:
+        key, source = entry["id"], entry["source"]
+        if key in rows:
+            raise ValueError("A pitch waveform identity appeared twice")
+        before = render / f"{source}.wav"
+        after = render / f"{key}.wav"
+        stock = original_takes[source]
+        if digest(before) != stock["waveform_sha256"] or digest(after) != entry["sha256"]:
+            raise ValueError("An original or edited PCM file changed")
+        original, edited = read_pcm(before), read_pcm(after)
+        if original.shape != edited.shape or len(original) != entry["samples"] or len(original) != stock["replay_samples"]:
+            raise ValueError("The edited waveform must retain its complete sample clock")
+        previous = 0
+        for start, end in entry["edit_intervals"]:
+            if not previous <= start < end <= len(original) or not np.array_equal(original[previous:start], edited[previous:start]):
+                raise ValueError("A waveform edit changed samples outside its registered voiced region")
+            previous = end
+        if not np.array_equal(original[previous:], edited[previous:]):
+            raise ValueError("A waveform edit changed samples beyond its final registered region")
+        rows[key] = {**stock, "id": key, "fixed_stock": source, "waveform_sha256": entry["sha256"],
+                     "native_replay_exact": False, "pcm_repeat_exact": True}
+    expected = {key for case in plan["cases"] for key in case["arms"][CANDIDATE].values()}
+    if rows.keys() != expected:
+        raise ValueError("The candidate does not cover the original case and strength inventory")
+    controls = {key for case in plan["cases"] for key in (case["stock"], case["zero"], *case["arms"][BASELINE].values())}
+    for key in controls:
+        if digest(render / f"{key}.wav") != original_takes[key]["waveform_sha256"]:
+            raise ValueError("A registered control was replaced")
+        rows[key] = original_takes[key]
+    write_json(render / "summary.json", {"scope": "Matched original Talker controls and repeated PCM pitch edits",
+                                           "planned": len(rows), "completed": len(rows), "replay_exact": len(rows),
+                                           "rows": [rows[key] for key in sorted(rows)]})
+    write_json(args.out / "search.json", {**plan, "pitch_render_mode": "voiced-pcm", "waveform_replay_sha256": args.replay_sha256,
+                                           "trials": {key: {"waveform_sha256": take["waveform_sha256"]} for key, take in rows.items()}})
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--replay-sha256", help="Register a sealed waveform replay for independent scoring")
     for name in ("search", "render"):
         parser.add_argument(f"--{name}-sha256", required=True)
-    run(parser.parse_args())
+    args = parser.parse_args()
+    (register if args.replay_sha256 else run)(args)

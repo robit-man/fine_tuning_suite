@@ -18,6 +18,9 @@ def panel(args):
     plan, captures = read_panel(args.root, args.search_sha256, args.render_sha256)
     if plan.get("pitch_reference") != BASELINE:
         raise ValueError("The replay must start from the matched guarded captures")
+    waveform = plan.get("pitch_render_mode") == "voiced-pcm"
+    if waveform and digest(args.root / "render.json") != plan["waveform_replay_sha256"]:
+        raise ValueError("The fixed-clock PCM replay has a different waveform receipt")
     for case in plan["cases"]:
         stock, zero = (captures[case[field]] for field in ("stock", "zero"))
         if zero["fixed_stock"] != stock["id"] or zero["waveform_sha256"] != stock["waveform_sha256"]:
@@ -27,6 +30,8 @@ def panel(args):
             if (candidate["fixed_stock"] != guard["id"] or candidate["latent_sha256"] != guard["latent_sha256"]
                     or candidate["replay_samples"] != guard["replay_samples"]):
                 raise ValueError("The candidate changed the matched guarded frames or sample count")
+            if waveform and candidate.get("pcm_repeat_exact") is not True:
+                raise ValueError("A PCM pitch edit must reproduce its exact original-length waveform")
     return plan, captures
 
 
@@ -42,7 +47,9 @@ def catalog(args):
     for key, arm in sorted(identities.items()):
         take = captures[key]
         path = f"render/{key}.wav"
-        if digest(args.root / path) != take["waveform_sha256"] or not take["native_replay_exact"]:
+        replay_exact = (take.get("pcm_repeat_exact") is True if arm == CANDIDATE and plan.get("pitch_render_mode") == "voiced-pcm"
+                        else take["native_replay_exact"])
+        if digest(args.root / path) != take["waveform_sha256"] or not replay_exact:
             raise ValueError("The scored audio must match its repeated native replay receipt")
         clips.append({"id": key, "arm": arm, "file": path, "text": take["tagged_text"], "language": take["language"],
                       "waveform_sha256": take["waveform_sha256"], "samples": take["replay_samples"],
@@ -121,7 +128,9 @@ def score(args):
                            "planned_steps": len(cases) * len(strengths), "unit_pitch_log_range_mae": error,
                            "target_log_range": target, "median_clone_delta": identity, "word_clocks": lexical,
                            "rows": shifts, "gates": gates, "passed": all(gates.values())}
-    write_json(args.root / "pitch-range-decision.json", {"scope": "Fitting pitch range on matched guarded Talker frames",
+    scope = ("Fitting pitch range on original guarded Talker waveforms" if plan.get("pitch_render_mode") == "voiced-pcm"
+             else "Fitting pitch range on matched guarded Talker frames")
+    write_json(args.root / "pitch-range-decision.json", {"scope": scope,
                "search_sha256": args.search_sha256, "render_sha256": args.render_sha256,
                "by_style": by_style, "passed": all(row["passed"] for row in by_style.values())})
 

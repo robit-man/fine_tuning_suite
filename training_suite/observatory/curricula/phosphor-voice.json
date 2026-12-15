@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 924,
+  "revision": 925,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3256,9 +3256,8 @@
     {
       "id": "parity-native-affect-pcm-periodic-pitch",
       "title": "Test pitch-synchronous changes on original Talker waveforms",
-      "status": "pending",
-      "estimate_minutes": 35,
-      "note": "All 144 PCM replays preserved source samples outside the voiced edits. The unit median pitch range grew 5.6% against a 6.7% target inside those edits. CTC finished all 336 tracks. Over 326 words per grade, replays made 16, 16 and 20 edits against 15, 15 and 18 on the matched guards. Median CAM++ similarity fell 0.024 to 0.033 against the guards, exceeding the 0.010 loss limit at every grade. Whisper and whole-utterance pitch scoring continue for the report."
+      "status": "failed",
+      "note": "Both word clocks and CAM++ completed all 336 tracks. Comparable pitch was available on 47 of 48 fitting scripts. Whole-utterance pitch ordered 88 of 144 steps. Unit log pitch-range error was 0.116 against 0.065 for no change. The candidate also missed word retention and the clone margin at every grade. The fixed-length edit preserved every sample outside its intended voiced regions."
     },
     {
       "id": "parity-native-affect-human-dynamics-fit",
@@ -4488,7 +4487,7 @@
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "pending",
-      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated Talker PCM in isolation. The 0.4.40 detector identified CUDA driver 13020 and SM87. The original native backplane stalled while loading the vision projector. With the same verified weights mapped into read-only CPU memory, the ARM64 backplane reached readiness in 11 seconds, answered the text prompt with 4 and described a red image correctly. Recorded audio, CUDA dependency checks and production microphone qualification remain separate."
+      "note": "Egg clean-installed the 0.4.40 tarball in a separate npm prefix on L4T 39.2.1. The detector found CUDA driver 13020 and SM87. Its real FP16, BF16 and TorchAudio probe passed. The mapped CPU projector reached readiness in 11 seconds and passed the text and image prompts. The workstation also passed recorded audio. Egg's mixed GPU backplane timed out before model readiness. The full speech service and live microphone gate remain open. Public npm is at 0.4.39."
     },
     {
       "id": "deploy",

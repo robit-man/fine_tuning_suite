@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 945,
+  "revision": 946,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [

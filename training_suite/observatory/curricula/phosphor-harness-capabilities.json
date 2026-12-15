@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 4,
+  "revision": 5,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -45,6 +45,18 @@
       "title": "Publish and verify the Bash-first Phosphor Harness package",
       "status": "done",
       "note": "Public npm latest is 0.4.38. Its tarball and both installed runtimes match the qualified source. Egg and laptop reported ready after the normal updater restarted their active services."
+    },
+    {
+      "id": "orin-cuda-132-startup",
+      "title": "Verify the JetPack 7 Orin CUDA voice environment",
+      "status": "waiting",
+      "note": "Egg at 192.168.1.42 reported L4T 39.2.1 and an incompatible cu130 PyTorch warning. The candidate selects CUDA 13.2 and checks actual FP16, BF16 and audio operations before ready. The remote shell stalls after authentication. Physical GPU qualification and npm release are pending."
+    },
+    {
+      "id": "voice-context-on-egg",
+      "title": "Verify direct spoken answers on the separate relay Egg",
+      "status": "waiting",
+      "note": "The JetPack 6 relay Egg is listening on the 0.4.40 candidate. Ordinary audio input passes only the transcript to the response model. A read-only tool can return sound evidence when asked. The recorded-input check kept acoustic evidence out of the answer request but the recognizer appended one extra word. Physical listening is pending."
     }
   ]
 }

@@ -37,7 +37,7 @@ def prepare(root, pin, date, hardware):
     score = read("score", "decision.json", "Word clocks and opening profile", pin)
     renders = read("audio", "replay/renders.json", "Scheduled replay", score["render_sha256"])
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
-    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1")
+    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1", "opening_path_v1")
     acoustic = rise or plan.get("kind") == "opening_acoustics_v1"
     arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
     if rise:
@@ -54,6 +54,8 @@ def prepare(root, pin, date, hardware):
             "joint": "First-word protection",
             "level": "Continued training control",
         }
+    if plan.get("kind") == "opening_path_v1":
+        arms = {"stock": "Original Talker", "joint": "Through the first vowel", "level": "Fixed 60 ms window"}
     names = dict(GATES)
     carry = "excitation" in score
     if (rise and not carry) or carry != ("excitation_plan_sha256" in renders):
@@ -93,9 +95,9 @@ def prepare(root, pin, date, hardware):
     def measurement(path, denom=None):
         return {"value": ptr(path), **({"denominator": ptr(denom)} if denom else {})}
 
-    if plan.get("kind") == "opening_retention_v1":
+    if plan.get("kind") in ("opening_retention_v1", "opening_path_v1"):
         refs = fit["reference_ids"]
-        corpus = f"{len(refs['train'])} native training and {len(refs['validation'])} validation recordings"
+        corpus = f"{len(refs['train']) + len(fit.get('extra_ids', []))} native training and {len(refs['validation'])} validation recordings"
     else:
         corpus = f"{fit['quiet_rows']} quiet targets from {fit['provider_rows']} training clips"
     metrics = []
@@ -236,6 +238,13 @@ def prepare(root, pin, date, hardware):
             "Both models continue the same opening checkpoint on the same speech. "
             "The primary fit also protects three 20 ms intervals at the first word of each recording. "
             "Measurements from synthetic word starts determine how much extra weight quiet intervals receive."
+        )
+    if plan.get("kind") == "opening_path_v1":
+        title = "Phosphor · Consonants through the first vowel"
+        method = (
+            "Both models see the same sound-balanced training examples. The control protects 60 ms from "
+            "the first word clock. The primary model protects the entire initial consonant sequence "
+            "through the first vowel. Only training uses these timing labels."
         )
     return {
         "schema": 1,

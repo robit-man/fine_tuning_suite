@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1199,
+  "revision": 1228,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5477,16 +5477,86 @@
     {
       "id": "parity-native-e2-mel-onset-cohort",
       "title": "Expand training for the full transition into the first vowel",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 18,
-      "note": "Sample training scripts by sound class and recorded confidence, protect from before the first consonant peak through the first vowel, preserve the held scripts, pitch and later PCM. Compare against continued training."
+      "note": "All 150 originals replayed exactly. 57/120 training paths supported on all three clocks across 21 initial consonants, including three P. 32 vowel-first starts, 21 uncertain paths and 28 lacking shared word support with overlaps. All 30 new held scripts separate."
+    },
+    {
+      "id": "parity-native-e2-mel-path-fit",
+      "title": "Protect consonants through the first vowel",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "9/11 after 200 updates each on 97 training scripts. First consonant error 0.413→0.377 dB, contrast 0.464→0.430. Spectrum improved. Weak windows 0.414→0.485 dB and p90 0.482→0.543 worsened. Fixed window errors 0.373 dB and 0.423 on full paths. Withheld replay."
+    },
+    {
+      "id": "parity-native-e2-mel-path-light",
+      "title": "Check lighter training across the full transition",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "7/11 after 200 updates. Weak MAE 0.452 dB and p90 0.484 above the parent. First consonant MAE 0.419 and vowel contrast error 0.471 dB. The lower weight did not generalize. No replay."
+    },
+    {
+      "id": "parity-native-e2-mel-path-average",
+      "title": "Check stability over the last hundred updates",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "11/11 after averaging the last 100 of 200 updates with learning rate 0.0001. First consonant MAE 0.413→0.406 dB, weak MAE 0.4143→0.4131, contrast 0.464→0.456. All 258 scheduled decoder calls reproduced. Full replay required."
+    },
+    {
+      "id": "parity-native-e2-mel-path-replay",
+      "title": "Verify the full transition model on complete speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "272 complete renders on 68 diagnostic scripts. Broker confirmed GPU release. Comparing both checkpoints to original and zero strength."
+    },
+    {
+      "id": "parity-native-e2-mel-path-score",
+      "title": "Check native content and late sound on both recognizers",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "9/11 full speech. All 204 transcripts and listening WAVs verified after interruption recovery. CTC 70→70, Whisper 29→16 over 703 words. Lost first-word support on six cases. Four CTC regressions and one Whisper regression. 4/4 events and all PCM after 500 ms preserved. Hold both models."
     },
     {
       "id": "parity-native-e2-mel-duration-guard",
       "title": "Train for earlier endings with a margin for the final speech sound",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 18,
-      "note": "Estimate the time from the first changed PCM sample to the last spoken sound using training pairs only. Keep both word gates and final-only diagnostic coverage. Require independent tests before combining."
+      "note": "8/10 effects. Earliest PCM change 599.79 ms before the advance. One changed 39.71 ms before speech ended. Training with 620 ms margin produced 8/93 triggers and 1/15 on held speakers, none earlier than the new deadlines. Recheck full speech."
+    },
+    {
+      "id": "parity-native-e2-mel-guard-replay",
+      "title": "Replay the measured decoder margin on complete responses",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "All 258 scheduled renders matched. GPU 2 release confirmed by the broker. Checking full transcripts."
+    },
+    {
+      "id": "parity-native-e2-mel-guard-score",
+      "title": "Check timing margins, complete transcripts and final sound",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "9/11. CTC 82→78, Whisper 35→31 of 814 words. All changed audio starts at least 180 ms past estimated speech. Same 86/86 as earlier signed duration. Lost first-word timing on paper crane, one long tail on safe. Marked cues 27/27. Verified 172 WAVs."
+    },
+    {
+      "id": "parity-native-e2-mel-releases",
+      "title": "Label final speech sounds and trailing activity in ElevenLabs speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "23 original ElevenLabs takes, 130 words, 70 supported release contours across 16 families, 50 with a final consonant. 20/23 had observable late sound windows. 2/146 frames active. Reproducible archive verified."
+    },
+    {
+      "id": "parity-native-e2-mel-phone-shape",
+      "title": "Measure which first sounds lose phonetic support",
+      "note": "On the training split, compare independent sound confidence and high-frequency release energy before and after the correction. Retain weak and unsupported examples. Use the full speech checks without selecting on the 30 reserved recordings.",
+      "status": "planned",
+      "estimate_minutes": 7
+    },
+    {
+      "id": "parity-native-e2-mel-ending-shape",
+      "title": "Separate final consonants from late decoder noise",
+      "note": "Compare final phone intervals, post-speech activity and the first changed sample on paired training recordings. Test whether the previous and guarded models actually differ before repeating the diagnostic panel. Preserve human and synthetic clocks separately.",
+      "status": "planned",
+      "estimate_minutes": 9
     },
     {
       "id": "parity-native-e2-mel-combined",

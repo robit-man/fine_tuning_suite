@@ -1,6 +1,7 @@
 """Train a conservative, causal completion readout on paired human and Talker endpoints."""
 
 from argparse import ArgumentParser
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -215,6 +216,61 @@ def select_frontier(train, registration, baseline):
     }
 
 
+def protected_deadlines(rows, clocks, margin):
+    """Keep the human deadline and add enough time for native decoder lookahead."""
+    if len(rows) != len(clocks) or not 0 < margin <= 1:
+        raise ValueError("Invalid recording inventory or decoder margin")
+    protected = []
+    for r in rows:
+        record = clocks[r.identifier]
+        if record["prior"]["word_end_s"] != r.last_word or record["prior"]["human_aligned_deadline_s"] != r.deadline:
+            raise ValueError("Changed human or native timing")
+        end = r.last_word
+        if record["native"] is not None:
+            end = max(end, record["native"]["last_end_s"])
+        protected.append(replace(r, deadline=max(r.deadline, end + margin)))
+    return protected
+
+
+def honor_decoder_lead(train, val, plan_path, pin):
+    from audit_terminal_lead import __file__ as lead_code
+
+    plan = read_pinned(plan_path, pin)
+    source = Path(plan["root"])
+    lead = read_pinned(source / "lead.json", plan["lead"])
+    report = read_pinned(source / "audit-plan.json", lead["plan_sha256"])
+    clocks = read_pinned(Path(report["pairs"]) / "results.json", report["clocks_sha256"])
+    observed = read_pinned(source / "fit.json", report["fit_sha256"])
+    triggered = {r["id"] for r in observed["train"]["rows"] if r["exit_ready_s"] is not None}
+    measured = [r["lead_samples"] for r in lead["rows"] if r["lead_samples"] is not None]
+    if (
+        plan["kind"] != "terminal_decoder_lead_v1"
+        or lead["code_sha256"] != digest(Path(lead_code))
+        or not measured
+        or max(measured) != lead["max_lead_samples"]
+        or len(measured) != lead["changed"]
+        or not len(triggered) == len(lead["rows"]) == lead["triggered"]
+        or {r["id"] for r in lead["rows"]} != triggered
+        or not triggered <= {r.identifier for r in train}
+        or any(not r["archive_through_word"] for r in lead["rows"])
+    ):
+        raise ValueError("Unverified training decision offsets")
+    # Round up to the 20 ms acoustic grid, plus a single clock frame.
+    margin = ((max(measured) + 479) // 480 + 1) / 50
+    groups = []
+    for label, rows in (("train", train), ("validation", val)):
+        timing = {r["id"]: r for r in clocks["rows"] if r["split"] == label}
+        groups.append(protected_deadlines(rows, timing, margin))
+    info = {
+        "plan_sha256": pin,
+        "lead_sha256": plan["lead"],
+        "margin_s": margin,
+        "observed_interventions": len(measured),
+        "original_deadlines": {r.identifier: r.deadline for r in train + val},
+    }
+    return groups[0], groups[1], info
+
+
 def run(args):
     torch.set_num_threads(1)
     prior = read_pinned(args.prior, args.prior_sha256)
@@ -257,8 +313,13 @@ def run(args):
             scripts.add(row.script)
     if scripts & (held_scripts | excluded) or held_speakers & {r.speaker for r in train}:
         raise ValueError("Overlapping speaker or text")
-    comparison = None
-    if args.focus_plan:
+    comparison = guard = None
+    if args.guard_plan:
+        if not duration or args.focus_plan or not args.guard_plan_sha256:
+            raise ValueError("The decoder guard requires one signed-duration comparison")
+        train, val, guard = honor_decoder_lead(train, val, args.guard_plan, args.guard_plan_sha256)
+        model, cutoff, folds, full = calibrate(train, fit_duration, by_position=True)
+    elif args.focus_plan:
         if not duration or not args.baseline or not args.focus_plan_sha256:
             raise ValueError(
                 "Duration comparison needs its registered baseline and plan digest"
@@ -308,6 +369,8 @@ def run(args):
             for r in (folds, full, validation)
         ),
     }
+    if guard is not None:
+        result["decoder_guard"] = {**guard, "code_sha256": digest(Path(__file__))}
     if comparison is not None:
         before = baseline["validation"]
         if [r["id"] for r in before["rows"]] != [r["id"] for r in validation["rows"]]:
@@ -336,6 +399,8 @@ if __name__ == "__main__":
     cli.add_argument("--baseline", type=Path)
     cli.add_argument("--focus-plan", type=Path)
     cli.add_argument("--focus-plan-sha256")
+    cli.add_argument("--guard-plan", type=Path)
+    cli.add_argument("--guard-plan-sha256")
     cli.add_argument("--prior-sha256", required=True)
     cli.add_argument("--objective", choices=("binary", "remaining_time"), default="binary")
     cli.add_argument("--exclude", nargs=2, action="append", required=True)

@@ -2,6 +2,8 @@
 
 **Decision** — Hold the experimental corrections. Carrying four frames of history reduced the repeated high-frequency peak while preserving more speech level. New peaks and individual transcription misses remain. A small synthetic training corpus changed the balance between these metrics without establishing an advantage over the history model.
 
+The latest [first-sound model](#training-through-the-first-vowel) and [ending model](#measuring-decoder-lead) each passed 9/11 full-speech checks. The [synthetic word endings](#synthetic-word-endings) archive includes all earlier annotations, with a separate CSV index in the receipt directory.
+
 ## Synthetic training data
 
 The Eleven v4 plan registers 28 prompt variants across two voices. The account had 14 characters available after collection. The shortest outstanding request requires 24. The archive contains all 23 successful takes out of 56 planned, including the three with a transcript disagreement. It contains 53.76 seconds of 24 kHz mono PCM16, 18 script families, two voices and 15 requested delivery styles. The design remains incomplete and unbalanced. The model listening notes are weak labels. Human ratings remain open.
@@ -771,6 +773,84 @@ The original check requires support at both ends and left 21/59 unmarked cases o
 
 In randomized full-recording comparisons with the prior timing model, the model reviewer preferred all three changed endings. Activity above −50 dBFS fell from 0.64 to 0.20 s after “again”, 0.60 to 0.40 s after “door” and 0.94 to 0.56 s after “safe”. The short raspy pop after “again” was much less apparent. A faint pulse followed “door”. The last case still had a low rattle and a distinct scrape. The full-scale and relative measurements answer different questions. Keep the remaining noise visible even when the relative check passes.
 
+## Training through the first vowel
+
+The [training procedure](presentation/README.md#training-through-the-first-vowel) uses two distinct synthetic sources. The 23 ElevenLabs recordings supply reference statistics. The original Sophon Talker supplies the native audio and the decoder inputs used in optimization. All comparisons here used the pinned conditioning, scheduled emissions and original-level 24 kHz PCM. These are offline experiments on A100 80 GB PCIe GPUs with CPU recognition.
+
+### Native collection
+
+We registered five new English sentences with different first words in each of 30 pronunciation classes, 22 consonants and eight vowels. We excluded 300 earlier texts and reserved the fifth sentence of each class before synthesis. At seed 20261215, all 150 originals replayed exactly. A transcript-guided phone encoder supplied the path. A separate CTC recognizer and Whisper had to support the first word. The first phone peak had to be within 100 ms of the CTC start.
+
+| Native subset | Original takes | Supported phone path | Also passed word checks | Vowel starts | Weak path | Missing shared first word |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Training | 120 | 67 | 57 | 32 | 21 | 28 |
+| Reserved | 30 | 18 | 12 | 8 | 4 | 9 |
+
+Exclusion counts overlap. The 57 new examples include three initial P sounds and cover 21 consonant classes. No new Z passed. The 30 reserved originals have labels only. They contributed no optimization or model selection evidence. Adding 31 eligible earlier training examples gave 88 paths covering 359 windows. The original 32 validation recordings supplied 17 paths and 57 windows, none starting with P.
+
+### Paired acoustic training
+
+Each of three runs started both models from the same variation checkpoint. The first two scheduled decoder calls reproduced the original 480 ms in all 129 cases, covering the earlier 40 training and 32 validation recordings and the 57 new training examples. The network changes the first three mel frames. Each Adam update uses eight original training examples and a second draw of eight paths with replacement, giving each starting sound equal total probability. Both arms receive the same draws.
+
+The control protects 60 ms from the CTC word start. Its weighting scale is 10.638 dB from the 96 eligible ElevenLabs word starts. The primary comparison protects continuous 20 ms intervals from 10 ms before the initial phone peak through 10 ms after the first vowel peak. It weights quieter intervals up to fourfold using the median consonant-to-vowel level difference of 7.524 dB across the 69 supported ElevenLabs paths. The penalty combines smooth absolute level error, relative magnitude spectrum error and half the smoothed error in the vowel-to-consonant level difference. Each path has equal weight within a draw. The original native waveform supplies the speech target.
+
+| Validation after 200 updates | Weak speech MAE, dB | Speech p90, dB | First consonant MAE, dB | Contrast MAE, dB | Relative path spectrum error | Checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frozen parent | 0.4143 | 0.4823 | 0.4128 | 0.4642 | 0.1715 | Reference |
+| Weight 0.35, learning rate 0.0003 | 0.4850 | 0.5426 | 0.3768 | 0.4296 | 0.1669 | 9/11 |
+| Weight 0.035, learning rate 0.0003 | 0.4519 | 0.4836 | 0.4189 | 0.4712 | 0.1708 | 7/11 |
+| Weight 0.35, learning rate 0.0001, last 100 states averaged | 0.4131 | 0.4454 | 0.4060 | 0.4555 | 0.1700 | 11/11 |
+| Matched 60 ms control with averaging | 0.4022 | 0.4568 | 0.4255 | 0.4840 | 0.1717 | 5/5 original acoustic checks |
+
+The averaged model changed both the learning rate and the way we selected parameters. The repeated validation panel cannot isolate those effects. The improvement in weak speech over the parent is just 0.0013 dB. The matched control did better on that measure.
+
+### Full recording checks
+
+The initial CPU transcription supervisors received three termination signals. We retained the incomplete evidence and all 204 completed CTC results. For Whisper, we verified the 68 original WAV hashes and identical catalog entries against the pinned earlier recording scores. We reused only those original results. Four supervised CPU workers decoded the 136 trained outputs in groups of at most nine with the same temperature-zero settings. Each group had to match the waveform hashes and recording IDs before merging. The earlier partial transcripts contributed no scores.
+
+The 68 diagnostic prompts produced 272 recordings across original, disabled, fixed-window and full-path conditions. The originals matched the archive, and disabled controls reproduced them. Both trained arms preserved all four deliberate opening events, the original pitch and excitation, and every sample from 500 ms onward. Chromium 151 verified 204 comparison tracks.
+
+| Complete recording comparison | Original | Fixed 60 ms | Through first vowel |
+| --- | ---: | ---: | ---: |
+| Median opening level on 28 distinct unmarked clips, dBFS | −29.36 | −67.40 | −66.89 |
+| Median first 40 ms waveform correlation | 0.491 | 0.168 | 0.155 |
+| CTC edits over 703 words | 70 | 71 | 70 |
+| Whisper edits over 703 words | 29 | 15 | 16 |
+| Supported first words out of 68 | 47 | 41 | 41 |
+| Both endpoints supported out of 68 | 40 | 35 | 35 |
+| Registered full-speech checks | Reference | 8/11 | 9/11 |
+
+Both models lost first-word support on six recordings, including two versions of the paper crane sentence. The other four were the drawer with a medial sigh, the plain towel sentence, the combined stress and sigh example and the turned map. The full-path model also increased CTC errors on the drawer, towel and two bus recordings. Whisper errors rose on the frozen drawer with a terminal laugh. No paired recording exceeded the added late-activity threshold, with 34 measurable pairs. Retain the first-word and individual transcript failures despite the lower overall Whisper error count.
+
+The phone encoder aligned 65/68 per arm. Excluding protected cues left 61 comparisons. The original had 59 supported initial phones, the fixed window 57 and the full path 58. No peak moved more than 20 ms. On the two readings of “Put”, the initial P posterior went from 0.851 and 0.792 to 0.239 and 0.289 with the control and 0.406 and 0.548 with the full path. The plain reading still lost support at the 0.5 cutoff. Its 80–100 ms level was −38.28 dBFS originally and −42.01 dBFS after full-path training. Whisper recovered the complete corrected sentence, while CTC omitted “Put”.
+
+In four preselected randomized pairs the model reviewer preferred the full-path recording four times. Two pairs used versions of the same sentence. The originals had a short vowel-like pickup before “Put” and “The”, and a doubled attack on “I”. One corrected “Put” began abruptly. Both versions of the drawer sentence had a coarse breath after “sticks” and repeated low thumps and a short rasp after “handle”. These are model impressions. No human ratings were collected.
+
+## Measuring decoder lead
+
+The earlier calibrated model predicted an advance in 10/93 training recordings. We registered all ten for three-arm replay, including two where the advance left the waveform unchanged. All disabled controls matched their originals. Nine of ten originals matched their archives throughout. In `delivery-reference-0028` the last scheduled decoder block used two frames instead of three. The first 97,925 samples matched, well beyond the final word estimate of 37,440 samples.
+
+For the eight changed outputs we subtracted the number of identical initial samples from the decision time in samples. The lead ranged from 4,789 to 14,395 samples (199.54–599.79 ms). In the “volunteers” example the change began 953 samples, or 39.71 ms, before the later estimate of speech completion. A decision timestamp alone cannot guarantee an intact last word.
+
+We [rounded the training maximum](presentation/README.md#measuring-decoder-lead-before-changing-an-ending) up to the next 20 ms boundary and added another frame. The new deadline is the later of the previous human-aligned deadline and the latest supported native word end plus 620 ms. We refit the signed-duration model with equal recording weights and separate thresholds for spoken tokens and punctuation. The model triggered on 8/93 training and 1/15 validation recordings with no early predictions against those deadlines. Validation cases supplied no offsets or fit targets.
+
+### Complete recordings with a 620 ms margin
+
+All 258 scheduled renders matched their replays on 86 diagnostic prompts. The disabled arm reproduced the originals and all 27 intentional closing events stayed unchanged. Both recognizers measured 92 distinct waveforms. The first Whisper launch exceeded its four-worker limit and stopped before transcription. We retained the complete CTC result and repeated Whisper with four workers on the same pinned input list. Chromium 151 verified all 172 comparison WAVs.
+
+The model passed **9/11**. Eight outputs changed, all at least 4,326 samples (180.25 ms) beyond the later final-word estimate. There were no new per-recording word errors. CTC edits fell from 82 to 78 and Whisper edits from 35 to 31 over 814 words. On the 38 paired unmarked recordings with both endpoints, active time within 25 dB of speech fell from 17.20 to 5.64 seconds. All seven long token holds disappeared. Two checks failed.
+
+- After “safe”, 0.84 s still exceeded the relative activity threshold. In a model listening pass on identified audio, the end of the word gave way to flutter and several sharp static-like sounds. The absolute measure counted 0.94 s above −50 dBFS, including a final stretch from 1.75 to 2.43 s.
+- In the paper crane sentence, CTC shortened the first “I” from 40 to 20 ms. Both transcripts remained exact and the first 92,807 samples were identical. This is a first-word timing miss even though the waveform did not change there.
+
+The independent final-word measure paired 54/59 unmarked recordings. Activity above −50 dBFS fell from 29.20 to 9.32 s and the count exceeding half a second from eight to three. In the drawer example the late thumps after “handle” were much less apparent and activity fell from 2.08 to 0.38 s. A short tick was still audible.
+
+All **86 candidate WAVs matched the earlier signed-duration model byte for byte**. The guarded fit changed three recordings compared with the separate-threshold model. They had longer tails after “again”, “door” and “safe”. The margin preserved speech on this panel but reproduced an existing result. Keep the component separate until the full checks pass.
+
+### Synthetic word endings
+
+The new training archive retains the same 23 original ElevenLabs WAVs and all prior labels. Of 130 words, 70 have eligible final-vowel paths across 16 script families and 14 requested delivery styles. George supplied 38 and Jessica 32. Fifty end with consonants. Nine eligible paths are at the end of recordings. All 23 final words have timing from both recognizers, including cases excluded from path training. Only 20 recordings contain a complete 20 ms observation at least 250 ms after both final-word estimates. Of 146 such frames, two exceed −50 dBFS, one each after “safe” and “open”. There is too little trailing coverage to infer a universal silence target. The package built identically twice and passed all 626 checks across its manifests.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -838,6 +918,11 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-onset-retention.UGxpN1/bridges` | `eleven-v4-consonants.tar.gz` SHA-256 `8cfda5ab1626d0a5ccd562f7113ae2ad8cd3295d3f54b4c6cdaf70a4af5e317e`, `verified.log`, `native.json` and `native.sh`. |
 | `e2-onset-retention.UGxpN1/endings` | `plan.json`, `pairs.json`, `whisper.json`, `results.json` SHA-256 `5462cc5fb5e52231af3b1ecd4b927c954c2bb9f326079942ad9d327ae0e989b3`. |
 | `e2-onset-retention.UGxpN1/duration` | `registration.json`, `trainer.py`, `fit.json`, `check/fit.json`, `score/endings.json` SHA-256 `042f1ffe9439b21d0febe0ccc4c466a0b9fc204c3f9cc19f7e253107e83870f9`, `tails.json`, `prefix.json`, `blind-notes.json`, `report/index.html`, `report-check.json`. |
+| `e2-full-transition.BN2a5t` | `registration.json`, `capture/summary.json`, `phones.json`, `clocks.json` SHA-256 `34a59c3fee6bd1ae46577ce1c85ee25d0268425186496f4832f0595753455939`, `model/`, `light/` and `average/fit/fit.json` SHA-256 `85fb0df28342ba9a396dbb1379c18376a48e2098675ce7f2cfe84b94a60c8c7b`. |
+| `e2-full-transition.BN2a5t/average` | `decision.json` SHA-256 `52b27417d450ec6264ca2286e85bf48dd93d3e28b327651700efa551096b5177`, `phones.json`, `complete-words.py`, `blind-notes.json`, `report/index.html` and `report-check.json`. |
+| `e2-full-transition.BN2a5t/final-margin` | `audit-plan.json` and `lead.json` SHA-256 `7cd07b836fd77dac5c0594d2ebfdee367e889624badf17320ea64ff20b73d9a4`. |
+| `e2-full-transition.BN2a5t/guard` | `guard.json`, `fit.json`, `score/endings.json` SHA-256 `29b06b8ccb693c2c36dc3f7844ec801e943214706c19a78ace3d8995405988c5`, `tails.json`, `equivalence.json`, `model-notes.json`, `report/index.html` and `report-check.json`. |
+| `e2-full-transition.BN2a5t/provider-releases` | `eleven-v4-releases.tar.gz` SHA-256 `b63406417cb96126b636561bcc90f16dfc0c3265a78b9a8b42fafc6fe9056b95`, `verified.log`, `extracted/releases.jsonl`, `releases.json`, `eleven-v4-index.csv`, `index.py` and `files.sha256`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

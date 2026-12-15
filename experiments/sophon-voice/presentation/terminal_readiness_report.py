@@ -149,6 +149,13 @@ def prepare(root, date, hardware, expected):
         fit["model"].get("objective", "binary")
     ]
     calibration = []
+    if "decoder_guard" in fit:
+        objective += " with a decoder margin"
+        margin = fit["decoder_guard"]["margin_s"]
+        calibration.append(
+            f"Measure when a timing change first affects training audio. Require the later of the human "
+            f"deadline and {margin:.3f} s beyond the last word when fitting the speech and punctuation thresholds."
+        )
     if "comparison" in fit:
         objective += " with separate punctuation calibration"
         calibration.append(

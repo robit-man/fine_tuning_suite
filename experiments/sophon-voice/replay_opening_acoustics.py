@@ -112,7 +112,8 @@ def run(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     audit = read_pinned(args.audit, plan["audit"])
-    retention = plan["kind"] == "opening_retention_v1"
+    full_path = plan["kind"] == "opening_path_v1"
+    retention = full_path or plan["kind"] == "opening_retention_v1"
     distribution = retention or plan["kind"] == "opening_distribution_v1"
     rise = distribution or plan["kind"] == "opening_rise_v1"
     model_type = OpeningAcoustics
@@ -128,6 +129,7 @@ def run(args):
             trainer = trainer.with_name("fit_opening_distribution.py")
             stats = fit["stats"]["validation"]
             verified = checks(stats["stock"], stats["joint"])
+            windows = 72
             if retention:
                 from fit_onset_retention import checks as retention_checks
 
@@ -135,13 +137,27 @@ def run(args):
                 original = read_pinned(args.plan.with_name("distribution-plan.json"), plan["distribution_plan"])
                 if original["code"] != digest(trainer.with_name("fit_opening_distribution.py")):
                     raise ValueError("Changed variation trainer")
-                if fit["exact_decoder_calls"] != 144:
-                    raise ValueError("Missing second-window verification")
                 verified = retention_checks(stats)
+                if full_path:
+                    from fit_first_sounds import checks as path_checks
+
+                    parent = read_pinned(args.plan.with_name("retention-plan.json"), plan["retention_plan"])
+                    if parent["code"] != digest(trainer):
+                        raise ValueError("Changed retention trainer")
+                    trainer = trainer.with_name("fit_first_sounds.py")
+                    corpus = plan["paths"]
+                    labels = read_pinned(Path(corpus["root"]) / "clocks.json", corpus["clocks"])
+                    ids = [r["id"] for r in labels["rows"] if r["split"] == "train" and not r["unusable"]]
+                    if not ids or ids != fit["extra_ids"] or len(ids) != corpus["extra"]:
+                        raise ValueError("Changed training cohort")
+                    verified = path_checks(stats)
+                    windows += len(ids)
+                if fit["exact_decoder_calls"] != 2 * windows:
+                    raise ValueError("Missing second-window verification")
             if (
                 plan["motion_source"] != digest(trainer.with_name("fit_opening_motion.py"))
                 or plan["code"] != digest(trainer)
-                or fit["exact_start_windows"] != 72
+                or fit["exact_start_windows"] != windows
                 or verified != fit["checks"]["joint"]
                 or not all(verified.values())
             ):

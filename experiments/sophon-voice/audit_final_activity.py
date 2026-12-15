@@ -7,9 +7,22 @@ import numpy as np
 from admit_whisper_word_pairs import supported_words
 from audit_chunk_seams import pcm16
 from audit_opening_breath import digest, read_pinned, words, write_json
+from audit_terminal_lead import prefix
 from score_terminal_readiness import longest_hold
 
 ARMS = ("stock", "candidate")
+
+
+def first_change(original, candidate, row):
+    """Time the first changed or missing sample against both final word clocks."""
+    common = prefix(original, candidate)
+    if common == len(original) == len(candidate):
+        return None
+    ends = [row[k]["activity"] for k in ARMS]
+    clearance = None
+    if all(end is not None for end in ends):
+        clearance = common - round(max(end["last_end_s"] for end in ends) * 24000)
+    return {"identical_samples": common, "clearance_samples": clearance}
 
 
 def activity(samples, text, intervals):
@@ -107,6 +120,7 @@ def run(args):
     rows = []
     for case in qualification["cases"]:
         row = {k: case[k] for k in ("id", "terminal_cue", "text")}
+        waves = {}
         for key in ARMS:
             record = logs[key].pop(row["id"])
             take = case["arms"][key]
@@ -119,6 +133,7 @@ def run(args):
             ):
                 raise ValueError("Changed transcript or acoustic record")
             x = pcm16(source / take["file"], pin)
+            waves[key] = x
             intervals = supported_words(row["text"], a[pin], b[pin])
             measured = activity(x, row["text"], intervals)
             if (take["post_word"] is not None) != (
@@ -131,6 +146,7 @@ def run(args):
                 "max_dwell": longest_hold(record),
                 "activity": measured,
             }
+        row["first_change"] = first_change(waves["stock"], waves["candidate"], row)
         rows.append(row)
     if any(logs.values()) or not rows:
         raise ValueError("Incomplete captures")

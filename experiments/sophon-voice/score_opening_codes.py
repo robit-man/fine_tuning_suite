@@ -169,7 +169,7 @@ def source_evidence(root, renders, plan):
     pin = renders["excitation_plan_sha256"]
     protocol = read_pinned(root / "excitation-plan.json", pin)
     original = read_pinned(root / "previous-renders.json", protocol["previous_render_sha256"])
-    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1")
+    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1", "opening_path_v1")
     expected_parent = renders
     if rise:
         if plan["parent_render"] != protocol["previous_render_sha256"]:
@@ -205,7 +205,7 @@ def run(args):
     plan = read_pinned(root / "plan.json", args.plan_sha256)
     renders = read_pinned(root / "replay/renders.json", args.render_sha256)
     fit = read_pinned(root / "fit/fit.json", renders["fit_sha256"])
-    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1")
+    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1", "opening_path_v1")
     if rise and not renders.get("excitation_plan_sha256"):
         raise ValueError("The rise fit requires original pitch evidence")
     expected = [

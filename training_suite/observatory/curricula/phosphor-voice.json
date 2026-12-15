@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1031,
+  "revision": 1035,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4910,9 +4910,29 @@
     {
       "id": "parity-native-e2-pause-coverage",
       "title": "Improve coverage of persistent low noise while protecting speech",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 8,
-      "note": "Train on acoustic history and available decoder context. Select from training folds only. Require better target coverage at unchanged speech limits. Preserve current failures and obtain fresh scripts for independent evaluation."
+      "note": "Available profile validation improved site coverage to 16/31 with 9/10,013 speech flags. Missed frame gate 44/227 and crossfit 23/64 sites and 63/366 frames. Trailing-only speech 15/10,013 missed protection. Two fits reproduced the same weights. No final replay."
+    },
+    {
+      "id": "parity-native-e2-pause-support",
+      "title": "Learn full pause support separately from low-frequency correction",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Training folds missed both coverage targets. Combined 25/64 sites and 68/366 frames. Gap-only 29/64 and 85/366. Each flagged 10/20,715 speech frames. No validation opened. Fixed-order tree exports now reproduce the threshold and decisions exactly after a one-bit calibration discrepancy."
+    },
+    {
+      "id": "parity-native-e2-pause-errors",
+      "title": "Measure missed pause events and transition errors on training folds",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "note": "Reproduce out-of-fold decisions and identify whether noise events are missed at the edge of the acoustic buffer or at a word boundary. Use only the 64 training scripts. Track speech damage, onset artifacts and cue preservation separately."
+    },
+    {
+      "id": "parity-native-e2-contrast-recordings",
+      "title": "Collect matched delivery contrasts from ElevenLabs",
+      "status": "waiting",
+      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 06:38 PST on December 15 the account had 14 characters available."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

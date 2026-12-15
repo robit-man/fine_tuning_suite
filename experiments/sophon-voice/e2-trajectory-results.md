@@ -359,6 +359,22 @@ Active speech means a marked speech frame measuring at least −50 dBFS in 150�
 
 In a targeted nonblind model listening pass on five original-level pairs, the low sound after “focus” diminished. The pulse after “blanket” remained, with identical samples from 4.30 to 4.74 s and a 75 Hz peak at 4.47 s. After “wall” the highest low-band frame in the reviewed interval fell from −31.29 to −36.36 dBFS. Short initial voiced fragments remain audible. These are model impressions without a physical speaker check or human preference ratings. Improving the pause detector alone leaves the initial and internal word attacks open.
 
+### Increasing coverage within the streaming schedule
+
+The next detector screen required at least half the eligible sites and one quarter of target frames on both out-of-fold training predictions and validation. It preserved the 0.1% speech and 0.5% non-gap limits. This is a new screen for the next experiment. The original scores above are unchanged.
+
+`fit_pause_window.py` bounds each spectral observation by the first mel prefix that reaches the vocoder for that frame. It verified every prefix, including repeated finalization calls. On the 64 fitting scripts, 1,411 of 23,266 positions had no additional frame available. Neither variant met the new requirements.
+
+| Detector | Training sites | Training frames | Validation sites | Validation frames | Validation speech flags |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier text and acoustic history | 22/64 | 47/366 | 11/31 | 30/227 | 4/10,013 |
+| Trailing spectrum | 27/64 | 75/366 | 18/31 | 50/227 | 15/10,013 |
+| Available spectrum | 23/64 | 63/366 | 16/31 | 44/227 | 9/10,013 |
+
+`fit_pause_support.py` also learned a detector for all supported gaps. Its primary score was the geometric mean of the target and gap probabilities. Across four training folds it reached 25/64 sites and 68/366 frames. The gap-only comparison reached 29/64 sites and 85/366 frames. Both flagged 10/20,715 speech frames. Neither qualified to open validation. Neither follow-up used the final scripts or produced a release candidate.
+
+An initial reproducibility check stopped before validation. With identical exported trees, applying a cutoff of 0.8399549824086724 to predictions summed in tree order selected 91 frames versus the earlier 90. The same calibration procedure in fixed order produced 0.8399549824086725 and restored all prior counts. Both trainers now sum in tree order. The support comparison requires exact reproduction of the calibrated threshold, weights and out-of-fold counts. Preserve the failed attempt in `support-first/` and the comparison in `support/calibration.json`. Use `window-plan.json` and `ordered/fit.json` for the fixed-order parent. Pass the latter as `--parent-fit` with `support-ordered-plan.json`.
+
 ### Synthetic pause labels and collection coverage
 
 The new archive preserves all 23 ElevenLabs training WAVs and earlier annotations. Its two recognizer clocks describe all 107 adjacent word pairs. The 2,688 complete 20 ms frames include 2,039 protected speech frames, 175 interiors, 16 margins and 458 ungraded frames. Seven of eight interior sites have exact transcripts, leaving 167 frames for weak timing supervision. Preserve intentional breaths, laughter and other vocal events. The native pause model above used the separate human reference and native fitting audio.

@@ -261,3 +261,54 @@ def test_planned_contrasts_are_balanced_and_separate_from_recordings():
     original["prompts"][0]["text"] = rows[0]["text"]
     with pytest.raises(ValueError, match="overlaps"):
         prompts(original)
+
+
+def test_first_access_freezes_each_window_even_with_duplicate_finalization():
+    from fit_pause_window import first_access, profile
+
+    ends = np.array([4, 9, 11, 11])
+    mel = np.random.default_rng(270).normal(size=(80, 11))
+    np.testing.assert_array_equal(first_access(11, ends), [3] * 4 + [8] * 5 + [10] * 2)
+    full = profile(mel, ends, True)
+    np.testing.assert_array_equal(full[:4], profile(mel[:, :4], ends[:1], True))
+    np.testing.assert_array_equal(full[:9], profile(mel[:, :9], ends[:2], True))
+    for bad in ([2, 1, 11], [2, 10], [0, 11], []):
+        with pytest.raises(ValueError):
+            first_access(11, bad)
+
+
+def test_available_context_and_trailing_comparison_have_different_lookahead():
+    from fit_pause_window import profile
+
+    mel = np.zeros((80, 12))
+    other = mel.copy()
+    other[:, 5] = 5
+    for available in (True, False):
+        a = profile(mel, [6, 12], available)
+        b = profile(other, [6, 12], available)
+        assert np.array_equal(a[:5], b[:5]) is not available
+
+
+def test_gap_support_needs_both_clocks_and_valid_probabilities():
+    from fit_pause_support import combine
+
+    gap = np.array([0.0, 0.25, 1.0])
+    target = np.array([1.0, 1.0, 0.25])
+    result = combine(gap, target)
+    np.testing.assert_allclose(result["joint"], [0, 0.5, 0.5])
+    np.testing.assert_array_equal(result["gap"], gap)
+    for other in (target[1:], np.array([0.0, 1.1, 0.4]), np.array([np.nan, 0.8, 0.5])):
+        with pytest.raises(ValueError):
+            combine(gap, other)
+
+
+def test_parallel_fits_have_identical_calibration_and_export(tmp_path):
+    from fit_pause_window import calibrate, fit_export
+
+    x = np.random.default_rng(8).normal(size=(128, 6)).astype(np.float32)
+    masks = {"utterance": np.repeat(np.arange(8), 16), "speech": x[:, 2] > 0, "gap": x[:, 2] < 0}
+    plan = {"trees": 8, "seed": 4}
+    a, pin = fit_export(plan, x, masks, x[:, 0] > 0, tmp_path, "first", 0)
+    b, other = fit_export(plan, x, masks, x[:, 0] > 0, tmp_path, "second", 5)
+    assert pin == other and calibrate(a, masks) == calibrate(b, masks)
+    np.testing.assert_array_equal(a, b)

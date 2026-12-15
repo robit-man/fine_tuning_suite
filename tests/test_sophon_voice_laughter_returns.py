@@ -13,6 +13,8 @@ import register_laughter_returns as registration
 import extract_laughter_returns as extraction
 import fit_laughter_return as detector
 import fit_word_laugh_spectrum as spectrum
+from fit_word_laugh_hift import SpectralControl
+from native_hift_replay import DecodeWindow, render_with_excitation
 import plan_expression_returns as plan
 import package_expression_returns as pack
 
@@ -31,6 +33,41 @@ def test_held_spectrum_is_causal_bounded_and_zero_at_disabled_strength():
     np.testing.assert_allclose(spectrum.residual_bins(mel[:, :72], checkpoint, 1.), full[:, :72], atol=1e-7)
     assert np.max(np.abs(full)) <= spectrum.MAX_DB / spectrum.DB_PER_LOG_AMPLITUDE + 1e-7
     assert not full[:, 15:21].any()
+
+
+def test_scheduled_hift_fit_keeps_order_and_differentiates_emitted_samples():
+    class Decoder:
+        @staticmethod
+        def decode(mel, excitation, *, finalize):
+            return mel[:, 0] + excitation
+
+    mel = torch.arange(6, dtype=torch.float32).reshape(1, 1, 6).requires_grad_()
+    # The first decoder call emits the second slice of this batch. The cursor
+    # must still append slices in the order requested by the recorded schedule.
+    batches = [[
+        DecodeWindow(2, 6, torch.full((1, 4), 4.), True, ((1, 1, 3),)),
+        DecodeWindow(0, 4, torch.full((1, 4), 2.), False, ((0, 0, 4),)),
+    ]]
+    out = render_with_excitation(Decoder(), mel, batches, recompute=True)
+    torch.testing.assert_close(out, torch.tensor([1., 1.5, 2., 2.5, 3.5, 4., 4.5]))
+    out.sum().backward()
+    torch.testing.assert_close(mel.grad, torch.tensor([[[.5, .5, .5, 1., .5, .5]]]))
+
+
+def test_waveform_control_is_exact_at_zero_and_scales_positive_strength():
+    model = SpectralControl()
+    generator = torch.Generator().manual_seed(31)
+    with torch.no_grad():
+        model.coefficients.normal_(generator=generator)
+    mel = torch.randn(1, spectrum.MEL_BINS, 29, generator=generator)
+    features = torch.randn(29, 1 + 2 * spectrum.GROUPS, generator=generator)
+    activity = torch.ones(29)
+    activity[8:12] = 0
+    full = model(mel, features, activity)
+    assert torch.equal(model(mel, features, activity, 0.), mel)
+    assert torch.equal(full[..., 8:12], mel[..., 8:12])
+    torch.testing.assert_close(model(mel, features, activity, .5) - mel, (full - mel) / 2)
+    torch.testing.assert_close(model(mel[..., :23], features[:23], activity[:23]), full[..., :23])
 
 
 def test_distinct_controls_and_total_spending_limit():

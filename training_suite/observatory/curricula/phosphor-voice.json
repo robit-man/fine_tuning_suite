@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1313,
+  "revision": 1315,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5804,8 +5804,26 @@
     {
       "id": "parity-native-e2-mel-laugh-hift-fit",
       "title": "Fit laughter acoustics against the original HiFT waveform response",
+      "status": "done",
+      "note": "66 waveform-supervised updates. Replayed the same checkpoint after a prefix rounding correction. Full strength passed lexical retention on all 16 held scripts. CTC 27 to 25 and Whisper 18 to 17 over 128 words, both from one line. Spectral MAE 5.254 to 5.243 dB on 69 words. All 243 packet joins scored per arm. Half strength added Whisper edits on one script. Receipt word-laugh-waveform-fit.F1DFRf."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-hift-blind",
+      "title": "Collect blinded ratings of clear speech through laughter",
+      "status": "waiting",
+      "note": "Chromium verified 32 original-level WAVs and the 16-row rating export. Rate naturalness and cue delivery, and record unclear words, laughter between words, and rough or repeated sounds. This compares full strength with stock on the held native Talker path."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-dynamics",
+      "title": "Label independently supported pitch and periodicity changes for laughter",
+      "status": "done",
+      "note": "Extracted 156 pinned contours. Retained 82 of 95 fitting words and 54 of 69 held words after voiced-frame checks. On held words, median absolute paired pitch-change error was 3.64 semitones and harmonicity-change error 5.29 dB. Receipt word-laugh-waveform-fit.F1DFRf."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-excitation-fit",
+      "title": "Fit phrase-level laughter pitch and excitation with lexical guards",
       "status": "planned",
-      "note": "Reuse the matched human and native data, 78 exact native mel captures, and both sets of word clocks from word-aligned-laugh-fit.iGzNwr. Optimize measured within-word spectral contrasts through native HiFT on training speakers. Preserve stock consonants, pitch and excitation. Compare per-script words and per-actor acoustic transfer on the reserved 16 scripts before seeking independent cue ratings."
+      "note": "Use the 82 training word dynamics labels and original HiFT window schedule. Preserve neutral pronunciation and consonants, use original PCM at zero strength, and compare pitch, periodicity and word retention on the 54 supported held words plus all registered lexical prompts. Keep audible cue judgments separate."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

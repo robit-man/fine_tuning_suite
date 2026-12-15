@@ -1164,6 +1164,31 @@ Both strengths worsened spectral matching on actor ex03 and improved it on ex04.
 
 Reuse `word-aligned-laugh-fit.iGzNwr`. Its `plan.json`, `capture-registration.sha256`, all clock and mel evidence manifests, `fit-pins.json`, `fit-evidence.sha256` and `held-evidence.sha256` bind the run. The fit weights have SHA-256 `708cdfe6504d02bce1f11c096ec5bf38290797f6f015e576177889218f2b3d76`. The holdout score reuses archived CTC and Whisper results for the exact-zero waveforms and runs both word clocks on the 32 distinct positive-strength renders. The measured score is `held/scores.json`, SHA-256 `287b406d6eaffe307cb8a31a50c7fcaf451f80019281899d4cde9b0dfa421b20`. All outputs here are from the continuous native decoder, before the speaker. The next comparison should supervise the actual native HiFT response and keep these actors and scripts outside the fit.
 
+### Fit against native HiFT waveforms
+
+The follow-up recovered the original pitch-derived excitation on 39 directed recordings using the archived decoder schedules. The frozen, differentiable HiFT replay reproduced every stock PCM sample before training. A causal spectral correction with 136 fitted coefficients learned against the rendered waveform on 95 supported words across 22 scripts. The fit penalized changes to the spectrum and sample differences outside the supported word interiors. It completed 66 updates with finite gradients. The mean training objective was 0.4793, 0.4796 and 0.4714 over the three epochs.
+
+The first held replay stopped on its prefix-equivalence check. Matrix multiplication rounded the same frame differently with different prefix sizes. The replay switched to a fixed per-frame reduction and reused the 66-update checkpoint byte for byte. The largest observed prefix difference was `2.3842e-7` in mel amplitude. All 48 held renders then completed with the original pitch, excitation, sample counts and packet locations. Zero strength reproduced all 16 stock WAVs. The second lease verified release after replay without another optimizer update.
+
+| Held original-level PCM | Zero | Half strength | Full strength |
+| --- | ---: | ---: | ---: |
+| Mean spectral error on 69 supported words | 5.254 dB | 5.249 dB | 5.243 dB |
+| CTC edits over 128 words | 27 | 27 | 25 |
+| Whisper edits over 128 words | 18 | 18 | 17 |
+| Exact on both clocks | 6/16 | 6/16 | 6/16 |
+| Scripts worsened on either clock | 0/16 | 1/16 | 0/16 |
+| P95 one-sample step relative to neighboring P99, 243 original packet joins | 0.745 | 0.739 | 0.734 |
+
+The full-strength word gains came from one line, which still had errors. Both held actors improved slightly on the band metric. The modest spectral change and packet-step measurements do not establish an audible gain. On the same 69 words, median absolute disagreement between human and native neutral-to-laughed duration changes was 20 ms on CTC and 80 ms on Whisper. Keep both clocks when choosing timing targets.
+
+Full strength passed the held lexical screen and has a 16-pair blind comparison with stock using all 32 original-level WAVs. Half strength added Whisper edits on one script and remains held. Independent listeners must judge audible laughter during speech, words, and naturalness. This comparison is between two Phosphor arms.
+
+The receipt is `word-laugh-waveform-fit.F1DFRf`. It contains the exact first optimizer source, training log and checkpoint under `first-fit/`, their `optimizer-evidence.sha256`, the fixed replay in `held/summary.json`, the two-clock comparison in `held/scores.json` and native joins in `held/seams.json`. The unchanged checkpoint is SHA-256 `dd937444afb95a4ffaf28309617bed8a8900e8a40c453d8313cee3b5d3feebaa`. The held score is SHA-256 `0ccb24a863528abb38b8687b9c9309a986eaac292decb8aa3b578ce233c2635a`. Chromium verified all 32 WAVs and the 16-row ratings export in `blind/`. Keep the organizer key outside that directory.
+
+### Pitch and periodicity labels for the same readings
+
+Praat extracted 10 ms pitch and harmonicity contours from all 156 archived human and Talker takes. Each file has a source waveform digest and a feature digest. Requiring independently supported words and at least three voiced frames in each of the four readings retained 82 of 95 fitting words and 54 of 69 held words. The targets are relative to each speaker's own plain reading. On the 54 held words, median absolute pitch movement was 3.12 semitones in the human recordings and 2.07 in original Talker. The median absolute paired difference in movement was 3.64 semitones. The corresponding paired difference in harmonic-to-noise change was 5.29 dB. Use `word-dynamics/labels.json` and the archived contours in the same receipt for the next pitch and excitation fit. Preserve the voiced-word eligibility mask and the held speakers. Transient unvoiced laughter and listener-perceived expression need separate evidence.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

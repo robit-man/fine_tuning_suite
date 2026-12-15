@@ -330,6 +330,41 @@ The first motion attempt stopped before optimization because the interpolation o
 
 The motion objective distributed the rises over time. All four candidates missed the 0.213 correlation ceiling. The final spectral model also missed the 10.08 dB rise limit. Preserve the controls when testing how much independent variation reaches the first decoder frames and the gaps between words.
 
+## Native pauses and short low-frequency sounds
+
+**Hold the correction.** The primary model improved 20 of 56 eligible pause sites across two groups. It left most targets untouched, and two additional Whisper edits on the final scripts failed the word checks. These recordings were used in older experiments. The final 32 were reserved for this comparison only. They cannot qualify independent performance or a live device.
+
+The original scheduled Talker, E2 and HiFT reproduced all 128 archived English training and diagnostic recordings exactly. On the 64 fitting scripts, the median 25–125 Hz level at 538 supported gap centers was −41.32 dBFS. On the 32 validation scripts it was −41.11 dBFS. Across 520 separate human reference recordings, 143 contributed 2,188 centers from 164 pauses, with a median of −60.14 dBFS. These groups have different texts and speakers. The value is a training reference, and the difference alone cannot identify an audible defect.
+
+The first two detectors missed the 25% coverage requirement. With acoustic and conditioning features the causal network reached 7/31 sites, and three extra mel frames reached 4/31. A 96-tree classifier using acoustic history, text position, movement and nearby punctuation reached 22/64 sites in training cross-validation and 11/31 on validation. Its acoustic comparison reached 3/31 on validation. Every replay checked the detector inputs against the available acoustic prefix at each call.
+
+Two residual models trained for 120 updates on 85 native windows with 366 selected training targets. The loss used the human low-band reference and protected speech and upper frequencies through the frozen decoder. Training used the original pitch path and excitation. It changed the lowest three mel channels for the primary comparison and eight for the secondary one. All original and zero-strength WAVs matched. Native timing, pitch and excitation were checked on all four arms. The WAVs have no postprocessing.
+
+| Primary measurement | Validation | Final |
+| --- | ---: | ---: |
+| Scripts with no correction | 19/32 | 21/32 |
+| Selected speech frames | 4/10,013 | 2/10,256 |
+| Selected frames outside gaps | 11/10,972 | 19/11,506 |
+| Eligible centers selected | 30/227 | 23/151 |
+| Sites with a selected center at least 3 dB quieter | 11/31 | 9/25 |
+| Median 25–125 Hz reduction on selected targets | 19.38 dB | 25.16 dB |
+| Median reduction on all targets | 0 dB | 0 dB |
+| Interior frames at least 3 dB louder | 1/334 | 1/216 |
+| 99th percentile absolute change in speech band | 0.036 dB | 0.012 dB |
+| Largest active speech loss | 4.38 dB | 5.63 dB |
+| CPU Whisper edits, original to primary | 10 → 10 / 707 | 35 → 37 / 704 |
+| CPU CTC edits, original to primary | 38 → 38 / 707 | 59 → 59 / 704 |
+
+Active speech means a marked speech frame measuring at least −50 dBFS in 150–4,000 Hz before correction. Both widths passed the seven acoustic checks on both groups. The additional aggregate and individual content checks passed on validation and failed on the final scripts. Whisper changed the initial words on list 01 and its reading of “envelopes” on list 03 for both models. The eight-band model also increased CTC errors to 60 on list 04. Across 256 recognizer comparisons, 15 transcripts changed, covering 17 differing spans. **Every differing span had identical PCM**, including the preceding and following 100 ms where available. Whole-utterance recognition varied with surrounding audio. Preserve the failures and the exact waveform evidence together.
+
+In a targeted nonblind model listening pass on five original-level pairs, the low sound after “focus” diminished. The pulse after “blanket” remained, with identical samples from 4.30 to 4.74 s and a 75 Hz peak at 4.47 s. After “wall” the highest low-band frame in the reviewed interval fell from −31.29 to −36.36 dBFS. Short initial voiced fragments remain audible. These are model impressions without a physical speaker check or human preference ratings. Improving the pause detector alone leaves the initial and internal word attacks open.
+
+### Synthetic pause labels and collection coverage
+
+The new archive preserves all 23 ElevenLabs training WAVs and earlier annotations. Its two recognizer clocks describe all 107 adjacent word pairs. The 2,688 complete 20 ms frames include 2,039 protected speech frames, 175 interiors, 16 margins and 458 ungraded frames. Seven of eight interior sites have exact transcripts, leaving 167 frames for weak timing supervision. Preserve intentional breaths, laughter and other vocal events. The native pause model above used the separate human reference and native fitting audio.
+
+At 06:38 PST on December 15 the provider reported 14 characters available. The 33 outstanding requests need an estimated 1,593 characters. A separate registration contains 160 additional requests across 16 new English scripts and two training voices. Each of the 16 directions appears at two strengths, initially in one script and internally in another. The 32 plain readings provide matched references. Each position uses a different text, so position and text effects cannot be separated within a single direction. These are design labels. No new recordings from that registration are included. Its estimated character count is 9,242.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -367,6 +402,8 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-opening-motion.eu17Om` | `attempt1/`, `trainer.py` from commit `ba8cc8a`, `motion.json`, `plan.json`, `fit/fit.json`, fit SHA-256 `a8b2177a305a47d5282fcde82eb25dda08e3b88b00869b6abe7083e2d3158471` |
 | `e2-opening-timbre.eyMBUy` | `parent-fit/`, `motion.json`, `plan.json`, `fit/fit.json`, fit SHA-256 `80d1e677ecd9229292a60959511145f6f01cb43d943a68747949a36b1cac186b` |
 | `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
+| `e2-context-variation.9wXfcd` | `eleven-v4-pauses.tar.gz`, SHA-256 `57b3545d65a5d4830906d3d891b4a675daa8d76a8b17c2b5201bff04cc6823cf`. Both builds matched. New request design in `contrasts/summary.json`. |
+| `e2-context-variation.9wXfcd` | `pause-plan.json`, `fit/fit.json` SHA-256 `2c1d8e4c7a27deb53040e016ea9d5d79d78f357641021178fcca4bacd27491e4`, `listening.json`, `{validation,held}-locality.json` and `{validation,held}-report/index.html`. Chromium verified all 192 track hashes and durations. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

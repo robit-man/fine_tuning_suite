@@ -1,0 +1,263 @@
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+from sklearn.ensemble import ExtraTreesClassifier
+from torch.nn import functional as F
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+from audit_pause_context import energy, regions
+from capture_pause_context import observer
+from fit_pause_context import PauseContext, cutoff, dataset, report
+from fit_pause_cursor import forest_state, inputs, predict
+from fit_pause_spectrum import PauseSpectrum, loss_for, metrics
+from replay_pause_spectrum import preserve_pitch
+from score_pause_spectrum import quantify
+
+
+def test_gap_consensus_requires_three_complete_frames_of_same_site():
+    labels = np.array(["gap"] * 14 + ["speech", "gap"])
+    sites = np.repeat([0, 0, 0, 1, 1, 2, -1, 2], 2)
+    sites[11] = 3
+    gap, core, speech = regions(labels, sites)
+    assert np.flatnonzero(gap).tolist() == [0, 1, 2, 3, 4]
+    assert np.flatnonzero(core).tolist() == [1]
+    assert np.flatnonzero(speech).tolist() == [7]
+    with pytest.raises(ValueError):
+        regions(labels[1:], sites[1:])
+
+
+def test_loss_measures_same_frequency_bands_and_clock_as_pcm_audit():
+    t = np.arange(480 * 8) / 24000
+    x = 0.04 * np.sin(2 * np.pi * 75 * t) + 0.01 * np.sin(2 * np.pi * 1000 * t)
+    ref = energy(x)
+    assert (ref["peak_hz"][1:-1] == 75).all()
+    audio = torch.tensor(x, dtype=torch.float32).unsqueeze(0).requires_grad_()
+    low, speech, _ = metrics(F.pad(audio, (240, 240), mode="reflect"))
+    np.testing.assert_allclose(low.detach()[0], ref["low"], atol=1e-4)
+    np.testing.assert_allclose(speech.detach()[0], ref["speech_band"], atol=1e-4)
+    mask = torch.zeros_like(low, dtype=torch.bool)
+    assert loss_for(audio, audio.detach(), mask, ~mask, -60).item() == 0
+    mask[0, 3] = True
+    loss_for(audio, audio.detach(), mask, ~mask, -60).backward()
+    assert torch.isfinite(audio.grad).all() and audio.grad.abs().sum() > 0
+    assert not audio.grad[:, :1200].count_nonzero() and not audio.grad[:, 2160:].count_nonzero()
+
+
+@pytest.mark.parametrize("channels", (3, 8))
+def test_only_selected_low_channels_can_change(channels):
+    model = PauseSpectrum(channels)
+    x = torch.zeros(2, 80, 6)
+    mask = torch.zeros(2, 6, dtype=torch.bool)
+    mask[0, 2] = True
+    assert torch.equal(x, model(x, mask))
+    with torch.no_grad():
+        model.net[-1].bias.fill_(20)
+    assert model(x, mask, 0) is x
+    y = model(x, mask, 0.5)
+    assert y.count_nonzero() == channels
+    assert (y[0, :channels, 2] == 2.5).all()
+    with pytest.raises(ValueError):
+        model(x, mask.float())
+    with pytest.raises(ValueError):
+        model(x, mask, 1.1)
+
+
+def test_context_uses_available_frames_only():
+    rng = np.random.default_rng(185)
+    clip = {name: rng.normal(size=(80, 25)) for name in ("features", "mel")}
+    short = {name: value[:, :16] for name, value in clip.items()}
+    for ahead in (0, 3):
+        model = PauseContext(True, ahead)
+        assert torch.equal(model.inputs(short)[: 16 - ahead], model.inputs(clip)[: 16 - ahead])
+    row = {
+        "id": "example",
+        "text_alignment": {"token_ids": [0, 1, 2], "pre_step_cursors": [0] * 12},
+        "advance_dynamics": [[i, 0, 0, 0, 0, 0, 0, 0] for i in range(12)],
+    }
+    tokens = SimpleNamespace(decode=lambda ids, **kwargs: ["start", ",", "end"][ids[0]])
+    for joint in (False, True):
+        np.testing.assert_array_equal(inputs(short, row, tokens, joint), inputs(clip, row, tokens, joint)[:16])
+    with pytest.raises(ValueError, match="Reserve"):
+        dataset({}, "held")
+
+
+def test_numeric_forest_reproduces_probabilities_and_rejects_truncation(tmp_path):
+    x = np.random.default_rng(4).normal(size=(80, 6)).astype(np.float32)
+    model = ExtraTreesClassifier(n_estimators=6, random_state=16).fit(x, x[:, 0] > 0)
+    np.savez(tmp_path / "model.npz", **forest_state(model))
+    with np.load(tmp_path / "model.npz", allow_pickle=False) as table:
+        assert np.array_equal(predict(table, x), model.predict_proba(x)[:, 1])
+        with pytest.raises(ValueError, match="Incomplete"):
+            predict({**table, "lengths": table["lengths"][:-1]}, x)
+
+
+def test_cutoff_ties_and_protected_speech():
+    data = np.array([1.0, 0.7, 0.7, 0.7, 0.2])
+    assert (data > cutoff(data, np.ones(5, bool), 0.4)).sum() == 1
+    with pytest.raises(ValueError):
+        cutoff(data, np.zeros(5, bool), 0.4)
+
+
+def test_site_denominators_and_a_single_damaged_active_frame():
+    mask = np.arange(1000) == 0
+    target = np.arange(1000) < 4
+    batch = {
+        "sites": np.zeros(1000),
+        "utterance": np.arange(1000),
+        "target": target,
+        "mask": mask,
+        "core": target,
+        "speech": ~target,
+        "gap": target,
+        "original_low": np.full(1000, -40),
+        "corrected_low": np.where(mask, -52, -40),
+        "original_speech": np.full(1000, -50),
+        "corrected_speech": np.full(1000, -50),
+    }
+    det = report(mask, 0.5, batch)
+    score = quantify(batch, det)
+    assert score["passes"] and score["improved_sites"] == 1 and score["target_sites"] == 4
+    assert score["all_targets_drop_db"] == 0 and score["selection_drop_db"] == 12
+    batch["corrected_speech"][50] = -57
+    missed = quantify(batch, det)
+    assert missed["checks"]["speech_p99"] and not missed["passes"]
+    with pytest.raises(ValueError):
+        quantify(batch, dict(det, correct=3))
+    mask[50] = True
+    assert not report(mask, 0.5, batch)["checks"]["speech"]
+
+
+class Pitch(torch.nn.Module):
+    def forward(self, x, finalize=True):
+        return x[:, 0]
+
+
+def test_pitch_restore_and_observation_unwind_on_error():
+    hift = SimpleNamespace(f0_predictor=Pitch())
+    curve = torch.arange(6)[None, None, :].float()
+    windows = [(SimpleNamespace(mel_cum=curve), 1, True)]
+
+    def vocode(hift, windows):
+        assert torch.equal(hift.f0_predictor(torch.zeros(1, 1, 5)), curve[:, 0, 1:])
+        return [torch.zeros(5 * 480)]
+
+    trace = {"pitch": [], "end": 3 * 480, "windows": []}
+    preserve_pitch(hift, windows, curve, observer(vocode, trace))
+    assert trace["pitch"][0].tolist() == [3, 4, 5] and trace["end"] == 6 * 480
+    with pytest.raises(ValueError, match="Missing"):
+        preserve_pitch(hift, windows, curve, observer(lambda *_: [], trace))
+    assert not hift.f0_predictor(torch.zeros(1, 1, 5)).count_nonzero()
+
+
+def test_synthetic_pauses_preserve_disagreement_and_protect_extra_recognized_speech():
+    from package_eleven_pauses import annotate
+
+    audio = np.zeros(24003)
+    take = {
+        "id": "x",
+        "sha256": "abc",
+        "text": "Take care",
+        "samples": len(audio),
+        "word_clock_transcripts": {"ctc": "TAKE CARE", "whisper": "Take care"},
+        "word_edits": {"ctc": 0, "whisper": 0},
+        "lexical_exact_both": True,
+    }
+    spans = [
+        {"start_s": 0, "end_s": 0.2, "word": "take", "posterior_mean": 1},
+        {"start_s": 0.8, "end_s": 1.0, "word": "care", "posterior_mean": 1},
+    ]
+    ctc = {"parent": "x", "hash": "abc", "decoded": "TAKE CARE", "word_spans": spans}
+    whisper = {
+        "id": "x",
+        "input_sha256": "abc",
+        "reference": "Take care",
+        "transcript": "Take care",
+        "words": spans,
+    }
+    clean = annotate(take, audio, ctc, whisper)
+    assert clean["trailing_samples"] == 3 and 25 in clean["eligible_interiors"]
+    assert len(clean["spectrum"]["low"]) == 50
+    whisper["words"] = [spans[0], {"word": "good", "start_s": 0.48, "end_s": 0.52}, spans[1]]
+    take["word_clock_transcripts"]["whisper"] = whisper["transcript"] = "Take good care"
+    take["word_edits"]["whisper"] = 1
+    take["lexical_exact_both"] = False
+    disputed = annotate(take, audio, ctc, whisper)
+    assert disputed["frames"][25] == "speech" and not disputed["eligible_interiors"]
+    with pytest.raises(ValueError, match="Changed"):
+        annotate(take, audio, ctc, {**whisper, "input_sha256": "other"})
+
+
+def test_pause_report_recomputes_the_speech_gates(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation"))
+    from pause_spectrum_report import verify_checks
+
+    detect = {
+        "sites": 4,
+        "found": 1,
+        "correct": 2,
+        "speech": {"hits": 1, "frames": 1000},
+        "outside": {"hits": 5, "frames": 1000},
+        "checks": {"coverage": True, "speech": True, "outside": True},
+    }
+    score = {
+        "target_sites": 4,
+        "selected_targets": 2,
+        "selection_drop_db": 6,
+        "improved_sites": 1,
+        "speech_absolute_p99_db": 1,
+        "worst_active_loss_db": 6,
+        "passes": True,
+        "checks": {
+            **detect["checks"],
+            "lower_low_band": True,
+            "improved_sites": True,
+            "speech_p99": True,
+            "active_speech": True,
+        },
+    }
+    assert all(verify_checks(detect, score).values())
+    with pytest.raises(ValueError, match="Acoustic checks"):
+        verify_checks(detect, {**score, "worst_active_loss_db": 6.01})
+    with pytest.raises(ValueError, match="Changed denominator"):
+        verify_checks(detect, {**score, "target_sites": 3})
+
+
+def test_word_locality_preserves_insertions_and_treats_neighbor_changes_separately():
+    from audit_pause_locality import locate
+
+    left = [("here", 5000, 9000)]
+    right = [("listen", 0, 4000), ("here", 5000, 9000)]
+    changed = np.zeros(10000, dtype=bool)
+    changed[4250] = True
+    (event,) = locate(left, right, changed)
+    assert event["before"] == [] and event["after"] == ["listen"]
+    assert event["samples_changed"] == 0 and event["guarded_changed"] == 1
+    with pytest.raises(ValueError, match="Unscorable"):
+        locate(left, [("bad", 0, 10001)], changed)
+
+
+def test_planned_contrasts_are_balanced_and_separate_from_recordings():
+    import json
+
+    from plan_eleven_contrasts import prompts, register, validate
+
+    path = Path(__file__).resolve().parents[1] / "experiments/sophon-voice/eleven_texture_prompts.json"
+    original = json.loads(path.read_bytes())
+    rows = register(prompts(original), "0" * 64)["rows"]
+    assert validate(rows) == {
+        "requests": 160,
+        "directions": 16,
+        "plain": 32,
+        "families": 16,
+        "estimated_characters": 9242,
+        "recordings_generated": 0,
+    }
+    with pytest.raises(ValueError, match="Incomplete"):
+        validate(rows[:-1])
+    original["prompts"][0]["text"] = rows[0]["text"]
+    with pytest.raises(ValueError, match="overlaps"):
+        prompts(original)

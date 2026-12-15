@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1013,
+  "revision": 1031,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4571,7 +4571,7 @@
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
       "status": "waiting",
-      "note": "23/56 captured. 53.76 s from 2 voices, 18 families, 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 listening annotations by model, no human ratings. Balance check 05:10 PST on Dec 15 confirmed 14 characters remaining. Shortest pending 24, all 33 estimated at 1593."
+      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels. At 06:38 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -4841,8 +4841,78 @@
       "id": "parity-native-e2-context-variation",
       "title": "Measure variation before word attacks and inside pauses",
       "estimate_minutes": 10,
+      "status": "done",
+      "note": "128/128 original WAVs exact. Median 25–125 Hz on supported gap centers −41.3 dBFS train and −41.1 validation vs −60.1 on 164 human gaps. 366/385 unvoiced training centers have a peak below 150 Hz. First-window correlation before and after E2 0.653 and 0.997 on 1,910 training pairs."
+    },
+    {
+      "id": "parity-native-e2-pause-detector",
+      "title": "Learn where the acoustic context supports unvoiced pause correction",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "The causal joint arm detected 7/31 required sites vs 8 needed. Speech flags 10/10,013 and non-gap 14/10,972. Mel alone reached 4/31. Keep the same thresholds and test surrounding frames available to the streaming vocoder."
+    },
+    {
+      "id": "parity-native-e2-pause-buffered",
+      "title": "Test local context inside the available vocoder window",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "All 1,409 nonfinal training calls included eight available mel frames. Three additional positions in the detector lowered speech flags but reduced joint site coverage to 4/31, mel-only 6/31. Preserve both misses and test lower-dimensional predictors."
+    },
+    {
+      "id": "parity-native-e2-pause-cursor",
+      "title": "Learn pause decisions from acoustic history and native text position",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All three detector gates passed using acoustic history plus generated text position. Cross-fit 22/64 sites and validation 11/31. Validation 4/10,013 speech and 11/10,972 non-gap flags. Acoustic-only found 3/31 sites. Next test actual audio."
+    },
+    {
+      "id": "parity-native-e2-pause-fit",
+      "title": "Train the pause spectrum through the frozen native decoder",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "120 updates, 85 training windows and 366 positively detected centers. All 96 stock training and validation waveforms exact. Initial median reduction 19.35 dB on 30 selected validation targets. Frozen replay required."
+    },
+    {
+      "id": "parity-native-e2-pause-replay",
+      "title": "Replay the pause model against original audio and controls",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Both groups passed the seven registered acoustic checks and all 64 matched stock and zero controls. Primary improved 11/31 validation sites and 9/25 final sites. All-target median reduction zero on both. GPU released."
+    },
+    {
+      "id": "parity-native-e2-pause-words",
+      "title": "Check both word recognizers and full pause recordings",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Validation passed 9/9 checks. Final 7/9. Whisper edits rose 35 to 37 over 704 words, on list 01 and 03. CTC primary 59 unchanged. Wider model also increased CTC to 60. Both 96-track reports verified. Hold the models."
+    },
+    {
+      "id": "parity-native-e2-pause-corpus",
+      "title": "Label speech, pauses and uncertainty in original ElevenLabs training data",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Two identical builds with 23 original recordings, 107 boundaries, 2,688 frames, 2,039 speech, 175 pause interiors. 167 interiors eligible for weak timing supervision across seven takes. Original controls, weak impressions and disputed transcripts stay separate."
+    },
+    {
+      "id": "parity-native-e2-pause-locality",
+      "title": "Locate word changes against the exact PCM differences",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Across 256 comparisons, 17 changed token spans on 15 readings. Zero differing PCM samples within every span and the surrounding 100 ms. All five additional edit counts remain failures. The recognizers are sensitive to surrounding audio."
+    },
+    {
+      "id": "parity-native-e2-contrast-plan",
+      "title": "Register balanced speaker and cue comparisons for ElevenLabs",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Validated 160 future request specifications, 32 neutral and 128 directed. Sixteen styles in two positions, each on two scripts at two strengths in both voices. Estimated 9,242 characters. Zero new captures. Separate from 33 prior pending requests."
+    },
+    {
+      "id": "parity-native-e2-pause-coverage",
+      "title": "Improve coverage of persistent low noise while protecting speech",
       "status": "planned",
-      "note": "Compare per-recording speech and quiet features upstream of HiFT. Separate short, coherent onsets from pause buzz and trailing bursts. Test context-conditioned targets without altering PCM, lowering gates, adding noise or training on the diagnostic panel."
+      "estimate_minutes": 8,
+      "note": "Train on acoustic history and available decoder context. Select from training folds only. Require better target coverage at unchanged speech limits. Preserve current failures and obtain fresh scripts for independent evaluation."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

@@ -28,6 +28,81 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_fresh_audio_requires_a_selected_fit_that_passed_every_inner_word_guard():
+    from fit_native_delivery import LEXICAL_GUARDS
+    from prepare_fresh_native_effort import check_selected
+
+    grades = [.5, 1., 1.5]
+    response = {str(grade): dict.fromkeys(LEXICAL_GUARDS, .1) for grade in grades}
+    fit = {
+        "inherit_strength_curve": True, "graded_lexical_common_descent": True,
+        "initial_fit_sha256": "baseline", "audit_sha256": "audit", "registration_sha256": "registry",
+        "targets_sha256": "targets", "native_lexical_replay_sha256": "replay", "styles": ["anger"],
+        "graded_latent_strengths": grades, "graded_lexical_guards": list(LEXICAL_GUARDS),
+        "baseline": {"loss": .4, "graded_response": response},
+        "best": {"metrics": {"loss": .39, "graded_response": {grade: dict(row) for grade, row in response.items()}}},
+    }
+    inputs = ("baseline", "audit", "registry", "targets", "replay", ["anger"])
+    check_selected(fit, *inputs)
+
+    fit["best"]["metrics"]["graded_response"]["1.5"][LEXICAL_GUARDS[1]] = .11
+    with pytest.raises(ValueError, match="passed every original inner guard"):
+        check_selected(fit, *inputs)
+
+
+def test_fresh_render_plan_retains_unchanged_cases_and_shared_seeds(tmp_path):
+    import torch
+
+    from audit_opening_breath import read_pinned
+    from score_native_effort_search import validation_arms
+    from search_native_effort import BASELINE, VALIDATION_CANDIDATE, write_trial_plan
+
+    styles = ["anger", "sadness"]
+    original = torch.tensor([[.5, .4], [.3, .4]])
+    updated = original.clone()
+    updated[0, 0] += .1
+    curve = torch.zeros_like(original)
+    examples = [
+        ({"case": f"held-{style}", "style": style, "script_sha256": "script", "actor": "held",
+          "waveform_effort_delta_db": 2.}, {"id": "held", "text": "One held script."})
+        for style in styles
+    ]
+    out = tmp_path / "render"
+    write_trial_plan(out, {}, {BASELINE: (original, curve), VALIDATION_CANDIDATE: (updated, curve)},
+                     styles, examples, 2, validation={"phase": "optimizer-validation", "changed_styles": ["anger"],
+                                                      "optimizer_validation_audio_opened": True})
+    path = out / "search.json"
+    plan = read_pinned(path, digest(path))
+    changed, unchanged = plan["cases"]
+
+    assert validation_arms(plan) == {"anger": [VALIDATION_CANDIDATE], "sadness": []}
+    assert len(plan["cases"]) == plan["optimizer_validation_count"] == 2
+    assert plan["optimizer_validation_audio_opened"] is True
+    assert changed["stock"] == unchanged["stock"]
+    assert changed["zero"] == unchanged["zero"]
+    assert len(set(plan["seeds"].values())) == 1
+
+
+def test_sharded_word_receipt_preserves_original_order_and_input_hashes():
+    from shard_playback_word_audit import combine
+
+    cases = [{"id": key, "waveform_sha256": f"pcm-{key}"} for key in ("a", "b", "c")]
+    contract = {"scope": "Original PCM", "device": "cpu", "gpu": None, "compute_type": "int8",
+                "temperature_fallback": False, "asr_model_sha256": "model"}
+    receipts = []
+    for keys in (["a", "c"], ["b"]):
+        pin = keys[0]
+        receipt = {**contract, "catalog_sha256": pin,
+                   "rows": [{"id": key, "input_sha256": f"pcm-{key}"} for key in keys]}
+        receipts.append((pin, receipt, keys))
+    merged = combine(cases, receipts, "full-catalog", "model")
+    assert [row["id"] for row in merged["rows"]] == ["a", "b", "c"]
+    assert merged["catalog_sha256"] == "full-catalog"
+    receipts[1][1]["rows"][0]["input_sha256"] = "wrong"
+    with pytest.raises(ValueError, match="changed waveform"):
+        combine(cases, receipts, "full-catalog", "model")
+
+
 def test_graded_warm_start_can_retain_the_registered_strength_curve(tmp_path):
     from safetensors.torch import save_file
     import torch

@@ -29,7 +29,11 @@ def acquire(out, hold, name):
                                   access["condition_sha256"], access.get("strength_schedule_sha256"))
         if released != access["development_decision_sha256"]:
             raise ValueError("Reserve requires the same passing development decision before opening audio")
+    capture_registered(out, cases, plan["revision"], style_order, registration_pin, name)
 
+
+def capture_registered(out, cases, revision, style_order, registration_pin, name):
+    """Read precisely the supplied registered takes after the caller checks its access gate."""
     from huggingface_hub import HfFileSystem
     import pyarrow.parquet as pq
 
@@ -42,7 +46,7 @@ def acquire(out, hold, name):
     audio = out / "human/pcm"
     raw.mkdir(mode=0o700)
     audio.mkdir(mode=0o700)
-    source = f"datasets/jspaulsen/esd@{plan['revision']}"
+    source = f"datasets/jspaulsen/esd@{revision}"
     filesystem = HfFileSystem(token=False)
     records, hashes = [], set()
     expected = len(cases) * len(style_order)

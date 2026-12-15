@@ -174,6 +174,24 @@ def prepare_panel(out, inputs, *, bank=None, validation=None, review=None):
             raise ValueError("Effort fitting, validation and independent qualification must be disjoint")
     original = {item["id"]: item for item in sources["cases"]}
     styles = guarded["styles"]
+    cases = []
+    for split, identities in optimizer.items():
+        for key in identities:
+            row = paired[key]
+            link = registration["links"][key]
+            reference = original[row["native_reference"]]
+            identity = (split, row["style"], row["actor"], row["script_sha256"], row["native_reference"])
+            registered = (link["split"], link["style"], link["speaker_id"], link["text_sha256"], link["native_reference"])
+            if ((row["split"], *identity[1:]) != identity or identity != registered
+                    or (reference["speaker"], reference["script_sha256"]) != identity[2:4]):
+                raise ValueError(f"Paired utterance or split changed for {key}")
+            if split == ("validation" if validation is not None else "train"):
+                cases.append((row, reference))
+    write_trial_plan(out, inputs, bank, styles, cases, len(optimizer["validation"]), validation=validation, review=review)
+
+
+def write_trial_plan(out, inputs, bank, styles, examples, validation_count, *, validation=None, review=None):
+    """Bind registered conditions to exact source text and common per-script seeds."""
     panel, vectors, trials, seeds, cached, cases = [], {}, {}, {}, {}, []
 
     def add_trial(reference, vector):
@@ -189,26 +207,16 @@ def prepare_panel(out, inputs, *, bank=None, validation=None, review=None):
             trials[uid] = {"source_case": reference["id"], "condition_sha256": condition}
         return cached[key]
 
-    for split, identities in optimizer.items():
-        for key in identities:
-            row = paired[key]
-            link = registration["links"][key]
-            reference = original[row["native_reference"]]
-            identity = (split, row["style"], row["actor"], row["script_sha256"], row["native_reference"])
-            registered = (link["split"], link["style"], link["speaker_id"], link["text_sha256"], link["native_reference"])
-            if ((row["split"], *identity[1:]) != identity or identity != registered
-                    or (reference["speaker"], reference["script_sha256"]) != identity[2:4]):
-                raise ValueError(f"Paired utterance or split changed for {key}")
-            if split != ("validation" if validation is not None else "train"):
-                continue
-            index = styles.index(row["style"])
-            stock = add_trial(reference, None)
-            zero = add_trial(reference, apply_strength(bank[BASELINE][0][index], 0.))
-            arms = {name: {str(grade): add_trial(reference, apply_strength(condition[index], grade / 100, curve[index]))
-                           for grade in STRENGTHS} for name, (condition, curve) in bank.items()}
-            cases.append({"id": key, "style": row["style"], "script_sha256": row["script_sha256"],
-                          "actor": row["actor"], "stock": stock, "zero": zero, "arms": arms,
-                          "target_effort_delta_db": row["waveform_effort_delta_db"]})
+    for row, reference in examples:
+        index = styles.index(row["style"])
+        stock = add_trial(reference, None)
+        # Maintain a distinct zero rendering with the strength operator used by every registered curve.
+        zero = add_trial(reference, apply_strength(bank[BASELINE][0][index], 0.))
+        arms = {name: {str(grade): add_trial(reference, apply_strength(condition[index], grade / 100, curve[index]))
+                       for grade in STRENGTHS} for name, (condition, curve) in bank.items()}
+        cases.append({"id": row["case"], "style": row["style"], "script_sha256": row["script_sha256"],
+                      "actor": row["actor"], "stock": stock, "zero": zero, "arms": arms,
+                      "target_effort_delta_db": row["waveform_effort_delta_db"]})
 
     out.mkdir(mode=0o700)
     write_json(out / "panel.json", panel)
@@ -224,7 +232,8 @@ def prepare_panel(out, inputs, *, bank=None, validation=None, review=None):
         "proposals_sha256": digest(out / "proposals.safetensors"),
         "delivery_panel_sha256": delivery_panel_digest({uid: vectors.get(uid) for uid in trials}, seeds),
         "styles": styles, "strengths": list(STRENGTHS), "proposals": list(bank),
-        "optimizer_validation_count": len(optimizer["validation"]), "optimizer_validation_audio_opened": False,
+        "optimizer_validation_count": validation_count,
+        "optimizer_validation_audio_opened": bool(validation and validation.get("optimizer_validation_audio_opened")),
         "trials": trials, "seeds": seeds, "cases": cases,
         "selection": SELECTION, **(validation or {}), **(review or {}),
     })

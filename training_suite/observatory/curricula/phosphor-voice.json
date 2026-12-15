@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 870,
+  "revision": 872,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3026,6 +3026,19 @@
       "status": "pending",
       "estimate_minutes": 9,
       "note": "Start from the previously admitted graded condition and its curvature. The next native fit must improve its objective while preserving full and opening words at each qualified strength. The new optimizer, independent development and reserve gates remain closed."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-lexical-clock-check",
+      "title": "Verify parallel word scoring against the prior original PCM",
+      "status": "pending",
+      "note": "Use the 48 previously evaluated waveforms to verify exact recognizer row agreement, including word offsets and edit counts. This check has no access to the new reserved audio."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-fresh-optimizer",
+      "title": "Compare the fixed expanded condition on 36 fresh optimizer scripts",
+      "status": "pending",
+      "estimate_minutes": 95,
+      "note": "After a sealed inner pass, compare the original graded baseline and exactly one candidate on all registered human targets. Keep the existing zero, effort, Whisper and CTC gates. The planned window uses previous capture and recognizer rates and depends on the number of distinct conditions. Independent development and reserve remain closed."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

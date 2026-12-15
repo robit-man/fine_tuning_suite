@@ -472,6 +472,52 @@ The additional corpus supplied 164 guarded vowel starts on 53 scripts across 19,
 
 The temporal fit used four preceding states within the same recording and the current available prefix. It learned separate timing and protection probabilities plus a regression to the smaller of the two paired differences. Auxiliary examples never supplied regression targets. Mean absolute error was 6.16 dB on 27 vowels and 9.37 dB on 181 consonants. Predicting zero change yielded 10.14 and 11.20 dB respectively. Protection passed the local precision check at exactly 25% but missed coverage and three protection checks. **No detector qualified for synthesis.** No deployed voice, release weights or prior speech gates changed.
 
+### Frequency and duration at different positions in a word
+
+The [phone analysis procedure](presentation/README.md#compare-vowels-inside-and-between-words) uses original training waveforms. All positions retain their source and native identities. Of 119 ElevenLabs comparisons, 16 began an utterance and 14 had unsupported first phones. The other 89 words contributed 237/286 usable phone observations. The human comparisons yielded 562/639 words and 1,814/2,019 usable phones. Repeated readings of the same sentence enter the family summary together.
+
+The new archive supplies 368 measurements from the same 23 synthetic recordings. Duration training retains 181 measurements over 84 words in 16 families. These include 66 vowels, 60 stops, 21 fricatives, 19 approximants and 15 nasals. In 136 observations the peak extended to the edge of the analysis interval. Their widths are lower bounds. Additional exclusions overlap. Preserve these cases when calculating how often a measurement is available.
+
+Within a recording pair, subtract the median native minus reference difference for later vowels from the corresponding difference at each vowel-initial word. Then take medians within pairs and within families. The two measures use 4–10 kHz power relative to the 250–4000 Hz speech band over 200 and 20 ms. The test required a 3 dB margin on both.
+
+| Control | ElevenLabs families meeting both | Human families meeting both |
+| --- | ---: | ---: |
+| Later vowel in the same recording pair | 3/4 | 7/12 |
+| Same number of available future mel frames | 1/2 | 0/1 |
+| Same vowel symbol | 1/2 | 1/3 |
+| Same symbol and available frames | 0/0 | 0/1 |
+| Adjacent consonant | 4/4 | 9/12 |
+
+The decoder-matched comparison missed. Later vowels themselves had at least 3 dB excess on both measures in 4/10 synthetic and 20/22 human families. A general correction for all vowel starts would need better matched evidence.
+
+At an initial vowel, the strongest high-frequency peak within 10 ms of its emission had the following median differences. The width hypothesis required at least 1 ms shorter, 5 percentage points more concentrated in the central 5 ms and 2 dB more isolated from the strongest flank. Neither source supported that combination.
+
+| Reference | Uncensored positions | Width | Central energy share | Isolation | Families meeting all three |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ElevenLabs | 15/15 | 0 ms | −1.92 points | −0.90 dB | 0/4 |
+| Human | 34/54 | −0.50 ms | −2.45 points | −0.12 dB | 0/9 |
+
+The 20 ms spectrum at the emission showed a different pattern. Each column below gives median native minus reference power relative to 250–4000 Hz in the same frame. The frequency bands exclude the upper edge.
+
+| Initial vowel reference | 4–6 kHz | 6–8 kHz | 8–10 kHz |
+| --- | ---: | ---: | ---: |
+| ElevenLabs | +10.33 dB | −11.03 dB | −19.70 dB |
+| Human | +19.92 dB | −13.66 dB | −16.00 dB |
+
+Only 1/4 and 3/12 families had at least 3 dB more power in both the lower quartile and the total of each of the first two bands. No single 200 Hz interval accounted for half of native peaks with a 25 percentage point advantage over references across both groups. Neither a general high-frequency cut nor a fixed narrow rejection band follows from these results.
+
+### A separate check of the 4.0–4.5 kHz region
+
+Inspection of the training histograms suggested a wider region. We registered a second test on 53 other native training sentences, selected from 64 after excluding an embedded script and ten unmapped texts. For each phone, find the strongest 50 Hz bin from 3 kHz up to 7 kHz. Count a hit at 4 kHz up to, but excluding, 4.5 kHz. Average fractions within each script, then across scripts. For both vowel groups require at least 30 contributing scripts, a mean of at least 60% and a majority of scripts with at least half of peaks in the region.
+
+| Internal word position | Positions | Scripts reaching half | PCM peak fraction | Incoming mel fraction | Mel measured from PCM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial vowel | 165 | 43/51 | 70.02% | 85.93% | 84.59% |
+| Later vowel | 984 | 49/53 | 65.67% | 79.64% | 77.78% |
+| Consonant | 2,225 | 3/53 | 36.80% | 51.25% | 50.07% |
+
+The concentration repeated in both vowel groups. The separate mel analysis uses the original 80-bin filterbank and 80 ms windows, with region centers at 4,050, 4,237.5 and 4,425 Hz. The incoming features already favor this region. A frequency preference can reflect timbre, phonetics or recording bandwidth. These measurements do not establish an audible defect, isolate its cause or justify changing the speaker. Compare the full paired mel profiles before attempting a correction. Neither this diagnostic nor the label export modifies synthesis.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -520,6 +566,8 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-attack-clocks.F7ieFs` | `eleven-v4-phones.tar.gz` SHA-256 `a6ed5689fbcb3aa68b108cf9e2ca568a3b6a9bb3ed61063c1d3e0abcf4fb0e94`. Alignment and training evidence in `capture/summary.json`, `aligned.json`, `audit.json`, `native/summary.json`, `targets.json` and `extra/summary.json`. |
 | `e2-attack-clocks.F7ieFs` | `initial-fit.log`, `fit/fit.json`, `transfer/fit.json`, `review.json` SHA-256 `0ff6c70574c84b03b71de02467d5b3ae6dc5baafc660039a528bf6508f9340e9` and `local/fit.json`. Each completed experiment retains the scores, fold cutoffs and numeric weights. |
 | `e2-attack-clocks.F7ieFs/repro` | Repeated temporal fit with the final source revision. Both `weights.safetensors` and `predictions.npz` matched the first fit byte for byte. Fit receipt SHA-256 `19cb6a1ec323447c870526cdb0df2d8370f7c1e69e12cfa7750bd757c40e618d`. |
+| `e2-attack-clocks.F7ieFs/within` | `eleven-v4-shape.tar.gz` SHA-256 `173ea6240104d77602bfeaa380c02748dfc72d13110752f42359a9092cec85a0`. Two matching builds and all inherited manifests verified. |
+| `e2-attack-clocks.F7ieFs/within` | `context.json`, `duration.json`, `spectrum.json`, `peaks.json` and `repeat.json` reproduced byte for byte. Separate speech check SHA-256 `eb392fc15c975507863bbf3221d270ed067d714769a4afde400be6b4d81503e2`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

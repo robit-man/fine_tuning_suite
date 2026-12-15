@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1086,
+  "revision": 1098,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5155,9 +5155,51 @@
     {
       "id": "parity-native-e2-phone-context",
       "title": "Distinguish word transitions from ongoing speech with matched controls",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 9,
-      "note": "Compare high-band energy at internal word starts with within-word vowel peaks, adjacent consonants and matching decoder positions. Expand paired supervision beyond word initials only where the observed difference supports it. Preserve the 22-onset screen and all protected groups."
+      "note": "Word starts exceeded later vowels on both metrics in 3/4 synthetic and 7/12 human families. Requiring identical decoder offsets left 2 and 1 groups respectively, with 1 and 0 meeting both checks. Later vowels also high in 4/10 and 20/22. No expansion to all vowels."
+    },
+    {
+      "id": "parity-native-e2-phone-shape",
+      "title": "Measure brief high-band peaks by speech sound and word position",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "All 368 mapped phones labeled. 181 eligible duration observations in 16 families. From 2,051 matched observations no script group met a narrower and more isolated vowel peak on all measures (0/4 synthetic, 0/9 human). Do not train to broaden peaks."
+    },
+    {
+      "id": "parity-native-e2-phone-spectrum",
+      "title": "Compare high-frequency power across weaker bins and spectral peaks",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Broad elevation failed in both sources. Relative to 250-4000 Hz in the same window the 4-6 kHz band rose 10.33 dB vs synthetic and 19.92 vs human. 6-8 kHz fell 11.03 and 13.66 dB, 8-10 fell 19.70 and 16.00 dB. No wide attenuation."
+    },
+    {
+      "id": "parity-native-e2-phone-peaks",
+      "title": "Check recurring frequencies in vowel and consonant peaks",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "No common 200 Hz interval met the recurrence screen. On 3-7 kHz, the most common interval held 33% of initial native vowel peaks on synthetic pairs and 67% on human. No fixed notch. Keep all frequency bins."
+    },
+    {
+      "id": "parity-native-e2-phone-repeat",
+      "title": "Test spectral concentration on 53 additional training scripts",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Reproduced on the separate 53-script training set. The 4.0–4.5 kHz interval held 70% of initial vowel maxima among 3–7 kHz (43/51 contributing scripts at least half), 66% of later vowels (49/53) and 37% of consonants (3/53). Initial incoming and remeasured mel peaks 86% and 85%. No causal or quality claim."
+    },
+    {
+      "id": "parity-native-e2-phone-verification",
+      "title": "Verify phone labels and paired speech measurements",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All 208 CPU regression tests passed. All five reports reproduced byte for byte and two shape packages matched, preserving every original WAV and label checksum."
+    },
+    {
+      "id": "parity-native-e2-mel-profile",
+      "title": "Compare incoming vowel spectra to paired reference features",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Verify speaker and sound-class differences with the original frontend across all 80 mel bins. Use paired spectra and control for recording bandwidth before fitting a speech correction. Preserve default voice, consonants, natural breaths, word and release checks."
     },
     {
       "id": "parity-native-e2-contrast-recordings",

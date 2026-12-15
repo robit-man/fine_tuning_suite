@@ -238,3 +238,255 @@ def test_audition_keeps_reference_order_and_exact_pcm(tmp_path):
     path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="Changed audio"):
         assemble(tmp_path, sha256(data).hexdigest(), sel, tmp_path / "second")
+
+
+def test_content_distance_rejects_unpaired_or_trainable_teacher():
+    from e2_content import distance
+
+    fixed = torch.zeros(2, 1, 20, 3)
+    fixed[..., 0] = 1
+    assert distance(fixed, fixed) == 0
+    changed = fixed.clone()
+    changed[..., 4, 0] = 0
+    changed[..., 4, 1] = 1
+    changed.requires_grad_()
+    value = distance(changed, fixed)
+    assert value > 1 / 20
+    value.backward()
+    assert changed.grad.isfinite().all() and changed.grad.abs().sum() > 0
+    with pytest.raises(ValueError, match="fixed"):
+        distance(fixed, changed)
+    with pytest.raises(ValueError, match="matching"):
+        distance(changed, fixed[:, :, :-1])
+
+
+def test_speech_frontend_preserves_sample_gradients_and_frame_count():
+    from e2_content import filterbank
+
+    x = torch.randn(1, 16000, requires_grad=True)
+    bank = torch.rand(257, 80, dtype=torch.float64)
+    window = torch.hann_window(400, periodic=False, dtype=torch.float64).pow(0.85)
+    features = filterbank(x, window, bank)
+    assert features.shape == (1, 49, 160)
+    features[0, 0, 0].backward()
+    assert torch.isfinite(x.grad).all() and x.grad.abs().sum() > 0
+    assert filterbank(x[:, :720], window, bank)[0, -1, 80:].eq(1).all()
+    with pytest.raises(ValueError, match="filterbank"):
+        filterbank(x[:, :399], window, bank)
+
+
+def test_content_scoring_separates_mandarin_and_rejects_unmatched_controls():
+    from copy import deepcopy
+
+    from score_e2_content import compare, lexical
+
+    assert lexical("门 开了！", "门开呢。", "zh") == (1, 3)
+    assert lexical("Door is open", "Door's open", "en") == (1, 3)
+    case = {
+        "id": "a",
+        "text": "门开了",
+        "language": "zh",
+        "stock_sha256": "base",
+        "width": 16,
+        "samples": 48000,
+        "results": {"whisper": {"transcript": "门开了", "edits": 0, "reference": 3}},
+    }
+    before = {"aligner_sha256": "ctc", "asr_sha256": "asr", "cases": [case]}
+    after = deepcopy(before)
+    after["cases"][0]["results"]["whisper"].update(transcript="门开呢", edits=1)
+    assert compare(before, after)["zh-cues-whisper"]["worse"] == ["a"]
+    after["cases"][0]["results"]["whisper"]["edits"] = 0
+    with pytest.raises(ValueError, match="edits"):
+        compare(before, after)
+    after["cases"][0]["stock_sha256"] = "changed"
+    with pytest.raises(ValueError, match="stock"):
+        compare(before, after)
+
+
+def test_pairing_uses_separate_clocks_and_preserves_exclusions():
+    from label_synthetic_pairs import paired_words
+
+    a = {"index": 0, "word": "come", "alignment": {"start_s": 0.07}, "acoustic": {"onset_s": 0.07}}
+    b = {"index": 0, "word": "come", "alignment": {"start_s": 0.33}}
+    native = [a]
+    row = {
+        "text": "Come.",
+        "words": [b],
+        "onset_labels": [{"word_index": 0, "acoustic": {"onset_s": 0.33}}],
+        "lexical_exact_both": True,
+    }
+    measured = paired_words(row, native, True)[0]
+    assert measured["native_span"]["start_s"] != measured["provider_span"]["start_s"]
+    assert measured["onset_eligible"] and measured["lexical_eligible"]
+    assert not paired_words(row, native, False)[0]["lexical_eligible"]
+    row["lexical_exact_both"] = False
+    assert not paired_words(row, native, True)[0]["onset_eligible"]
+    native[0]["word"] = "here"
+    with pytest.raises(ValueError, match="Different spoken text"):
+        paired_words(row, native, True)
+
+
+def test_corpus_rejects_duplicate_names_and_modified_audio(tmp_path):
+    from hashlib import sha256
+
+    from package_synthetic_speech import verified_archive
+
+    out = tmp_path / "training.tar.gz"
+    (tmp_path / "a.wav").write_bytes(b"test")
+    audio = {"a.wav": sha256(b"test").hexdigest()}
+    with pytest.raises(ValueError, match="Repeated"):
+        verified_archive(tmp_path, out, audio, {"a.wav": b"other"})
+    with pytest.raises(ValueError, match="portable"):
+        verified_archive(tmp_path, out, audio, {"../b": b"text"})
+    (tmp_path / "a.wav").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Packed file changed"):
+        verified_archive(tmp_path, out, audio, {"readme": b"expected"})
+
+
+def test_flow_sampling_restores_the_pinned_head_on_success_and_failure():
+    from pair_synthetic_speech import flow_sampling
+
+    class Head:
+        def sample(self, y, temp, zrest):
+            return y, temp, zrest
+
+    original = Head.sample
+    with flow_sampling(Head, 0.15):
+        assert Head().sample(2, 0, 3) == (2, 0.15, 3)
+    assert Head.sample is original
+    with pytest.raises(ValueError, match="already changed"), flow_sampling(Head, 0.15):
+        Head().sample(2, 0.7, 3)
+    assert Head.sample is original
+    with pytest.raises(RuntimeError, match="never called"), flow_sampling(Head, 0.15):
+        pass
+    assert Head.sample is original
+
+
+def test_repeat_panel_seed_order_and_independent_take_denominators():
+    from copy import deepcopy
+
+    from label_synthetic_pairs import stability
+    from pair_synthetic_speech import repetition_plan
+
+    initial = [{"id": "first"}, {"id": "second"}]
+    plan = repetition_plan(initial, 4, 2)
+    assert [r["seed"] for r in plan] == [6, 7, 8, 9]
+    assert [r["base_id"] for r in plan] == ["first", "second"] * 2
+    assert [r["take"] for r in plan] == [2, 2, 3, 3]
+    original = {
+        "family": "first",
+        "text": "One word",
+        "provider": {"text": "One word"},
+        "native": {
+            "seed": 4,
+            "sha256": "one",
+            "lexical_exact_both": True,
+            "take": 1,
+            "flow_temperature": 0,
+            "transcripts": {"ctc": "ONE WORD", "whisper": "One word."},
+        },
+    }
+    second = deepcopy(original)
+    second["native"].update(seed=6, sha256="two", take=2, flow_temperature=0.15, lexical_exact_both=False)
+    second["native"]["transcripts"]["whisper"] = "One bird"
+    result = stability([original, deepcopy(original), second])
+    assert result["unique_native_hashes"] == 2 and result["families"] == 1
+    assert result["native_exact"] == 1 and result["families_always_exact"] == 0
+    assert result["native_panels"][2]["edits"] == {"ctc": 0, "whisper": 1}
+    assert result["native_panels"][1]["reference_words"] == 2
+    second["native"]["sha256"] = "one"
+    with pytest.raises(ValueError, match="Duplicate native"):
+        stability([original, second])
+    second["native"]["seed"] = 4
+    with pytest.raises(ValueError, match="Conflicting"):
+        stability([original, second])
+
+
+def test_median_teacher_removes_single_solve_spikes_and_preserves_common_releases():
+    from fit_e2_trajectory import median_teacher
+
+    whole = torch.tensor([[[0.0, 0.0, 4.0, 0.0]]])
+    a = torch.tensor([[[8.0, 0.0, 4.0, -3.0]]]) + 1
+    b = torch.tensor([[[0.0, 9.0, 4.0, -2.0]]]) - 1
+    examples = [("speech", 16, a, whole), ("speech", 20, b, whole)]
+    offsets = {"speech": {"16": 1, "20": -1}}
+    for _, width, base, target in median_teacher(examples, offsets):
+        assert base is (a if width == 16 else b)
+        torch.testing.assert_close(target, torch.tensor([[[0.0, 0.0, 4.0, -2.0]]]))
+    with pytest.raises(ValueError, match="both streaming"):
+        median_teacher(examples[:1], offsets)
+    with pytest.raises(ValueError, match="unique"):
+        median_teacher(examples * 2, offsets)
+
+
+def test_sampling_mass_balances_script_position_and_eligible_variant():
+    from weight_synthetic_pairs import distribution
+
+    def row(family, position, take, eligible=True):
+        return dict(
+            family=family,
+            index=position,
+            provider=family,
+            native=take,
+            onset_eligible=eligible,
+            requested_style="neutral",
+            speaker="reader",
+        )
+
+    records = [row("a", 0, 1), row("a", 0, 2), row("a", 1, 1), row("b", 0, 1), row("b", 0, 2, False)]
+    report = distribution(records, "onset")
+    assert report["word_positions"] == 3 and report["families"] == 2
+    assert [r["onset_weight"] for r in records] == [0.125, 0.125, 0.25, 0.5, 0]
+    with pytest.raises(ValueError, match="Repeated word"):
+        distribution(records + [records[0]], "onset")
+    with pytest.raises(ValueError, match="No eligible"):
+        distribution(records[-1:], "onset")
+
+
+def test_cursor_labels_retain_skipped_tokens_and_long_dwell_without_changing_audio():
+    from weight_synthetic_pairs import cursor_labels
+
+    alignment = {"token_ids": [1, 2, 3, 4], "pre_step_cursors": [0, 0] + [2] * 20 + [3]}
+    take = {"text_alignment": alignment, "latent_shape": [23, 5120], "latent_sha256": "immutable"}
+    result = cursor_labels(take)
+    assert result["emitted_frames_per_token"] == [2, 0, 20, 1]
+    assert result["max_dwell"] == 20
+    alignment["pre_step_cursors"][3] = 1
+    with pytest.raises(ValueError, match="token and emitted"):
+        cursor_labels(take)
+
+
+def test_activity_screen_keeps_missing_endpoints_unknown(tmp_path):
+    from weight_synthetic_pairs import endings
+
+    pair = {"family": "one", "text": "Go.", "words": [{"index": 0, "native_span": None, "provider_span": None}]}
+    for variant in ("native", "provider"):
+        pair[variant] = {"file": "unused", "sha256": variant, "lexical_exact_both": False, "flow_temperature": 0.0}
+    results, groups = endings(tmp_path, [pair, pair])
+    assert len(results) == 2
+    assert groups["provider"]["measured"] == 0 and groups["native-0"]["max_active_s"] is None
+
+
+def test_opening_comparison_excludes_equal_scripts_and_incomplete_windows(tmp_path):
+    from hashlib import sha256
+
+    import soundfile
+    from weight_synthetic_pairs import openings
+
+    rows = []
+    for i in range(3):
+        entry = {"family": "first" if i < 2 else "second"}
+        for kind in ("provider", "native"):
+            path = tmp_path / f"{kind}-{i}.wav"
+            signal = np.arange(2400, dtype=float) / 4800 + 0.01 * i + (0.1 if kind == "native" else 0.0)
+            soundfile.write(path, signal, 24000)
+            entry[kind] = {"file": path.name, "speaker": "voice", "sha256": sha256(path.read_bytes()).hexdigest()}
+        rows.append(entry)
+    clips, groups = openings(tmp_path, rows + [rows[0]])
+    assert len(clips) == 6
+    assert groups["provider-voice"][0]["different_text_pairs"] == 2
+    assert groups["native-voice"][0]["median_correlation"] == pytest.approx(1, abs=1e-6)
+    assert groups["native-voice"][1]["median_correlation"] is None
+    path.write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="Unverified"):
+        openings(tmp_path, rows)

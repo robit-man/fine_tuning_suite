@@ -119,6 +119,20 @@ Both automatic transcripts matched {summary["lexical_exact_both"]} complete prom
 Requested style and strength describe synthesis intent. Perceived affect awaits listening review. Null pitch indicates unvoiced estimates. The energy track starts at sample zero and uses complete 10 ms frames. Summary metadata contains provider model, frozen recognizer digests, coverage and outstanding request IDs.
 """.encode(),
     }
+    verified_archive(root, out, audio, metadata)
+    return summary
+
+
+def verified_archive(root, out, audio, metadata):
+    """Write a reproducible tarball and re-read every original audio byte before returning."""
+    if set(audio) & set(metadata) or "CONTENTS.sha256" in {*audio, *metadata}:
+        raise ValueError("Repeated archive names")
+    for name in [*audio, *metadata]:
+        if Path(name).is_absolute() or ".." in Path(name).parts or Path(name).as_posix() != name or "\n" in name:
+            raise ValueError("Expected portable archive paths")
+        if name in audio and not (root / name).resolve(strict=True).is_relative_to(root.resolve()):
+            raise ValueError("Archive source escaped the corpus")
+    metadata = dict(metadata)
     hashes = {**audio, **{name: sha256(payload).hexdigest() for name, payload in metadata.items()}}
     metadata["CONTENTS.sha256"] = "".join(f"{val}  {name}\n" for name, val in sorted(hashes.items())).encode()
     with (
@@ -136,7 +150,6 @@ Requested style and strength describe synthesis intent. Perceived affect awaits 
             sha256(archive.extractfile(name).read()).hexdigest() != val for name, val in hashes.items()
         ):
             raise ValueError("Packed file changed")
-    return summary
 
 
 if __name__ == "__main__":

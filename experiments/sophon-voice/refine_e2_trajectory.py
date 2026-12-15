@@ -16,6 +16,7 @@ from fit_e2_trajectory import (
     HistoryTrajectory,
     Trajectory,
     fit,
+    median_teacher,
     pairs,
     read_mels,
     streamed,
@@ -60,7 +61,7 @@ def through_hift(engine, hift, mel):
     return 0.5 * hift.decode(mel, excitation.transpose(1, 2), finalize=True)
 
 
-def waveform_objective(engine, hift, training, offsets, prior=None):
+def waveform_objective(engine, hift, training, offsets, prior=None, content=None):
     targets = {}
     attacks = {}
     with torch.no_grad():
@@ -85,6 +86,8 @@ def waveform_objective(engine, hift, training, offsets, prior=None):
             loss = loss + 0.5 * F.smooth_l1_loss(level, levels[key, width], beta=0.15)
         if prior:
             loss = loss + 0.25 * isolated_attack_loss(attack_contrast(audio), attacks[key], prior["limit"])
+        if content is not None:
+            loss = loss + content.loss(key, width, audio)
         return loss
 
     levels = {}
@@ -92,6 +95,10 @@ def waveform_objective(engine, hift, training, offsets, prior=None):
         with torch.no_grad():
             for key, width, base, _ in training:
                 audio = through_hift(engine, hift, base)
+                if content is not None:
+                    if not content.targets:
+                        content.frontend_error = content.check_frontend(audio)
+                    content.remember(key, width, audio)
                 levels[key, width] = 0.5 * audio.square().mean().clamp_min(1.0e-10).log()
     return loss
 
@@ -124,6 +131,21 @@ def run(args):
             or len(prior["by_voice"]) < 2
         ):
             raise ValueError("Expected a multi-voice prior for this history fit")
+    content_plan = None
+    if args.content_plan:
+        from e2_content import verify_plan
+
+        content_plan = read_pinned(args.content_plan, args.content_plan_sha256)
+        verify_plan(content_plan, args.encoder, args.fit_sha256, record["panel_sha256"], args.attack_prior_sha256)
+        checked = read_pinned(args.verified, args.verified_sha256)
+        if (
+            not prior
+            or not record.get("history")
+            or checked["plan_sha256"] != args.content_plan_sha256
+            or checked["stock_sha256"] != record["stock_sha256"]
+            or len(checked["rows"]) != record["train_pairs"]
+        ):
+            raise ValueError("Expected a verified content encoder for all training inputs")
     panel = read_pinned(args.panel, record["panel_sha256"])
     stock = read_pinned(args.stock, record["stock_sha256"])
     teacher = read_pinned(args.teacher, record["teacher_sha256"])
@@ -156,22 +178,47 @@ def run(args):
     model = (HistoryTrajectory() if record.get("history") else Trajectory()).cuda()
     model.load_state_dict(load_file(spectral, device="cuda"))
     model.eval()
+    content = None
+    if content_plan:
+        from e2_content import SpeechContent
+
+        content = SpeechContent(args.encoder, content_plan, "cuda")
     args.out.mkdir(mode=0o700)
     (args.out / "ready").touch()
     training = [(k, w, base.cuda(), gold.cuda()) for k, w, base, gold in folds["train"]]
     offsets = record.get("log_level_offsets", {})
     if bool(record.get("history")) != bool(offsets):
         raise ValueError("Mismatched level target contract")
-    objective = waveform_objective(engine, core.hift, training, offsets, prior)
+    if record.get("median_teacher"):
+        training = median_teacher(training, offsets)
+    objective = waveform_objective(engine, core.hift, training, offsets, prior, content)
     if offsets:
         training = [(k, w, base, gold + offsets[k][str(w)]) for k, w, base, gold in training]
     refined = fit(deepcopy(model), training, 4, 0.0003, objective)
+    extra = {}
+    if content is not None:
+        if (
+            len(content.targets) != len(training)
+            or len(content.losses) != 4 * len(training)
+            or not np.isfinite(content.losses).all()
+            or min(content.losses) <= 0
+        ):
+            raise ValueError("Incomplete or invalid content supervision")
+        extra = {
+            "content_plan_sha256": args.content_plan_sha256,
+            "verified_sha256": args.verified_sha256,
+            "frontend_error": content.frontend_error,
+            "content_distances": content.losses,
+            "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
+        }
     path = args.out / "waveform.safetensors"
     save_file({k: v.cpu() for k, v in refined.state_dict().items()}, path)
     write_json(
         args.out / "fit.json",
         {
+            **extra,
             "initializer_sha256": args.fit_sha256,
+            **({"median_teacher": True} if record.get("median_teacher") else {}),
             "weights_sha256": digest(path),
             "epochs": 4,
             "rate": 0.0003,
@@ -233,7 +280,15 @@ if __name__ == "__main__":
     cli.add_argument("--memory-mib", required=True, type=int)
     cli.add_argument("--attack-prior", type=Path)
     cli.add_argument("--attack-prior-sha256")
+    cli.add_argument("--encoder", type=Path)
+    cli.add_argument("--content-plan", type=Path)
+    cli.add_argument("--content-plan-sha256")
+    cli.add_argument("--verified", type=Path)
+    cli.add_argument("--verified-sha256")
     args = cli.parse_args()
+    evidence = (args.encoder, args.content_plan, args.content_plan_sha256, args.verified, args.verified_sha256)
+    if any(evidence) and not all(evidence):
+        cli.error("Provide encoder, plan, verification and both digests together")
     if bool(args.attack_prior) != bool(args.attack_prior_sha256):
         cli.error("Provide the calibrated attack prior and its digest together")
     run(args)

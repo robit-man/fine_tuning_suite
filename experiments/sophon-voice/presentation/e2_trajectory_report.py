@@ -35,6 +35,15 @@ def prepare(root, date, hardware):
     ):
         raise ValueError("Unmatched E2 fit, PCM or scoring receipts")
     prior_info = []
+    if refine.get("median_teacher") != fit.get("median_teacher"):
+        raise ValueError("Mismatched acoustic supervision")
+    if fit.get("median_teacher"):
+        prior_info.append(
+            {
+                "label": "Acoustic supervision",
+                "value": "Median log mel across two level-adjusted streaming schedules and a whole-utterance solve. The offline audio is the original whole solve.",
+            }
+        )
     if refine.get("attack_prior_sha256"):
         prior = source("prior", "prior.json", "Synthetic training onset statistics")
         if (
@@ -46,6 +55,25 @@ def prepare(root, date, hardware):
             {
                 "label": "Synthetic training reference",
                 "value": f"{prior['targets_used']} word starts from {prior['takes_used']} training clips, {len(prior['by_voice'])} voices. Delivery labels await review.",
+            }
+        )
+    if refine.get("content_plan_sha256"):
+        plan = source("content", "content-plan.json", "Frozen speech-content training plan")
+        check = source("check", "verified.json", "Independent encoder frontend verification")
+        if (
+            refine["content_plan_sha256"] != sources["content"]["sha256"]
+            or refine["verified_sha256"] != sources["check"]["sha256"]
+            or check["plan_sha256"] != refine["content_plan_sha256"]
+            or plan["panel_sha256"] != fit["panel_sha256"]
+            or plan["initializer_sha256"] != sources["fit"]["sha256"]
+            or plan["attack_prior_sha256"] != refine["attack_prior_sha256"]
+            or len(refine["content_distances"]) != refine["epochs"] * refine["train_pairs"]
+        ):
+            raise ValueError("Mismatched speech-content evidence")
+        prior_info.append(
+            {
+                "label": "Spoken content",
+                "value": f"Frozen {plan['model']} layers {', '.join(map(str, plan['layers']))} guided training. CTC and Whisper were reserved for evaluation.",
             }
         )
     examples = []

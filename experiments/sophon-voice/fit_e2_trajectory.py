@@ -144,6 +144,23 @@ def spectral_loss(predicted, target):
     return error.abs().mean() + 0.6 * error.diff(dim=-1).abs().mean()
 
 
+def median_teacher(training, offsets):
+    """Take the median log mel across synchronized solves at the whole solve's level."""
+    groups = {}
+    for key, width, base, whole in training:
+        variants = groups.setdefault(key, {})
+        if width in variants or base.shape != whole.shape:
+            raise ValueError("Expected unique paired widths and matching mel shapes")
+        variants[width] = base - offsets[key][str(width)]
+    targets = {}
+    for key, _, _, whole in training:
+        if set(groups[key]) != {16, 20}:
+            raise ValueError("Require both streaming widths for the median teacher")
+        if key not in targets:
+            targets[key] = torch.stack([whole, *groups[key].values()]).median(dim=0).values
+    return [(key, width, base, targets[key]) for key, width, base, _ in training]
+
+
 def fit(model, examples, epochs, rate, wave_loss=None):
     optimizer = torch.optim.AdamW(model.parameters(), lr=rate)
     model.train()
@@ -203,8 +220,10 @@ def run(args):
         original = levels(args.stock, args.stock_sha256)
         reference = {key: level for (key, _), level in levels(args.teacher, args.teacher_sha256).items()}
         for key, width, _, _ in folds["train"]:
-            offsets.setdefault(key, {})[width] = float(np.log(original[key, width] / reference[key]))
-        folds["train"] = [(key, w, base, gold + offsets[key][w]) for key, w, base, gold in folds["train"]]
+            offsets.setdefault(key, {})[str(width)] = float(np.log(original[key, width] / reference[key]))
+        if args.median_teacher:
+            folds["train"] = median_teacher(folds["train"], offsets)
+        folds["train"] = [(key, w, base, gold + offsets[key][str(w)]) for key, w, base, gold in folds["train"]]
     model = fit(model, folds["train"], args.epochs, args.rate)
     path = args.out / "spectral.safetensors"
     save_file(model.state_dict(), path)
@@ -234,6 +253,7 @@ def run(args):
             "epochs": args.epochs,
             "rate": args.rate,
             "history": args.history,
+            **({"median_teacher": True} if args.median_teacher else {}),
             "log_level_offsets": offsets,
             "weights_sha256": digest(path),
             "train_pairs": len(folds["train"]),
@@ -251,7 +271,10 @@ if __name__ == "__main__":
     cli.add_argument("--epochs", type=int, default=12)
     cli.add_argument("--rate", type=float, default=0.002)
     cli.add_argument("--history", action="store_true")
+    cli.add_argument("--median-teacher", action="store_true")
     args = cli.parse_args()
+    if args.median_teacher and not args.history:
+        cli.error("The three-solve teacher requires the level-calibrated history fit")
     if args.epochs < 1 or args.rate <= 0.0:
         cli.error("Choose a positive epoch count and learning rate")
     run(args)

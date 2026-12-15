@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 956,
+  "revision": 964,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4582,8 +4582,62 @@
     {
       "id": "parity-native-e2-content-retention",
       "title": "Preserve spoken words when training across acoustic cuts",
+      "status": "failed",
+      "note": "96 W2V-BERT updates missed development with 9 matched alerts including 3 new, 9/5 CTC and Whisper edits versus 15/4. On 112 cached native schedules, 137 matched alerts with 16 new, up from 102 with 9 new under the prior synthetic objective. Mandarin edits fell 33 to 29. English cue edits 35/20 versus stock 28/17. Hold.",
+      "estimate_minutes": 10
+    },
+    {
+      "id": "parity-native-e2-matched-training",
+      "title": "Pair native Talker speech to the ElevenLabs training scripts",
+      "status": "done",
+      "note": "Collected 18 original plain controls, replayed all exactly and paired with 23 synthetic takes. Both speakers supported 109 of 130 word intervals, seven pairs matched the entire transcript on both clocks and both sides. 43 lexical and 22 targeted onset examples passed strict training eligibility. All 45 manifest entries verified after extraction."
+    },
+    {
+      "id": "parity-native-e2-repeatability",
+      "title": "Test pronunciation stability across three native seeds per training script",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "All 36 added seeded captures matched the first 18 in waveform, latent sequence and both transcripts. The pinned flow sampler uses zero temperature. Exclude all duplicates from training. Seed changes alone provide no new material."
+    },
+    {
+      "id": "parity-native-e2-sampling",
+      "title": "Measure variation and word accuracy at low sampling temperature",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "54 distinct native WAVs and 23 provider WAVs across 18 texts, all 82 archive checksums verified. 21/69 exact pairs and 64/219 eligible starts. Native exact 8/18 at zero, 10/18 and 6/18 at 0.15. Unstable lexical results. Training only. The initial broker release failed and the normal retry succeeded after worker exit."
+    },
+    {
+      "id": "parity-native-e2-weighted-words",
+      "title": "Weight matched speech by script and aligned word position",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Indexed all 390 paired words with separate probability weights by script, position and take. Lexical evidence covers 119 comparisons at 54 positions. Onset evidence covers 64 comparisons at 30 positions across ten scripts, two provider voices and nine requested styles."
+    },
+    {
+      "id": "parity-native-e2-ending-audit",
+      "title": "Check for extra speech and noise beyond the final word",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Verified 86 archive entries and reproduced the entire package. Detected 200 ms residual activity on 8/30 measurable native takes and 0/21 provider takes, with 24 and 2 unmeasured. All four 20-frame native holds had audible trailing noise, two without usable alignment. Median 40 ms cross-text opening correlation 0.407 over 153 original pairs versus −0.003 at 400 ms. Keep the engineering audition separate from listener qualification."
+    },
+    {
+      "id": "parity-native-e2-median",
+      "title": "Train against matching acoustic frames from three E2 schedules",
+      "status": "failed",
+      "estimate_minutes": 9,
+      "note": "288 spectral and 96 waveform updates. At development 12 matched alerts with two new and one worse CTC case. All 112 native controls verified. 169 matched alerts with 15 new, versus 102 with 9 new for synthetic statistics alone. Cue CTC/Whisper 30/19 versus stock 28/17. The initial release failed and the normal broker retry succeeded. 85 regression tests passed. Hold deployment."
+    },
+    {
+      "id": "parity-native-e2-acoustic-completion",
       "status": "planned",
-      "note": "Next training experiment. Compare the existing high-band target with phonetic preservation supervision from the frozen recognizer on separate training scripts. Validate every phase, word regressions, pitch, enrolled voices and untouched text before any promotion. The 112 scheduled examples and the 23 synthetic takes are ineligible for fresh qualification."
+      "title": "Learn when the last spoken token and punctuation have finished",
+      "note": "Use disjoint human references with aligned last-word endpoints. Distinguish long final-word and punctuation holds. Preserve complete endings, breaths, laughter and intentional closing cues. Check the original whole utterance and the native schedule. Keep archived misses as diagnostics."
+    },
+    {
+      "id": "parity-native-e2-start-attribution",
+      "status": "planned",
+      "title": "Locate the repeated opening sound before the first word",
+      "note": "Compare the initial acoustic frames, conditioning and waveform on disjoint texts and voices, including intentional breaths and unvoiced starts. Preserve original PCM. No generic trimming."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

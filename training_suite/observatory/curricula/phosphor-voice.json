@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 876,
+  "revision": 877,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -1894,6 +1894,12 @@
       "status": "waiting",
       "estimate_minutes": 15,
       "note": "Egg's physical USB front-right microphone committed an ordinary lab turn, and the raw recording confirms audible playback. Bluetooth, HDMI and optical workstation playback have each missed the independent-source acoustic threshold on Egg. The Egg stereo routes share their digital reference. Independent caller overlap, audible interruption and deployed physical latency remain open."
+    },
+    {
+      "id": "delivery-native-pause-independent-egg-sinks",
+      "title": "Check separate physical playback from Egg’s two output ports",
+      "status": "failed",
+      "note": "Two original-level fixtures reached separate digital monitors. The USB output reached the front-right microphone 17.55 dB above background at 0.457 waveform correlation. The onboard analog fixture stayed at room level on the same microphone. The overlap trial requires a separate physical caller or a second audible source."
     },
     {
       "id": "delivery-native-pause-hardware-echo-calibration",

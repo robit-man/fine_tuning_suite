@@ -34,6 +34,7 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))
     monkeypatch.syspath_prepend(str(scripts / "presentation"))
+    from emitted_fit_snapshot import snapshot
     from native_effort_preview import add_scores, add_search_scores, preview, search_preview
 
     def store(path, value):
@@ -136,6 +137,26 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     assert result["verdict"] == "pass"
     assert [(metric["group"], metric["name"]) for metric in result["metrics"] if metric["status"] == "miss"] == [
         ("Anger · alternate", "CTC word edits at 150%"), ("Anger · alternate", "WHISPER word edits at 150%")]
+
+    audit = tmp_path / "audit.json"
+    audit_pin = store(audit, {"conditioning": {"sha256": "voice"}})
+    panel_pin = store(run / "panel.json", [[take, "en", "The fitting line."] for take in takes])
+    plan.update(fitting_duration_guard=True, panel_sha256=panel_pin,
+                condition_mixture_fractions={"guarded": 0, "selected": .25, "alternate": .5},
+                inputs={"audit": {"path": str(audit), "sha256": audit_pin}})
+    plan_pin = store(run / "search.json", plan)
+    store(render / "source.json", renderer | {"search_sha256": plan_pin, "panel_sha256": panel_pin,
+                                             "audit_sha256": audit_pin})
+    for row in rows:
+        store(render / f"{row['id']}.json", row | {"language": "en"})
+    archived = tmp_path / "snapshot"
+    snapshot(run, plan_pin, archived)
+    report = json.loads((archived / "results.json").read_text())
+    assert report["verdict"] == "pending"
+    assert len(report["examples"][0]["tracks"]) == 10
+    (render / "guarded-50-replay.wav").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="exact replay changed"):
+        snapshot(run, plan_pin, tmp_path / "tampered")
 
 
 def test_held_effort_report_preserves_word_results_when_acoustic_gate_fails(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 868,
+  "revision": 869,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3017,6 +3017,7 @@
       "id": "parity-native-four-affect-expansion-native-assembly",
       "title": "Register the expanded guarded Talker optimizer and its lexical anchors",
       "status": "waiting",
+      "estimate_minutes": 1,
       "note": "Merge the previous optimizer data with the recovered fitting targets. Retain the previous validation split and preserve the new independent optimizer reservation."
     },
     {

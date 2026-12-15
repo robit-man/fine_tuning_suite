@@ -1017,6 +1017,71 @@ An earlier single George recording used 13 characters on the prior allowance.
 It contains a chuckle and “Wow!” but the two transcripts disagree. Keep it
 separate with zero timing weight. It is outside the 252 recordings above.
 
+### Past-audio word evidence and peak coverage
+
+Two CPU fits added letter probabilities from the pinned English CTC model.
+Each decision used up to 640 ms of prior audio at 20 ms intervals. Both fits
+kept the same ten training speaker folds, two validation speakers,
+160 ms timing tolerance and 5% early-trigger limit. The second reset the CTC
+history at the supplied preceding word end.
+
+| Return model | Training laugh / plain hits | Validation laugh / plain hits | Early validation laughs |
+| --- | ---: | ---: | ---: |
+| Preceding-speech acoustics | 26/46, 29/46 | 0/6, 4/6 | 3 |
+| Acoustics and CTC history | 23/46, 28/46 | 0/6, 3/6 | 2 |
+| Acoustics and CTC from the preceding word end | 29/46, 32/46 | 1/6, 5/6 | 4 |
+
+A diagnostic CTC and Whisper alignment on the same 12 validation clips
+supported 0/6 intended laugh return words and 3/6 plain return words.
+Keep the original results and labels. The contemporary comparison needs
+longer, unambiguous post-event speech. The final 20 human pairs stayed sealed.
+
+Three four-fold CPU pause fits compared energy-weighted gap labels, direct
+low-dominant target labels, and gap labels with audio from the first decode.
+They reached 16/64, 7/64 and 15/64 eligible peaks respectively. All three kept
+speech actions at 10/20,715 frames. None passed the 32/64 training peak coverage
+gate, so no validation replay or new acoustic checkpoint was produced.
+
+### Same-script native laughter baseline
+
+The already reserved evaluation Talker captured 56 original-level WAVs across
+28 training families. Each script had one plain and one point-laughter reading
+in the default clone. CTC edits increased from 8 to 17 over 189 words with
+the cue. Whisper edits dropped from 10 to 9. Both recognizers were exact on
+18/28 plain and 15/28 cued takes. Twelve pairs had exact words and supported
+brackets in both versions. On those 12, the cued interval was a median
+830 ms longer. A longer interval may include silence, breath or laughter.
+The recordings provide a matched starting point for synthesis training.
+Five families also have a supported internal laugh return in the first
+synthetic archive. The coarse audio-event screen marked 25/28 cued recordings
+and 8/28 plain controls. The cross-domain false-positive rate makes it unsuitable
+as a native release gate.
+
+### Follow-up collection for speech through laughter and longer returns
+
+The next approved collection found 8,524 credits available after the previous
+collection. It registered 126 requests totaling 8,426 characters across
+21 fresh script families. These cover speech through laughter, longer laughter
+and breath recoveries, fear, anger, restraint, breathy or whispered delivery,
+and cadence. The provider reported 1,152 credits left after all requests.
+
+Scribe supplied event proposals on 12 recordings and rejected subsequent
+requests with HTTP 401. The local YAMNet screen measured all 126 originals.
+The cutoff from the earlier 84 plain controls yielded 4/84 positive and
+73/94 positive among earlier laugh takes with positive model impressions.
+At that cutoff, 45/60 new laugh-directed takes and 5/42 new plain takes
+were positive. Five of six Scribe laugh tags overlapped a positive YAMNet
+window. These names and times are automated evidence. Manual listening
+judgments on the follow-up recordings are pending.
+
+Both CPU word clocks measured all 126 takes and returned the exact intended
+words in 94. The archive contains 925 usable word onsets and 443 paired pitch
+and harmonicity measurements. It also includes word-duration deltas and the
+raw event windows. None of the six Scribe laugh tags overlapped a word supported
+by both clocks, so the new material contributes no supervised speech-through-
+laughter labels. The two archives contain 378 distinct takes totaling
+1,228.88 seconds.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -1096,6 +1161,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-speech-shape.jGqA2O/audition` | `playlist.json`, `evidence.sha256`, `play.log`, `compared.json`, `cue-plan.json`, `cue-notes.json`, `cue-audit.json` SHA-256 `7c6b9e0208c13db8e0746ff8e3854344adbd5bdd7f2e9dceacd79d5e351e3b96` and `cue-repeat.json`. |
 | `e2-speech-shape.jGqA2O/gap` | `plan.json`, `labels.json`, `anchored.json` SHA-256 `8f059d3259e5e2fa832c60e62fac73a6c1f8440da1c4aa8073824fd25c6a73e0`, `anchored-repeat.json` and `tests/test-full.log`. |
 | `laugh-return.DVVtoS/contrasts` | `expression-returns.tar.gz`, 29,175,456 bytes, SHA-256 `4b7ce6b095c9afd998d503fed12cb27a5c119beba45397b9a5becc4af9a632d5`, `expression-returns-pins.json`, `readback.json`. The earlier 144-take `trial.tar.gz` overlaps this archive. Never sum the two. |
+| `laugh-return.DVVtoS/affect-followup` | `affect-followup.tar.gz`, 21,282,829 bytes, SHA-256 `9fcd8a110f5acf9451254ba70e409196ddbbb7846db0cae082aa738bca273178`, `readback.json`, `event-screen.json`, all Scribe and YAMNet evidence. |
+| `laugh-return.DVVtoS/native-expression` | `scored.json`, `native/audio-index.json`, `native/clock-evidence.sha256`, `native/event-screen.json`. Training-script stock baselines, with the original default voice. |
+| `laugh-return.DVVtoS/{phonetic,phonetic-reset,peak-selection}` | Two speech-return fits, independent clock comparison on the 12 validation clips, and three peak selection fits. |
 | `laugh-return.DVVtoS` | `eleven-short.tar.gz`, `register-check.json`, `icsi-plan.json`, `audio/labels.json` (SHA-256 `32673b1587b5db93fbb494785e547e9415a05408f4b657bedb974b766d19f942`), `training-review.json`, `validation-listening.json`, `return/fit.json`, `reference/fit.json`, `augmented/fit.json` |
 | `laugh-return.DVVtoS/{paired,energy,upper}` | `pause-plan.json`, `fit/fit.json`, `validation-summary.json` and `validation-report/index.html`. The upper quartile trial also has `held-summary.json`, `held-report/index.html`, both peak audits, `heard.json` and `peak-context.json`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |

@@ -64,7 +64,7 @@ def features(samples, ticks, *, preceding=False):
     return np.column_stack(history)
 
 
-def example(root, row, *, preceding=False):
+def example(root, row, *, preceding=False, word_evidence=None):
     path = (root / row["file"]).resolve(strict=True)
     if not path.is_relative_to(root.resolve()) or digest(path) != row["sha256"]:
         raise ValueError("Changed training waveform")
@@ -86,24 +86,27 @@ def example(root, row, *, preceding=False):
         b,
     ] or not 640 <= a < b < len(x):
         raise ValueError("Gap outside publisher clock")
-    return record(row, x, a, b, preceding)
+    return record(row, x, a, b, preceding, word_evidence)
 
 
-def record(row, x, a, b, preceding):
+def record(row, x, a, b, preceding, word_evidence=None):
     ticks = np.arange(a + STEP, min(len(x), b + 12 * STEP) + 1, STEP)
     if len(ticks) == 0 or ticks[-1] < b or ticks[0] >= b:
         raise ValueError("Missing return")
+    inputs = features(x, ticks, preceding=preceding)
+    if word_evidence is not None:
+        inputs = np.column_stack([inputs, word_evidence(x, ticks, a)])
     return dict(
         id=row["id"],
         speaker=row["speaker"],
         label=row["label"],
-        x=features(x, ticks, preceding=preceding),
+        x=inputs,
         elapsed=ticks - a,
         onset=b - a,
     )
 
 
-def supplement(source, human, preceding):
+def supplement(source, human, preceding, word_evidence=None):
     from package_expression_returns import pair
     from scipy.signal import resample_poly
 
@@ -151,7 +154,7 @@ def supplement(source, human, preceding):
                 x = resample_poly(pcm.astype(float) / 32768, 2, 3)
                 a, b = [round(i * 2 / 3) for i in r["brackets"][arm]]
                 records[take["sha256"]] = record(
-                    dict(take, label=label), x, a, b, preceding
+                    dict(take, label=label), x, a, b, preceding, word_evidence
                 )
     return list(records.values())
 
@@ -270,17 +273,33 @@ def run(args):
     labels = Path(p["labels"])
     rows = read_pinned(labels, p["sha256"])["rows"]
     validate(rows)
+    word_evidence = None
+    if "word_evidence" in p:
+        from laughter_word_evidence import WordEvidence
+
+        word_evidence = WordEvidence(p["word_evidence"])
 
     def cohort(split):
-        return [
-            example(labels.parent, r, preceding=p.get("preceding", False))
-            for r in rows
-            if r["split"] == split
-        ]
+        items = [r for r in rows if r["split"] == split]
+        result = []
+        for i, row in enumerate(items, 1):
+            result.append(
+                example(
+                    labels.parent,
+                    row,
+                    preceding=p.get("preceding", False),
+                    word_evidence=word_evidence,
+                )
+            )
+            if word_evidence is not None:
+                print(f"{i}/{len(items)} {split} word posteriors", flush=True)
+        return result
 
     train = cohort("train")
     extra = (
-        supplement(p["supplement"], rows, p["preceding"]) if "supplement" in p else []
+        supplement(p["supplement"], rows, p["preceding"], word_evidence)
+        if "supplement" in p
+        else []
     )
     speakers = sorted({r["speaker"] for r in train})
     held = {}

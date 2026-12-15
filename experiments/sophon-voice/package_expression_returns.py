@@ -31,6 +31,7 @@ missing support. Use the supplied times. Timbre and pitch may be unreliable on n
 aperiodic laughter. Paired deltas in prosody.jsonl are directed minus plain, with pitch
 in semitones. Word measurements use only the shared part of the two lexical clocks within
 each take. Masked measurements are diagnostic. Use paired_weight for supervised comparisons.
+The duration fields compare the same word on each take's own timing clock.
 Band edges are 25, 150 and 4025 Hz. Each word records the intersected Whisper and CTC
 anchors, attack statistics within -30 to +75 ms around the CTC start, and 5 ms RMS bins from
 -40 to +80 ms. Peaks can be natural consonants. Null evidence has no weight. Word weights
@@ -45,6 +46,15 @@ transcripts and both bordering words on both clocks. The directed clip needs a d
 heard laugh, a pause of at least 160 ms and at least 240 ms after re-entry. The control
 needs no heard laugh. An initial or terminal event is not a return. Keep these separate
 for onset and release work. No automatic imitation of provider timbre or validation credit.
+
+When the sources contain a Scribe event receipt, events.jsonl stores its original timed
+proposals and overlap with supported words. A tag is an automatic proposal. A missing
+tag gives no evidence that the cue was absent. Review events that cross an edit or word
+boundary before using them as supervised targets. The hearing-based return weights remain
+separate from Scribe proposals.
+local-events.jsonl contains pinned YAMNet scores at 480 ms hops. Each window uses
+975 ms of input and may contain several events or words. Use it for review rather
+than as a frame-accurate boundary or as a listener's strength rating.
 """
 
 
@@ -148,6 +158,29 @@ def batch(root, group, pins):
         == index_by(plan["rows"], "id").keys()
     ):
         raise ValueError("Incomplete timing or listening evidence")
+    proposals = {}
+    if "events" in pins:
+        source = read_pinned(d / "events/labels.json", pins["events"])
+        proposals = index_by(source["rows"], "id")
+        if (
+            source["model"] != "scribe_v2"
+            or source["corpus_sha256"] != pins["corpus"]
+            or source["registered"] != len(notes)
+            or not proposals.keys() <= notes.keys()
+        ):
+            raise ValueError("Event proposals do not match the registered audio")
+    local = {}
+    if "audio-events" in pins:
+        measured = read("audio-events")
+        local = index_by(measured["rows"], "id")
+        if (
+            measured["model"] != "yamnet-audioset"
+            or measured["catalog_sha256"] != pins["corpus"]
+            or measured["rate_hz"] != 16000
+            or local.keys() != notes.keys()
+        ):
+            raise ValueError("Local event scores must account for all recordings")
+        event_metadata = {k: v for k, v in measured.items() if k != "rows"}
     for request, capture, label in zip(
         plan["rows"], corpus["captures"], labeled["rows"], strict=True
     ):
@@ -191,7 +224,44 @@ def batch(root, group, pins):
                 for i, w in enumerate(words(text))
             ],
         )
-        yield take, pcm
+        proposal = proposals.get(key)
+        if proposal and proposal["sha256"] != take["sha256"]:
+            raise ValueError("Event proposals refer to different PCM")
+        local_row = local.get(key)
+        if local_row is not None:
+            if local_row["sha256"] != take["sha256"]:
+                raise ValueError("Local event scores refer to different PCM")
+            local_row = dict(**local_row, source=event_metadata)
+        yield take, pcm, proposal, local_row
+
+
+def event_evidence(take, proposal):
+    records = []
+    for item in proposal["proposals"]:
+        if item["type"] != "audio_event":
+            continue
+        start, end = item["start_sample"], item["end_sample"]
+        if not 0 <= start < end <= take["samples"]:
+            raise ValueError("Event clock extends outside original PCM")
+        overlap = []
+        for word in take["words"]:
+            span = word["alignment"]
+            if span is None:
+                continue
+            shared_start = max(start, round(span["start_s"] * 24000))
+            shared_end = min(end, round(span["end_s"] * 24000))
+            if shared_end > shared_start:
+                overlap.append(
+                    dict(
+                        index=word["index"],
+                        word=word["word"],
+                        samples=shared_end - shared_start,
+                    )
+                )
+        records.append(dict(**item, overlapping_supported_words=overlap))
+    return dict(
+        id=take["id"], sha256=take["sha256"], method="scribe_v2", events=records
+    )
 
 
 def word_voice(data, span):
@@ -222,6 +292,18 @@ def contrasts(pairs, labels):
             if a and b:
                 pitch = float(12 * np.log2(b["median_f0_hz"] / a["median_f0_hz"]))
                 noise = b["hnr_median_db"] - a["hnr_median_db"]
+            duration_delta = None
+            if plain["alignment"] is not None and directed["alignment"] is not None:
+                duration_delta = {}
+                for clock, bounds in (
+                    ("ctc", lambda r: (r["ctc"]["start_s"], r["ctc"]["end_s"])),
+                    ("whisper", lambda r: r["whisper"]),
+                ):
+                    a_start, a_end = bounds(plain["alignment"])
+                    b_start, b_end = bounds(directed["alignment"])
+                    duration_delta[clock] = round(
+                        1000 * ((b_end - b_start) - (a_end - a_start)), 2
+                    )
             rows.append(
                 dict(
                     id=key,
@@ -232,6 +314,7 @@ def contrasts(pairs, labels):
                     relative_word=plain["index"] - p["following"],
                     pitch_delta_st=pitch,
                     hnr_delta_db=noise,
+                    word_duration_delta_ms=duration_delta,
                     excluded=bool(
                         plain["excluded"] or directed["excluded"] or pitch is None
                     ),
@@ -252,12 +335,19 @@ def contrasts(pairs, labels):
 def package(root, manifest, out):
     from audit_voiced_grain import inventory
 
-    audio, takes, attacks, contours = {}, [], [], []
+    audio, takes, attacks, contours, proposals, local_events = {}, [], [], [], [], []
     labels = {}
     for group, pins in manifest.items():
-        if group not in {"returns", "contrasts", "extension"}:
+        if group not in {
+            "returns",
+            "contrasts",
+            "extension",
+            "speech_laugh",
+            "long_return",
+            "emotion",
+        }:
             raise ValueError("Unknown batch")
-        for take, pcm in batch(root, group, pins):
+        for take, pcm, proposal, local_row in batch(root, group, pins):
             audio[take["file"]] = take["sha256"]
             takes.append(take)
             data = inventory(root / take["file"], take["sha256"])
@@ -266,6 +356,10 @@ def package(root, manifest, out):
                 word["voice"] = word_voice(data, word["alignment"])
             labels[take["id"]] = group_words
             attacks.extend(group_words)
+            if proposal is not None:
+                proposals.append(event_evidence(take, proposal))
+            if local_row is not None:
+                local_events.append(local_row)
             contours.append(
                 dict(
                     id=take["id"],
@@ -338,6 +432,15 @@ def package(root, manifest, out):
             ("prosody", prosody),
         )
     }
+    if any("events" in pins for pins in manifest.values()):
+        payload["events.jsonl"] = b"".join(map(encode, proposals))
+        summary["event_clock_takes"] = len(proposals)
+        summary["event_proposals"] = Counter(
+            item["text"] for clip in proposals for item in clip["events"]
+        )
+    if local_events:
+        payload["local-events.jsonl"] = b"".join(map(encode, local_events))
+        summary["local_event_takes"] = len(local_events)
     verified_archive(
         root,
         out,

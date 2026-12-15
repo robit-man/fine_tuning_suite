@@ -212,6 +212,7 @@ def test_paired_voice_targets_require_observed_pitch_and_clear_lexical_content()
         index=1,
         word="hello",
         voice=dict(median_f0_hz=200, hnr_median_db=15),
+        alignment=dict(ctc=dict(start_s=0.1, end_s=0.35), whisper=[0.05, 0.30]),
         excluded=[],
     )
     v = dict(w, voice=dict(median_f0_hz=100, hnr_median_db=20))
@@ -220,6 +221,7 @@ def test_paired_voice_targets_require_observed_pitch_and_clear_lexical_content()
     assert rows[0]["pitch_delta_st"] == 12
     assert rows[0]["hnr_delta_db"] == -5
     assert rows[0]["relative_word"] == 0
+    assert rows[0]["word_duration_delta_ms"] == {"ctc": 0, "whisper": 0}
     for missing in (dict(w, voice=None), dict(w, excluded=["transcript"])):
         assert not pack.contrasts([p], {"a": [v], "b": [missing]})[0]["paired_weight"]
     with pytest.raises(ValueError, match="pairing"):
@@ -257,3 +259,50 @@ def test_mismatched_archive_rejected_before_training(tmp_path):
     path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="Changed expression"):
         detector.supplement(dict(archive=path, sha256="wrong"), [], True)
+
+
+def test_rolling_ctc_input_uses_past_audio_and_pads_only_on_the_left():
+    from laughter_word_evidence import CONTEXT, trailing_windows
+
+    x = np.arange(12000, dtype=float) + 1
+    ticks = np.array([320, 11000])
+    trailing = trailing_windows(x, ticks)
+    assert trailing.shape == (2, CONTEXT)
+    np.testing.assert_array_equal(trailing[0, -320:], x[:320])
+    assert not trailing[0, :-320].any()
+    np.testing.assert_array_equal(trailing[1], x[11000 - CONTEXT : 11000])
+    x[11000:] = -1
+    np.testing.assert_array_equal(trailing_windows(x, ticks), trailing)
+
+
+def test_decoded_event_features_are_prefix_invariant():
+    from fit_pause_peak_detector import emitted_features
+
+    signal = np.random.default_rng(12).normal(size=10 * 480)
+    full = emitted_features(signal, 10)
+    np.testing.assert_array_equal(emitted_features(signal[: 6 * 480], 6), full[:6])
+
+
+def test_event_proposal_must_fit_inside_one_original_take():
+    from label_eleven_audio_events import label_intervals
+
+    tags = [
+        dict(type="audio_event", text="[laughs]", start=0.2, end=0.3),
+        dict(type="audio_event", text="[sighs]", start=0.9, end=1.2),
+        dict(type="spacing", text=" ", start=0.6, end=0.7),
+    ]
+    spans = [dict(id="a", start=0, end=24000), dict(id="b", start=54000, end=78000)]
+    labels, boundary = label_intervals(tags, spans)
+    assert len(labels["a"]) == 1
+    assert labels["a"][0]["start_sample"] == 4800
+    assert labels["b"] == []
+    assert boundary == tags[1:2]
+    take = dict(
+        id="a",
+        sha256="pin",
+        samples=24000,
+        words=[dict(index=0, word="well", alignment=dict(start_s=0.15, end_s=0.25))],
+    )
+    assert pack.event_evidence(take, dict(proposals=labels["a"]))["events"][0][
+        "overlapping_supported_words"
+    ] == [dict(index=0, word="well", samples=1200)]

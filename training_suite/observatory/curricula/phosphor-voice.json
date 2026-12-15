@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1305,
+  "revision": 1310,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5750,16 +5750,44 @@
     {
       "id": "parity-native-e2-mel-return-phonetic",
       "title": "Distinguish laughter and breath from lexical speech",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 15,
-      "note": "Use supported speech starts, measured harmonicity and phonetic evidence to test return timing. Keep the 20 final human pairs sealed until both gates pass."
+      "note": "Full CTC history yielded 0/6 human laugh returns. Reset at the preceding word end yielded 1/6, with four early. Dual clocks support 0/6 onsets on these validation laughs. Final 20 pairs unopened."
     },
     {
       "id": "parity-native-e2-mel-gap-peak-train",
       "title": "Train for peak coverage with explicit speech protection",
+      "status": "failed",
+      "estimate_minutes": 20,
+      "note": "Energy-weighted, direct and trailing-PCM selections reached 16, 7 and 15 of 64 training peaks with speech false edits limited to 10/20715. Required 32/64. No further rendered fits."
+    },
+    {
+      "id": "parity-native-e2-mel-affect-capture",
+      "title": "Collect matched speech laughter, long returns and emotion controls",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "126/126 originals from three registered batches. 8426 requested characters. Account reported 1152 available after collection."
+    },
+    {
+      "id": "parity-native-e2-mel-affect-label",
+      "title": "Label 126 new expressive takes with words, controls and event proposals",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "126/126 on both word clocks. 94 exact. 925 usable onsets, 443 paired voice measurements. Local audio event screen on all 126 and Scribe on 12. No confirmed laugh overlapping a supported word. Readback verified every original and 137 archive entries."
+    },
+    {
+      "id": "parity-native-e2-mel-native-laugh-reference",
+      "title": "Capture stock Talker on matched laughter training scripts",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "56 originals, 28 matched families. CTC 8 to 17 errors, Whisper 10 to 9 over 189 words. Exact both 18/28 plain and 15/28 marked. 12 pairs with supported brackets, median 830 ms cue interval increase. Five families also have a supported synthetic reference."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-target-support",
+      "title": "Prepare speech-through-laughter and native return targets",
       "status": "planned",
       "estimate_minutes": 20,
-      "note": "Use training-only gap maxima, including hard negatives near speech. Retain the original full replay and content checks. Require an independent panel before promotion."
+      "note": "Five currently matched internal stock and reference families. Grow verified timed examples and qualify where laughter overlaps speech rather than lengthening a gap. Use the completed 378-take corpus for onset, cadence and prosody measurements."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

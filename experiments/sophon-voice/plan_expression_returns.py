@@ -19,6 +19,105 @@ DIRECTIONS = {
     "relief": ("relieved", "laughs with relief"),
     "sadness": ("wistful", "holding back tears"),
     "teasing": ("playfully", "teasing"),
+    "speech_laugh": ("speaking with a chuckle", "laughing while speaking"),
+    "cadence": ("unhurried, with a natural pause", "quickly but clearly"),
+    "restraint": ("quietly concerned", "trying to hide their fear"),
+}
+FOLLOWUP = {
+    "speech_laugh": [
+        (
+            "puddle",
+            "speech_laugh",
+            "Look at that puddle. |My left shoe has its own swimming pool.",
+        ),
+        (
+            "apron",
+            "speech_laugh",
+            "I like the apron. |Did you wear it out to dinner too?",
+        ),
+        (
+            "parade",
+            "speech_laugh",
+            "That was the parade? |I counted one truck and a bird.",
+        ),
+        (
+            "recipe",
+            "speech_laugh",
+            "Let me see. |Your secret recipe is printed on the box.",
+        ),
+        ("library", "speech_laugh", "Wonderful. |The one book I returned was my own."),
+        (
+            "tuba",
+            "speech_laugh",
+            "You found a tuba? |Please tell me it fits in the car.",
+        ),
+        (
+            "paint",
+            "speech_laugh",
+            "|I guess this is what they mean by a splash of color.",
+        ),
+        ("clock", "speech_laugh", "|When that clock chimes the whole shelf shakes."),
+        ("tap", "speech_laugh", "|If you tap again the squirrel might come back."),
+        (
+            "cat",
+            "speech_laugh",
+            "There she is. |The cat looks quite pleased with herself.",
+        ),
+    ],
+    "long_return": [
+        (
+            "picnic",
+            "laugh",
+            "A blanket? |We brought the whole table out for the picnic.",
+        ),
+        ("comb", "laugh", "Well done. |I haven't seen a comb do that before."),
+        (
+            "shortcut",
+            "laugh",
+            "You said it was a shortcut. |We have been walking for an hour.",
+        ),
+        ("shoes", "laugh", "I looked everywhere. |Both shoes were in the same bag."),
+        ("pear", "laugh", "No wonder. |You kept the pear in your desk all week."),
+        ("porch", "breath", "Wait on the porch. |I'll carry the last two boxes down."),
+    ],
+    "emotion": [
+        (
+            "passport",
+            "fear",
+            "|Don't turn around. I think someone followed us to the platform.",
+        ),
+        (
+            "broken",
+            "anger",
+            "Look at me. |You broke it and left without saying a word.",
+        ),
+        (
+            "wires",
+            "restraint",
+            "Keep your voice down. |We don't know which wire is live.",
+        ),
+        (
+            "close",
+            "intimate",
+            "|Stay close a little longer. We have the room to ourselves.",
+        ),
+        (
+            "medicine",
+            "cadence",
+            "First the blue bottle. |Then a glass of water and a little bread.",
+        ),
+        (
+            "returnchime",
+            "sadness",
+            "I still set the clock. |I know nobody comes home at six now.",
+        ),
+        (
+            "kitchen",
+            "smile",
+            "They said no. |So I made enough cake for everyone anyway.",
+        ),
+        ("sleeve", "teasing", "Oh really? |Then how did the card get in your sleeve?"),
+    ],
 }
 SCRIPTS = {
     "returns": [
@@ -75,14 +174,14 @@ SCRIPTS = {
 def prompts(voices, group, count=None):
     if set(voices) != {"george", "jessica"} or len(set(voices.values())) != 2:
         raise ValueError("Two distinct training voices required")
-    scripts = SCRIPTS[group]
+    scripts = (SCRIPTS | FOLLOWUP)[group]
     if count is not None and not 1 <= count <= len(scripts):
         raise ValueError("Select complete script families")
     rows = []
     for index, (family, style, line) in enumerate(scripts[:count]):
         left, right = line.split("|")
         text = left + right
-        tokens = re.findall(r"[A-Za-z]+", text)
+        tokens = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)*", text)
         common = dict(
             family="return-" + family,
             text=text,
@@ -115,7 +214,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("--source", type=Path, required=True)
     cli.add_argument("--source-sha256", required=True)
-    cli.add_argument("--group", choices=SCRIPTS, required=True)
+    cli.add_argument("--group", choices=SCRIPTS | FOLLOWUP, required=True)
     cli.add_argument("--count", type=int)
     cli.add_argument("--out", type=Path, required=True)
     args = cli.parse_args()

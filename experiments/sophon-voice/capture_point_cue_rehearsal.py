@@ -70,10 +70,10 @@ def capture(args):
     args.out.mkdir(mode=0o700)
     (args.out / "audio").mkdir()
     source = args.out / "audio-index.json"
-    workflow = "phosphor-voice-point-cue-rehearsal"
-    scope = dict(curriculum="phosphor-voice", stage="expression-native-cue-rehearsal", kind="eval",
+    workflow = args.workflow
+    scope = dict(curriculum="phosphor-voice", stage=args.stage, kind="eval",
                  title="Capture matched native Talker point cues", total=len(requests), unit="waveforms",
-                 resources=[f"path:{args.out}", f"port:{url.port}"])
+                 resources=[f"path:{args.out}", f"port:{url.port}", *args.resource])
     client = build_opener(HTTPCookieProcessor(CookieJar()))
     with client.open(args.endpoint + "/api/status", timeout=8) as response:
         ready = json.load(response)
@@ -123,6 +123,9 @@ if __name__ == "__main__":
     live.add_argument("--plan-sha256", required=True)
     live.add_argument("--endpoint", required=True)
     live.add_argument("--out", type=Path, required=True)
+    live.add_argument("--workflow", default="phosphor-voice-point-cue-rehearsal")
+    live.add_argument("--stage", default="expression-native-cue-rehearsal")
+    live.add_argument("--resource", action="append", default=[])
     live.set_defaults(run=capture)
     args = cli.parse_args()
     args.run(args)

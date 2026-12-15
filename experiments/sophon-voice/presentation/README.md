@@ -350,6 +350,33 @@ training supplement. Hold out speakers during calibration. Open each subsequent
 group only when both classes meet the timing and early-trigger gates. A successful
 detector would still need a separate continuous-PCM generation test.
 
+To extend the matched corpus, register the `speech_laugh`, `long_return` and
+`emotion` groups. Keep their source plans and speakers distinct from independent
+evaluation. The 126-take follow-up used the first five scripts in `emotion` and
+every script in both other groups. Run the same two pinned CPU word clocks.
+Use `--checkpoint` on long Whisper batches and resume from the same catalog.
+The comparison archive also includes word-duration changes measured on each
+clock. Requested faster or more emotional delivery remains a direction field.
+
+When account access permits, [label_eleven_audio_events.py](../label_eleven_audio_events.py)
+adds Scribe proposals for ElevenLabs synthetic recordings. It records exact
+original sample offsets and excludes events that cross concatenation boundaries.
+Preserve every submitted request and HTTP failure. When a frozen local YAMNet
+export is available, [score_expression_events.py](../score_expression_events.py)
+records per-window scores from the WAV with no cue text. Pin both the ONNX
+file and its class map. Audio windows describe coarse evidence. Keep missing
+and conflicting estimates visible. Use `events` and `audio-events` entries in
+the batch manifest to include the receipts. Record human listening judgments
+independently of both automatic systems.
+
+Use [capture_point_cue_rehearsal.py](../capture_point_cue_rehearsal.py) on the
+loopback evaluation lab for same-script native controls and point-cue readings.
+Supply a distinct Observatory workflow for follow-up captures. In the plan,
+link each cue position to its matched reference family. Verify capture and two
+word clock receipts before running [compare_native_expression.py](../compare_native_expression.py).
+The comparison reports exact words and interval deltas for the same boundary.
+Use separate cue review for audibility and placement.
+
 For pause training use only the paired training distribution. Report detector
 coverage alongside selected-frame reduction. Run [audit_pause_peak_coverage.py](../audit_pause_peak_coverage.py)
 with `--root` pointing at the fit directory, `--split`, `--decision-sha256` and

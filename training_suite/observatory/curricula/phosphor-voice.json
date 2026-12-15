@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 881,
+  "revision": 882,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3068,7 +3068,13 @@
       "title": "Compare the fixed-frame affect control with the guarded Talker",
       "status": "pending",
       "estimate_minutes": 25,
-      "note": "Compare all qualifying directions at the original three strengths. Require exact-zero PCM, identical fixed-frame sample counts, the original emitted effort criterion and both independent word clocks before opening separate optimizer audio."
+      "note": "All 454 new original Talker replays repeated byte for byte. All 133 zero-strength pairs matched and all 399 strength comparisons kept the neutral sample count. Anger improved ordered effort from 78/144 to 88/144, happiness from 69/129 to 86/129, and surprise from 76/126 to 105/126. Unit effort error fell for all three. Both independent word clocks are scoring 798 clips."
+    },
+    {
+      "id": "parity-native-fixed-frame-fresh-optimizer",
+      "title": "Qualify fixed-frame decoder affect on the unused optimizer scripts",
+      "status": "pending",
+      "note": "The 36 unused scripts from readers 0011 and 0018 remain metadata only. Release only the directions with passing fitting acoustics and both independent word clocks at every strength. The original independent development and reserve cohorts stay sealed."
     },
     {
       "id": "parity-native-sadness-word-timing-fit",

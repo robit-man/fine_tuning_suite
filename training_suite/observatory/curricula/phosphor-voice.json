@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 938,
+  "revision": 943,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4494,6 +4494,42 @@
       "title": "Fit native punctuation advance while preserving cue and lexical timing",
       "status": "done",
       "note": "The learned punctuation pilot passed its matched free-speech screen across 68 conditions and 703 reference words. Zero matched all 68 originals, and all 27 intentional final cue takes remained byte-identical at full strength. Four takes shortened by 2.12 to 3.08 seconds. Both word clocks found no worsened changed take. CTC edits moved 70 to 69 and Whisper 29 to 28. Active post-word audio fell from 1.94 seconds to zero on the opening laugh and 1.76 to 0.04 seconds on the medial sigh. A second fit added 57 cadence endings and remains separate from the rendered checkpoint."
+    },
+    {
+      "id": "parity-native-punctuation-published-weights",
+      "title": "Audition the default voice and publish the verified punctuation weights",
+      "status": "done",
+      "note": "Played four paired before-and-after takes and 28 original-level default-voice examples at the current workstation volume. Published the same 4,550-byte learned punctuation component in Phosphor and Phosphor Prism. Both main revisions and all new artifacts were verified anonymously. A compatible runtime loader is required."
+    },
+    {
+      "id": "parity-live-punctuation-component",
+      "title": "Verify the published punctuation component through the original Talker service",
+      "status": "done",
+      "note": "Both public downloads matched. The isolated original Talker WebSocket produced all nine default-voice renders at zero, half and full strength. Both target replies finished earlier at half and full strength. The intentional final cue remained byte-identical across all strengths. Installed physical duplex remains unverified."
+    },
+    {
+      "id": "parity-native-speech-grain-audit",
+      "title": "Locate grain and instability in original Talker audio",
+      "status": "done",
+      "note": "Across 87 matched voiced word windows, the pitch tracker flagged 12 of 779 adjacent observations for Phosphor, 2 of 681 for Eleven v4, and 6 of 720 for Turbo. Paired median harmonicity was nearly equal for Phosphor and v4. Replayed six byte-exact two-step controls and twelve higher-step takes. Four steps added one Whisper word edit. Six steps dropped flagged pitch jumps from 14 to 10 but added two CTC and one Whisper edit over 48 reference words. Neither solver change advanced."
+    },
+    {
+      "id": "parity-native-speech-grain-vocoder-joins",
+      "title": "Isolate streaming packet joins and the HiFT pitch source",
+      "status": "done",
+      "note": "All six streamed controls matched their archives. On the same final mels, the single-pass original HiFT had the same 16 waveform pitch flags and one unusually steep edge at the 66 stream join positions. Five waveform flags coincided with a predicted source-pitch jump within 30 ms. These automatic measurements leave the cause of the audible grain open. Original GPU scopes released."
+    },
+    {
+      "id": "parity-live-voice-buffer-boundaries",
+      "title": "Remove browser resampling seams at streamed speech buffer boundaries",
+      "status": "done",
+      "note": "Chromium reproduced sample changes at 29 of 29 original live packet joins at 44.1 kHz and 28 of 29 at 48 kHz. A native 24 kHz mixing clock preserved every join to PCM16 precision. The live receiver drained 67,200 original samples at 24 kHz with no underrun. Chromium fixtures confirmed byte-exact direct and replacement exports, 20 microphone packets and cancellation of the old reply. Physical device playback is a separate check."
+    },
+    {
+      "id": "parity-native-speech-grain-held-quality",
+      "title": "Qualify speech texture and natural transitions before promoting acoustic weights",
+      "status": "planned",
+      "note": "Use randomized original-level samples and rate speech distortion, background intrusiveness and overall quality separately. Use matched ElevenLabs examples to calibrate the listening scale. Localize confirmed defects on held scripts before fitting a correction. Verify word, cue, cloned-voice and real-time retention, including intentional breath, whisper and unvoiced phones. Training convergence and independent listening ETAs are unmeasured."
     },
     {
       "id": "parity-native-punctuation-advance-transfer",

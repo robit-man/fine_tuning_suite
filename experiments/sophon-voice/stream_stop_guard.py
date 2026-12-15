@@ -20,6 +20,7 @@ SOURCE_SHA256 = {
     "talker220_engine.py": "e9a6306f5ecc7f7ecf816608cc5624cbf9c0f325a43c6efbce9b8ecb22069363",
     "talker220_server.py": "5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93",
 }
+PUNCTUATION_SOURCE_REVISION = "2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6"
 VOICE_SHA256 = "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1"
 STRONG_STOP = log(0.98 / 0.02)
 OPENING_MEL_BLOCKS = 2
@@ -299,6 +300,9 @@ def main():
     parser.add_argument("--lexical-handoff-fit-sha256")
     parser.add_argument("--segment-pacing-fit", type=Path)
     parser.add_argument("--segment-pacing-fit-sha256")
+    parser.add_argument("--punctuation-advance-fit", type=Path)
+    parser.add_argument("--punctuation-advance-fit-sha256")
+    parser.add_argument("--punctuation-advance-strength", type=float, default=1.)
     parser.add_argument("--trace-native-schedule", type=Path)
     parser.add_argument("--trace-first-vocoder", action="store_true")
     args = parser.parse_args()
@@ -329,6 +333,12 @@ def main():
                                      or args.breath_timing_fit or args.breath_level_fit or args.lexical_handoff_fit)
     ):
         parser.error("segment pacing requires a pinned fit and the original Talker settings")
+    if (bool(args.punctuation_advance_fit) != bool(args.punctuation_advance_fit_sha256)
+            or not 0. <= args.punctuation_advance_strength <= 1.
+            or (args.punctuation_advance_fit and (args.arm != "stock" or args.segment_pacing_fit
+                                                 or args.breath_level_fit or args.breath_timing_fit
+                                                 or args.lexical_handoff_fit or args.leading_breath_percent is not None))):
+        parser.error("punctuation advance uses a pinned fit at 0 to 1 strength on an isolated original Talker")
     upstream = args.upstream.resolve()
     for name, digest in SOURCE_SHA256.items():
         verify(upstream / name, digest)
@@ -347,7 +357,8 @@ def main():
     os.environ.update(SOPHON_MODEL_DIR=str(args.model.resolve()), S220_SLOTS="1",
                       S220_NT="2", S220_AHEAD="1.5", S220_KVC_WARM="0", S220_AD_GRAPH="0",
                       S220_HIFT_GRAPH="0", S220_PREP_WARM="0", S_SPGAIN="3.0", S_EVGAIN="1",
-                      T32_SPLIT="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+                      T32_SPLIT="0" if args.punctuation_advance_fit else "1",
+                      HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     sys.path.insert(0, str(upstream))
     if args.compact_weights:
         from host_talker_embeddings import keep_graph_weights_in_native_precision, use_host_embeddings
@@ -398,6 +409,22 @@ def main():
         attach_talker_trace(importlib.import_module("engine220"), torch, args.trace_native_schedule)
     if args.trace_first_vocoder:
         attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
+    if args.punctuation_advance_fit:
+        from tokenizers import Tokenizer
+        from stream_punctuation_advance import attach_punctuation_advance
+
+        verify(args.punctuation_advance_fit, args.punctuation_advance_fit_sha256)
+        fit = json.loads(args.punctuation_advance_fit.read_bytes())
+        if (fit["schema"] != "phosphor.talker.punctuation-advance.v1"
+                or fit["native_source_revision"] != PUNCTUATION_SOURCE_REVISION or fit["voice_sha256"] != VOICE_SHA256):
+            raise ValueError("the published punctuation fit uses a different schema, source revision or default voice")
+        verify(args.model / "talker220/model.safetensors", fit["base_talker_sha256"])
+        tokenizer_path = args.model / "talker220/tokenizer.json"
+        verify(tokenizer_path, fit["tokenizer_sha256"])
+        original = importlib.import_module("engine220")
+        if fit["cue_token"] != original.S.P_ID:
+            raise ValueError("the published model uses a different native event token")
+        attach_punctuation_advance(original, fit, Tokenizer.from_file(str(tokenizer_path)), args.punctuation_advance_strength)
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]
     if args.segment_pacing_fit:

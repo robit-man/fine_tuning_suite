@@ -1,6 +1,18 @@
 {
   "schema": "robit.sophon-omni-release.v1",
   "status": "unqualified",
+  "punctuation_advance_weights": {
+    "status": "published_optional_component",
+    "repository": "cudabenchmarktest/Phosphor",
+    "revision": "561019a819efee1a6085cf701235219d2db067e1",
+    "path": "speech/talker220/punctuation-advance.json",
+    "bytes": 4550,
+    "sha256": "a20cf2793102ae2ea9c242763377175b59be5c7d2c980ecee00011bc71249340",
+    "base_talker_sha256": "2c852d43e7fdf216b8328ab1f62906941d5fbc97f803cdcfa4da2ee8361ce8c2",
+    "default_voice_sha256": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "runtime": "Requires the punctuation advance loader",
+    "qualification": "Default clone matched free-speech screen"
+  },
   "published_artifacts": [
     {
       "scope": "managed_orin_preview",

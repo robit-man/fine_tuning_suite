@@ -1,11 +1,12 @@
 "use strict";
 
 const element = id => document.getElementById(id);
+const SPEECH_RATE = 24000;
 const logs = [];
 const played = new Map();
 const registered = new Map();
 let config, audio, microphone, socket, outputRequest, referenceFrames, currentOutput;
-let scheduleAt = 0, fence = 0, latest = [], generation = 0, outputSequence = 0;
+let scheduleFrame = 0, fence = 0, latest = [], generation = 0, outputSequence = 0;
 let micOpening, micRevision = 0;
 
 function record(type, details = {}) {
@@ -48,7 +49,8 @@ function wav(packets, rate) {
 }
 
 async function unlock() {
-  audio ??= new AudioContext();
+  // Resample the continuous context output once, rather than each network packet.
+  audio ??= new AudioContext({sampleRate: SPEECH_RATE});
   await audio.resume();
   return audio;
 }
@@ -73,7 +75,7 @@ function silence(kind, through = Infinity) {
     playbackEvent("playback.cancelled", output, {scheduled_samples: output.samples, pending_buffers: output.pending});
     output.pending = 0;
   }
-  if (!played.size) scheduleAt = 0;
+  if (!played.size) scheduleFrame = 0;
 }
 
 function outputDrained(output) {
@@ -102,26 +104,28 @@ function play(pcm) {
     return;
   }
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-  const track = audio.createBuffer(1, pcm.byteLength / 2, 24000);
+  const track = audio.createBuffer(1, pcm.byteLength / 2, SPEECH_RATE);
   const buffer = track.getChannelData(0);
   for (let i = 0; i < buffer.length; i++) buffer[i] = view.getInt16(2 * i, true) / 32768;
   const source = audio.createBufferSource();
   source.buffer = track;
   source.connect(audio.destination);
   const now = audio.currentTime;
-  const start = scheduleAt > now ? scheduleAt : now + .035;
+  const previousEnd = scheduleFrame / SPEECH_RATE;
+  const startFrame = previousEnd > now ? scheduleFrame : Math.ceil((now + .035) * SPEECH_RATE);
+  const start = startFrame / SPEECH_RATE;
   if (!output.samples) {
     playbackEvent("playback.first_scheduled", output, {
       context_start_ms: Math.round(start * 1000), scheduled_ahead_ms: Math.round((start - now) * 1000)
     });
-  } else if (start > scheduleAt) {
+  } else if (start > previousEnd) {
     playbackEvent("playback.underrun", output, {
-      gap_ms: Math.round((start - scheduleAt) * 1000), received_samples: output.samples
+      gap_ms: Math.round((start - previousEnd) * 1000), received_samples: output.samples
     });
   }
   source.start(start);
-  scheduleAt = start + track.duration;
-  output.endAt = scheduleAt;
+  scheduleFrame = startFrame + track.length;
+  output.endAt = scheduleFrame / SPEECH_RATE;
   output.pending++;
   output.samples += buffer.length;
   played.set(source, output);

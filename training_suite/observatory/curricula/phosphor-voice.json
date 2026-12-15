@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 920,
+  "revision": 922,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3258,7 +3258,7 @@
       "title": "Test pitch-synchronous changes on original Talker waveforms",
       "status": "pending",
       "estimate_minutes": 35,
-      "note": "All 144 graded PCM replays retained source samples outside the voiced edit ranges. In those ranges, all 48 cases had comparable pitch and the unit median range increased 5.6% against the 6.7% target. Edited-region movement followed the intended order on 108 of 144 steps. The whole-utterance pitch, both word clocks, and the pinned clone score are evaluating the registered 336 tracks."
+      "note": "All 144 PCM replays preserved source samples outside the voiced edits. The unit median pitch range grew 5.6% against a 6.7% target inside those edits. CTC finished all 336 tracks. Over 326 words per grade, replays made 16, 16 and 20 edits against 15, 15 and 18 on the matched guards. Median CAM++ similarity fell 0.024 to 0.033 against the guards, exceeding the 0.010 loss limit at every grade. Whisper and whole-utterance pitch scoring continue for the report."
     },
     {
       "id": "parity-native-affect-human-dynamics-fit",
@@ -4483,7 +4483,7 @@
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "pending",
-      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both earlier full starts hit their 15 GiB qualification cgroup. The exact 0.4.40 package identified CUDA driver API 13020 and SM87 on Egg. Later isolated launches timed out, including the longer CPU backplane run at a 1.15 GiB peak. Full startup and live microphone qualification remain open."
+      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated Talker PCM in isolation. The 0.4.40 detector identified CUDA driver 13020 and SM87. The original native backplane stalled while loading the vision projector. With the same verified weights mapped into read-only CPU memory, the ARM64 backplane reached readiness in 11 seconds, answered the text prompt with 4 and described a red image correctly. Recorded audio, CUDA dependency checks and production microphone qualification remain separate."
     },
     {
       "id": "deploy",

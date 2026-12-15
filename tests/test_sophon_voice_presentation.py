@@ -34,7 +34,7 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))
     monkeypatch.syspath_prepend(str(scripts / "presentation"))
-    from native_effort_preview import add_scores, preview
+    from native_effort_preview import add_scores, add_search_scores, preview, search_preview
 
     def store(path, value):
         data = json.dumps(value).encode()
@@ -98,6 +98,44 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     (render / "guarded-50-replay.wav").write_bytes(b"changed")
     with pytest.raises(ValueError, match="exact replay changed"):
         preview(run, tmp_path, fit, plan_pin, render_pin, source_pin)
+    (render / "guarded-50-replay.wav").write_bytes((render / "guarded-50.wav").read_bytes())
+    plan = json.loads((run / "search.json").read_text())
+    plan.update(styles=["anger"], inputs={"audit": {"sha256": "audit"}})
+    plan["proposals"].append("alternate")
+    plan["cases"][0]["arms"]["alternate"] = {str(level): f"selected-{200 - level}" for level in strengths}
+    plan_pin = store(run / "search.json", plan)
+    renderer = json.loads((render / "source.json").read_text())
+    source_pin = store(render / "source.json", renderer | {"search_sha256": plan_pin})
+    spec, compared = search_preview(run, tmp_path, plan_pin, render_pin, source_pin)
+    assert compared == {"anger": ["selected", "alternate"]}
+    assert len(spec["audio"]["examples"][0]["tracks"]) == 10
+
+    (run / "ctc").mkdir()
+    word_files = {"ctc": run / "ctc/summary.json", "whisper": run / "whisper.json"}
+    word_pins = {clock: store(path, {"rows": [{}]}) for clock, path in word_files.items()}
+    lexical = {
+        arm: {"word_clocks": {clock: {str(level): {
+            "baseline_edits": 0, "trial_edits": int(arm == "alternate" and level == 150), "words": 4,
+        } for level in strengths} for clock in word_files}}
+        for arm in compared["anger"]
+    }
+    acoustic.update(search_sha256=plan_pin, shortlist=compared, candidate_clips_to_transcribe=1)
+    acoustic["by_style"]["anger"].update({
+        arm: {"ordered": 3, "steps": 3, "unit_mae_db": .9} for arm in compared["anger"]
+    })
+    acoustic_pin = store(run / "acoustic.json", acoustic)
+    decision_pin = store(run / "fitting-decision.json", {
+        "search_sha256": plan_pin, "acoustic_sha256": acoustic_pin, "updated_styles": ["anger"],
+        "lexical": {"anger": lexical}, "word_receipts": word_pins,
+    })
+    add_search_scores(spec, compared, run, tmp_path, plan_pin, render_pin, acoustic_pin, decision_pin, tmp_path / "verdict.json")
+    store(manifest, spec)
+    search_out = tmp_path / "search-report"
+    report_builder()(manifest, search_out, tmp_path)
+    result = json.loads((search_out / "results.json").read_text())
+    assert result["verdict"] == "pass"
+    assert [(metric["group"], metric["name"]) for metric in result["metrics"] if metric["status"] == "miss"] == [
+        ("Anger · alternate", "CTC word edits at 150%"), ("Anger · alternate", "WHISPER word edits at 150%")]
 
 
 def test_graded_recording_packet_assembles_only_complete_reader_groups(tmp_path, monkeypatch):

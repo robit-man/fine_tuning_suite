@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 862,
+  "revision": 863,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2936,9 +2936,9 @@
     {
       "id": "parity-native-four-affect-mel-damped-waveform-probes",
       "title": "Preserve unit effort while damping the strongest cue response",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 17,
-      "note": "Four continuous curvature adjustments retain the measured unit-strength happiness condition and damp the upper response toward the guard. The frozen panel has 75 fitting pairs and 460 original Talker waveforms, including 325 controls verified in two archives and 135 fresh renders. Preserve the exact neutral and both word gates."
+      "note": "All 460 original Talker waveforms replayed exactly, including 325 verified controls and 135 fresh renders. All 75 neutral pairs matched. Three damped curves passed the emitted effort screen. The best moved ordered effort from 20/45 to 24/45 and lowered unit error from 6.00 to 5.75 dB. Both word clocks are scoring 150 fitting clips on CPU after GPU 1 release."
     },
     {
       "id": "parity-native-four-affect-mel-damped-optimizer-validation",

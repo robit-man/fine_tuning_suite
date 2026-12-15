@@ -87,7 +87,20 @@ def make_manifest(root, render_pin, score_pin, diagnostic_path=None, diagnostic_
                          "The original HiFT synthesizes the stretched mel packets and keeps its overlapping output schedule."],
               "qualifications": [{"name": "Independent listener and device qualification",
                                    "detail": "The examples represent fitting replay. Deployment and independent listening require separate evidence."}]}
-    if "transition_fit_sha256" in replay:
+    if "stationary_fit_sha256" in replay:
+        result["title"] = "Phosphor sadness timing with fitted word-boundary protection"
+        result["scope"] = "Offline timing changes to original Talker audio with the pinned default clone and fitting texts."
+        result["arms"]["candidate"] = "Retimed steady speech"
+        result["sources"]["native"]["label"] = "Original PCM and verified timing edit map"
+        result["setup"].append({"label": "Word-boundary fit SHA-256", "value": replay["stationary_fit_sha256"]})
+        result["method"] = ["The fitted acoustic controller protects word boundaries and expands steady parts of speech.",
+                            "The waveform outside each edited region retains its original samples. The uniform comparison uses the achieved 100% length."]
+        for grade in ("50", "100", "150"):
+            arms = [row["arms"][grade] for row in rows]
+            metrics.append({"group": "Achieved duration", "name": f"Reached the requested duration at {grade}%",
+                            "detail": "The original target length stays fixed when an edit runs out of eligible speech.",
+                            "candidate": {"value": sum(arm["missing_extra_samples"] == 0 for arm in arms), "denominator": len(rows)}})
+    elif "transition_fit_sha256" in replay:
         result["title"] = "Phosphor native sadness timing with voicing transition protection"
         result["method"].append("At predicted voicing transitions, the renderer selects the nearest original mel frame. The graded and matched-uniform arms use the same transition protection.")
         result["setup"].append({"label": "Voicing transition fit SHA-256", "value": replay["transition_fit_sha256"]})

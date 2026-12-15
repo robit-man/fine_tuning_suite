@@ -101,6 +101,15 @@ def extend_interiors(pcm, regions, added):
     return result, edits
 
 
+def stationary_regions(pcm, mel, weights, baseline, profile):
+    from fit_cadence_stationary_support import boundary_features, boundary_logits, eligible_levels, masked_regions
+
+    change, active = eligible_levels(pcm, mel, weights)
+    permit = boundary_logits(boundary_features(mel, weights, change), profile) < profile["threshold"]
+    # The profile uses original acoustic features. Word clocks are reserved for evaluation.
+    return masked_regions({"change": change, "active": active, "baseline": baseline}, permit)
+
+
 def render(args):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
         raise ValueError("Use explicit CPU scope for original PCM retiming")
@@ -110,6 +119,15 @@ def render(args):
     anchors = {row["id"]: row for row in captures["rows"]}
     if not mask["passed"] or len(source["rows"]) != source["cases"] or len(mask["cases"]) != source["cases"]:
         raise ValueError("Use the complete registered native cadence fitting replay")
+    fit, prior = None, {}
+    if args.stationary_fit is not None:
+        fit = read_pinned(args.stationary_fit, args.stationary_fit_sha256)
+        reference = read_pinned(args.voiced_baseline, fit["baseline_sha256"])
+        prior = {row["id"]: row for row in reference["rows"]}
+        if (fit["passed"] is not True or not fit["profile"] or not all(fold["passed"] for fold in fit["folds"].values())
+                or fit["replay_sha256"] != args.render_sha256 or reference["reference_render_sha256"] != args.render_sha256
+                or fit["cases"] != source["cases"] or reference["cases"] != len(prior) or len(prior) != source["cases"]):
+            raise ValueError("Use the fitted threshold and exact original voiced replay from every omitted-reader comparison")
     args.out.mkdir(mode=0o700)
     rows = []
     for case in source["rows"]:
@@ -121,10 +139,16 @@ def render(args):
                 or stock["sha256"] != capture["waveform_sha256"] or digest(mel_path) != capture["mel_sha256"]):
             raise ValueError("Voiced-interior retiming requires the unchanged original Talker PCM and mel mask")
         pcm = read_pcm(path)
-        weights = classify(np.load(mel_path, allow_pickle=False).astype(np.float64), mask["profile"]).repeat(MEL_HOP)
+        mel = np.load(mel_path, allow_pickle=False).astype(np.float64)
+        frame_weights = classify(mel, mask["profile"])
+        weights = frame_weights.repeat(MEL_HOP)
         if len(weights) != len(pcm) or stock["samples"] != len(pcm) or zero["samples"] != len(pcm):
             raise ValueError("The original mel and PCM sample clocks must match")
-        regions = voiced_interiors(pcm)
+        if fit is None:
+            regions = voiced_interiors(pcm)
+        else:
+            original_edits = prior[case["id"]]["arms"]["150"]["edit_map"]
+            regions = stationary_regions(pcm, mel, frame_weights, [tuple(edit["source"]) for edit in original_edits], fit["profile"])
         sets = {"stock": stock, "zero": zero}
         for arm in (stock, zero):
             os.link(path, args.out / arm["file"])
@@ -147,7 +171,10 @@ def render(args):
         sets["matched-uniform"] = {**take, "sha256": digest(filename), "samples": samples}
         rows.append({**case, "arms": sets, "eligible_voiced_samples": int(sum(right - left for left, right in regions))})
         print(f"Cadence voiced interiors {len(rows)}/{source['cases']} {case['id']}", flush=True)
-    write_json(args.out / "summary.json", {**source, "scope": "Offline voiced-interior timing fitting trial on original Talker PCM",
+    scope = ("Offline voiced-interior timing fitting trial on original Talker PCM" if fit is None
+             else "Offline stationary-speech timing trial with fitted word-boundary protection on original Talker PCM")
+    write_json(args.out / "summary.json", {**source, "scope": scope,
+                                          **({"stationary_fit_sha256": args.stationary_fit_sha256} if fit is not None else {}),
                                           "reference_render_sha256": args.render_sha256, "rows": rows})
 
 
@@ -156,4 +183,11 @@ if __name__ == "__main__":
     for name in ("render", "mask", "anchors", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--render-sha256", required=True)
-    render(parser.parse_args())
+    parser.add_argument("--stationary-fit", type=Path)
+    parser.add_argument("--stationary-fit-sha256")
+    parser.add_argument("--voiced-baseline", type=Path)
+    args = parser.parse_args()
+    option_count = sum(value is not None for value in (args.stationary_fit, args.stationary_fit_sha256, args.voiced_baseline))
+    if option_count not in (0, 3):
+        parser.error("Supply the fitted stationarity profile, digest and prior voiced replay together")
+    render(args)

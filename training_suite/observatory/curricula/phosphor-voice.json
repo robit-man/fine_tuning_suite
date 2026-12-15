@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 915,
+  "revision": 916,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3155,6 +3155,31 @@
       "note": "All 153 graded tracks preserved every sample outside their edit maps. Only 23, 4, and 0 of 51 cases reached the registered duration at the three grades. CTC word edits fell from 21 of 355 in stock to 19, 19, and 18. The matched uniform reference had 20. Whisper and CAM++ remain active."
     },
     {
+      "id": "parity-native-sadness-stationary-support-fit",
+      "title": "Measure whether steady speech gives cadence more room",
+      "status": "failed",
+      "note": "The periodic-only replay touched more than 10% of the matched boundary frames for two omitted readers. Adding steady speech alone produced no threshold under the same boundary limit for any fold."
+    },
+    {
+      "id": "parity-native-sadness-stationary-boundaries-fit",
+      "title": "Learn and calibrate protection for cadence boundaries",
+      "status": "done",
+      "note": "With both word clocks' boundaries given, the matched unit-duration reference reached 48 of 51 scripts. Calibrating the learned boundary detector on omitted readers at the existing 10% limit improved available duration at all three strengths on every fold. Held-reader boundary action was 2.75–8.78%, and exact unit duration rose from 4 to 12 of 51 cases. The emitted waveform has a separate gate."
+    },
+    {
+      "id": "parity-native-sadness-stationary-replay",
+      "title": "Replay steady speech with fitted boundary protection",
+      "status": "pending",
+      "estimate_minutes": 34,
+      "note": "All 153 graded tracks retained original samples outside the edits. The full fitted replay reached its target in 45, 10, and 0 of 51 scripts at the three grades. Unit-strength shortfall fell from 4.55 to 2.36 seconds across all cases. Both frozen word clocks and the pinned voice scorer are checking the audio."
+    },
+    {
+      "id": "parity-native-sadness-cadence-word-clock-equivalence",
+      "title": "Verify Whisper scores can reuse byte-identical inputs",
+      "status": "done",
+      "note": "Five registered comparisons produced equal full recognition results when the exact two distinct waveform inputs were decoded once each. The score retains the original IDs, denominator and input digests. Active audits kept their original workers."
+    },
+    {
       "id": "parity-native-sadness-fitting-listening-review",
       "title": "Collect blind naturalness and direction ratings at matched cadence duration",
       "status": "waiting",
@@ -3187,8 +3212,8 @@
     {
       "id": "parity-native-affect-spectral-envelope-replay",
       "title": "Replay broad spectral affect on original Talker frames",
-      "status": "pending",
-      "note": "All 454 new replays completed exactly. All 133 zero comparisons matched and sample lengths held. Ordered effort improved for all three directions. The completed 798-clip CTC comparison found added word errors for each direction. Whisper continues on the original clips for the final scored report."
+      "status": "failed",
+      "note": "Both frozen word clocks finished all 798 tracks. All 454 new replays completed exactly and all 133 zero comparisons matched. Ordered effort improved for all three directions. Each direction missed its guarded word comparison and the frozen decision retained every original guarded control."
     },
     {
       "id": "parity-native-affect-spectral-envelope-identity",

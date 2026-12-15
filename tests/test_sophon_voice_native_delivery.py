@@ -302,6 +302,36 @@ def test_voiced_cadence_preserves_its_boundaries_when_the_duration_budget_overfl
         verify_copy(stock, retimed, edits)
 
 
+def test_stationary_cadence_excludes_every_protected_frame_from_eligible_regions():
+    pytest.importorskip("scipy")
+    from fit_cadence_stationary_support import MEL_HOP, masked_regions
+
+    frames = 18
+    active = np.ones(frames, dtype=bool)
+    permit = active.copy()
+    permit[7:9] = False
+    row = {"baseline": [(5 * MEL_HOP, 12 * MEL_HOP)], "active": active,
+           "change": np.zeros(frames), "weights": np.ones(frames * MEL_HOP)}
+    assert masked_regions(row, permit) == [(MEL_HOP, 7 * MEL_HOP), (9 * MEL_HOP, 17 * MEL_HOP)]
+
+
+def test_word_audit_reuses_only_identical_recognition_inputs():
+    from deduplicate_playback_word_audit import group_cases, reproduce_rows
+
+    original = {"id": "stock", "file": "stock.wav", "language": "en", "text": "Same words.",
+                "waveform_sha256": "a", "samples": 24000, "max_arrival_gap_ms": 4.}
+    alias = {**original, "id": "neutral", "file": "neutral.wav"}
+    variant = {**alias, "id": "different-reference", "text": "Other words."}
+    cases = [alias, original, variant]
+    reps, aliases = group_cases(cases)
+    assert [row["id"] for row in reps] == [alias["id"], variant["id"]]
+    full = reproduce_rows(cases, {"rows": [{"id": row["id"], "input_sha256": "a", "words": [row["text"]]}
+                                            for row in reps]}, aliases)
+    assert [row["id"] for row in full] == [row["id"] for row in cases]
+    assert full[0]["words"] == full[1]["words"]
+    assert full[1]["words"] != full[2]["words"]
+
+
 def test_contextual_dynamics_fits_a_monotone_neutral_range_curve():
     pytest.importorskip("scipy")
     from fit_affect_dynamics_context import model, predict

@@ -16,6 +16,7 @@ import fit_first_sounds as fit
 import fit_terminal_readiness as timing
 import label_first_sounds as labels
 import package_eleven_releases as releases
+import paired_gap_inventory as gaps
 import register_first_sounds as intro
 from fit_punctuation_advance import Ending
 
@@ -363,3 +364,28 @@ def test_release_preserves_prior_exclusions_and_distinct_words():
     assert result["post_speech"] is None
     with pytest.raises(ValueError, match="Different source"):
         releases.label(np.ones(960), row, {**word, "word": "yes"}, True)
+
+
+def test_gap_evidence_requires_shared_clocks_and_removes_recording_level_offset():
+    def record(level):
+        f = dict(
+            low=level - 20, speech_band=level - 30, high=level - 40, rms=level - 15
+        )
+        return dict(
+            speech_reference_dbfs=level,
+            speech_frames=10,
+            sites=[
+                dict(index=1, frames=[f], supported=True),
+                dict(index=2, frames=[f], supported=False),
+                dict(index=3, frames=[], supported=True),
+            ],
+        )
+
+    row = dict(native=record(-12), human=record(-19))
+    assert gaps.pair_sites(row["native"]["sites"], row["human"]["sites"]) == [1]
+    assert set(gaps.contrast(row, 1)["difference"].values()) == {0}
+    row["native"]["sites"][0]["frames"][0]["low"] += 6
+    assert gaps.contrast(row, 1)["difference"]["low"] == 6
+    row["human"]["speech_frames"] = 0
+    with pytest.raises(ValueError, match="speech reference"):
+        gaps.contrast(row, 1)

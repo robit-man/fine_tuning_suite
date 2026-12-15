@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1255,
+  "revision": 1257,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5638,9 +5638,9 @@
     {
       "id": "parity-native-e2-mel-noise-pairs",
       "title": "Separate clean human pauses from native crackle and intended breaths",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Use training speakers only, matching exact recording hashes, script families and reliable boundaries. Separate synthetic controls and preserve weak or missing clocks. Exclude audition scripts."
+      "note": "39 paired sites from 93 native and recorded training pairs. Median low band +7.88 dB relative to speech. Ten speakers. 357 native and 400 human 20 ms windows. Energy alone cannot label cracks. Keep diagnostic and synthetic references separate."
     },
     {
       "id": "parity-native-e2-mel-laugh-data",

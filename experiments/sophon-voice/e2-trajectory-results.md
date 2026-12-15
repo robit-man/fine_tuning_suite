@@ -898,6 +898,23 @@ The raw word clocks placed the gap between “box” and “I” at 1.32–2.42 
 
 In identified model listening on the 30 originals, the plain gaps often had a rough low flutter. The laughter request on “paper crown” produced little audible change. After a terminal laugh in the café recording, a fragment resembling “I can meet” started again. Other endings sounded like short gasps or clipped snorts. Keep these diagnostic texts out of training. Track unwanted sounds in pauses separately from whether requested laughter is audible, completes naturally and returns to speech without a restart.
 
+### Pauses on training speakers
+
+We checked all 93 earlier training pairs for measurements between the same two words. The first inventory stopped because Expresso CTC logs retained filenames from the original collection. The corrected inventory follows the paired catalog, checks the script and sample count, and requires the same WAV digest in the catalog and both recognition inputs. All 186 recordings verified. Each of the 23 synthetic takes shares text with the diagnostic panel, so they remain reference only in this experiment.
+
+Across training there were 52 native and 72 human pauses with interior frames. Requiring reliable timing on both adjacent words left 47 and 66 respectively. The intersection was 39 pauses across 32 scripts and ten speakers, with 357 native and 400 human 20 ms measurements. We used the existing 40 ms spectral window, 10 ms speech clearance and protected adjacent frames. The two inventories reproduced twice and agreed on every shared site.
+
+For each pause we took the median power level in each band, subtracted the recording's median broadband level on protected speech frames, then compared the two readings. This uses one observation per pause. It does not rescale the audio.
+
+| Frequency range | Higher in the native recording | Median paired difference |
+|---|---:|---:|
+| 25–125 Hz | 33/39 | +7.88 dB |
+| 150–4,000 Hz | 28/39 | +4.67 dB |
+| Above 4 kHz | 29/39 | +7.94 dB |
+| Broadband | 28/39 | +5.92 dB |
+
+These measurements support separate checks of low flutter and high-frequency energy. They cannot by themselves identify a click, a breath or a valid consonant. Do not use them to label all pause energy as unwanted.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -975,6 +992,7 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-speech-shape.jGqA2O/noise` and `step` | `guard.json`, `noise-plan.json` and `fit.json` in each. SHA-256 of the fits `a3bcfec8a9e58a5694a16ba87829eebdce9a4bf15d4278dee07d3730050c43e5` and `93358b77fd15ce489c9f1f4114b940b03a178ec37a844a129f4597a82507f9e9`. |
 | `e2-speech-shape.jGqA2O/step` | `registration.sha256`, `render-evidence.sha256`, `score/endings.json` SHA-256 `86fc4417af8b48ecc8f42102415a1a2061c9b31080a7d9f71cd92643c86c3151`, `tails.json`, `report/index.html` and `report-check.json`. |
 | `e2-speech-shape.jGqA2O/audition` | `playlist.json`, `evidence.sha256`, `play.log`, `compared.json`, `cue-plan.json`, `cue-notes.json`, `cue-audit.json` SHA-256 `7c6b9e0208c13db8e0746ff8e3854344adbd5bdd7f2e9dceacd79d5e351e3b96` and `cue-repeat.json`. |
+| `e2-speech-shape.jGqA2O/gap` | `plan.json`, `labels.json`, `anchored.json` SHA-256 `8f059d3259e5e2fa832c60e62fac73a6c1f8440da1c4aa8073824fd25c6a73e0`, `anchored-repeat.json` and `tests/test-full.log`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

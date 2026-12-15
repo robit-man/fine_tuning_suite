@@ -300,6 +300,8 @@ Use [audit_cue_residuals.py](../audit_cue_residuals.py) with `--plan`, `--plan-s
 
 Listen to the complete plain and requested examples. Record whether the laugh occurs in the right position, sounds complete, overlaps intended speech, or restarts an earlier word. Also check the plain reading for similar artifacts. Keep weak clock intervals descriptive and exclude them from training. Do not use unchanged audio as evidence of a natural or correctly performed cue.
 
+For paired pause coverage, run [paired_gap_inventory.py](../paired_gap_inventory.py) with `--plan`, `--plan-sha256` and a fresh `--out`. Pin the paired archive, Whisper evidence, diagnostic texts and separate ElevenLabs label manifest. Use only shared sites with both neighboring words supported on both clocks. Compare each band's median relative to that recording's protected speech level. Keep unmatched examples, denominator counts and speaker coverage. These labels describe the acoustics and cannot establish whether an event was intentional.
+
 ### Verify spoken content during acoustic training
 
 Use a frozen speech encoder independent of both qualification recognizers. For the December 15 experiment, `content-plan.json` pins the W2V-BERT snapshot revision, SHA-256 digests of its filterbank configuration, model configuration and safetensors, training panel, initializer and attack prior. It specifies layers 8 and 16 with weight 0.6. Run `e2_content.py` against the stock training receipt before GPU admission. This compares every differentiable filterbank to the encoder's supplied implementation. A 100 ms shift of one training utterance verifies that the encoder remains frozen while passing a gradient back to the input waveform. Keep `verified.json` and its digest with the plan.

@@ -28,6 +28,34 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_graded_warm_start_can_retain_the_registered_strength_curve(tmp_path):
+    from safetensors.torch import save_file
+    import torch
+
+    from audit_opening_breath import write_json
+    from fit_native_delivery import GRADED_STRENGTHS, initialize_conditions
+
+    weights = tmp_path / "conditions.safetensors"
+    summary = tmp_path / "summary.json"
+    condition, curve = torch.tensor([[.2, -.3]]), torch.tensor([[.1, .4]])
+    save_file({"global_condition": condition, "strength_curvature": curve}, weights)
+    write_json(summary, {"styles": ["anger"], "audit_sha256": "native", "voice_sha256": "voice",
+                         "graded_latent_strengths": list(GRADED_STRENGTHS),
+                         "best": {"condition_sha256": digest(weights)}})
+    args = SimpleNamespace(initial_fit=summary, initial_fit_sha256=digest(summary), audit_sha256="native",
+                           inherit_strength_curve=False)
+    controls = SimpleNamespace(residual=torch.zeros_like(condition), curvature=torch.zeros_like(curve))
+    audit = {"conditioning": {"sha256": "voice"}}
+
+    initialize_conditions(controls, args, audit, ["anger"])
+    assert torch.equal(controls.residual, condition)
+    assert torch.equal(controls.curvature, torch.zeros_like(curve))
+
+    args.inherit_strength_curve = True
+    initialize_conditions(controls, args, audit, ["anger"])
+    assert torch.equal(controls.curvature, curve)
+
+
 def test_affect_word_check_uses_only_each_excluded_readers_unit_choice():
     from confirm_four_affect_strength import signed_panels
 

@@ -251,11 +251,20 @@ def initialize_conditions(controls, args, audit, styles):
         raise ValueError("initial conditions must match the original style list, Talker and voice")
     path = args.initial_fit.parent / "conditions.safetensors"
     verify(path, parent["best"]["condition_sha256"])
-    initial = load_file(path)["global_condition"]
+    tensors = load_file(path)
+    initial = tensors["global_condition"]
     if initial.shape != controls.residual.shape or not torch.isfinite(initial).all():
         raise ValueError("initial conditions changed native geometry")
+    curve = None
+    if getattr(args, "inherit_strength_curve", False):
+        curve = tensors.get("strength_curvature")
+        if (parent.get("graded_latent_strengths") != list(GRADED_STRENGTHS) or curve is None
+                or curve.shape != controls.curvature.shape or not torch.isfinite(curve).all()):
+            raise ValueError("the pinned initial fit needs the original graded strength geometry")
     with torch.no_grad():
         controls.residual.copy_(initial)
+        if curve is not None:
+            controls.curvature.copy_(curve)
 
 
 def save_training_state(path, contract, controls, optimizer, progress):
@@ -397,6 +406,8 @@ def fit(args):
                         pitch_loss_weight=acoustic_pitch.PITCH_LOSS_WEIGHT)
     if args.initial_fit:
         contract["initial_fit_sha256"] = args.initial_fit_sha256
+    if getattr(args, "inherit_strength_curve", False):
+        contract["inherit_strength_curve"] = True
     if native_pitch:
         contract["native_pitch_trajectories_sha256"] = args.native_pitch_trajectories_sha256
     if guarded_pitch:
@@ -921,6 +932,8 @@ if __name__ == "__main__":
                      help="Require one condition-space update to improve all graded and lexical losses")
     cli.add_argument("--initial-fit", type=Path)
     cli.add_argument("--initial-fit-sha256")
+    cli.add_argument("--inherit-strength-curve", action="store_true",
+                     help="Initialize both the native condition and its curvature from a pinned graded fit")
     cli.add_argument("--phrase-fit", type=Path)
     cli.add_argument("--phrase-fit-sha256")
     cli.add_argument("--phrase-absolute-error", action="store_true",
@@ -977,6 +990,8 @@ if __name__ == "__main__":
         cli.error("graded latent response requires native lexical replay and its own fitting run")
     if options.guard_graded_lexical and not options.graded_latent_response:
         cli.error("graded lexical common descent requires graded native latent response")
+    if options.inherit_strength_curve and not (options.graded_latent_response and options.initial_fit):
+        cli.error("strength curve inheritance requires a pinned graded fit and graded training")
     if bool(options.initial_fit) != bool(options.initial_fit_sha256) or bool(options.initial_fit) != bool(
             options.native_pitch_trajectories or options.phrase_fit or options.graded_latent_response):
         cli.error("native pitch trajectory and phrase training require a pinned initial fit")

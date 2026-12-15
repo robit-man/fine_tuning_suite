@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 867,
+  "revision": 868,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2973,14 +2973,58 @@
     {
       "id": "parity-native-four-affect-expansion-screen",
       "title": "Verify exact words and acoustic contrasts in the expanded fitting corpus",
-      "status": "running",
-      "note": "CTC finished all 240 recordings. Exact neutral-and-direction pairs number 32 anger, 33 happiness, 33 sadness and 30 surprise out of 48 each. These are upper bounds on admission. Whisper is checking all 240 recordings before any pair becomes a fitting target."
+      "status": "done",
+      "note": "Both word checks covered 240 recordings. Admitted 109 of 192 pairs: 28 each for anger, happiness and sadness, and 25 for surprise."
     },
     {
       "id": "parity-native-four-affect-expansion-targets",
       "title": "Measure calibrated effort on the admitted new fitting recordings",
+      "status": "done",
+      "note": "All 109 paired original recordings passed the source word gates and were measured with the fixed calibrated effort readout. The 75 earlier fitting measurements are retained in the same receipt."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-capture",
+      "title": "Capture original neutral Talker references for the new fitting scripts",
+      "status": "done",
+      "note": "All 48 stock neutral waveforms replayed byte exactly from their native frames. The shared GPU 1 lease released."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-clocks",
+      "title": "Verify the new stock Talker references on both word clocks",
+      "status": "done",
+      "note": "Both recognizers scored all 48 stock anchor waveforms. Twenty-three matched the source text on both clocks. Twenty of those also have admitted human direction recordings, yielding 71 eligible directed pairs."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-codec",
+      "title": "Encode the exact-word fitting recordings with the original frontend",
+      "status": "done",
+      "note": "The CPU frontend produced 84 of 91 codec targets. The duration rule excluded seven clips, of which four are directed fitting recordings."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-alignment",
+      "title": "Bind the admitted human directions to exact stock Talker cursors",
+      "status": "done",
+      "note": "Sixty-seven directed recordings have reliable common word clocks across all four directions and four fitting readers. Four codec exclusions remain in the evidence. The source, stock and fresh optimizer boundaries are all pinned."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-recovery",
+      "title": "Recover the 67 original word-anchored native frame targets",
       "status": "waiting",
-      "note": "After both source word checks finish, bind the original waveform measurements for every admitted new pair to the same calibrated effort readout. Retain all 75 previous fitting pairs. The fresh optimizer audio stays closed."
+      "estimate_minutes": 8,
+      "note": "The fit-only cursor schedules are sealed. A short shared GPU 1 scope waits through the peer coordination window."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-assembly",
+      "title": "Register the expanded guarded Talker optimizer and its lexical anchors",
+      "status": "waiting",
+      "note": "Merge the previous optimizer data with the recovered fitting targets. Retain the previous validation split and preserve the new independent optimizer reservation."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-native-fit",
+      "title": "Fit the expanded graded affect controls with original lexical guards",
+      "status": "waiting",
+      "estimate_minutes": 9,
+      "note": "Start from the previously admitted graded condition and its curvature. The next native fit must improve its objective while preserving full and opening words at each qualified strength. The new optimizer, independent development and reserve gates remain closed."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

@@ -1,0 +1,21 @@
+{
+  "schema": "phosphor-native-cue-diagnostic-v1",
+  "cases": {
+    "breath-prefix": {"text": "The canvas is still wet by the edge.", "direction": "Take one quick audible inhale before the first word.", "annotated": "[breath] The canvas is still wet by the edge."},
+    "breath-medial": {"text": "The lane is clear. Bring the cart through.", "direction": "Take a short audible breath between the two sentences.", "annotated": "The lane is clear. [breath] Bring the cart through."},
+    "breath-suffix": {"text": "We made it to the third landing.", "direction": "Take an audible breath only after the final word.", "annotated": "We made it to the third landing. [breath]"},
+    "sigh-prefix": {"text": "Someone moved the spare bolts again.", "direction": "Start with a soft audible sigh, then say the line.", "annotated": "[sigh] Someone moved the spare bolts again."},
+    "sigh-medial": {"text": "The drawer sticks. Try the brass handle.", "direction": "Give a single audible sigh between the sentences.", "annotated": "The drawer sticks. [sigh] Try the brass handle."},
+    "sigh-suffix": {"text": "The last ferry has already left the pier.", "direction": "Let out a quiet audible sigh after the last word.", "annotated": "The last ferry has already left the pier. [sigh]"},
+    "laugh-prefix": {"text": "The puppy chose the empty laundry basket.", "direction": "Give one brief audible chuckle before speaking.", "annotated": "[laughter] The puppy chose the empty laundry basket."},
+    "laugh-medial": {"text": "That is the empty box. I brought the wrong one.", "direction": "Give a single short chuckle between the two sentences.", "annotated": "That is the empty box. [laughter] I brought the wrong one."},
+    "laugh-span": {"text": "I can still see the paper crown in the photo.", "direction": "Speak the words paper crown with laughter in your voice. Speak the rest plainly.", "annotated": "I can still see the <laughter>paper crown</laughter> in the photo."},
+    "stress-first": {"text": "Small crates fit neatly under the workbench.", "direction": "Strongly emphasize only the first word.", "annotated": "<strong>Small</strong> crates fit neatly under the workbench."},
+    "stress-middle": {"text": "Put the striped towel near the sink this time.", "direction": "Strongly emphasize the word striped and keep the rest conversational.", "annotated": "Put the <strong>striped</strong> towel near the sink this time."},
+    "stress-last": {"text": "Our next shipment arrives on Tuesday.", "direction": "Give only the last word strong emphasis.", "annotated": "Our next shipment arrives on <strong>Tuesday</strong>."},
+    "combined-breath-stress": {"text": "The copper fitting goes on this side.", "direction": "Inhale audibly before you speak, and strongly emphasize only the word copper.", "annotated": "[breath] The <strong>copper</strong> fitting goes on this side."},
+    "combined-stress-sigh": {"text": "The handle needs one more turn.", "direction": "Strongly emphasize more, then give an audible sigh after the line.", "annotated": "The handle needs one <strong>more</strong> turn. [sigh]"},
+    "plain-warm": {"text": "There is a clean mug beside the kettle.", "direction": "Read it warmly and naturally without an added sound, reaction, or singled-out word.", "annotated": "There is a clean mug beside the kettle."},
+    "plain-neutral": {"text": "We left the spare card inside the folder.", "direction": "Read it matter-of-factly at a normal pace, with no added cues.", "annotated": "We left the spare card inside the folder."}
+  }
+}

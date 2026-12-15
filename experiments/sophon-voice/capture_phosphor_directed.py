@@ -54,7 +54,7 @@ async def wait_for_slot(model, workflow, scope, count, passed):
         await asyncio.sleep(15)
 
 
-async def capture_line(session, endpoint, body, model, pcm, milestones):
+async def capture_line(session, endpoint, body, model, pcm, milestones, *, observations=None):
     headers = {"Origin": endpoint}
     generation, sent, requested, text, received, first = None, False, False, None, 0, None
     started = monotonic()
@@ -101,6 +101,8 @@ async def capture_line(session, endpoint, body, model, pcm, milestones):
                     milestones.append("input.text")
                 elif kind == "response.text":
                     text = event.get("text")
+                    if observations is not None:
+                        observations["reply_text"] = text
                     milestones.append("response.text")
                 elif kind == "response.done":
                     if not (received and text and requested and event.get("frames") == received):
@@ -120,12 +122,13 @@ def write_pcm(path, pcm):
     staging.replace(path)
 
 
-async def run(args, plan, panel_schema):
+async def run(args, plan, panel_schema, *, stage="parity-qualification", title=None, capture=capture_line):
     index_path = args.out / "audio-index.json"
     workflow = args.workflow or f"phosphor-voice-directed-lab-{args.out.name}"
     qualified_panel = panel_schema == "phosphor-voice-parity-registration-v1"
-    title = "Capture directed replies through the local voice lab" if qualified_panel else "Check directed lab capture on fixture prompts"
-    scope = {"curriculum": "phosphor-voice", "stage": "parity-qualification", "kind": "eval",
+    if title is None:
+        title = "Capture directed replies through the local voice lab" if qualified_panel else "Check directed lab capture on fixture prompts"
+    scope = {"curriculum": "phosphor-voice", "stage": stage, "kind": "eval",
              "title": title, "total": len(plan["requests"]),
              "unit": "attempts", "resources": [f"path:{args.out.resolve()}", *args.resource]}
     report(workflow, **scope, status="running", done=0, log="Checking the selected local lab model and default clone.")
@@ -133,7 +136,7 @@ async def run(args, plan, panel_schema):
     _json(plan_path, plan)
     index = {"registration_sha256": plan["registration_sha256"], "request_plan_sha256": digest(plan_path),
              "comparison_route": plan["comparison_route"], "capture_scope": "registered-directed",
-             "route": "local-lab-queued-text-to-original-talker", "model_id": args.model,
+             "route": plan.get("capture_route", "local-lab-queued-text-to-original-talker"), "model_id": args.model,
              "voice_id": "stock", "output_format": OUTPUT_FORMAT, "panel_schema": panel_schema, "attempts": []}
     passed = 0
     async with ClientSession(cookie_jar=CookieJar(unsafe=True), timeout=ClientTimeout(total=120)) as session:
@@ -160,7 +163,8 @@ async def run(args, plan, panel_schema):
             _json(index_path, index)
             pcm = bytearray()
             try:
-                take.update(await capture_line(session, args.endpoint, item["payload"], args.model, pcm, take["milestones"]))
+                take.update(await capture(session, args.endpoint, item["payload"], args.model, pcm,
+                                          take["milestones"], observations=take))
             except (ClientError, OSError, ValueError, TimeoutError) as error:
                 phase = take["milestones"][-1] if take["milestones"] else "connection"
                 take["error"] = f"{type(error).__name__} after {phase}: {error}"
@@ -178,7 +182,7 @@ async def run(args, plan, panel_schema):
             report(workflow, **scope, status="running", done=number, passed=passed, failed=number - passed,
                    log=f"Captured registered request {key}. Successful complete replies {passed}/{number}.")
     report(workflow, **scope, status="done", done=len(plan["requests"]), passed=passed,
-           failed=len(plan["requests"]) - passed, log="All requested attempts are recorded. The measured route begins at queued text.")
+           failed=len(plan["requests"]) - passed, log=f"All requested attempts are recorded for {index['route']}.")
 
 
 def main():

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 931,
+  "revision": 934,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4464,6 +4464,24 @@
       "title": "Collect blinded ratings on the corrected provider references",
       "status": "waiting",
       "note": "The authenticated worksheet has 11 corrected Eleven v4–Phosphor pairs, all 22 original-level clips, and a verified browser rating export. The 109 unavailable pairs remain in the registered denominator. Independent preference and direction judgments are pending."
+    },
+    {
+      "id": "parity-live-native-cue-contract",
+      "title": "Compare native cue guidance on queued Phosphor speech",
+      "status": "done",
+      "note": "Both queued arms completed all 16 cases with 15 exact replies and requested cue placements each. Default versus additional cue guidance made 12 versus 15 CTC edits and six versus six Whisper edits over 122 words. The direct original Talker comparison made 10 versus 13 CTC and eight versus six Whisper edits. In the direct opening-laugh case, active audio after the final word was 1.94 seconds tagged versus 0.14 plain. The queued exact-tagged take reproduced the longer tail."
+    },
+    {
+      "id": "parity-live-native-cue-listening",
+      "title": "Collect blinded judgments on cue identity and placement",
+      "status": "waiting",
+      "note": "The authenticated worksheet has six tagged and six matched plain original takes in blinded order. Collect separate identity and temporal placement measurements before interpreting the active tails as particular events."
+    },
+    {
+      "id": "parity-native-cue-endpoint-training",
+      "title": "Train cue-aware timing and end-of-utterance control",
+      "status": "planned",
+      "note": "Fit and compare on independently labeled or verified human data with disjoint readers and scripts. Check original Talker word fidelity, preserve intentional post-word cues and neutral speech, and test event timing and extra active audio when the request places the cue before speech or between words. Keep the diagnostic panel out of fitting."
     },
     {
       "id": "voice-evaluation-live-lab",

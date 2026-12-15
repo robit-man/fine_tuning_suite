@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1257,
+  "revision": 1305,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5645,23 +5645,121 @@
     {
       "id": "parity-native-e2-mel-laugh-data",
       "title": "Label laughter and neighboring speech on independent sources",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 15,
-      "note": "Split by speaker and text. Separate laughter during speech, a distinct chuckle, gasps, omitted cues, abrupt cuts and extra speech. Exclude diagnostic recordings and preserve cue-free controls."
+      "note": "144 ICSI clips. 46 training, 6 validation, 20 held pairs. Training listening flagged 17 impacts, 15 distinct chuckles, 14 uncertain. Weak labels only. No reconstruction."
     },
     {
       "id": "parity-native-e2-mel-gap-energy",
       "title": "Train against low rumble and abrupt noise in pauses",
-      "status": "planned",
-      "estimate_minutes": 20,
-      "note": "Use paired acoustic evidence and full native replay. Require better coverage, preserved quiet speech, no new individual word errors and a stable pitch and voice. No waveform muting."
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "All 120 updates and 96 original reproductions completed. Median selected drop 3.16 dB primary and 4.16 wide in training windows, below the full replay criterion of 6 dB. GPU released. Full speech validation follows."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-replay",
+      "title": "Validate the paired pause target on full recordings",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "9/10. Primary median selected drop 3.17 dB, wide 4.17, below 6 dB. Original Whisper 10 and CTC 38 unchanged on 707 words. Worst active speech loss 1.83 dB. Chromium verified 96 recordings."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-power",
+      "title": "Train against the strongest low-frequency pulses",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "120 updates with joint per-frame and total power error. All 96 originals reproduced. 5.55 dB component primary, 5.28 dB wide. GPU 2 released."
+    },
+    {
+      "id": "parity-native-e2-mel-power-replay",
+      "title": "Verify full speech after adding the summed power target",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Primary 9/10. Median selected drop 5.56 dB, under the 6 dB floor. Both transcript checks unchanged on all 707 words. Wide added one Whisper edit. Chromium checked 96 files."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-upper",
+      "title": "Train on the upper quartile of paired pause differences",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "120 updates complete. All 96 original captures matched. Selected window median drop 9.27 dB primary and 11.55 wide. GPU released. Full validation next."
+    },
+    {
+      "id": "parity-native-e2-mel-upper-replay",
+      "title": "Check upper quartile training on continuous speech",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "All 10 validation gates passed. 9.28 dB median selected drop. 0.82 dB summed drop and 0.02 dB full core. 707 reference words, 10 Whisper edits unchanged and CTC 38 to 37. Verified 96 WAVs. Diagnostic panel was reused."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-transfer",
+      "title": "Check transfer of paired pause training after validation",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "8/10. Median selected drop 8.50 dB, all core 0.06, six of 25 peaks quieter. Extra Whisper edit 35 to 36/704 on list 01, unchanged local PCM. CTC 59 unchanged. Heard residual flutter. Withhold."
     },
     {
       "id": "parity-native-e2-mel-laugh-context",
       "title": "Train cue placement and recovery into speech",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 25,
-      "note": "Use human contextual recordings and acoustic cue targets after boundary review. Evaluate cue presence, completeness, unintended restarts, timbre and pitch independently from timing. Retain failures on plain speech."
+      "note": "Acoustic return detector reached 18/46 laughter contexts and 23/46 plain pauses within 160 ms across speakers. Two early on laughs. Validation and heldout closed. Generation remains unqualified."
+    },
+    {
+      "id": "parity-native-e2-mel-voice-return",
+      "title": "Compare sustained speech evidence with the preceding voice",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Training folds 26/46 after laughter and 29/46 plain with 80 ms evidence. Missed all six validation laughter returns, three early. 4/6 plain hits. No access to held group."
+    },
+    {
+      "id": "parity-native-e2-mel-contrast-capture",
+      "title": "Collect matched laughter, speech and expression from ElevenLabs",
+      "status": "done",
+      "estimate_minutes": 12,
+      "note": "252/252 PCM files. Exactly 10,000 requested characters across 42 matched scripts. Provider counter changed from 8524 used to 1476 used during capture. No further requests."
+    },
+    {
+      "id": "parity-native-e2-mel-contrast-label",
+      "title": "Verify lexical anchors and isolate nonverbal intervals",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "252/252 measured by CTC and Whisper. 206 exact on both. 94/112 requested laughs clearly heard by model, 16 uncertain and 2 absent. CPU retries preserved, including prefix recovery. No human ratings."
+    },
+    {
+      "id": "parity-native-e2-mel-contrast-pack",
+      "title": "Build speech and expression training subsets",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "252 verified WAVs, 716.48 s. 1272 eligible onsets, 615 paired voice measurements and 31 laugh returns. Rebuilt archive matched byte for byte, SHA-256 4b7ce6b095c9afd998d503fed12cb27a5c119beba45397b9a5becc4af9a632d5."
+    },
+    {
+      "id": "parity-native-e2-mel-return-mixed",
+      "title": "Measure transfer from verified synthetic laugh returns",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Supplemental 27 synthetic pairs with 16 distinct controls. 26/46 and 29/46 human training fold hits. Validation 0/6 laughter and 3/6 plain. Keep final 20 held pairs sealed. Avoid promotion."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-coverage",
+      "title": "Measure where the low-frequency peak falls relative to the detector",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "20 of 56 eligible maxima selected. 15 after selected eligible frames, 3 before, 18 sites missed. Average site power covered 34.7% and 40.2%. Avoid extending edits across speech."
+    },
+    {
+      "id": "parity-native-e2-mel-return-phonetic",
+      "title": "Distinguish laughter and breath from lexical speech",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Use supported speech starts, measured harmonicity and phonetic evidence to test return timing. Keep the 20 final human pairs sealed until both gates pass."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-peak-train",
+      "title": "Train for peak coverage with explicit speech protection",
+      "status": "planned",
+      "estimate_minutes": 20,
+      "note": "Use training-only gap maxima, including hard negatives near speech. Retain the original full replay and content checks. Require an independent panel before promotion."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",
@@ -5681,7 +5779,7 @@
       "id": "parity-native-e2-contrast-recordings",
       "title": "Collect matched delivery contrasts from ElevenLabs",
       "status": "waiting",
-      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 09:39 PST on December 15 the account had 14 characters available."
+      "note": "Earlier 160-take plan remains unfilled. Separate matched 252-take expression run used 10000 characters. Do not infer spare authorization from provider counter rollover."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

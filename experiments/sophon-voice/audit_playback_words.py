@@ -11,6 +11,24 @@ from training_suite.evals.transcription import word_error_rate
 from training_suite.sophon_speech import LANGUAGES, MARKUP, SAMPLE_RATE
 
 
+def saved_prefix(path, contract, cases):
+    if not path.exists():
+        return []
+    saved = json.loads(path.read_bytes())
+    rows = saved["rows"]
+    if (saved["contract"] != contract or len(rows) > len(cases)
+            or any((r["id"], r["input_sha256"]) != (c["id"], c["waveform_sha256"])
+                   for r, c in zip(rows, cases))):
+        raise ValueError("Word audit checkpoint changed decoder or catalog prefix")
+    return rows
+
+
+def save_prefix(path, contract, rows):
+    pending = path.with_suffix(path.suffix + ".tmp")
+    pending.write_text(json.dumps({"contract": contract, "rows": rows}, allow_nan=False))
+    os.replace(pending, path)
+
+
 def audit(args):
     import ctranslate2
     from faster_whisper import WhisperModel
@@ -34,12 +52,21 @@ def audit(args):
     model = WhisperModel(str(args.asr), device=device, compute_type=precision, cpu_threads=4, local_files_only=True)
     if args.ready:
         args.ready.touch(exist_ok=False)
+    checkpoint = getattr(args, "checkpoint", None)
     rows = []
-    for case in cases:
+    if checkpoint:
+        if device != "cpu" or not args.temperature_zero or args.transcribe_only:
+            raise ValueError("Restartable word clocks require temperature-zero CPU scoring")
+        contract = {"catalog": args.catalog_sha256, "model": args.asr_sha256, "code": sha256(Path(__file__)),
+                    "ctranslate2": ctranslate2.__version__, "precision": precision}
+        rows = saved_prefix(checkpoint, contract, cases)
+    for index, case in enumerate(cases):
         audio = (audio_root / case["file"]).resolve()
         if not audio.is_relative_to(audio_root):
             raise ValueError(f"recorded waveform is outside its playback receipt: {case['id']}")
         verify(audio, case["waveform_sha256"])
+        if index < len(rows):
+            continue
         reference = " ".join(MARKUP.sub("", case["text"]).split())
         language = case.get("language", "en")
         if language not in LANGUAGES:
@@ -60,6 +87,8 @@ def audit(args):
                          else word_error_rate(reference, transcript)),
                      "words": words, "duration_s": case["samples"] / case.get("sample_rate_hz", SAMPLE_RATE),
                      "pcm_arrival_gap_max_ms": case["max_arrival_gap_ms"]})
+        if checkpoint:
+            save_prefix(checkpoint, contract, rows)
         print(f"{case['id']} {transcript!r}", flush=True)
         if args.progress:
             print(f"Whisper recordings {len(rows)}/{len(cases)}", flush=True)
@@ -82,6 +111,7 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--gpu")
     parser.add_argument("--ready", type=Path)
+    parser.add_argument("--checkpoint", type=Path, help="Resume a temperature-zero CPU word audit")
     parser.add_argument("--transcribe-only", action="store_true", help="Record words without claiming reference scores")
     parser.add_argument("--progress", action="store_true", help="Emit stable recording counts for live observation")
     parser.add_argument("--temperature-zero", action="store_true", help="Use beam search without sampled temperature fallback")

@@ -40,6 +40,11 @@ def register(prompts, prompt_sha):
                 raise ValueError(f"Unique cue placement required for {prompt['id']}")
             offset = plain.index(anchor) if anchor else 0
             controlled = plain if cue is None else plain[:offset] + f"[{cue}] " + plain[offset:]
+            if prompt.get("terminal"):
+                if anchor or not cue:
+                    raise ValueError("A terminal cue cannot have a second location")
+                offset = len(plain)
+                controlled = f"{plain} [{cue}]"
             onsets = []
             for word in prompt["onsets"]:
                 indices = [match.start() for match in re.finditer(r"(?<!\w)" + re.escape(word) + r"(?!\w)", plain)]
@@ -93,7 +98,7 @@ def capture(args, client, key, plan):
     write_index(args.out / "capture-subscription-before.json", pre)
     budget = min(args.budget, pre["remaining"])
     rows = plan["rows"]
-    workflow = {"curriculum": "phosphor-voice", "stage": "parity-eleven-synthetic-onset-corpus", "kind": "collection",
+    workflow = {"curriculum": "phosphor-voice", "stage": getattr(args, "stage", "parity-eleven-synthetic-onset-corpus"), "kind": "collection",
                 "title": "Generate labeled Eleven v4 synthetic speech for onset and emotion training",
                 "total": len(rows), "unit": "takes", "resources": [f"path:{args.out}"]}
     count = sum(row["status"] == "captured" for row in attempted.values())
@@ -143,6 +148,7 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", type=Path, required=True)
     cli.add_argument("--prompts-sha256", required=True)
     cli.add_argument("--workflow", default="phosphor-voice-eleven-synthetic-corpus")
+    cli.add_argument("--stage", default="parity-eleven-synthetic-onset-corpus")
     cli.add_argument("--budget", type=int, required=True)
     args = cli.parse_args()
     if args.budget < 1:

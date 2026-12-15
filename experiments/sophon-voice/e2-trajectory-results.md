@@ -915,6 +915,108 @@ For each pause we took the median power level in each band, subtracted the recor
 
 These measurements support separate checks of low flutter and high-frequency energy. They cannot by themselves identify a click, a breath or a valid consonant. Do not use them to label all pause energy as unwanted.
 
+### Paired pause targets on continuous native speech
+
+On December 15, three 120-update fits used the same 64 native training scripts,
+55 windows and 96 target frames. The 39 paired training pauses above set the
+maximum reduction. Quiet targets could only stay level or become quieter. The
+second fit added a penalty on total low-band power in each window. The third
+retained that penalty and used the upper quartile of paired differences for the
+high-energy frames selected by the detector.
+
+Each fit reproduced the original 96 training and validation captures. The full
+replay on the PCIe A100 used the pinned original Sophon Talker, continuous PCM,
+original and zero controls, and primary and wider corrections. CPU Whisper and
+CTC checked all 32 validation scripts (707 words) in each scored arm. These are
+repeated diagnostic panels. Browser verification covered 96 WAVs per panel.
+
+| Primary training target | Median reduction on selected targets | Summed power reduction across targets | Sites with peak at least 3 dB quieter | Validation |
+| --- | ---: | ---: | ---: | --- |
+| Median, 7.88 dB | 3.17 dB | 0.33 dB | 2/31 | 9/10, below 6 dB |
+| Median with power penalty | 5.56 dB | 0.51 dB | 7/31 | 9/10, below 6 dB |
+| Upper quartile, 12.60 dB | 9.28 dB | 0.82 dB | 9/31 | 10/10 |
+
+The third primary fit kept Whisper edits at 10 and changed CTC from 38 to
+37. Median change over the entire gap core was only 0.02 dB. Direct nonblind
+model listening to both versions of clause 07 and list 04 found residual thumps
+and flutter. The 75 Hz peak 80 ms past the selected frames before “patch” was
+inside a protected speech interval. Extending edits there risks changing speech.
+
+On the 32 previously used transfer scripts (704 words), the primary fit passed
+8/10 checks. Selected reduction was 8.50 dB, summed reduction 1.82 dB, median
+core reduction 0.06 dB and 6/25 peaks improved by at least 3 dB. CTC stayed at
+59 edits. Whisper rose from 35 to 36 on list 01, failing both content checks.
+The changed transcript region and its 100 ms margins were identical in the PCM.
+The wide arm added one Whisper and one CTC edit. Neither arm advances.
+
+Across the two panels, the detector selected the original eligible low-band
+maximum at 10/31 and 10/25 pauses. Fifteen peaks came after the last selected
+eligible frame, three before the first, and 18 sites had no selection. Average
+per-site power coverage was 34.7% and 40.2% including misses.
+
+### Conversational laughter and re-entry
+
+The strict AMI search found no usable pairs. ICSI provided 72 pairs on 41
+headset recordings with disjoint speakers and meetings. Each laugh has a plain
+pause on the same microphone with different words. Word boundaries bracket the
+event. Model review of all 46 marked training clips flagged 17 impacts, 15
+distinct chuckles without a flagged impact and 14 uncertain cases. Preserve
+these weak labels for timing work. Do not reconstruct their background noise.
+
+The CPU detector receives the preceding word end. Every 20 ms it predicts
+speech from past audio. It needs a first detection within 160 ms in at least
+half of each class with at most 5% early. The first model hit 18/46 laughs and
+23/46 plain pauses across ten training speaker folds. With a preceding speech
+reference and 80 ms of accumulated evidence, hits rose to 26/46 and 29/46.
+Two validation speakers yielded 0/6 after laughter (three early) and 4/6 plain.
+Two recordings ended only 90 and 180 ms after the annotated return.
+
+An additional run used 27 supported synthetic laughs with 16 distinct controls
+from the first 144 recordings. The ten folds still gave 26/46 and 29/46.
+Validation gave 0/6 after laughter (two early) and 3/6 plain. The final 20
+human pairs from five other speakers remain unscored. This experiment trained
+a timing detector only. The synthesis model has no new laughter qualification.
+
+### Matched ElevenLabs expression corpus
+
+The three new Eleven v4 batches used 10,000 requested characters. All 252 requests
+returned distinct original 24 kHz mono PCM16 WAVs totaling 716.48 seconds. The
+subscription counter dropped during collection. The last snapshot showed
+1,476 used and 8,524 available. We stopped at the planned character budget. The
+provider counter alone cannot establish a billing total across that change.
+
+Jessica and George each read 42 scripts with a plain control and two directions.
+The 168 comparisons include 112 requested laughs, 12 breaths, eight sighs, eight
+intimate or whispered readings, eight smiles, and four each for anger, fear,
+relief, sadness and teasing. Each take received a shuffled model listening
+review with the requested cue hidden. Of 112 requested laughs, 94 had distinct
+laughter, 16 were ambiguous and two had none. None of 84 plain readings had a
+distinct laugh. One was ambiguous. Five other expressive takes contained a
+laugh, including three requested smiles. These observations are model judgments.
+No human strength ratings were collected.
+
+The two CPU clocks agreed exactly with the intended words in 206/252 takes.
+After two interrupted extraction jobs, a later interruption and a restart from
+four saved records, all inputs had both clocks. The archive preserves all
+misses, original timings, strength requests, hearing notes, pitch, harmonicity,
+spectral contours and word attacks. Its three separately balanced tasks are
+
+| Task | Eligible | Script families |
+| --- | ---: | ---: |
+| Word onsets with both timings and exact transcripts | 1,272/1,656 | 42 |
+| Same-word changes in pitch and harmonicity | 615/1,104 | 37 |
+| Internal laughter followed by supported speech | 31/168 comparisons | 13 |
+
+The return set covers 18 George and 13 Jessica comparisons. Its denominator
+includes other delivery directions, opening and ending cues, ambiguous events
+and failed timings. All 261 archive entries were accounted for, all original
+audio matched byte for byte and each task's weights sum to one with equal
+mass per eligible family. A rebuild from the pinned inputs reproduced the archive byte for byte. See the [reproduction instructions](presentation/README.md#build-matched-laughter-return-and-expression-training-data).
+
+An earlier single George recording used 13 characters on the prior allowance.
+It contains a chuckle and “Wow!” but the two transcripts disagree. Keep it
+separate with zero timing weight. It is outside the 252 recordings above.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -993,6 +1095,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-speech-shape.jGqA2O/step` | `registration.sha256`, `render-evidence.sha256`, `score/endings.json` SHA-256 `86fc4417af8b48ecc8f42102415a1a2061c9b31080a7d9f71cd92643c86c3151`, `tails.json`, `report/index.html` and `report-check.json`. |
 | `e2-speech-shape.jGqA2O/audition` | `playlist.json`, `evidence.sha256`, `play.log`, `compared.json`, `cue-plan.json`, `cue-notes.json`, `cue-audit.json` SHA-256 `7c6b9e0208c13db8e0746ff8e3854344adbd5bdd7f2e9dceacd79d5e351e3b96` and `cue-repeat.json`. |
 | `e2-speech-shape.jGqA2O/gap` | `plan.json`, `labels.json`, `anchored.json` SHA-256 `8f059d3259e5e2fa832c60e62fac73a6c1f8440da1c4aa8073824fd25c6a73e0`, `anchored-repeat.json` and `tests/test-full.log`. |
+| `laugh-return.DVVtoS/contrasts` | `expression-returns.tar.gz`, 29,175,456 bytes, SHA-256 `4b7ce6b095c9afd998d503fed12cb27a5c119beba45397b9a5becc4af9a632d5`, `expression-returns-pins.json`, `readback.json`. The earlier 144-take `trial.tar.gz` overlaps this archive. Never sum the two. |
+| `laugh-return.DVVtoS` | `eleven-short.tar.gz`, `register-check.json`, `icsi-plan.json`, `audio/labels.json` (SHA-256 `32673b1587b5db93fbb494785e547e9415a05408f4b657bedb974b766d19f942`), `training-review.json`, `validation-listening.json`, `return/fit.json`, `reference/fit.json`, `augmented/fit.json` |
+| `laugh-return.DVVtoS/{paired,energy,upper}` | `pause-plan.json`, `fit/fit.json`, `validation-summary.json` and `validation-report/index.html`. The upper quartile trial also has `held-summary.json`, `held-report/index.html`, both peak audits, `heard.json` and `peak-context.json`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

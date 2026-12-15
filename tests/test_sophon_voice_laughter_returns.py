@@ -1,0 +1,259 @@
+from collections import Counter
+import sys
+from pathlib import Path
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice")
+)
+import fit_pause_spectrum as pause
+import register_laughter_returns as registration
+import extract_laughter_returns as extraction
+import fit_laughter_return as detector
+import plan_expression_returns as plan
+import package_expression_returns as pack
+
+
+def test_distinct_controls_and_total_spending_limit():
+    requests = []
+    for g in plan.SCRIPTS:
+        prompts = plan.prompts({"george": "one", "jessica": "two"}, g)
+        requests.extend(plan.register(prompts, None)["rows"])
+    assert len({r["id"] for r in requests}) == len(requests) == 252
+    assert sum(r["estimated_characters"] for r in requests) == 10000
+    assert set(Counter((r["speaker"], r["text"]) for r in requests).values()) == {3}
+    for r in requests:
+        cue = r["requested_cue"]
+        payload = r["payload"]["text"]
+        if cue:
+            i = r["cue_character_index"]
+            assert payload.split("[")[0].rstrip() == r["text"][:i].rstrip()
+            assert payload.split("]")[1].lstrip() == r["text"][i:]
+        else:
+            assert payload == r["text"]
+
+
+def test_terminal_and_internal_are_mutually_exclusive():
+    p = plan.prompts({"george": "one", "jessica": "two"}, "returns", 1)
+    p["prompts"][1]["terminal"] = True
+    with pytest.raises(ValueError, match="terminal"):
+        plan.register(p, None)
+
+
+def take(cue):
+    return dict(
+        id=cue or "control",
+        requested_cue=cue,
+        requested_style="laugh" if cue else "neutral",
+        sha256=cue or "plain",
+        text="Yes. Sure.",
+        speaker="a",
+        script_family="b",
+        provider_voice_id="v",
+        words=[
+            dict(alignment=dict(ctc=dict(start_s=0.1, end_s=0.4))),
+            dict(alignment=dict(ctc=dict(start_s=0.8, end_s=1.0))),
+        ],
+        cue_character_index=5,
+        samples=36000,
+        lexical_exact_both=True,
+        listening=dict(heard="present" if cue else "absent"),
+    )
+
+
+def test_pairing_requires_audible_laughter_and_independent_timings():
+    a, b = take(None), take("laughs")
+    assert pack.pair(a, b)["excluded"] == []
+    assert pack.bracket(b, 1) == [9600, 19200]
+    assert pack.bracket(b, 0) == [0, 2400]
+    assert pack.bracket(b, 2) == [24000, 36000]
+    for index in [0, len(b["text"])]:
+        assert (
+            "placement" in pack.pair(a, dict(b, cue_character_index=index))["excluded"]
+        )
+    with pytest.raises(ValueError, match="same speaker"):
+        pack.pair(a, dict(b, speaker="other"))
+    b["listening"]["heard"] = "uncertain"
+    a["words"][1]["alignment"] = None
+    b["lexical_exact_both"] = False
+    assert set(pack.pair(a, b)["excluded"]) == {
+        "listening",
+        "plain_timing",
+        "directed_transcript",
+    }
+
+
+def test_nested_intervals_and_touching_endpoints():
+    other = registration.overlap_index([(0, 8), [1, 3], (2, 5), [10, 12]])
+    assert registration.blocked((7, 9), other)
+    assert not registration.blocked([8, 10], other)
+
+
+def context(i, label, start, annotation):
+    return dict(
+        label=label,
+        id=i,
+        event_id=i,
+        annotation=annotation,
+        following=1,
+        speaker="voice",
+        track="mic",
+        track_sha256="pin",
+        meeting="t",
+        source_interval_s=[start, start + 2],
+        gap_s=[start + 0.5, start + 1],
+        speech=[
+            dict(interval_s=[start, start + 0.5]),
+            dict(interval_s=[start + 1, start + 2]),
+        ],
+    )
+
+
+def test_disjoint_matched_pairs_and_publisher_alignment():
+    a, b = (
+        context("a", "laughter", 0, "nice day"),
+        context("b", "plain", 2, "good luck"),
+    )
+    pool = dict(heldout=[], validation=[], train=[a, b])
+    assert not registration.select(pool, {("good", "luck")})
+    rows = registration.select(pool, set())
+    assert len(rows) == 2
+    extraction.validate(rows)
+    with pytest.raises(ValueError, match="crossover"):
+        extraction.validate([rows[0], dict(rows[1], split="validation")])
+    with pytest.raises(ValueError, match="context"):
+        extraction.validate([rows[0], dict(rows[1], gap_s=[2.4, 3])])
+    assert not registration.select(dict(pool, train=[a, dict(b, track="mic2")]), set())
+
+
+@pytest.mark.parametrize("preceding", [True, False])
+def test_causal_features_do_not_see_the_suffix(preceding):
+    x = np.random.default_rng(79).normal(size=12000)
+    ticks = np.arange(4480, 10000, 320)
+    result = detector.features(x, ticks, preceding=preceding)
+    x[ticks[6] :] = 0
+    np.testing.assert_array_equal(
+        result[:7], detector.features(x, ticks, preceding=preceding)[:7]
+    )
+    with pytest.raises(ValueError):
+        detector.features(x, np.array([320]))
+
+
+def test_first_detection_cannot_hide_an_early_trigger():
+    p = dict(maximum_delay_ms=160, early=0.05, recall=0.5, persistence=[1, 2])
+    scores = [np.array([1.0, 1.0, 1.0]), np.array([0.0, 1.0, 1.0])]
+    rows = [
+        dict(id=s, label=s, elapsed=np.array([320, 3200, 3520]), onset=640)
+        for s in ["laughter", "plain"]
+    ]
+    result = detector.measure(rows, scores, 1, p)
+    assert [v["outcome"] for v in result["rows"]] == ["early", "hit"]
+    assert not result["safe"]
+    np.testing.assert_array_equal(detector.sustained(scores, 2)[1], [0, 0.5, 1])
+    best, _ = detector.choose(rows, scores, p)
+    assert best["passes"] and best["width"] == 2
+
+
+def test_reduce_only_excess_and_do_not_optimize_unselected_speech():
+    x = torch.tensor([[-80.0, -30.0, -34.0], [-26.0, -30.0, -55.0]], requires_grad=True)
+    target = pause.reduction_target(x.detach(), -40.0, 8.0)
+    assert target[0].tolist() == [-80.0, -38.0, -40.0]
+    mask = torch.tensor([[False, True, False], [False, False, False]])
+    loss = pause.pooled_gap_error(x, target, mask)
+    assert loss.item() == pytest.approx((8 / 12) ** 2)
+    loss.backward()
+    assert (x.grad != 0).tolist() == mask.tolist()
+    assert pause.pooled_gap_error(x, x, mask).item() == 0
+
+
+def test_only_paired_training_text_enters_targets(monkeypatch):
+    source = dict(labels="path", sha256="pin", sites=3)
+    p = dict(paired_gaps=source, joined=True, relative_speech=True)
+    r = dict(
+        text="hello world",
+        shared=[0, 1, 2],
+        contrasts=[dict(index=i, difference=dict(low=3 * i)) for i in range(3)],
+    )
+    monkeypatch.setattr(pause, "read_pinned", lambda *_: dict(rows=[r]))
+    monkeypatch.setattr(
+        pause, "rows_for", lambda _, split: {0: dict(tagged_text=split)}
+    )
+    assert pause.paired_reduction(p) == 3
+    source["quantile"] = 0.75
+    assert pause.paired_reduction(p) == 4.5
+    r["text"] = "held!"
+    with pytest.raises(ValueError, match="overlaps"):
+        pause.paired_reduction(p)
+
+
+def test_resuming_audit_requires_unchanged_inputs(tmp_path):
+    from audit_playback_words import save_prefix, saved_prefix
+
+    out = tmp_path / "first.json"
+    contract = dict(catalog="c", model="m", code="original")
+    cases = [dict(id="a", waveform_sha256="hash"), dict(id="b", waveform_sha256="next")]
+    rows = [dict(id="a", input_sha256="hash")]
+    assert saved_prefix(out, contract, cases) == []
+    save_prefix(out, contract, rows)
+    assert saved_prefix(out, contract, cases) == rows
+    with pytest.raises(ValueError, match="changed"):
+        saved_prefix(out, dict(contract, model="other"), cases)
+    with pytest.raises(ValueError, match="changed"):
+        saved_prefix(out, contract, cases[::-1])
+    with pytest.raises(ValueError, match="changed"):
+        saved_prefix(out, contract, [])
+
+
+def test_paired_voice_targets_require_observed_pitch_and_clear_lexical_content():
+    p = dict(id="b", plain="a", family="f", following=1)
+    w = dict(
+        index=1,
+        word="hello",
+        voice=dict(median_f0_hz=200, hnr_median_db=15),
+        excluded=[],
+    )
+    v = dict(w, voice=dict(median_f0_hz=100, hnr_median_db=20))
+    rows = pack.contrasts([p], {"a": [v], "b": [w]})
+    assert rows[0]["paired_weight"] == 1
+    assert rows[0]["pitch_delta_st"] == 12
+    assert rows[0]["hnr_delta_db"] == -5
+    assert rows[0]["relative_word"] == 0
+    for missing in (dict(w, voice=None), dict(w, excluded=["transcript"])):
+        assert not pack.contrasts([p], {"a": [v], "b": [missing]})[0]["paired_weight"]
+    with pytest.raises(ValueError, match="pairing"):
+        pack.contrasts([p], {"a": [v], "b": [dict(w, word="hi")]})
+
+
+def test_missing_training_classes_in_short_pause_fail_before_weighting():
+    with pytest.raises(ValueError, match="Missing return"):
+        detector.record({}, np.zeros(1600), 1000, 1300, True)
+
+
+def test_peak_coverage_separates_late_peaks_early_peaks_and_missed_sites():
+    from audit_pause_peak_coverage import account
+
+    ref = dict(target=np.ones(8, dtype=bool), sites=np.repeat(np.arange(4), 2))
+    rows = account(
+        ref,
+        np.array([-40.0, -30.0, -30.0, -40.0, -30.0, -30.0, -40.0, -30.0]),
+        [0, 3, 4],
+    )
+    assert [r["relation"] for r in rows] == [
+        "after",
+        "before",
+        "covered",
+        "missed_site",
+    ]
+    assert rows[0]["selected_power_fraction"] == pytest.approx(1 / 11)
+    assert rows[1]["peak_minus_last_selected_ms"] == -20
+    assert rows[2]["selected_power_fraction"] == 0.5
+    assert rows[3]["selected_power_fraction"] == 0
+
+
+def test_mismatched_archive_rejected_before_training(tmp_path):
+    path = tmp_path / "archive"
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Changed expression"):
+        detector.supplement(dict(archive=path, sha256="wrong"), [], True)

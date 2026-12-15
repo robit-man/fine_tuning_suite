@@ -278,6 +278,14 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
                 }
             )
     d = score["detection"]
+    if "paired_gaps" in plan:
+        setup.append(
+            {
+                "label": "Training target",
+                "value": f"Up to {fit['paired_reduction_db']:.2f} dB less low-frequency energy "
+                f"from {plan['paired_gaps']['sites']} matched pauses relative to each speaker's speech.",
+            }
+        )
     for key in ("speech", "outside"):
         t = d[key]
         setup.append(

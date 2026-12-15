@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import fit_pause_cursor
 import numpy as np
 import torch
-from audit_opening_breath import digest, read_pinned, write_json
+from audit_opening_breath import digest, read_pinned, words, write_json
 from audit_pause_context import read_clip
 from fit_opening_acoustics import engine_for
 from fit_opening_codes import reserve_device
@@ -113,7 +113,53 @@ def relative_error(prediction, teacher, speech, original_db):
     return (ratio * speech).amax(dim=1).mean()
 
 
-def loss_for(audio, teacher, positive, speech, target, *, joined=False, relative_speech=False):
+def paired_reduction(plan):
+    """Estimate typical excess over a paired speaker's own speech level on training only."""
+    source = plan["paired_gaps"]
+    data = read_pinned(Path(source["labels"]), source["sha256"])
+    if not plan.get("joined") or not plan.get("relative_speech"):
+        raise ValueError("Paired targets require the full speech guard")
+    reserved = {
+        tuple(words(r["tagged_text"]))
+        for split in ("validation", "held")
+        for r in rows_for(plan, split).values()
+    }
+    values = []
+    for r in data["rows"]:
+        if tuple(words(r["text"])) in reserved:
+            raise ValueError("Paired gap text overlaps the evaluation")
+        if [g["index"] for g in r["contrasts"]] != sorted(set(r["shared"])):
+            raise ValueError("Unpaired response")
+        values.extend(g["difference"]["low"] for g in r["contrasts"])
+    if len(values) != source["sites"] or not values or not np.isfinite(values).all():
+        raise ValueError("Missing paired spectral measurements")
+    quantile = source.get("quantile", 0.5)
+    if quantile not in (0.5, 0.75):
+        raise ValueError("Unsupported paired training quantile")
+    delta = float(np.quantile(values, quantile))
+    if not 0 < delta <= 30:
+        raise ValueError("Invalid paired gap difference")
+    return delta
+
+
+def reduction_target(original, floor, reduction_db):
+    """Reduce only excess energy. Never raise quiet frames to the training reference."""
+    return original - (original - floor).clamp(0, reduction_db)
+
+
+def pooled_gap_error(predicted, target, mask):
+    """Match summed low-band power, so a few strong pulses cannot hide among quiet frames."""
+    def db_total(levels):
+        power = torch.pow(10.0, levels / 10)
+        return 10 * (power * mask).sum(dim=1).clamp_min(1e-12).log10()
+
+    active = mask.any(dim=1)
+    error = ((db_total(predicted) - db_total(target)) / 12).square()
+    return (error * active).sum() / active.sum().clamp_min(1)
+
+
+def loss_for(audio, teacher, positive, speech, target, *, joined=False, relative_speech=False,
+             reduction_db=None, pooled=False):
     if relative_speech and not joined:
         raise ValueError("Relative waveform loss needs adjacent emissions")
     if joined:
@@ -139,8 +185,14 @@ def loss_for(audio, teacher, positive, speech, target, *, joined=False, relative
         penalty = audio.new_zeros(())
     wanted = positive
     guard = speech
+    if reduction_db is not None:
+        target = reduction_target(truth[0], target, reduction_db)
     error = ((pred[0] - target) / 12).square()
     loss = (error * wanted).sum() / wanted.sum().clamp_min(1)
+    if pooled:
+        if reduction_db is None or not joined or not relative_speech:
+            raise ValueError("The power objective requires paired targets and protected speech")
+        loss = loss + pooled_gap_error(pred[0], target, wanted)
     weight = 1 + guard.float() * 4
     for i in range(3):
         keep = weight * (~wanted) if i == 0 else weight
@@ -287,6 +339,7 @@ def run(args):
     reserve_device(args.gpu, args.memory_mib)
     plan = read_pinned(args.plan, args.plan_sha256)
     det = detector(args.plan.parent, plan)
+    reduction_db = paired_reduction(plan) if "paired_gaps" in plan else None
     torch.manual_seed(plan["seed"])
     engine, core = engine_for(args, read_pinned(args.audit, plan["audit"]))
     args.out.mkdir(mode=0o700)
@@ -322,6 +375,8 @@ def run(args):
                 plan["level"],
                 joined=joined,
                 relative_speech=plan.get("relative_speech", False),
+                reduction_db=reduction_db,
+                pooled=plan.get("pooled_power", False),
             )
             if not loss.isfinite():
                 raise ValueError("Nonfinite loss")
@@ -347,6 +402,7 @@ def run(args):
             "weights": weights,
             "stats": stats,
             "training_windows": len(x[0]),
+            "paired_reduction_db": reduction_db,
             "training_targets": int(x[3].sum()),
             "validation_windows": len(val[0]),
             "exact_sources": 96,

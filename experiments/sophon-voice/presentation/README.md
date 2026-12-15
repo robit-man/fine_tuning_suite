@@ -302,6 +302,61 @@ Listen to the complete plain and requested examples. Record whether the laugh oc
 
 For paired pause coverage, run [paired_gap_inventory.py](../paired_gap_inventory.py) with `--plan`, `--plan-sha256` and a fresh `--out`. Pin the paired archive, Whisper evidence, diagnostic texts and separate ElevenLabs label manifest. Use only shared sites with both neighboring words supported on both clocks. Compare each band's median relative to that recording's protected speech level. Keep unmatched examples, denominator counts and speaker coverage. These labels describe the acoustics and cannot establish whether an event was intentional.
 
+### Build matched laughter, return and expression training data
+
+Use [plan_expression_returns.py](../plan_expression_returns.py) to prepare the
+`returns`, `contrasts` and `extension` groups. Supply `--source` pointing at
+`eleven_texture_prompts.json`, its `--source-sha256`, the `--group` and a new
+`--out`. The command is offline and prints the number of requests and characters.
+Each family has two voices and three readings per voice. The groups use 5,862,
+2,960 and 1,178 characters. Check the combined amount against the operator's
+authorized budget before sending any requests. Account counters can change
+during a run. Do not automatically spend an apparent replenishment.
+
+1. For authorized collection, run [capture_eleven_texture_corpus.py](../capture_eleven_texture_corpus.py)
+   once per batch with pinned prompts, a restricted credential file outside the
+   receipts, the batch budget, a distinct workflow and the current curriculum stage.
+   Keep each attempt journal, including requests whose completion is unknown.
+   A fresh download or resynthesis is unnecessary for any downstream stage.
+2. Shuffle the original WAVs before model review and hide prompt labels. Write
+   `listening.json` as a list with `id`, original `sha256`, `heard` for distinct
+   laughter (`present`, `absent`, `uncertain`) and a short `note`. Preserve apparent
+   breaths, truncation and laughs under other directions. Separate these impressions
+   from human listening results and the requested strength.
+3. Use [label_eleven_texture_corpus.py](../label_eleven_texture_corpus.py) to stage
+   and label every WAV with CPU CTC word offsets and temperature-zero Whisper.
+   For long CPU runs, pass `--checkpoint` to [audit_playback_words.py](../audit_playback_words.py)
+   and resume the identical catalog if interrupted. Keep all failures visible in
+   the observatory. Verify the source, decoder and output hashes before admission.
+4. For each batch directory, record SHA-256 digests of the `request-plan`,
+   `corpus`, `listening` and `labeled-corpus` JSON files. Use each filename stem
+   as its key under the batch name in a single manifest alongside the directories.
+   Run [package_expression_returns.py](../package_expression_returns.py) with
+   `--manifest`, `--manifest-sha256` and a fresh `--out` archive. Include the
+   Praat metrics environment (Parselmouth 0.4.6 for this run). Verify every member
+   against `CONTENTS.sha256`, the three weight sums, and all exclusion counts.
+   Share aggregate counts only unless the audio itself is approved for sharing.
+5. Keep all variations of each script in training. The word, paired prosody and
+   return weights have different denominators. Preserve zero-weight examples and
+   never treat an uncertain cue or an unsupported clock as evidence of silence.
+
+For human speech, run [register_laughter_returns.py](../register_laughter_returns.py)
+with a pinned source plan and preserve empty inventories. Run
+[extract_laughter_returns.py](../extract_laughter_returns.py) with the resulting
+plan and `--base` pointing at the parent of the original headset directory.
+Both commands take `--plan`, `--plan-sha256` and a fresh `--out`. For the
+[return detector](../fit_laughter_return.py), pin the extracted labels and any
+training supplement. Hold out speakers during calibration. Open each subsequent
+group only when both classes meet the timing and early-trigger gates. A successful
+detector would still need a separate continuous-PCM generation test.
+
+For pause training use only the paired training distribution. Report detector
+coverage alongside selected-frame reduction. Run [audit_pause_peak_coverage.py](../audit_pause_peak_coverage.py)
+with `--root` pointing at the fit directory, `--split`, `--decision-sha256` and
+`--out` for each completed replay. Include completely missed sites and peaks
+outside the selected frames. Inspect protected speech before proposing any
+extension of the correction across a boundary.
+
 ### Verify spoken content during acoustic training
 
 Use a frozen speech encoder independent of both qualification recognizers. For the December 15 experiment, `content-plan.json` pins the W2V-BERT snapshot revision, SHA-256 digests of its filterbank configuration, model configuration and safetensors, training panel, initializer and attack prior. It specifies layers 8 and 16 with weight 0.6. Run `e2_content.py` against the stock training receipt before GPU admission. This compares every differentiable filterbank to the encoder's supplied implementation. A 100 ms shift of one training utterance verifies that the encoder remains frozen while passing a gradient back to the input waveform. Keep `verified.json` and its digest with the plan.

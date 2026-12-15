@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 999,
+  "revision": 1010,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4784,9 +4784,51 @@
     {
       "id": "parity-native-e2-startup-response",
       "title": "Separate the decoder startup response from repeated mel structure",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Test whether the same onset appears with quiet measured mels and after a longer acoustic history. Keep the original excitation route and exact PCM guard. Audit the rise from 40 to 80 ms against real consonant timing before another fit."
+      "note": "All 504 windows rendered and 56/56 controls matched. Adding 800 ms of prior mel history leaves the pickup. With the same excitation the 40–80 ms median was −40 dBFS for two measured quiet frames and −84 for three. First native word support can begin at 60 ms. Test a learned, timing-protected third frame."
+    },
+    {
+      "id": "parity-native-e2-rise-fit",
+      "title": "Learn the transition into the first word with frozen native excitation",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "160 steps with the original excitation. All 72 native openings exact. The energy and spectrum candidate lowered median 40–80 ms on 32 validation clips from −33.66 to −64.01 dBFS. Protected-bin mean absolute change 1.86 dB. Full word clocks pending."
+    },
+    {
+      "id": "parity-native-e2-rise-replay",
+      "title": "Replay the learned transition on 68 native recordings",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "272/272 native renders complete. All 68 original waveforms, zero controls and pitch and excitation traces matched. The two fitted arms reproduce every sample after 500 ms. Three conspicuous endings also occur in stock."
+    },
+    {
+      "id": "parity-native-e2-rise-corpus",
+      "title": "Package original ElevenLabs audio with the measured transition targets",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "Reproduced the archive byte for byte. It includes all 23 original 24 kHz WAVs, 130 word records, 102 supervised transitions and 221 supported quiet bins out of 368. All target values match training. Balance 14 characters, shortest pending request 24."
+    },
+    {
+      "id": "parity-native-e2-rise-score",
+      "title": "Score the transition with both clocks and review original audio",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "Both fits passed 8/11 on 68 cases with 703 words. Primary CTC edits 70 to 68, Whisper 29 to 15, but 2 new first-word alignment misses, 5 individual regressions and 0.580 correlation vs 0.245 limit. 22/28 largest rises at 80 ms. All 204 report WAVs verified in Chromium."
+    },
+    {
+      "id": "parity-native-e2-motion-fit",
+      "title": "Learn the natural rise into speech on matched first words",
+      "estimate_minutes": 6,
+      "status": "failed",
+      "note": "After the first attempt stopped on interpolation before any updates, 140 tests passed. Retry finished 200 steps. Both models passed 4/5 validation checks. Primary median rise 6.81 dB, peak concentration 6/32 and 1.56 dB protected error. Correlation 0.780 across 484 pairs vs 0.213 ceiling. No replay or deployment."
+    },
+    {
+      "id": "parity-native-e2-shared-spectrum",
+      "title": "Locate the residual opening signal by frequency and time",
+      "estimate_minutes": 2,
+      "status": "done",
+      "note": "Full 40 ms cross-power decomposition. Principal positive bins 425 Hz stock and 900 Hz joint. 250–1000 Hz contributes 0.281 to joint mean correlation of 0.581. Human training first-window mean 0.99999 dominated by <250 Hz. Keep speech timing separate from the background signal."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

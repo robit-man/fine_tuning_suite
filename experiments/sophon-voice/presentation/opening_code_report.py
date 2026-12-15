@@ -37,11 +37,14 @@ def prepare(root, pin, date, hardware):
     score = read("score", "decision.json", "Word clocks and opening profile", pin)
     renders = read("audio", "replay/renders.json", "Scheduled replay", score["render_sha256"])
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
-    acoustic = plan.get("kind") == "opening_acoustics_v1"
+    rise = plan.get("kind") == "opening_rise_v1"
+    acoustic = rise or plan.get("kind") == "opening_acoustics_v1"
     arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
+    if rise:
+        arms = {"stock": "Original Talker", "joint": "Energy and spectrum", "level": "Energy only"}
     names = dict(GATES)
     carry = "excitation" in score
-    if carry != ("excitation_plan_sha256" in renders):
+    if (rise and not carry) or carry != ("excitation_plan_sha256" in renders):
         raise ValueError("Excitation observation missing")
     if carry:
         pin = score["excitation"]["pin"]
@@ -194,6 +197,15 @@ def prepare(root, pin, date, hardware):
     if carry:
         title = "Phosphor · Preserving the original pitch during opening correction"
         intervention = "The original mel input drives the pitch predictor. Only the decoder receives the learned opening. Compare the first consonant and any sound before it."
+    method = (
+        "Two models trained on the same separate scripts through frozen HiFT. Compare the joint pitch and level objective with the level objective alone."
+        if acoustic
+        else "One offset learned on separate native training scripts. Compare the localized input with the full first-vector offset."
+    )
+    if rise:
+        title = "Phosphor · The transition into the first word"
+        intervention = "The decoder receives three learned acoustic frames. The original pitch and excitation drive both candidates. Listen for an extra syllable, a click or a clipped consonant."
+        method = "Both models learn the 5 ms energy curve from quiet training recordings. The primary model also learns six spectral bands. Training protects native audio from 20 ms before the first aligned word or 80 ms, whichever comes first."
     return {
         "schema": 1,
         "date": date,
@@ -210,9 +222,7 @@ def prepare(root, pin, date, hardware):
             "examples": examples,
         },
         "method": [
-            "Two models trained on the same separate scripts through frozen HiFT. Compare the joint pitch and level objective with the level objective alone."
-            if acoustic
-            else "One offset learned on separate native training scripts. Compare the localized input with the full first-vector offset.",
+            method,
             "Review each word clock and listen for altered consonants and unintended sounds before or after speech.",
             "Only recordings with a supported first and final word can contribute to the trailing activity comparison.",
         ],

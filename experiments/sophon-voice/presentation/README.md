@@ -281,6 +281,24 @@ For the opening comparison, retain the original plan and fitted checkpoints. Pin
 
 To isolate the vocoder, run `probe_opening_excitation.py` under a separate lease, passing the original `--plan`, `--model`, `--audit`, `--upstream`, `--gpu`, `--memory-mib`, a fresh `--out` and `--source-plan-sha256` for the sibling `source-plan.json`. Pin the just-verified replay and both controls. Verify all first-window identities before interpreting the source removals. These deliberately incomplete vocoder inputs are diagnostic only. Keep them out of listening comparisons and training.
 
+### Audit and train the transition into the first word
+
+Use `e2-startup-response.pcuDw3/response-plan.json` as the diagnostic example. Pin the acoustic fit in `parent-fit/`, the earlier source probe, the training manifest, the original plan and both frontend files. Under a scoped lease run `probe_startup_response.py` with the original decoder arguments and `--response-plan-sha256`. Compare cold starts, 40 frames of silence features and 40 repeats of the first frame. Preserve the original excitation from sample zero. Report the number of supported pairs even when it is zero. The histories and measured-feature replacements serve only to identify the source of artifacts.
+
+Use `e2-learned-rise.JJu0dk/plan.json` for the three-frame training comparison. Pin the training and validation speakers separately and exclude all synthetic and replay scripts. Run `fit_opening_rise.py` with the same arguments as the two-frame fit. Require exact reconstruction of every training window. The first candidate learns a short energy envelope and the primary adds six spectral bands. Compare their held-out energy, speech preservation and full native replays. Require the original excitation protocol for every replay. Pin the preceding replay, plan and fit in the new plan and the current model digests in the excitation protocol. Recheck pitch, source and stock PCM against the preceding render, then apply all eleven checks.
+
+Rebuild the portable training archive from the extracted transition corpus on CPU. Use an empty output path.
+
+```bash
+python package_eleven_rise.py --corpus EXTRACTED_TRANSITIONS --manifest-sha256 INPUT_MANIFEST_PIN \
+  --codes RUN/codes.json --plan RUN/plan.json --plan-sha256 PLAN_PIN \
+  --fit RUN/fit/fit.json --fit-sha256 FIT_PIN --out RUN/eleven-v4-rise.tar.gz
+```
+
+Extract to a new directory and verify `CONTENTS.sha256` and `rise-input.sha256` from that directory. Keep the original words, delivery observations, transition labels and exclusions. Report eligible bins and unique recordings separately. Check the hashes of two independently built archives. No human training audio or rendered evaluation output belongs in this archive.
+
+Review complete original-level audio and measure the largest adjacent change in 5 ms RMS between 35 and 110 ms. Report its median magnitude and the histogram of peak times. A quiet first window can hide a sudden rise one frame later. For the paired motion experiment, generate `motion.json` using `fit_opening_motion.labels(plan)` and the pinned same-script human recordings. Pin the labels and trainer in the plan before running `fit_opening_motion.py`. Check the separate validation cohort for opening level, repeated signal, concentration of rise times, median jump and protected energy. Keep rejected arms in the evidence and reserve the full recognition and listening pipeline for qualifying fits.
+
 ### Evaluate learned speech endings
 
 Train `fit_terminal_readiness.py` with the pinned human endpoint plan, tokenizer, prior punctuation fit and digest, registered cadence archive and every `--exclude PANEL SHA`, including the paired synthetic texts. Use `--objective binary` or `--objective remaining_time`. Record four speaker folds, full fit, validation counts, exclusions and first eligible decisions. Reject any early decision or zero coverage at any stage. A timing pass admits only a native replay.

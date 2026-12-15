@@ -23,7 +23,8 @@ def corrected(engine, model, strength, protected):
     class Render(engine.Render):
         def after_mel(self, mel, fin):
             if self.mel_cum is None and not fin and not protected:
-                self.original_start = mel[:, :, :2].clone()
+                width = getattr(model, "prefix_frames", 2)
+                self.original_start = mel[:, :, :width].clone()
                 mel = model(mel, strength)
             return super().after_mel(mel, fin)
 
@@ -37,11 +38,13 @@ def original_pitch_input(features, windows):
     value = features.clone()
     for i, (renderer, offset, _) in enumerate(windows):
         original = getattr(renderer, "original_start", None)
-        if original is None or offset >= 2:
+        if original is None:
             continue
-        if offset < 0 or original.shape != (1, features.shape[1], 2):
+        width = original.shape[-1]
+        if offset < 0 or width not in (2, 3) or original.shape != (1, features.shape[1], width):
             raise ValueError("Invalid native pitch window")
-        value[i, :, : 2 - offset] = original[0, :, offset:]
+        if offset < width:
+            value[i, :, : width - offset] = original[0, :, offset:]
     return value
 
 
@@ -109,11 +112,25 @@ def run(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     audit = read_pinned(args.audit, plan["audit"])
+    rise = plan["kind"] == "opening_rise_v1"
+    model_type = OpeningAcoustics
+    trainer = Path(fit_module.__file__)
+    if rise:
+        from fit_opening_rise import OpeningRise
+
+        model_type = OpeningRise
+        trainer = trainer.with_name("fit_opening_rise.py")
+        if (
+            not args.excitation_plan_sha256
+            or plan["prefix_frames"] != model_type.prefix_frames
+            or fit["decoder_code_sha256"] != digest(trainer.with_name("probe_startup_response.py"))
+        ):
+            raise ValueError("Unverified rise decoder or missing excitation control")
     if (
         fit["plan_sha256"] != args.plan_sha256
-        or plan["kind"] != "opening_acoustics_v1"
+        or (not rise and plan["kind"] != "opening_acoustics_v1")
         or plan["primary"] != "joint"
-        or fit["training_code_sha256"] != digest(Path(fit_module.__file__))
+        or fit["training_code_sha256"] != digest(trainer)
     ):
         raise ValueError("Changed source or fit")
     trace = args.excitation_plan_sha256 is not None
@@ -125,6 +142,7 @@ def run(args):
             or protocol["fit_sha256"] != args.fit_sha256
             or protocol["plan_sha256"] != args.plan_sha256
             or protocol["preserve_after_ms"] != 500
+            or (rise and protocol["previous_render_sha256"] != plan["parent_render"])
         ):
             raise ValueError("Unregistered excitation comparison")
     models = {}
@@ -132,7 +150,7 @@ def run(args):
         path = args.fit / f"{name}.safetensors"
         if digest(path) != fit["weights"][name]:
             raise ValueError("Changed acoustic weights")
-        model = OpeningAcoustics()
+        model = model_type()
         model.load_state_dict(load_file(path))
         if not all(p.isfinite().all() for p in model.parameters()):
             raise ValueError("Invalid parameters")

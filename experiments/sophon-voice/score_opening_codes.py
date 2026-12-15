@@ -169,12 +169,20 @@ def source_evidence(root, renders, plan):
     pin = renders["excitation_plan_sha256"]
     protocol = read_pinned(root / "excitation-plan.json", pin)
     original = read_pinned(root / "previous-renders.json", protocol["previous_render_sha256"])
+    rise = plan.get("kind") == "opening_rise_v1"
+    expected_parent = renders
+    if rise:
+        if plan["parent_render"] != protocol["previous_render_sha256"]:
+            raise ValueError("Different parent render")
+        expected_parent = {"plan_sha256": plan["parent_plan"], "fit_sha256": plan["parent_fit"]}
     if (
         protocol["mode"] != "original_excitation"
         or protocol["preserve_after_ms"] != 500
         or protocol["primary"] != plan["primary"]
-        or plan.get("kind") != "opening_acoustics_v1"
-        or any(protocol[k] != renders[k] or original[k] != renders[k] for k in ("fit_sha256", "plan_sha256"))
+        or (not rise and plan.get("kind") != "opening_acoustics_v1")
+        or any(
+            protocol[k] != renders[k] or original[k] != expected_parent[k] for k in ("fit_sha256", "plan_sha256")
+        )
         or original["voice_sha256"] != renders["voice_sha256"]
     ):
         raise ValueError("Changed original model or protocol")
@@ -182,6 +190,11 @@ def source_evidence(root, renders, plan):
     for row, previous in zip(renders["rows"], original["rows"], strict=True):
         if row["id"] != previous["id"] or row["stock_sha256"] != previous["stock_sha256"]:
             raise ValueError("Different original comparison")
+        if rise and any(
+            row["arms"]["stock"][k] != previous["arms"]["stock"][k]
+            for k in ("pitch_sha256", "source_sha256", "sha256")
+        ):
+            raise ValueError("Original controls changed across fits")
         for arm, matched in check_source(root, row).items():
             totals[arm] += matched
     return {"pin": pin, "source_identity": len(renders["rows"]), "later_identity": totals}
@@ -192,10 +205,13 @@ def run(args):
     plan = read_pinned(root / "plan.json", args.plan_sha256)
     renders = read_pinned(root / "replay/renders.json", args.render_sha256)
     fit = read_pinned(root / "fit/fit.json", renders["fit_sha256"])
+    rise = plan.get("kind") == "opening_rise_v1"
+    if rise and not renders.get("excitation_plan_sha256"):
+        raise ValueError("The rise fit requires original pitch evidence")
     expected = [
         "stock",
         "zero",
-        *(("level", "joint") if plan.get("kind") == "opening_acoustics_v1" else ("vector", "localized")),
+        *(("level", "joint") if rise or plan.get("kind") == "opening_acoustics_v1" else ("vector", "localized")),
     ]
     if (
         plan["arms"] != expected

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1052,
+  "revision": 1072,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5004,6 +5004,97 @@
       "status": "done",
       "estimate_minutes": 4,
       "note": "Reproduced the fixed guard on 8,892 active speech frames per arm. At 2.39 s the joined primary lost 7.44 dB at 150–225 Hz, 0.19 dB at 250–1000 Hz and 0.60 dB overall. 99.86% of guard power lost was in 150–225 Hz. No relaxation."
+    },
+    {
+      "id": "parity-native-e2-residual-fit",
+      "title": "Train with relative waveform error in protected speech",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Completed 120 updates for 55 training groups with 96 selected targets. Matched 96 original recordings exactly. Primary 13.16 dB preliminary median reduction on 67 selected validation frames. GPU lease released."
+    },
+    {
+      "id": "parity-native-e2-residual-replay",
+      "title": "Check spectral residual training on full utterances",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Both arms passed eight acoustic checks. Primary worst active loss 3.15 dB across 8,892 active frames. Improved 20/31 sites, 10/31 peaks, median selected drop 13.18 dB. Total target power down only 0.61 dB. GPU released. Content checks open."
+    },
+    {
+      "id": "parity-native-e2-residual-content",
+      "title": "Check recognizer changes after waveform protection",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Primary passed 10/10 validation gates for the first time at the higher site and frame coverage. On 707 tokens, primary Whisper 10 to 10 edits, CTC 38 to 38. Wide 10/10 with CTC 38 to 37. All 96 tracks verified. Proceed to diagnostic transfer."
+    },
+    {
+      "id": "parity-native-e2-burst-labels",
+      "title": "Measure short bursts across the ElevenLabs corpus",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Two byte-identical archives with 1 ms burst profiles for 118/130 words. 102 trainable over 16 script families, 16 disputed, 12 lack clock support. All 23 original ElevenLabs WAVs preserved. New labels only."
+    },
+    {
+      "id": "parity-native-e2-burst-pairs",
+      "title": "Compare brief attacks with paired native training audio",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "69 training pairs gave 119 eligible comparisons, all measured. For 103 internal words from ten families, native peaks were 2.83 dB higher but 1.27 dB less isolated and 3.51 percentage points less concentrated. Measure high-band balance before suppressing short consonants."
+    },
+    {
+      "id": "parity-native-e2-burst-levels",
+      "title": "Compare peak and sustained energy relative to surrounding speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "After subtracting local speech level, the 103 internal native peaks were 1.03 dB lower by paired family medians. Vowel-initial words reversed this pattern in 5/5 families (+5.96 dB, 23 observations). Follow up with human training pairs before choosing any loss."
+    },
+    {
+      "id": "parity-native-e2-burst-human",
+      "title": "Check vowel-start contrast across native and human speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All 639 internal training comparisons measured. In 106 vowel-initial observations at 23 positions, 18/18 families had greater native peak and sustained high-frequency contrast (+13.13 and +13.61 dB). Human recording differences remain possible. Require comparisons within the same speaker before training."
+    },
+    {
+      "id": "parity-native-e2-burst-control",
+      "title": "Check vowel contrast within the same recordings",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Same-recording paired contrast remained higher on both measures in 5/5 synthetic and 14/18 human families. Median high-band peak and profile differences were +6.68 and +10.40 dB synthetic, +8.28 and +10.23 dB human. Window can include previous speech."
+    },
+    {
+      "id": "parity-native-e2-burst-clock",
+      "title": "Locate vowel energy relative to the aligned onset",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "At +20 to +40 ms only 2/5 synthetic and 10/18 human families support both contrasts. No word windows missing at that offset. At −20 to 0 ms 5/5 and 15/18 agree. Do not suppress vowel interiors. Need independent transition timing."
+    },
+    {
+      "id": "parity-native-e2-residual-listen",
+      "title": "Listen to selected validation PCM at original level",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Four WAV files heard directly. The thud before patch remains, as do the rough opening and the sharp onset of crew. A softer pause before sweep. Nonblind model observations only. No human or physical-device claims."
+    },
+    {
+      "id": "parity-native-e2-residual-transfer",
+      "title": "Replay the prior final group after all ten validation checks pass",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Both arms passed 8/8 acoustic checks on prior final group. Primary improved 18/25 sites and 8/25 loudest frames. 15.60 dB on 47/151 selected targets, 2.72 dB summed drop, worst speech loss 4.33 dB. GPU released. Word checks in progress."
+    },
+    {
+      "id": "parity-native-e2-residual-transfer-content",
+      "title": "Verify speech across the prior final group",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "8/10 each. Primary Whisper 35 to 36 edits over 704 tokens, CTC 59 to 59. List 06 bread to bred is a dictionary homophone. Nonblind listening found no clear pronunciation change. Wide Whisper 35 to 37 and CTC 59 to 60. Aggregate and individual checks failed. 96 WAVs verified. Hold release."
+    },
+    {
+      "id": "parity-native-e2-attack-independent-time",
+      "title": "Verify transition timing with independent acoustic evidence",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Check whether excess energy follows a preceding consonant or an early vowel on independent clocks. Keep intentional fricatives, breath and quiet speech as negative controls. Use training recordings only. Retain the failed +20 to +40 ms CTC result."
     },
     {
       "id": "parity-native-e2-contrast-recordings",

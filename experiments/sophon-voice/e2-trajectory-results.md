@@ -381,6 +381,61 @@ The new archive preserves all 23 ElevenLabs training WAVs and earlier annotation
 
 At 06:38 PST on December 15 the provider reported 14 characters available. The 33 outstanding requests need an estimated 1,593 characters. A separate registration contains 160 additional requests across 16 new English scripts and two training voices. Each of the 16 directions appears at two strengths, initially in one script and internally in another. The 32 plain readings provide matched references. Each position uses a different text, so position and text effects cannot be separated within a single direction. These are design labels. No new recordings from that registration are included. Its estimated character count is 9,242.
 
+### Training against real pause selections
+
+The earlier gap and target detector located 25/64 training sites but captured the loudest eligible frame at only 10. It marked 68/366 targets, including 7/88 after sentences, 22/98 after clauses, 39/179 in lists and 0/1 in continuous speech. All ten speech flags were inside Whisper timing alone. An auxiliary phone recognizer had a nonblank peak of at least 0.5 within 40 ms of 3/10 flags and 48/366 targets. Either original word recognizer still protects speech.
+
+The new detector uses text movement relative to punctuation and the spectrum available when each frame first reaches the decoder. Each of four folds excluded whole scripts. Training placed less weight on positive gap frames near speech. The primary detected 33/64 sites and 96/366 target frames in these unseen folds. It flagged 10/20,715 speech frames and 46/22,575 outside the gaps. The correction trained on the 181 predictions, including detector mistakes.
+
+On 32 validation scripts, the frozen primary marked 147 frames, including 67/227 targets at 20/31 sites, 9/10,013 speech frames and 40/10,972 outside gaps. These categories can overlap. The uniform comparison found 19 sites and 63 targets but exceeded the speech limit with 12 flags. The earlier detector found 11 sites and 30 targets. The new minimums are half of sites and one quarter of target frames. At least half the sites must also have a selected target fall by 3 dB or more.
+
+All three experiments trained the lowest three mel channels as primary and eight as a comparison, with 120 updates per arm. They used the same original Sophon Talker, voice, decoder inputs and 55 training windows. All 96 original training and validation sources reproduced exactly before scoring. GPU replay used an A100 80 GB PCIe. The independent recognizers ran on CPU. Original and zero-correction controls matched, including pitch and excitation. Fourteen of 32 validation recordings were untouched.
+
+| Validation method | Channels | Quieter site peaks | Median selected drop | Summed target power drop | Speech change p99 | Worst active loss | CTC edits | Checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Isolated 320 ms | 3 | 9/31 | 14.94 dB | 0.79 dB | 0.31 dB | 6.23 dB | 37 | 9/10 |
+| Isolated 320 ms | 8 | 11/31 | 16.36 dB | 1.20 dB | 0.44 dB | 10.37 dB | 39 | 7/10 |
+| Adjacent outputs | 3 | 10/31 | 16.31 dB | 0.79 dB | 0.28 dB | 6.12 dB | 37 | 9/10 |
+| Adjacent outputs | 8 | 10/31 | 16.07 dB | 0.94 dB | 0.27 dB | 4.92 dB | 38 | 10/10 |
+| Relative waveform error | 3 | 10/31 | 13.18 dB | 0.61 dB | 0.18 dB | 3.15 dB | 38 | 10/10 |
+| Relative waveform error | 8 | 10/31 | 15.11 dB | 0.83 dB | 0.26 dB | 5.66 dB | 37 | 10/10 |
+
+Each arm improved at least one selected frame at 20/31 sites. A quieter site peak requires the maximum across all eligible frames at that site to fall by at least 3 dB. No site peak rose by that amount. Stock had 38 CTC edits. Whisper had 10 edits in every arm including stock, with 707 reference tokens for each recognizer. On list 04, some CTC readings changed from “sweet” to the reference “sweep.” The failed primary remained the decision arm even when the comparison passed.
+
+The worst primary loss on clause 07 was outside the selection, 2.39 seconds into the recording. Reflected edges estimated 5.97 dB versus 6.23 dB on continuous audio. Training through three consecutive outputs reduced this to 6.12 dB. Of the lost 150–4,000 Hz power, 99.86% came from bins centered at 150–225 Hz. Total level there fell only 0.60 dB. The frequency breakdown reproduces the exact 40 ms guard across 8,892 active speech frames per arm. Spectral overlap prevents attributing those bins to a specific sound.
+
+The third fit penalized the worst ratio of speech-band residual power to original speech-band power across protected frames, with a −55 dBFS denominator floor. This measures phase changes as well as level. It retained the 6 dB limit. The primary passed all validation checks at the cost of less total attenuation. Median reduction over **all** 227 targets was only 0.09 dB. Two of 334 gap interiors grew at least 3 dB louder.
+
+Direct, nonblind model listening on clause 07 and list 04 still found a thud between “shoulder” and “patch,” an uneven rise on “morning” and an abrupt “crew.” The pause before “sweep” sounded softer. These observations cover four original-level files. Human listening and a live microphone-to-speaker test remain separate. Each of the first two primary fits changed 40 of 639 supported onset windows across 704 reference words on the fixed stock clock. The largest absolute 4–10 kHz peak change for the three-channel adjacent fit was 0.20 dB. A pause correction alone leaves the sharp starts unresolved.
+
+### Transfer to the previously examined group
+
+Of the three designated primary models, only the one with relative waveform error passed all ten validation checks. The prior final group has been used in earlier experiments. Treat its results as transfer evidence only. Both arms passed the eight acoustic checks on 32 more recordings. Seventeen recordings were unchanged. The detector flagged 6/10,256 speech frames and 40/11,506 outside gaps. It reached 47/151 eligible frames at 18/25 sites. The primary improved those 18 sites and lowered 8/25 site peaks by at least 3 dB. Summed target power fell 2.72 dB, the selected median fell 15.60 dB and the all-target median fell 0.35 dB. One of 216 gap interiors grew at least 3 dB louder. The worst active loss was 4.33 dB over 9,087 active frames. The comparison improved 10 peaks with a 3.91 dB worst active loss. Neither raised any eligible site peak by 3 dB.
+
+**Both arms missed the two word checks and finished at 8/10.** On 704 tokens, primary Whisper edits rose from 35 to 36 and CTC stayed at 59. The eight-channel comparison changed Whisper from 35 to 37 and CTC from 59 to 60. The additional wide-arm misses were on list 01 and list 04, where the PCM within 100 ms of the changed transcript spans was identical. Chromium verified all 96 WAV hashes and durations.
+
+For the three-channel model the one new error was Whisper reading “bread” as “bred” on list 06. In that span 4,470 samples differed. The local English dictionary gives both words the same phoneme sequence, B R EH D. In direct nonblind model listening I heard no clear difference in pronunciation. A low thud followed “tea,” and noise remained after “milk.” A transcript change alone cannot establish an audible substitution. Keep the original gate result and hold the weights. No release or live-device qualification follows from these checks.
+
+### Millisecond burst annotations and matched controls
+
+The burst archive preserves the 23 ElevenLabs originals and every previous label. It adds a 31-point high-frequency power profile centered at the strongest 4–10 kHz window around each supported start. The 1 ms grid uses overlapping 4 ms Hann windows. The 118 measured words include 102 supervised words in 16 families and 16 excluded by disputed transcripts. Twelve other words lack a supported clock. These measurements describe local concentration and isolation. A speech sound can legitimately score high on either.
+
+Among 69 matched training pairs, 16 first-word observations from eight families and 103 internal observations at 46 positions from ten families met both transcript and clock requirements. Each side used its own CTC times. The values below are native minus provider, computed within each pair and summarized by median within family and then across families. Neither side was gain-adjusted.
+
+| Measure | First words | Internal words |
+| --- | ---: | ---: |
+| High-band peak level | −5.68 dB | +2.83 dB |
+| Peak minus louder flank maximum 5–15 ms away | −1.07 dB | −1.27 dB |
+| Fraction of profile power in the central 5 ms | −4.29 points | −3.51 points |
+| Peak relative to surrounding 250–4,000 Hz power | −6.41 dB | −1.03 dB |
+| Profile power relative to surrounding speech | −6.73 dB | −1.65 dB |
+
+The positive absolute peak difference reversed after accounting for local speech level. Internal vowel-initial words were an exception. Relative peaks were higher by 5.96 dB in the paired median, with the same direction in five of five families. Against 106 internal vowel observations at 23 positions in human training data, native relative peaks were higher by 13.13 dB, with both peak and profile higher in all 18 families. Source acoustics and microphone differences can contribute to the result.
+
+To control for recording differences, we subtracted the median consonant difference from the median vowel difference within each pair. Both peak and profile remained higher in 5/5 synthetic and 14/18 human families. Thirteen of 21 synthetic pairs with internal positions had both classes, contributing 23 vowel and 56 consonant observations. The human comparison used 82/111 recordings with both classes, contributing 106 vowel and 384 consonant observations. Unknown dictionary initials remain excluded.
+
+The registered follow-up **missed**. In the 20–40 ms interval after the CTC start, only 2/5 synthetic families and 10/18 human families showed greater vowel contrast against both surrounding speech and simultaneous speech. In the preceding 20 ms before the start, the corresponding figures were 5/5 and 15/18. During the first 20 ms they were 4/5 and 14/18. These earlier intervals are exploratory. CTC starts and dictionary initials are imperfect phonetic anchors. Test the transition with independently established timing before changing a speech loss. The data do not support attenuating all high-frequency peaks or sustained vowels.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -419,7 +474,13 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-opening-timbre.eyMBUy` | `parent-fit/`, `motion.json`, `plan.json`, `fit/fit.json`, fit SHA-256 `80d1e677ecd9229292a60959511145f6f01cb43d943a68747949a36b1cac186b` |
 | `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
 | `e2-context-variation.9wXfcd` | `eleven-v4-pauses.tar.gz`, SHA-256 `57b3545d65a5d4830906d3d891b4a675daa8d76a8b17c2b5201bff04cc6823cf`. Both builds matched. New request design in `contrasts/summary.json`. |
+| `e2-pause-events.iNPw2u` | `events/audit.json`, `flags.json`, `phase-plan.json`, `phase/fit.json` SHA-256 `38262106907e5bc5176551bc33d5b37eba37b491027bc7f3dbdaaf8ccc1c321c`. Isolated validation summary SHA-256 `52305d092d328d213a1394542e23c772111b34d73431b55bf844ba0a2576565e`. |
+| `e2-pause-events.iNPw2u/joined` | Validation summary SHA-256 `81a6fcff336a02f8164c56a7efb6251635fe1dfd0bc3b65200bcd6aa2ee5e779`. Parent directory contains `transitions.json`, `edges.json` and `bands.json`. Each validation report has 96 tracks verified by Chromium. |
+| `e2-pause-events.iNPw2u/residual` | `pause-plan.json`, `fit/fit.json` SHA-256 `da884377ebd291b5ff8dd45985cc780ec081972dfcce01768b40df556124b4b9`. `listening.json`, `validation-report/index.html` and validation summary SHA-256 `b2e9a0d6736c46f9db614ae9ec16ac08f39b3a1f2b246597d0fdc68636671210`. |
+| `e2-pause-events.iNPw2u/residual` | `held-report/index.html`, `held-locality.json`, `held-listening.json` and `held-summary.json` SHA-256 `e3c4a5052f7a958fb1cd2763d2c73f3eef6d51e9de7dbb49c382c3ce689bf4de`. |
+| `e2-pause-events.iNPw2u/burst` | `eleven-v4-bursts.tar.gz`, SHA-256 `9bbf698389786d9147cb27d2def34c012a61537623ffcb70ee786e0c0f6c8372`. Two identical packages. `pairs.json`, `levels.json`, `human.json`, `controls.json` and `clock.json` SHA-256 `623b883ee0628301317096920b2dfc4b4c6e80f26a3506fdc1caa5107802d907`. |
 | `e2-context-variation.9wXfcd` | `pause-plan.json`, `fit/fit.json` SHA-256 `2c1d8e4c7a27deb53040e016ea9d5d79d78f357641021178fcca4bacd27491e4`, `listening.json`, `{validation,held}-locality.json` and `{validation,held}-report/index.html`. Chromium verified all 192 track hashes and durations. |
+| `e2-pause-events.iNPw2u/burst/repro` | After parameterizing the two measures, the controls and clock comparisons reproduced all cases and decisions. Only the code and dependency hashes changed. Clock SHA-256 `0b9acb6e3ab3584a486d3467265eb63a9fe10c986bbef5e94370d00571e1ec8e`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

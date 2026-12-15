@@ -91,20 +91,36 @@ def metrics(audio):
     return level(power[:, :, 1:6]), level(power[:, :, 6:161]), level(power[:, :, 161:-1])
 
 
-def joined_levels(audio):
+def joined_wave(audio):
     """24 centers from three adjacent emissions. No padding at a packet boundary."""
     if audio.ndim != 2 or audio.shape[1] != 48 * HOP:
         raise ValueError("Expected three consecutive native outputs")
     # Match the native output soft limiter. The inputs already have the original 0.5 gain.
     amplitude = audio.abs()
     emitted = torch.where(amplitude <= 0.6, audio, audio.sign() * (0.6 + 0.4 * torch.tanh((amplitude - 0.6) / 0.4)))
-    return metrics(emitted[:, 12 * HOP - HOP // 2 : 36 * HOP + HOP // 2])
+    return emitted[:, 12 * HOP - HOP // 2 : 36 * HOP + HOP // 2]
 
 
-def loss_for(audio, teacher, positive, speech, target, *, joined=False):
+def joined_levels(audio):
+    return metrics(joined_wave(audio))
+
+
+def relative_error(prediction, teacher, speech, original_db):
+    """Bound the speech-band residual, including phase, relative to each protected frame."""
+    residual_db = metrics(prediction - teacher)[1]
+    # Use -55 dBFS as a denominator floor so quiet frames cannot dominate the fit.
+    ratio = 10 ** ((residual_db - original_db.clamp_min(-55)) / 10)
+    return (ratio * speech).amax(dim=1).mean()
+
+
+def loss_for(audio, teacher, positive, speech, target, *, joined=False, relative_speech=False):
+    if relative_speech and not joined:
+        raise ValueError("Relative waveform loss needs adjacent emissions")
     if joined:
-        full = joined_levels(audio)
-        original = joined_levels(teacher)
+        predicted_wave = joined_wave(audio)
+        reference_wave = joined_wave(teacher)
+        full = metrics(predicted_wave)
+        original = metrics(reference_wave)
         pred = [a[:, 4:-4] for a in full]
         truth = [a[:, 4:-4] for a in original]
         # Penalize each window's worst local change. Neighboring speech can be
@@ -114,6 +130,8 @@ def loss_for(audio, teacher, positive, speech, target, *, joined=False):
             protected = speech & (original[band] >= -55)
             excess = ((full[band] - original[band]).abs() - 2).relu()
             penalty = penalty + ((excess * protected).amax(dim=1) / 3).square().mean()
+        if relative_speech:
+            penalty = penalty + relative_error(predicted_wave, reference_wave, speech, original[1])
         speech = speech[:, 4:-4]
     else:
         pred = metrics(F.pad(audio, (HOP // 2, HOP // 2), mode="reflect"))
@@ -296,7 +314,15 @@ def run(args):
         for model in models.values():
             changed = modify(model, mel, active)
             predicted = decode(hift, changed, source)
-            loss = loss_for(predicted, teacher, positive, speech, plan["level"], joined=joined)
+            loss = loss_for(
+                predicted,
+                teacher,
+                positive,
+                speech,
+                plan["level"],
+                joined=joined,
+                relative_speech=plan.get("relative_speech", False),
+            )
             if not loss.isfinite():
                 raise ValueError("Nonfinite loss")
             loss.backward()

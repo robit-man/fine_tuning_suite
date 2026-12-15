@@ -534,3 +534,153 @@ def test_guard_bands_recompose_full_speech_and_include_nyquist():
     assert event["loss_db"]["150-225"] == pytest.approx(6.0206, abs=1e-3)
     assert event["loss_db"]["4025-12000"] == pytest.approx(0, abs=1e-6)
     assert describe(after, before, 12)["fraction_of_lost_power"] is None
+
+
+def test_relative_error_distinguishes_phase_reversal_at_identical_levels():
+    from fit_pause_spectrum import relative_error
+
+    x = torch.arange(25 * 480, dtype=torch.float32)
+    teacher = (0.1 * torch.sin(2 * torch.pi * x * 200 / 24000))[None]
+    prediction = (-teacher).requires_grad_()
+    speech = torch.ones((1, 24), dtype=torch.bool)
+    original = metrics(teacher)[1]
+    assert torch.equal(original, metrics(prediction)[1])
+    loss = relative_error(prediction, teacher, speech, original)
+    assert loss.item() == pytest.approx(4, abs=1e-5)
+    assert relative_error(teacher, teacher, speech, original) < 1e-8
+    assert relative_error(prediction, teacher, ~speech, original) == 0
+    loss.backward()
+    assert prediction.grad.abs().sum() > 0 and torch.isfinite(prediction.grad).all()
+
+
+def test_relative_loss_requires_continuous_teacher_and_is_finite_on_silence():
+    from fit_pause_spectrum import relative_error
+
+    silence = torch.zeros(2, 25 * 480)
+    mask = torch.ones(2, 24, dtype=torch.bool)
+    floor = metrics(silence)[1]
+    assert 0 <= relative_error(silence, silence, mask, floor) < 1e-6
+    with pytest.raises(ValueError, match="adjacent"):
+        loss_for(silence, silence, mask, mask, -60, relative_speech=True)
+
+
+def test_burst_profile_preserves_boundaries_and_matches_steady_band_power():
+    from package_eleven_bursts import high_power, locate
+
+    t = np.arange(4800) / 24000
+    features = high_power(0.1 * np.sin(2 * np.pi * 6000 * t))
+    row, reason = locate(features, {"ctc": {"start_s": 0.1, "end_s": 0.15}})
+    assert reason is None and len(row["profile_dbfs"]) == 31
+    assert row["peak_dbfs"] == pytest.approx(10 * np.log10(0.005), abs=0.001)
+    assert row["fraction_5ms"] == pytest.approx(5 / 31, abs=1e-6)
+    assert abs(row["isolation_db"]) < 0.001
+    assert locate(features, None) == (None, "timing")
+    with pytest.raises(ValueError, match="word interval"):
+        locate(features, {"ctc": {"start_s": 0.2, "end_s": 0.2}})
+
+
+def test_burst_profile_does_not_fill_edges_or_silence():
+    from package_eleven_bursts import high_power, locate
+
+    wave = np.zeros(4800)
+    span = {"ctc": {"start_s": 0.1, "end_s": 0.15}}
+    assert locate(high_power(wave), span) == (None, "quiet")
+    wave[2400] = 0.15
+    event, _ = locate(high_power(wave), span)
+    assert event["peak_sample"] == 2400 and event["fraction_5ms"] == pytest.approx(1)
+    wave[48] = 0.25
+    assert locate(high_power(wave), {"ctc": {"start_s": 0, "end_s": 0.05}}) == (None, "edge")
+
+
+def test_burst_family_repeats_cannot_dominate_the_paired_statistic():
+    from compare_eleven_bursts import summarize
+
+    def row(family, db):
+        metrics = ("fraction_5ms", "isolation_db", "peak_dbfs")
+        return {
+            "family": family,
+            "index": 1,
+            "provider": dict.fromkeys(metrics, 0),
+            "native": dict.fromkeys(metrics, db),
+        }
+
+    result = summarize([row("a", 1)] * 7 + [row("b", -0.5)])
+    assert result["isolation_db"]["provider_native_paired_delta"][2] == pytest.approx(0.25)
+    assert result["observations"] == 8 and result["positions"] == 2
+
+
+def test_local_speech_reference_cancels_uniform_gain():
+    from audit_burst_levels import level
+    from package_eleven_bursts import high_power, locate
+
+    t = np.arange(7200) / 24000
+    audio = 0.1 * np.sin(2 * np.pi * 500 * t) + 0.01 * np.sin(2 * np.pi * 6000 * t)
+    span = {"ctc": {"start_s": 0.15, "end_s": 0.23}}
+
+    def measure(x):
+        event, _ = locate(high_power(x), span)
+        return level(x, event, span)
+
+    first, second = measure(audio), measure(0.25 * audio)
+    assert first["peak_relative_db"] == pytest.approx(-20, abs=0.001)
+    assert first["peak_relative_db"] == pytest.approx(second["peak_relative_db"])
+    assert first["profile_relative_db"] == pytest.approx(second["profile_relative_db"])
+    assert first["reference_dbfs"] - second["reference_dbfs"] == pytest.approx(12.0412, abs=0.001)
+
+
+def test_human_burst_screen_requires_both_positive_in_same_family():
+    from audit_burst_levels import KEYS
+    from audit_human_burst_levels import paired_summary
+
+    def row(name, peak, profile):
+        values = dict.fromkeys(KEYS, 0.0)
+        return {
+            "family": name,
+            "index": 1,
+            "human": values,
+            "native": dict(values, peak_relative_db=peak, profile_relative_db=profile),
+        }
+
+    a, b, c = row("one", 1, 1), row("two", -1, 1), row("three", 1, -1)
+    result = paired_summary([a, a, a, b, c])
+    assert result["both_higher"] == 1 and not result["both_majority"]
+    assert paired_summary([a, b, row("four", 2, 2)])["both_majority"]
+
+
+def test_within_recording_contrast_rejects_unpaired_positions():
+    from audit_burst_contrasts import compare
+
+    def row(pair, i, initial, value):
+        return {
+            "pair": pair,
+            "family": pair,
+            "index": i,
+            "initial": initial,
+            "native": {"signal": value},
+            "human": {"signal": 0},
+        }
+
+    source = [
+        row("a", 1, "vowel", 10),
+        row("a", 2, "stop", 7),
+        row("a", 3, "unknown", -88),
+        row("b", 1, "stop", 100),
+        row("c", 1, "vowel", -100),
+    ]
+    result = compare(source, "human", ("signal",))
+    assert result["medians"]["signal"] == 3 and result["families"] == 1
+    assert result["counts"]["unknown"] == 1 and len(result["missing"]) == 2
+    with pytest.raises(ValueError, match="Repeated"):
+        compare([*source, source[0]], "human", ("signal",))
+
+
+def test_burst_clock_stops_at_the_word_end_and_excludes_incomplete_audio():
+    from audit_burst_clock import intervals
+
+    t = np.arange(4800) / 24000
+    audio = 0.1 * np.sin(2 * np.pi * 500 * t) + 0.01 * np.sin(2 * np.pi * 6000 * t)
+    span = {"ctc": {"start_s": 0.04, "end_s": 0.091}}
+    values = intervals(audio, span, -30)
+    assert values[-60] is None and values[40] is None
+    assert values[20]["high_over_frame"] == pytest.approx(-20, abs=0.001)
+    assert values[20]["high_over_context"] == pytest.approx(-13.0103, abs=0.001)

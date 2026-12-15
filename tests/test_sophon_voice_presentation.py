@@ -159,6 +159,26 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
         snapshot(run, plan_pin, tmp_path / "tampered")
 
 
+def test_emitted_fit_report_keeps_duration_rejections_in_the_results(monkeypatch):
+    scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.syspath_prepend(str(scripts / "presentation"))
+    from emitted_fit_report import add_duration_gates
+    from search_native_effort import SELECTION
+
+    stats = {"guarded": {"ordered": 1, "steps": 3, "unit_mae_db": 2.},
+             "half": {"ordered": 2, "steps": 3, "unit_mae_db": 1.}}
+    acoustic = {"zero_misses": [], "by_style": {"sadness": stats}, "shortlist": {"sadness": []},
+                "duration_misses": {"sadness": {"guarded": [], "half": [{"id": "line", "grade": 150}]}}}
+    report = {"metrics": []}
+    plan = {"selection": SELECTION}
+    add_duration_gates(report, plan, acoustic, {"sadness": ["half"]})
+    assert report["metrics"][0]["candidate"] == {"value": 1, "denominator": 3}
+    acoustic["shortlist"]["sadness"].append("half")
+    with pytest.raises(ValueError, match="registered effort and duration gates"):
+        add_duration_gates(report, plan, acoustic, {"sadness": ["half"]})
+
+
 def test_held_effort_report_preserves_word_results_when_acoustic_gate_fails(tmp_path, monkeypatch):
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))

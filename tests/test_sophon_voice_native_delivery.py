@@ -2336,6 +2336,37 @@ def test_reference_resume_preserves_successful_clips_and_failed_attempts(tmp_pat
     assert all("error" not in row for row in attempts)
 
 
+def test_reference_subset_keeps_registered_plan_and_full_denominator(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    import capture_eleven_reference as reference
+
+    requests = [{"case": name, "text": name, "payload": {"text": name}} for name in ("first", "second")]
+    plan = {"registration_sha256": "panel", "route": "synthesis", "model_id": "eleven_v4",
+            "output_format": "pcm_24000", "transport": "http", "endpoint": "https://api.elevenlabs.io/v1/text-to-dialogue",
+            "requests": requests}
+    subset = tmp_path / "subset.json"
+    subset.write_text(json.dumps({"registration_sha256": "panel", "cases": ["second"]}))
+    cases = reference.read_subset(subset, sha256(subset.read_bytes()).hexdigest(), plan)
+    reports = []
+    calls = []
+
+    def capture_pcm(opener, voice, plan, key, payload):
+        calls.append(payload["text"])
+        return b"\x17\x00" * 60, 12, 26, "request-id"
+
+    monkeypatch.setattr(reference, "capture_pcm", capture_pcm)
+    monkeypatch.setattr(reference, "report", lambda name, **fields: reports.append(fields))
+    out = tmp_path / "capture"
+    assert reference.capture(plan, "voice", out, "fixture-key", cases=cases)
+    assert json.loads((out / "request-plan.json").read_bytes()) == plan
+    assert json.loads((out / "audio-index.json").read_bytes())["expected_attempts"] == 2
+    assert reports[-1]["status"] == "waiting" and reports[-1]["done"] == 1
+    assert reference.capture(plan, "voice", out, "fixture-key", resume=True)
+    assert calls == ["second", "first"]
+    assert reports[-1]["status"] == "done" and reports[-1]["done"] == 2
+
+
 def test_reference_v4_sends_a_dialogue_post():
     from email.message import Message
     from io import BytesIO

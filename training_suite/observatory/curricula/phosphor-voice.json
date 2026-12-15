@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 877,
+  "revision": 878,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3048,30 +3048,33 @@
     {
       "id": "parity-native-four-affect-emitted-refit",
       "title": "Fit graded affect against original emitted speech",
+      "status": "failed",
+      "note": "All 2,450 original waveforms replayed exactly across 184 fitting pairs. All exact-zero checks passed. No mixture cleared effort and duration together. All 58 duration misses tracked changes in the original Talker frame count, with a 3.08 second median absolute duration change. No mixture advanced to the word clocks."
+    },
+    {
+      "id": "parity-native-four-affect-fixed-frame-anchors",
+      "title": "Recover original fixed-frame decoder anchors for affect fitting",
       "status": "pending",
-      "estimate_minutes": 85,
-      "note": "Fit three bounded mixtures of the prior condition and the completed expanded fit against 184 original human fitting pairs. Score 2,450 Talker captures with exact replay. Fit the human duration envelopes and effort, then check both word recognizers before selecting a condition. Prior optimizer audio and both independent cohorts stay excluded."
+      "estimate_minutes": 5,
+      "note": "Recover the 58 neutral mel anchors associated with all 184 original fitting pairs. Require byte-identical native replay before testing whether decoder conditioning can move audible effort with identical generated frames. Keep the optimizer, development and reserve recordings sealed."
     },
     {
       "id": "parity-native-four-affect-emitted-held",
       "title": "Qualify the emitted voice fit on newly reserved scripts",
-      "status": "pending",
-      "estimate_minutes": 67,
-      "note": "Use 36 new four-to-seven-word scripts with 18 per disjoint optimizer reader. The original sources open only when a mixture has passed the fitting effort, duration and both word checks. The full optimizer gates remain exact zero, original waveform effort and both word clocks. The independent panels retain their full length and delivery range."
+      "status": "skipped",
+      "note": "No emitted mixture qualified to open the 36-script optimizer reservation. The two original readers and all registrations stay sealed."
     },
     {
       "id": "parity-native-four-affect-emitted-development",
       "title": "Qualify the emitted voice condition on independent development speech",
-      "status": "pending",
-      "estimate_minutes": 25,
-      "note": "Open the original 12-script reader-disjoint development cohort only after all fresh optimizer gates pass. Check exact zero, both word clocks and original graded strength order before releasing the reserve."
+      "status": "skipped",
+      "note": "No emitted mixture advanced through fitting. The 12-script reader-disjoint development cohort stays sealed."
     },
     {
       "id": "parity-native-four-affect-emitted-reserve",
       "title": "Qualify the emitted voice condition on the sealed reserve",
-      "status": "pending",
-      "estimate_minutes": 25,
-      "note": "Open the original independent reserve only for the unchanged candidate and a verified passing development decision. Provider comparison, blind listening and live device tests remain separate gates."
+      "status": "skipped",
+      "note": "The original independent reserve stayed sealed after the emitted mixture miss. Provider comparison, blind listening and live device tests remain separate gates."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",
@@ -4205,7 +4208,7 @@
       "id": "parity-matched-provider-reference-capture",
       "title": "Capture the matched ElevenLabs voice-control reference",
       "status": "waiting",
-      "note": "Both routes and all 240 matched text-and-direction requests are pinned. Reference capture awaits an ElevenLabs API credential available to the workstation. Provider audio, matched blind judgments and calibrated physical conversation each need their own evidence."
+      "note": "The first 36 preselected cases use Jessica on both provider routes. Eleven v4 produced 36/36 and Eleven v4 Turbo 32/36, with four dialogue errors retained. The partial report has 104 original tracks with the prior Phosphor directed lab baseline. Full provider coverage and independent ratings remain open."
     },
     {
       "id": "voice-evaluation-live-lab",

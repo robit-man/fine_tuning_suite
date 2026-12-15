@@ -107,7 +107,7 @@ def register(panel_path, exclusions):
             "reference_models": panel["reference_models"], "cases": rows}
 
 
-def read_audio_index(path, pin, registration, registration_pin, route, *, reference=False):
+def read_audio_index(path, pin, registration, registration_pin, route, *, reference=False, allow_partial_reference=False):
     index = read_pinned(path, pin)
     if (index["registration_sha256"] != registration_pin or not index["model_id"] or not index["voice_id"]
             or index.get("output_format") != OUTPUT_FORMAT):
@@ -126,7 +126,10 @@ def read_audio_index(path, pin, registration, registration_pin, route, *, refere
         raise ValueError("audio index does not bind the canonical directed request plan")
     expected_requests = {item["case"]: item["payload"] for item in plan["requests"]}
     rows = {item["case"]: item for item in index["attempts"]}
-    if len(rows) != len(index["attempts"]) or set(rows) != set(registration["cases"]):
+    registered = registration["cases"].keys()
+    partial_reference = reference and allow_partial_reference and index.get("expected_attempts") == len(registered)
+    if (len(rows) != len(index["attempts"]) or rows.keys() - registered
+            or (rows.keys() != registered and not partial_reference)):
         raise ValueError("audio index must retain every registered attempt")
     for key, row in rows.items():
         controls = row.get("controls")

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 934,
+  "revision": 936,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4480,8 +4480,20 @@
     {
       "id": "parity-native-cue-endpoint-training",
       "title": "Train cue-aware timing and end-of-utterance control",
+      "status": "failed",
+      "note": "Fitted causal completion on 24 publisher-annotated human clips, calibrated on 16, and tested on 12 held-out clips. Neither fit shortened held human recordings. On archived Talker, both models together shortened four of 24 terminal-cue forecasts in the initial fit and five after correcting the causal level reference, versus 21 for the previous native model. The corrected comparison has three shortened takes with unconfirmed words. The runtime gate remains unmet."
+    },
+    {
+      "id": "parity-native-cue-advance-trace",
+      "title": "Locate extra audio in the original Talker token and emission clocks",
+      "status": "done",
+      "note": "All 32 original Talker runs replayed exactly and 22 had dual-recognizer boundary support. The opening laugh and medial sigh emitted respectively 1.82 of 1.94 and 1.56 of 1.72 active post-word seconds while the cursor occupied punctuation. A requested terminal sigh emitted 0.92 of 1.02 active seconds under the cue token instead. The broker confirmed GPU 1 release."
+    },
+    {
+      "id": "parity-native-cue-punctuation-advance",
+      "title": "Fit native punctuation advance while preserving cue and lexical timing",
       "status": "planned",
-      "note": "Fit and compare on independently labeled or verified human data with disjoint readers and scripts. Check original Talker word fidelity, preserve intentional post-word cues and neutral speech, and test event timing and extra active audio when the request places the cue before speech or between words. Keep the diagnostic panel out of fitting."
+      "note": "Use learned native advance conditioned on punctuation position and acoustic evidence. Prespecify voice transfer, plain pacing, intentional terminal cue preservation, independent word clocks, and neutral replay. Reserve the 16-pair trace for evaluation."
     },
     {
       "id": "voice-evaluation-live-lab",

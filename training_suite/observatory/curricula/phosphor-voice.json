@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 905,
+  "revision": 908,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3145,7 +3145,7 @@
       "id": "parity-native-sadness-pcm-timing-reference",
       "title": "Separate duration-map errors from vocoder regeneration",
       "status": "pending",
-      "note": "All 51 fitting cases were retimed from the exact original Talker PCM on CPU. Exact zero and registered output lengths match the native cadence evaluation. Both word clocks are scoring all 255 tracks. The comparison diagnoses time allocation versus vocoder regeneration."
+      "note": "All 51 fitting cases used the exact original PCM and the native comparison's output lengths. CTC word edits were 21 of 355 for stock, 24 at 50%, 20 at 100%, 21 at 150%, and 18 for matched uniform. The full 255-track Whisper result is pending. This is a diagnostic comparison of time allocation and vocoder regeneration."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",
@@ -3188,6 +3188,25 @@
       "title": "Compare default voice identity across every spectral-envelope strength",
       "status": "done",
       "note": "All 798 paired guarded and envelope recordings were measured against the pinned default voice. All nine emotion and strength comparisons met the existing −0.010 median CAM++ margin. Median changes ranged from −0.0060 to +0.0135. These fitting results leave the two word clocks and independent voice transfer pending."
+    },
+    {
+      "id": "parity-native-affect-paired-pitch-fit",
+      "title": "Fit pitch register and range on the matched human affect corpus",
+      "status": "failed",
+      "note": "All 242 original human takes and 184 pairs were measured independently with pYIN. A reader-median register or range target failed at least one omitted reader in every affect-axis combination. For surprise, the four register targets ranged from 4.38 to 6.30 semitones across folds, and one held reader's error increased."
+    },
+    {
+      "id": "parity-native-affect-robust-pitch-fit",
+      "title": "Calibrate affect pitch under reader variation",
+      "status": "done",
+      "note": "One of eight affect and pitch-axis combinations improved on every omitted reader. Anger pitch range qualified at a 1.067 ratio. Four omitted-reader log-range errors fell from 0.571, 0.325, 0.390 and 0.411 to 0.535, 0.299, 0.383 and 0.400. The other affect and pitch-axis combinations remain recorded misses."
+    },
+    {
+      "id": "parity-native-affect-robust-pitch-replay",
+      "title": "Replay the learned anger pitch range in the original Talker",
+      "status": "pending",
+      "estimate_minutes": 20,
+      "note": "Vary the original voiced excitation range at the frozen strengths while retaining the original mel input and frame count. Verify exact zero, learned pitch response, paired word accuracy and pinned voice identity on all 48 original fitting cases. This fits a single control axis without opening independent qualification audio."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

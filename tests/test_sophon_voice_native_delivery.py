@@ -237,6 +237,45 @@ def test_cadence_pcm_reference_keeps_zero_exact_and_preserves_a_sustained_pitch(
     assert abs(dominant - frequency) < 3.
 
 
+def test_affect_pitch_uses_the_same_voiced_words_on_both_readings():
+    pytest.importorskip("torch")
+    from fit_human_affect_pitch import contrasts
+
+    neutral = {0: np.array([80., 81., 82.]), 1: np.array([84., 85., 86.]), 2: np.full(30, 100.)}
+    directed = {0: np.array([81., 82., 83.]), 1: np.array([85., 86., 87.]), 3: np.full(30, 50.)}
+    result = contrasts(neutral, directed)
+    assert result == {"matched_voiced_words": 2, "neutral_frames": 6, "directed_frames": 6,
+                      "pitch_center_delta_st": 1., "pitch_range_log_ratio": 0.}
+
+
+def test_robust_affect_pitch_respects_the_low_range_reader():
+    pytest.importorskip("scipy")
+    from fit_robust_affect_pitch import robust_target
+
+    small = np.array([1., 1., 1.])
+    wide = np.array([8., 9., 10.])
+    amount = robust_target([small, wide])
+    assert 1. < amount < 2.
+    assert robust_target([small, -small]) == 0.
+
+
+def test_native_affect_range_protects_unvoiced_frames_and_reuses_ready_pitch():
+    torch = pytest.importorskip("torch")
+    from native_affect_pitch_range import PitchRangeState, pitch_range_vocoder
+
+    pitch = torch.tensor([0., 100., 130., 150., 40., 100., 170.], dtype=torch.float64)
+    profile = PitchRangeState(np.log(1.15), 65.)
+    first = profile.shift(pitch[:4], 0)
+    later = profile.shift(pitch[2:], 2)
+    contiguous = PitchRangeState(np.log(1.15), 65.).shift(pitch, 0)
+    torch.testing.assert_close(first, contiguous[:4])
+    torch.testing.assert_close(later, contiguous[2:])
+    assert contiguous[0] == 0. and contiguous[4] == 40.
+    assert contiguous[1] == 100. and contiguous[-1] > pitch[-1]
+    original = lambda *args: None
+    assert pitch_range_vocoder(original, 0., None) is original
+
+
 def test_voiced_affect_preserves_neutral_excitation_and_transition_frames():
     torch = pytest.importorskip("torch")
     from fit_fixed_effort_decoder import BANDS, KNOTS

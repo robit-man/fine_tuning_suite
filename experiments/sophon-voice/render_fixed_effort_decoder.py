@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from hashlib import sha256
+from math import isfinite
 import os
 from pathlib import Path
 import sys
@@ -21,13 +22,28 @@ from training_suite.training.sophon_voice.latent_targets import _wav, replay_lat
 CANDIDATE = "fixed-frame"
 
 
+def pitch_range_targets(fit):
+    targets = {}
+    for style, axes in fit["styles"].items():
+        axis = axes["pitch_range_log_ratio"]
+        if axis["passed"] is True:
+            if not all(row["robust_passed"] is True for row in axis["folds"].values()) or not isfinite(axis["target"]):
+                raise ValueError("Pitch range control needs a finite target verified on every omitted reader")
+            targets[style] = axis["target"]
+    if not targets:
+        raise ValueError("The pitch range calibration contains no qualifying affect")
+    return targets
+
+
 def prepare(args):
     plan, source, takes, _ = load_fit(args.parent, args.anchors / "fit-evidence.json", args.parent_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     registered = read_pinned(args.source / "registration.json", fit["registration_sha256"])
-    styles = fit["selected_styles"]
+    pitch_targets = pitch_range_targets(fit) if args.pitch_range else None
+    styles = list(pitch_targets) if args.pitch_range else fit["selected_styles"]
+    checkpoint = args.fit_sha256 if args.pitch_range else digest(args.fit / "control.safetensors")
     if (not styles or set(styles) - set(plan["styles"]) or registered["fit_evidence_sha256"] != args.parent_sha256
-            or digest(args.fit / "control.safetensors") != fit["checkpoint_sha256"]):
+            or (not args.pitch_range and checkpoint != fit["checkpoint_sha256"])):
         raise ValueError("Use the selected control on the complete registered fitting panel")
     cases, jobs, original = [], {}, set()
     for row in plan["cases"]:
@@ -47,16 +63,19 @@ def prepare(args):
         cases.append({**row, "zero": zero, "arms": {BASELINE: row["arms"][BASELINE], CANDIDATE: candidate}})
     args.out.mkdir(mode=0o700)
     protection = Path(__file__).with_name("protect_native_affect_phones.py")
+    pitch_source = Path(__file__).with_name("native_affect_pitch_range.py")
     write_json(args.out / "search.json", {
-        "scope": "Fixed-frame learned affect fitting on the pinned default Talker clone",
+        "scope": ("Fixed-frame affect pitch-range fitting on the pinned default Talker clone" if args.pitch_range
+                  else "Fixed-frame learned affect fitting on the pinned default Talker clone"),
         "parent_evidence_sha256": args.parent_sha256, "decoder_fit_sha256": args.fit_sha256,
-        "checkpoint_sha256": fit["checkpoint_sha256"], "voice_sha256": source["voice_sha256"],
+        "checkpoint_sha256": checkpoint, "voice_sha256": source["voice_sha256"],
         "optimizer_validation_audio_opened": False, "fitting_duration_guard": True,
         "styles": styles, "all_registered_styles": plan["styles"], "strengths": plan["strengths"],
         "proposals": [BASELINE, CANDIDATE], "selection": plan["selection"], "inputs": plan["inputs"],
         "cases": cases, "native_replay_jobs": jobs, "original": sorted(original),
         "trials": {key: {"waveform_sha256": takes[key]["waveform_sha256"]} for key in sorted(original)} | jobs,
         **({"phonetic_protection_sha256": digest(protection)} if args.voiced_protection else {}),
+        **({"pitch_targets": pitch_targets, "pitch_runtime_sha256": digest(pitch_source)} if args.pitch_range else {}),
     })
 
 
@@ -119,8 +138,18 @@ def render(args):
                       S_SPGAIN="3", E2V2_OUT_GAIN="0.5")
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
-    profiles = decoder_weights(args.fit / "control.safetensors", search)
-    control_for_packet = packet_control
+    if pitch_pin := search.get("pitch_runtime_sha256"):
+        pitch_source = Path(__file__).with_name("native_affect_pitch_range.py")
+        fit = read_pinned(args.fit / "fit.json", search["checkpoint_sha256"])
+        profiles = pitch_range_targets(fit)
+        if digest(pitch_source) != pitch_pin or profiles != search["pitch_targets"]:
+            raise ValueError("The fitted pitch control or its native implementation changed")
+        from native_affect_pitch_range import pitch_range_vocoder
+
+        control_for_packet = pitch_range_vocoder
+    else:
+        profiles = decoder_weights(args.fit / "control.safetensors", search)
+        control_for_packet = packet_control
     if protection_pin := search.get("phonetic_protection_sha256"):
         protection = Path(__file__).with_name("protect_native_affect_phones.py")
         if digest(protection) != protection_pin:
@@ -189,7 +218,9 @@ def main():
     planning.add_argument("--source", type=Path, required=True)
     planning.add_argument("--parent-sha256", required=True)
     planning.add_argument("--fit-sha256", required=True)
-    planning.add_argument("--voiced-protection", action="store_true", help="Preserve original excitation and unvoiced transitions")
+    mode = planning.add_mutually_exclusive_group()
+    mode.add_argument("--voiced-protection", action="store_true", help="Preserve original excitation and unvoiced transitions")
+    mode.add_argument("--pitch-range", action="store_true", help="Change only the original voiced excitation range")
     planning.set_defaults(run=prepare)
     rendering.add_argument("--search-sha256", required=True)
     rendering.add_argument("--upstream", type=Path, required=True)

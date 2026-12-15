@@ -1258,6 +1258,29 @@ All 64 waveforms reproduced their own PCM with the native saved-frame replay. Al
 
 The receipt is `word-laugh-text-trajectory.x4omBY`. `training-evidence.sha256` and `held-evidence.sha256` pin the fit and full generation. `held/scores.json` is SHA-256 `d4e5f00a2a5ddc29a54368d1eb696ff2222f97dc615e920361a75d82e6c7a7f7`, and `held/rollout-timing.json` has the paired native cursor and duration summary.
 
+### Rehearsal on generated Talker histories
+
+The saved text-memory checkpoint generated 44 fitting-script rollouts at half and full strength using the pinned original seeds. All 44 replayed byte for byte. Only ex01 and ex02 participated in training. We reused original acoustic frames where a generated history lacked a corresponding text cursor and excluded those positions from the associated history loss. Aligning by cursor and relative dwell retained 1,423 of 1,540 frame histories. The fit completed 44 updates on 78 supported pitch words across 22 scripts. It paired the original pitch objective with codec and timing preservation under generated acoustic histories. Held inference let the native Talker choose its own acoustic frames, cursor and stop as usual.
+
+| Generated-history fit on 16 held scripts | Zero | Half | Full |
+| --- | ---: | ---: | ---: |
+| CTC edits over 128 words | 27 | 29 | 29 |
+| Whisper edits over 128 words | 18 | 16 | 17 |
+| Scripts with more CTC edits | 0/16 | 4/16 | 3/16 |
+| Scripts with more Whisper edits | 0/16 | 1/16 | 2/16 |
+| Matched voiced word coverage | 54/54 | 53/54 | 54/54 |
+| Median pitch error in semitones | 3.641 | 4.108 | 3.941 |
+| Median zero-strength error on the same voiced subset | 3.641 | 3.583 | 3.641 |
+| Duration changes of at least one second | 0/16 | 4/16 | 5/16 |
+
+All 64 fresh waveforms replayed with identical PCM, including 32 neutral and zero controls that matched the archived stock. At full strength 13/16 cursors diverged from the original stock, compared with 12/16 before rehearsal. The duration range widened from −3.24 to +3.24 seconds before rehearsal to −3.40 to +5.52 seconds after it. The fitting-script rehearsal failed to improve held clock stability or bring the pitch target closer than stock. Hold the checkpoint. The receipt is `word-laugh-rollout-rehearsal.Ryealy`; the held score at `work/held/scores.json` has SHA-256 `c3e02f91fed3211b28c397ce8b7c1d8c1f3319affe29a4823bd33001c17fd1e4`. Keep the fresh on-policy training histories and their provenance with the existing neutral controls.
+
+### Graded word targets across expressive directions
+
+The two verified ElevenLabs archives contain 378 original recordings and 126 same-speaker, same-script plain, light and strong triplets. The join excluded all 120 registered provider-comparison texts. The two word clocks were exact at all three strengths on 75 triplets. Two of those had no voiced word supported at both strengths, leaving 73 eligible triplets and 434 matched words. All 434 had duration measurements from both clocks. The 12 requested directions include laughter, speech through laughter, breath, fear, anger, intimacy, sadness, teasing, sigh, relief, restraint and cadence. Coverage ranges from a single cadence triplet to 37 laughter triplets.
+
+Stronger cues produced a greater pitch change in the same direction on 167 of 434 words. Keep the signed changes at both strengths, including reversals. The package balances total training weight across directions, balances available speakers within each direction and retains all 53 excluded triplets with reasons. Requested style and strength, automated evidence and listeners' judgments remain separate. Reuse `graded-expression-triplets.HxJ95P/triplets.json`, SHA-256 `093b218298c0b27ea826380bfca817f3eaff360deb36cfce196d3c0473748ee9`. Both archives and every original WAV digest verified. The two joins reproduced byte for byte.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

@@ -36,6 +36,25 @@ def held_requests(plan, capture):
     return requests
 
 
+def rehearsal_requests(plan, capture, training_ids):
+    archived = {row["id"]: (index, row) for index, row in enumerate(capture["rows"])}
+    requests = []
+    for pair in plan["rows"]:
+        if pair["split"] != "train" or pair["id"] not in training_ids:
+            continue
+        offset, prior = archived[pair["native"]["directed"]]
+        for arm, strength in (("half", .5), ("full", 1.)):
+            requests.append({
+                "id": f'{pair["id"]}-{arm}', "script": pair["id"], "arm": arm,
+                "language": prior["language"], "tagged_text": prior["tagged_text"], "text": pair["text"],
+                "strength": strength, "seed_offset": offset, "stock_sha256": prior["waveform_sha256"],
+                "stock_id": prior["id"],
+            })
+    if len(requests) != 2 * len(training_ids) or not requests:
+        raise ValueError("Rehearsal must use every registered fitting script and exclude held scripts")
+    return requests
+
+
 def patch_runtime(engine, requests, control):
     original_session = engine.Session
     prepare_original = engine.FG.prep
@@ -95,7 +114,11 @@ def run(args):
     if _verified_sources(args.upstream, identity["upstream_commit"]) != audit["upstream_sources"]:
         raise ValueError("Held inference requires the pinned native Talker")
     verify_speech_assets(args.model, audit)
-    requests = held_requests(plan, capture)
+    if args.rehearsal:
+        labels = read_pinned(root / "word-dynamics/labels.json", recipe["labels_sha256"])
+        requests = rehearsal_requests(plan, capture, {row["script"] for row in labels["rows"]["train"]})
+    else:
+        requests = held_requests(plan, capture)
     panel = [[row["id"], row["language"], row["tagged_text"]] for row in requests]
     seed = identity["seed"]
     seeds = {row["id"]: seed + row["seed_offset"] for row in requests}
@@ -116,7 +139,7 @@ def run(args):
     control.load_state_dict(load_file(weights), strict=True)
     control.eval().requires_grad_(False)
     patch_runtime(engine, requests, control)
-    out = root / "held"
+    out = root / ("rehearsal" if args.rehearsal else "held")
     out.mkdir(mode=0o700)
     write_json(out / "requests.json", {"plan_sha256": args.plan_sha256, "rows": requests})
     run_identity = {
@@ -146,7 +169,8 @@ def run(args):
             "stock_exact": row["waveform_sha256"] == request["stock_sha256"],
         })
     write_json(out / "summary.json", {
-        "scope": "Fresh original Talker generation under pinned per-script seeds",
+        "scope": ("Fresh native fitting-script generation for acoustic rehearsal" if args.rehearsal else
+                  "Fresh original Talker generation under pinned per-script seeds"),
         "weights_sha256": fit["checkpoint_sha256"], "pins_sha256": recipe["pins_sha256"],
         "capture_summary_sha256": digest(out / "native/summary.json"), "rows": observations,
     })
@@ -159,4 +183,5 @@ if __name__ == "__main__":
     for name in ("plan-sha256", "fit-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--rehearsal", action="store_true")
     run(parser.parse_args())

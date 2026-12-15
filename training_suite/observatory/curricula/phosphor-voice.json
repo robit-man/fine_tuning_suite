@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1319,
+  "revision": 1321,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5846,8 +5846,20 @@
     {
       "id": "parity-native-e2-laugh-rollout-rehearsal",
       "title": "Rehearse the native cue control with generated frame history",
+      "status": "failed",
+      "note": "44 fitting histories, 1,423 of 1,540 aligned frames and 44 optimizer updates. All 64 held waveforms replayed exactly; neutral and zero matched stock. Full strength CTC rose 27 to 29 and Whisper fell 18 to 17. Median pitch error rose 3.641 to 3.941 semitones over 54 words. Five lines shifted duration by a second or more; 13 cursors diverged. Receipt word-laugh-rollout-rehearsal.Ryealy."
+    },
+    {
+      "id": "parity-voice-multi-axis-target-join",
+      "title": "Join word-level targets for two strengths across expressive directions",
+      "status": "done",
+      "note": "Verified 378 original WAVs and froze 73 of 126 eligible plain/light/strong triplets over 12 requested directions and 434 words. Both clocks support all word durations. Kept 51 transcript disagreements and two unsupported pairs visible, excluded the 120 benchmark texts and reproduced the result exactly. Receipt graded-expression-triplets.HxJ95P."
+    },
+    {
+      "id": "parity-voice-multi-axis-native-conditioning",
+      "title": "Train shared graded voice conditioning on the matched trajectory corpus",
       "status": "planned",
-      "note": "Reuse original and fresh Talker frames, held cursor traces and the earlier frame-feedback training code. Measure where generated history departs from the teacher-forced trajectory. Train on fitting speakers with native word, pitch and stop constraints, and preserve the existing held speakers and neutral replay."
+      "note": "Reuse the 73 matched triplets with signed word-level pitch, harmonicity and two-clock duration targets. Keep requested strength separate from perceived delivery. Use the broader direction coverage to learn shared context features, preserve neutral speech and test on disjoint actors and scripts."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

@@ -16,13 +16,15 @@ import fit_laughter_return as detector
 import fit_laugh_excitation as excitation_fit
 import fit_word_laugh_spectrum as spectrum
 from fit_laugh_coupled_pitch import shift_detail
+from fit_laugh_rollout_rehearsal import align_history
 from fit_laugh_text_trajectory import LaughterMemory, laughter_marks
-from render_laugh_text_trajectory import held_requests
+from render_laugh_text_trajectory import held_requests, rehearsal_requests
 from fit_word_laugh_hift import SpectralControl
 from native_hift_excitation import SourceControl, smooth_frames
 from native_hift_replay import DecodeWindow, render_with_excitation
 import plan_expression_returns as plan
 import package_expression_returns as pack
+from prepare_expression_trajectory_triplets import voiced_targets
 
 
 def test_text_trajectory_only_adjusts_native_laughter_span_members():
@@ -55,6 +57,51 @@ def test_held_text_trajectory_keeps_stock_order_and_reuses_original_pitch_seeds(
     assert [row["arm"] for row in rows] == ["neutral", "zero", "half", "full"]
     assert [row["seed_offset"] for row in rows] == [0, 1, 1, 1]
     assert set(row["tagged_text"] for row in rows[1:]) == {"<laughter>Some speech.</laughter>"}
+
+
+def test_rehearsal_aligns_acoustic_history_without_fabricating_skipped_cursors():
+    stock = torch.arange(7.)[:, None]
+    generated = stock + 100.
+    history, covered = align_history(stock, [0, 0, 1, 1, 2, 2, 3], generated, [0, 0, 0, 2, 2, 3, 3])
+    torch.testing.assert_close(history[:, 0], torch.tensor([100., 102., 2., 3., 103., 104., 106.]))
+    assert covered.tolist() == [True, True, False, False, True, True, True]
+    assert torch.equal(stock[:, 0], torch.arange(7.))
+
+
+def test_rehearsal_requests_exclude_held_scripts_and_preserve_paired_seeds():
+    plan = {"rows": [
+        {"id": "train", "split": "train", "text": "Training sentence.", "native": {"directed": "train-directed"}},
+        {"id": "dev", "split": "dev", "text": "Held sentence.", "native": {"directed": "held-directed"}},
+    ]}
+    capture = {"rows": [
+        {"id": "held-directed", "language": "en", "tagged_text": "<laughter>Held sentence.</laughter>",
+         "waveform_sha256": "held"},
+        {"id": "train-directed", "language": "en", "tagged_text": "<laughter>Training sentence.</laughter>",
+         "waveform_sha256": "train"},
+    ]}
+    rows = rehearsal_requests(plan, capture, {"train"})
+    assert [(row["script"], row["strength"], row["seed_offset"]) for row in rows] == [
+        ("train", .5, 1), ("train", 1., 1),
+    ]
+    with pytest.raises(ValueError, match="exclude held scripts"):
+        rehearsal_requests(plan, capture, {"train", "dev"})
+
+
+def test_graded_word_targets_keep_observed_direction_and_both_original_durations():
+    takes = []
+    for name, ctc_end, whisper_end in (("plain", .1, .15), ("light", .14, .2), ("strong", .24, .23)):
+        take = {"id": name, "words": [{"index": 0, "alignment": {
+            "ctc": {"start_s": 0., "end_s": ctc_end}, "whisper": [0., whisper_end],
+        }}]}
+        takes.append(take)
+    neutral, light, strong = takes
+    label = {"plain": "plain", "word": "yes", "relative_word": 0, "excluded": False, "paired_weight": .4}
+    result, = voiced_targets(light, strong, neutral, {
+        "light": {0: {**label, "pitch_delta_st": 2., "hnr_delta_db": .5}},
+        "strong": {0: {**label, "pitch_delta_st": -1., "hnr_delta_db": 2.}},
+    })
+    assert result["pitch_change_st"] == [0., 2., -1.]
+    assert result["duration_change_ms"] == {"ctc": [0., 40., 140.], "whisper": [0., 50., 80.]}
 
 
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():

@@ -1,6 +1,8 @@
 """Compare the two fitted mel corrections without changing Talker frames or clocks."""
 
 from argparse import ArgumentParser
+from contextlib import ExitStack
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,27 +23,84 @@ def corrected(engine, model, strength, protected):
     class Render(engine.Render):
         def after_mel(self, mel, fin):
             if self.mel_cum is None and not fin and not protected:
+                self.original_start = mel[:, :, :2].clone()
                 mel = model(mel, strength)
             return super().after_mel(mel, fin)
 
     return SimpleNamespace(Render=Render, ad_batch=engine.ad_batch, EN=engine.EN, e2b_all=engine.e2b_all)
 
 
-def render(core, engine, row, frames):
+def original_pitch_input(features, windows):
+    """Redirect only the pitch input. Offsets count mel frames on the original clock."""
+    if len(features) != len(windows):
+        raise ValueError("Pitch and decoder batches differ")
+    value = features.clone()
+    for i, (renderer, offset, _) in enumerate(windows):
+        original = getattr(renderer, "original_start", None)
+        if original is None or offset >= 2:
+            continue
+        if offset < 0 or original.shape != (1, features.shape[1], 2):
+            raise ValueError("Invalid native pitch window")
+        value[i, :, : 2 - offset] = original[0, :, offset:]
+    return value
+
+
+def preserving_batch(native):
+    """Mirror the released HiFT shape groups, including multi-block flushes."""
+
+    def vocode(hift, windows):
+        groups = {}
+        for r, off, fin in windows:
+            groups.setdefault((r.mel_cum.shape[2] - off, bool(fin)), []).append((r, off, fin))
+
+        def restore(_module, args, kwargs):
+            (features,) = args
+            key = (features.shape[2], bool(kwargs.get("finalize", True)))
+            group = groups.pop(key)
+            return (original_pitch_input(features, group),), kwargs
+
+        with hift.f0_predictor.register_forward_pre_hook(restore, with_kwargs=True):
+            result = native(hift, windows)
+        if groups:
+            raise ValueError("Missing pitch window")
+        return result
+
+    return vocode
+
+
+def render(core, engine, row, frames, *, trace=False, preserve=False):
     record = {}
 
     def pitch(_module, _args, result):
         if "initial_hz" not in record:
             record["initial_hz"] = result.flatten()[:4].float().tolist()
 
-    hook = core.hift.f0_predictor.register_forward_hook(pitch)
-    try:
+        if trace:
+            fingerprints["pitch"].update(result.contiguous().cpu().numpy().tobytes())
+
+    def excitation(_module, _args, result):
+        fingerprints["source"].update(result[0].contiguous().cpu().numpy().tobytes())
+
+    fingerprints = {"pitch": sha256(), "source": sha256()}
+    with ExitStack() as stack:
+        stack.enter_context(core.hift.f0_predictor.register_forward_hook(pitch))
+        if trace:
+            stack.enter_context(core.hift.m_source.register_forward_hook(excitation))
         pcm = replay_latents(
-            core, engine, row["language"], frames, row["native_adapter_plans"], row["native_decoder_batches"]
+            core,
+            engine,
+            row["language"],
+            frames,
+            row["native_adapter_plans"],
+            row["native_decoder_batches"],
+            vocode=preserving_batch(engine.EN._hift_batch) if preserve else None,
         )
-    finally:
-        hook.remove()
-    return pcm, record["initial_hz"]
+    if trace:
+        for name, h in fingerprints.items():
+            if h.digest() == sha256().digest():
+                raise ValueError("Missing vocoder evidence")
+            record[name + "_sha256"] = h.hexdigest()
+    return pcm, record
 
 
 @torch.no_grad()
@@ -57,6 +116,17 @@ def run(args):
         or fit["training_code_sha256"] != digest(Path(fit_module.__file__))
     ):
         raise ValueError("Changed source or fit")
+    trace = args.excitation_plan_sha256 is not None
+    if trace:
+        protocol = read_pinned(args.plan.with_name("excitation-plan.json"), args.excitation_plan_sha256)
+        if (
+            protocol["mode"] != "original_excitation"
+            or protocol["primary"] != plan["primary"]
+            or protocol["fit_sha256"] != args.fit_sha256
+            or protocol["plan_sha256"] != args.plan_sha256
+            or protocol["preserve_after_ms"] != 500
+        ):
+            raise ValueError("Unregistered excitation comparison")
     models = {}
     for name in ("level", "joint"):
         path = args.fit / f"{name}.safetensors"
@@ -107,7 +177,15 @@ def run(args):
             if name != "stock":
                 model = models["joint" if name == "zero" else name]
                 backend = corrected(engine, model, float(name != "zero"), protected)
-            pcm, initial_hz = render(core, backend, row, frames)
+            pcm, evidence = render(core, backend, row, frames, trace=trace, preserve=trace and name != "stock")
+            if name == "stock":
+                control_pcm = pcm
+                control = evidence
+            if trace:
+                if evidence != control:
+                    raise ValueError(f"Pitch or excitation changed for {key} {name}")
+                start = protocol["preserve_after_ms"] * 24 * 2
+                evidence = {**evidence, "later_identical": len(pcm) > start and pcm[start:] == control_pcm[start:]}
             dest = args.out / f"{key}-{name}.wav"
             _wav(dest, pcm)
             checksum = digest(dest)
@@ -115,7 +193,7 @@ def run(args):
                 (name in ("stock", "zero") or protected) and checksum != row["replay_sha256"]
             ):
                 raise ValueError(f"Clock or control mismatch for {key} {name}")
-            outputs[name] = {"file": dest.name, "sha256": checksum, "initial_hz": initial_hz}
+            outputs[name] = {"file": dest.name, "sha256": checksum, **evidence}
             print(f"{4 * i + len(outputs)}/{4 * len(data['rows'])} {key} {name}", flush=True)
         rows.append(
             {
@@ -133,6 +211,7 @@ def run(args):
         args.out / "renders.json",
         {
             "rows": rows,
+            **({"excitation_plan_sha256": args.excitation_plan_sha256} if trace else {}),
             "arms": plan["arms"],
             "plan_sha256": args.plan_sha256,
             "fit_sha256": args.fit_sha256,
@@ -147,6 +226,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     for field in ("audit", "model", "plan", "fit", "upstream", "out"):
         cli.add_argument("--" + field, type=Path, required=True)
+    cli.add_argument("--excitation-plan-sha256")
     cli.add_argument("--gpu", required=True)
     cli.add_argument("--memory-mib", type=int, required=True)
     cli.add_argument("--plan-sha256", required=True)

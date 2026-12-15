@@ -39,6 +39,16 @@ def prepare(root, pin, date, hardware):
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
     acoustic = plan.get("kind") == "opening_acoustics_v1"
     arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
+    names = dict(GATES)
+    carry = "excitation" in score
+    if carry != ("excitation_plan_sha256" in renders):
+        raise ValueError("Excitation observation missing")
+    if carry:
+        pin = score["excitation"]["pin"]
+        protocol = read("excitation", "excitation-plan.json", "Original pitch control", pin)
+        if not acoustic or renders["excitation_plan_sha256"] != pin or protocol["preserve_after_ms"] != 500:
+            raise ValueError("Invalid excitation protocol")
+        names.update(native_excitation="Original pitch and excitation", later_pcm="Original PCM after 500 ms")
     fit = read(
         "fit",
         "fit/fit.json",
@@ -81,13 +91,20 @@ def prepare(root, pin, date, hardware):
         },
     ]
     for name in list(arms)[1:]:
+        if carry:
+            setup.append(
+                {
+                    "label": arms[name] + " waveform control",
+                    "value": f"{score['excitation']['later_identity'][name]}/{score['count']} identical after 500 ms. Pitch and excitation matched on {score['excitation']['source_identity']}/{score['count']}.",
+                }
+            )
         base = "decision/" + name + "/"
         decision = score["decision"][name]
         if (
-            set(decision["gates"]) != set(GATES)
+            set(decision["gates"]) != set(names)
             or decision["passes"] != all(decision["gates"].values())
             or decision["passed"] != sum(decision["gates"].values())
-            or decision["total"] != len(GATES)
+            or decision["total"] != len(names)
         ):
             raise ValueError("Inconsistent gate results")
         item = {
@@ -102,7 +119,7 @@ def prepare(root, pin, date, hardware):
         setup.append(
             {
                 "label": arms[name] + " misses",
-                "value": " · ".join(GATES[k] for k in GATES if not decision["gates"][k]) or "None",
+                "value": " · ".join(names[k] for k in names if not decision["gates"][k]) or "None",
             }
         )
         for field, title, denom, unit, detail in (
@@ -173,10 +190,14 @@ def prepare(root, pin, date, hardware):
         if acoustic
         else "The primary comparison changes only the first two conditioning columns."
     )
+    title = "Phosphor · Acoustic opening training" if acoustic else "Phosphor · The first 40 milliseconds"
+    if carry:
+        title = "Phosphor · Preserving the original pitch during opening correction"
+        intervention = "The original mel input drives the pitch predictor. Only the decoder receives the learned opening. Compare the first consonant and any sound before it."
     return {
         "schema": 1,
         "date": date,
-        "title": "Phosphor · Acoustic opening training" if acoustic else "Phosphor · The first 40 milliseconds",
+        "title": title,
         "scope": "Original Talker frames through scheduled E2 and HiFT, pinned default voice, 24 kHz mono PCM16.",
         "summary": f"{len(examples)} scripts and variants. {prof['clips']} distinct plain readings contributed {prof['windows'][0]['pcm_40ms']['pairs']} different-first-word pairs. {intervention}",
         "sources": sources,

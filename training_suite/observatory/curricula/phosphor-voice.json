@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 985,
+  "revision": 999,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4735,9 +4735,58 @@
     {
       "id": "parity-native-e2-transition-context",
       "title": "Separate consonant attacks, voiced transitions and repeated pickup",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 10,
-      "note": "Audit the 102 supervised provider words and matched native contexts for voicing and nearby vowel energy. Evaluate family transfer and strong-attack preservation before changing the speech loss. Keep opening pickup and post-word bursts separate."
+      "note": "All 102 supervised provider words measured, including 101 known onset classes. 119 matched positions. Human training supports 639 internal word pairs across 111 readings and 22 scripts. All 68 replay cases and 18 provider scripts excluded from human training. 62 unscored and 409 unmatched takes retained in counts."
+    },
+    {
+      "id": "parity-native-e2-transition-fit",
+      "title": "Check word attacks across human and synthetic training voices",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Human-only 4.12 dB overall and 8.13 dB on 24 strong cases. Mixed 4.41 and 8.80 dB. Both passed 3/5. Three and four families regressed. Keep the failed checks and original speech."
+    },
+    {
+      "id": "parity-native-e2-transition-interval",
+      "title": "Check natural variability before changing internal consonants",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "6/8 passed across 639 nested human and 103 provider comparisons. Human strong error 9.67 to 8.73 dB. Overall provider error 5.74 to 4.12 dB, strong 7.97 to 8.23 dB. Three provider families regressed. No waveform correction admitted."
+    },
+    {
+      "id": "parity-native-e2-opening-carry",
+      "title": "Trace how long a 40 ms mel change affects the waveform",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Prior learned corrections affected later PCM in 64/64 unmarked readings. Median last difference was 3.646 s. Long-lived phase shifts can change samples without corresponding changes in energy."
+    },
+    {
+      "id": "parity-native-e2-carry-replay",
+      "title": "Check the same opening corrections with native excitation preserved",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "272/272 scheduled replays. Matched original fundamental frequency and source fingerprints for each recording. GPU 2 released. CPU word and waveform checks separate."
+    },
+    {
+      "id": "parity-native-e2-carry-score",
+      "title": "Check unchanged excitation, word timing and audio after 500 ms",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "Both 7/11, including 5/9 prior criteria. Exact original source and PCM after 500 ms on all 68. Joint opening fell 31.84 dB. Correlation 0.609, five timing losses and one gain, CTC edits 70 to 73 and Whisper 29 to 16. Five readings worsened. Scoring restarted after signal 15. All 204 WAVs verified."
+    },
+    {
+      "id": "parity-native-e2-source-probe",
+      "title": "Locate the repeat in the harmonic and noise inputs to the vocoder",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "224 first-window renders, 56/56 controls exact. Removing both noise and harmonic inputs left the native pickup at −29.29 dBFS and correlation 0.610. With trained mels, −61.46 dBFS and 0.546. Excitation alone does not explain the repeated waveform. GPU 2 released."
+    },
+    {
+      "id": "parity-native-e2-startup-response",
+      "title": "Separate the decoder startup response from repeated mel structure",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Test whether the same onset appears with quiet measured mels and after a longer acoustic history. Keep the original excitation route and exact PCM guard. Audit the rise from 40 to 80 ms against real consonant timing before another fit."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

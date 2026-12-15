@@ -1,5 +1,7 @@
 """Check archived controls, text retention and shared pickup in opening interventions."""
 
+import re
+import wave
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -131,6 +133,60 @@ def contrast(stock, exp, plan, controls):
     }
 
 
+def check_source(root, row):
+    """Recompute the tail from PCM bytes. Never infer identity from similar RMS."""
+    batch = row["arms"]
+    base = batch["stock"]
+    for name in ("pitch_sha256", "source_sha256"):
+        if not re.fullmatch("[0-9a-f]{64}", base[name]) or any(take[name] != base[name] for take in batch.values()):
+            raise ValueError("Original excitation was not preserved")
+
+    def suffix(take):
+        with wave.open(str(root / "replay" / take["file"])) as file:
+            if (file.getnchannels(), file.getframerate(), file.getsampwidth(), file.getnframes()) != (
+                1,
+                24000,
+                2,
+                row["samples"],
+            ):
+                raise ValueError("Incorrect replay clock")
+            if file.getnframes() <= 12000:
+                raise ValueError("Missing the post-opening control interval")
+            file.setpos(12000)
+            pcm = file.readframes(file.getnframes() - 12000)
+            if len(pcm) != 2 * (file.getnframes() - 12000):
+                raise ValueError("Truncated audio")
+            return pcm
+
+    original = suffix(base)
+    exact = {key: suffix(take) == original for key, take in batch.items()}
+    if any(batch[k]["later_identical"] != v for k, v in exact.items()):
+        raise ValueError("Excitation log and WAV disagree")
+    return exact
+
+
+def source_evidence(root, renders, plan):
+    pin = renders["excitation_plan_sha256"]
+    protocol = read_pinned(root / "excitation-plan.json", pin)
+    original = read_pinned(root / "previous-renders.json", protocol["previous_render_sha256"])
+    if (
+        protocol["mode"] != "original_excitation"
+        or protocol["preserve_after_ms"] != 500
+        or protocol["primary"] != plan["primary"]
+        or plan.get("kind") != "opening_acoustics_v1"
+        or any(protocol[k] != renders[k] or original[k] != renders[k] for k in ("fit_sha256", "plan_sha256"))
+        or original["voice_sha256"] != renders["voice_sha256"]
+    ):
+        raise ValueError("Changed original model or protocol")
+    totals = {k: 0 for k in plan["arms"]}
+    for row, previous in zip(renders["rows"], original["rows"], strict=True):
+        if row["id"] != previous["id"] or row["stock_sha256"] != previous["stock_sha256"]:
+            raise ValueError("Different original comparison")
+        for arm, matched in check_source(root, row).items():
+            totals[arm] += matched
+    return {"pin": pin, "source_identity": len(renders["rows"]), "later_identity": totals}
+
+
 def run(args):
     root = args.root
     plan = read_pinned(root / "plan.json", args.plan_sha256)
@@ -181,12 +237,19 @@ def run(args):
 
     events = [r for r in rows if r["protected"]]
     comparisons = {}
+    extra = {}
+    if "excitation_plan_sha256" in renders:
+        extra["excitation"] = source_evidence(root, renders, plan)
+        plan = {**plan, "gates": [*plan["gates"], "native_excitation", "later_pcm"]}
     for key in expected[2:]:
         controls = {
             "archived_pcm": identical("stock", rows) == len(rows),
             "zero_pcm": identical("zero", rows) == len(rows),
             "marked_events": identical(key, events) == len(events),
         }
+        if extra:
+            controls["native_excitation"] = extra["excitation"]["source_identity"] == len(rows)
+            controls["later_pcm"] = extra["excitation"]["later_identity"][key] == len(rows)
         comparisons[key] = contrast(arms["stock"], arms[key], plan, controls)
         comparisons[key]["event_identity"] = identical(key, events)
     write_json(
@@ -195,6 +258,7 @@ def run(args):
             "plan_sha256": args.plan_sha256,
             "render_sha256": args.render_sha256,
             "score_sha256": pins,
+            **extra,
             "arms": arms,
             "decision": comparisons,
             "primary": plan["primary"],

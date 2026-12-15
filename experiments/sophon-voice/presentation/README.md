@@ -258,6 +258,29 @@ Use the pinned inputs in `e2-opening-acoustics.5pum3Z/plan.json` as a worked exa
 
 Verify every original first window before optimizing. Record the two validation objectives and later pitch and energy changes. Run both CPU recognizers on stock, level and joint. Follow the same opening scorer and report procedure above. Verify original audio, zero controls, marked sounds, timing, word regressions, endpoints and audio element hashes. Review the original and primary WAVs at original level. Distinguish model listening observations from human evidence. Keep the entire subsequent waveform in the review because pitch and excitation can carry changes past the first two mel frames.
 
+### Test word context and opening propagation
+
+The worked example lives under `e2-transition-context.z6vXhz` in the local receipts directory. Start with the pinned `inputs.json`, `plan.json` and `interval-plan.json`. Verify the human and native 24 kHz audio, both recognition clocks, word labels, training-only script manifest, CMU dictionary and original score hashes. The 86-case exclusion manifest combines the 68 prior replay cases and 18 provider training scripts. Verify the provider texts against their training IDs and exclude the entire union from the auxiliary human fit. Do not count repeated variants as independent words.
+
+Run these steps on CPU in the speech evaluation environment.
+
+```sh
+python label_transition_context.py --inputs INPUTS --plan PLAN --plan-sha256 PIN --out RUN/labels.json
+python fit_transition_context.py --inputs INPUTS --plan PLAN --plan-sha256 PIN \
+  --labels RUN/labels.json --labels-sha256 LABEL_PIN --out RUN/fit.json
+python fit_attack_interval.py --plan INTERVAL_PLAN --plan-sha256 INTERVAL_PIN \
+  --labels RUN/labels.json --baseline RUN/fit.json --out RUN/interval.json
+python package_eleven_transitions.py --inputs INPUTS --plan PLAN --plan-sha256 PIN \
+  --labels RUN/labels.json --labels-sha256 LABEL_PIN --lexicon CMU_DICTIONARY \
+  --corpus EXTRACTED_WORDS --out RUN/eleven-v4-transitions.tar.gz
+```
+
+Inspect full and strong errors on every held script family. Preserve the same provider baseline and strong-case membership across arms. Separate human calibration from testing with an inner script holdout. In the extracted training archive verify both `CONTENTS.sha256` and `transitions-input.sha256`. The transition labels are acoustic proxies. Keep human data and native comparison audio out of this provider archive.
+
+For the opening comparison, retain the original plan and fitted checkpoints. Pin the preceding renders in `previous-renders.json` and the routing comparison in `excitation-plan.json`. Run `replay_opening_acoustics.py` with the original arguments plus `--excitation-plan-sha256 EXCITATION_PIN`. Follow the full recognition and reporting procedure above. In addition to the nine original checks, verify every pitch and source trace against stock, then independently compare all WAV samples from 500 ms onward. Keep any long-lived waveform difference distinct from a perceptual judgment.
+
+To isolate the vocoder, run `probe_opening_excitation.py` under a separate lease, passing the original `--plan`, `--model`, `--audit`, `--upstream`, `--gpu`, `--memory-mib`, a fresh `--out` and `--source-plan-sha256` for the sibling `source-plan.json`. Pin the just-verified replay and both controls. Verify all first-window identities before interpreting the source removals. These deliberately incomplete vocoder inputs are diagnostic only. Keep them out of listening comparisons and training.
+
 ### Evaluate learned speech endings
 
 Train `fit_terminal_readiness.py` with the pinned human endpoint plan, tokenizer, prior punctuation fit and digest, registered cadence archive and every `--exclude PANEL SHA`, including the paired synthetic texts. Use `--objective binary` or `--objective remaining_time`. Record four speaker folds, full fit, validation counts, exclusions and first eligible decisions. Reject any early decision or zero coverage at any stage. A timing pass admits only a native replay.

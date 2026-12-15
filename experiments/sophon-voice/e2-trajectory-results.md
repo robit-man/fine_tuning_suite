@@ -38,6 +38,21 @@ After inspecting the aggregate differences, we registered a CPU regression exper
 
 The family-balanced correlation was 0.254. Three of five checks passed. The strong subset regressed against the unchanged value, as did four families individually. The estimate stays out of the speech loss. This small training screen measures a target prediction, with no synthesized candidate and no independent evaluation. More context about voiced transitions and consonant class may help explain the difference.
 
+### Acoustic context and training transfer
+
+The transition archive adds 40 ms windows on both sides of each of the 102 supervised CTC starts, 18 initial and 84 internal. The dictionary gives 39 stops, 29 fricatives, 15 approximants, 14 vowels and four nasals. One ambiguous pronunciation remains unknown. Periodicity, energy share in the 250–1200 Hz band and spectral tilt describe the signal. Neither the dictionary nor those measurements establish a phonetic boundary. Both builds reproduced the same 32 member hashes including the 28 original members.
+
+Of 582 human training takes, 62 lacked a Whisper result, 386 lacked a fully matched native transcript and 23 more lacked a fully matched human transcript. The 111 remaining readings yielded 639 matched internal positions across 22 scripts, representing 133 distinct word positions and seven styles including default delivery. The provider comparisons cover 103 readings of 46 positions from ten families. The learner used only original native features and sound classes as predictors. Weights were split equally between sources for the mixed arm, then by family, position and variant. Each test omitted the complete provider family. The human-only fit used no provider targets. All rows remain training diagnostics.
+
+| Provider prediction | All 103 MAE | Strong 24 MAE | Regressing families |
+| --- | ---: | ---: | ---: |
+| Unchanged native | 5.74 dB | 7.97 dB | — |
+| Context from both sources | 4.41 dB | 8.80 dB | 4/10 |
+| Context from humans | 4.12 dB | 8.13 dB | 3/10 |
+| Human interval | 4.12 dB | 8.23 dB | 3/10 |
+
+Both context models passed 3/5. Human deliveries at the same word position varied by a median range of 7.19 dB. The human point predictor reduced the family-weighted spread of provider prominence from 6.06 to 3.14 dB and estimated the strongest subset at 10.32 dB against 18.07 dB measured. We then estimated the central half of held-script human residuals, −3.86 to +2.07 dB relative to the point prediction. The interval left 44/103 provider observations unchanged. Inner human folds fitted the range without the outer test script. On 639 outer test observations the error improved from 6.37 to 5.18 dB, including 9.67 to 8.73 dB on the 163 strongest. It still missed three human families and the 5.07 dB constant baseline. The registered interval screen passed 6/8. Strong provider examples and three provider families regressed. None of the targets were added to synthesis.
+
 ## Paired training archive
 
 The 23 provider recordings have 18 distinct texts. The original Talker supplied one plain take per text. Its pinned flow head initializes its random term at temperature zero. All 36 repetitions at that setting matched their first takes in waveform hash, latent hash and both transcripts. They remain in the audit and contribute no training weight.
@@ -215,6 +230,44 @@ The registered replay started from stored default-voice Talker frames and ended 
 
 Model listening covered original and joint audio for all 28 distinct plain openings, with condition names visible. The recurring vowel before “Small crates” and “Someone moved” became much fainter. Some onsets retained a tick. Both versions contained a repeating rasp after “again,” a thump after “work” and an extra chuckle after “meeting.” Chromium verified 204 WAV hashes and durations. Human ratings, live devices and independent scripts remain open. No weights were deployed.
 
+## Preserving the original excitation
+
+**Keep the pitch path isolated in future opening experiments. Hold both current models.** A 40 ms mel correction altered the predicted fundamental frequency and its accumulated phase. On both prior fits the median last differing sample was at 3.646 seconds and the median share of changed samples after 500 ms was 94.24% across the 64 unmarked openings. Sample differences can result from phase alone and do not establish the duration of an audible defect.
+
+In a second scheduled replay, the pitch predictor read the original first two mel frames in each window containing them. The decoder received the same learned mels as before. All four arms retained the same Talker frames, voice, timestamps, weights, noise source and decoder schedule on GPU 2, an NVIDIA A100 80 GB PCIe. We compared the complete pitch and excitation fingerprints and the original 24 kHz PCM16 WAV samples from 500 ms onward. Both controls matched for every reading. The joint correction's last sample difference was between 450.0 and 462.8 ms, median 458.0 ms, across the 64 unmarked openings.
+
+| Measure | Stock | Level | Joint |
+| --- | ---: | ---: | ---: |
+| Original and zero strength, exact control counts | 68/68 | — | — |
+| Identical pitch and excitation | 68/68 | 68/68 | 68/68 |
+| Identical PCM from 500 ms | 68/68 | 68/68 | 68/68 |
+| Distinct plain readings, median opening level | −29.36 dBFS | −64.72 dBFS | −61.20 dBFS |
+| Opening correlation over 318 pairs | 0.491 | 0.730 | 0.609 |
+| First-word timing support | 47/68 | 42/68 | 43/68 |
+| Supported first and last words | 40/68 | 36/68 | 37/68 |
+| CTC edits over 703 reference words | 70 | 72 | 73 |
+| Whisper edits over 703 reference words | 29 | 17 | 16 |
+| Individual readings with more edits | — | 6 | 5 |
+| Original checks passed | — | 5/9 | 5/9 |
+| Including the two new waveform checks | — | 7/11 | 7/11 |
+
+The primary joint arm lost five timing anchors and gained one. Three “I” intervals narrowed to 20 ms. For “The handle” the CTC posterior went from 0.726 to 0.662, below the 0.70 requirement. For “The drawer” CTC omitted the article and Whisper kept it. Model listening still found the initial word audible in the reviewed “I,” “The handle” and “The drawer” examples. Treat recognition changes as evidence to investigate, including mismatches such as “lane” becoming “line.” No new 200 ms tail appeared on the 35 jointly comparable cases. The unchanged later samples preserve the late noise that was already present. The first scoring supervisor terminated with signal 15 at 9/68 per Whisper arm. After confirming the workers had stopped, the two-worker-per-arm retry completed from scratch. Chromium 151 verified all 204 comparison WAVs.
+
+In a descriptive check of the 28 distinct plain readings, 21 had original first-word support and 19 had a supported start at or beyond 100 ms. For those 19, every learned first 40 ms stayed at or below −50 dBFS in every 5 ms bin. All 19 exceeded that level in the following 40 ms. The joint median climbed from −51.2 dBFS at 40–45 ms to −33.3 dBFS at 55–60 ms. Model listening of those labeled pairs found a faint leading sound before “Our” and “I,” with intact consonant attacks in “Small” and “Put.” The CTC start can lag an actual consonant. These observations do not justify muting the whole interval.
+
+### Source attribution
+
+On the same 28 plain recordings, isolate the inputs to the vocoder's learned source projection. The 224 diagnostic first-window calls included 56 exact original controls. Removing both inputs leaves the projection bias and the mel-conditioned decoder active. The table gives the median level and normalized correlation over the first 40 ms.
+
+| Inputs to the projection | Original level | Original correlation | Joint level | Joint correlation |
+| --- | ---: | ---: | ---: | ---: |
+| Both | −29.36 dBFS | 0.491 | −61.20 dBFS | 0.609 |
+| Harmonics only | −29.35 dBFS | 0.496 | −61.22 dBFS | 0.605 |
+| Noise only | −29.29 dBFS | 0.610 | −61.46 dBFS | 0.556 |
+| Neither | −29.29 dBFS | 0.610 | −61.46 dBFS | 0.546 |
+
+The repeated signal survives removal of both components. The next comparison should separate shared initial mel structure from a response intrinsic to decoder startup, then examine the 40–80 ms rise against the independently timed human consonants. Keep the original pitch route, exact later-waveform requirement and all word checks. No source removal is proposed for playback.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -241,6 +294,10 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-opening-acoustics.5pum3Z` | `target-plan.json`, `target-repro.json`, SHA-256 of the replayed target fit `66b45a3b70fcf73da8497358e6312e019e9767c8e59e0796371e65ab7ea57e2e` |
 | `e2-opening-acoustics.5pum3Z` | `plan.json`, SHA-256 `3f34a618c4c6edf212fad47ce2d049502eb5540e1c95a4d8e1ef1420593ab191` |
 | `e2-opening-acoustics.5pum3Z` | `registration.sha256`, `fit/fit.json`, `diagnostic.json`, `listening.json`, `report/index.html` and `decision.json`, decision SHA-256 `72af96d206fee8bfd66a575c5a6fa4e0e5c4e3e0eea4bb1587aa9f013243bc6e` |
+| `e2-transition-context.z6vXhz` | `eleven-v4-transitions.tar.gz`, SHA-256 `fec5421e5befe284f59a9200558b7d43e00efeb81d795009d276d6176ddf46e9` |
+| `e2-transition-context.z6vXhz` | `inputs.json`, `plan.json`, `labels.json`, `fit.json`, `interval-plan.json`, `interval.json`. Interval SHA-256 `f6cd274afc2721d697b4a0df43b4b33fc1013032c561f38dcf325fcac018d762` |
+| `e2-transition-context.z6vXhz/carry` | `source-plan.json`, `probe/windows.npz`, `probe/summary.json`, summary SHA-256 `04f6cecb44768a71db72d93ebdc6f9e576b745d1937222abc2d2e6ddfc9dc558` |
+| `e2-transition-context.z6vXhz/carry` | `excitation-plan.json`, `replay/renders.json`, `early.json`, `listening.json`, `report/index.html` and `decision.json`, decision SHA-256 `d966ab47d38d3b289388af34da25b223532f0220b8db65b51cec911c42fcc875` |
 | `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |

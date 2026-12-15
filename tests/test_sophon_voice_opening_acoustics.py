@@ -65,8 +65,14 @@ def test_only_first_nonfinal_block_can_change():
     engine = SimpleNamespace(Render=Render, ad_batch=None, EN=None, e2b_all=None)
     for protected, final in ((False, False), (True, False), (False, True)):
         render = corrected(engine, lambda block, strength: block + strength, 1, protected).Render()
-        assert render.after_mel(2, final) == (2 if protected or final else 3)
-        assert render.after_mel(2, False) == 2
+        mel = torch.full((1, 80, 16), 2.0)
+        expected = mel if protected or final else mel + 1
+        assert torch.equal(render.after_mel(mel, final), expected)
+        assert torch.equal(render.after_mel(mel, False), mel)
+        if protected or final:
+            assert not hasattr(render, "original_start")
+        else:
+            assert torch.equal(render.original_start, mel[:, :, :2])
 
 
 def test_weights_balance_families_then_recordings_then_words():

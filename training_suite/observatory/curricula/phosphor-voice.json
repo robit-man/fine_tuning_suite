@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 943,
+  "revision": 944,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4523,7 +4523,19 @@
       "id": "parity-live-voice-buffer-boundaries",
       "title": "Remove browser resampling seams at streamed speech buffer boundaries",
       "status": "done",
-      "note": "Chromium reproduced sample changes at 29 of 29 original live packet joins at 44.1 kHz and 28 of 29 at 48 kHz. A native 24 kHz mixing clock preserved every join to PCM16 precision. The live receiver drained 67,200 original samples at 24 kHz with no underrun. Chromium fixtures confirmed byte-exact direct and replacement exports, 20 microphone packets and cancellation of the old reply. Physical device playback is a separate check."
+      "note": "Chromium reproduced sample changes at 29 of 29 original live packet joins at 44.1 kHz and 28 of 29 at 48 kHz. The native 24 kHz clock preserved every join to PCM16 precision. The corrected Chromium player drained 229,440 samples through the workstation speaker at the existing volume. The operator confirmed the boundary artifact was gone. Fixtures preserved microphone and queued audio, cancellation, and exact exports. Applies to the evaluation lab for both model variants."
+    },
+    {
+      "id": "parity-native-speech-grain-reference-isolation",
+      "title": "Separate measured-mel HiFT fidelity from E2 acoustic reconstruction",
+      "status": "done",
+      "note": "Across 200 human recordings and nine speakers, measured-mel HiFT reconstruction had 0.053 semitones of median paired pitch error and +0.076 dB paired harmonicity. It added 29 tracker jumps across 63,019 stable voiced adjacencies. On 12 same-utterance comparisons, median pitch error was 0.051, 1.413 and 0.336 semitones for measured mels, code-only E2 and the per-utterance E2 residual. Added flags were 0, 7 and 3. The per-utterance residual uses its own reference audio. This directs the next shared fit toward E2 acoustic conditioning."
+    },
+    {
+      "id": "parity-native-speech-grain-e2-fit",
+      "title": "Train shared E2 acoustic conditioning against clean recorded contours",
+      "status": "planned",
+      "note": "Use the same-utterance attribution to choose an E2 conditioning objective that preserves pitch movement and harmonic texture within voiced speech. Freeze speaker and text holdouts, protect intentional unvoiced sounds, and require original spoken words, cue timing, clone identity and latency to hold at both strengths. Compare generated audio with matched ElevenLabs takes in the independent listening gate."
     },
     {
       "id": "parity-native-speech-grain-held-quality",

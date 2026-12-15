@@ -46,6 +46,7 @@ def prepare(args):
             candidate[str(grade)] = key
         cases.append({**row, "zero": zero, "arms": {BASELINE: row["arms"][BASELINE], CANDIDATE: candidate}})
     args.out.mkdir(mode=0o700)
+    protection = Path(__file__).with_name("protect_native_affect_phones.py")
     write_json(args.out / "search.json", {
         "scope": "Fixed-frame learned affect fitting on the pinned default Talker clone",
         "parent_evidence_sha256": args.parent_sha256, "decoder_fit_sha256": args.fit_sha256,
@@ -55,6 +56,7 @@ def prepare(args):
         "proposals": [BASELINE, CANDIDATE], "selection": plan["selection"], "inputs": plan["inputs"],
         "cases": cases, "native_replay_jobs": jobs, "original": sorted(original),
         "trials": {key: {"waveform_sha256": takes[key]["waveform_sha256"]} for key in sorted(original)} | jobs,
+        **({"phonetic_protection_sha256": digest(protection)} if args.voiced_protection else {}),
     })
 
 
@@ -118,6 +120,14 @@ def render(args):
     sys.path.insert(0, str(args.upstream / "sophon_expressive"))
     engine, core = load_engine(args.model, replay=True)
     profiles = decoder_weights(args.fit / "control.safetensors", search)
+    control_for_packet = packet_control
+    if protection_pin := search.get("phonetic_protection_sha256"):
+        protection = Path(__file__).with_name("protect_native_affect_phones.py")
+        if digest(protection) != protection_pin:
+            raise ValueError("The original excitation protection implementation changed")
+        from protect_native_affect_phones import protected_packet_control
+
+        control_for_packet = protected_packet_control
     root = args.out / "render"
     root.mkdir(mode=0o700)
     write_json(root / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
@@ -147,7 +157,7 @@ def render(args):
         outputs = []
         for _ in range(2):
             torch.manual_seed(plan["seeds"][stock])
-            control = packet_control(engine.EN._hift_batch, job["strength"] / 100, profiles.get(job["style"]))
+            control = control_for_packet(engine.EN._hift_batch, job["strength"] / 100, profiles.get(job["style"]))
             outputs.append(replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
                                           take["native_decoder_batches"], vocode=control))
         pcm, repeat = outputs
@@ -179,6 +189,7 @@ def main():
     planning.add_argument("--source", type=Path, required=True)
     planning.add_argument("--parent-sha256", required=True)
     planning.add_argument("--fit-sha256", required=True)
+    planning.add_argument("--voiced-protection", action="store_true", help="Preserve original excitation and unvoiced transitions")
     planning.set_defaults(run=prepare)
     rendering.add_argument("--search-sha256", required=True)
     rendering.add_argument("--upstream", type=Path, required=True)

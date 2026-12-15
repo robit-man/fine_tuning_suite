@@ -5,8 +5,8 @@ umask 077
 cd "$(dirname "$(realpath "$0")")/../.."
 r=$1 parent=$2 anchors=$3 entry=$4 model=$5 upstream=$6
 run=$r/waveforms
-owner=phosphor-voice-fixed-effort-waveforms
-stage=parity-native-four-affect-fixed-frame-waveforms
+owner=${FTS_FIXED_EFFORT_REPLAY_OWNER:-phosphor-voice-fixed-effort-waveforms}
+stage=${FTS_FIXED_EFFORT_REPLAY_STAGE:-parity-native-four-affect-fixed-frame-waveforms}
 gpu=GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0
 cpu=$PWD/.venv-test/bin/python
 native=(/eval/speech-to-speech/environments/sophon-32b-e2e/.venv/bin/python -u "$entry")

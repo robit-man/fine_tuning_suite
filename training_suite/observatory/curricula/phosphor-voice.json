@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 882,
+  "revision": 886,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3081,6 +3081,26 @@
       "title": "Fit sadness timing targets on both independent human word clocks",
       "status": "done",
       "note": "Paired source timing used all 184 fitting pairs across four directions. Only sadness improved duration prediction for every omitted reader on both original CTC and Whisper clocks. The unit-strength spoken-word duration ratio is 1.179. This measures human fitting targets. Native generation must still pass word, cadence and clone checks."
+    },
+    {
+      "id": "parity-native-sadness-packet-fit",
+      "title": "Learn causal speech protection for native sadness timing",
+      "status": "done",
+      "note": "The first mask missed recall or protected speech timing on two omitted readers. The wider spectral model with per-reader calibration passed all four omitted-reader folds. Worst speech recall was 69.27% and maximum false action on protected frames was 8.70%, against original thresholds of 65% and 10%."
+    },
+    {
+      "id": "parity-native-sadness-packet-replay",
+      "title": "Replay learned sadness timing on native Talker packets",
+      "status": "pending",
+      "estimate_minutes": 12,
+      "note": "All 51 exact-zero comparisons matched and all graded lengths increased. Median clip extension was 3.2%, 6.8%, and 10.3%. CTC measured 133/153 ordered steps and better unit word timing than duration-matched uniform pacing. Unit and strong added one and six word edits across 355 words. Unit pause drift was 11.6 ms vs 9.0 ms for uniform. CAM++ finished, and Whisper continues across the same 255 clips."
+    },
+    {
+      "id": "parity-native-affect-excitation-protected-replay",
+      "title": "Verify affect replay with original excitation and protected phonetic transitions",
+      "status": "pending",
+      "estimate_minutes": 25,
+      "note": "The earlier spectral control missed per-strength CTC word retention in all three measured directions. Keep original HiFT excitation and modify only stable voiced interiors of the same fitting audio. Require unchanged zero and duration, improved original effort and both word clocks before considering optimizer access."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

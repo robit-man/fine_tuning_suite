@@ -73,6 +73,54 @@ def test_affect_timing_requires_improvement_on_both_omitted_reader_clocks():
     assert failing["graded_duration_ratios"] is None
 
 
+def test_native_cadence_warp_keeps_emitted_prefix_and_protected_clock():
+    torch = pytest.importorskip("torch")
+    from render_native_cadence_mask import warp
+
+    mel = torch.arange(24., dtype=torch.float32).reshape(1, 2, 12)
+    weights = np.array([0., 0., 1., 1., .5, .5, 0., 0., 1., .5, 0., 0.])
+    final, edges = warp(mel, weights, 1.28, True)
+    before, previous_edges = warp(mel[..., :6], weights[:6], 1.28, False)
+    assert final.shape[-1] == round(edges[-1])
+    np.testing.assert_array_equal(previous_edges, edges[:7])
+    torch.testing.assert_close(before, final[..., :before.shape[-1]], atol=0., rtol=0.)
+    np.testing.assert_allclose(np.diff(edges)[weights == 0.], 1.)
+    neutral, stock_edges = warp(mel, weights, 1., True)
+    assert neutral is mel
+    np.testing.assert_array_equal(stock_edges, np.arange(13))
+
+
+def test_voiced_affect_preserves_neutral_excitation_and_transition_frames():
+    torch = pytest.importorskip("torch")
+    from fit_fixed_effort_decoder import BANDS, KNOTS
+    from protect_native_affect_phones import protected_packet_control, voiced_interiors
+
+    stock = torch.zeros(1, BANDS, 9)
+    pitch = torch.tensor([[0., 120., 122., 124., 125., 127., 128., 0., 0.]])
+    allowed = voiced_interiors(pitch, stock.shape[-1], 50.)
+    assert allowed.nonzero().tolist() == [[0, 3], [0, 4]]
+    weights = {"center": torch.zeros(KNOTS), "scale": torch.ones(KNOTS), "activity_floor": torch.tensor(-3.),
+               "coefficients": torch.vstack((torch.linspace(-.3, .3, KNOTS), torch.zeros(KNOTS, KNOTS)))}
+
+    class Pitch(torch.nn.Module):
+        def forward(self, mel, finalize):
+            return pitch + (mel[:, 0] - stock[:, 0]) * 10
+
+    predictor = Pitch()
+    hift = SimpleNamespace(f0_predictor=predictor, m_source=SimpleNamespace(l_sin_gen=SimpleNamespace(voiced_threshold=50.)))
+    hift.inference = lambda speech_feat, finalize: (speech_feat, predictor(speech_feat, finalize))
+
+    def native(vocoder, windows):
+        return vocoder.inference(speech_feat=stock, finalize=True)
+
+    assert protected_packet_control(native, 0., weights) is native
+    controlled, observed = protected_packet_control(native, 1., weights)(hift, [])
+    assert torch.equal(observed, pitch)
+    assert torch.equal(controlled[0, :, ~allowed[0]], stock[0, :, ~allowed[0]])
+    assert not torch.equal(controlled, stock)
+    assert torch.equal(native(hift, [])[0], stock)
+
+
 def test_fitting_duration_respects_human_timing_and_the_existing_baseline():
     from score_native_effort_search import duration_misses
 

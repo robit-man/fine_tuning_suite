@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1098,
+  "revision": 1129,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4571,7 +4571,7 @@
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
       "status": "waiting",
-      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels. At 06:38 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
+      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels. At 08:23 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -5197,15 +5197,106 @@
     {
       "id": "parity-native-e2-mel-profile",
       "title": "Compare incoming vowel spectra to paired reference features",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Verify speaker and sound-class differences with the original frontend across all 80 mel bins. Use paired spectra and control for recording bandwidth before fitting a speech correction. Preserve default voice, consonants, natural breaths, word and release checks."
+      "note": "2,051 training pairs. Vowel local excess on incoming and rendered features survived the reference bandwidth control in 3/4 initial and 9/10 later provider groups and 11/12 and 18/22 human groups. Incoming medians 9.94–11.70 dB versus 1.96 dB in the louder half of the unaligned stock English prompt. Fricative checks did not show a majority in either set."
+    },
+    {
+      "id": "parity-native-e2-mel-fit",
+      "title": "Train a paired mel correction across held-out script families",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "960 updates, six weight exports. 16/22 improved, mean gain 1.00 dB initial and 1.12 dB later. Protected p99 reached 2.66 dB frication and 3.90 dB uncertain. Quiet maximum 1.65 dB. No synthesis."
+    },
+    {
+      "id": "parity-native-e2-mel-bounded",
+      "title": "Train a bounded paired mel correction with a quiet-speech guard",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "All five protection checks passed, quiet maximum 0.053 dB, 12/22 improved. Gains 0.448 and 0.481 dB missed 0.5 dB required for both. Keep the quiet model and try preserving the spectral slope between separated peaks."
+    },
+    {
+      "id": "parity-native-e2-mel-signed",
+      "title": "Learn paired mel peaks and valleys together",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "17/22 improved with mean absolute error reduction 0.78 dB at word starts and 0.82 dB later. 7/8 checks. Worst quiet position 0.316 dB exceeded the 0.30 limit. Keep failure and train for extra headroom."
+    },
+    {
+      "id": "parity-native-e2-mel-reserve",
+      "title": "Leave additional headroom on quiet frames",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All eight omitted-family checks passed. 14/22 improved, initial and later mean error down 0.594 and 0.691 dB. Quiet maximum 0.053 dB. One of 27 initial and 13/186 later vowel errors worsened by at least 0.5 dB. Acoustic features only."
+    },
+    {
+      "id": "parity-native-e2-mel-transfer",
+      "title": "Check profile transfer on 53 additional scripts",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All six checks passed. Separate 53-script panel, 165 initial and 984 later vowels with median reductions of 0.92 and 1.03 dB. 1,164 prefixes verified. Worst quiet frame 0.220 dB. 664/2,225 consonants dropped by at least 0.5 dB. No release."
+    },
+    {
+      "id": "parity-native-e2-mel-validation",
+      "title": "Verify spectral correction on original Talker waveforms",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "Both strengths passed 8/8 on 32 validation scripts. Whisper 10→7 edits over 707 words. CTC 38→38 half and 38→37 full, no script worse. Aligned 30/32, 88 initial vowels with 0.49 and 0.97 dB median reductions. All 96 report tracks verified. Listening and independent qualification open."
+    },
+    {
+      "id": "parity-native-e2-mel-repro",
+      "title": "Reproduce paired mel fits and regression checks",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 24 weight files and predictions on all 9,418 frames per fit reproduced. All 222 CPU tests passed. Verified source digests in 13 training and evaluation receipts."
+    },
+    {
+      "id": "parity-native-e2-mel-held",
+      "title": "Test spectral correction on 32 separate diagnostic scripts",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "Both strengths 6/8 on 32 scripts and 704 words. Whisper 35→38 half and 35→36 full, CTC 59→59 half and 59→60 full. 31/32 scripts aligned. Full median reductions 0.727 dB initial and 0.957 later. All 96 tracks verified. No promotion."
+    },
+    {
+      "id": "parity-native-e2-mel-residuals",
+      "title": "Measure remaining pickup and gap noise across both panels",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 64 stock WAVs matched the earlier study. Full-strength correction lowered 0/56 eligible gap peaks by at least 3 dB. Maximum opening change 0.082 dB. Earlier separate pause-only approach lowered 18/56. Both signatures remain distinct."
+    },
+    {
+      "id": "parity-native-e2-mel-coverage",
+      "title": "Measure collateral changes by sound class",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Absolute changes of at least 0.5 dB on 43/65 nasals and 50/69 approximants in omitted training families. Full PCM changed 134/178 and 116/173 nasals on separate panels. Investigate articulation using only training supervision."
+    },
+    {
+      "id": "parity-native-e2-mel-corpus",
+      "title": "Add verified mel labels to the ElevenLabs training archive",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Two identical archives. All 23 tracks, 368 mapped phones, 270 eligible across 96 words, 48 per voice and 14 requested styles represented in eligible words. All 237 paired spectra and all 130 word weights verified."
+    },
+    {
+      "id": "parity-native-e2-mel-articulation",
+      "title": "Protect consonant transitions during spectral training",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Use training alignments to penalize unintended spectral changes by articulation and preserve vowel gains. Keep held checks frozen."
+    },
+    {
+      "id": "parity-native-e2-mel-combined",
+      "title": "Check word starts and gaps together after individual gates pass",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "note": "Require both components to preserve content independently before combining. Compare with the original continuous PCM and retain all misses."
     },
     {
       "id": "parity-native-e2-contrast-recordings",
       "title": "Collect matched delivery contrasts from ElevenLabs",
       "status": "waiting",
-      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 06:38 PST on December 15 the account had 14 characters available."
+      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 08:23 PST on December 15 the account had 14 characters available."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

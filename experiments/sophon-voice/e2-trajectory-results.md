@@ -518,6 +518,65 @@ Inspection of the training histograms suggested a wider region. We registered a 
 
 The concentration repeated in both vowel groups. The separate mel analysis uses the original 80-bin filterbank and 80 ms windows, with region centers at 4,050, 4,237.5 and 4,425 Hz. The incoming features already favor this region. A frequency preference can reflect timbre, phonetics or recording bandwidth. These measurements do not establish an audible defect, isolate its cause or justify changing the speaker. Compare the full paired mel profiles before attempting a correction. Neither this diagnostic nor the label export modifies synthesis.
 
+### Paired mel correction
+
+**Decision.** Keep both strengths out of the release. Both passed all eight validation checks. Both missed the aggregate and individual word checks on the second group. No clear improvement emerged from a short listening comparison. The opening fragment and the low sounds in pauses remain.
+
+#### Synthetic labels and paired evidence
+
+The updated training archive retains all 23 original Eleven v4 WAVs, the earlier annotations and all 130 words. It adds 2,688 frames of 80 log mel amplitudes per view. One view uses the original PCM. The other uses the same recording converted from 24 to 16 and back to 24 kHz. There are 368 mapped phones and 270 eligible phones across 96 words in 16 families. George and Jessica each contribute 48 eligible words. Fourteen of the 15 captured requested styles have eligible words. A requested style is distinct from a perceived style. The account still had 14 characters left at 08:23 PST. Collection remains at 23/56 with the separate 160-take expansion waiting.
+
+Each eligible phone receives an equal share of its word's onset weight. Keep the previous exclusions and require posterior probability of at least 0.5. The two builds matched byte for byte. All 130 words preserved their total weights. Both spectra matched the 237 paired training observations exactly. Repeated pairings represent ten distinct provider recordings here.
+
+We compared 237 synthetic and 1,814 human reference positions with the original incoming features and features measured from the resulting speech. Use the three filters centered at 4,050, 4,237.5 and 4,425 Hz relative to the mean of the three adjacent filters on each side. Aggregate medians within a pair, across pairs within each script family, then across families. The last three columns count families exceeding the reference by at least 3 dB on both native paths against both reference bandwidths.
+
+| Reference | Incoming excess at initial vowels | Incoming excess at later vowels | Initial vowels | Later vowels | Fricatives |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| George and Jessica | 13.29 dB | 11.20 dB | 3/4 | 9/10 | 5/10 |
+| Expresso ex01 and ex02 | 7.04 dB | 7.31 dB | 11/12 | 18/22 | 6/22 |
+
+The two excess columns use the original reference bandwidth. The louder half of the 216 English conditioning frames had median contrast 1.96 dB. The prompt lacks aligned phones. None of these reference comparisons alone identifies an audible defect.
+
+#### Training and transfer
+
+Each CPU fit used five folds holding out complete families and one full model, with 160 updates each. The inputs were current and preceding mel features from 76 distinct native recordings, 40 families and 9,418 frames. Inference requires no text or reference audio. Training targeted 19 channels between 3 and 7 kHz. The desired change required directional agreement across native paths and reference bandwidths, with a 1 dB margin. The signed version can lower peaks and raise valleys.
+
+Require at least 11/22 targeted starts to improve by 0.5 dB and mean absolute contrast error to decrease by at least 0.5 dB in each vowel group. On each protected group, require the 99th percentile of maximum absolute channel change at most 1 dB and the maximum at most 2 dB. Quiet frames have a tighter maximum of 0.30 dB. The groups include 408 matched consonants, 739 frication frames, 306 uncertain frames and 1,701 quiet frames. Masks can overlap.
+
+| Omitted-family predictions | Targeted starts improved | Initial gain, 27 positions | Later gain, 186 positions | Decision |
+| --- | ---: | ---: | ---: | --- |
+| Original 4 dB limit | 16/22 | 0.998 dB | 1.123 dB | All five protections missed |
+| Decrease only, 1 dB limit | 12/22 | 0.448 dB | 0.481 dB | Both gain checks missed |
+| Signed, 1 dB limit | 17/22 | 0.780 dB | 0.819 dB | Worst quiet frame 0.316 dB |
+| Signed, 0.9 dB limit and wider quiet margin | 14/22 | 0.594 dB | 0.691 dB | All eight passed, worst quiet frame 0.053 dB |
+
+The last fit increased error by at least 0.5 dB on 1/27 initial and 13/186 later positions. Its full model also passed eight checks. Repeating all four fits with the final trainer reproduced all 24 weight files and four prediction archives. Across 53 additional scripts the median decreases were 0.922 dB on 165 initial vowels and 1.026 dB on 984 later vowels. Contrast dropped by at least 0.5 dB on 664/2,225 consonants. The largest quiet change was 0.220 dB. All 1,164 prefix comparisons passed and disabling the model restored the original features exactly. These scripts have no paired target.
+
+#### Original Talker replay and word checks
+
+On A100 GPU 2 we replayed archived default-voice Talker inputs through scheduled E2 and HiFT into 24 kHz mono PCM16. Stock and zero-strength waveforms matched the registered originals. All four arms preserved sample clocks, synthesis pitch and excitation across 256 renders. The reports omit the identical zero-strength controls. Chromium 151 verified all 192 displayed WAV hashes and durations. These two previously studied script sets are diagnostic. Live microphone turns, independent listeners and fresh qualification texts remain open.
+
+| Panel | Arm | Median initial drop | Median later drop | Median absolute consonant change | CTC edits | Whisper edits | Checks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Validation, 707 words | Original | — | — | — | 38 | 10 | — |
+| Validation | Half | 0.493 dB | 0.473 dB | 0.057 dB | 38 | 7 | 8/8 |
+| Validation | Full | 0.974 dB | 0.945 dB | 0.112 dB | 37 | 7 | 8/8 |
+| Second group, 704 words | Original | — | — | — | 59 | 35 | — |
+| Second group | Half | 0.370 dB | 0.483 dB | 0.045 dB | 59 | 38 | 6/8 |
+| Second group | Full | 0.727 dB | 0.957 dB | 0.082 dB | 60 | 36 | 6/8 |
+
+Stock phone alignment covered 30/32 and 31/32 scripts. The corresponding initial, later and consonant counts were 88/567/1,249 and 92/556/1,303. Both CPU recognizers and the speech-level checks covered every script. The full-strength 99th percentile speech-band change was 0.167 dB across 10,013 validation frames and 0.175 dB across 10,256 second-group frames. Worst losses were 1.543 dB across 8,892 active frames and 0.898 dB across 9,087. Median CAM++ similarity to stock was 0.99948 and 0.99947. Median change in similarity to enrollment was −0.00228 and −0.00200.
+
+No validation script regressed on either recognizer. On the second panel Whisper worsened on lists 01 and 03 at both strengths and sentence 04 at full strength. Two other full-strength transcripts improved. CTC changed “worked” to “warked” on clause 08 at full strength near 1.04–1.30 seconds. A recognition error warrants a failed check even when the audible wording is uncertain.
+
+#### Listening and next experiment
+
+A model listening pass used randomized original and full-strength pairs selected at the median and largest initial vowel reductions and largest active speech loss. Both versions had a short voiced fragment before the first word. A low scratch followed “apart”, a rough swishing sound followed “envelope” and faint fuzzy bursts occurred around “bills” and “letters”. There was no reliable preference. These three comparisons carry no independent human rating.
+
+Across all 64 recordings the full model changed the first 40 ms by at most 0.082 dB. None of 56 eligible 25–125 Hz pause peaks fell by 3 dB. The greatest absolute change in a site maximum was 0.093 dB. The earlier separate pause model reduced 18/56 but missed a word check. Combining the approaches requires independent content checks first.
+
+An absolute contrast change of at least 0.5 dB affected 43/65 nasals and 50/69 approximants in omitted training families. Full-strength PCM measurements found 134/178 and 116/173 affected nasals across the two panels, versus 56/398 and 70/408 fricatives. This pattern motivates an articulation-aware training loss. A causal link to the transcript errors remains unproven. Use training alignments only and retain the existing word gates.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -568,6 +627,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-attack-clocks.F7ieFs/repro` | Repeated temporal fit with the final source revision. Both `weights.safetensors` and `predictions.npz` matched the first fit byte for byte. Fit receipt SHA-256 `19cb6a1ec323447c870526cdb0df2d8370f7c1e69e12cfa7750bd757c40e618d`. |
 | `e2-attack-clocks.F7ieFs/within` | `eleven-v4-shape.tar.gz` SHA-256 `173ea6240104d77602bfeaa380c02748dfc72d13110752f42359a9092cec85a0`. Two matching builds and all inherited manifests verified. |
 | `e2-attack-clocks.F7ieFs/within` | `context.json`, `duration.json`, `spectrum.json`, `peaks.json` and `repeat.json` reproduced byte for byte. Separate speech check SHA-256 `eb392fc15c975507863bbf3221d270ed067d714769a4afde400be6b4d81503e2`. |
+| `e2-vowel-profile.BMZUbj` | `eleven-v4-mel.tar.gz` SHA-256 `877d20280e7ea2f9be8bca9b1a1b0e427296bfe0d574a4d085d274d866818f1e`. Read `MEL.md` for the spectral labels. |
+| `e2-vowel-profile.BMZUbj` | `profile/summary.json`, `repro/`, `transfer.json`, `reserve/fit.json` SHA-256 `55b64c9c5760b9d7717791f02c92b892602a94446f8e3541087306b2df815f73`. |
+| `e2-vowel-profile.BMZUbj` | `validation-report/index.html` and `held-report/index.html`. Summary hashes `a4db415110df81e80b66abaa21a918ffb7b4eb079dbd188d56e3602cd9095caf` and `6340a4dacff42f0d4fec0be9b7e4cd21a6271491fba6dda3ef6b3aaa7c4a2207`. See `validation-listening.json`, `residuals.json` and `coverage.json`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

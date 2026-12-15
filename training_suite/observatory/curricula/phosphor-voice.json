@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 916,
+  "revision": 917,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4465,6 +4465,12 @@
       "title": "Check voiced PCM stability across pacing settings and render order",
       "status": "done",
       "note": "The paired 64-request runs found two voiced variants per group with a render opportunity every two steps and one per group with every-step rendering. All 128 boundary sample checks matched. Whisper and CTC matched 6/12 and 9/12 representative variants, with disagreement on the ferry line."
+    },
+    {
+      "id": "parity-egg-runtime-gate",
+      "title": "Qualify memory-aware JetPack startup on Egg",
+      "status": "pending",
+      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both full startup attempts hit the 15 GiB qualification cgroup. A separate GPU backplane probe timed out at about 2.35 GiB without an OOM. Test driver-based dependency selection and the budgeted CPU-mapped backplane with the same text and vision models before live microphone qualification."
     },
     {
       "id": "deploy",

@@ -1725,6 +1725,41 @@ def test_whisper_nonlinear_replay_matches_the_fitting_decision_and_keeps_packet_
     assert expected.any() and not expected.all()
 
 
+def test_native_word_identity_ignores_take_labels_but_preserves_both_recognizer_inputs(tmp_path):
+    from compare_native_effort_word_inputs import native_key, recognition_output
+
+    def take(directory, name):
+        directory.mkdir()
+        path = directory / f"{name}.wav"
+        path.write_bytes(b"same original PCM")
+        checksum = digest(path)
+        plan = {"trials": {name: {"source_case": "registered-a"}}}
+        catalogs = {
+            "ctc": {name: {
+                "parent": name, "annotation": "Original words.", "speaker": "default",
+                "playback": {"file": path.name, "sha256": checksum},
+            }},
+            "whisper": {name: {
+                "id": name, "language": "en", "text": "Original words.", "file": path.name,
+                "waveform_sha256": checksum,
+            }},
+        }
+        return plan, catalogs, path
+
+    first_plan, first_catalogs, _ = take(tmp_path / "first", "a")
+    second_plan, second_catalogs, pcm = take(tmp_path / "second", "b")
+    expected = native_key(tmp_path / "first", first_plan, first_catalogs, "a")
+    assert native_key(tmp_path / "second", second_plan, second_catalogs, "b") == expected
+    second_catalogs["ctc"]["b"]["annotation"] = "Other words."
+    assert native_key(tmp_path / "second", second_plan, second_catalogs, "b") != expected
+    pcm.write_bytes(b"other original PCM")
+    with pytest.raises(ValueError, match="WAV changed"):
+        native_key(tmp_path / "second", second_plan, second_catalogs, "b")
+    assert recognition_output({"parent": "b", "file": "b.wav", "decoded": "Original words"}, "ctc") == {
+        "decoded": "Original words",
+    }
+
+
 def test_whisper_word_clock_reuse_checks_pcm_and_keeps_both_decode_sources(tmp_path):
     from reuse_native_word_clocks import CLOCKS, merge, prepare
 

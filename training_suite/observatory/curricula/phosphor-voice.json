@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 856,
+  "revision": 857,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2881,7 +2881,7 @@
       "id": "parity-native-four-affect-mel-direct-waveform-probes",
       "title": "Probe condition and curvature directly on original fitting waveforms",
       "status": "waiting",
-      "note": "Use the sealed acoustic miss to register separate condition and curvature perturbations and a half joint step on the fitting panel. Compare measured PCM against the original guarded control. Keep the optimizer-validation and reserve recordings closed until a fixed candidate passes the original gates."
+      "note": "The sealed 505-record plan keeps 325 verified identical original replays from two completed fitting runs and needs 180 fresh renders. Compare the full acoustic panel against the original guarded control. Keep the optimizer-validation and reserve recordings closed until a fixed candidate passes the original gates."
     },
     {
       "id": "parity-native-four-affect-mel-refined-waveform-review",

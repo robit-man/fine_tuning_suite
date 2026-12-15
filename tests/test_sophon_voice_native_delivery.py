@@ -269,6 +269,71 @@ def test_joint_held_plan_preserves_guarded_rows_and_selects_only_fitting_winners
     assert observed["validation"]["fitting_decision_sha256"] == joint.digest(output / "fitting-selection.json")
 
 
+def test_native_render_reuse_requires_seed_condition_and_two_exact_archives(tmp_path):
+    from safetensors.torch import save_file
+    import torch
+    import reuse_native_effort_waveforms as reuse
+
+    latent = reuse.latent_targets
+    gpu = "GPU-test"
+    voice = "voice"
+    renderer = {"capture_code_sha256": reuse.digest(Path(latent.__file__)), "independent_render_phase": True,
+                "waveform_seed": "pinned_per_utterance", "seed": 20261214, "decoder_steps": 2,
+                "sample_rate_hz": 24000, "cursors": "pre_step_native_cursor_for_each_emitted_frame",
+                "dtype": "native_stream_frames", "scope": "Native-generated latent and waveform pairs",
+                "audit_sha256": "audit", "voice_sha256": voice}
+    fixed = torch.tensor([.25])
+
+    def make_plan(root, jobs):
+        root.mkdir(parents=True)
+        panel = [(take, "en", "Original words.") for take, _, _ in jobs]
+        reuse.write_json(root / "panel.json", panel)
+        vectors = {take: vector for take, _, vector in jobs}
+        seeds = {take: seed for take, seed, _ in jobs}
+        save_file({take: vector.clone() for take, vector in vectors.items() if vector is not None}, root / "vectors.safetensors")
+        plan = {"optimizer_validation_audio_opened": False, "inputs": {"audit": {"sha256": "audit"}},
+                "cases": [{"id": "registered-fitting-case"}], "seeds": seeds,
+                "panel_sha256": reuse.digest(root / "panel.json"), "vectors_sha256": reuse.digest(root / "vectors.safetensors"),
+                "delivery_panel_sha256": latent.delivery_panel_digest(vectors, seeds),
+                "trials": {take: {"source_case": "pair", "condition_sha256": latent.delivery_condition_digest(vector)
+                                  if vector is not None else None} for take, _, vector in jobs}}
+        reuse.write_json(root / "search.json", plan)
+        return plan, reuse.digest(root / "search.json")
+
+    def make_archive(name, drifting_latent):
+        root = tmp_path / name
+        jobs = [(f"{name}-neutral", 1, None), (f"{name}-directed", 2, fixed)]
+        plan, pin = make_plan(root / "plan", jobs)
+        render = root / "plan" / "render"
+        render.mkdir()
+        reuse.write_json(render / "source.json", renderer | {"search_sha256": pin, **{
+            key: plan[key] for key in ("panel_sha256", "delivery_panel_sha256")}})
+        reuse.write_json(render / "ready.json", {"gpu": gpu})
+        rows = []
+        for take, _, vector in jobs:
+            row = {"id": take, "native_replay_exact": True}
+            for suffix, key in reuse.ARTIFACTS:
+                path = render / f"{take}{suffix}"
+                path.write_bytes(drifting_latent if vector is not None and suffix == ".safetensors" else b"matched bytes")
+                row[key] = reuse.digest(path)
+            rows.append(row)
+        reuse.write_json(render / "summary.json", {"rows": rows, "planned": 2, "completed": 2, "replay_exact": 2})
+        evidence = root / "render-evidence.sha256"
+        evidence.write_text("".join(f"{reuse.digest(path)}  {path}\n" for path in
+                                    (render / "source.json", render / "summary.json")))
+        return root, reuse.digest(evidence)
+
+    earlier = make_archive("earlier", b"one latent")
+    later = make_archive("later", b"another latent")
+    target = tmp_path / "target"
+    _, pin = make_plan(target, [("match", 1, None), ("changed-seed", 3, None),
+                                ("changed-condition", 1, fixed), ("inconsistent-latent", 2, fixed)])
+    result = reuse.stage(target, pin, [earlier, later], gpu)
+    assert (result["matched"], result["fresh"]) == (1, 3)
+    assert sorted(path.name for path in (target / "render").glob("*.wav")) == ["match-replay.wav", "match.wav"]
+    assert reuse.read_pinned(target / "render" / "match.json", reuse.digest(target / "render" / "match.json"))["id"] == "match"
+
+
 def test_batch_waveform_review_binds_only_measured_condition_updates(tmp_path, monkeypatch):
     from safetensors.torch import save_file
     import torch

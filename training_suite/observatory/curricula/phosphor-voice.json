@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 878,
+  "revision": 879,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3054,9 +3054,8 @@
     {
       "id": "parity-native-four-affect-fixed-frame-anchors",
       "title": "Recover original fixed-frame decoder anchors for affect fitting",
-      "status": "pending",
-      "estimate_minutes": 5,
-      "note": "Recover the 58 neutral mel anchors associated with all 184 original fitting pairs. Require byte-identical native replay before testing whether decoder conditioning can move audible effort with identical generated frames. Keep the optimizer, development and reserve recordings sealed."
+      "status": "done",
+      "note": "Verified byte-identical original PCM and all 58 recovered neutral mel digests. The 58 anchors cover 184 paired fitting targets. The broker verified GPU 1 release. The decoder fit and independent speech checks remain pending."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

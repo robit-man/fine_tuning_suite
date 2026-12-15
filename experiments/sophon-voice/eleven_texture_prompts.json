@@ -1,0 +1,36 @@
+{
+  "voices": {
+    "jessica": "cgSgspJ2msm6clMCkdW9",
+    "george": "JBFqnCBsd6RMkjVDRZzb"
+  },
+  "prompts": [
+    {"id":"door-neutral","family":"blue-door","text":"Keep the blue door open.","style":"neutral","strength":0,"voice":"jessica","onsets":["Keep","blue","door"]},
+    {"id":"door-breathy","family":"blue-door","text":"Keep the blue door open.","cue":"breathy","style":"breathiness","strength":1,"voice":"jessica","onsets":["Keep","blue","door"]},
+    {"id":"closer-sultry","family":"closer","text":"Come a little closer.","cue":"softly, intimately","style":"sultry","strength":1,"voice":"george","onsets":["Come","closer"]},
+    {"id":"table-contained","family":"table","text":"Put it back on the table.","cue":"contained anger","style":"anger","strength":0.5,"voice":"george","onsets":["Put","back","table"]},
+    {"id":"table-sharp","family":"table","text":"Put it back on the table.","cue":"angry","style":"anger","strength":1,"voice":"george","onsets":["Put","back","table"]},
+    {"id":"door-dread","family":"back-door","text":"Was that the back door?","cue":"uneasy","style":"fear","strength":0.5,"voice":"jessica","onsets":["Was","back","door"]},
+    {"id":"door-startled","family":"back-door","text":"Was that the back door?","cue":"startled","style":"surprise","strength":1,"voice":"jessica","onsets":["Was","back","door"]},
+    {"id":"porch-grief","family":"porch","text":"I left the porch light on.","cue":"quiet grief","style":"sadness","strength":0.5,"voice":"george","onsets":["left","porch","light"]},
+    {"id":"whisper-wake","family":"wake","text":"Please don't wake them.","cue":"whispers","style":"whisper","strength":1,"voice":"jessica","onsets":["Please","wake","them"]},
+    {"id":"minute-sigh","family":"minute","text":"It's fine. Give me a minute.","cue":"sighs","anchor":"Give","style":"sigh-to-speech","strength":1,"voice":"george","onsets":["fine","Give","minute"]},
+    {"id":"safe-relief","family":"safe","text":"Wait. You're safe.","cue":"relieved","anchor":"You're","style":"fear-to-relief","strength":1,"voice":"jessica","onsets":["Wait","You're","safe"]},
+    {"id":"peaches-clean","family":"peaches","text":"Pick four fresh peaches.","style":"neutral","strength":0,"voice":"george","onsets":["Pick","four","fresh","peaches"]},
+    {"id":"buttons-clean","family":"buttons","text":"Bess picks bright blue buttons.","style":"neutral","strength":0,"voice":"jessica","onsets":["Bess","picks","bright","blue","buttons"]},
+    {"id":"again-hesitation","family":"ask-again","text":"I think so. Ask me again.","cue":"hesitates","anchor":"Ask","style":"hesitation-to-speech","strength":1,"voice":"george","onsets":["think","Ask","again"]},
+    {"id":"caught-laugh","family":"caught","text":"Nice try. I saw that.","cue":"laughs","anchor":"I saw","style":"laughter-to-speech","strength":1,"voice":"jessica","onsets":["Nice","try","saw"]},
+    {"id":"kettle-warm","family":"kettle","text":"The kettle's just boiled.","cue":"warmly","style":"happiness","strength":0.5,"voice":"george","onsets":["kettle's","just","boiled"]},
+    {"id":"stayed-joy","family":"stayed","text":"You stayed. I thought you'd left.","cue":"quiet delight","style":"happiness","strength":1,"voice":"jessica","onsets":["stayed","thought","left"]},
+    {"id":"here-curiosity","family":"here","text":"How did you find it here?","cue":"curious","style":"curiosity","strength":0.5,"voice":"george","onsets":["How","find","here"]},
+    {"id":"cabin-catch","family":"cabin","text":"Did that catch again? Take your hand off it.","cue":"nervous","style":"fear","strength":0.5,"voice":"jessica","onsets":["catch","Take","hand"]},
+    {"id":"sleeve-grief","family":"sleeve","text":"Don't leave the coat outside. It still smells like him.","cue":"grief","anchor":"It still","style":"sadness","strength":1,"voice":"george","onsets":["Don't","coat","still","smells"]},
+    {"id":"gallery-warm","family":"gallery","text":"Those are your pictures? You should put them by the window.","cue":"warmly surprised","style":"surprise-to-warmth","strength":1,"voice":"jessica","onsets":["Those","pictures","put","window"]},
+    {"id":"tell-me-sultry","family":"tell-me","text":"Tell me the rest. Slowly, this time.","cue":"softly, teasing","style":"sultry","strength":0.5,"voice":"george","onsets":["Tell","rest","Slowly","time"]},
+    {"id":"hall-whisper","family":"hall","text":"Step past the cracked tile. She can hear us from here.","cue":"whispers","style":"whisper","strength":1,"voice":"jessica","onsets":["Step","past","cracked","tile","hear"]},
+    {"id":"torch-laugh","family":"torch","text":"The torch is in my pocket. It was there the whole time.","cue":"laughs","anchor":"It was","style":"laughter-to-speech","strength":0.5,"voice":"george","onsets":["torch","pocket","whole","time"]},
+    {"id":"kettle-neutral","family":"kettle","text":"The kettle's just boiled.","style":"neutral","strength":0,"voice":"george","onsets":["kettle's","just","boiled"]},
+    {"id":"keys-frustrated","family":"keys","text":"You checked the same pocket three times. Try the drawer.","cue":"frustrated","style":"anger","strength":0.5,"voice":"jessica","onsets":["checked","pocket","three","Try","drawer"]},
+    {"id":"keys-reassuring","family":"keys","text":"You checked the same pocket three times. Try the drawer.","cue":"gently reassuring","style":"reassurance","strength":0.5,"voice":"jessica","onsets":["checked","pocket","three","Try","drawer"]},
+    {"id":"distance-breath","family":"distance","text":"I can see the bridge from here. We made it.","cue":"takes a breath","anchor":"We made","style":"breath-to-speech","strength":1,"voice":"george","onsets":["see","bridge","We","made"]}
+  ]
+}

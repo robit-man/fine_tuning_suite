@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 944,
+  "revision": 945,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4523,7 +4523,25 @@
       "id": "parity-live-voice-buffer-boundaries",
       "title": "Remove browser resampling seams at streamed speech buffer boundaries",
       "status": "done",
-      "note": "Chromium reproduced sample changes at 29 of 29 original live packet joins at 44.1 kHz and 28 of 29 at 48 kHz. The native 24 kHz clock preserved every join to PCM16 precision. The corrected Chromium player drained 229,440 samples through the workstation speaker at the existing volume. The operator confirmed the boundary artifact was gone. Fixtures preserved microphone and queued audio, cancellation, and exact exports. Applies to the evaluation lab for both model variants."
+      "note": "Chromium reproduced sample changes at 29 of 29 original live packet joins at 44.1 kHz and 28 of 29 at 48 kHz. The native 24 kHz clock preserved every join to PCM16 precision. The operator confirmed the corrected browser playback. A later saved-PCM audition used one uninterrupted PipeWire stream with all seven original takes byte-exact. Brief word-onset bursts were independently visible in that saved source audio."
+    },
+    {
+      "id": "parity-native-speech-word-onsets",
+      "title": "Locate brief word-onset artifacts and preserve natural consonants",
+      "status": "done",
+      "note": "Scanned 66 mutually recognized word windows on seven audition WAVs. The fixed-frame controls share a pulse near and at 1.906 seconds. Six examples retained the same 16 strong pulses through single-pass HiFT. Changing eager E2 from 16 to 20 mel frames moved the pulses from the 320 ms clock to the 400 ms clock on the same Talker frames. The respective on-clock counts were 14/55 and 11/41. The off-clock counts were 2/41 and 1/55. The average last-frame upper-mel excess was 0.44 and 0.46 log units."
+    },
+    {
+      "id": "parity-native-e2-block-pulse-training",
+      "title": "Learn to remove E2 block pulses while preserving genuine word attacks",
+      "status": "failed",
+      "note": "Trained on 191 paired boundary frames on 12 default-voice scripts. On eight disjoint scripts, mel boundary error fell from 1.009 to 0.529 versus 0.606 for interpolation. Whole-pass HiFT reproduced all 16 stock waveform arms exactly. Across 175 identical boundary windows, strong pulses were 36 stock, 24 interpolation with four new events, and 28 learned with eight new events. The learned median at original events fell 1.06 dB. Preserve the fit and misses. No deployment while new pulses and unverified word, cue, clone and streaming gates remain."
+    },
+    {
+      "id": "parity-eleven-synthetic-onset-corpus",
+      "title": "Generate and label a diverse synthetic onset and affect corpus",
+      "status": "planned",
+      "note": "Registered 56 training-only takes with two voices and 28 prompt variants. Packaged 20 original 24 kHz Eleven v4 takes totaling 44.08 seconds in 14 requested styles. Both clocks aligned 60 of 62 targeted word starts and matched the complete text on 18 takes. Requests and transfer checks are sealed. Affect labels record intended delivery and retain a separate pending listening field."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",
@@ -4534,8 +4552,8 @@
     {
       "id": "parity-native-speech-grain-e2-fit",
       "title": "Train shared E2 acoustic conditioning against clean recorded contours",
-      "status": "planned",
-      "note": "Use the same-utterance attribution to choose an E2 conditioning objective that preserves pitch movement and harmonic texture within voiced speech. Freeze speaker and text holdouts, protect intentional unvoiced sounds, and require original spoken words, cue timing, clone identity and latency to hold at both strengths. Compare generated audio with matched ElevenLabs takes in the independent listening gate."
+      "status": "failed",
+      "note": "Completed spectral-only and pitch/onset shared fits on 48 natural takes from 12 speakers. On 14 held takes, the onset-aware fit reduced pitch-motion error from 1.571 to 1.315 semitones and upper-mel onset error from 0.622 to 0.588. Full strength tied stock at 19 CTC and seven Whisper word edits across 163 words, with regressions on individual takes. Half strength rose to 23 CTC edits. All 70 original HiFT renders scored. No candidate advanced to release."
     },
     {
       "id": "parity-native-speech-grain-held-quality",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 918,
+  "revision": 919,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3236,16 +3236,29 @@
     {
       "id": "parity-native-affect-robust-pitch-replay",
       "title": "Replay the learned anger pitch range in the original Talker",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 20,
-      "note": "All 192 new waveforms reproduced exactly. Across 48 cases and 326 words, CTC edits at the three grades were 15, 16 and 21 versus 15, 15 and 18 on matching guarded originals. The isolated pitch control missed guarded word retention at 100% and 150%. Whisper, pinned voice similarity, and pYIN measures complete the diagnostic record."
+      "note": "Both word clocks and pYIN finished the complete isolated control. Across 48 cases and 326 words, CTC edits at the three grades were 15, 16 and 21 versus 15, 15 and 18 on matching guards. The original verdict missed pitch amount, pitch order and word retention. Clone similarity stayed within its registered margin."
     },
     {
       "id": "parity-native-affect-composed-pitch-replay",
       "title": "Replay learned pitch on the pronunciation-guarded Talker frames",
-      "status": "pending",
+      "status": "failed",
       "estimate_minutes": 35,
-      "note": "All 192 new waveforms finished on the exact matched guarded frames, with byte-exact neutral and verified GPU release. CTC counted 15, 15, and 16 edits out of 326, within the matching guard's 15, 15, and 18. Whisper, pYIN and clone evidence remain pending. Independent qualification speech remains sealed."
+      "note": "Both word clocks and clone identity passed all three strengths on 48 paired scripts. The emitted pitch moved in the intended order for 69 of 144 steps and unit error was 0.104 against the unchanged error of 0.065. The authenticated report includes 28 verified original-level clips. Independent qualification stays sealed."
+    },
+    {
+      "id": "parity-native-affect-pitch-shared-clock",
+      "title": "Measure guarded pitch at identical voiced sample positions",
+      "status": "done",
+      "note": "All 48 pairs had usable shared and sustained voiced observations. The median unit-strength range change was zero on both supports against a 6.7% target. Shared support gave 67 of 144 ordered steps and sustained voicing gave 69. This records a weak measured pitch response independently of word-boundary disagreement."
+    },
+    {
+      "id": "parity-native-affect-pcm-periodic-pitch",
+      "title": "Test pitch-synchronous changes on original Talker waveforms",
+      "status": "pending",
+      "estimate_minutes": 6,
+      "note": "Test 144 traces over three strengths on the matching pronunciation guards. Move pitch-synchronous grains in sustained voiced regions, retain the original sample counts, and verify actual emitted F0. Run independent word and voice checks before treating this as an eligible control."
     },
     {
       "id": "parity-native-affect-human-dynamics-fit",
@@ -4470,7 +4483,7 @@
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "pending",
-      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both earlier full starts hit their 15 GiB qualification cgroup. Later isolated Talker, GPU backplane, and CPU-mapped backplane startup probes timed out without reaching their caps. The 0.4.40 candidate correctly detected CUDA driver API 13020 and SM87 on Egg. Live microphone qualification requires successful full startup."
+      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both earlier full starts hit their 15 GiB qualification cgroup. The exact 0.4.40 package identified CUDA driver API 13020 and SM87 on Egg. Later isolated launches timed out, including the longer CPU backplane run at a 1.15 GiB peak. Full startup and live microphone qualification remain open."
     },
     {
       "id": "deploy",

@@ -332,6 +332,36 @@ def test_word_audit_reuses_only_identical_recognition_inputs():
     assert full[1]["words"] != full[2]["words"]
 
 
+def test_pitch_clock_measures_expansion_without_changing_sample_support():
+    from audit_affect_pitch_clock import compare_pitch
+
+    original = np.linspace(48., 56., 81)
+    shifted = 52. + (original - 52.) * 1.25 + .4
+    voiced = np.ones(len(original), dtype=bool)
+    result = compare_pitch((original, voiced), (shifted, voiced), [(0., 1.)])
+    assert result["shared"]["frames"] == 81
+    assert result["steady"]["frames"] == 79
+    assert result["shared"]["log_range_ratio"] == pytest.approx(np.log(1.25))
+    assert result["steady"]["range_slope"] == pytest.approx(.25)
+    assert result["steady"]["median_shift_st"] == pytest.approx(.4)
+
+
+def test_pcm_pitch_prototype_moves_fundamental_at_fixed_sample_count():
+    pytest.importorskip("scipy")
+    from probe_pcm_affect_pitch import FADE_SAMPLES, RATE, resynthesize_region
+
+    signal = np.rint(6000 * np.cos(2 * np.pi * 160 * np.arange(RATE) / RATE)).astype(np.int16)
+    original, target = np.full(RATE, 160.), np.full(RATE, 176.)
+    shifted = resynthesize_region(signal, original, target)
+    assert shifted.shape == signal.shape
+    assert shifted[[0, -1]].tolist() == signal[[0, -1]].tolist()
+    assert resynthesize_region(signal, original, original) is signal
+    stable = shifted[2 * FADE_SAMPLES:-2 * FADE_SAMPLES]
+    hz = np.fft.rfftfreq(len(stable), 1 / RATE)
+    spectrum = np.abs(np.fft.rfft(stable * np.hanning(len(stable))))
+    assert hz[np.argmax(spectrum)] == pytest.approx(176., abs=2.)
+
+
 def test_contextual_dynamics_fits_a_monotone_neutral_range_curve():
     pytest.importorskip("scipy")
     from fit_affect_dynamics_context import model, predict

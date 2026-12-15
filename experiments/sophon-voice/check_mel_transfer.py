@@ -37,12 +37,41 @@ def articulation_settings(folder, plan, receipt):
     return read_pinned(folder / "reserve-plan.json", old["plan_sha256"]), old["centers"]
 
 
+def vowel_settings(folder, plan, receipt):
+    import fit_mel_vowels as training
+
+    name = plan["vowel_run"]
+    if name not in ("refined", "balanced", "robust"):
+        raise ValueError("Unknown vowel run")
+    run = read_pinned(folder / name / "summary.json", plan["vowels"])
+    stem = "vowels" if name == "refined" else name
+    registration = read_pinned(folder / (stem + "-plan.json"), run["plan_sha256"])
+    settings, baseline, _, control, _ = training.parent(folder, registration)
+    index = training.choose(run["results"])
+    if (
+        run["code_sha256"] != digest(Path(training.__file__))
+        or index is None
+        or index != run["selected"]
+        or run["results"][index] != receipt
+        or registration["penalties"][index] != receipt["penalty"]
+        or not all(training.art.checks(control, receipt["changes"]).values())
+        or not all(
+            all(training.compare(run["parent"][k], receipt["vowels"][k]).values())
+            for k in ("omitted", "full")
+        )
+    ):
+        raise ValueError("Unqualified vowel refinement")
+    return settings, baseline["centers"]
+
+
 def load_model(folder, plan):
     name = plan["model"]
     if plan["kind"] != "mel_residual_transfer_v1" or Path(name).name != name:
         raise ValueError("Unexpected fit")
     receipt = read_pinned(folder / name / "fit.json", plan["fit"])
-    if "articulation" in plan:
+    if "vowels" in plan:
+        settings, bins = vowel_settings(folder, plan, receipt)
+    elif "articulation" in plan:
         settings, bins = articulation_settings(folder, plan, receipt)
     else:
         if receipt["code_sha256"] != digest(Path(fit.__file__)):

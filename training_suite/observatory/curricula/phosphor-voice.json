@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1138,
+  "revision": 1166,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5302,9 +5302,100 @@
     {
       "id": "parity-native-e2-mel-vowel-preservation",
       "title": "Preserve phonetic distinctions while fitting spectral detail",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 15,
-      "note": "Measure upper-tail contrast changes and general phonetic consistency on training-only speech. Protect all vowel classes without phrase-specific rules. Retain acoustic, identity and individual content checks on both strengths. Keep opening and pause noise as separate work."
+      "note": "All 18 models completed after a launcher checksum retry. Penalties 0.5 and 1.5 missed the large-change and relative-shape tests. 4.5 preserved vowel differences and halved large changes but improved initial vowels by 0.489 dB below the required 0.5 dB. No replay."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-balanced",
+      "title": "Balance initial and later vowels when refining the paired spectrum",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "All 18 exports passed the new movement checks. Each omitted family run missed mean initial error reduction. Gains 0.487, 0.472 and 0.463 dB. The direct target did not improve coverage. No waveform replay."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-energy",
+      "title": "Measure speech energy for quiet-frame protection",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Speech-band energy did not improve response at softer vowel starts. Peak level remains in use. No adjustment to the 0.3 dB quiet check."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-robust",
+      "title": "Refine true paired vowel error with a robust loss",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "One of three passed all training checks, strength 0.5. 14/22 improved. Initial and later vowels gained 0.507 and 0.564 dB. 69/408 consonant changes. Larger weights missed both consonant and vowel protection."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-transfer",
+      "title": "Verify vowel refinement on 53 separate scripts",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "6/6 on 53 additional scripts. 0.540 dB initial and 0.635 dB later median change. 175/2,225 affected consonants. 1,164 prefixes checked and 0.220 dB worst quiet change."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-validation",
+      "title": "Validate vowel refinement on 32 Talker recordings",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "Both strengths 6/8. 32 scripts, 707 words. Whisper edits 10→9 without individual regressions. CTC 38→39 at both strengths. Full-strength vowel changes ≥1 dB fell 157→89 of 655 and consonant changes ≥0.5 dB fell 122→116 of 1,249. Retain miss and keep second panel closed. All 96 report tracks verified."
+    },
+    {
+      "id": "parity-native-e2-mel-vowel-repro",
+      "title": "Reproduce all nine vowel settings",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "54 weights and nine sets of predictions reproduced. Earlier variants differed only in trainer source pin. Prior transfer results and ending measurements reproduced. All 236 tests passed."
+    },
+    {
+      "id": "parity-native-e2-mel-onset-distribution",
+      "title": "Learn the distribution of the first 40 ms of sound",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Primary passed 5/5 on 32 recordings after 200 updates. Original median level −27.75 to −66.42 dBFS. Correlation 0.426→0.120 across 484 pairs, compared with 0.818 on the same fit without the variation objective. Protected error 1.568 dB. Control 4/5. Original 72 windows exact. GPU 2 released."
+    },
+    {
+      "id": "parity-native-e2-mel-onset-replay",
+      "title": "Replay learned opening variation with original excitation",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 272 renders complete with original pitch and excitation on 68 scripts. Four randomized model comparisons favored the primary opening. Severe post-word sounds remain on both versions of the spare bolts case. GPU 2 released."
+    },
+    {
+      "id": "parity-native-e2-mel-onset-score",
+      "title": "Check first words after learning opening variation",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "8/11 versus 7/11 control. Across 703 words Whisper improved 29→17, CTC 70→71. Six lost supported starts (47→41/68), 5 CTC and 2 Whisper regressions. Opening correlation 0.491→0.145. Seven selected model pairs favored joint for opening only. Chromium verified all 204 WAVs. Hold release."
+    },
+    {
+      "id": "parity-native-e2-mel-late-audio",
+      "title": "Measure sounds after the last word independently of first-word support",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Original 86 cases including 27 intentional closing cues. 54/59 unmarked final words supported on both versions despite 38/59 both-endpoint coverage. At −50 dBFS there were 8→3 long endings after the earlier signed duration model. Confirmed relevant failure outside previous coverage."
+    },
+    {
+      "id": "parity-native-e2-mel-start-labels",
+      "title": "Label quiet variation and weak consonants on ElevenLabs training audio",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "23 takes, 130 annotated starts, 96 usable including 17 initial words. Both voices have 48 eligible starts. 120 pairs from 16 quiet recordings reproduced the training moments to 1e-12. Two identical archives and 444 checksum checks. Account allowance 14 at 08:58."
+    },
+    {
+      "id": "parity-native-e2-mel-onset-retain",
+      "title": "Preserve the first consonant during opening training",
+      "status": "planned",
+      "estimate_minutes": 16,
+      "note": "Measure short speech intervals on training data and supervise their energy and spectrum independently of quiet lead-in variation. Keep original scoring and disjoint scripts."
+    },
+    {
+      "id": "parity-native-e2-mel-ending-retention",
+      "title": "Compare dwell and final speech on training recordings",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Investigate repeated post-word sounds and early cuts with both clocks. Preserve closing events and the separate final-word audit."
     },
     {
       "id": "parity-native-e2-mel-combined",

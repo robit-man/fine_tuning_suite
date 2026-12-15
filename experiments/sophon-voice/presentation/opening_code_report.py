@@ -37,11 +37,17 @@ def prepare(root, pin, date, hardware):
     score = read("score", "decision.json", "Word clocks and opening profile", pin)
     renders = read("audio", "replay/renders.json", "Scheduled replay", score["render_sha256"])
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
-    rise = plan.get("kind") == "opening_rise_v1"
+    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1")
     acoustic = rise or plan.get("kind") == "opening_acoustics_v1"
     arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
     if rise:
         arms = {"stock": "Original Talker", "joint": "Energy and spectrum", "level": "Energy only"}
+    if plan.get("kind") == "opening_distribution_v1":
+        arms = {
+            "stock": "Original Talker",
+            "joint": "Timing and reference variation",
+            "level": "Timing control",
+        }
     names = dict(GATES)
     carry = "excitation" in score
     if (rise and not carry) or carry != ("excitation_plan_sha256" in renders):
@@ -206,6 +212,13 @@ def prepare(root, pin, date, hardware):
         title = "Phosphor · The transition into the first word"
         intervention = "The decoder receives three learned acoustic frames. The original pitch and excitation drive both candidates. Listen for an extra syllable, a click or a clipped consonant."
         method = "Both models learn the 5 ms energy curve from quiet training recordings. The primary model also learns six spectral bands. Training protects native audio from 20 ms before the first aligned word or 80 ms, whichever comes first."
+    if plan.get("kind") == "opening_distribution_v1":
+        title = "Phosphor · The sound before the first word"
+        method = (
+            "Both models learn the rise into speech from matching human readings and quiet synthetic examples. "
+            "The primary model also learns how much the first 40 milliseconds vary across 16 quiet recordings "
+            "from two reference voices. Each speaker and each script family within that speaker receive equal weight."
+        )
     return {
         "schema": 1,
         "date": date,

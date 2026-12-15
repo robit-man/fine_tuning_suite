@@ -112,7 +112,8 @@ def run(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     audit = read_pinned(args.audit, plan["audit"])
-    rise = plan["kind"] == "opening_rise_v1"
+    distribution = plan["kind"] == "opening_distribution_v1"
+    rise = distribution or plan["kind"] == "opening_rise_v1"
     model_type = OpeningAcoustics
     trainer = Path(fit_module.__file__)
     if rise:
@@ -120,10 +121,24 @@ def run(args):
 
         model_type = OpeningRise
         trainer = trainer.with_name("fit_opening_rise.py")
+        if distribution:
+            from fit_opening_motion import checks
+
+            trainer = trainer.with_name("fit_opening_distribution.py")
+            stats = fit["stats"]["validation"]
+            verified = checks(stats["stock"], stats["joint"])
+            if (
+                plan["motion_source"] != digest(trainer.with_name("fit_opening_motion.py"))
+                or plan["code"] != digest(trainer)
+                or fit["exact_start_windows"] != 72
+                or verified != fit["checks"]["joint"]
+                or not all(verified.values())
+            ):
+                raise ValueError("Unqualified opening distribution")
         if (
             not args.excitation_plan_sha256
             or plan["prefix_frames"] != model_type.prefix_frames
-            or fit["decoder_code_sha256"] != digest(trainer.with_name("probe_startup_response.py"))
+            or (not distribution and fit["decoder_code_sha256"] != digest(trainer.with_name("probe_startup_response.py")))
         ):
             raise ValueError("Unverified rise decoder or missing excitation control")
     if (
@@ -143,6 +158,10 @@ def run(args):
             or protocol["plan_sha256"] != args.plan_sha256
             or protocol["preserve_after_ms"] != 500
             or (rise and protocol["previous_render_sha256"] != plan["parent_render"])
+            or (distribution and (
+                protocol["decoder_code_sha256"] != digest(trainer.with_name("probe_startup_response.py"))
+                or protocol["architecture_sha256"] != digest(trainer.with_name("fit_opening_rise.py"))
+            ))
         ):
             raise ValueError("Unregistered excitation comparison")
     models = {}

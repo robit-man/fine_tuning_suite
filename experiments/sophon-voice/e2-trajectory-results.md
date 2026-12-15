@@ -612,6 +612,80 @@ The model listening pass repeated the same three validation pairs with freshly r
 
 **Decision.** Both strengths passed 6/8 checks and missed both word gates. Over 707 reference words CTC edits rose from 38 to 39 on each arm, with “dry” decoded as “dri” at 0.88–1.16 seconds on sentence 06. Whisper edits went from 10 to 11 at half strength and 9 at full strength. Both improved sentence 01. Half regressed on list 04 and continuous 01. Full had no Whisper regressions. Chromium 151 verified all 96 report tracks. The separate 32-script group remained closed for this model. No candidate was promoted.
 
+## Preserving vowels as well as consonants
+
+We continued the 0.2 consonant fit on 40 script families. The training inputs contained 9,418 frames from 76 takes and 213 labeled vowels across 13 classes. There were 27 initial and 186 later positions. Every setting started from the corresponding model in each of five family folds and the fit on all training data. CPU AdamW used 80 updates per fit at 0.0006. The first launcher supplied an incorrect registration digest and stopped before training. The corrected runs completed 4,320 updates. A second run reproduced all 54 sets of weights and all nine prediction files byte for byte. The earlier trainer revisions have different source digests.
+
+The new loss limits absolute changes above 0.8 dB in local 4–4.5 kHz contrast and movement of each vowel class relative to the others across 19 filters. For the screening decision, compute the RMS difference between each pair of classes' mean changes and take its maximum. Both omitted-family and full predictions must reduce the number of changes of at least 1 dB by half, lower the 90th percentile change and avoid increasing the maximum class difference. All previous acoustic and consonant checks remain in force. Among passes choose the lowest maximum class difference on omitted families.
+
+| Objective and weight | Changes ≥1 dB out of 213 | Initial gain in dB | Later gain in dB | Outcome on omitted families |
+| --- | ---: | ---: | ---: | --- |
+| Vowel preservation at 0.5 / 1.5 / 4.5 | 55 / 47 / 14 | 0.550 / 0.531 / 0.489 | 0.585 / 0.573 / 0.536 | First two missed both count and relative movement. Last missed initial gain. |
+| Add balanced squared error at 0.5 / 1 / 2 | 14 / 14 / 14 | 0.487 / 0.472 / 0.463 | 0.537 / 0.532 / 0.529 | All below the required initial gain of 0.5 dB |
+| Add balanced smooth L1 at 0.5 / 1 / 2 | 28 / 36 / 49 | 0.507 / 0.527 / 0.576 | 0.564 / 0.585 / 0.615 | Only 0.5 passed. The others also exceeded the consonant limit. |
+
+Both balanced objectives retain the 4.5 preservation penalty and give initial and later positions equal weight. Squared error used a target clipped to ±0.8 dB. Smooth L1 used the signed training target bounded at ±4 dB. We inspected the quiet guard after the squared loss missed. A replacement based on speech-band energy raised the largest quiet activation and was discarded.
+
+The selected fit improved 14/22 targeted starts. Large vowel changes fell from 65 to 28 on omitted families and 70 to 34 on full predictions. Maximum class displacement fell from 0.627 to 0.556 dB and 0.634 to 0.514 dB respectively. Of 408 consonants, 69 changed by at least 0.5 dB. All six transfer checks on 53 additional training scripts passed. Median contrast fell by 0.540 dB at 165 first vowels and 0.635 dB at 984 later vowels. Of 2,225 consonants, 175 crossed the 0.5 dB threshold. The maximum quiet change was 0.220 dB and all 1,164 prefix checks passed.
+
+### Vowel validation
+
+We replayed 32 cached Talker schedules through E2 and HiFT to 24 kHz PCM16 on A100 PCIe GPU 2. All 128 tracks retained pitch and excitation. The original and disabled controls matched the archived audio exactly. Speech sound measurements covered 30/32 scripts. Both CPU recognizers scored all 32 at both strengths and on the original.
+
+| Measurement | Half strength | Full strength |
+| --- | ---: | ---: |
+| Median reduction on 88 initial vowels | 0.301 dB | 0.598 dB |
+| Median reduction on 567 later vowels | 0.288 dB | 0.582 dB |
+| Consonants changed by at least 0.5 dB | 13/1,249 | 116/1,249 |
+| Speech band p99 change | 0.086 dB | 0.172 dB |
+| Largest active speech loss | 0.514 dB | 1.056 dB |
+| Median CAM++ similarity to original | 0.99987 | 0.99951 |
+
+Full-strength decreases of at least 1 dB fell from 157 to 89 of 655 vowels compared with the consonant fit. **Both strengths passed 6/8 checks.** Over 707 words, Whisper edits fell from 10 to 9 without an individual regression. CTC edits rose from 38 to 39 on each strength. Sentence 06 changed from “dry” to “drie”. Both word checks failed. Chromium 151 verified all 96 report tracks. The additional 32 scripts remained closed for this checkpoint.
+
+## Learning variation before speech
+
+The revised training archive keeps all 23 original ElevenLabs takes, both speakers, 18 families, 15 requested delivery styles and the previous labels. At 08:58 PST on December 15 the account had 14 characters available, below the smallest pending request of 24. The initial collection remains at 23/56 and the separate 160 examples remain planned. The new labels cover six adjacent 20 ms intervals around the initial phone emission of each word, with missing intervals recorded explicitly. Each includes broadband energy and five frequency bands. Both speakers supplied 48 supported word starts each, giving 96/130 in total. These comprise 39 stops, 30 fricatives, 14 approximants, 10 vowels and three nasals. Of the 17 at the beginning of recordings, 11 are stops, four approximants, one fricative and one vowel. This limits conclusions about soft starts.
+
+The separate quiet target uses the 16 eligible recordings. Each speaker receives half the weight, split equally across that speaker's families and then their takes. Compute cosine similarity between mean-centered first 40 ms waveforms, excluding self-comparisons. Normalize the products of take weights over distinct pairs. The 120 exported pairs reproduce the training mean 0.038689 and second raw moment 0.020595 to within 1e-12. The pairs share source recordings. Two archive builds matched exactly and all 444 member checks across the checksum manifests passed.
+
+Two arms started from the same earlier motion model. Each used 200 Adam updates at 0.0008 with identical batches of eight from 40 ex02 scripts. The timing control retained the human rise, quiet levels and speech protection beginning 20 ms before aligned speech or at 80 ms, whichever came first. The primary arm added three times the sum of squared errors in the two moments on each batch. The renderer uses eight available mel frames to adjust only the first three. The original excitation drives both arms. No reference waveform is inserted. All 72 original decoder windows matched before the comparison.
+
+| 32 ex01 validation recordings | Original | Timing control | With variation |
+| --- | ---: | ---: | ---: |
+| Median level of first 40 ms, dBFS | −27.75 | −66.83 | −66.42 |
+| Median correlation across 484 different-first-word pairs | 0.426 | 0.818 | 0.120 |
+| Most frequent 5 ms rise bin, recordings | 6 | 8 | 7 |
+| Median largest rise, dB | 7.08 | 6.55 | 6.58 |
+| Protected mean absolute error, dB | 0 | 1.564 | 1.568 |
+| Checks passed | Reference | 4/5 | 5/5 |
+
+### Full replay of the opening
+
+The separate 68-case comparison generated 272 complete recordings from the pinned Talker schedules on A100 PCIe GPU 2. Original and disabled controls matched. All arms retained the same pitch and excitation, all four marked opening sounds and every PCM sample from 500 ms onward. The acoustic comparison uses 28 distinct plain readings. Both CPU recognizers scored the full 68 cases per arm.
+
+| Measurement | Original | Timing control | With variation |
+| --- | ---: | ---: | ---: |
+| Median level of first 40 ms, dBFS | −29.36 | −67.02 | −67.30 |
+| Median correlation across 318 different-first-word pairs | 0.491 | 0.729 | 0.145 |
+| Median largest 5 ms rise, dB | 7.83 | 7.19 | 8.21 |
+| First words supported by both clocks | 47/68 | 43/68 | 41/68 |
+| CTC edits over 703 words | 70 | 71 | 71 |
+| Whisper edits over 703 words | 29 | 15 | 17 |
+| Checks passed | Reference | 7/11 | 8/11 |
+
+**Hold both candidates.** The primary model missed first-word support, total word accuracy and individual word accuracy. Five recordings regressed on CTC and two on Whisper. Among six newly unsupported first words, CTC lost “The” and reduced “Put” to “T”. Another “The” had posterior 0.677 below 0.70. Three “I” spans were 20 ms against a 40 ms minimum. Both clocks retained the word in those four cases. CTC also changed “bus” to “buss” in three variants. All misses remain in the decision. Chromium 151 verified the 204 listening tracks.
+
+We reviewed original-level recordings in randomized pairs. The model preferred the trained opening on four examples selected before recognition and three further texts selected for CTC errors. These are selected model observations with no independent listener votes. The original sounded like a clipped extra vowel immediately before the first word. “The” and “Put” sounded present in both versions. The first-word levels on the three error pairs differed by less than 0.15 dB over the original CTC spans. The 80–100 ms portion of “Put” dropped from −38.28 to −42.77 dBFS. This observation warrants broader training-only measurements before attributing the recognition error to attenuation. The larger median rise on full replay still leaves internal word glitches unresolved.
+
+## Late sounds outside the original endpoint coverage
+
+Both versions produced sputtering after “spare bolts again”, low pulses after “handle” and low flutter followed by a sharp burst after “corner”. We audited the earlier signed duration experiment separately. Its original activity comparison required support at both ends. Using only final-word support admits 54/59 unmarked endings on both arms, up from 38. Five remain unsupported and 27 deliberate terminal cues are separate. Keep all 86 pairs and the original decisions.
+
+Count complete 20 ms frames above −50 dBFS starting 250 ms after the later recognized final word end. Among 54 paired endings the original contained 29.20 active seconds and the earlier duration candidate contained 9.32. Eight originals and three candidates exceeded 0.50 active seconds. The remaining three were the spare bolts, back door and safe cases.
+
+The original spare bolts WAV is identical in the opening and duration studies. The last supported word ended at 1.88 s on CTC and 1.86 s on Whisper. Neither arm had support at the first word. From 2.13 s onward the duration candidate reduced activity from 3.06 to 0.64 seconds, peak frame level from −13.22 to −20.60 dBFS and longest token dwell from 20 to five steps. Total duration fell from 5.40 to 2.96 seconds. The remaining audible sound needs further work. The audit reproduced exactly on a second run and uses the complete untrimmed PCM.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -668,6 +742,12 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-vowel-profile.BMZUbj` | `articulation/summary.json` SHA-256 `79604f7f017e619451faac0afd96ed13cf7b1f8864b2c20c5294120d5e9bc27e`. All of `art-repro/` matched. The baseline transfer results also reproduced with the expanded loader in `transfer-reproduction.json`. Only the code digest changed. |
 | `e2-vowel-profile.BMZUbj/protected-transfer` | `transfer.json` SHA-256 `7cf7c180f929d84190c391a97e2bdf5997c8529afc455204cbedba4cfaf849a8`. Full model SHA-256 `9613020ea269f6a51d01f9aa75c3c7f94e43e3d30cc5f8c93dc33005307bcbe0`. |
 | `e2-vowel-profile.BMZUbj/protected-transfer` | `validation-report/index.html`, `validation-comparison.json`, `validation-listening.json`, `validation-ctc-pair.json` and `validation-ctc-listening.json`. Validation summary SHA-256 `9efb291143ac048e62c766a4b165e7c4da6d287759f2bed7d3258e2157402d66`. |
+| `e2-vowel-preservation.cNoGCb` | `refined/`, `balanced/`, `robust/`, their repeats and `transfer.json`. Robust summary SHA-256 `d37733ff4ae77f015038ca9ec10c57923f1c92433dd616cb61089b6eb6f273cc` |
+| `e2-vowel-preservation.cNoGCb` | `validation-report/index.html`, `validation-report-check.json`, `validation-summary.json` SHA-256 `fbe27d555ab98539ef9e30bb45257226d5607672cc1d32d7c6288fb482dbf431` |
+| `e2-vowel-preservation.cNoGCb/stats` | `eleven-v4-onsets.tar.gz` SHA-256 `c03e436b12ab9c403d959b78cdae8ef7618077d66651af26a70b41657a613937`, `labels-plan.json`, `verify-onsets.log` |
+| `e2-vowel-preservation.cNoGCb/stats` | `registration.sha256`, `fit/fit.json` SHA-256 `db91a53ba91f7086b16ab656845c79598fea8fa81c287f0ff0ed609524765843`, `replay/renders.json` SHA-256 `113d3ca47910f2157f6d65cc81a85e0d85afd96dc3b2a59be7916ecc216c498c` |
+| `e2-vowel-preservation.cNoGCb/stats` | `report/index.html`, `report-check.json`, `blind-notes.json`, `error-notes.json`, `first-energy.json`, `decision.json` SHA-256 `f4745ba6050feb9938fac50aaec4f8c8b289527ecf51bedb8fbe7011a07f59fb` |
+| `e2-vowel-preservation.cNoGCb/stats` | `tails-plan.json`, `tails-repeat.json`, `tails.json` SHA-256 `b8c7a7e4652c72a7ced66e3f82cfcda8269b9549134306b094911ea798c42afa` |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

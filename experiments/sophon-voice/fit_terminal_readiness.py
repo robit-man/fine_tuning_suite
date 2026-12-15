@@ -60,7 +60,7 @@ def logit(model, row):
     return row.features @ model[0] + model[1]
 
 
-def fit_duration(rows):
+def fit_duration(rows, *, focus=None):
     """Regress signed time past the aligned deadline, measured in average Talker steps."""
     step_s = emitted_codes(26) * 0.04 / 26
     x = np.concatenate([r.features for r in rows])
@@ -69,28 +69,42 @@ def fit_duration(rows):
         raise ValueError("Duration fit needs frames on both sides of completion")
     # Equal total weight per recording even for very long native stalls.
     weights = np.concatenate([np.full(len(r.ticks), 1.0 / len(r.ticks)) for r in rows])
+    if focus is not None:
+        if not np.isfinite(focus) or focus <= 0:
+            raise ValueError("Expected a positive focus scale")
+        local = [
+            1 / (1 + ((r.ticks - r.deadline) / (step_s * focus)) ** 2) for r in rows
+        ]
+        weights = np.concatenate([w / w.sum() for w in local])
     scaler = StandardScaler().fit(x, sample_weight=weights)
-    regressor = Ridge(alpha=1.0).fit(scaler.transform(x), target, sample_weight=weights / weights.mean())
+    regressor = Ridge(alpha=1.0).fit(
+        scaler.transform(x), target, sample_weight=weights / weights.mean()
+    )
     coefficient = regressor.coef_ / scaler.scale_
     return coefficient, float(regressor.intercept_ - scaler.mean_ @ coefficient)
 
 
-def calibrate(train, fit_model):
+def calibrate(train, fit_model, *, by_position=False):
     # Keep all speakers from each checking fold out of that fit. Use the maximum
     # premature score from both those folds and the full fit before validation.
     folds = [None] * len(train)
     group = [r.speaker for r in train]
     if len(set(group)) < 4:
         raise ValueError("Need at least four training speakers")
-    for fold, (fitted, checking) in enumerate(GroupKFold(4).split(train, groups=group), 1):
+    for fold, (fitted, checking) in enumerate(
+        GroupKFold(4).split(train, groups=group), 1
+    ):
         weights = fit_model([train[i] for i in fitted])
         for i in checking:
             folds[i] = logit(weights, train[i])
         print(
-            f"{fold}/6 Fitted on {len(fitted)} and predicted {len(checking)} unseen speaker recordings", flush=True
+            f"{fold}/6 Fitted on {len(fitted)} and predicted {len(checking)} unseen speaker recordings",
+            flush=True,
         )
     model = fit_model(train)
     direct = [logit(model, r) for r in train]
+    if by_position:
+        model, folds, direct = calibrate_positions(train, model, folds, direct)
     early = np.concatenate(
         [
             score[row.ticks < row.deadline]
@@ -102,7 +116,103 @@ def calibrate(train, fit_model):
     cutoff = float(early.max() + 1e-4)
     if not np.isfinite(cutoff):
         raise ValueError("No finite completion boundary")
-    return model, cutoff, evaluate(train, folds, cutoff), evaluate(train, direct, cutoff)
+    return (
+        model,
+        cutoff,
+        evaluate(train, folds, cutoff),
+        evaluate(train, direct, cutoff),
+    )
+
+
+def calibrate_positions(rows, model, folds, direct):
+    """Express two cutoffs as one common threshold and a punctuation offset."""
+    early = np.full(2, -np.inf)
+    for row, held, full in zip(rows, folds, direct, strict=True):
+        spoken_or_mark = row.features[:, 2]
+        if not np.isin(spoken_or_mark, (0, 1)).all():
+            raise ValueError("Unexpected punctuation flag")
+        for kind in (0, 1):
+            mask = (row.ticks < row.deadline) & (spoken_or_mark == kind)
+            if mask.any():
+                early[kind] = max(early[kind], held[mask].max(), full[mask].max())
+    if not np.isfinite(early).all():
+        raise ValueError("Need premature states for both types of token")
+    offset = early.max() - early
+    coefficient = model[0].copy()
+    coefficient[2] += offset[1] - offset[0]
+    adjusted = coefficient, float(model[1] + offset[0])
+    shifted = [
+        x + offset[r.features[:, 2].astype(int)]
+        for x, r in zip(folds, rows, strict=True)
+    ]
+    predicted = [logit(adjusted, r) for r in rows]
+    return adjusted, shifted, predicted
+
+
+def wait_seconds(report):
+    """Include the whole observed delay when a recording never triggers."""
+    return sum(
+        max(
+            0.0,
+            (r["original_end_s"] if r["exit_ready_s"] is None else r["exit_ready_s"])
+            - r["human_aligned_deadline_s"],
+        )
+        for r in report["rows"]
+    )
+
+
+def select_frontier(train, registration, baseline):
+    if (
+        registration["kind"] != "terminal_deadline_focus_v1"
+        or registration["focus_steps"] != [None, 4, 2, 1]
+        or baseline["model"]["objective"] != "remaining_time"
+        or baseline["model"]["features"] != list(DURATION_FEATURES)
+    ):
+        raise ValueError("Unexpected registered comparison")
+    original = calibrate(train, fit_duration)
+    if (
+        original[0][0].tolist() != baseline["model"]["weights"]
+        or original[0][1] != baseline["model"]["bias"]
+        or original[1] != baseline["model"]["cutoff"]
+        or original[2] != baseline["speaker_folds"]
+        or original[3] != baseline["train"]
+    ):
+        raise ValueError("Original signed training fit failed to reproduce")
+    reference = [wait_seconds(group) for group in original[2:]]
+    trials, scores = [], []
+    for i, focus in enumerate(registration["focus_steps"]):
+        result = calibrate(train, partial(fit_duration, focus=focus), by_position=True)
+        model, cutoff, folds, full = result
+        delay = [wait_seconds(group) for group in (folds, full)]
+        passed = (
+            delay[0] < reference[0]
+            and delay[1] <= reference[1]
+            and all(
+                g["triggered"] and g["before_human_aligned_deadline"] == 0
+                for g in (folds, full)
+            )
+        )
+        trials.append(
+            {
+                "focus": focus,
+                "delay": delay,
+                "passes": passed,
+                "weights": model[0].tolist(),
+                "bias": model[1],
+                "cutoff": cutoff,
+                "folds": folds,
+                "full": full,
+            }
+        )
+        if passed:
+            scores.append((sum(delay), i, result))
+        print(f"trial {i + 1}/4 delay={delay} accepted={passed}", flush=True)
+    chosen = min(scores, default=None)
+    return (original if chosen is None else chosen[2]), {
+        "baseline_delay": reference,
+        "trials": trials,
+        "selected": None if chosen is None else chosen[1],
+    }
 
 
 def run(args):
@@ -147,8 +257,27 @@ def run(args):
             scripts.add(row.script)
     if scripts & (held_scripts | excluded) or held_speakers & {r.speaker for r in train}:
         raise ValueError("Overlapping speaker or text")
-    model, cutoff, folds, full = calibrate(train, fit_duration if duration else fit)
-    print(f"5/6 Frozen training cutoff {cutoff:.5f} before checking {len(val)} validation pairs", flush=True)
+    comparison = None
+    if args.focus_plan:
+        if not duration or not args.baseline or not args.focus_plan_sha256:
+            raise ValueError(
+                "Duration comparison needs its registered baseline and plan digest"
+            )
+        registration = read_pinned(args.focus_plan, args.focus_plan_sha256)
+        baseline = read_pinned(args.baseline, registration["baseline"])
+        if baseline["prior_sha256"] != args.prior_sha256 or baseline[
+            "excluded_panel_sha256"
+        ] != [pin for _, pin in args.exclude]:
+            raise ValueError("Changed duration sources or excluded scripts")
+        (model, cutoff, folds, full), comparison = select_frontier(
+            train, registration, baseline
+        )
+    else:
+        model, cutoff, folds, full = calibrate(train, fit_duration if duration else fit)
+    print(
+        f"5/6 Frozen training cutoff {cutoff:.5f} before checking {len(val)} validation pairs",
+        flush=True,
+    )
     validation = evaluate(val, [logit(model, row) for row in val], cutoff)
     result = {
         "scope": "Last lexical token and punctuation in complete text. Original acoustic frames and human trailing duration.",
@@ -175,9 +304,24 @@ def run(args):
         "train": full,
         "validation": validation,
         "qualifies_for_native_replay": all(
-            r["before_human_aligned_deadline"] == 0 and r["triggered"] > 0 for r in (folds, full, validation)
+            r["before_human_aligned_deadline"] == 0 and r["triggered"] > 0
+            for r in (folds, full, validation)
         ),
     }
+    if comparison is not None:
+        before = baseline["validation"]
+        if [r["id"] for r in before["rows"]] != [r["id"] for r in validation["rows"]]:
+            raise ValueError("Changed held duration inventory")
+        delay = [wait_seconds(r) for r in (before, validation)]
+        result["comparison"] = {
+            **comparison,
+            "validation_delay": delay,
+            "plan_sha256": args.focus_plan_sha256,
+            "code_sha256": digest(Path(__file__)),
+        }
+        result["qualifies_for_native_replay"] &= (
+            comparison["selected"] is not None and delay[1] <= delay[0]
+        )
     write_json(args.out, result)
     print(
         f"6/6 Validation triggered {validation['triggered']}/{len(val)}, early {validation['before_human_aligned_deadline']}, qualifies {result['qualifies_for_native_replay']}",
@@ -189,6 +333,9 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     for name in ("plan", "tokenizer", "prior", "cadence", "out"):
         cli.add_argument("--" + name, type=Path, required=True)
+    cli.add_argument("--baseline", type=Path)
+    cli.add_argument("--focus-plan", type=Path)
+    cli.add_argument("--focus-plan-sha256")
     cli.add_argument("--prior-sha256", required=True)
     cli.add_argument("--objective", choices=("binary", "remaining_time"), default="binary")
     cli.add_argument("--exclude", nargs=2, action="append", required=True)

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1166,
+  "revision": 1199,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4571,7 +4571,7 @@
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
       "status": "waiting",
-      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels. At 08:23 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
+      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels and 69 usable consonant-to-vowel paths. At 09:39 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -5386,16 +5386,107 @@
     {
       "id": "parity-native-e2-mel-onset-retain",
       "title": "Preserve the first consonant during opening training",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 16,
-      "note": "Measure short speech intervals on training data and supervise their energy and spectrum independently of quiet lead-in variation. Keep original scoring and disjoint scripts."
+      "note": "Corrected first-window coverage and verified 144 decoder calls exactly. Completed 200 updates per arm. 6/8 checks. Relative spectral error fell 0.1684→0.1614, weak MAE rose 0.414→0.477 dB. p90 rose 0.4823→0.4835. Control weak MAE 0.380 dB. No admission to speech replay."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-response",
+      "title": "Constrain how far opening correction extends into speech",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "6/8 after 200 updates per arm. Third-frame RMS fell 3.191→0.964, relative spectrum error 0.1684→0.1244, p90 level error 0.482→0.388 dB. Median peak rise 10.36 dB, above 10.09. Weak MAE rose 0.414→0.531 dB. No full replay. Both controls passed the five original checks but their weights differed across fits."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-weak",
+      "title": "Fit quieter speech levels directly with a robust loss",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "7/8. Training weak MAE fell 0.399→0.125 dB across 24 quiet intervals but rose 0.414→0.457 on 17 validation intervals. p90 error and relative spectral error improved. All five earlier guards passed. No replay. Reduce trainable capacity."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-bias",
+      "title": "Check how well a smaller speech correction transfers",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "6/8. Only 240 parameters updated, verified frozen feature tensors. Training weak error 0.399→0.225 dB, validation 0.414→0.442 dB. Relative spectral error 0.1684→0.1701. No replay. Controls were consistently stronger on validation."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-transfer",
+      "title": "Check whether a small speech penalty transfers to different texts",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "8/8. 200 updates each. With the smaller penalty the 17 weak validation windows improved 0.414→0.406 dB. The continued control reached 0.392. Spectrum error and p90 improved on both. Keep the primary and compare full native speech on both arms. CPU tests 243/243."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-replay",
+      "title": "Replay full recordings with protected speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "272/272 renders across all 68 scripts. Pitch and excitation recorded with the four marked openings protected. GPU 2 released after replay. Verify 204 full-length tracks on both word clocks."
+    },
+    {
+      "id": "parity-native-e2-mel-retain-score",
+      "title": "Verify opening retention on complete words and sentences",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "8/11 on 68 complete recordings. 70→71 CTC and 29→15 Whisper edits per 703 words. Five first-word anchors lost. Independent phonetic alignment lost support on two of 59 initial sounds, both P in Put. Chromium verified 204 complete WAVs. No release."
     },
     {
       "id": "parity-native-e2-mel-ending-retention",
       "title": "Compare dwell and final speech on training recordings",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Investigate repeated post-word sounds and early cuts with both clocks. Preserve closing events and the separate final-word audit."
+      "note": "CTC + Whisper final words supported on 82/93 training and 15/15 validation pairs. Native activity after 250 ms totalled 27.76 s versus 0.12 human seconds in training, 4.78 versus 0 validation. In seven long paired training cases 140/155 late steps were on punctuation. One additional long native take lacked a paired human clock."
+    },
+    {
+      "id": "parity-native-e2-mel-duration-margin",
+      "title": "Learn when an ending can safely advance",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "Original baseline reproduced exactly. Separate cutoffs passed on 93 training and 15 validation scripts, saving 0.16 s across four folds and 0.32 s on the full training set. No validation gain. Three reweighted fits failed. Test the selected model on free speech."
+    },
+    {
+      "id": "parity-native-e2-mel-duration-replay",
+      "title": "Test calibrated timing on full responses",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "258/258 complete native Talker recordings across 86 scripts including original and disabled controls. Verified replay and GPU 2 release at 09:30 PST."
+    },
+    {
+      "id": "parity-native-e2-mel-duration-score",
+      "title": "Check terminal sound on two independent word clocks",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "9/11 on 86 cases. Timed 38/59 at both ends, active seconds 17.20→5.08. Lost an initial I clock and one CTC word despite identical PCM through both. One change starts 40 ms before estimated speech end. At −50 dBFS on 54 paired final words, 8→1 long tails, 29.20→8.30 s. 27/27 cues matched. Chromium verified 172 WAVs."
+    },
+    {
+      "id": "parity-native-e2-mel-consonant-vowel",
+      "title": "Label the transition from each consonant onset to its first vowel",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Preserved all 23 ElevenLabs originals and 130 words. 69 eligible paths across 16 script families, 14 requested styles and both speakers, including 13 first words. Two byte-identical packages, 533 member checks passed."
+    },
+    {
+      "id": "parity-native-e2-mel-consonant-coverage",
+      "title": "Check first speech sounds in the native training split",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "The 60 ms loss covers only 2/31 eligible full transitions in 40 training clips and 3/17 in 32 validation clips. First sounds precede CTC start in 9/37 and 6/24 supported cases. No supported initial P in native training, four in provider training. Broaden the corpus and use independent phone clocks."
+    },
+    {
+      "id": "parity-native-e2-mel-onset-cohort",
+      "title": "Expand training for the full transition into the first vowel",
+      "status": "planned",
+      "estimate_minutes": 18,
+      "note": "Sample training scripts by sound class and recorded confidence, protect from before the first consonant peak through the first vowel, preserve the held scripts, pitch and later PCM. Compare against continued training."
+    },
+    {
+      "id": "parity-native-e2-mel-duration-guard",
+      "title": "Train for earlier endings with a margin for the final speech sound",
+      "status": "planned",
+      "estimate_minutes": 18,
+      "note": "Estimate the time from the first changed PCM sample to the last spoken sound using training pairs only. Keep both word gates and final-only diagnostic coverage. Require independent tests before combining."
     },
     {
       "id": "parity-native-e2-mel-combined",
@@ -5408,7 +5499,7 @@
       "id": "parity-native-e2-contrast-recordings",
       "title": "Collect matched delivery contrasts from ElevenLabs",
       "status": "waiting",
-      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 08:23 PST on December 15 the account had 14 characters available."
+      "note": "0/160 new recordings. Separate plan of 9,242 estimated characters after 33 pending requests. At 09:39 PST on December 15 the account had 14 characters available."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

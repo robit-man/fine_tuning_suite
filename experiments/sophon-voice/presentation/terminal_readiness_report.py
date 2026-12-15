@@ -148,6 +148,13 @@ def prepare(root, date, hardware, expected):
     objective = {"binary": "Binary readiness", "remaining_time": "Signed duration"}[
         fit["model"].get("objective", "binary")
     ]
+    calibration = []
+    if "comparison" in fit:
+        objective += " with separate punctuation calibration"
+        calibration.append(
+            "Use training speakers to set separate thresholds for punctuation and spoken tokens. "
+            "Select by delay across held speakers within training before checking the validation recordings."
+        )
     return {
         "schema": 1,
         "date": date,
@@ -171,6 +178,7 @@ def prepare(root, date, hardware, expected):
             "examples": clips,
         },
         "method": [
+            *calibration,
             "Compare stock, zero and full strength on identical prompts. Listen past the final word for flutter or extra syllables.",
             "Require timing support for both the first and last word. After a 250 ms guard beyond both final-word clocks, count 20 ms frames within 25 dB of speech power. Unsupported endpoints stay ungraded.",
             f"Flag more than {plan['max_unmarked_activity_s']} seconds of unmarked activity, increases of at least {plan['max_added_activity_s']} seconds or a hold of {plan['stall_frames']} emitted frames.",

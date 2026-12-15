@@ -112,7 +112,8 @@ def run(args):
     plan = read_pinned(args.plan, args.plan_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     audit = read_pinned(args.audit, plan["audit"])
-    distribution = plan["kind"] == "opening_distribution_v1"
+    retention = plan["kind"] == "opening_retention_v1"
+    distribution = retention or plan["kind"] == "opening_distribution_v1"
     rise = distribution or plan["kind"] == "opening_rise_v1"
     model_type = OpeningAcoustics
     trainer = Path(fit_module.__file__)
@@ -127,6 +128,16 @@ def run(args):
             trainer = trainer.with_name("fit_opening_distribution.py")
             stats = fit["stats"]["validation"]
             verified = checks(stats["stock"], stats["joint"])
+            if retention:
+                from fit_onset_retention import checks as retention_checks
+
+                trainer = trainer.with_name("fit_onset_retention.py")
+                original = read_pinned(args.plan.with_name("distribution-plan.json"), plan["distribution_plan"])
+                if original["code"] != digest(trainer.with_name("fit_opening_distribution.py")):
+                    raise ValueError("Changed variation trainer")
+                if fit["exact_decoder_calls"] != 144:
+                    raise ValueError("Missing second-window verification")
+                verified = retention_checks(stats)
             if (
                 plan["motion_source"] != digest(trainer.with_name("fit_opening_motion.py"))
                 or plan["code"] != digest(trainer)

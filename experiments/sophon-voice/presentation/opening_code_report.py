@@ -37,7 +37,7 @@ def prepare(root, pin, date, hardware):
     score = read("score", "decision.json", "Word clocks and opening profile", pin)
     renders = read("audio", "replay/renders.json", "Scheduled replay", score["render_sha256"])
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
-    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1")
+    rise = plan.get("kind") in ("opening_rise_v1", "opening_distribution_v1", "opening_retention_v1")
     acoustic = rise or plan.get("kind") == "opening_acoustics_v1"
     arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
     if rise:
@@ -47,6 +47,12 @@ def prepare(root, pin, date, hardware):
             "stock": "Original Talker",
             "joint": "Timing and reference variation",
             "level": "Timing control",
+        }
+    if plan.get("kind") == "opening_retention_v1":
+        arms = {
+            "stock": "Original Talker",
+            "joint": "First-word protection",
+            "level": "Continued training control",
         }
     names = dict(GATES)
     carry = "excitation" in score
@@ -87,12 +93,17 @@ def prepare(root, pin, date, hardware):
     def measurement(path, denom=None):
         return {"value": ptr(path), **({"denominator": ptr(denom)} if denom else {})}
 
+    if plan.get("kind") == "opening_retention_v1":
+        refs = fit["reference_ids"]
+        corpus = f"{len(refs['train'])} native training and {len(refs['validation'])} validation recordings"
+    else:
+        corpus = f"{fit['quiet_rows']} quiet targets from {fit['provider_rows']} training clips"
     metrics = []
     setup = [
         {"label": "Hardware", "value": hardware},
         {
             "label": "Corpus",
-            "value": f"{fit['quiet_rows']} quiet targets from {fit['provider_rows']} training clips",
+            "value": corpus,
         },
         {
             "label": "Controls",
@@ -218,6 +229,13 @@ def prepare(root, pin, date, hardware):
             "Both models learn the rise into speech from matching human readings and quiet synthetic examples. "
             "The primary model also learns how much the first 40 milliseconds vary across 16 quiet recordings "
             "from two reference voices. Each speaker and each script family within that speaker receive equal weight."
+        )
+    if plan.get("kind") == "opening_retention_v1":
+        title = "Phosphor · Quiet openings and the first speech sound"
+        method = (
+            "Both models continue the same opening checkpoint on the same speech. "
+            "The primary fit also protects three 20 ms intervals at the first word of each recording. "
+            "Measurements from synthetic word starts determine how much extra weight quiet intervals receive."
         )
     return {
         "schema": 1,

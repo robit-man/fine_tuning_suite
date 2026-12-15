@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 899,
+  "revision": 900,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3169,9 +3169,8 @@
     {
       "id": "parity-native-affect-spectral-envelope-identity",
       "title": "Compare default voice identity across every spectral-envelope strength",
-      "status": "pending",
-      "estimate_minutes": 8,
-      "note": "Measure all 798 paired guarded and spectral-envelope recordings with the original CAM++ speaker model and pinned voice. Compare median paired clone similarity by affect and strength. This is fitting evidence alongside the independent pronunciation and eventual fresh-cohort transfer tests."
+      "status": "done",
+      "note": "All 798 paired guarded and envelope recordings were measured against the pinned default voice. All nine emotion and strength comparisons met the existing −0.010 median CAM++ margin. Median changes ranged from −0.0060 to +0.0135. These fitting results leave the two word clocks and independent voice transfer pending."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

@@ -1238,6 +1238,26 @@ No arm passed per-script word retention and acoustic transfer. Every arm retaine
 
 The receipt is `word-laugh-coupled-fit.WMTsWb`. The held score is `held/scores.json`, SHA-256 `6d81ef2c181fead246e345513e337af6fca79346e5584a38815e72b6cf8c6c25`. The signed response is in `held/transfer-diagnostic.json`. The archived as-run source, fit plan, calibration hashes and mel equivalence receipts preserve the earlier results and the verified dependency change.
 
+### Native Talker laughter trajectory fit
+
+The next fit recovered the original cue-conditioned text memory from the saved tagged text and verified the original token IDs and cursor geometry. It used the existing Talker frames, HiFT pitch reference and native E2 windows. A rank-eight residual modifies only text-memory positions marked by the native laughter span compiler. Neutral text, unmarked positions and zero strength bypass the residual. Training used a frozen E2 derivative anchored to the original measured mels. The objective matched the human versus native word-pitch shifts while preserving speech codes, surrounding acoustics, cursor advance and stop decisions.
+
+The fit completed 44 updates on 78 words in 22 scripts from two actors. Four word targets lacked sufficient support on the native pitch predictor. The first attempt stopped before optimization because its eager pitch predictor was still in float32. Rerunning with the native float64 predictor matched the released inference path. The first held attempt loaded the Talker module before setting one scheduler slot and produced no audio. The corrected held worker reused the completed checkpoint and the original seeds.
+
+| Fresh Talker generation on 16 held scripts | Zero | Half | Full |
+| --- | ---: | ---: | ---: |
+| CTC edits over 128 words | 27 | 25 | 21 |
+| Whisper edits over 128 words | 18 | 17 | 17 |
+| Exact on both word clocks | 6/16 | 7/16 | 7/16 |
+| Scripts with more CTC edits | 0/16 | 1/16 | 2/16 |
+| Scripts with more Whisper edits | 0/16 | 1/16 | 2/16 |
+| Median absolute pitch error on 54 words with both clocks | 3.641 st | 3.668 st | 3.966 st |
+| Scripts changing duration by at least one second | 0/16 | 2/16 | 4/16 |
+
+All 64 waveforms reproduced their own PCM with the native saved-frame replay. All 16 neutral and 16 zero-strength controls also matched the original archived recordings and reused their word scores. The 32 positive-strength waveforms had new word checks. At full strength, the text cursor departed from stock on 12/16 lines, at a median first divergence of 16 Talker frames. Duration changes ranged from −3.24 to +3.24 seconds. Aggregate edits improved but individual lines and the measured pitch target worsened. Hold both strengths. Use the captured generated frames and cursor traces to compare teacher-forced and generated-history rehearsal before another memory fit.
+
+The receipt is `word-laugh-text-trajectory.x4omBY`. `training-evidence.sha256` and `held-evidence.sha256` pin the fit and full generation. `held/scores.json` is SHA-256 `d4e5f00a2a5ddc29a54368d1eb696ff2222f97dc615e920361a75d82e6c7a7f7`, and `held/rollout-timing.json` has the paired native cursor and duration summary.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

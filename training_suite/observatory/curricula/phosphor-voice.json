@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1318,
+  "revision": 1319,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5840,8 +5840,14 @@
     {
       "id": "parity-native-e2-laugh-conditional-trajectory",
       "title": "Learn cue-conditioned laughter trajectories inside the native Talker",
+      "status": "failed",
+      "note": "44 updates on 78 words across 22 fitting scripts. All 64 fresh held utterances replayed exactly, and 32 neutral and zero controls matched archived stock. Full strength made 21 CTC and 17 Whisper edits versus 27 and 18 over 128 words. Two lines worsened on each clock. Median pitch error rose from 3.641 to 3.966 semitones on 54 words. Cursor diverged on 12 of 16 held lines. Receipt word-laugh-text-trajectory.x4omBY."
+    },
+    {
+      "id": "parity-native-e2-laugh-rollout-rehearsal",
+      "title": "Rehearse the native cue control with generated frame history",
       "status": "planned",
-      "note": "Reuse the 156 archived pitch and harmonicity contours, 82 supported fitting words, original advance traces and neutral frame controls. Learn context-dependent word dynamics before HiFT. Keep the two held actors separate. A wider physical pitch response alone worsened held agreement with the human reference."
+      "note": "Reuse original and fresh Talker frames, held cursor traces and the earlier frame-feedback training code. Measure where generated history departs from the teacher-forced trajectory. Train on fitting speakers with native word, pitch and stop constraints, and preserve the existing held speakers and neutral replay."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

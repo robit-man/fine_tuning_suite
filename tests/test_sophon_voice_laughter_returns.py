@@ -16,11 +16,45 @@ import fit_laughter_return as detector
 import fit_laugh_excitation as excitation_fit
 import fit_word_laugh_spectrum as spectrum
 from fit_laugh_coupled_pitch import shift_detail
+from fit_laugh_text_trajectory import LaughterMemory, laughter_marks
+from render_laugh_text_trajectory import held_requests
 from fit_word_laugh_hift import SpectralControl
 from native_hift_excitation import SourceControl, smooth_frames
 from native_hift_replay import DecodeWindow, render_with_excitation
 import plan_expression_returns as plan
 import package_expression_returns as pack
+
+
+def test_text_trajectory_only_adjusts_native_laughter_span_members():
+    engine = SimpleNamespace(S=SimpleNamespace(EV_NC=3), MK=SimpleNamespace(SP={"laughter": 0}))
+    memory = torch.randn(6, 12, generator=torch.Generator().manual_seed(66))
+    events = torch.zeros(4, 5)
+    events[0, 4] = 1.
+    events[2, 3] = 1.
+    marks = laughter_marks(engine, memory, 4, 2, {"evv": events})
+    assert marks.tolist() == [False, False, False, False, True, False]
+    model = LaughterMemory(12, 4, .25)
+    with torch.no_grad():
+        model.up.weight.fill_(.4)
+    assert model(memory, marks, 0.) is memory
+    assert model(memory, torch.zeros_like(marks)) is memory
+    adjusted = model(memory, marks)
+    assert torch.equal(adjusted[~marks], memory[~marks])
+    assert not torch.equal(adjusted[marks], memory[marks])
+    torch.testing.assert_close(model(memory, marks, .5) - memory, (adjusted - memory) * .5)
+
+
+def test_held_text_trajectory_keeps_stock_order_and_reuses_original_pitch_seeds():
+    plan = {"rows": [{"id": "case", "split": "dev", "text": "Some speech.",
+                      "native": {"neutral": "plain", "directed": "marked"}}]}
+    capture = {"rows": [
+        {"id": "plain", "waveform_sha256": "a", "language": "en", "tagged_text": "Some speech."},
+        {"id": "marked", "waveform_sha256": "b", "language": "en", "tagged_text": "<laughter>Some speech.</laughter>"},
+    ]}
+    rows = held_requests(plan, capture)
+    assert [row["arm"] for row in rows] == ["neutral", "zero", "half", "full"]
+    assert [row["seed_offset"] for row in rows] == [0, 1, 1, 1]
+    assert set(row["tagged_text"] for row in rows[1:]) == {"<laughter>Some speech.</laughter>"}
 
 
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():

@@ -86,14 +86,64 @@ def preview(run, root, fit_path, plan_pin, render_pin, source_pin):
                                {"name": "Deployed evaluation", "detail": "Blind listening, provider comparison and physical validation remain open."}]}
 
 
+def add_scores(report, run, root, plan_pin, render_pin, acoustic_pin, decision_pin):
+    acoustic_path, decision_path = run / "acoustic.json", run / "fitting-decision.json"
+    acoustic = read_pinned(acoustic_path, acoustic_pin)
+    decision = read_pinned(decision_path, decision_pin)
+    if (acoustic["search_sha256"] != plan_pin or acoustic["render_sha256"] != render_pin
+            or decision["search_sha256"] != plan_pin or decision["acoustic_sha256"] != acoustic_pin):
+        raise ValueError("The fitting scores must bind this exact waveform comparison")
+    report["sources"].update({name: {"label": label, "path": path.relative_to(root).as_posix(), "sha256": pin}
+                              for name, label, path, pin in (
+                                  ("acoustic", "Fitting waveform score", acoustic_path, acoustic_pin),
+                                  ("decision", "Sealed fitting decision", decision_path, decision_pin))})
+    report["metrics"].pop()
+    for example in report["audio"]["examples"]:
+        style = example["id"]
+        for name, field, total, unit in (("Ordered effort steps", "ordered", "steps", ""),
+                                         ("Unit-strength target error", "unit_mae_db", None, "dB")):
+            row = {"group": style.capitalize(), "name": name, "unit": unit,
+                   "detail": "Calibrated effort measured directly on original fitting PCM"}
+            for arm, source in (("baseline", BASELINE), ("candidate", VALIDATION_CANDIDATE)):
+                pointer = f"/by_style/{style}/{source}"
+                row[arm] = {"value": {"source": "acoustic", "pointer": f"{pointer}/{field}"}}
+                if total:
+                    row[arm]["denominator"] = {"source": "acoustic", "pointer": f"{pointer}/{total}"}
+            report["metrics"].append(row)
+        report["metrics"].append({"group": style.capitalize(), "name": "Fitting waveform selection",
+                                  "detail": "Fixed acoustic and word retention gates",
+                                  "candidate": {"value": int(style in decision["updated_styles"])},
+                                  "gate": {"operator": "=", "target": 1, "display": "Direction advances"}})
+    for style, arms in decision["lexical"].items():
+        for clock, strengths in arms.get(VALIDATION_CANDIDATE, {}).get("word_clocks", {}).items():
+            for grade, cells in strengths.items():
+                report["metrics"].append({"group": style.capitalize(), "name": f"{clock.upper()} word edits · {grade}%",
+                                          "detail": "Matched fitting takes at the same strength",
+                                          "baseline": {"value": cells["baseline_edits"], "denominator": cells["words"]},
+                                          "candidate": {"value": cells["trial_edits"], "denominator": cells["words"]}})
+    accepted = decision["updated_styles"]
+    report["summary"] += f" Directions selected for held validation: {', '.join(accepted) if accepted else 'none'}."
+    report["qualifications"][0]["detail"] = (
+        "The two word clocks scored every acoustically shortlisted direction." if acoustic["candidate_clips_to_transcribe"]
+        else "The acoustic screen admitted no direction to the two word clocks.")
+    return report
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     for name in ("run", "root", "fit", "manifest", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("plan-sha256", "render-sha256", "source-sha256"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--acoustic-sha256")
+    parser.add_argument("--decision-sha256")
     args = parser.parse_args()
     result = preview(args.run, args.root, args.fit, args.plan_sha256, args.render_sha256, args.source_sha256)
+    if bool(args.acoustic_sha256) != bool(args.decision_sha256):
+        parser.error("The scored edition requires both the acoustic and decision digests")
+    if args.acoustic_sha256:
+        add_scores(result, args.run, args.root, args.plan_sha256, args.render_sha256,
+                   args.acoustic_sha256, args.decision_sha256)
     if args.manifest.exists():
         raise FileExistsError(args.manifest)
     write_json(args.manifest, result)

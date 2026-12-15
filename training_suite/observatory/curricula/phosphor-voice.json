@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 854,
+  "revision": 855,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2844,26 +2844,26 @@
     {
       "id": "parity-native-four-affect-mel-global-waveform-review",
       "title": "Verify the jointly fitted controls on original fitting waveforms",
-      "status": "waiting",
-      "note": "Start after a passing whole-affect fitting decision. Apply the unchanged waveform effort, exact neutral and dual word gates to all 75 original fitting pairs."
+      "status": "failed",
+      "note": "All 370 renders replayed exactly and all 75 neutral pairs matched. On happiness, ordered effort steps fell from 20 of 45 to 18 of 45 and unit-strength target error rose from 6.00 to 6.10 dB. Both word clocks were skipped after the acoustic screen. The scored listening report preserves the original paired PCM."
     },
     {
       "id": "parity-native-four-affect-mel-global-optimizer-validation",
       "title": "Verify the same controls on the 42 held optimizer pairs",
-      "status": "waiting",
-      "note": "Use only the fixed waveform-qualified condition. Verify effort, exact neutral, and both word clocks on the reader- and script-disjoint recordings."
+      "status": "skipped",
+      "note": "The fitting waveform decision selected no update. All 42 held optimizer recordings stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-global-development",
       "title": "Test the fixed whole-affect candidate on independent development speech",
-      "status": "waiting",
-      "note": "Open the frozen panel only after the exact condition passes all held optimizer gates."
+      "status": "skipped",
+      "note": "The fitting waveform decision selected no update. The independent development panel stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-global-reserve",
       "title": "Confirm the fixed whole-affect candidate on independent reserve speech",
-      "status": "waiting",
-      "note": "Open the reserve only after the same checkpoint passes frozen development. The provider reference, blind studies and physical conversation retain their own release requirements."
+      "status": "skipped",
+      "note": "The fitting waveform decision selected no update. The independent reserve stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-radius-refinement",
@@ -2876,6 +2876,12 @@
       "title": "Replay refined affect steps through the original Talker",
       "status": "waiting",
       "note": "Use only the radii registered from fitting losses and the original guarded warm start. Check all 75 fitting pairs at all three strengths. Wait for the first checkpoint's waveform and qualification workloads to release their GPU scopes, then coordinate new capacity with peer inference."
+    },
+    {
+      "id": "parity-native-four-affect-mel-direct-waveform-probes",
+      "title": "Probe condition and curvature directly on original fitting waveforms",
+      "status": "waiting",
+      "note": "Use the sealed acoustic miss to register separate condition and curvature perturbations and a half joint step on the fitting panel. Compare measured PCM against the original guarded control. Keep the optimizer-validation and reserve recordings closed until a fixed candidate passes the original gates."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

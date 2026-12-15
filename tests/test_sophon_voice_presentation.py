@@ -34,7 +34,7 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     scripts = Path(__file__).resolve().parents[1] / "experiments/sophon-voice"
     monkeypatch.syspath_prepend(str(scripts))
     monkeypatch.syspath_prepend(str(scripts / "presentation"))
-    from native_effort_preview import preview
+    from native_effort_preview import add_scores, preview
 
     def store(path, value):
         data = json.dumps(value).encode()
@@ -81,6 +81,20 @@ def test_fitting_effort_preview_binds_original_replay_and_keeps_waveform_gate_pe
     assert report["verdict"] == "pending"
     assert [metric["status"] for metric in report["metrics"]] == ["pass", "pending"]
     assert len(report["examples"][0]["tracks"]) == 7
+    acoustic = {"search_sha256": plan_pin, "render_sha256": render_pin, "candidate_clips_to_transcribe": 0,
+                "by_style": {"anger": {"guarded": {"ordered": 2, "steps": 3, "unit_mae_db": 1.},
+                                       "selected": {"ordered": 1, "steps": 3, "unit_mae_db": 1.5}}}}
+    acoustic_pin = store(run / "acoustic.json", acoustic)
+    decision_pin = store(run / "fitting-decision.json", {"search_sha256": plan_pin, "acoustic_sha256": acoustic_pin,
+                                                         "updated_styles": [], "lexical": {"anger": {}}})
+    add_scores(spec, run, tmp_path, plan_pin, render_pin, acoustic_pin, decision_pin)
+    store(manifest, spec)
+    scored = tmp_path / "scored"
+    report_builder()(manifest, scored, tmp_path)
+    scored_report = json.loads((scored / "results.json").read_text())
+    assert scored_report["verdict"] == "miss"
+    assert scored_report["metrics"][-1]["name"] == "Fitting waveform selection"
+    assert "admitted no direction" in scored_report["qualifications"][0]["detail"]
     (render / "guarded-50-replay.wav").write_bytes(b"changed")
     with pytest.raises(ValueError, match="exact replay changed"):
         preview(run, tmp_path, fit, plan_pin, render_pin, source_pin)

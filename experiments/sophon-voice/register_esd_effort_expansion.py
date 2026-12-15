@@ -52,7 +52,8 @@ def allocate_scripts(choices):
     return {slot: script for script, slot in owners.items()}
 
 
-def build_registration(fit, held, sources, inventory, independent, parents, excluded, fit_pin, held_pin):
+def build_registration(fit, held, sources, inventory, independent, parents, excluded, fit_pin, held_pin,
+                       *, quotas=None, bands=None, label="esd4x"):
     if (fit.get("phase") is not None or held.get("phase") != "optimizer-validation"
             or fit["inputs"] != held["inputs"] or inventory["revision"] != sources["revision"]):
         raise ValueError("The two control plans must share the same pinned paired ESD source")
@@ -83,25 +84,31 @@ def build_registration(fit, held, sources, inventory, independent, parents, excl
              for (speaker, script), rows in grouped.items()
              if rows.keys() == set(STYLES) and all(len(takes) == 1 for takes in rows.values())}
 
+    quotas = QUOTAS if quotas is None else quotas
+    bands = BANDS if bands is None else bands
+    namespace = "esd-effort-expansion" if label == "esd4x" else label
     choices = {}
-    for role, speakers in readers.items():
+    for role, counts in quotas.items():
+        speakers = readers[role]
         for speaker in sorted(speakers):
-            for band, (lower, upper) in BANDS.items():
+            for band, count in counts.items():
+                lower, upper = bands[band]
                 texts = [script for (reader, script), takes in pairs.items() if reader == speaker
                          and lower <= len(takes["neutral"]["transcript"].split()) <= upper]
-                texts.sort(key=lambda script: sha256(f"esd-effort-expansion/{role}/{speaker}/{band}/{script}".encode()).digest())
-                for ordinal in range(1, QUOTAS[role][band] + 1):
+                texts.sort(key=lambda script: sha256(f"{namespace}/{role}/{speaker}/{band}/{script}".encode()).digest())
+                for ordinal in range(1, count + 1):
                     choices[role, speaker, band, ordinal] = texts
     allocated = allocate_scripts(choices)
     registrations = {}
-    for role, speakers in readers.items():
+    for role in quotas:
+        speakers = readers[role]
         cases = []
         for (split, reader, band, ordinal), script in sorted(allocated.items()):
             if split != role:
                 continue
             takes = pairs[reader, script]
             alias = "fit" if split == "train" else "held"
-            cases.append({"id": f"esd4x-{alias}-{reader}-{band}-{ordinal:02d}", "speaker": reader, "split": split,
+            cases.append({"id": f"{label}-{alias}-{reader}-{band}-{ordinal:02d}", "speaker": reader, "split": split,
                           "text": takes["neutral"]["transcript"], "script_sha256": script, "word_band": band, "takes": takes})
         train_count = len(cases) if role == "train" else 0
         registrations[role] = {

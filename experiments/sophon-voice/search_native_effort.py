@@ -214,9 +214,12 @@ def write_trial_plan(out, inputs, bank, styles, examples, validation_count, *, v
         zero = add_trial(reference, apply_strength(bank[BASELINE][0][index], 0.))
         arms = {name: {str(grade): add_trial(reference, apply_strength(condition[index], grade / 100, curve[index]))
                        for grade in STRENGTHS} for name, (condition, curve) in bank.items()}
-        cases.append({"id": row["case"], "style": row["style"], "script_sha256": row["script_sha256"],
-                      "actor": row["actor"], "stock": stock, "zero": zero, "arms": arms,
-                      "target_effort_delta_db": row["waveform_effort_delta_db"]})
+        case = {"id": row["case"], "style": row["style"], "script_sha256": row["script_sha256"],
+                "actor": row["actor"], "stock": stock, "zero": zero, "arms": arms,
+                "target_effort_delta_db": row["waveform_effort_delta_db"]}
+        if "target_duration_ratio" in row:
+            case["target_duration_ratio"] = row["target_duration_ratio"]
+        cases.append(case)
 
     out.mkdir(mode=0o700)
     write_json(out / "panel.json", panel)

@@ -3,9 +3,15 @@
 set -Eeuo pipefail
 umask 077
 cd "$(dirname "$(realpath "$0")")/../.."
-fit_root=$1 reservation=$2 fit_service=$3 out=$4 prior_plan=$5
-stage=parity-native-four-affect-expansion-fresh-optimizer
-owner=phosphor-voice-esd-fresh-optimizer
+if [[ ${1:-} == --authorized-emitted ]]; then
+    fit_root=$2 out=$3 access_pin=$4
+    stage=parity-native-four-affect-emitted-held
+    owner=phosphor-voice-emitted-effort-held
+else
+    fit_root=$1 reservation=$2 fit_service=$3 out=$4 prior_plan=$5
+    stage=parity-native-four-affect-expansion-fresh-optimizer
+    owner=phosphor-voice-esd-fresh-optimizer
+fi
 native=/eval/speech-to-speech/environments/sophon-32b-e2e/.venv/bin/python
 cpu=$PWD/.venv-test/bin/python
 model=/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-audio-buffer-recovery.ZssO13/model
@@ -34,31 +40,37 @@ attach() {
     python3 -m training_suite.observatory attach "$spec" >/dev/null || true
 }
 detach() { python3 -m training_suite.observatory detach "$1:$2" >/dev/null || true; }
-trap 'obs "$owner" status=failed "log=Fresh optimizer qualification stopped. Keep the pinned access, execution and diagnostic receipts in $out."' ERR
-obs "$owner" status=waiting title='Qualify the fixed expanded Talker condition on fresh held speech' \
-    "resources=path:$out" 'log=Wait for a passing sealed guarded fit. The 36 reserved scripts are metadata only.'
-while systemctl --user is-active --quiet "$fit_service"; do
-    sleep 10
-done
-sha256sum --strict --quiet -c "$fit_root/condition-fit-evidence.sha256" "$fit_root/fresh-optimizer-plan.sha256" \
-    "$fit_root/fresh-optimizer-execution.sha256"
-if ! jq -e '.best != null' "$fit_root/condition-fit/summary.json" >/dev/null; then
-    obs "$owner" status=skipped 'log=The guarded fit did not qualify a checkpoint. All fresh optimizer and independent audio stays sealed.'
-    exit 0
-fi
-plan=$fit_root/fresh-optimizer-plan.json
-jq -e --arg path "$prior_plan" --arg pin "$(sha "$prior_plan")" \
-    'any(.input_metadata[]; .path==$path and .sha256==$pin)' "$plan" >/dev/null
-audit=$(jq -er '.inputs.audit.path' "$prior_plan")
-calibration=$(jq -er '.inputs.calibration.path' "$prior_plan")
 prepare=("$native" -u "$entry" experiments/sophon-voice/prepare_fresh_native_effort.py)
-fresh_cases=$(jq -er '.denominators.human_recordings' "$plan")
-obs "$owner" status=running "resources=cpu,path:$out" 'log=Check the exact fitted checkpoint and all inner guards before authorizing access to the fresh human pairs.'
-"${prepare[@]}" authorize --plan "$plan" --plan-sha256 "$(sha "$plan")" \
-    --reservation "$reservation" --fit-root "$fit_root" --fit-seal "$(sha "$fit_root/condition-fit-evidence.sha256")" \
-    --audit "$audit" --audit-sha256 "$(jq -er '.inputs.audit.sha256' "$prior_plan")" \
-    --calibration "$calibration" --calibration-sha256 "$(jq -er '.inputs.calibration.sha256' "$prior_plan")" --out "$out"
-access_pin=$(sha "$out/access.json")
+trap 'obs "$owner" status=failed "log=Fresh optimizer qualification stopped. Keep the pinned access, execution and diagnostic receipts in $out."' ERR
+if [[ ${1:-} == --authorized-emitted ]]; then
+    [[ $(sha "$out/access.json") == "$access_pin" ]]
+    reservation=$(jq -er '.inputs.reservation.path' "$out/access.json")
+    [[ $(sha "$reservation") == "$(jq -er '.inputs.reservation.sha256' "$out/access.json")" ]]
+    fresh_cases=$(jq -er '(.cases|length) * (.style_order|length)' "$reservation")
+else
+    obs "$owner" status=waiting title='Qualify the fixed expanded Talker condition on fresh held speech' \
+        "resources=path:$out" 'log=Wait for a passing sealed guarded fit. The 36 reserved scripts are metadata only.'
+    while systemctl --user is-active --quiet "$fit_service"; do sleep 10; done
+    sha256sum --strict --quiet -c "$fit_root/condition-fit-evidence.sha256" "$fit_root/fresh-optimizer-plan.sha256" \
+        "$fit_root/fresh-optimizer-execution.sha256"
+    if ! jq -e '.best != null' "$fit_root/condition-fit/summary.json" >/dev/null; then
+        obs "$owner" status=skipped 'log=The guarded fit did not qualify a checkpoint. All fresh optimizer and independent audio stays sealed.'
+        exit 0
+    fi
+    plan=$fit_root/fresh-optimizer-plan.json
+    jq -e --arg path "$prior_plan" --arg pin "$(sha "$prior_plan")" \
+        'any(.input_metadata[]; .path==$path and .sha256==$pin)' "$plan" >/dev/null
+    audit=$(jq -er '.inputs.audit.path' "$prior_plan")
+    calibration=$(jq -er '.inputs.calibration.path' "$prior_plan")
+    fresh_cases=$(jq -er '.denominators.human_recordings' "$plan")
+    obs "$owner" status=running "resources=cpu,path:$out" 'log=Check the exact fitted checkpoint and all inner guards before authorizing access to the fresh human pairs.'
+    "${prepare[@]}" authorize --plan "$plan" --plan-sha256 "$(sha "$plan")" \
+        --reservation "$reservation" --fit-root "$fit_root" --fit-seal "$(sha "$fit_root/condition-fit-evidence.sha256")" \
+        --audit "$audit" --audit-sha256 "$(jq -er '.inputs.audit.sha256' "$prior_plan")" \
+        --calibration "$calibration" --calibration-sha256 "$(jq -er '.inputs.calibration.sha256' "$prior_plan")" --out "$out"
+    access_pin=$(sha "$out/access.json")
+fi
+obs "$owner" status=running "resources=cpu,path:$out" 'log=The selected condition and fresh metadata passed their access checks. Acquiring the original held human takes.'
 obs "$owner-human" status=running title='Capture all original fresh optimizer reference recordings' \
     done=0 "total=$fresh_cases" "resources=cpu,path:$out"
 touch "$out/acquisition.log"
@@ -92,6 +104,7 @@ for ((attempt=1; ; attempt++)); do
     [[ "$FIT_UUID" == GPU-170a99ee-850f-2182-1050-4e8d3c87b6b0 ]]
     scope="gpu:1,lease:$owner-render,path:$out"
     ledger "Requesting $FIT_MIB MiB on the agreed GPU 1 for $total fresh optimizer captures. All workloads keep their scoped GPU placements."
+    obs "$owner" status=running "resources=$scope" 'log=Rendering the sealed optimizer comparison on the original Talker.'
     obs "$owner-render" status=running title='Render the fresh held comparison on the original Talker' \
         "resources=$scope" "total=$total" done=0
     process=$(python3 -c 'import re, sys; print(r"[/]python -u .*search_native_effort\.py render --root " + re.escape(sys.argv[1]) + " ")' "$run")
@@ -111,6 +124,7 @@ for ((attempt=1; ; attempt++)); do
         obs "$owner-render" status=failed "log=Fresh held renderer exited $code. Check the complete immutable trial plan and partial render log."
         exit "$code"
     fi
+    obs "$owner" status=waiting "resources=path:$out"
     obs "$owner-render" status=waiting "resources=path:$out" 'log=Broker declined the scope before startup. Waiting for the same shared GPU 1 placement.'
     sleep 25
 done

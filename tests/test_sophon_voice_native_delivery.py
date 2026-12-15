@@ -28,6 +28,35 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_fitting_duration_respects_human_timing_and_the_existing_baseline():
+    from score_native_effort_search import duration_misses
+
+    grades = [50, 100, 150]
+    arms = {arm: {str(grade): f"{arm}-{grade}" for grade in grades} for arm in ("guarded", "half")}
+    plan = {"styles": ["sadness"], "proposals": list(arms), "strengths": grades,
+            "cases": [{"id": "one", "style": "sadness", "stock": "stock", "arms": arms,
+                       "target_duration_ratio": 1.2}]}
+    clips = {name: {"samples": samples} for name, samples in {
+        "stock": 24_000, "guarded-50": 24_000, "guarded-100": 32_000, "guarded-150": 24_000,
+        "half-50": 21_000, "half-100": 32_500, "half-150": 34_000,
+    }.items()}
+    misses = duration_misses(plan, clips)["sadness"]
+
+    assert misses["guarded"] == []
+    assert [row["grade"] for row in misses["half"]] == [150]
+
+
+@pytest.mark.parametrize("closed", [{"speaker": "fitting-reader"}, {"script_sha256": "fitting-script"}])
+def test_emitted_fit_rejects_closed_readers_and_scripts(closed):
+    from prepare_emitted_effort_fit import fitting_examples
+
+    row = {"case": "match", "native_reference": "source", "split": "train", "actor": "fitting-reader",
+           "script_sha256": "fitting-script"}
+    reference = {"id": "source", "speaker": "fitting-reader", "script_sha256": "fitting-script", "split": "train"}
+    with pytest.raises(ValueError, match="fitting-only"):
+        fitting_examples([row], [{"cases": [reference]}], [closed])
+
+
 def test_fresh_audio_requires_a_selected_fit_that_passed_every_inner_word_guard():
     from fit_native_delivery import LEXICAL_GUARDS
     from prepare_fresh_native_effort import check_selected

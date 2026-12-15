@@ -17,7 +17,7 @@ if [[ -n ${AFFECT_STRENGTH_CHECK:-} ]]; then
     stage=parity-native-four-affect-calibrated-$name
 fi
 qualification=${AFFECT_QUALIFICATION_LABEL:-}
-if [[ $qualification == graded || $qualification == graded-guarded || $qualification == mel-batch || $qualification == mel-global || $qualification == mel-joint ]]; then
+if [[ $qualification == graded || $qualification == graded-guarded || $qualification == mel-batch || $qualification == mel-global || $qualification == mel-joint || $qualification == emitted ]]; then
     owner=$owner-$qualification
     stage=parity-native-four-affect-$qualification-$name
 fi
@@ -176,6 +176,11 @@ if [[ $mode != --score-only ]]; then
         --out "$out" --hold "$hold" --cohort "$name"
     "${qualify[@]}" bind "${cohort_args[@]}"
 
+    if [[ $qualification == emitted ]]; then
+        obs "$owner" status=waiting "resources=path:$out" 'log=The independent panel is bound and waiting for GPU 1 peer coordination.'
+        ledger "Proposing a shared GPU 1 scope for $render_total original Talker $name takes after a five-minute coordination window. Other GPU placements remain with their current owners."
+        sleep 300
+    fi
     for ((attempt=1; ; attempt++)); do
         obs "$owner" status=waiting "resources=path:$out" 'log=Waiting for a shared single-GPU lease to render the original Talker.'
         docker gpu discover > "$out/broker-$attempt.json"

@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from hashlib import sha256
+from math import isfinite
 import os
 from pathlib import Path
 from statistics import mean
@@ -50,6 +51,28 @@ def eligible(rows, rule):
             and (row["ordered"] > baseline["ordered"] or row["unit_mae_db"] < baseline["unit_mae_db"])]
 
 
+def duration_misses(plan, clips):
+    """Compare emitted duration drift with the paired human fitting reference."""
+    misses = {style: {arm: [] for arm in plan["proposals"]} for style in plan["styles"]}
+    for row in plan["cases"]:
+        stock = clips[row["stock"]]["samples"]
+        ratio = row["target_duration_ratio"]
+        if stock < 1 or ratio <= 0 or not isfinite(ratio):
+            raise ValueError("Duration fitting requires original nonempty paired speech")
+        for strength in plan["strengths"]:
+            grade = str(strength)
+            baseline = clips[row["arms"][BASELINE][grade]]["samples"]
+            target_drift = stock * abs(ratio - 1) * strength / 100
+            # Allow 40 ms of sample-count variation in a matched pair.
+            limit = max(abs(baseline - stock), target_drift) + 960
+            for arm in plan["proposals"]:
+                samples = clips[row["arms"][arm][grade]]["samples"]
+                if abs(samples - stock) > limit:
+                    misses[row["style"]][arm].append({"id": row["id"], "grade": strength,
+                                                     "samples": samples, "limit_samples": limit})
+    return misses
+
+
 def validation_arms(plan):
     changed = set(plan["changed_styles"])
     styles = set(plan["styles"])
@@ -95,6 +118,12 @@ def acoustic(args):
                    if captures[row["stock"]]["waveform_sha256"] != captures[row["zero"]]["waveform_sha256"]]
     stats = score_arms(plan, measured)
     choices = {style: eligible(arms, plan["selection"]) if not zero_misses else [] for style, arms in stats.items()}
+    duration = None
+    if plan.get("fitting_duration_guard") is True:
+        if validation:
+            raise ValueError("The fitting duration screen cannot replace any held gate")
+        duration = duration_misses(plan, clips)
+        choices = {style: [arm for arm in arms if not duration[style][arm]] for style, arms in choices.items()}
     word_candidates = validation_arms(plan) if validation else choices
     required = sorted({uid for row in plan["cases"] if word_candidates[row["style"]]
                        for name in (BASELINE, *word_candidates[row["style"]]) for uid in row["arms"][name].values()})
@@ -114,7 +143,8 @@ def acoustic(args):
         "candidate_clips_to_transcribe": len(required), "zero_misses": zero_misses,
         "cases": len(plan["cases"]), "recordings": len(captures), "by_style": stats, "shortlist": choices,
         "word_inputs": {"whisper": digest(whisper_path), "ctc": digest(ctc_path)},
-    } | ({"word_candidates": word_candidates} if validation else {}))
+    } | ({"word_candidates": word_candidates} if validation else {})
+      | ({"duration_misses": duration} if duration is not None else {}))
 
 
 def decide(args):

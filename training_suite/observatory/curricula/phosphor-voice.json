@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 930,
+  "revision": 931,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4456,9 +4456,14 @@
     {
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
-      "status": "pending",
-      "estimate_minutes": 5,
-      "note": "The versioned plan preserves all 120 original scripts and registers short inline cues for both provider routes. Pronunciation overrides remain pending equivalent controls. On four separate smoke prompts per route, Whisper heard all eight scripts exactly and neither recognizer heard spoken directions. Recapture a delivery subset within current account credits and verify each new reference against the original spoken line."
+      "status": "done",
+      "note": "The compact provider smoke reached eight exact Whisper transcripts. Both routes then recaptured 11 matched prompts, with 33 verified original tracks including Phosphor. Over 103 script words, CTC counted 10 Phosphor, zero Eleven v4 and one Turbo edit. Whisper counted six, zero and zero. Both clocks heard an archived Phosphor stage direction spoken aloud on one short clip. Full 120-case coverage and matched pronunciation overrides remain open."
+    },
+    {
+      "id": "parity-matched-provider-compact-listening",
+      "title": "Collect blinded ratings on the corrected provider references",
+      "status": "waiting",
+      "note": "The authenticated worksheet has 11 corrected Eleven v4–Phosphor pairs, all 22 original-level clips, and a verified browser rating export. The 109 unavailable pairs remain in the registered denominator. Independent preference and direction judgments are pending."
     },
     {
       "id": "voice-evaluation-live-lab",

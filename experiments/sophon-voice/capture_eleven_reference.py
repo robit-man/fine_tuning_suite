@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import wave
 
 from training_suite.observatory.client import report
-from voice_parity_requests import OUTPUT_FORMAT, REFERENCE_ROUTES as ROUTES, reference_requests
+from voice_parity_requests import COMPACT_REFERENCE_INPUT, OUTPUT_FORMAT, REFERENCE_ROUTES as ROUTES, reference_requests
 
 
 CAPTURE_TIMEOUT = 90
@@ -300,6 +300,8 @@ def main():
         with args.out.open("x") as stream:
             stream.write(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
         return 0
+    if plan.get("reference_input") != COMPACT_REFERENCE_INPUT:
+        parser.error("Prepare a compact provider registration with prepare_provider_cue_registration.py before capture")
     key = os.environ.get("ELEVENLABS_API_KEY") or os.environ.get("XI_API_KEY")
     if args.api_key_file:
         try:

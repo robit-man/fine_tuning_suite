@@ -1725,6 +1725,20 @@ def test_whisper_nonlinear_replay_matches_the_fitting_decision_and_keeps_packet_
     assert expected.any() and not expected.all()
 
 
+def test_esd_effort_expansion_assigns_unique_scripts_across_reader_roles():
+    from register_esd_effort_expansion import allocate_scripts
+
+    fit_one = ("train", "reader-a", "short", 1)
+    fit_two = ("train", "reader-b", "short", 1)
+    held = ("optimizer-validation", "reader-c", "short", 1)
+    choices = {fit_one: ["shared", "fit"], fit_two: ["shared", "extra"], held: ["shared", "extra"]}
+    result = allocate_scripts(choices)
+    assert len(set(result.values())) == 3
+    assert all(script in choices[slot] for slot, script in result.items())
+    with pytest.raises(ValueError, match="Insufficient unused matched scripts"):
+        allocate_scripts({slot: ["shared"] for slot in choices})
+
+
 def test_native_word_identity_ignores_take_labels_but_preserves_both_recognizer_inputs(tmp_path):
     from compare_native_effort_word_inputs import native_key, recognition_output
 

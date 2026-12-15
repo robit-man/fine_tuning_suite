@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 865,
+  "revision": 866,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2943,20 +2943,38 @@
     {
       "id": "parity-native-four-affect-mel-damped-optimizer-validation",
       "title": "Verify the fixed damped curve on 42 held optimizer pairs",
-      "status": "waiting",
-      "note": "Registered 207 original Talker waveforms across 42 held reader- and script-disjoint pairs. The independent CPU audit verified that every selected and guarded tensor row matches the fitting bytes exactly. Render after the shared GPU peer window, then score the original acoustic and word gates."
+      "status": "failed",
+      "note": "All 207 original waveforms replayed exactly with the byte-verified fitting condition. All 42 neutral pairs matched. Happiness ordering rose from 10/24 to 13/24, but unit effort error rose from 8.17 to 8.43 dB. CTC added one edit at 100% strength, and Whisper added 109 at 50% across 64 reference words. Both word checks completed. No condition qualified."
     },
     {
       "id": "parity-native-four-affect-mel-damped-development",
       "title": "Evaluate the admitted damped curve on independent development speech",
-      "status": "waiting",
-      "note": "The exact condition must pass every held optimizer check."
+      "status": "skipped",
+      "note": "The fixed condition missed the held optimizer gates. The independent development audio stayed sealed."
     },
     {
       "id": "parity-native-four-affect-mel-damped-reserve",
       "title": "Confirm the same damped curve on independent reserve speech",
-      "status": "waiting",
-      "note": "The independent development decision must pass on the exact same checkpoint before reserve opens."
+      "status": "skipped",
+      "note": "Independent development did not open. The reserve audio stayed sealed."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-registration",
+      "title": "Register additional matched fitting speech and a fresh optimizer split",
+      "status": "done",
+      "note": "Sealed 48 fresh fitting scripts on the four existing fitting readers and 36 fresh optimizer scripts on the two disjoint readers. Excluded 476 occupied or protected script digests and mixed-role Parquet groups. The optimizer registration contains metadata only."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-capture",
+      "title": "Capture 240 original recordings for the expanded fitting corpus",
+      "status": "done",
+      "note": "Verified original and converted PCM hashes for all 240 recordings across 48 new fitting scripts. The fresh optimizer, independent development and reserve audio stayed sealed."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-screen",
+      "title": "Verify exact words and acoustic contrasts in the expanded fitting corpus",
+      "status": "running",
+      "note": "CTC finished all 240 recordings. Exact neutral-and-direction pairs number 32 anger, 33 happiness, 33 sadness and 30 surprise out of 48 each. These are upper bounds on admission. Whisper is checking all 240 recordings before any pair becomes a fitting target."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

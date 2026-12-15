@@ -8,7 +8,9 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from fit_graded_lexical_rehearsal import contributing_code_mask
+from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_graded_order import human_endpoint_groups, strength_objective
+from fit_grade_trajectory_replay import overstay_alignment
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -103,3 +105,19 @@ def test_human_target_admits_only_one_strong_grade_on_a_verified_native_span():
         human_endpoint_groups([label], {"reading": take}, {pin})
     with pytest.raises(ValueError, match="protected-split"):
         human_endpoint_groups([label], {"reading": dict(take, waveform_sha256="changed")}, set())
+
+
+def test_generated_overstay_keeps_the_clean_token_boundary_without_relabeling_other_tokens():
+    failed = [0, 1, 1, 1, 1, 1, 2, 3, 3, 4]
+    clean = [0, 1, 1, 2, 4]
+    assert overstay_alignment(failed, clean) == ([2, 3, 4, 5], [2, 2, 2, 2])
+    assert overstay_alignment(clean, clean) == ([], [])
+
+
+def test_generated_code_donor_prefers_an_exact_clean_timeline_to_a_same_grade_mismatch():
+    take = dict.fromkeys(CLOCK_FIELDS, 1)
+    controls = {"stock": take, "reference-medium": dict(take, replay_samples=2), "reference-low": take}
+    edits = {"stock": [0, 0], "reference-medium": [0, 0], "reference-low": [1, 0]}
+    assert choose_donor(take, controls, edits, "medium") == ("stock", True)
+    edits["stock"] = [0, 1]
+    assert choose_donor(take, controls, edits, "medium") == ("reference-medium", False)

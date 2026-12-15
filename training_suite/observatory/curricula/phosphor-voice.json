@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1340,
+  "revision": 1344,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5944,6 +5944,36 @@
       "title": "Check full-strength anger and happiness against held human recordings",
       "status": "done",
       "note": "All 26 exact replays. Both word clocks found zero added edits against each comparator. Matched pitch error rose from 2.37 to 2.54 semitones on 12/16 anger contexts, and fell from 4.62 to 4.53 on 17/18 happiness contexts. Full-strength endpoint diagnostic."
+    },
+    {
+      "id": "parity-voice-generated-retention-data",
+      "title": "Collect fresh matched training speech for lexical retention",
+      "status": "done",
+      "note": "287 exact original replays on 41 scripts, with both CPU word clocks complete. Seventeen graded takes regressed. Thirteen have matching clean timelines, three have clean timing comparisons and one has no clean donor."
+    },
+    {
+      "id": "parity-voice-generated-retention-replay",
+      "title": "Verify generated repair targets against clean speech",
+      "status": "done",
+      "note": "Both original controls replayed exactly for all 13 matches. Independently scored 26 new hybrids. Eleven hard-code swaps cleared both word clocks and entered training."
+    },
+    {
+      "id": "parity-voice-generated-retention-fit",
+      "title": "Train word and timing corrections on generated histories",
+      "status": "done",
+      "note": "106 updates over 11 matched codec repairs, three timed donors and 39 stable generated rehearsals. The checkpoint and GPU release are sealed."
+    },
+    {
+      "id": "parity-voice-generated-retention-held",
+      "title": "Recheck word fidelity and expression in fresh held speech",
+      "status": "failed",
+      "note": "All 42 held PCM replays exact. Ordered steps fell from 10/21 to 7/21 on 144 shared acoustic cells. Word regressions fell from five to four checks and both endpoint errors rose. Candidate remains experimental."
+    },
+    {
+      "id": "parity-voice-generated-retention-training-check",
+      "title": "Verify current word repair in regenerated training speech",
+      "status": "done",
+      "note": "All 123 exact replays. The 17 earlier regressions improved from 9 to 4 CTC edits and 15 to 11 Whisper edits. Total edits rose by two on each recognizer across the full training panel."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

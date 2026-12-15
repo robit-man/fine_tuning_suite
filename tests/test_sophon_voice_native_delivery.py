@@ -269,6 +269,26 @@ def test_joint_held_plan_preserves_guarded_rows_and_selects_only_fitting_winners
     assert observed["validation"]["fitting_decision_sha256"] == joint.digest(output / "fitting-selection.json")
 
 
+def test_effort_interpolation_uses_complete_near_miss_directions():
+    from prepare_native_effort_interpolation import CLOCK_FILES, near_directions
+    from search_native_effort import SELECTION, STRENGTHS
+
+    def result(extra_edits):
+        return {"passed": False, "word_clocks": {
+            clock: {str(grade): {"baseline_edits": 2, "trial_edits": 2 + extra_edits * (grade == 150)}
+                    for grade in STRENGTHS}
+            for clock in CLOCK_FILES
+        }}
+
+    arms = {"near": result(1), "far": result(2)}
+    review = SimpleNamespace(plan={"selection": SELECTION}, acoustic={"shortlist": {"happiness": list(arms)}},
+                             decision={"lexical": {"happiness": arms}})
+    assert near_directions(review) == {"near": ["happiness"]}
+    del arms["near"]["word_clocks"]["ctc"]["150"]
+    with pytest.raises(ValueError, match="at every strength"):
+        near_directions(review)
+
+
 def test_equivalent_rejection_requires_frozen_inputs_and_a_rejected_review(tmp_path, monkeypatch):
     import certify_equivalent_native_effort_rejection as review
 

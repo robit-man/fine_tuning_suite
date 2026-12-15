@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 860,
+  "revision": 861,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2907,6 +2907,31 @@
       "title": "Confirm the fixed jointly selected voice on independent reserve speech",
       "status": "skipped",
       "note": "The independent reserve stayed closed. Provider, blind listening and physical conversation retain their own requirements."
+    },
+    {
+      "id": "parity-native-four-affect-mel-interpolated-waveform-probes",
+      "title": "Measure smaller native expression updates on original fitting speech",
+      "status": "waiting",
+      "estimate_minutes": 19,
+      "note": "Six conditions at 25%, 50% and 75% of two measured directions are frozen across 75 fitting pairs. The complete panel has 550 original Talker waveforms with 325 exact controls verified independently and 225 fresh renders. Both word clocks still apply at every registered strength."
+    },
+    {
+      "id": "parity-native-four-affect-mel-interpolation-optimizer-validation",
+      "title": "Check the fixed interpolated condition on 42 held optimizer pairs",
+      "status": "waiting",
+      "note": "Open only when the full fitting review admits a condition. Verify the exact admitted tensors on reader- and script-disjoint speech with all four original checks."
+    },
+    {
+      "id": "parity-native-four-affect-mel-interpolation-development",
+      "title": "Evaluate the admitted interpolated condition on independent development speech",
+      "status": "waiting",
+      "note": "Open only when the exact fitting winner passes all held optimizer checks."
+    },
+    {
+      "id": "parity-native-four-affect-mel-interpolation-reserve",
+      "title": "Check the admitted interpolated condition on independent reserve speech",
+      "status": "waiting",
+      "note": "Open only after the exact condition passes independent development. Keep the provider, listener and deployed speech requirements separate."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

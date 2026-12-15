@@ -121,6 +121,31 @@ def test_voiced_affect_preserves_neutral_excitation_and_transition_frames():
     assert torch.equal(native(hift, [])[0], stock)
 
 
+def test_native_cadence_clock_distinguishes_recognizer_drift_from_unchanged_gaps():
+    from audit_native_cadence_mask_clock import duration_attribution
+
+    result = duration_attribution((.02, .04), (.031, .054), np.asarray([0., 1.5, 2.5, 3.5]))
+    assert result["mapped_change_s"] == pytest.approx(0.)
+    assert result["observed_change_s"] == pytest.approx(.003)
+    assert result["clock_disagreement_s"] == pytest.approx(.003)
+
+
+def test_cadence_consensus_leaves_disagreement_outside_the_protected_gap():
+    from fit_native_cadence_consensus import consensus_labels
+
+    ctc = {"decoded": "here we", "word_spans": [{"word": "here", "start_s": .16, "end_s": .38, "posterior_mean": .98},
+                                                    {"word": "we", "start_s": .60, "end_s": .80, "posterior_mean": .98}]}
+    whisper = {"words": [{"word": "here", "start_s": .14, "end_s": .35}, {"word": "we", "start_s": .64, "end_s": .82}],
+               "duration_s": 1.}
+    labels, count = consensus_labels("Here we.", ctc, whisper, 50)
+    assert count == 2
+    assert labels[12] == 1
+    assert labels[25] == 0
+    assert labels[18] == -1
+    assert labels[31] == -1
+    assert labels[48] == 0
+
+
 def test_fitting_duration_respects_human_timing_and_the_existing_baseline():
     from score_native_effort_search import duration_misses
 

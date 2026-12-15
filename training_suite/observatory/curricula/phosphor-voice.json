@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 886,
+  "revision": 889,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3093,7 +3093,19 @@
       "title": "Replay learned sadness timing on native Talker packets",
       "status": "pending",
       "estimate_minutes": 12,
-      "note": "All 51 exact-zero comparisons matched and all graded lengths increased. Median clip extension was 3.2%, 6.8%, and 10.3%. CTC measured 133/153 ordered steps and better unit word timing than duration-matched uniform pacing. Unit and strong added one and six word edits across 355 words. Unit pause drift was 11.6 ms vs 9.0 ms for uniform. CAM++ finished, and Whisper continues across the same 255 clips."
+      "note": "All 51 exact-zero comparisons matched and all graded lengths increased. Median clip extension was 3.2%, 6.8%, and 10.3%. CTC measured 133/153 ordered steps but unit and strong added one and six word edits across 355 words. The exact clock map left 93 of 268 recognized unit gaps unchanged. Recognition still moved their boundaries by 7.1 ms on average. Retain the pause and word gates."
+    },
+    {
+      "id": "parity-native-sadness-consensus-pause-fit",
+      "title": "Protect native pauses with agreement from both neutral word clocks",
+      "status": "pending",
+      "note": "Use the two independently recognized, byte-identical stock arms from the 51 fitting comparisons. Build speech and pause targets where CTC and Whisper agree. Compare to the CTC-only timing mask on omitted readers and scripts under the original recall and false-action thresholds."
+    },
+    {
+      "id": "parity-native-sadness-fitting-listening-review",
+      "title": "Collect blind naturalness and direction ratings at matched cadence duration",
+      "status": "waiting",
+      "note": "The 51-pair fitting worksheet contains 102 verified original-level tracks. At unit strength, each candidate is compared with uniform timing at the same total duration. Browser export was verified with isolated fixture choices. Independent ratings are pending."
     },
     {
       "id": "parity-native-affect-excitation-protected-replay",
@@ -3101,6 +3113,12 @@
       "status": "pending",
       "estimate_minutes": 25,
       "note": "The earlier spectral control missed per-strength CTC word retention in all three measured directions. Keep original HiFT excitation and modify only stable voiced interiors of the same fitting audio. Require unchanged zero and duration, improved original effort and both word clocks before considering optimizer access."
+    },
+    {
+      "id": "parity-native-affect-protected-optimizer-access",
+      "title": "Gate the protected affect control on disjoint optimizer speech",
+      "status": "pending",
+      "note": "The same untouched 36 optimizer scripts remain unavailable until a sealed excitation-protected candidate passes effort, exact zero, duration and both lexical clocks. No independent audio is opened by scheduling this gate."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

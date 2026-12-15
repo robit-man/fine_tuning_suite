@@ -1,0 +1,194 @@
+"""Replay a fitted affect control through the original fixed-frame Talker path."""
+
+from argparse import ArgumentParser
+from hashlib import sha256
+import os
+from pathlib import Path
+import sys
+
+from safetensors.torch import load_file
+import torch
+
+from audit_opening_breath import digest, read_pinned, write_json
+from capture_fixed_effort_mels import load_fit
+from fit_fixed_effort_decoder import KNOTS, transform
+from native_delivery_pitch import load_engine
+from search_native_effort import BASELINE, read_asset
+from training_suite.training.sophon_voice.audit import _verified_sources, verify_speech_assets
+from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
+
+
+CANDIDATE = "fixed-frame"
+
+
+def prepare(args):
+    plan, source, takes, _ = load_fit(args.parent, args.anchors / "fit-evidence.json", args.parent_sha256)
+    fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
+    registered = read_pinned(args.source / "registration.json", fit["registration_sha256"])
+    styles = fit["selected_styles"]
+    if (not styles or set(styles) - set(plan["styles"]) or registered["fit_evidence_sha256"] != args.parent_sha256
+            or digest(args.fit / "control.safetensors") != fit["checkpoint_sha256"]):
+        raise ValueError("Use the selected control on the complete registered fitting panel")
+    cases, jobs, original = [], {}, set()
+    for row in plan["cases"]:
+        if row["style"] not in styles:
+            continue
+        stock = row["stock"]
+        original.update((stock, *row["arms"][BASELINE].values()))
+        zero = f"fixed-zero-{stock}"
+        jobs[zero] = {"stock": stock, "strength": 0, "style": None}
+        candidate = {}
+        for grade in plan["strengths"]:
+            key = f"fixed-{row['style']}-{stock}-{grade}"
+            if key in jobs:
+                raise ValueError("The same style and neutral take appeared twice in the fitting panel")
+            jobs[key] = {"stock": stock, "strength": grade, "style": row["style"]}
+            candidate[str(grade)] = key
+        cases.append({**row, "zero": zero, "arms": {BASELINE: row["arms"][BASELINE], CANDIDATE: candidate}})
+    args.out.mkdir(mode=0o700)
+    write_json(args.out / "search.json", {
+        "scope": "Fixed-frame learned affect fitting on the pinned default Talker clone",
+        "parent_evidence_sha256": args.parent_sha256, "decoder_fit_sha256": args.fit_sha256,
+        "checkpoint_sha256": fit["checkpoint_sha256"], "voice_sha256": source["voice_sha256"],
+        "optimizer_validation_audio_opened": False, "fitting_duration_guard": True,
+        "styles": styles, "all_registered_styles": plan["styles"], "strengths": plan["strengths"],
+        "proposals": [BASELINE, CANDIDATE], "selection": plan["selection"], "inputs": plan["inputs"],
+        "cases": cases, "native_replay_jobs": jobs, "original": sorted(original),
+        "trials": {key: {"waveform_sha256": takes[key]["waveform_sha256"]} for key in sorted(original)} | jobs,
+    })
+
+
+def packet_control(native, strength, weights):
+    if not strength:
+        return native
+    transformed = None
+
+    def vocode(hift, windows):
+        nonlocal transformed
+        render = windows[0][0]
+        if any(item[0] is not render for item in windows):
+            raise ValueError("A fixed decoder control needs a distinct buffer for each utterance")
+        stock = render.mel_cum
+        offset = 0 if transformed is None else transformed.shape[-1]
+        if offset > stock.shape[-1]:
+            raise ValueError("The original decoder packet clock ran backwards")
+        block = transform(stock[0, :, offset:], weights, strength)[None]
+        transformed = block if transformed is None else torch.cat((transformed, block), dim=-1)
+        render.mel_cum = transformed
+        try:
+            return native(hift, windows)
+        finally:
+            render.mel_cum = stock
+
+    return vocode
+
+
+def decoder_weights(path, search):
+    if digest(path) != search["checkpoint_sha256"]:
+        raise ValueError("The learned style control changed")
+    raw = load_file(path, device="cuda")
+    shapes = {"center": (KNOTS,), "scale": (KNOTS,), "coefficients": (KNOTS + 1, KNOTS), "activity_floor": ()}
+    profiles = {style: {key: raw[f"{style}.{key}"] for key in shapes} for style in search["styles"]}
+    for profile in profiles.values():
+        if any(tensor.shape != shapes[key] or not torch.isfinite(tensor).all() for key, tensor in profile.items()):
+            raise ValueError("The selected acoustic residual has invalid shape or values")
+        if (profile["scale"] <= 0).any():
+            raise ValueError("The acoustic feature scale must be positive")
+    return profiles
+
+
+def render(args):
+    search = read_pinned(args.out / "search.json", args.search_sha256)
+    plan, source, takes, _ = load_fit(args.parent, args.anchors / "fit-evidence.json", search["parent_evidence_sha256"])
+    audit = read_asset(plan["inputs"]["audit"])
+    if (audit["conditioning"]["sha256"] != source["voice_sha256"] or source["voice_sha256"] != search["voice_sha256"]
+            or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
+        raise ValueError("The Talker source or conditioning voice changed")
+    verify_speech_assets(args.model, audit)
+    if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.gpu.startswith("GPU-") or torch.cuda.device_count() != 1:
+        raise ValueError("Use exactly the reserved native replay GPU")
+    fraction = args.memory_mib * 1024**2 / torch.cuda.get_device_properties(0).total_memory
+    if not 0 < fraction <= 1:
+        raise ValueError("The renderer needs a valid scoped memory cap")
+    torch.cuda.set_per_process_memory_fraction(fraction)
+    torch.set_num_threads(2)
+    torch.manual_seed(source["seed"])
+    os.environ.update(S220_EVTOK="1", S220_EVCAP_AT="20", S220_EVCAP_NEXT="20", S220_EVCAP_END="10",
+                      S_SPGAIN="3", E2V2_OUT_GAIN="0.5")
+    sys.path.insert(0, str(args.upstream / "sophon_expressive"))
+    engine, core = load_engine(args.model, replay=True)
+    profiles = decoder_weights(args.fit / "control.safetensors", search)
+    root = args.out / "render"
+    root.mkdir(mode=0o700)
+    write_json(root / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    origin = args.parent / "plan/render"
+    rows = []
+    for key in search["original"]:
+        original = takes[key]
+        path = origin / f"{key}.wav"
+        if (digest(path) != search["trials"][key]["waveform_sha256"] or not original["native_replay_exact"]
+                or original["waveform_sha256"] != original["replay_sha256"]):
+            raise ValueError(f"Archived guarded or neutral replay has changed for {key}")
+        os.link(path, root / path.name)
+        rows.append(original)
+    jobs = search["native_replay_jobs"]
+    frames_cache = {}
+    for number, (key, job) in enumerate(jobs.items(), 1):
+        stock = job["stock"]
+        take = takes[stock]
+        if stock not in frames_cache:
+            path = origin / f"{stock}.safetensors"
+            if digest(path) != take["latent_sha256"] or plan["trials"][stock]["condition_sha256"] is not None:
+                raise ValueError("A learned decoder take would change the original neutral Talker frames")
+            frames_cache[stock] = load_file(path, device="cuda")["frames"]
+        frames = frames_cache[stock]
+        if list(frames.shape) != take["latent_shape"]:
+            raise ValueError("Fixed-frame geometry changed from the capture")
+        outputs = []
+        for _ in range(2):
+            torch.manual_seed(plan["seeds"][stock])
+            control = packet_control(engine.EN._hift_batch, job["strength"] / 100, profiles.get(job["style"]))
+            outputs.append(replay_latents(core, engine, take["language"], frames, take["native_adapter_plans"],
+                                          take["native_decoder_batches"], vocode=control))
+        pcm, repeat = outputs
+        if not pcm or pcm != repeat or len(pcm) != take["replay_samples"] * 2:
+            raise RuntimeError(f"Original waveform repetition or fixed sample count changed for {key}")
+        file = root / f"{key}.wav"
+        _wav(file, pcm)
+        pin = digest(file)
+        if not job["strength"] and pin != take["waveform_sha256"]:
+            raise RuntimeError(f"Zero strength changed original PCM for {key}")
+        original = {field: value for field, value in take.items() if field != "native_stats"}
+        rows.append({**original, "id": key, "waveform_sha256": pin, "replay_sha256": pin,
+                     "fixed_stock": stock, "pcm_sha256": sha256(pcm).hexdigest()})
+        print(f"Fixed affect waveform {number}/{len(jobs)} {key}", flush=True)
+    if {row["id"] for row in rows} != search["trials"].keys():
+        raise ValueError("The render did not cover the frozen matching pairs")
+    write_json(root / "summary.json", {"planned": len(search["trials"]), "completed": len(rows),
+                                       "replay_exact": len(rows), "rows": rows})
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    planning = commands.add_parser("prepare")
+    rendering = commands.add_parser("render")
+    for command in (planning, rendering):
+        for name in ("parent", "anchors", "fit", "out"):
+            command.add_argument(f"--{name}", type=Path, required=True)
+    planning.add_argument("--source", type=Path, required=True)
+    planning.add_argument("--parent-sha256", required=True)
+    planning.add_argument("--fit-sha256", required=True)
+    planning.set_defaults(run=prepare)
+    rendering.add_argument("--search-sha256", required=True)
+    rendering.add_argument("--upstream", type=Path, required=True)
+    rendering.add_argument("--model", type=Path, required=True)
+    rendering.add_argument("--gpu", required=True)
+    rendering.add_argument("--memory-mib", type=int, required=True)
+    rendering.set_defaults(run=render)
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

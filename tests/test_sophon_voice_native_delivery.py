@@ -28,6 +28,51 @@ from score_point_cue_rehearsal import boundary_interval
 from voice_parity_review import preference, prepare, register, score
 
 
+def test_fixed_decoder_preserves_gain_and_stitches_native_packet_prefixes():
+    torch = pytest.importorskip("torch")
+    from fit_fixed_effort_decoder import BANDS, KNOTS, transform
+    from render_fixed_effort_decoder import packet_control
+
+    stock = torch.randn(BANDS, 7, generator=torch.Generator().manual_seed(7))
+    weights = {"center": torch.zeros(KNOTS), "scale": torch.ones(KNOTS), "activity_floor": torch.tensor(-4.),
+               "coefficients": torch.vstack((torch.linspace(-.3, .3, KNOTS), .1 * torch.eye(KNOTS)))}
+    expected = transform(stock, weights, 1.5)
+    assert transform(stock, weights, 0.) is stock
+    assert not torch.equal(expected, stock)
+    torch.testing.assert_close((expected * 2).logsumexp(0), (stock * 2).logsumexp(0), atol=1e-6, rtol=1e-6)
+    silence = torch.full_like(stock, -10.)
+    assert torch.equal(transform(silence, weights, 1.5), silence)
+
+    output = SimpleNamespace(mel_cum=stock[None, :, :3])
+
+    def original(hift, windows):
+        return windows[0][0].mel_cum.clone()
+
+    assert packet_control(original, 0., weights) is original
+    wrapped = packet_control(original, 1.5, weights)
+    torch.testing.assert_close(wrapped(None, [(output, 0, False)]), expected[None, :, :3])
+    assert output.mel_cum.shape[-1] == 3
+    output.mel_cum = stock[None]
+    torch.testing.assert_close(wrapped(None, [(output, 2, True)]), expected[None])
+    assert torch.equal(output.mel_cum[0], stock)
+
+
+def test_affect_timing_requires_improvement_on_both_omitted_reader_clocks():
+    from fit_affect_word_timing import evaluate
+
+    rows = [{"actor": actor, "script_sha256": f"text-{actor}", "ratios": {"ctc": .16, "whisper": .18}}
+            for actor in ("a", "b", "c", "d")]
+    actors = {row["actor"] for row in rows}
+    passing = evaluate(rows, actors)
+    assert passing["fit_passed"]
+    assert passing["graded_duration_ratios"]["0"] == 1.
+    assert passing["graded_duration_ratios"]["150"] > passing["graded_duration_ratios"]["100"] > 1.
+    rows[-1]["ratios"]["whisper"] = -.18
+    failing = evaluate(rows, actors)
+    assert not failing["fit_passed"]
+    assert failing["graded_duration_ratios"] is None
+
+
 def test_fitting_duration_respects_human_timing_and_the_existing_baseline():
     from score_native_effort_search import duration_misses
 

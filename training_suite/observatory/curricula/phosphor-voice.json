@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 879,
+  "revision": 881,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3056,6 +3056,25 @@
       "title": "Recover original fixed-frame decoder anchors for affect fitting",
       "status": "done",
       "note": "Verified byte-identical original PCM and all 58 recovered neutral mel digests. The 58 anchors cover 184 paired fitting targets. The broker verified GPU 1 release. The decoder fit and independent speech checks remain pending."
+    },
+    {
+      "id": "parity-native-four-affect-fixed-frame-fit",
+      "title": "Learn affect spectra from same-word human pairs on fixed Talker frames",
+      "status": "done",
+      "note": "Aligned 300 distinct inputs for all 184 pairs and matched 1,093 of 1,237 words. Anger, happiness and surprise improved the paired spectral target on every omitted reader. Sadness missed on two of four readers. The three selected controls go to native PCM replay."
+    },
+    {
+      "id": "parity-native-four-affect-fixed-frame-waveforms",
+      "title": "Compare the fixed-frame affect control with the guarded Talker",
+      "status": "pending",
+      "estimate_minutes": 25,
+      "note": "Compare all qualifying directions at the original three strengths. Require exact-zero PCM, identical fixed-frame sample counts, the original emitted effort criterion and both independent word clocks before opening separate optimizer audio."
+    },
+    {
+      "id": "parity-native-sadness-word-timing-fit",
+      "title": "Fit sadness timing targets on both independent human word clocks",
+      "status": "done",
+      "note": "Paired source timing used all 184 fitting pairs across four directions. Only sadness improved duration prediction for every omitted reader on both original CTC and Whisper clocks. The unit-strength spoken-word duration ratio is 1.179. This measures human fitting targets. Native generation must still pass word, cadence and clone checks."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

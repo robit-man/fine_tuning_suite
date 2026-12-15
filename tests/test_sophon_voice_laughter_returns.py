@@ -15,6 +15,7 @@ import extract_laughter_returns as extraction
 import fit_laughter_return as detector
 import fit_laugh_excitation as excitation_fit
 import fit_word_laugh_spectrum as spectrum
+from fit_laugh_coupled_pitch import shift_detail
 from fit_word_laugh_hift import SpectralControl
 from native_hift_excitation import SourceControl, smooth_frames
 from native_hift_replay import DecodeWindow, render_with_excitation
@@ -54,6 +55,20 @@ def test_waveform_calibration_fit_accounts_for_pitch_and_noise_cross_response():
     np.testing.assert_allclose(excitation_fit.train(observations, 1e-9), truth, atol=1e-7)
     state = np.array([[1., 0.], [1., 1.], [1., -1.], [1., 0.]])
     np.testing.assert_array_equal(smooth_frames(state[:-1]), smooth_frames(state)[:-1])
+
+
+def test_coupled_pitch_moves_only_bounded_low_band_detail_on_available_frames():
+    profile = torch.full((1, spectrum.MEL_BINS, 32), -5.)
+    profile[:, 8] = -2.
+    profile[:, 65] = -2.
+    shift = np.linspace(-2, 2, 32)
+    policy = {"maximum_mel_shift_db": 3., "low_frequency_flat_hz": 1200, "low_frequency_cutoff_hz": 2500}
+    moved = shift_detail(profile, shift, policy)
+    assert shift_detail(profile, np.zeros_like(shift), policy) is profile
+    assert torch.equal(moved[:, 64:], profile[:, 64:])
+    assert not torch.equal(moved[:, :12], profile[:, :12])
+    assert float((moved - profile).abs().max()) <= 3. / spectrum.DB_PER_LOG_AMPLITUDE + 1e-6
+    torch.testing.assert_close(shift_detail(profile[..., :17], shift[:17], policy), moved[..., :17])
 
 
 def test_held_spectrum_is_causal_bounded_and_zero_at_disabled_strength():

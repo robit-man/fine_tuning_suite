@@ -135,7 +135,7 @@ def predict(design, activity, coefficients, bounds):
     return activity[:, None] * np.clip(frame, -np.asarray(bounds), bounds)
 
 
-def compare(engine, hift, takes, root, weights, bounds):
+def compare(engine, hift, takes, root, weights, bounds, *, render_arm=None, ablation_label="pitch-only"):
     path = root / "held" / "audio"
     path.mkdir(parents=True, mode=0o700)
     results, comparisons = [], []
@@ -145,14 +145,17 @@ def compare(engine, hift, takes, root, weights, bounds):
         ablation[:, 1] = 0.
         choices = (
             ("zero", learned, 0.), ("half", learned, .5), ("full", learned, 1.),
-            ("pitch-only", ablation, 1.),
+            (ablation_label, ablation, 1.),
         )
         measured = {}
         joins = None
         for arm, delta, strength in choices:
             name = take.pair["id"] + "-" + arm
             file = path / (name + ".wav")
-            receipt, measured[arm] = output_take(engine, hift, take, delta, strength, file)
+            if render_arm is None:
+                receipt, measured[arm] = output_take(engine, hift, take, delta, strength, file)
+            else:
+                receipt, measured[arm] = render_arm(take, delta, strength, file, arm)
             if joins is None:
                 joins = receipt["boundary_samples"]
             elif joins != receipt["boundary_samples"]:

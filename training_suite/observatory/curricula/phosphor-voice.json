@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1317,
+  "revision": 1318,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5834,8 +5834,14 @@
     {
       "id": "parity-native-e2-mel-laugh-coupled-fit",
       "title": "Fit coupled mel and pitch control on the original waveform path",
+      "status": "failed",
+      "note": "Reused 16 coupled and 44 source-noise waveforms, added 28 coupled probes and fit 81 words. Scored all 64 held replays. At full strength CTC edits rose from 27 to 28 and Whisper fell from 18 to 9. Median pitch error rose from 3.641 to 3.798 semitones, and median harmonicity error rose from 5.295 to 5.895 dB. All 243 joins per arm stayed within the packet-step screen. Receipt word-laugh-coupled-fit.WMTsWb."
+    },
+    {
+      "id": "parity-native-e2-laugh-conditional-trajectory",
+      "title": "Learn cue-conditioned laughter trajectories inside the native Talker",
       "status": "planned",
-      "note": "Reuse the verified source-noise and eight coupled calibrations. Extend coupled training probes to the remaining fitting scripts. Compare unchanged, half, full and mel-only on the pinned holdout and preserve per-script word fidelity and packet timing."
+      "note": "Reuse the 156 archived pitch and harmonicity contours, 82 supported fitting words, original advance traces and neutral frame controls. Learn context-dependent word dynamics before HiFT. Keep the two held actors separate. A wider physical pitch response alone worsened held agreement with the human reference."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

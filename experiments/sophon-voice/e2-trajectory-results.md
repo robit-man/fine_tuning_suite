@@ -1221,6 +1221,23 @@ On eight training scripts selected by transcript hash, compare the archived exci
 
 This demonstrates stronger pitch response on the fitting speakers. The held actors and scripts did not participate. Retain the symmetric probes under `coupling/` in `word-laugh-excitation-fit.zSUE8n` and reuse them to fit and score the coupled control. The calibration does not establish word retention or perceived laughter.
 
+### Held comparison of the coupled pitch fit
+
+The coupled fit reused 16 joint probe WAVs and all 44 source-noise probe WAVs. It generated the missing 28 joint probes on fitting actors. The shared controller fit 81 supported words and retained the same 16 held scripts. All 64 replays had the original packet locations and durations, and all 16 zero-strength WAVs were byte-identical. The two clocks scored 48 new waveforms. The test interpreter initially selected an incompatible NumPy and Numba pair. Computing the native Slaney centers without librosa reproduced all 80 centers and all 32 half- and full-strength held mel tensors exactly.
+
+| Held original-level PCM | Zero | Half | Full | Mel only |
+| --- | ---: | ---: | ---: | ---: |
+| CTC edits over 128 words | 27 | 27 | 28 | 26 |
+| Whisper edits over 128 words | 18 | 9 | 9 | 11 |
+| Scripts with more CTC edits | 0/16 | 1/16 | 1/16 | 2/16 |
+| Scripts with more Whisper edits | 0/16 | 0/16 | 0/16 | 1/16 |
+| Median absolute pitch-change error over 54 words, semitones | 3.641 | 3.666 | 3.798 | 3.689 |
+| Median absolute harmonicity-change error over 54 words, dB | 5.295 | 5.801 | 5.895 | 5.371 |
+
+No arm passed per-script word retention and acoustic transfer. Every arm retained measurement support for all 54 held words and had zero steps over three times the nearby P99 on 243 packet joins. The full-strength pitch response was a median 0.129 semitones against a median required change of 3.641. It reduced pitch error on 25 words and increased it on 29. Even on training words, the estimated mean pitch error fell only from 4.880 to 4.825 semitones. A stronger mechanical pitch response did not yield the required text- and cue-dependent trajectory in the held panel. Reuse the aligned word targets for earlier Talker conditioning and retain the same separate held actors.
+
+The receipt is `word-laugh-coupled-fit.WMTsWb`. The held score is `held/scores.json`, SHA-256 `6d81ef2c181fead246e345513e337af6fca79346e5584a38815e72b6cf8c6c25`. The signed response is in `held/transfer-diagnostic.json`. The archived as-run source, fit plan, calibration hashes and mel equivalence receipts preserve the earlier results and the verified dependency change.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

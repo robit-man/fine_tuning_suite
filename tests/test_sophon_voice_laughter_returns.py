@@ -1,6 +1,7 @@
 from collections import Counter
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
@@ -12,11 +13,47 @@ import fit_pause_spectrum as pause
 import register_laughter_returns as registration
 import extract_laughter_returns as extraction
 import fit_laughter_return as detector
+import fit_laugh_excitation as excitation_fit
 import fit_word_laugh_spectrum as spectrum
 from fit_word_laugh_hift import SpectralControl
+from native_hift_excitation import SourceControl, smooth_frames
 from native_hift_replay import DecodeWindow, render_with_excitation
 import plan_expression_returns as plan
 import package_expression_returns as pack
+
+
+def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
+    source = SimpleNamespace(_abs=[(None, None, True, 0)])
+    fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))
+    controls = torch.tensor([[1., -2.], [-1., 3.], [.6, -3.], [0., 2.]])
+    controller = SourceControl(fake_hift, controls)
+    hop = spectrum.HOP
+    phase = torch.full((1, 4 * hop, 1), 120.)
+    noise = torch.full((1, 4 * hop, 2), .04)
+    voiced = torch.ones_like(phase)
+    value = (noise + .2, voiced, noise)
+    full, _, _ = controller.noise(None, (phase,), value)
+    source._abs = [(None, None, False, 1)]
+    part, _, _ = controller.noise(None, (phase[:, hop:],), tuple(t[:, hop:] for t in value))
+    assert not torch.equal(full, value[0])
+    assert torch.equal(part, full[:, hop:])
+    unvoiced, _, _ = controller.noise(None, (torch.zeros_like(phase[:, hop:]),), tuple(t[:, hop:] for t in value))
+    assert torch.equal(unvoiced, value[0][:, hop:])
+
+
+def test_waveform_calibration_fit_accounts_for_pitch_and_noise_cross_response():
+    truth = np.array([[.3, -.4], [.75, .5]])
+    response = np.array([[.9, .15], [.25, -.8]])
+    observations = []
+    for index, frame in enumerate((.1, .2, .7, 1.4)):
+        design = np.array([1., frame])
+        observations.append({
+            "speaker": f"speaker-{index // 2}", "script": str(index),
+            "design": design, "jacobian": response, "target": response @ (design @ truth),
+        })
+    np.testing.assert_allclose(excitation_fit.train(observations, 1e-9), truth, atol=1e-7)
+    state = np.array([[1., 0.], [1., 1.], [1., -1.], [1., 0.]])
+    np.testing.assert_array_equal(smooth_frames(state[:-1]), smooth_frames(state)[:-1])
 
 
 def test_held_spectrum_is_causal_bounded_and_zero_at_disabled_strength():

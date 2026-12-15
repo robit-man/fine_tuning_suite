@@ -1189,6 +1189,38 @@ The receipt is `word-laugh-waveform-fit.F1DFRf`. It contains the exact first opt
 
 Praat extracted 10 ms pitch and harmonicity contours from all 156 archived human and Talker takes. Each file has a source waveform digest and a feature digest. Requiring independently supported words and at least three voiced frames in each of the four readings retained 82 of 95 fitting words and 54 of 69 held words. The targets are relative to each speaker's own plain reading. On the 54 held words, median absolute pitch movement was 3.12 semitones in the human recordings and 2.07 in original Talker. The median absolute paired difference in movement was 3.64 semitones. The corresponding paired difference in harmonic-to-noise change was 5.29 dB. Use `word-dynamics/labels.json` and the archived contours in the same receipt for the next pitch and excitation fit. Preserve the voiced-word eligibility mask and the held speakers. Transient unvoiced laughter and listener-perceived expression need separate evidence.
 
+### Calibrated native pitch and excitation
+
+The next fit used all 82 voiced training words across 22 scripts. It measured symmetric changes to native F0 at ±1 semitone and to the noise component of the harmonic source at ±3 dB. A shared causal controller learned from the resulting two-by-two waveform response at each word. The native mel input stayed fixed for this comparison. The controller used no word text or recognizer timings when rendering.
+
+All 64 held replays retained the original packet locations and duration. The 16 zero-strength controls matched the original WAVs byte for byte and reused their two archived word scores. Both clocks scored all 48 new waveforms. All 54 held words retained measurable voiced intervals in every arm.
+
+| Held original-level PCM | Zero | Half | Full | Pitch only |
+| --- | ---: | ---: | ---: | ---: |
+| CTC edits over 128 words | 27 | 28 | 24 | 24 |
+| Whisper edits over 128 words | 18 | 11 | 13 | 12 |
+| Scripts with more CTC edits | 0/16 | 2/16 | 0/16 | 0/16 |
+| Scripts with more Whisper edits | 0/16 | 1/16 | 1/16 | 1/16 |
+| Median absolute pitch-change error, semitones | 3.641 | 3.743 | 3.753 | 3.753 |
+| Median absolute harmonicity-change error, dB | 5.295 | 5.537 | 5.542 | 5.541 |
+| P95 packet step relative to local P99, 243 joins per arm | 0.745 | 0.806 | 0.773 | 0.774 |
+
+All settings missed the per-script word or acoustic checks. In fitting, the median signed diagonal response to one commanded excitation semitone was only about 0.014 measured semitones. The median harmonicity response to a commanded dB of source noise was about −0.0002 dB. The near-identical full and pitch-only acoustic results motivate testing the native mel detail and excitation jointly. These are local measured responses with the archived render schedule.
+
+Reuse receipt `word-laugh-excitation-fit.zSUE8n`. Its `calibration/summary.json` contains the complete symmetric probes and admitted word responses. The scored holdout is `held/scores.json`, SHA-256 `7463755f59ff1bda2fe2638a9c9a413f8e9a345d5a340785cf1eaf77e339cc03`.
+
+### Native mel and excitation pitch coupling
+
+On eight training scripts selected by transcript hash, compare the archived excitation-only probes with symmetric ±1-semitone shifts of lower-frequency mel detail. Preserve the broader mel envelope and keep the correction bounded. The coupled arm applies both changes with the original native PCM schedule. All 32 new probes rendered and 34 words remained voiced and measurable in every comparison.
+
+| Signed measured semitones per commanded semitone | Actor ex01, 16 words | Actor ex02, 18 words |
+| --- | ---: | ---: |
+| Excitation only | 0.0002 | 0.0132 |
+| Mel detail only | 0.2344 | 0.4089 |
+| Coupled | 0.2547 | 0.4876 |
+
+This demonstrates stronger pitch response on the fitting speakers. The held actors and scripts did not participate. Retain the symmetric probes under `coupling/` in `word-laugh-excitation-fit.zSUE8n` and reuse them to fit and score the coupled control. The calibration does not establish word retention or perceived laughter.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

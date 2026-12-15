@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1315,
+  "revision": 1317,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5822,8 +5822,20 @@
     {
       "id": "parity-native-e2-mel-laugh-excitation-fit",
       "title": "Fit phrase-level laughter pitch and excitation with lexical guards",
+      "status": "failed",
+      "note": "Measured calibration on 82 voiced words across 22 fitting scripts, scored all 64 held waveforms and both clocks on 128 words. Full strength reduced CTC edits from 27 to 24 and Whisper from 18 to 13, with one Whisper regression. Median pitch and periodicity errors increased from 3.641 to 3.753 semitones and 5.295 to 5.542 dB across the 54 held voiced words. No setting advanced. Receipt word-laugh-excitation-fit.zSUE8n."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-pitch-coupling",
+      "title": "Measure how native mel detail and excitation jointly affect pitch",
+      "status": "done",
+      "note": "All 32 new training-only probes completed. On 16 and 18 matched words from ex01 and ex02, median signed pitch response per commanded semitone was 0.0002 and 0.0132 for source alone, 0.2344 and 0.4089 for mel detail, and 0.2547 and 0.4876 for the coupled arm. Held speakers were excluded."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-coupled-fit",
+      "title": "Fit coupled mel and pitch control on the original waveform path",
       "status": "planned",
-      "note": "Use the 82 training word dynamics labels and original HiFT window schedule. Preserve neutral pronunciation and consonants, use original PCM at zero strength, and compare pitch, periodicity and word retention on the 54 supported held words plus all registered lexical prompts. Keep audible cue judgments separate."
+      "note": "Reuse the verified source-noise and eight coupled calibrations. Extend coupled training probes to the remaining fitting scripts. Compare unchanged, half, full and mel-only on the pinned holdout and preserve per-script word fidelity and packet timing."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

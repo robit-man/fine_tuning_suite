@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 946,
+  "revision": 956,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4538,10 +4538,52 @@
       "note": "Trained on 191 paired boundary frames on 12 default-voice scripts. On eight disjoint scripts, mel boundary error fell from 1.009 to 0.529 versus 0.606 for interpolation. Whole-pass HiFT reproduced all 16 stock waveform arms exactly. Across 175 identical boundary windows, strong pulses were 36 stock, 24 interpolation with four new events, and 28 learned with eight new events. The learned median at original events fell 1.06 dB. Preserve the fit and misses. No deployment while new pulses and unverified word, cue, clone and streaming gates remain."
     },
     {
+      "id": "parity-native-e2-context",
+      "title": "Test bounded E2 lookahead for sharp acoustic attacks",
+      "status": "failed",
+      "note": "Across 16 paired replays of eight development texts, all stock controls were exact. One and four frames of lookahead cut 36/175 clock alerts to 34 and 32 but introduced 9 and 10 alerts. Pitch jumps fell from 28/1041 to 19/987 with four frames, word edits from 15 CTC and 4 Whisper to 14 and 3 across 154 repeated words, but two individual CTC cases regressed. No release."
+    },
+    {
+      "id": "parity-native-e2-trajectory",
+      "title": "Distill whole-utterance E2 trajectories into a bounded streaming correction",
+      "status": "failed",
+      "note": "Training completed 288 spectral plus 96 HiFT updates on 12 scripts at two block widths. On eight development scripts both models cut 36/175 clock alerts to 11 after matching levels, with four and three new alerts. Raw alerts were 1 and 5 with 6.55 and 6.02 dB lower median RMS. Offline whole E2 had four level-matched alerts. Both students regressed on two CTC cases, waveform also regressed on two Whisper cases. No promotion. Continue native transfer and separate speech preservation tests."
+    },
+    {
+      "id": "parity-native-e2-trajectory-replay",
+      "title": "Qualify E2 correction on the original cached decoder and HiFT schedule",
+      "status": "failed",
+      "note": "All 112 archived controls matched. At equal RMS the original 426/1772 alerts fell to 108 spectral and 128 waveform with 20 and 23 new alerts. The waveform fit lost 6.37 dB median level. Peaks after the cut rose from 11 to 75. English cue errors rose from 28 to 33 on CTC and 17 to 20 on Whisper across 885 words. Longer readings and Mandarin improved in aggregate with individual misses. No promotion."
+    },
+    {
+      "id": "parity-native-e2-history",
+      "title": "Train across E2 block transitions and preserve speech level",
+      "status": "failed",
+      "note": "Training completed 288 + 96 updates. The waveform fit reduced equal-level alerts from 36 to 7 on 175 development cuts. One new alert and one worse take per word clock remain. Cached diagnostic replay matched 112/112 originals. Alerts 426 to 98 on 1772 cuts with 10 new, median level −0.89 dB. Narrow peaks in the first 24 ms after each cut rose from 11 to 52. Hold release."
+    },
+    {
+      "id": "parity-native-e2-history-words",
+      "title": "Check words and pitch across 112 original and corrected voice captures",
+      "status": "failed",
+      "note": "Scored all 336 cached takes. History waveform on longer English readings improved CTC 24 to 23 and Whisper 25 to 21 across 218 words. On 885 English cue words errors increased from 28 to 36 CTC and 17 to 18 Whisper with eight and two worse clips. Mandarin character edits 40 to 41 across 360, three worse clips. Preserve these misses before another fit."
+    },
+    {
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
+      "status": "waiting",
+      "note": "Verified and packaged 23 of 56 planned Eleven v4 recordings, 53.76 s across two voices, 18 script families and 15 requested styles. Both clocks matched 20 complete texts and supported 118/130 words and 71/73 targeted starts. Includes measured pitch, RMS contours and harmonicity. Unrated affect. Rebuilt identical archive and training statistics. Remaining 14 characters, shortest pending 24."
+    },
+    {
+      "id": "parity-native-e2-synthetic-attack",
+      "title": "Learn speech attacks from labeled synthetic examples and the native decoder",
+      "status": "failed",
+      "note": "96 waveform updates from the same initializer with a training prior calibrated on 63 supported word starts from 20 Eleven v4 takes. Development matched-level alerts 36 to 6 with one new. Two CTC and one Whisper regressions. On the 112 cached recordings, 426 to 102/1772 with nine new. Peaks across the full signal 412 to 244, after cuts 11 to 47. History-only baseline had 98 clock alerts and 250 narrow peaks. No clear advantage or release."
+    },
+    {
+      "id": "parity-native-e2-content-retention",
+      "title": "Preserve spoken words when training across acoustic cuts",
       "status": "planned",
-      "note": "Registered 56 training-only takes with two voices and 28 prompt variants. Packaged 20 original 24 kHz Eleven v4 takes totaling 44.08 seconds in 14 requested styles. Both clocks aligned 60 of 62 targeted word starts and matched the complete text on 18 takes. Requests and transfer checks are sealed. Affect labels record intended delivery and retain a separate pending listening field."
+      "note": "Next training experiment. Compare the existing high-band target with phonetic preservation supervision from the frozen recognizer on separate training scripts. Validate every phase, word regressions, pitch, enrolled voices and untouched text before any promotion. The 112 scheduled examples and the 23 synthetic takes are ineligible for fresh qualification."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

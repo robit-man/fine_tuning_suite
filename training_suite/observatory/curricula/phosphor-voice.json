@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 889,
+  "revision": 890,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3112,7 +3112,7 @@
       "title": "Verify affect replay with original excitation and protected phonetic transitions",
       "status": "pending",
       "estimate_minutes": 25,
-      "note": "The earlier spectral control missed per-strength CTC word retention in all three measured directions. Keep original HiFT excitation and modify only stable voiced interiors of the same fitting audio. Require unchanged zero and duration, improved original effort and both word clocks before considering optimizer access."
+      "note": "All 454 new replays repeated exactly. All 133 zero-strength comparisons matched and all 399 strength comparisons kept their sample count and original Talker frames. Anger improved ordered effort from 78/144 to 81/144, happiness from 69/129 to 91/129, and surprise from 76/126 to 97/126. Unit effort error fell for all three. Both independent word clocks are scoring 798 clips."
     },
     {
       "id": "parity-native-affect-protected-optimizer-access",

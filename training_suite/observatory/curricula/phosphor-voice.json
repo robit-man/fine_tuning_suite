@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1321,
+  "revision": 1323,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5858,8 +5858,14 @@
     {
       "id": "parity-voice-multi-axis-native-conditioning",
       "title": "Train shared graded voice conditioning on the matched trajectory corpus",
-      "status": "planned",
-      "note": "Reuse the 73 matched triplets with signed word-level pitch, harmonicity and two-clock duration targets. Keep requested strength separate from perceived delivery. Use the broader direction coverage to learn shared context features, preserve neutral speech and test on disjoint actors and scripts."
+      "status": "done",
+      "note": "All 48 original Talker WAVs replayed byte for byte. Both clocks supported 248 fitting words and 41 held words. The graded fit completed 82 updates on 222 voiced fitting words across 41 scripts and 12 directions. Broker release verified. Receipt graded-native-delivery.OTH2fF."
+    },
+    {
+      "id": "parity-voice-multi-axis-native-qualification",
+      "title": "Evaluate the graded native voice checkpoint on fresh held speech",
+      "status": "failed",
+      "note": "All 28 fresh takes replayed exactly. Both recognizers recovered every word and all seven zero controls matched stock PCM and Talker frames. Strong pitch error fell from 2.79 to 2.61 semitones. Light pitch and harmonicity errors rose, and light CTC duration error doubled from 10 to 20 ms. Keep the fit experimental. The listening report retains all seven script-held comparisons."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

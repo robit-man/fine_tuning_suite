@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 922,
+  "revision": 924,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3275,9 +3275,14 @@
     {
       "id": "parity-native-affect-contextual-dynamics-replay",
       "title": "Replay contextual level dynamics on original Talker audio",
-      "status": "pending",
-      "estimate_minutes": 25,
-      "note": "The 136 fitting comparisons produced 930 verified original and replay waveforms, including exact-zero checks. CTC finished all 873 distinct tracks. The replay stayed within stock word counts at every grade. Each direction missed the stricter comparison to its matched pronunciation guard at one or more grades. Whisper and CAM++ are still scoring."
+      "status": "failed",
+      "note": "Both word clocks and CAM++ finished all 873 distinct tracks across 136 comparisons. Surprise passed the acoustic level target and ordered 95 of 126 steps. It missed word retention and the strongest grade exceeded the clone loss margin. Happiness and sadness preserved clone identity but missed acoustic dynamics and word retention. No style passed all gates."
+    },
+    {
+      "id": "parity-native-affect-guarded-dynamics-replay",
+      "title": "Replay learned dynamics on matched pronunciation-guarded words",
+      "status": "failed",
+      "note": "Generated all 408 matched waveforms. Original fixed word intervals supported 134 of 136 comparisons. Sadness and surprise improved unit-strength target error. Ordered steps reached 94 of 153 and 85 of 126, short of 70 percent. Happiness missed both. The new waveforms did not advance to fresh pronunciation, clone or held-audio qualification."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

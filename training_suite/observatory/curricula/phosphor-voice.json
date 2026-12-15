@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 925,
+  "revision": 926,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4486,8 +4486,8 @@
     {
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
-      "status": "pending",
-      "note": "Egg clean-installed the 0.4.40 tarball in a separate npm prefix on L4T 39.2.1. The detector found CUDA driver 13020 and SM87. Its real FP16, BF16 and TorchAudio probe passed. The mapped CPU projector reached readiness in 11 seconds and passed the text and image prompts. The workstation also passed recorded audio. Egg's mixed GPU backplane timed out before model readiness. The full speech service and live microphone gate remain open. Public npm is at 0.4.39."
+      "status": "failed",
+      "note": "Egg clean-installed the 0.4.40 npm tarball on L4T 39.2.1 and passed detection, CUDA FP16 and BF16 math and audio resampling. The mapped CPU backplane reached readiness in 11 seconds and passed text and image. The workstation passed recorded audio. Egg's accelerated backplane timed out. The original Talker stalled while copying transformer parameters, including with bounded threads. Direct loading verified the same 367 tensors and bypassed those copies, then timed out during CUDA transfer. Production voice qualification remains open. Public npm is at 0.4.39."
     },
     {
       "id": "deploy",

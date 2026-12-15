@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 926,
+  "revision": 930,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3260,6 +3260,12 @@
       "note": "Both word clocks and CAM++ completed all 336 tracks. Comparable pitch was available on 47 of 48 fitting scripts. Whole-utterance pitch ordered 88 of 144 steps. Unit log pitch-range error was 0.116 against 0.065 for no change. The candidate also missed word retention and the clone margin at every grade. The fixed-length edit preserved every sample outside its intended voiced regions."
     },
     {
+      "id": "parity-native-affect-speaker-retention-fit",
+      "title": "Fit spectral retention on voiced pitch edits with a separate speaker teacher",
+      "status": "failed",
+      "note": "The four reader-disjoint ECAPA fits improved their median teacher scores and preserved samples outside the edit ranges. On 144 waveforms, independent CAM++ improved over the previous edit by 0.00085, 0.00160 and 0.00291 at the three strengths. The three grades still exceeded the 0.010 clone loss allowance against the matched guards, so the candidate did not advance."
+    },
+    {
       "id": "parity-native-affect-human-dynamics-fit",
       "title": "Measure affect dynamics within words and across phrases",
       "status": "failed",
@@ -4432,14 +4438,27 @@
     {
       "id": "parity-matched-provider-reference-capture",
       "title": "Capture the matched ElevenLabs voice-control reference",
-      "status": "waiting",
-      "note": "The first 42 preselected cases use Jessica on both provider routes. Eleven v4 produced 42/42 and Eleven v4 Turbo 38/42, with four dialogue errors retained. The authenticated report verifies 122 original tracks with the archived Phosphor baseline. Account credit consumption is 8,128 of 10,000. Full coverage of the 120-script registration remains open."
+      "status": "failed",
+      "note": "The first 42 preselected cases use Jessica on both provider routes. Eleven v4 produced 42/42 and Eleven v4 Turbo 38/42. The word audit found spoken delivery instructions and repetitions in both routes. The 122 verified original tracks document the initial request configuration. A corrected reference capture is required."
     },
     {
       "id": "parity-matched-provider-interim-listening",
       "title": "Collect interim blinded ratings on the archived Phosphor baseline",
-      "status": "waiting",
-      "note": "Compare the archived directed Phosphor synthesis with Eleven v4 on the 42 complete pairs. The 78 unavailable pairs remain in the registered denominator and expose neither take. This worksheet measures the archived baseline. The eventual qualifying candidate and complete reference need a separate review."
+      "status": "failed",
+      "note": "The archived 42-pair worksheet documents the first provider request configuration, which read delivery directions aloud on multiple clips. A replacement blinded worksheet requires corrected provider captures and a qualifying Phosphor candidate."
+    },
+    {
+      "id": "parity-matched-provider-word-diagnostics",
+      "title": "Measure word fidelity and timing on matched provider recordings",
+      "status": "done",
+      "note": "Both frozen word clocks scored all 122 original tracks. On all 38 three-route cases over 382 script words, CTC counted 83 Phosphor, 509 Eleven v4 and 433 Turbo edits. Whisper counted 66, 427 and 369. The transcripts locate spoken provider directions and repetitions. These counts diagnose the original request configuration."
+    },
+    {
+      "id": "parity-matched-provider-input-repair",
+      "title": "Verify compact provider cues before recapturing the comparison",
+      "status": "pending",
+      "estimate_minutes": 5,
+      "note": "The versioned plan preserves all 120 original scripts and registers short inline cues for both provider routes. Pronunciation overrides remain pending equivalent controls. On four separate smoke prompts per route, Whisper heard all eight scripts exactly and neither recognizer heard spoken directions. Recapture a delivery subset within current account credits and verify each new reference against the original spoken line."
     },
     {
       "id": "voice-evaluation-live-lab",
@@ -4487,7 +4506,7 @@
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "failed",
-      "note": "Egg clean-installed the 0.4.40 npm tarball on L4T 39.2.1 and passed detection, CUDA FP16 and BF16 math and audio resampling. The mapped CPU backplane reached readiness in 11 seconds and passed text and image. The workstation passed recorded audio. Egg's accelerated backplane timed out. The original Talker stalled while copying transformer parameters, including with bounded threads. Direct loading verified the same 367 tensors and bypassed those copies, then timed out during CUDA transfer. Production voice qualification remains open. Public npm is at 0.4.39."
+      "note": "Egg clean-installed the 0.4.40 npm tarball on L4T 39.2.1. The mapped CPU backplane reached readiness in 11 seconds and passed text and image. Full CUDA startup still times out. Two direct CUDA Driver API probes returned from initialization and device selection in about five seconds, then timed out acquiring the device context before any allocation or tensor transfer. Disabling huge pages only for the probe did not change that result. Public npm is at 0.4.39."
     },
     {
       "id": "deploy",

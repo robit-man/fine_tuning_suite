@@ -7,6 +7,7 @@ REFERENCE_ROUTES = {
     "real_time_speech": ("eleven_v4_turbo", "websocket", "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"),
 }
 OUTPUT_FORMAT = "pcm_24000"
+COMPACT_REFERENCE_INPUT = "compact-inline-cues-v1"
 
 
 def directed_line(case):
@@ -20,9 +21,15 @@ def directed_line(case):
     return case["text"], direction
 
 
-def reference_text(case):
+def reference_text(case, *, compact=False):
     text, direction = directed_line(case)
     cues = case.get("reference_cues")
+    if compact and cues == {}:
+        return text
+    if compact and (not isinstance(cues, dict) or any(
+            not isinstance(tag, str) or re.fullmatch(r"[a-z][a-z -]{0,31}", tag) is None
+            for tag in cues.values())):
+        raise ValueError("Register compact delivery tags explicitly for each provider request")
     if cues is None:
         return f"[{direction}] {text}"
     if (not isinstance(cues, dict) or not cues
@@ -51,13 +58,22 @@ def reference_requests(registration, registration_pin, route):
     model, transport, endpoint = REFERENCE_ROUTES[route]
     if registration["reference_models"][route] != model:
         raise ValueError("reference capture requires the registered route and model")
+    encoding = registration.get("reference_input")
+    if encoding is not None and encoding != COMPACT_REFERENCE_INPUT:
+        raise ValueError("Unknown provider request encoding")
     requests = []
     for key, case in registration["cases"].items():
-        requests.append({"case": key, "text": case["text"],
-                         "payload": {"text": reference_text(case), "model_id": model,
-                                     "language_code": registration["language"]}})
-    return {"registration_sha256": registration_pin, "route": route, "model_id": model,
+        request = {"case": key, "text": case["text"],
+                   "payload": {"text": reference_text(case, compact=encoding is not None), "model_id": model,
+                               "language_code": registration["language"]}}
+        if encoding is not None and case.get("target_pronunciation"):
+            request["blocked_reason"] = "Register equivalent explicit pronunciation controls on both routes"
+        requests.append(request)
+    plan = {"registration_sha256": registration_pin, "route": route, "model_id": model,
             "output_format": OUTPUT_FORMAT, "transport": transport, "endpoint": endpoint, "requests": requests}
+    if encoding is not None:
+        plan["reference_input"] = encoding
+    return plan
 
 
 def phosphor_requests(registration, registration_pin, route):

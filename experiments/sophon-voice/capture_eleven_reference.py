@@ -157,6 +157,9 @@ def capture(plan, voice, out, key, *, resume=False, cases=None):
     if cases is not None and (not cases or len(set(cases)) != len(cases) or set(cases) - registered):
         raise ValueError("reference case subset must contain unique registered cases")
     selected = registered if cases is None else set(cases)
+    blocked = [item["case"] for item in plan["requests"] if item["case"] in selected and item.get("blocked_reason")]
+    if blocked:
+        raise ValueError(f"Provider pronunciation controls are pending for {', '.join(blocked)}")
     if not resume:
         out.mkdir(mode=0o700)
     with (out / ".capture.lock").open("a") as lock:
@@ -204,7 +207,8 @@ def capture_locked(plan, voice, out, key, resume, selected):
     if not resume:
         write_index(path, index)
     workflow = f"phosphor-voice-reference-{plan['route']}-{out.name}"
-    observatory = {"curriculum": "phosphor-voice", "stage": "parity-matched-provider-reference-capture", "kind": "eval",
+    stage = "parity-matched-provider-input-repair" if plan.get("reference_input") else "parity-matched-provider-reference-capture"
+    observatory = {"curriculum": "phosphor-voice", "stage": stage, "kind": "eval",
                    "title": f"Capture {plan['model_id']} listening references", "total": total,
                    "unit": "attempts", "resources": [f"path:{out.resolve()}"]}
     opener = build_opener(NoRedirect())

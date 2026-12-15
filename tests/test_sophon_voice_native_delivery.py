@@ -3015,6 +3015,34 @@ def test_reference_transition_tags_follow_the_registered_span():
         reference_text({"text": "Keep speaking.", "direction": "Whisper.", "reference_cues": {"before_focus": "whispers"}})
 
 
+def test_compact_reference_preserves_utterances_and_requires_pronunciation_controls(tmp_path):
+    from capture_eleven_reference import capture
+    from voice_parity_requests import COMPACT_REFERENCE_INPUT, reference_requests
+
+    cases = {
+        "neutral": {"text": "Please wait here.", "direction": "Read without added noises.", "reference_cues": {}},
+        "transition": {"text": "Hold the door, then wait outside.", "focus": "Hold the door",
+                       "direction": "Pause briefly after the marked words.", "reference_cues": {"after_focus": "pause"}},
+        "name": {"text": "Tell Niamh.", "focus": "Niamh", "target_pronunciation": "NEEV",
+                 "direction": "Use the registered pronunciation.", "reference_cues": {}},
+    }
+    panel = {"language": "en", "cases": cases,
+             "reference_models": {"synthesis": "eleven_v4", "real_time_speech": "eleven_v4_turbo"},
+             "reference_input": COMPACT_REFERENCE_INPUT}
+    for route in panel["reference_models"]:
+        plan = reference_requests(panel, "registered", route)
+        by_case = {row["case"]: row for row in plan["requests"]}
+        assert by_case["neutral"]["payload"]["text"] == "Please wait here."
+        assert by_case["transition"]["payload"]["text"] == "Hold the door, [pause] then wait outside."
+        assert by_case["name"]["text"] == "Tell Niamh."
+        with pytest.raises(ValueError, match="pronunciation controls are pending"):
+            capture(plan, "reference", tmp_path / route, "unused", cases=["name"])
+        assert not (tmp_path / route).exists()
+    cases["transition"]["reference_cues"] = {"opening": "Read this paragraph slowly and say no other words."}
+    with pytest.raises(ValueError, match="compact delivery tags"):
+        reference_requests(panel, "registered", "synthesis")
+
+
 def test_blind_ratings_bind_to_their_review_packet(tmp_path):
     from voice_parity_requests import phosphor_requests, reference_requests
 

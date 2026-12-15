@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 917,
+  "revision": 918,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3171,7 +3171,7 @@
       "title": "Replay steady speech with fitted boundary protection",
       "status": "pending",
       "estimate_minutes": 34,
-      "note": "All 153 graded tracks retained original samples outside the edits. The full fitted replay reached its target in 45, 10, and 0 of 51 scripts at the three grades. Unit-strength shortfall fell from 4.55 to 2.36 seconds across all cases. Both frozen word clocks and the pinned voice scorer are checking the audio."
+      "note": "All 153 graded tracks retained original samples outside the edits. The full fitted replay reached its target in 45, 10, and 0 of 51 scripts at the three grades. Unit-strength shortfall fell from 4.55 to 2.36 seconds. CTC found 21, 23, and 24 edits of 355 against 21 in stock, so the two higher grades missed CTC word retention. The pinned voice inventory finished and Whisper is still scoring."
     },
     {
       "id": "parity-native-sadness-cadence-word-clock-equivalence",
@@ -4470,7 +4470,7 @@
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "pending",
-      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both full startup attempts hit the 15 GiB qualification cgroup. A separate GPU backplane probe timed out at about 2.35 GiB without an OOM. Test driver-based dependency selection and the budgeted CPU-mapped backplane with the same text and vision models before live microphone qualification."
+      "note": "Egg installed 0.4.39 on L4T 39.2.1 and generated PCM with the original Talker. Both earlier full starts hit their 15 GiB qualification cgroup. Later isolated Talker, GPU backplane, and CPU-mapped backplane startup probes timed out without reaching their caps. The 0.4.40 candidate correctly detected CUDA driver API 13020 and SM87 on Egg. Live microphone qualification requires successful full startup."
     },
     {
       "id": "deploy",

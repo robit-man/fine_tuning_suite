@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 866,
+  "revision": 867,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2975,6 +2975,12 @@
       "title": "Verify exact words and acoustic contrasts in the expanded fitting corpus",
       "status": "running",
       "note": "CTC finished all 240 recordings. Exact neutral-and-direction pairs number 32 anger, 33 happiness, 33 sadness and 30 surprise out of 48 each. These are upper bounds on admission. Whisper is checking all 240 recordings before any pair becomes a fitting target."
+    },
+    {
+      "id": "parity-native-four-affect-expansion-targets",
+      "title": "Measure calibrated effort on the admitted new fitting recordings",
+      "status": "waiting",
+      "note": "After both source word checks finish, bind the original waveform measurements for every admitted new pair to the same calibrated effort readout. Retain all 75 previous fitting pairs. The fresh optimizer audio stays closed."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

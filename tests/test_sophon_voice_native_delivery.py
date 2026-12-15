@@ -1739,6 +1739,53 @@ def test_esd_effort_expansion_assigns_unique_scripts_across_reader_roles():
         allocate_scripts({slot: ["shared"] for slot in choices})
 
 
+def test_expanded_effort_measurement_retains_only_fitting_targets(tmp_path, monkeypatch):
+    import torch
+    import prepare_expanded_esd_effort_targets as targets
+
+    def store(path, value):
+        path.write_text(json.dumps(value))
+        return {"path": str(path), "sha256": digest(path)}
+
+    run, expanded = tmp_path / "previous", tmp_path / "expanded"
+    (run / "plan").mkdir(parents=True)
+    (expanded / "pcm").mkdir(parents=True)
+    store(expanded / "optimizer-registration.json", {"metadata_only": True})
+    calibration = store(run / "calibration.json", {
+        "features": ["test"], "accepted_for_native_gradient_preflight": True, "coefficients": [1.],
+    })
+    baseline = {"case": "old", "split": "train", "style": "happiness", "script_sha256": "old-text",
+                "actor": "fit-reader", "waveform_effort_delta_db": 1.0}
+    old = store(run / "targets.json", {"calibration_sha256": calibration["sha256"],
+                                      "rows": [baseline, baseline | {"case": "held", "split": "validation"}]})
+    plan = store(run / "plan/search.json", {
+        "inputs": {"calibration": calibration, "targets": old}, "styles": ["happiness"],
+        "cases": [{"id": "old"}],
+    })
+    takes = {}
+    for style, value in (("neutral", 4), ("happiness", 7)):
+        path = expanded / "pcm" / f"{style}.wav"
+        path.write_bytes(bytes([value]))
+        takes["fresh", style] = {"file": str(path.relative_to(expanded)), "sha256": digest(path),
+                                 "script_sha256": "new-text"}
+    exact = {"ctc_exact": True, "whisper_exact": True}
+    verdict = {"rows": [{"case": "fresh", "reader": "fit-reader", "script_sha256": "new-text", "direction": "happiness",
+                         "neutral_words": exact, "directed_words": exact, "admitted_twin_clock": True}],
+               "summary": {"admitted_pairs": 1}}
+    cases = {"fresh": {"speaker": "fit-reader", "script_sha256": "new-text"}}
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    monkeypatch.setattr(targets, "read_source", lambda *_: (verdict, cases, takes))
+    monkeypatch.setattr(targets, "FEATURES", ["test"])
+    monkeypatch.setattr(targets, "decode", lambda data: data[0])
+    monkeypatch.setattr(targets, "features", lambda value: torch.tensor([value], dtype=torch.float64))
+    out = expanded / "effort.json"
+    targets.prepare(run, plan["sha256"], expanded, "screen-pin", out)
+    result = json.loads(out.read_bytes())
+    assert [row["case"] for row in result["rows"]] == ["old", "fresh-happiness"]
+    assert result["rows"][1]["waveform_effort_delta_db"] == 3.0
+    assert result["held_audio_accessed"] is False
+
+
 def test_native_word_identity_ignores_take_labels_but_preserves_both_recognizer_inputs(tmp_path):
     from compare_native_effort_word_inputs import native_key, recognition_output
 

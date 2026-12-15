@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 861,
+  "revision": 862,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2911,27 +2911,52 @@
     {
       "id": "parity-native-four-affect-mel-interpolated-waveform-probes",
       "title": "Measure smaller native expression updates on original fitting speech",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 19,
-      "note": "Six conditions at 25%, 50% and 75% of two measured directions are frozen across 75 fitting pairs. The complete panel has 550 original Talker waveforms with 325 exact controls verified independently and 225 fresh renders. Both word clocks still apply at every registered strength."
+      "note": "All 550 original Talker waveforms replayed exactly. All 75 neutral pairs matched. The six smaller steps measured 17–19 ordered steps of 45 against 20 for the guarded control and increased unit effort error. No proposal met acoustic admission for the word clocks."
     },
     {
       "id": "parity-native-four-affect-mel-interpolation-optimizer-validation",
       "title": "Check the fixed interpolated condition on 42 held optimizer pairs",
-      "status": "waiting",
-      "note": "Open only when the full fitting review admits a condition. Verify the exact admitted tensors on reader- and script-disjoint speech with all four original checks."
+      "status": "skipped",
+      "note": "No interpolated update qualified for held validation. All 42 pairs stayed closed."
     },
     {
       "id": "parity-native-four-affect-mel-interpolation-development",
       "title": "Evaluate the admitted interpolated condition on independent development speech",
-      "status": "waiting",
-      "note": "Open only when the exact fitting winner passes all held optimizer checks."
+      "status": "skipped",
+      "note": "The fitting decision did not release a candidate to independent development."
     },
     {
       "id": "parity-native-four-affect-mel-interpolation-reserve",
       "title": "Check the admitted interpolated condition on independent reserve speech",
+      "status": "skipped",
+      "note": "The independent reserve stayed closed."
+    },
+    {
+      "id": "parity-native-four-affect-mel-damped-waveform-probes",
+      "title": "Preserve unit effort while damping the strongest cue response",
       "status": "waiting",
-      "note": "Open only after the exact condition passes independent development. Keep the provider, listener and deployed speech requirements separate."
+      "estimate_minutes": 17,
+      "note": "Four continuous curvature adjustments retain the measured unit-strength happiness condition and damp the upper response toward the guard. The frozen panel has 75 fitting pairs and 460 original Talker waveforms, including 325 controls verified in two archives and 135 fresh renders. Preserve the exact neutral and both word gates."
+    },
+    {
+      "id": "parity-native-four-affect-mel-damped-optimizer-validation",
+      "title": "Verify the fixed damped curve on 42 held optimizer pairs",
+      "status": "waiting",
+      "note": "Open only when emitted effort, exact neutral and both word clocks admit the same fitting condition."
+    },
+    {
+      "id": "parity-native-four-affect-mel-damped-development",
+      "title": "Evaluate the admitted damped curve on independent development speech",
+      "status": "waiting",
+      "note": "The exact condition must pass every held optimizer check."
+    },
+    {
+      "id": "parity-native-four-affect-mel-damped-reserve",
+      "title": "Confirm the same damped curve on independent reserve speech",
+      "status": "waiting",
+      "note": "The independent development decision must pass on the exact same checkpoint before reserve opens."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

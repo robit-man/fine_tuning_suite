@@ -269,6 +269,23 @@ def test_joint_held_plan_preserves_guarded_rows_and_selects_only_fitting_winners
     assert observed["validation"]["fitting_decision_sha256"] == joint.digest(output / "fitting-selection.json")
 
 
+def test_effort_upper_damping_preserves_unit_and_contracts_only_the_upper_difference():
+    import torch
+    from prepare_native_effort_upper_damping import damp_curve
+    from training_suite.training.sophon_voice.affect_strength import apply_strength
+
+    guarded = torch.tensor([.25, -.125]), torch.tensor([.5, .125])
+    parent = torch.tensor([.5, .125]), torch.tensor([.25, -.25])
+    upper = 1.5
+    guarded_upper = apply_strength(guarded[0], upper, guarded[1])
+    parent_upper = apply_strength(parent[0], upper, parent[1])
+    for amount in (.25, .5, .75, 1.):
+        unit, curve = damp_curve(guarded, parent, upper, amount)
+        assert torch.equal(apply_strength(unit, 1., curve), parent[0])
+        assert torch.equal(apply_strength(unit, 0., curve), torch.zeros_like(unit))
+        torch.testing.assert_close(apply_strength(unit, upper, curve), parent_upper.lerp(guarded_upper, amount))
+
+
 def test_effort_interpolation_uses_complete_near_miss_directions():
     from prepare_native_effort_interpolation import CLOCK_FILES, near_directions
     from search_native_effort import SELECTION, STRENGTHS

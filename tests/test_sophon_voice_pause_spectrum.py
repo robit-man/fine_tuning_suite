@@ -312,3 +312,127 @@ def test_parallel_fits_have_identical_calibration_and_export(tmp_path):
     b, other = fit_export(plan, x, masks, x[:, 0] > 0, tmp_path, "second", 5)
     assert pin == other and calibrate(a, masks) == calibrate(b, masks)
     np.testing.assert_array_equal(a, b)
+
+
+def test_distance_and_protection_at_recording_edges():
+    from audit_pause_events import distance
+    from audit_pause_flags import covered
+    from fit_pause_phase import importance
+
+    speech = covered(8, [{"start_s": 0.02, "end_s": 0.04}, {"start_s": 0.14, "end_s": 0.16}])
+    assert speech.tolist() == [False, True, False, False, False, False, False, True]
+    dist = distance(speech)
+    assert dist.tolist() == [1, 0, 1, 2, 3, 2, 1, 0]
+    assert distance(np.zeros(4, bool)).tolist() == [4] * 4
+    weight = importance({"gap": ~speech, "distance": dist})
+    assert weight.tolist() == [0.25, 1.0, 0.25, 0.5, 0.75, 0.5, 0.25, 1.0]
+
+
+def test_phone_activity_uses_emission_clock_and_fails_if_it_ends_early():
+    from audit_pause_flags import phones
+
+    spec = {"input_rate": 16000, "input_stride": 320, "input_receptive_field": 321, "blank_id": 0}
+    posterior = np.tile([1.0, 0.0], (10, 1))
+    posterior[5] = [0.1, 0.9]
+    y = phones(posterior, spec, 10)
+    assert y[0] == 0 and y[4] == pytest.approx(0.9) and y[8] == 0
+    with pytest.raises(ValueError, match="Incomplete"):
+        phones(posterior, spec, 16)
+
+
+def test_frame_phase_requires_no_later_advance_or_mel():
+    from types import SimpleNamespace
+
+    from fit_pause_phase import features, matrix
+
+    def transcript(last):
+        return {
+            "id": "x",
+            "text_alignment": {"token_ids": [0, 1, 2], "pre_step_cursors": [0, 0, 1, 2]},
+            "advance_dynamics": [
+                [0, 0, 0, 0, 0, 0.2, 0, 0],
+                [1, 0, 0.2, 0, 0, 1.0, 0, 0],
+                [2, 1, 1.0, 0, 0, 2.0, 0, 0],
+                [3, 2, 2.0, 0, 0, last, 0, 0],
+            ],
+        }
+
+    vocab = SimpleNamespace(decode=lambda ids, **k: ["Listen", ",", "carefully"][ids[0]])
+    data = np.random.default_rng(86).normal(size=(80, 32))
+    original = features(data, data, [16, 24, 32], transcript(3.0), vocab)
+    early = features(data[:, :24], data[:, :24], [16, 24], transcript(2.0), vocab)
+    np.testing.assert_array_equal(original[:24], early)
+    with pytest.raises(ValueError, match="closed"):
+        matrix({}, "held")
+
+
+def test_no_in_sample_selection_for_acoustic_fit():
+    from pause_selection import PhaseDetector, by_script
+
+    rows = [{"id": "x", "frames": 2}, {"id": "y", "frames": 1}]
+    prob = np.array([0.3, 0.4, 0.5])
+    masks = by_script(rows, prob, 0.4)
+    assert not masks["x"].any() and masks["y"].all()
+    model = PhaseDetector.__new__(PhaseDetector)
+    model.training = masks
+    assert model.select({}, rows[0], training=True) is masks["x"]
+    with pytest.raises(ValueError, match="out-of-fold"):
+        model.select({}, rows[0])
+    for bad in (prob[:-1], np.array([0.3, np.nan, 0.5])):
+        with pytest.raises(ValueError):
+            by_script(rows, bad, 0.4)
+    with pytest.raises(ValueError, match="schedule"):
+        by_script([rows[0], rows[0]], np.zeros(4), 0.5)
+
+
+def test_loudest_frame_can_move_without_the_peak_getting_quieter():
+    from score_pause_spectrum import event_levels
+
+    data = {
+        "target": np.ones(5, bool),
+        "utterance": np.array([0, 0, 1, 1, 2]),
+        "sites": np.zeros(5),
+        "original_low": np.array([-35, -41, -34, -37, -33]),
+        "corrected_low": np.array([-55, -35, -42, -41, -29]),
+    }
+    result = event_levels(data)
+    assert result["quieter_peaks"] == 1 and result["louder_peaks"] == 1
+    assert np.isfinite(result["power_drop_db"])
+    assert event_levels({**data, "target": np.zeros(5, bool)})["power_drop_db"] is None
+
+
+def test_phase_report_checks_both_new_coverage_limits(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice/presentation"))
+    from pause_spectrum_report import verify_checks
+
+    detect = {
+        "sites": 6,
+        "found": 3,
+        "targets": 20,
+        "correct": 5,
+        "speech": {"hits": 1, "frames": 1000},
+        "outside": {"hits": 5, "frames": 1000},
+        "checks": {"coverage": True, "speech": True, "outside": True, "frame_coverage": True},
+    }
+    scores = {
+        "target_sites": 6,
+        "target_frames": 20,
+        "selected_targets": 5,
+        "selection_drop_db": 7,
+        "improved_sites": 3,
+        "speech_absolute_p99_db": 0.8,
+        "worst_active_loss_db": 5,
+        "passes": True,
+        "checks": {
+            **detect["checks"],
+            "lower_low_band": True,
+            "improved_sites": True,
+            "speech_p99": True,
+            "active_speech": True,
+        },
+    }
+    assert all(verify_checks(detect, scores, broad=True).values())
+    with pytest.raises(ValueError):
+        verify_checks({**detect, "targets": 21}, {**scores, "target_frames": 21}, broad=True)
+    with pytest.raises(ValueError):
+        verify_checks(detect, {**scores, "improved_sites": 2}, broad=True)

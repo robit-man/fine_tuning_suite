@@ -13,12 +13,17 @@ from training_suite.sophon_speech import MARKUP
 ARMS = {"stock": "Original Talker", "low": "Lowest three bands", "wide": "Lowest eight bands"}
 
 
-def verify_checks(detection, scores):
+def verify_checks(detection, scores, *, broad=False):
+    minimum = 0.5 if broad else 0.25
     checks = {
         "speech": detection["speech"]["hits"] / detection["speech"]["frames"] <= 0.001,
         "outside": detection["outside"]["hits"] / detection["outside"]["frames"] <= 0.005,
-        "coverage": detection["found"] >= 0.25 * detection["sites"] > 0,
+        "coverage": detection["found"] >= minimum * detection["sites"] > 0,
     }
+    if broad:
+        if scores["target_frames"] != detection["targets"]:
+            raise ValueError("Changed frame denominator")
+        checks["frame_coverage"] = detection["correct"] >= 0.25 * detection["targets"] > 0
     if detection["checks"] != checks:
         raise ValueError("Detector decision disagrees with counts")
     if scores["target_sites"] != detection["sites"] or scores["selected_targets"] != detection["correct"]:
@@ -26,7 +31,7 @@ def verify_checks(detection, scores):
     drop = scores["selection_drop_db"]
     checks.update(
         lower_low_band=drop is not None and drop >= 6,
-        improved_sites=scores["improved_sites"] >= 0.25 * scores["target_sites"] > 0,
+        improved_sites=scores["improved_sites"] >= minimum * scores["target_sites"] > 0,
         speech_p99=scores["speech_absolute_p99_db"] <= 1,
         active_speech=scores["worst_active_loss_db"] <= 6,
     )
@@ -48,7 +53,7 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
     fit = read("fit", "fit/fit.json", "Pause models", score["fit_sha256"])
     rec = read("schedule", split + "/recognition.json", "Word clock inputs", recognition_pin)
     if (
-        plan["kind"] != "pause_spectrum_v1"
+        plan["kind"] not in ("pause_spectrum_v1", "pause_spectrum_v2")
         or plan["primary"] != "low"
         or plan["arms"] != ["stock", "zero", "low", "wide"]
         or plan["arms"] != renders["arms"]
@@ -71,6 +76,16 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
         if not val["passes"] or val["split"] != "validation" or val["fit_sha256"] != score["fit_sha256"]:
             raise ValueError("Missing validation")
 
+    broad = plan["kind"] == "pause_spectrum_v2"
+    if broad:
+        fitted = read("detector", "phase/fit.json", "Frozen weighted detector", plan["detector_fit"])
+        registered = read("registration", "phase-plan.json", "Detector comparison", plan["detector_plan"])
+        if (
+            not fitted["passes"]
+            or fitted["plan_sha256"] != plan["detector_plan"]
+            or registered["primary"] != "distance"
+        ):
+            raise ValueError("Unqualified detector")
     words = {}
     for arm, label in ARMS.items():
         evidence = read(arm, f"{split}/native-{arm}/content-score.json", label + " word clocks", pins[arm])
@@ -142,7 +157,7 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
     }
     metrics = []
     for arm in ("low", "wide"):
-        checks = verify_checks(score["detection"], score["arms"][arm])
+        checks = verify_checks(score["detection"], score["arms"][arm], broad=broad)
         tables = compare(words["stock"], words[arm])
         if set(tables) != {"en-cues-ctc", "en-cues-whisper"} or any(r["takes"] != 32 for r in tables.values()):
             raise ValueError("Incomplete word panel")
@@ -174,10 +189,10 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
             "group": ARMS[arm],
             "name": "Acoustics and word retention",
             "candidate": measure("passed", "total", "summary"),
-            "detail": "Seven acoustic checks and two additional content checks.",
+            "detail": f"{len(checks) - 2} acoustic checks and two additional content checks.",
         }
         if arm == "low":
-            main["gate"] = {"operator": "=", "target": 1, "display": "All nine checks"}
+            main["gate"] = {"operator": "=", "target": 1, "display": f"All {len(checks)} checks"}
         metrics.append(main)
         for key, title, denom, detail in (
             (
@@ -212,6 +227,36 @@ def prepare(root, split, decision_pin, recognition_pin, pins, date, hardware):
                     "candidate": measure(key, denom) if score["arms"][arm][key] is not None else None,
                 }
             )
+        if "quieter_peaks" in score["arms"][arm]:
+            for k, title, denominator, detail in (
+                (
+                    "quieter_peaks",
+                    "Quieter peaks",
+                    "target_sites",
+                    "The maximum across all eligible frames in the pause fell at least 3 dB.",
+                ),
+                (
+                    "louder_peaks",
+                    "Louder peaks",
+                    "target_sites",
+                    "The maximum across all eligible frames rose at least 3 dB.",
+                ),
+                (
+                    "power_drop_db",
+                    "Total power reduction",
+                    None,
+                    "Ratio of summed linear power over all eligible target frames.",
+                ),
+            ):
+                metrics.append(
+                    {
+                        "group": ARMS[arm],
+                        "name": title,
+                        "detail": detail,
+                        "unit": "" if denominator else "dB",
+                        "candidate": measure(k, denominator) if score["arms"][arm][k] is not None else None,
+                    }
+                )
         for clock, label in (("ctc", "CTC"), ("whisper", "Whisper")):
             key = "en-cues-" + clock
             prefix = "words/" + key + "/"

@@ -12,7 +12,31 @@ from fit_pause_cursor import rows_for
 from fit_pause_spectrum import detector, select
 
 
-def quantify(frames, detected):
+def event_levels(frames):
+    """Compare the loudest eligible frame per site and total low-band power, including misses."""
+    idx = np.flatnonzero(frames["target"])
+    if not len(idx):
+        return {"quieter_peaks": 0, "louder_peaks": 0, "power_drop_db": None}
+    raw = frames["original_low"][idx]
+    new = frames["corrected_low"][idx]
+    identifiers = np.column_stack((frames["utterance"][idx], frames["sites"][idx]))
+    _, groups = np.unique(identifiers, axis=0, return_inverse=True)
+    groups = groups.reshape(-1)
+
+    def peaks(values):
+        maxima = np.full(int(groups.max()) + 1, -np.inf)
+        np.maximum.at(maxima, groups, values)
+        return maxima
+
+    drop = peaks(raw) - peaks(new)
+    return {
+        "quieter_peaks": int((drop >= 3).sum()),
+        "louder_peaks": int((drop <= -3).sum()),
+        "power_drop_db": float(10 * np.log10(np.sum(10.0 ** (raw / 10)) / np.sum(10.0 ** (new / 10)))),
+    }
+
+
+def quantify(frames, detected, *, broad=False):
     target = frames["target"]
     focus = target & frames["mask"]
     speech = frames["speech"]
@@ -36,11 +60,12 @@ def quantify(frames, detected):
     checks = {
         **detected["checks"],
         "lower_low_band": changed is not None and changed >= 6,
-        "improved_sites": all_targets > 0 and better >= 0.25 * all_targets,
+        "improved_sites": all_targets > 0 and better >= (0.5 if broad else 0.25) * all_targets,
         "speech_p99": p99 <= 1,
         "active_speech": worst <= 6,
     }
     return {
+        **event_levels(frames),
         "target_sites": all_targets,
         "improved_sites": better,
         "selected_targets": int(focus.sum()),
@@ -142,9 +167,21 @@ def run(args):
         print(f"{ix + 1}/{len(rows)} {key}", flush=True)
     frames = {k: np.concatenate([b[k] for b in batches]) for k in batches[0]}
     detected = report(frames["mask"], 0.5, frames)
+    broad = plan["kind"] == "pause_spectrum_v2"
+    if broad:
+        if args.split == "validation":
+            expected = det.expected["validation"]
+            if any(detected[k] != v for k, v in expected.items() if k != "checks"):
+                raise ValueError("Different detector evaluation")
+        detected["checks"].update(
+            coverage=detected["found"] >= 0.5 * detected["sites"] > 0,
+            frame_coverage=detected["correct"] >= 0.25 * detected["targets"] > 0,
+        )
     arms = {
         arm: quantify(
-            {**frames, "corrected_low": frames[arm + "_low"], "corrected_speech": frames[arm + "_speech"]}, detected
+            {**frames, "corrected_low": frames[arm + "_low"], "corrected_speech": frames[arm + "_speech"]},
+            detected,
+            broad=broad,
         )
         for arm in plan["channels"]
     }

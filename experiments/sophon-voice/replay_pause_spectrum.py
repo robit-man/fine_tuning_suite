@@ -21,6 +21,8 @@ from training_suite.training.sophon_voice.latent_targets import _wav, replay_lat
 
 
 def checked_mask(clip, row, det):
+    if isinstance(det, fit_pause_spectrum.PhaseDetector):
+        return det.select(clip, row, verify=True)
     # Verify every prefix was sufficient before any audio is rendered, independently of labels.
     observed = {name: clip[name] for name in ("mel", "features")}
     full = inputs(observed, row, det[0], True)

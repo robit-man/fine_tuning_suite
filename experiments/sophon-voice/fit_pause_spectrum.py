@@ -13,6 +13,7 @@ from fit_opening_acoustics import engine_for
 from fit_opening_codes import reserve_device
 from fit_pause_context import evidence, reference
 from fit_pause_cursor import inputs, predict, rows_for, tokenizer_for
+from pause_selection import PhaseDetector
 from safetensors.torch import save_file
 from torch import nn
 from torch.nn import functional as F
@@ -49,6 +50,8 @@ class PauseSpectrum(nn.Module):
 
 
 def detector(root, plan):
+    if plan["kind"] == "pause_spectrum_v2":
+        return PhaseDetector(root, plan)
     cursor = read_pinned(root / "cursor-plan.json", plan["detector_plan"])
     fit = read_pinned(root / "cursor/fit.json", plan["detector_fit"])
     path = root / "cursor/joint.npz"
@@ -69,7 +72,9 @@ def detector(root, plan):
         return tokenizer_for(cursor), dict(f), fit["cutoffs"]["joint"]
 
 
-def select(clip, row, det):
+def select(clip, row, det, *, training=False):
+    if isinstance(det, PhaseDetector):
+        return det.select(clip, row, training=training)
     tokenizer, state, threshold = det
     return predict(state, inputs(clip, row, tokenizer, True)) > threshold
 
@@ -163,7 +168,7 @@ def collect(engine, core, plan, split, det):
     for i, record in enumerate(evidence(plan, split), 1):
         clip, wave = read_clip(Path(plan["capture"]), record)
         row = rows[record["id"]]
-        active = select(clip, row, det)
+        active = select(clip, row, det, training=split == "train")
         ref = reference(clip, wave)
         chunks = training_windows(engine, core, clip, wave, row, active, ref)
         pooled.extend(chunks)
@@ -172,6 +177,10 @@ def collect(engine, core, plan, split, det):
     packed = tuple(torch.stack(values).cuda() for values in zip(*pooled, strict=True))
     if len(packed) != 6 or not active_sites or int(packed[3].sum()) != active_sites:
         raise ValueError("Missing registered target frames")
+    if isinstance(det, PhaseDetector):
+        expected = det.expected["crossfit" if split == "train" else split]
+        if active_sites != expected["correct"]:
+            raise ValueError("Changed target count")
     return packed
 
 

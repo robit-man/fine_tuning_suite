@@ -1,8 +1,12 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
+from fit_graded_lexical_rehearsal import contributing_code_mask
 from score_native_grade_response import compare
 
 
@@ -53,3 +57,14 @@ def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():
     assert scored["ordered_steps"] == 2
     assert scored["additional_word_checks"] == 1
     assert not scored["eligible"]
+
+
+def test_lexical_code_targets_include_projection_context_and_dropped_tokens():
+    def keep65(start, size):
+        return (torch.arange(start, start + size) % 26 != 25).repeat_interleave(2)
+
+    engine = SimpleNamespace(keep65=keep65)
+    projection = SimpleNamespace(conv2=SimpleNamespace(kernel_size=(3,)), pre_lookahead_len=3)
+    mask = contributing_code_mask(engine, projection, (0, 10, 6, 7), "cpu")
+    # The emitted positions are 24, 26 and 27. Position 25 still conditions neighbors.
+    assert mask.nonzero().flatten().tolist() == list(range(22, 31))

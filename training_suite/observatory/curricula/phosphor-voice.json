@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1328,
+  "revision": 1332,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5888,8 +5888,26 @@
     {
       "id": "parity-voice-native-grade-lexical-rehearsal",
       "title": "Fit the graded voice with generated lexical retention supervision",
+      "status": "done",
+      "note": "Completed 196 updates on 21 confirmed code contrasts, 23 retained rehearsals, and 255 voiced word targets in 54 acoustic examples. Code supervision used all 818 contributing position occurrences. Checkpoint and GPU release verified. Receipt graded-lexical-fit.tsTIvR."
+    },
+    {
+      "id": "parity-voice-native-grade-lexical-held",
+      "title": "Evaluate lexical rehearsal in fresh three-strength native speech",
+      "status": "failed",
+      "note": "42/42 native replay and 21/21 archived control identities. CTC recovered every word. Whisper added one edit at high anger. Ordered 6/21 steps versus the 75% gate. Low endpoint error improved and high endpoint error increased. The checkpoint stays experimental."
+    },
+    {
+      "id": "parity-voice-native-grade-pitch-transfer",
+      "title": "Compare the training pitch predictor with finished speech",
+      "status": "done",
+      "note": "42 exact replays and 36 matched voiced words per learned grade. High-strength median absolute movement was 0.35 semitones in finished audio, 0.43 in the native predictor and 3.26 in the provider reference. Predictor and measured pitch agreed on the sign of 26/29 measurable high-grade changes."
+    },
+    {
+      "id": "parity-voice-native-grade-order-fit",
+      "title": "Train an ordered strength response with lexical retention",
       "status": "planned",
-      "note": "Use the matched training-only examples whose retained hard codes restored both word checks. Preserve continuous delivery targets, and add the 94 verified local word anchors. Fit shared voice parameters and rerun fresh three-strength speech before opening the provider benchmark. The held scripts remain separate."
+      "note": "Use the fitting-only reference trajectories and projection-aware code contrasts. Fit the adjacent strength steps directly with meaningful target movement and continuous acoustic supervision. Keep the same development gates and the separate provider and microphone-to-speaker qualification."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

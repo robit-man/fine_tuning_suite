@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 872,
+  "revision": 873,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3036,9 +3036,8 @@
     {
       "id": "parity-native-four-affect-expansion-fresh-optimizer",
       "title": "Compare the fixed expanded condition on 36 fresh optimizer scripts",
-      "status": "pending",
-      "estimate_minutes": 95,
-      "note": "After a sealed inner pass, compare the original graded baseline and exactly one candidate on all registered human targets. Keep the existing zero, effort, Whisper and CTC gates. The planned window uses previous capture and recognizer rates and depends on the number of distinct conditions. Independent development and reserve remain closed."
+      "status": "failed",
+      "note": "Completed 1,044 exact replays and both 864-clip word checks. Neutral PCM matched in all 144 comparisons. Effort missed for happiness and surprise, and both word guards had regressions. At 150% sadness a five-word item lengthened from 1.88 to 4.80 seconds and accounted for 112 added Whisper edits. The original decision stays sealed and independent development and reserve remain closed."
     },
     {
       "id": "parity-four-affect-mead-mirror-transducer",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 900,
+  "revision": 905,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3127,8 +3127,25 @@
       "id": "parity-native-sadness-transition-replay",
       "title": "Replay native cadence while preserving learned voicing transitions",
       "status": "pending",
-      "estimate_minutes": 20,
-      "note": "Use the original timing mask and ratios with the new transition detector. Apply the same protection to the local and matched-uniform arms. Run all 51 paired cases with exact zero, unchanged durations, and the frozen pronunciation, timing, pause and clone tests. Wait for the compatible brokered slot."
+      "note": "All 51 paired replays finished with exact zero and matched lengths. At 150%, CTC word edits fell from 27 to 21/355 against the prior render, matching original stock. Both lighter strengths added one word edit versus stock. At 100%, CTC pause movement on the same 266 intervals fell from 12.18 to 11.20 ms. All three CAM++ deltas were within the frozen margin. Whisper is still scoring."
+    },
+    {
+      "id": "parity-native-sadness-interval-fit",
+      "title": "Fit duration allocation directly on recognized words and pauses",
+      "status": "failed",
+      "note": "Fitting reduced word-duration error on both clocks for all four omitted readers and preserved the original absolute frame gates. All four folds missed pause improvement. CTC emitted 237 positive-length candidate gaps while Whisper emitted 7 on the same 51 stock clips. The word intervals and physical quiet evidence need separate validation."
+    },
+    {
+      "id": "parity-native-sadness-quiet-interval-fit",
+      "title": "Refit cadence with pauses verified in the original audio",
+      "status": "failed",
+      "note": "Found 121 sustained quiet intervals between words recognized by both clocks. Word-duration accuracy improved for both clocks on all four omitted readers and frame gates held. Only one reader passed the quiet pause improvement. Mean changes to quiet gaps were small compared with recognized boundary movement."
+    },
+    {
+      "id": "parity-native-sadness-pcm-timing-reference",
+      "title": "Separate duration-map errors from vocoder regeneration",
+      "status": "pending",
+      "note": "All 51 fitting cases were retimed from the exact original Talker PCM on CPU. Exact zero and registered output lengths match the native cadence evaluation. Both word clocks are scoring all 255 tracks. The comparison diagnoses time allocation versus vocoder regeneration."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",
@@ -3139,14 +3156,14 @@
     {
       "id": "parity-native-affect-excitation-protected-replay",
       "title": "Verify affect replay with original excitation and protected phonetic transitions",
-      "status": "pending",
-      "note": "All 454 new replays repeated exactly. All 133 zero-strength comparisons matched and all 399 strength comparisons kept their sample count and original Talker frames. Ordered effort improved for all three directions. The completed CTC clock found added word errors at one or more strengths in each direction. Whisper is still scoring the 798 registered clips for the terminal diagnostic and listening edition."
+      "status": "failed",
+      "note": "Both independent clocks completed 798 clips. All 133 zero-strength comparisons matched and all 399 strength comparisons kept their sample count. Every direction added CTC word errors at one or more strengths. Zero directions passed the full pronunciation gate. The scored authenticated report preserves the original audio and all misses."
     },
     {
       "id": "parity-native-affect-protected-optimizer-access",
       "title": "Gate the protected affect control on disjoint optimizer speech",
-      "status": "pending",
-      "note": "The access verifier and evaluator are waiting on the original word-clock seal. The completed CTC clock currently leaves no qualifying direction. The 36 untouched optimizer scripts remain sealed."
+      "status": "skipped",
+      "note": "Both frozen clock receipts are complete and no direction qualified to open the 36 untouched optimizer scripts."
     },
     {
       "id": "parity-native-affect-character-aligned-fit",
@@ -3164,7 +3181,7 @@
       "id": "parity-native-affect-spectral-envelope-replay",
       "title": "Replay broad spectral affect on original Talker frames",
       "status": "pending",
-      "note": "All 454 new replays completed exactly. All 133 zero comparisons matched and sample lengths held at all three strengths. Ordered effort improved from 78/144 to 93/144 for anger, from 69/129 to 87/129 for happiness, and from 76/126 to 103/126 for surprise. Both registered CPU word clocks are scoring the 798 original guarded and envelope recordings."
+      "note": "All 454 new replays completed exactly. All 133 zero comparisons matched and sample lengths held. Ordered effort improved for all three directions. The completed 798-clip CTC comparison found added word errors for each direction. Whisper continues on the original clips for the final scored report."
     },
     {
       "id": "parity-native-affect-spectral-envelope-identity",

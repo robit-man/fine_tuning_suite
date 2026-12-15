@@ -201,6 +201,42 @@ def test_cadence_transition_predictions_are_stable_when_new_mel_frames_arrive():
         np.testing.assert_array_equal(transition_mask(mel[:, :length], profile), result[:length])
 
 
+def test_cadence_interval_fit_accounts_for_partial_frames_and_sustained_quiet():
+    pytest.importorskip("scipy")
+    from fit_native_cadence_intervals import interval_weights, quiet_gap_intervals
+
+    contributions = interval_weights([(.01, .05), (.06, .08), (-.01, .021)], 3)
+    np.testing.assert_allclose(contributions, [[.01, .02, .01], [0., 0., 0.], [.02, .001, 0.]])
+    np.testing.assert_allclose(contributions @ np.array([.25, .5, 1.]), [.0225, 0., .0055])
+
+    sample_ends = np.arange(1, 10) * 240
+    quiet = np.array([True, True, True, True, False, True, False, True, True])
+    result = quiet_gap_intervals([(.01, .07), (.07, .09)], sample_ends, quiet)
+    np.testing.assert_allclose(result, [[.01, .04]])
+
+
+def test_cadence_pcm_reference_keeps_zero_exact_and_preserves_a_sustained_pitch():
+    pytest.importorskip("scipy")
+    from render_native_cadence_pcm_reference import HOP, retime_pcm
+
+    frames = 30
+    frequency = 200.
+    time = np.arange(frames * HOP) / 24000.
+    pcm = np.rint(7000. * np.sin(2. * np.pi * frequency * time)).astype(np.int16)
+    edges = np.arange(frames + 1) * HOP
+    assert retime_pcm(pcm, edges, edges, len(pcm)) is pcm
+
+    warped_edges = edges.astype(np.float64)
+    warped_edges[10:21] += np.linspace(0., 4. * HOP, 11)
+    warped_edges[21:] += 4 * HOP
+    result = retime_pcm(pcm, edges, warped_edges, 34 * HOP)
+    assert result.shape == (34 * HOP,) and result.dtype == np.int16
+    body = result[4 * HOP:-4 * HOP].astype(np.float64)
+    spectrum = abs(np.fft.rfft(body * np.hanning(len(body))))
+    dominant = np.fft.rfftfreq(len(body), 1 / 24000.)[np.argmax(spectrum)]
+    assert abs(dominant - frequency) < 3.
+
+
 def test_voiced_affect_preserves_neutral_excitation_and_transition_frames():
     torch = pytest.importorskip("torch")
     from fit_fixed_effort_decoder import BANDS, KNOTS

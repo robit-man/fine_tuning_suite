@@ -57,6 +57,42 @@ def test_fixed_decoder_preserves_gain_and_stitches_native_packet_prefixes():
     assert torch.equal(output.mel_cum[0], stock)
 
 
+def test_affect_character_alignment_pairs_nonuniform_word_timing():
+    torch = pytest.importorskip("torch")
+    from fit_character_aligned_affect import matched_word_clocks, paired_targets
+
+    span = {"word": "at", "start_s": .02, "end_s": .38, "posterior_mean": .98}
+
+    def clock(first, second, glyph="T"):
+        return {"word_spans": [span], "character_spans": [
+            {"character": "A", "start_s": first - .01, "end_s": first + .01, "posterior_peak": .99},
+            {"character": glyph, "start_s": second - .01, "end_s": second + .01, "posterior_peak": .99},
+        ]}
+
+    clocks = [clock(.10, .26), clock(.10, .26), clock(.20, .30)]
+    anchors = matched_word_clocks("at", [span] * 3, clocks)
+    np.testing.assert_allclose(anchors[2], [.02, .20, .30, .38])
+    signal = torch.linspace(0., 1., 80)[:, None] * torch.arange(20)
+    native, targets, count = paired_targets(signal, signal, signal, ["at"], clocks)
+    assert count == 1 and native.shape[-1] == targets["anchored"].shape[0]
+    assert targets["anchored"].abs().max() > 0
+    assert torch.count_nonzero(targets["relative"]) == 0
+    invalid = [*clocks[:2], clock(.20, .30, "S")]
+    assert matched_word_clocks("at", [span] * 3, invalid) is None
+
+
+def test_affect_spectral_envelope_preserves_only_broad_modes():
+    torch = pytest.importorskip("torch")
+    from fit_character_aligned_affect import KNOTS, smooth_envelope
+
+    position = (torch.arange(KNOTS, dtype=torch.float64) + .5) * (torch.pi / KNOTS)
+    broad = position.cos() + (2 * position).cos()
+    fine = (7 * position).cos()
+    projected = smooth_envelope(torch.stack((broad + fine + 1., fine)))
+    torch.testing.assert_close(projected[0], broad)
+    torch.testing.assert_close(projected[1], torch.zeros_like(fine))
+
+
 def test_fixed_decoder_optimizer_opens_only_the_pinned_protected_fit(tmp_path, monkeypatch):
     pytest.importorskip("torch")
     import evaluate_fixed_effort_optimizer as optimizer

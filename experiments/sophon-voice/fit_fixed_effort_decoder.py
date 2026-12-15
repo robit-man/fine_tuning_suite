@@ -124,7 +124,7 @@ def errors(rows, weights=None):
     return sum(values) / len(values)
 
 
-def fit(rows):
+def fit(rows, solve=ridge):
     folds = {}
     for actor in sorted({row["actor"] for row in rows}):
         training = [row for row in rows if row["actor"] != actor]
@@ -132,15 +132,15 @@ def fit(rows):
         if not training or {row["script_sha256"] for row in training} & {row["script_sha256"] for row in validation}:
             raise ValueError("Each receiver fold must omit its readers and transcript groups")
         folds[actor] = {"fit_pairs": len(training), "omitted_pairs": len(validation), "neutral": errors(validation),
-                        "constant": errors(validation, ridge(training, False)),
-                        "contextual": errors(validation, ridge(training, True))}
+                        "constant": errors(validation, solve(training, False)),
+                        "contextual": errors(validation, solve(training, True))}
     methods = [name for name in ("constant", "contextual")
                if all(fold[name] < fold["neutral"] for fold in folds.values())]
     selected = min(methods, key=lambda name: sum(fold[name] for fold in folds.values()), default=None)
-    return folds, selected, ridge(rows, selected == "contextual") if selected else None
+    return folds, selected, solve(rows, selected == "contextual") if selected else None
 
 
-def run(args):
+def run(args, *, pair_targets=same_words, fit_style=fit, alignment="relative-word", residual="full-band"):
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
         raise ValueError("Use explicit CPU scope for fixed decoder fitting")
     torch.set_num_threads(2)
@@ -184,8 +184,8 @@ def run(args):
     for number, row in enumerate(registered["pairs"], 1):
         roles = [row[key] for key in ("native", "neutral", "directed")]
         reference = words(catalog[roles[0]]["annotation"])
-        mel, target, count = same_words(stock(row["anchor"]), human(roles[1]), human(roles[2]),
-                                        reference, [clocks[key] for key in roles])
+        mel, target, count = pair_targets(stock(row["anchor"]), human(roles[1]), human(roles[2]),
+                                          reference, [clocks[key] for key in roles])
         admission.append({"id": row["id"], "words": len(reference), "matched_words": count,
                           "matched_frames": 0 if mel is None else mel.shape[-1]})
         if count:
@@ -198,7 +198,7 @@ def run(args):
         if {row["actor"] for row in rows} != set(registered["voices"]):
             scores[style] = {"selected": None, "reason": "insufficient matched speech across readers", "matched_pairs": len(rows)}
             continue
-        folds, selected, weights = fit(rows)
+        folds, selected, weights = fit_style(rows)
         scores[style] = {"selected": selected, "folds": folds, "matched_pairs": len(rows)}
         if weights:
             for name, tensor in weights.items():
@@ -206,20 +206,20 @@ def run(args):
     output = args.out / "control.safetensors"
     if parameters:
         save_file(parameters, output)
-    write_json(args.out / "fit.json", {"registration_sha256": args.registration_sha256,
+    write_json(args.out / "fit.json", {"registration_sha256": args.registration_sha256, "alignment": alignment, "residual": residual,
                                        "ctc_sha256": args.ctc_sha256, "styles": scores, "admission": admission,
                                        "selected_styles": [style for style, score in scores.items() if score["selected"]],
                                        "checkpoint_sha256": digest(output) if parameters else None})
 
 
-def main():
-    parser = ArgumentParser(description=__doc__)
+def arguments(description=__doc__):
+    parser = ArgumentParser(description=description)
     for name in ("source", "ctc", "anchors", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("registration", "ctc", "aligner"):
         parser.add_argument(f"--{name}-sha256", required=True)
-    run(parser.parse_args())
+    return parser
 
 
 if __name__ == "__main__":
-    main()
+    run(arguments().parse_args())

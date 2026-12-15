@@ -7,6 +7,7 @@ from statistics import median
 
 from audit_opening_breath import read_pinned, write_json
 from build_report import build
+from training_suite.evals.transcription import word_error_counts
 
 
 LABELS = {"stock": "Original timing", "50": "Sadness timing · 50%", "100": "Sadness timing · 100%",
@@ -17,7 +18,31 @@ GATE_NAMES = {"ctc_lexical": "CTC word retention", "whisper_lexical": "Whisper w
               "clone": "Default clone retention"}
 
 
-def make_manifest(root, render_pin, score_pin):
+def parakeet_edits(replay, receipt):
+    registered = {f"{row['id']}-{arm}": (row, arm) for row in replay["rows"] for arm in LABELS}
+    decoded = {row["parent"]: row for row in receipt["rows"]}
+    if receipt["engine"] != "parakeet" or decoded.keys() != registered.keys() or len(decoded) != len(receipt["rows"]):
+        raise ValueError("The diagnostic must cover every registered native timing recording exactly once")
+    totals = {arm: {"errors": 0, "words": 0} for arm in LABELS}
+    for key, (case, arm) in registered.items():
+        take = decoded[key]
+        if take["sha256"] != case["arms"][arm]["sha256"]:
+            raise ValueError("The diagnostic decoded a different native waveform")
+        edits, denominator = word_error_counts(case["text"], take["transcript"])
+        totals[arm]["errors"] += edits
+        totals[arm]["words"] += denominator
+    return totals
+
+
+def word_metrics(label, results, *, diagnostic=False):
+    role = "Diagnostic only" if diagnostic else "Original registered word clock"
+    for arm in LABELS:
+        row = results[arm]
+        yield {"group": "Word edits", "name": f"{label} · {LABELS[arm]}", "detail": role,
+               "candidate": {"value": row["errors"], "denominator": row["words"]}}
+
+
+def make_manifest(root, render_pin, score_pin, diagnostic_path=None, diagnostic_pin=None):
     render_path = root / "render/summary.json"
     replay = read_pinned(render_path, render_pin)
     scored = read_pinned(root / "native-timing-score.json", score_pin) if score_pin else None
@@ -65,6 +90,13 @@ def make_manifest(root, render_pin, score_pin):
     if scored:
         result["sources"]["scores"] = {"label": "Frozen word, cadence and clone checks", "path": "native-timing-score.json", "sha256": score_pin}
         result["registered_decision"] = {"source": "scores", "pointer": "/passed"}
+        for clock, label in (("ctc", "CTC"), ("whisper", "Whisper")):
+            metrics.extend(word_metrics(label, scored["lexical"][clock]))
+    if diagnostic_path:
+        relative = diagnostic_path.resolve().relative_to(root.resolve())
+        diagnostic = read_pinned(diagnostic_path, diagnostic_pin)
+        metrics.extend(word_metrics("Parakeet", parakeet_edits(replay, diagnostic), diagnostic=True))
+        result["sources"]["parakeet"] = {"label": "Independent Parakeet diagnostic", "path": str(relative), "sha256": diagnostic_pin}
     return result
 
 
@@ -74,9 +106,13 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--render-sha256", required=True)
     parser.add_argument("--score-sha256")
+    parser.add_argument("--diagnostic", type=Path)
+    parser.add_argument("--diagnostic-sha256")
     args = parser.parse_args()
+    if bool(args.diagnostic) != bool(args.diagnostic_sha256) or (args.diagnostic and not args.score_sha256):
+        parser.error("A diagnostic needs its own digest and a sealed registered score")
     manifest = args.root / f"{args.out.name}-manifest.json"
-    write_json(manifest, make_manifest(args.root, args.render_sha256, args.score_sha256))
+    write_json(manifest, make_manifest(args.root, args.render_sha256, args.score_sha256, args.diagnostic, args.diagnostic_sha256))
     build(manifest, args.out, args.root)
 
 

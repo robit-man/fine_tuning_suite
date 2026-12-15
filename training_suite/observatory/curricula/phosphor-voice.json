@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 891,
+  "revision": 894,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3108,8 +3108,8 @@
     {
       "id": "parity-native-sadness-parakeet-diagnostic",
       "title": "Check cadence word errors with an independent transducer",
-      "status": "pending",
-      "note": "Run Parakeet on all 255 original diagnostic waveforms across five arms. Compare every recognition against the same scripts and report full word counts. The registered CTC and Whisper verdicts remain the qualification evidence."
+      "status": "done",
+      "note": "Parakeet decoded all 255 original waveforms. Across 355 words per arm, edits were 13 for stock, 15 at 50%, 12 at 100%, 13 at 150%, and 12 for matched uniform. This transducer did not corroborate the large Whisper insertion counts. The original word, pause and clone gates still govern qualification."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",
@@ -3128,6 +3128,25 @@
       "title": "Gate the protected affect control on disjoint optimizer speech",
       "status": "pending",
       "note": "The access verifier and evaluator are waiting on the original word-clock seal. The completed CTC clock currently leaves no qualifying direction. The 36 untouched optimizer scripts remain sealed."
+    },
+    {
+      "id": "parity-native-affect-character-aligned-fit",
+      "title": "Fit affect at matched character positions within the same words",
+      "status": "done",
+      "note": "Aligned 1,093 of 1,237 words and used 9,624 frames over 184 fitting pairs. Anger, happiness, and surprise improved on every omitted reader versus neutral. Compared with relative positions within the same words, differences in spectral error were small."
+    },
+    {
+      "id": "parity-native-affect-spectral-envelope-fit",
+      "title": "Fit broad affect spectra while retaining fine phonetic detail",
+      "status": "done",
+      "note": "Fit all 184 character-aligned pairs with broad spectral slope and curvature. Anger, happiness, and surprise improved against neutral on every omitted reader. The changes in the spectra were smaller than in the full-band fit. Native pronunciation remains to be measured."
+    },
+    {
+      "id": "parity-native-affect-spectral-envelope-replay",
+      "title": "Replay broad spectral affect on original Talker frames",
+      "status": "pending",
+      "estimate_minutes": 35,
+      "note": "Replay the three fitting controls at each registered strength with the same fixed-frame excitation protection. Check exact zero, sample length, effort and both CPU word clocks. Fresh optimizer and deployment audio remain sealed."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

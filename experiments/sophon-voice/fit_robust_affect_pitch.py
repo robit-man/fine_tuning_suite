@@ -51,8 +51,9 @@ def review(rows, axis, original_folds):
         target = fit_target(training, axis)
         measured = target is not None and len(check) > 0
         error = float(np.abs(check - target).mean()) if measured else None
+        unchanged = float(np.abs(check).mean()) if measured else None
         folds[actor] = {**original, "robust_target": target, "robust_mae": error,
-                        "robust_passed": measured and error < original["unchanged_mae"]}
+                        "robust_passed": measured and target != 0. and error < unchanged}
     passed = all(row["robust_passed"] for row in folds.values())
     return {"passed": passed, "target": fit_target(rows, axis) if passed else None, "folds": folds}
 

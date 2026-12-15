@@ -259,6 +259,50 @@ def test_robust_affect_pitch_respects_the_low_range_reader():
     assert robust_target([small, -small]) == 0.
 
 
+def test_affect_level_targets_are_invariant_to_recording_gain():
+    pytest.importorskip("scipy")
+    from fit_human_affect_dynamics import contrasts
+
+    a = {0: (-24., 7.), 1: (-22., 8.), 2: (-20., 9.)}
+    b = {0: (-24., 8.), 1: (-20., 9.), 2: (-16., 10.)}
+    expected = contrasts(a, b)
+    shifted = contrasts({key: (level + 9., spread) for key, (level, spread) in a.items()},
+                        {key: (level - 6., spread) for key, (level, spread) in b.items()})
+    assert shifted["matched_word_dynamics"] == expected["matched_word_dynamics"]
+    assert shifted["neutral_level_ranges_db"] == pytest.approx(expected["neutral_level_ranges_db"])
+    for axis in expected["neutral_level_ranges_db"]:
+        assert shifted[axis] == pytest.approx(expected[axis])
+    assert expected["word_to_word_level_log_ratio"] > 0.
+    assert expected["within_word_level_log_ratio"] > 0.
+
+
+def test_contextual_dynamics_fits_a_monotone_neutral_range_curve():
+    pytest.importorskip("scipy")
+    from fit_affect_dynamics_context import model, predict
+
+    axis = "within_word_level_log_ratio"
+    ranges = [("a", 2.), ("a", 5.), ("b", 3.), ("b", 8.)]
+    rows = [{"actor": actor, axis: .6 - .45 * np.log(value), "neutral_level_ranges_db": {axis: value}}
+            for actor, value in ranges]
+    fitted = model(rows, axis)
+    assert -.5 < fitted["slope"] < -.4
+    np.testing.assert_allclose(predict(rows, axis, fitted), [row[axis] for row in rows], atol=1e-7)
+
+
+def test_level_dynamics_preserves_zero_and_uses_only_completed_audio_blocks():
+    from replay_affect_dynamics import HOP, level_gain
+
+    blocks = np.repeat(np.tile([2000, 4500, 9500, 6500], 8), HOP).astype(np.int16)
+    profile = {"neutral_center_log_db": np.log(8.), "offset": .2, "slope": -.4, "max_target_magnitude": .45}
+    zero, limited = level_gain(blocks, profile, 0.)
+    assert zero is blocks and limited == 0
+    full, _ = level_gain(blocks, profile, 1.5)
+    cut = 13 * HOP + 17
+    short, _ = level_gain(blocks[:cut], profile, 1.5)
+    assert full.dtype == np.int16 and full.shape == blocks.shape and not np.array_equal(full, blocks)
+    np.testing.assert_equal(short, full[:cut])
+
+
 def test_native_affect_range_protects_unvoiced_frames_and_reuses_ready_pitch():
     torch = pytest.importorskip("torch")
     from native_affect_pitch_range import PitchRangeState, pitch_range_vocoder

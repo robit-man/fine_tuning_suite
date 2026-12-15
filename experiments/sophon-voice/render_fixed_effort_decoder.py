@@ -40,6 +40,9 @@ def prepare(args):
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
     registered = read_pinned(args.source / "registration.json", fit["registration_sha256"])
     pitch_targets = pitch_range_targets(fit) if args.pitch_range else None
+    guarded_pitch = args.pitch_on_guarded
+    if guarded_pitch and not args.pitch_range:
+        raise ValueError("Guarded pitch replay requires a qualified pitch-range fit")
     styles = list(pitch_targets) if args.pitch_range else fit["selected_styles"]
     checkpoint = args.fit_sha256 if args.pitch_range else digest(args.fit / "control.safetensors")
     if (not styles or set(styles) - set(plan["styles"]) or registered["fit_evidence_sha256"] != args.parent_sha256
@@ -58,7 +61,8 @@ def prepare(args):
             key = f"fixed-{row['style']}-{stock}-{grade}"
             if key in jobs:
                 raise ValueError("The same style and neutral take appeared twice in the fitting panel")
-            jobs[key] = {"stock": stock, "strength": grade, "style": row["style"]}
+            anchor = row["arms"][BASELINE][str(grade)] if guarded_pitch else stock
+            jobs[key] = {"stock": anchor, "strength": grade, "style": row["style"]}
             candidate[str(grade)] = key
         cases.append({**row, "zero": zero, "arms": {BASELINE: row["arms"][BASELINE], CANDIDATE: candidate}})
     args.out.mkdir(mode=0o700)
@@ -76,6 +80,7 @@ def prepare(args):
         "trials": {key: {"waveform_sha256": takes[key]["waveform_sha256"]} for key in sorted(original)} | jobs,
         **({"phonetic_protection_sha256": digest(protection)} if args.voiced_protection else {}),
         **({"pitch_targets": pitch_targets, "pitch_runtime_sha256": digest(pitch_source)} if args.pitch_range else {}),
+        **({"pitch_reference": BASELINE} if guarded_pitch else {}),
     })
 
 
@@ -162,6 +167,13 @@ def render(args):
     write_json(root / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     origin = args.parent / "plan/render"
     rows = []
+    guarded_anchors = {}
+    if search.get("pitch_reference") == BASELINE:
+        guarded_anchors = {key: row["arms"][BASELINE][strength] for row in search["cases"]
+                           for strength, key in row["arms"][CANDIDATE].items()}
+        if not search.get("pitch_runtime_sha256") or any(search["native_replay_jobs"][key]["stock"] != source_key
+                                                        for key, source_key in guarded_anchors.items()):
+            raise ValueError("Composed pitch must use its exact matching guarded Talker frame capture")
     for key in search["original"]:
         original = takes[key]
         path = origin / f"{key}.wav"
@@ -177,8 +189,9 @@ def render(args):
         take = takes[stock]
         if stock not in frames_cache:
             path = origin / f"{stock}.safetensors"
-            if digest(path) != take["latent_sha256"] or plan["trials"][stock]["condition_sha256"] is not None:
-                raise ValueError("A learned decoder take would change the original neutral Talker frames")
+            if digest(path) != take["latent_sha256"] or (key not in guarded_anchors
+                                                        and plan["trials"][stock]["condition_sha256"] is not None):
+                raise ValueError("A learned decoder take would change its registered original Talker frames")
             frames_cache[stock] = load_file(path, device="cuda")["frames"]
         frames = frames_cache[stock]
         if list(frames.shape) != take["latent_shape"]:
@@ -221,6 +234,7 @@ def main():
     mode = planning.add_mutually_exclusive_group()
     mode.add_argument("--voiced-protection", action="store_true", help="Preserve original excitation and unvoiced transitions")
     mode.add_argument("--pitch-range", action="store_true", help="Change only the original voiced excitation range")
+    planning.add_argument("--pitch-on-guarded", action="store_true", help="Apply a fitted range change to the matched guarded frame capture")
     planning.set_defaults(run=prepare)
     rendering.add_argument("--search-sha256", required=True)
     rendering.add_argument("--upstream", type=Path, required=True)

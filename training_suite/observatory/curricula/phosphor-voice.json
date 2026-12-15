@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 909,
+  "revision": 913,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3126,8 +3126,8 @@
     {
       "id": "parity-native-sadness-transition-replay",
       "title": "Replay native cadence while preserving learned voicing transitions",
-      "status": "pending",
-      "note": "All 51 paired replays finished with exact zero and matched lengths. At 150%, CTC word edits fell from 27 to 21/355 against the prior render, matching original stock. Both lighter strengths added one word edit versus stock. At 100%, CTC pause movement on the same 266 intervals fell from 12.18 to 11.20 ms. All three CAM++ deltas were within the frozen margin. Whisper is still scoring."
+      "status": "failed",
+      "note": "All 51 paired replays retained exact zero, matched lengths, word timing on both clocks and pinned clone identity. CTC edits at the three grades were 22, 22 and 21 of 355, with 21 for stock. Whisper reported 141, 25 and 26 versus 130 for stock, with a 112-insertion stock outlier preserved. Both word-retention gates and CTC pause protection missed. The scored lab report includes 20 verified original-level WAVs."
     },
     {
       "id": "parity-native-sadness-interval-fit",
@@ -3144,8 +3144,8 @@
     {
       "id": "parity-native-sadness-pcm-timing-reference",
       "title": "Separate duration-map errors from vocoder regeneration",
-      "status": "pending",
-      "note": "All 51 fitting cases used the exact original PCM and the native comparison's output lengths. CTC word edits were 21 of 355 for stock, 24 at 50%, 20 at 100%, 21 at 150%, and 18 for matched uniform. The full 255-track Whisper result is pending. This is a diagnostic comparison of time allocation and vocoder regeneration."
+      "status": "failed",
+      "note": "Both clocks completed all 255 tracks using the original PCM and matching native output lengths. CTC word edits were 21 of 355 for stock, then 24, 20, and 21 versus 18 for matched uniform. Whisper reported 130 for stock, then 130, 133, and 16 versus 21 for uniform. The word gates and CTC pause gate missed after removal of vocoder regeneration. Both timing gates and the voice identity gate passed."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",
@@ -3206,7 +3206,33 @@
       "title": "Replay the learned anger pitch range in the original Talker",
       "status": "pending",
       "estimate_minutes": 20,
-      "note": "Vary the original voiced excitation range at the frozen strengths while retaining the original mel input and frame count. Verify exact zero, learned pitch response, paired word accuracy and pinned voice identity on all 48 original fitting cases. This fits a single control axis without opening independent qualification audio."
+      "note": "All 192 new waveforms reproduced exactly. Across 48 cases and 326 words, CTC edits at the three grades were 15, 16 and 21 versus 15, 15 and 18 on matching guarded originals. The isolated pitch control missed guarded word retention at 100% and 150%. Whisper, pinned voice similarity, and pYIN measures complete the diagnostic record."
+    },
+    {
+      "id": "parity-native-affect-composed-pitch-replay",
+      "title": "Replay learned pitch on the pronunciation-guarded Talker frames",
+      "status": "pending",
+      "estimate_minutes": 35,
+      "note": "Replay all 48 fitting cases at the frozen strengths from their exact matching guarded frames. Keep byte-exact neutral at zero. Measure relative pitch, independent words and voice identity on the matched graded pairs. The broker queues the GPU render before CPU scoring. Independent qualification speech remains sealed."
+    },
+    {
+      "id": "parity-native-affect-human-dynamics-fit",
+      "title": "Measure affect dynamics within words and across phrases",
+      "status": "failed",
+      "note": "Measured all 242 original human recordings and 184 pairs. Neither a reader-median nor worst-reader fixed dynamics setting generalized to all omitted readers for any affect. The closest anger and surprise settings increased error for reader 0016."
+    },
+    {
+      "id": "parity-native-affect-contextual-dynamics-fit",
+      "title": "Fit affect dynamics from the neutral voice's existing level variation",
+      "status": "done",
+      "note": "Within-word dynamics improved on every omitted reader for happiness, sadness, and surprise. Anger and all between-word settings missed at least one reader. Preserve every folded result and test the qualified profiles on the original Talker PCM."
+    },
+    {
+      "id": "parity-native-affect-contextual-dynamics-replay",
+      "title": "Replay contextual level dynamics on original Talker audio",
+      "status": "pending",
+      "estimate_minutes": 25,
+      "note": "The 136 fitting comparisons produced 930 verified original and replay waveforms, including exact-zero checks. The 873 distinct tracks are on both word clocks and the pinned identity scorer. Measure realized within-word dynamics, gain limiting, length, and all pronunciation gates before qualification."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

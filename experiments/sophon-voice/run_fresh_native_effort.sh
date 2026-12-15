@@ -121,7 +121,8 @@ sha256sum "$run"/render/{summary,source}.json "$out/broker-released.json" "$out/
 obs "$owner-render" status=done "done=$total" "total=$total" "resources=path:$out"
 ledger "Broker verified release of GPU 1 after $total original Talker waveforms and exact replays. Scoring uses CPU."
 score=("$native" -u "$entry" experiments/sophon-voice/score_native_effort_search.py)
-report=("$native" -u "$entry" experiments/sophon-voice/presentation/native_effort_held_report.py --run "$run" --root "$out" \
+report=(env "PYTHONPATH=$PYTHONPATH:$PWD/experiments/sophon-voice/presentation"
+    "$native" -u "$entry" experiments/sophon-voice/presentation/native_effort_held_report.py --run "$run" --root "$out" \
     --plan-sha256 "$pin" --render-sha256 "$(sha "$run/render/summary.json")" --source-sha256 "$(sha "$run/render/source.json")")
 obs "$owner" status=running "resources=cpu,path:$out" "log=Score the $total original waveforms and prepare the listening comparison."
 "${report[@]}" --manifest "$out/preview-manifest.json" --out "$out/preview" >"$out/preview.log" 2>&1 || \

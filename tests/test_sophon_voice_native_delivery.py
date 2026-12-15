@@ -276,6 +276,32 @@ def test_affect_level_targets_are_invariant_to_recording_gain():
     assert expected["within_word_level_log_ratio"] > 0.
 
 
+def test_voiced_cadence_preserves_its_boundaries_when_the_duration_budget_overflows():
+    pytest.importorskip("scipy")
+    from audit_cadence_voiced_interiors import verify_copy
+    from render_cadence_voiced_interiors import HOP, distribute, extend_interiors, voiced_interiors
+
+    silence = np.zeros(8 * HOP, dtype=np.int16)
+    pulse = np.rint(5000. * np.sin(2. * np.pi * np.arange(30 * HOP) / 120.)).astype(np.int16)
+    stock = np.concatenate((silence, pulse, silence))
+    regions = voiced_interiors(stock)
+    assert len(regions) == 1
+    start, end = regions[0]
+    assert len(silence) < start < end < len(silence) + len(pulse)
+    weights = np.ones(len(stock))
+    assert distribute(regions, weights, HOP).tolist() == [HOP]
+    added = distribute(regions, weights, len(stock))
+    assert added.tolist() == [(end - start) // 2]
+    retimed, edits = extend_interiors(stock, regions, added)
+    assert verify_copy(stock, retimed, edits) == len(stock) - (end - start)
+    assert len(retimed) == len(stock) + added[0]
+    assert retimed[start] == stock[start]
+    assert retimed[end + added[0] - 1] == stock[end - 1]
+    retimed[1] = 1
+    with pytest.raises(ValueError, match="outside an admitted voiced region"):
+        verify_copy(stock, retimed, edits)
+
+
 def test_contextual_dynamics_fits_a_monotone_neutral_range_curve():
     pytest.importorskip("scipy")
     from fit_affect_dynamics_context import model, predict
@@ -3010,6 +3036,22 @@ def test_blind_ratings_bind_to_their_review_packet(tmp_path):
     scoring.key, scoring.key_sha256, scoring.listening = other.key, digest(other.key), other.out
     with pytest.raises(ValueError, match="different blind review packet"):
         score(scoring)
+
+    partial_index = json.loads(args.reference.read_text())
+    partial_index["attempts"] = [row for row in partial_index["attempts"] if row["case"] == "complete"]
+    partial_index["expected_attempts"] = len(cases)
+    args.reference.write_text(json.dumps(partial_index))
+    args.reference_sha256 = digest(args.reference)
+    interim = SimpleNamespace(**{**vars(args), "out": tmp_path / "interim", "key": tmp_path / "interim-key.json"})
+    with pytest.raises(ValueError, match="retain every registered attempt"):
+        prepare(interim)
+    interim.allow_partial_reference = True
+    prepare(interim)
+    interim_key = json.loads(interim.key.read_text())
+    assert interim_key["partial_reference"] and len(interim_key["cases"]) == len(cases)
+    assert interim_key["unavailable_pairs"] == {"missing": {"reference": "not captured"}}
+    unavailable = next(row for row in interim_key["cases"].values() if row["original_case"] == "missing")
+    assert all("file" not in take for take in unavailable["audio"].values())
 
     rejected = SimpleNamespace(**{**vars(args), "out": tmp_path / "rejected", "key": tmp_path / "rejected-key.json"})
     modified = json.loads(args.phosphor.read_text())

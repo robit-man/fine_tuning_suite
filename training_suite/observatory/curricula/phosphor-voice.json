@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 913,
+  "revision": 914,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3148,6 +3148,13 @@
       "note": "Both clocks completed all 255 tracks using the original PCM and matching native output lengths. CTC word edits were 21 of 355 for stock, then 24, 20, and 21 versus 18 for matched uniform. Whisper reported 130 for stock, then 130, 133, and 16 versus 21 for uniform. The word gates and CTC pause gate missed after removal of vocoder regeneration. Both timing gates and the voice identity gate passed."
     },
     {
+      "id": "parity-native-sadness-voiced-interiors",
+      "title": "Test cadence changes confined to sustained voiced regions",
+      "status": "pending",
+      "estimate_minutes": 35,
+      "note": "All 153 graded tracks preserved every sample outside their edit maps. Only 23, 4, and 0 of 51 cases reached the registered duration at the three grades. CTC word edits fell from 21 of 355 in stock to 19, 19, and 18. The matched uniform reference had 20. Whisper and CAM++ remain active."
+    },
+    {
       "id": "parity-native-sadness-fitting-listening-review",
       "title": "Collect blind naturalness and direction ratings at matched cadence duration",
       "status": "waiting",
@@ -3213,7 +3220,7 @@
       "title": "Replay learned pitch on the pronunciation-guarded Talker frames",
       "status": "pending",
       "estimate_minutes": 35,
-      "note": "Replay all 48 fitting cases at the frozen strengths from their exact matching guarded frames. Keep byte-exact neutral at zero. Measure relative pitch, independent words and voice identity on the matched graded pairs. The broker queues the GPU render before CPU scoring. Independent qualification speech remains sealed."
+      "note": "All 192 new waveforms finished on the exact matched guarded frames, with byte-exact neutral and verified GPU release. CTC counted 15, 15, and 16 edits out of 326, within the matching guard's 15, 15, and 18. Whisper, pYIN and clone evidence remain pending. Independent qualification speech remains sealed."
     },
     {
       "id": "parity-native-affect-human-dynamics-fit",
@@ -3232,7 +3239,7 @@
       "title": "Replay contextual level dynamics on original Talker audio",
       "status": "pending",
       "estimate_minutes": 25,
-      "note": "The 136 fitting comparisons produced 930 verified original and replay waveforms, including exact-zero checks. The 873 distinct tracks are on both word clocks and the pinned identity scorer. Measure realized within-word dynamics, gain limiting, length, and all pronunciation gates before qualification."
+      "note": "The 136 fitting comparisons produced 930 verified original and replay waveforms, including exact-zero checks. CTC finished all 873 distinct tracks. The replay stayed within stock word counts at every grade. Each direction missed the stricter comparison to its matched pronunciation guard at one or more grades. Whisper and CAM++ are still scoring."
     },
     {
       "id": "parity-native-four-affect-emitted-held",
@@ -4384,7 +4391,13 @@
       "id": "parity-matched-provider-reference-capture",
       "title": "Capture the matched ElevenLabs voice-control reference",
       "status": "waiting",
-      "note": "The first 36 preselected cases use Jessica on both provider routes. Eleven v4 produced 36/36 and Eleven v4 Turbo 32/36, with four dialogue errors retained. The partial report has 104 original tracks with the prior Phosphor directed lab baseline. Full provider coverage and independent ratings remain open."
+      "note": "The first 42 preselected cases use Jessica on both provider routes. Eleven v4 produced 42/42 and Eleven v4 Turbo 38/42, with four dialogue errors retained. The authenticated report verifies 122 original tracks with the archived Phosphor baseline. Account credit consumption is 8,128 of 10,000. Full coverage of the 120-script registration remains open."
+    },
+    {
+      "id": "parity-matched-provider-interim-listening",
+      "title": "Collect interim blinded ratings on the archived Phosphor baseline",
+      "status": "waiting",
+      "note": "Compare the archived directed Phosphor synthesis with Eleven v4 on the 42 complete pairs. The 78 unavailable pairs remain in the registered denominator and expose neither take. This worksheet measures the archived baseline. The eventual qualifying candidate and complete reference need a separate review."
     },
     {
       "id": "voice-evaluation-live-lab",

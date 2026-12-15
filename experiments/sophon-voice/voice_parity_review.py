@@ -191,13 +191,29 @@ def prepare(args):
     candidate_index, candidate = read_audio_index(args.phosphor, args.phosphor_sha256, panel,
                                                   args.registration_sha256, args.route)
     reference_index, other = read_audio_index(args.reference, args.reference_sha256, panel,
-                                               args.registration_sha256, args.route, reference=True)
+                                               args.registration_sha256, args.route, reference=True,
+                                               allow_partial_reference=getattr(args, "allow_partial_reference", False))
+    partial = other.keys() != panel["cases"].keys()
+    packet_options = {}
+    if partial:
+        # Omit both recordings for an unavailable pair so a single take cannot reveal its arm.
+        unavailable = {name: {arm: row.get("error", "not captured") for arm, row in
+                             (("phosphor", candidate[name]), ("reference", other.get(name, {}))) if "path" not in row}
+                       for name in panel["cases"]}
+        unavailable = {name: reasons for name, reasons in unavailable.items() if reasons}
+        blocked = {name: {"error": "Matched pair unavailable"} for name in unavailable}
+        candidate, other = candidate | blocked, other | blocked
+        available = len(panel["cases"]) - len(unavailable)
+        packet_options = {"title": "Interim blind voice listening review",
+                          "instructions": f"{available} of {len(panel['cases'])} registered pairs are available. Play both takes at "
+                                          "the same volume and rate naturalness and how well each follows the direction. "
+                                          "Leave a rating blank if you cannot judge it."}
     if args.key.resolve().is_relative_to(args.out.resolve()):
         raise ValueError("keep the key outside the reviewer directory")
     if args.key.exists():
         raise FileExistsError(args.key)
     review_id, rows = write_preference_packet(args.out, panel["cases"], {"phosphor": candidate, "reference": other},
-                                              args.seed)
+                                              args.seed, **packet_options)
     write_json(args.key, {"scope": panel.get("scope", "cross-provider blind preference at original playback gain"),
                           "review_id": review_id,
                           "route": args.route, "registration_sha256": args.registration_sha256,
@@ -210,7 +226,8 @@ def prepare(args):
                           "phosphor_model_id": candidate_index["model_id"],
                           "phosphor_voice_id": candidate_index["voice_id"],
                           "reference_model_id": reference_index["model_id"],
-                          "reference_voice_id": reference_index["voice_id"], "seed": args.seed, "cases": rows})
+                          "reference_voice_id": reference_index["voice_id"], "seed": args.seed, "cases": rows,
+                          **({"partial_reference": True, "unavailable_pairs": unavailable} if partial else {})})
     args.key.chmod(0o600)
 
 
@@ -265,13 +282,14 @@ def score(args):
                     values[criterion][case].append(points)
     directed = bool(key.get("phosphor_request_plan_sha256") and key.get("reference_request_plan_sha256"))
     criteria = {name: preference(rows, values[name]) for name in CRITERIA}
-    if not directed:
+    if not directed or key.get("partial_reference"):
         for result in criteria.values():
             result["meets_registered_threshold"] = False
     write_json(args.out, {"scope": "blinded voice preference; independent release gates remain separate",
                           "comparison_scope": key.get("scope"),
                           "key_sha256": args.key_sha256, "rating_sha256": ratings_pins,
                           "registered_directed_inputs": directed,
+                          "partial_reference": bool(key.get("partial_reference")),
                           "route": key["route"], "reference_model_id": key["reference_model_id"],
                           "criteria": criteria})
 
@@ -289,6 +307,8 @@ if __name__ == "__main__":
     prepare_cli = commands.add_parser("prepare")
     prepare_cli.add_argument("--route", choices=("synthesis", "real_time_speech"), required=True)
     prepare_cli.add_argument("--seed", required=True, type=int)
+    prepare_cli.add_argument("--allow-partial-reference", action="store_true",
+                             help="Prepare an interim worksheet while retaining the full denominator")
     for name in ("registration", "phosphor", "reference", "key"):
         prepare_cli.add_argument(f"--{name}", required=True, type=Path)
     for name in ("registration-sha256", "phosphor-sha256", "reference-sha256"):

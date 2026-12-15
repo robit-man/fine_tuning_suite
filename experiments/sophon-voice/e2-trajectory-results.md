@@ -75,6 +75,53 @@ The same saved recordings were scored on both CPU word recognizers for English a
 
 Relative to synthetic statistics alone, W2V-BERT raised the matched alert rate by 1.98 percentage points with a 95% interval of 1.21 to 2.72. The median target raised it by 3.78 points with an interval of 2.88 to 4.71. The median fit improved seven recordings and worsened 49 on that metric. Relative to stock it worsened English cue words in four recordings on CTC and two on Whisper. Two Mandarin recordings worsened despite an unchanged total. These checks used previously reviewed cases.
 
+## What the individual recordings sound like
+
+One model listening pass covered the 23 unique ElevenLabs originals in shuffled order. The reviewer had seen the inventory and previewed a breathy take. The archive includes the observations separately from generation intent and acoustic measurements. No human or independent preference ratings were collected in this pass.
+
+Eight takes had distinct breaths, seven had breathy phonation, three sounded whispered, two had tight or pressed delivery, one had a voiced hesitation and one had a chuckle. Features can overlap. "Wait. You're safe" has a conspicuous intake between the phrases. "Please don't wake them" has air and consonants throughout. The two "Put it back on the table" takes illustrate a lower, tightly voiced request and a substantially more projected one. A model listener can flag these contrasts for review. It cannot establish that the intended strength was achieved.
+
+Both builds of the extended archive reproduced the same SHA-256. All 88 content checks passed. All 77 original WAVs and eight source data files matched the preceding release byte for byte. All 57 word comparisons involving the three disputed provider takes retained zero pronunciation and attack weights.
+
+## Repeated opening sound
+
+Several plain native takes have a quick, vowel-like sound before the first word. It occurs before "Someone", "Wait", "Was" and "The bus". With the duration candidate, "Wait" still ends in several separated hiss-like bursts. The spoken "corner" is followed by a short buzz. The intentional laugh before "The puppy" has a much harsher rasp immediately before speech begins. These are observations from original-level generated files.
+
+The CPU analysis used 122 native captures, including two identical controls retained by ID and counted once per waveform. The 120 distinct native recordings comprised 46 plain, 34 marked, four explicit opening events and 36 plain at flow temperature 0.15. The two reference voices contributed 11 and 12 recordings. Pairs below have different first words. Recordings recur across pairs, so pair counts are descriptive.
+
+| Group | Pairs | First Talker cosine | Second Talker cosine | PCM at 0 ms | PCM at 160 ms | PCM at first energy crossing |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain | 950 | 0.908 | 0.395 | 0.471 | −0.002 | 0.412 |
+| Marked | 449 | 0.888 | 0.410 | 0.532 | −0.001 | 0.530 |
+| Opening event | 3 | 0.906 | 0.751 | 0.160 | 0.009 | 0.160 |
+| Plain at 0.15 | 608 | 0.886 | 0.444 | 0.417 | −0.002 | 0.238 |
+| Jessica | 53 | — | — | 0.077 | 0.010 | 0.010 |
+| George | 63 | — | — | 0.036 | 0.003 | −0.006 |
+
+Values are medians. PCM columns give 40 ms sample correlations. The first reference windows were very quiet at −84.80 and −83.22 dBFS versus −28.78 dBFS on native plain. The median first energy crossings were 105, 102.5 and 0 ms respectively. All 46 plain native cases still pointed to token zero on the second frame. The shared pattern weakens while the text position is unchanged. A shared start vector, the acoustic decoder and its conditioning remain possible contributors. Check them with controlled replay before changing training or removing signal. This observation concerns utterance starts. It cannot explain every internal consonant or chunk boundary.
+
+## Final-word timing experiments
+
+Both models used 93 native and human training pairs from 12 speakers and 15 validation pairs from three separate speakers. The base archive excluded 58 cases without final-word timing support. The target time is the native word end plus the remaining duration in the corresponding human recording. The binary classifier predicts readiness. The ridge fit predicts signed time past that target in average Talker steps. Each recording has equal total weight. The threshold exceeds every early score from the training folds and full fit. Both models read only completed frames, token age and cursor state, and leave intentional closing cues untouched. They can change advance probabilities on the final lexical token and punctuation. They have no audio trimming step.
+
+The diagnostic replay used the isolated original Talker, an A100 80 GB PCIe on GPU 2, the pinned voice and full text through scheduled 24 kHz mono PCM16. It used 68 previously opened cue cases and 18 texts from the synthetic training archive. All 86 were excluded from both timing fits. Each comparison rendered 258 waveforms at stock, zero and full strength, with 92 unique waveforms for CTC and Whisper. This is a component test. No deployed microphone, speaker or blinded preference claim follows.
+
+The binary model fired on 7/93 speaker-fold examples and 1/15 validation examples with no premature activation. Its sole validation activation was 1.92 seconds late. The duration fit reached 10/93 and 2/15 and fired 40 and 360 ms late on the two validation examples. Neither activated before the reference deadline.
+
+| Check | Stock | Binary readiness | Signed duration |
+| --- | ---: | ---: | ---: |
+| CTC word edits out of 814 | 82 | 80 | 78 |
+| Whisper word edits out of 814 | 35 | 31 | 31 |
+| Supported unmarked endpoints out of 59 | 39 | 38 | 38 |
+| Active seconds on the 38 jointly supported endings | 17.20 | 11.10 | 5.64 |
+| More than 0.50 active seconds on supported endings | 6 | 5 | 1 |
+| Unmarked holds of 20 or more steps | 7 | 1 | 0 |
+| Diagnostic checks passed | — | 8/11 | 9/11 |
+
+The two models changed eight recordings apiece. All 86 zero controls, 86 archived stock waveforms and 27 intentional closing cues matched exactly in each comparison. Neither recognizer found an individual word regression. After a 250 ms guard, 0.84 active seconds remained on "Wait. You're safe" for signed duration. Its 67.2% reduction in aggregate paired activity includes other recordings where shorter noise is still audible.
+
+Both candidates lost timing support on "I folded a paper crane" despite two exact transcripts and a supported final word. The CTC span of the initial "I" went from 120–160 ms to 140–160 ms. The second span falls below the frozen 40 ms minimum. Keep that miss visible. A lost alignment alone cannot establish word loss. Neither candidate qualifies for deployment.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -92,6 +139,10 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-native-synthetic-pairs.z2NB1l`, `e2-paired-repeats.lePC2f` | Initial paired training and deterministic duplicate audit |
 | `e2-active-sampling.CVY6ND` | `eleven-phosphor-final.tar.gz`, SHA-256 `ec39b60cf1e81ff5209c150ea2b4420be52f43b2bc1ca193ef222c212228d2d6` |
 | `e2-median-teacher.sJIiAs` | `report/index.html`, `series/continuous.wav`, 336 native replays and all word comparisons |
+| `eleven-delivery-labels.gt6qLj` | `eleven-phosphor-reviewed.tar.gz`, SHA-256 `31e8be8e9c60fb72ac48ddad962e2a49cad8f36750713497d871414515ae3cfe` |
+| `e2-opening-frames.leSeVT` | `frames-aligned.json`, SHA-256 `e717f51c63ac51514607b4b6fbe6f875b192b6de81a8fc463dcd8d5585a77b69` |
+| `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
+| `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |
 
-The provider archive and combined 86-entry checksum manifest reproduced byte for byte. Refit acoustic completion using independently timed speech and late-token evidence. Preserve intentional closing sounds and protect complete final words. Evaluate the opening separately from internal pulse suppression. Keep enrolled voice, held text, blinded ratings and physical microphone-to-speaker checks separate from archived-frame replay.
+The provider archive and combined 86-entry checksum manifest reproduced byte for byte. Both completion decisions reproduced byte for byte. Chromium 151 checked 172 WAV hashes and durations per confirmed report. Resolve the remaining noise against independently timed speech and late-token evidence. Preserve intentional closing sounds and protect complete final words. Evaluate the opening separately from internal pulse suppression. Keep enrolled voice, held text, blinded ratings and physical microphone-to-speaker checks separate from archived-frame replay.

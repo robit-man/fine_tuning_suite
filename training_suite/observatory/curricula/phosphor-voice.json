@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 964,
+  "revision": 972,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4574,6 +4574,13 @@
       "note": "Verified and packaged 23 of 56 planned Eleven v4 recordings, 53.76 s across two voices, 18 script families and 15 requested styles. Both clocks matched 20 complete texts and supported 118/130 words and 71/73 targeted starts. Includes measured pitch, RMS contours and harmonicity. Unrated affect. Rebuilt identical archive and training statistics. Remaining 14 characters, shortest pending 24."
     },
     {
+      "id": "parity-eleven-delivery-labels",
+      "status": "done",
+      "title": "Annotate audible delivery in the available ElevenLabs training takes",
+      "estimate_minutes": 6,
+      "note": "Reviewed all 23 unique provider takes in shuffled order. Sealed 15 audible feature tags and individual notes as model impressions, separate from intent and pending human ratings. The 77 WAVs and sampling weights are unchanged. All 88 checks passed twice across reproducible builds."
+    },
+    {
       "id": "parity-native-e2-synthetic-attack",
       "title": "Learn speech attacks from labeled synthetic examples and the native decoder",
       "status": "failed",
@@ -4629,15 +4636,45 @@
     },
     {
       "id": "parity-native-e2-acoustic-completion",
-      "status": "planned",
+      "status": "done",
       "title": "Learn when the last spoken token and punctuation have finished",
-      "note": "Use disjoint human references with aligned last-word endpoints. Distinguish long final-word and punctuation holds. Preserve complete endings, breaths, laughter and intentional closing cues. Check the original whole utterance and the native schedule. Keep archived misses as diagnostics."
+      "note": "The fitted five-feature readout activated on 7/93 training speaker-fold cases and 1/15 validation cases without an early decision. The validation prediction came 1.92 s after the target. This passes the timing safety screen only.",
+      "estimate_minutes": 4
+    },
+    {
+      "id": "parity-native-e2-acoustic-completion-replay",
+      "title": "Verify word endings, intentional closing cues and residual noise",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "note": "8/11 checks passed. 86/86 original and zero controls and 27/27 closing cues preserved. Paired activity over 38 supported endings fell from 17.20 to 11.10 s. Five long tails, one lost endpoint and one 20-frame hold remain. All 172 review WAVs verified."
+    },
+    {
+      "id": "parity-native-e2-terminal-duration",
+      "title": "Learn remaining speech time from human phrase endings",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Signed time fit fired on 10/93 speaker-fold traces and 2/15 validation traces without early decisions. The two predictions occurred 40 and 360 ms after the aligned target. Timing screen only."
+    },
+    {
+      "id": "parity-native-e2-terminal-duration-replay",
+      "title": "Check complete words and residual sound after duration training",
+      "status": "failed",
+      "estimate_minutes": 11,
+      "note": "9/11 passed. All 86 stock and zero controls and 27 closing cues preserved. Paired activity fell from 17.20 to 5.64 seconds over 38 supported endings. All seven 20-frame holds resolved. One 0.84 s active ending and one lost timing anchor remain. All 172 WAVs verified in Chromium. Withhold deployment."
     },
     {
       "id": "parity-native-e2-start-attribution",
-      "status": "planned",
+      "status": "done",
       "title": "Locate the repeated opening sound before the first word",
-      "note": "Compare the initial acoustic frames, conditioning and waveform on disjoint texts and voices, including intentional breaths and unvoiced starts. Preserve original PCM. No generic trimming."
+      "note": "120 unique native and 23 provider signals. Across 950 plain different-first-word pairs the median Talker cosine was 0.908 at step one and 0.395 at step two. First-active PCM correlation was 0.412 versus 0.010 and −0.006 on two reference voices. Shared pickup detected. Causality and clone transfer are open.",
+      "estimate_minutes": 4
+    },
+    {
+      "id": "parity-native-e2-start-components",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "title": "Separate the initial Talker frame from decoder conditioning",
+      "note": "Intervene on the first-frame representation in an offline replay with fixed decoder prompt and random stream. Check exact zero, unvoiced starts, breaths and first-word support. Keep cue and speaker transfer separate. Preserve original PCM."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

@@ -255,6 +255,11 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
     if punctuation_fit is not None:
         contract["punctuation_strength"] = punctuation_strength
+        if punctuation_fit.get("kind") == "terminal_readiness_v1":
+            from . import terminal_readiness
+            if not punctuation_fit.get("qualifies_for_native_replay"):
+                raise ValueError("Readiness must pass speaker-disjoint timing before native evaluation")
+            contract["terminal_readiness_sha256"] = sha256(Path(terminal_readiness.__file__))
     if leading_breath_frames is not None:
         contract["leading_breath_frames"] = leading_breath_frames
     if leading_breath_percent is not None:
@@ -272,8 +277,10 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     pause_gate = None
     punctuation_gate = None
     if punctuation_fit is not None:
-        punctuation_gate = PunctuationAdvance(core.eng, punctuation_fit, punctuation_tokenizer,
-                                              engine.S.P_ID, punctuation_strength)
+        gate_type = (terminal_readiness.TerminalReadiness
+                     if punctuation_fit.get("kind") == "terminal_readiness_v1" else PunctuationAdvance)
+        punctuation_gate = gate_type(core.eng, punctuation_fit, punctuation_tokenizer,
+                                     engine.S.P_ID, punctuation_strength)
         advance_hook = core.m.adv.register_forward_hook(punctuation_gate)
     if pause_fit is not None:
         pause_gate = PreviousFramePauseGate(core.eng, pause_fit, pause_tokenizer)

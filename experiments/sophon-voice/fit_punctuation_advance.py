@@ -54,7 +54,7 @@ def ending_features(row, path, suffix):
     return ticks, features, np.isin(cursors[selected], suffix), frames.shape[-1]
 
 
-def load_corpus(plan, tokenizer, marker, excluded_scripts):
+def load_corpus(plan, tokenizer, marker, excluded_scripts, *, features_for=ending_features):
     groups = {"train": [], "validation": []}
     misses = Counter()
     voice = width = None
@@ -90,7 +90,7 @@ def load_corpus(plan, tokenizer, marker, excluded_scripts):
                         or not 0 < word_end <= stock_end):
                     raise ValueError("Paired human timing and native audio differ")
                 suffix = punctuation_suffix(row["text_alignment"]["token_ids"], tokenizer, marker)
-                ticks, features, eligible, source_width = ending_features(row, directory / f"{key}.safetensors", suffix)
+                ticks, features, eligible, source_width = features_for(row, directory / f"{key}.safetensors", suffix)
                 if not len(ticks):
                     misses["no_terminal_states"] += 1
                     continue
@@ -109,7 +109,8 @@ def load_corpus(plan, tokenizer, marker, excluded_scripts):
     return groups, misses, voice, width
 
 
-def cadence_endings(path, pin, tokenizer, marker, excluded_scripts, voice, width, held_speakers, held_scripts):
+def cadence_endings(path, pin, tokenizer, marker, excluded_scripts, voice, width, held_speakers, held_scripts,
+                    *, features_for=ending_features):
     archive = read_pinned(path, pin)
     directory = path.parent
     capture = directory / "stock"
@@ -142,7 +143,7 @@ def cadence_endings(path, pin, tokenizer, marker, excluded_scripts, voice, width
                 or not 0 < human_end <= human["seconds"] or not 0 < word_end <= stock_end):
             raise ValueError(f"Cadence audio or timing differs for {reference}")
         suffix = punctuation_suffix(row["text_alignment"]["token_ids"], tokenizer, marker)
-        ticks, features, eligible, origin_width = ending_features(row, capture / f"{reference}.safetensors", suffix)
+        ticks, features, eligible, origin_width = features_for(row, capture / f"{reference}.safetensors", suffix)
         if origin_width != width:
             raise ValueError("The additional voice archive changed native frame geometry")
         if len(ticks):

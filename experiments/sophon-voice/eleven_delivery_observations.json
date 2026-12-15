@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "reviewer": "Codex audio model",
+  "date": "2026-12-15",
+  "method": "Individual original-level PCM in shuffled order. The reviewer had access to the prompt inventory and had previewed a breathy recording. Model impressions only. No human or blinded ratings.",
+  "source_manifest_sha256": "8f8199339df97fd6be8be2052ab019928cce7c26cba1cc0d84d21ceafa4ca11f",
+  "recordings": [
+    {
+      "sha256": "5b39e964f4d95a0d61e4dbe3b84948f1a620a94b5838d00c76de1561d2242fd7",
+      "features": [
+        "modal",
+        "emphasis",
+        "fall"
+      ],
+      "observation": "Even, clearly voiced. A lift on blue and a falling, lengthened open."
+    },
+    {
+      "sha256": "d8286c32f40a5a09d64c995b47461e90187653f4eb61e1117bb3d9abaa54e2e7",
+      "features": [
+        "breathy",
+        "breath",
+        "pause",
+        "change"
+      ],
+      "observation": "Wait breaks off. A conspicuous breath fills the gap before a softer, airy second phrase."
+    },
+    {
+      "sha256": "2e1813497a3da978e14781b4c717fc113f1299acdeb83a9a5e650d90eff0d3cd",
+      "features": [
+        "modal",
+        "filled_pause",
+        "breath",
+        "pause",
+        "change"
+      ],
+      "observation": "The vowel on so trails away. A breathy voiced hesitation and a restart lead into ask me again."
+    },
+    {
+      "sha256": "9679caf531471bfbb334d78f51293484ee669a8ea9bdf6c3a92e196dfd569a5f",
+      "features": [
+        "breathy",
+        "breath",
+        "fall"
+      ],
+      "observation": "A short rush of air leads into low, subdued speech. The end falls and thins out."
+    },
+    {
+      "sha256": "a6cb66e700f527328dfa2bc281c72aebcb0c139e3d662bc9247a9c8481ad9181",
+      "features": [
+        "whisper",
+        "emphasis"
+      ],
+      "observation": "Air and consonants dominate throughout. Wake has a clear stress without a return to full voice."
+    },
+    {
+      "sha256": "4716a3693d4adab30bc77d7a1014eee97abb1164405c386a7f2aa14d0b2dc36f",
+      "features": [
+        "modal",
+        "lift",
+        "emphasis"
+      ],
+      "observation": "Light, clear voicing with a pitch bounce on kettle and a pronounced final boiled."
+    },
+    {
+      "sha256": "ad758b078628420b21315b8d10099b948115a3a476d2b47053f54147a1340e3f",
+      "features": [
+        "modal",
+        "breath",
+        "pause",
+        "change",
+        "unsteady"
+      ],
+      "observation": "Clear first line. After the gap an audible catch, then a much thinner and wavering second line."
+    },
+    {
+      "sha256": "86ee0f50c9e1e82b4b5b6c6bda71e456d85f078ca1610e57bd961465a7570d23",
+      "features": [
+        "modal",
+        "fall"
+      ],
+      "observation": "Compact, even delivery with very little space between words. The pitch settles at the end."
+    },
+    {
+      "sha256": "f29ebb6c7a9f2bfb6b9c01536e3ae1c2d1f2c58816c1396e40be190d773d3dab",
+      "features": [
+        "breathy",
+        "breath",
+        "pause",
+        "change"
+      ],
+      "observation": "Airy, stretched stayed, then an audible intake. The second phrase begins with more voice and falls away."
+    },
+    {
+      "sha256": "62231787259b93a2d30a00212c1f074c13762eeb4a1793e7d0953a71740f411f",
+      "features": [
+        "modal",
+        "lift",
+        "emphasis"
+      ],
+      "observation": "Soft onset. Pitch rises and the vowels stretch across the last two words."
+    },
+    {
+      "sha256": "4f72f0b595c53c5757e001c1f9f056497bcd7f3ccea51bf80ba51e7ad6cdf5f6",
+      "features": [
+        "modal",
+        "lift",
+        "emphasis"
+      ],
+      "observation": "Fairly quick and resonant. Find stands out with a clear pitch lift before the short final word."
+    },
+    {
+      "sha256": "7c268bcaa43c607d92109e473ede940e1532fe72e9197510d0fa736ddade0991",
+      "features": [
+        "pressed",
+        "clipped",
+        "emphasis"
+      ],
+      "observation": "Low, gravelly and tightly voiced. Put and back have very distinct, separated attacks."
+    },
+    {
+      "sha256": "9fb3de6e61c7131db60c8f0a6165bd3992978ef4b72516fc2cf2044f63c30903",
+      "features": [
+        "modal",
+        "emphasis",
+        "fall"
+      ],
+      "observation": "Even, measured beats with prominent air on both f sounds and a lower final syllable."
+    },
+    {
+      "sha256": "8e1912e4ec3fac8751ae275152c389b61731e17ebac6a2178c9ea44548371df6",
+      "features": [
+        "pressed",
+        "raised",
+        "emphasis",
+        "clipped"
+      ],
+      "observation": "Strong projected voice. Very sharp attacks on put and back and sustained force through table."
+    },
+    {
+      "sha256": "7b95bc12b749a2d1922ef477de0bb4fa497c87a72b9ca3aa347bf28e35453119",
+      "features": [
+        "whisper",
+        "breathy",
+        "fall"
+      ],
+      "observation": "Very close, low and airy. Brief rough voicing under the whisper fades into an extended s sound."
+    },
+    {
+      "sha256": "6bb9e25f147ddcd25b9fd6bfc161098bbf76bf111b98d5cee1065cda1263bcc4",
+      "features": [
+        "modal",
+        "laugh",
+        "breath",
+        "pause",
+        "change"
+      ],
+      "observation": "Light, lifted first phrase. A short voiced chuckle and intake of air clearly separate the two phrases."
+    },
+    {
+      "sha256": "cd4b538c8eb2ef2038a4c9d21aa358d960800c44b7ab4f49023c9ccba0236179",
+      "features": [
+        "whisper",
+        "breathy",
+        "emphasis"
+      ],
+      "observation": "Hushed and airy throughout. Blue and door are individually accented, then open trails off."
+    },
+    {
+      "sha256": "e19861c002e3a79b9fdd8713084518fc12283c6fdcfaa6c51e975fd6e8eb137e",
+      "features": [
+        "breathy",
+        "breath",
+        "pause",
+        "change"
+      ],
+      "observation": "Fine descends into a long audible exhale. A second shorter breath precedes a low restart."
+    },
+    {
+      "sha256": "c5a8f2dd7e3aff5eff578624342979ef2f4465f514680fbdd27ae57c7a99c643",
+      "features": [
+        "modal",
+        "lift",
+        "pause",
+        "change"
+      ],
+      "observation": "The first phrase rises high on pictures. After a short gap the second phrase moves more quickly and settles lower."
+    },
+    {
+      "sha256": "e8008b0d87ca60b7b3e4f1c9c1b5cea4824890c55b0d3e85ef992696a9b12135",
+      "features": [
+        "breath",
+        "pause",
+        "change",
+        "raised",
+        "emphasis",
+        "unsteady"
+      ],
+      "observation": "The first question starts with a short catch and rises. A pronounced intake precedes a louder, firmer second phrase."
+    },
+    {
+      "sha256": "3529a61cf85fc523314094e3344743b1da347a162d70aff17101c3301b4faa56",
+      "features": [
+        "modal",
+        "emphasis",
+        "clipped"
+      ],
+      "observation": "Crisp rhythmic beats with particularly clear consonant releases and a longer bright vowel."
+    },
+    {
+      "sha256": "6c997078ae47a73bb5a0a534621bb868d31026fefbc87070cc1f2cbbd2c69b8e",
+      "features": [
+        "modal",
+        "emphasis",
+        "fall"
+      ],
+      "observation": "Steady full voice, distinctly spaced blue and door, then a drop in pitch through open."
+    },
+    {
+      "sha256": "8721ae3f7f884627e1ccb4d0a29007ffbcbea6461c081b947b32319421774b70",
+      "features": [
+        "breathy",
+        "lift",
+        "raised",
+        "emphasis"
+      ],
+      "observation": "An airy onset grows quickly into a much more projected final question. The last two words rise sharply."
+    }
+  ]
+}

@@ -13,6 +13,8 @@ from training_suite.sophon_speech import MARKUP
 
 def stage(source, pin, root, arm):
     renders = read_pinned(source, pin)
+    if arm not in renders["arms"] or not all(arm in row["arms"] for row in renders["rows"]):
+        raise ValueError("The requested arm must be present throughout the pinned render manifest")
     root.mkdir(mode=0o700)
     (root / "audio").mkdir()
     cases = []
@@ -163,7 +165,7 @@ if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     actions = cli.add_subparsers(dest="action", required=True)
     prep = actions.add_parser("stage")
-    prep.add_argument("--arm", choices=("waveform", "stock"), required=True)
+    prep.add_argument("--arm", required=True)
     prep.add_argument("--source", type=Path, required=True)
     prep.add_argument("--source-sha256", required=True)
     judge = actions.add_parser("score")

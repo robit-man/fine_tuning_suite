@@ -122,6 +122,47 @@ The two models changed eight recordings apiece. All 86 zero controls, 86 archive
 
 Both candidates lost timing support on "I folded a paper crane" despite two exact transcripts and a supported final word. The CTC span of the initial "I" went from 120–160 ms to 140–160 ms. The second span falls below the frozen 40 ms minimum. Keep that miss visible. A lost alignment alone cannot establish word loss. Neither candidate qualifies for deployment.
 
+## Learning the first speech code
+
+The CPU tokenizer extracted full 25 Hz speech-code sequences for all 23 synthetic recordings. This step used no provider speaker embeddings. All 21 supported first words had a Whisper left boundary of zero, so requiring both independent left edges to exceed the first 40 ms admitted zero examples. The revised training rule uses the existing intersection of CTC and Whisper, requires both transcripts to match and checks that every 5 ms bin in the first 40 ms is at or below −50 dBFS. Sixteen recordings qualified, seven from George and nine from Jessica. The target distribution gives equal weight to both speakers, then to each family and then to each variant. The evaluation thresholds remained fixed.
+
+The model learned a 5,120-element offset to the first Talker vector at the frozen E2 speech adapter. Training used 80 Adam steps on 40 text-matched native references from one group of the cadence archive. We tested the frozen result on a second group of 32 different texts. Neither group shared text with the prior 86-case diagnostic panel. The 18 texts used in the provider training data stayed out of the new 68-case comparison.
+
+On the 32 validation scripts, 31 initial codes were in the quiet reference set after training, compared with none before. However, 57 of the next 224 hard code choices changed. The loss on later codes and continuous residuals did not fully protect those outputs. We therefore tested the full offset alongside the preregistered primary arm that uses only its first two 20 ms conditioning columns. The remaining columns in the primary arm come from the original adapter. The decoder can propagate the change into later speech.
+
+Rendering used the same A100 80 GB PCIe, original voice, saved text-conditioned Talker frames, native adapter windows, two-step cached E2 flow and scheduled HiFT through 24 kHz mono PCM16. No sample trimming, gain change or replacement samples were applied. An explicit nonverbal event at the start bypassed the offset. Its unchanged audio checks the bypass only.
+
+On 28 distinct plain texts, the original median opening was −29.36 dBFS. The full offset reached −31.23 and the localized version −30.59, both short of a 6 dB reduction. Median 40 ms sample correlation on 318 pairs with different first words rose from 0.491 to 0.622 and 0.581 respectively. The registered target was at most half the original correlation. I could still hear a short vowel-like pickup before the initial consonants in "The canvas" and "Small crates" on all three versions.
+
+Both experimental arms passed five of nine checks. All 68 archived waveforms and all 68 zero-strength controls were identical. All four explicitly marked openings remained unchanged. Chromium 151 verified 204 WAV durations and hashes in the full comparison. The registration rejected both candidates.
+
+| Metric | Stock | Full vector | First 40 ms |
+| --- | ---: | ---: | ---: |
+| CTC edits over 703 words | 70 | 68 | 67 |
+| Whisper edits over 703 words | 29 | 24 | 25 |
+| First words with timing support out of 68 | 47 | 44 | 44 |
+| First and last words supported out of 68 | 40 | 39 | 38 |
+| New first-word timing misses | — | 4 | 4 |
+| Individual CTC regressions | — | 5 | 3 |
+| Individual Whisper regressions | — | 3 | 4 |
+
+Both interventions gained one first-word anchor and lost four others. On 36 paired endpoint measurements for the full vector and 37 for the localized arm, none added 200 ms or more of trailing activity. Four previously measurable endpoint pairs lost support for the full vector, and three lost support for the localized arm. The first scoring command rejected both new arm names before transcription. Scoring resumed after verifying arm membership against the pinned manifest. The audio and metric thresholds stayed fixed.
+
+The updated training package includes all 1,344 speech tokens and the acceptance or exclusion of each opening in `codec/codes.json`. The 91 files passed SHA-256 verification. An independent second build produced an identical archive. The previous 77 original recordings and 10 source data files remained unchanged.
+
+## Separating first-block flow noise
+
+We repeated all 28 distinct plain texts at four shared positions in the native noise table. Each alternate run copied one block of 16 noise columns into the initial decoder position only. Later noise positions, coefficients, voice prompt, projected speech conditioning, waveform schedule and seed stayed fixed. The zero offset reproduced every original waveform. All 112 renders retained their original duration. The nonzero offsets reuse noise that can recur later in the recording, so the comparison concerns the initial sound only.
+
+| Noise offset in mel frames | Opening dBFS | PCM correlation | First pitch estimate above 10 Hz | Median first pitch estimate |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | −29.36 | 0.491 | 27/28 | 167 Hz |
+| 16 | −28.51 | 0.415 | 28/28 | 271 Hz |
+| 32 | −28.85 | 0.482 | 28/28 | 428 Hz |
+| 48 | −29.78 | 0.333 | 27/28 | 223 Hz |
+
+These estimates come from the frozen vocoder pitch predictor before waveform synthesis. They do not establish a listener's perceived pitch. All four settings had a median energy crossing at zero and an audible pickup in "Small crates". Flow initialization affects pitch and phase. Varying it alone left the recurring opening intact. Continue with direct acoustic supervision through the decoder and check first-word support, quiet consonants and explicit opening sounds. No provider identity, noise position or experimental offset has been deployed.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -141,6 +182,9 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-median-teacher.sJIiAs` | `report/index.html`, `series/continuous.wav`, 336 native replays and all word comparisons |
 | `eleven-delivery-labels.gt6qLj` | `eleven-phosphor-reviewed.tar.gz`, SHA-256 `31e8be8e9c60fb72ac48ddad962e2a49cad8f36750713497d871414515ae3cfe` |
 | `e2-opening-frames.leSeVT` | `frames-aligned.json`, SHA-256 `e717f51c63ac51514607b4b6fbe6f875b192b6de81a8fc463dcd8d5585a77b69` |
+| `e2-opening-intervention.EJvYki` | `eleven-phosphor-codes.tar.gz`, SHA-256 `e3433922ff17984a126e887253af795b9efa9e37d0757800d362fb3a72922f6e` |
+| `e2-opening-intervention.EJvYki` | `plan.json`, `metrics.txt`, `fit/fit.json`, `decision.json`, `report/index.html`. Decision SHA-256 `be87615dcb2d3787ec480fb3aa0c1ddb0e779a290bdeeb15209e6ca9448551fe` |
+| `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

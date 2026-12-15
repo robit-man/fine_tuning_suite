@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 972,
+  "revision": 977,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4671,10 +4671,38 @@
     },
     {
       "id": "parity-native-e2-start-components",
+      "status": "done",
+      "estimate_minutes": 4,
+      "title": "Prepare quiet opening targets and disjoint native captures",
+      "note": "All 23 ElevenLabs training takes encoded by the original speech tokenizer on CPU. Strict two-clock left edges admitted none. Existing alignment intersection and eight quiet 5 ms bins admitted 16. Verified disjoint 40 train and 32 validation texts. Excluded all 86 previous diagnostics. The 18 provider scripts stay outside the 68-case replay."
+    },
+    {
+      "id": "parity-native-e2-start-fit",
+      "title": "Train the Talker opening against quiet synthetic speech codes",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "80 steps on 40 native scripts and 16 provider targets. On 32 separate scripts the first code matched the quiet set on 31 versus 0. 57/224 later codes changed. Test the full vector and an isolated first 40 ms through the original decoder."
+    },
+    {
+      "id": "parity-native-e2-start-replay",
+      "title": "Separate the first Talker frame from decoder conditioning",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "note": "Both candidates missed 4/9. The primary arm lowered median opening level only 1.24 dB, increased correlation to 0.581 and lost four first words to timing. Three CTC and four Whisper regressions over 68 takes. All original and zero WAVs matched. No promotion."
+    },
+    {
+      "id": "parity-native-e2-start-flow",
+      "status": "done",
+      "estimate_minutes": 4,
+      "title": "Test whether a shared first decoder noise block creates the pickup",
+      "note": "28 exact controls and 84 alternate first-block noise renders. Median opening levels stayed between −29.78 and −28.51 dBFS and detected activity started at 0 ms in the median for every offset. Predicted first pitch exceeded 10 Hz on 110/112. Changing this noise alone did not resolve the pickup."
+    },
+    {
+      "id": "parity-native-e2-start-acoustics",
+      "title": "Supervise the decoder opening using level and pitch before the first word",
       "status": "planned",
       "estimate_minutes": 15,
-      "title": "Separate the initial Talker frame from decoder conditioning",
-      "note": "Intervene on the first-frame representation in an offline replay with fixed decoder prompt and random stream. Check exact zero, unvoiced starts, breaths and first-word support. Keep cue and speaker transfer separate. Preserve original PCM."
+      "note": "Use measured quiet reference acoustics, early native onset guards and the original pinned voice. Keep initial events, low-energy consonants and full PCM. Verify the acoustic result, exact zero and both word clocks across all registered cases."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

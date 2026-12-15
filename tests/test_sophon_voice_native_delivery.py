@@ -269,6 +269,59 @@ def test_joint_held_plan_preserves_guarded_rows_and_selects_only_fitting_winners
     assert observed["validation"]["fitting_decision_sha256"] == joint.digest(output / "fitting-selection.json")
 
 
+def test_equivalent_rejection_requires_frozen_inputs_and_a_rejected_review(tmp_path, monkeypatch):
+    import certify_equivalent_native_effort_rejection as review
+
+    def seal(path, files):
+        path.write_text("".join(f"{review.digest(item)}  {item}\n" for item in files))
+        return path
+
+    runtime = []
+    for name in review.RUNTIME_FILES:
+        path = tmp_path / name
+        path.write_text(name)
+        runtime.append(path)
+
+    def build(name):
+        root = tmp_path / name
+        panel = root / "plan"
+        panel.mkdir(parents=True)
+        fit = tmp_path / f"{name}-fit"
+        (fit / "fit").mkdir(parents=True)
+        condition = fit / "fit/conditions.safetensors"
+        condition.write_bytes(b"fixed condition")
+        fit_summary = fit / "fit/summary.json"
+        review.write_json(fit_summary, {"best": {"condition_sha256": review.digest(condition), "styles": ["happiness"]},
+                                        "optimizer_validation_audio_opened": False, "contract": {"plan_sha256": name}})
+        seal(fit / "fitting-evidence.sha256", [condition, fit_summary])
+        plan = {"batch_fit_sha256": review.digest(fit_summary), "batch_plan_sha256": name,
+                "declared_changed_styles": ["happiness"], "cases": ["pair"], "trials": ["clip"], "seeds": {"clip": 5}}
+        for file, field in review.PANEL_FILES.items():
+            path = panel / file
+            path.write_text(file)
+            plan[field] = review.digest(path)
+        for manifest in ("execution-plan.sha256", "score-plan.sha256", "render-evidence.sha256"):
+            seal(root / manifest, runtime)
+        return root, fit, plan
+
+    archive, archive_fit, original = build("archive")
+    repeat, repeat_fit, current = build("repeat")
+    accepted = SimpleNamespace(changed=[], plan=original, search_pin="original-search", decision_pin="original-decision")
+    monkeypatch.setattr(review, "read_review", lambda *_: accepted)
+    search = repeat / "plan/search.json"
+
+    def check(plan):
+        search.write_text(json.dumps(plan))
+        return review.certify(archive, repeat, archive_fit, repeat_fit, "evidence", review.digest(search))
+
+    assert check(current)["waveforms"] == 1
+    with pytest.raises(ValueError, match="evaluation inputs differ"):
+        check(current | {"seeds": {"clip": 8}})
+    accepted.changed = ["happiness"]
+    with pytest.raises(ValueError, match="requires a completed waveform rejection"):
+        check(current)
+
+
 def test_native_render_reuse_requires_seed_condition_and_two_exact_archives(tmp_path):
     from safetensors.torch import save_file
     import torch

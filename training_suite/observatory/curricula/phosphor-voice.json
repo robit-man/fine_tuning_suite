@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 858,
+  "revision": 859,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2887,14 +2887,14 @@
     {
       "id": "parity-native-four-affect-mel-refined-waveform-review",
       "title": "Measure any refined affect updates on the original fitting waveforms",
-      "status": "waiting",
-      "note": "Wait for the sealed refined fit. Render only if it selected an update, after the direct waveform review finishes on GPU 1. Apply the original waveform effort, exact neutral and both word gates to the same 75 fitting pairs."
+      "status": "failed",
+      "note": "The refined fit reproduced the previous rejected condition, tensors, text, seeds, and scoring inputs. Retained the sealed decision covering 370 original Talker replays and 75 fitting pairs. The duplicate GPU review was canceled."
     },
     {
       "id": "parity-native-four-affect-mel-joint-optimizer-validation",
       "title": "Verify one fixed condition on the 42 held optimizer pairs",
       "status": "waiting",
-      "note": "After the two fitting reviews close, select one passing candidate per changed direction using only the registered fitting scores. Verify effort, exact neutral and both word clocks on the same reader- and script-disjoint recordings. The independent cohorts remain closed until all four checks pass."
+      "note": "Use the direct fitting decision and the sealed previous waveform rejection reproduced by the refined fit. Only a passing direction can open the 42 reader- and script-disjoint pairs. The independent cohorts remain closed until all four held checks pass."
     },
     {
       "id": "parity-native-four-affect-mel-joint-development",

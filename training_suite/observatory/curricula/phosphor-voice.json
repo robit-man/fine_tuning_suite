@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 908,
+  "revision": 909,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3193,7 +3193,7 @@
       "id": "parity-native-affect-paired-pitch-fit",
       "title": "Fit pitch register and range on the matched human affect corpus",
       "status": "failed",
-      "note": "All 242 original human takes and 184 pairs were measured independently with pYIN. A reader-median register or range target failed at least one omitted reader in every affect-axis combination. For surprise, the four register targets ranged from 4.38 to 6.30 semitones across folds, and one held reader's error increased."
+      "note": "All 242 original human takes and 184 pairs were measured independently with pYIN. Uncalibrated features from the differentiable effort proxy substantially understated voiced F0 differences on the same reads. A reader-median pitch target missed at least one omitted reader in every affect-axis combination."
     },
     {
       "id": "parity-native-affect-robust-pitch-fit",

@@ -47,6 +47,14 @@ def measured_audio(root, path, pin, catalog_name, recognizer, replay_pin, model_
     return by_name
 
 
+def candidate_profiles(rows, variant, require_agreement):
+    legacy_rows = [{**row, "labels": row["legacy_labels"]} for row in rows]
+    legacy = train(legacy_rows, variant, calibration_by_reader=True)
+    consensus = train(rows, variant, calibration_by_reader=True)
+    candidate = {"agreement": [legacy, consensus]} if require_agreement else consensus
+    return legacy, candidate
+
+
 def fit(args):
     replay = read_pinned(args.root / "render/summary.json", args.render_sha256)
     original = read_pinned(args.mask, replay["mask_fit_sha256"])
@@ -82,15 +90,15 @@ def fit(args):
         held = [row for row in population if row["actor"] == actor]
         excluded = {row["script_sha256"] for row in held}
         fitting = [row for row in population if row["actor"] != actor and row["script_sha256"] not in excluded]
-        legacy = train([{**row, "labels": row["legacy_labels"]} for row in fitting], original["variant"], calibration_by_reader=True)
-        candidate = train(fitting, original["variant"], calibration_by_reader=True)
+        legacy, candidate = candidate_profiles(fitting, original["variant"], args.require_agreement)
         trials[actor] = {"fitting_anchors": len(fitting), "held_anchors": len(held),
                          "original_labels": score(held, legacy), "consensus_labels": score(held, candidate)}
     old_worst = max(row["original_labels"]["protected_false_action_rate"] for row in trials.values())
     new_worst = max(row["consensus_labels"]["protected_false_action_rate"] for row in trials.values())
     passed = all(row["consensus_labels"]["passed"] for row in trials.values()) and new_worst < old_worst
-    profile = train(population, original["variant"], calibration_by_reader=True) if passed else None
-    calibration = {"legacy_worst_false_rate": old_worst, "consensus_worst_false_rate": new_worst}
+    profile = candidate_profiles(population, original["variant"], args.require_agreement)[1] if passed else None
+    calibration = {"legacy_worst_false_rate": old_worst, "consensus_worst_false_rate": new_worst,
+                   "require_agreement": args.require_agreement}
     if profile is not None:
         calibration["mean_weight_difference"] = float(np.mean([np.mean(classify(row["mel"], profile) -
                                                                        classify(row["mel"], original["profile"])) for row in population]))
@@ -106,6 +114,8 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     for name in ("render", "ctc", "whisper", "aligner", "asr"):
         parser.add_argument(f"--{name}-sha256", required=True)
+    parser.add_argument("--require-agreement", action="store_true",
+                        help="Gate stretching on both independently trained reference masks")
     fit(parser.parse_args())
 
 

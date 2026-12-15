@@ -37,6 +37,10 @@ def features(mel, variant="coarse"):
 
 
 def classify(mel, profile):
+    if "agreement" in profile:
+        first, second = profile["agreement"]
+        first_weight, second_weight = classify(mel, first), classify(mel, second)
+        return np.minimum(first_weight, second_weight)
     values = (features(mel, profile["variant"]) - profile["center"]) / profile["scale"]
     # Summation over features keeps each frame independent of the matrix packet size.
     logits = (values * profile["coefficients"]).sum(axis=-1) + profile["intercept"]

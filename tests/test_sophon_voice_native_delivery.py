@@ -57,6 +57,48 @@ def test_fixed_decoder_preserves_gain_and_stitches_native_packet_prefixes():
     assert torch.equal(output.mel_cum[0], stock)
 
 
+def test_fixed_decoder_optimizer_opens_only_the_pinned_protected_fit(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    import evaluate_fixed_effort_optimizer as optimizer
+
+    def record(name, value):
+        path = tmp_path / name
+        path.write_text(json.dumps(value))
+        return {"path": str(path), "sha256": digest(path)}
+
+    checkpoint = tmp_path / "control.safetensors"
+    checkpoint.write_bytes(b"registered control")
+    protection = Path(optimizer.__file__).with_name("protect_native_affect_phones.py")
+    fit = {"selection": optimizer.SELECTION, "checkpoint_sha256": digest(checkpoint)}
+    reservation = record("reservation.json", {"revision": "test"})
+
+    def access_receipt():
+        search = record("search.json", fit)
+        metadata = record("metadata.json", {"search": search, "reservation": reservation, "cases": 1, "readers": ["a"],
+                                           "parent": record("parent.json", {"styles": ["anger"]}),
+                                           "registry": record("registry.json", {}), "independent": record("independent.json", {})})
+        decision = record("decision.json", {"search_sha256": search["sha256"], "updated_styles": ["anger"]})
+        receipt = record("access.json", {"metadata": metadata, "reservation": reservation, "fitting_decision": decision,
+                                         "optimizer_audio_opened": False, "cases": 1, "readers": ["a"], "styles": ["anger"],
+                                         "decoder_checkpoint": {"path": str(checkpoint), "sha256": fit["checkpoint_sha256"]}})
+        return Path(receipt["path"]), receipt["sha256"]
+
+    monkeypatch.setattr(optimizer, "checked_inventory", lambda *args: {"script": {"speaker": "a"}})
+    root = tmp_path / "audio"
+    access, pin = access_receipt()
+    with pytest.raises(ValueError, match="excitation-protected"):
+        optimizer.acquire(SimpleNamespace(root=root, access=access, access_sha256=pin))
+    assert not root.exists()
+
+    fit["phonetic_protection_sha256"] = digest(protection)
+    access, pin = access_receipt()
+    assert optimizer.authorization(access, pin)[2] == {"script": {"speaker": "a"}}
+    checkpoint.write_bytes(b"changed control")
+    with pytest.raises(ValueError, match="excitation-protected"):
+        optimizer.acquire(SimpleNamespace(root=root, access=access, access_sha256=pin))
+    assert not root.exists()
+
+
 def test_affect_timing_requires_improvement_on_both_omitted_reader_clocks():
     from fit_affect_word_timing import evaluate
 
@@ -128,6 +170,20 @@ def test_native_cadence_clock_distinguishes_recognizer_drift_from_unchanged_gaps
     assert result["mapped_change_s"] == pytest.approx(0.)
     assert result["observed_change_s"] == pytest.approx(.003)
     assert result["clock_disagreement_s"] == pytest.approx(.003)
+
+
+def test_cadence_agreement_uses_only_stretch_allowed_by_both_masks():
+    from fit_native_cadence_mask import classify, features
+
+    mel = np.tile(np.linspace(-7., 1., 20), (80, 1))
+    size = features(mel).shape[1]
+    first = {"variant": "coarse", "center": np.zeros(size), "scale": np.ones(size),
+             "coefficients": np.r_[1., np.zeros(size - 1)], "intercept": 2., "threshold": 0., "ramp_logits": 1.}
+    second = {**first, "coefficients": -first["coefficients"], "intercept": 1.}
+    left, right = classify(mel, first), classify(mel, second)
+    result = classify(mel, {"agreement": [first, second]})
+    assert (left > right).any() and (right > left).any() and result.max() > 0
+    np.testing.assert_equal(result, np.minimum(left, right))
 
 
 def test_cadence_consensus_leaves_disagreement_outside_the_protected_gap():

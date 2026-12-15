@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 890,
+  "revision": 891,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3066,15 +3066,14 @@
     {
       "id": "parity-native-four-affect-fixed-frame-waveforms",
       "title": "Compare the fixed-frame affect control with the guarded Talker",
-      "status": "pending",
-      "estimate_minutes": 25,
-      "note": "All 454 new original Talker replays repeated byte for byte. All 133 zero-strength pairs matched and all 399 strength comparisons kept the neutral sample count. Anger improved ordered effort from 78/144 to 88/144, happiness from 69/129 to 86/129, and surprise from 76/126 to 105/126. Unit effort error fell for all three. Both independent word clocks are scoring 798 clips."
+      "status": "failed",
+      "note": "All 454 new original Talker replays repeated byte for byte, all 133 zero-strength pairs matched, and all 399 strength comparisons kept the sample count. Both word clocks completed all 798 recordings. Every direction added CTC word errors at one or more strengths. Recovered the sealed score from the original recognizer receipts after the shell finalizer exited."
     },
     {
       "id": "parity-native-fixed-frame-fresh-optimizer",
       "title": "Qualify fixed-frame decoder affect on the unused optimizer scripts",
-      "status": "pending",
-      "note": "The 36 unused scripts from readers 0011 and 0018 remain metadata only. Release only the directions with passing fitting acoustics and both independent word clocks at every strength. The original independent development and reserve cohorts stay sealed."
+      "status": "skipped",
+      "note": "The fixed-frame decoder qualified zero directions on both word clocks at every strength. All 36 optimizer scripts from readers 0011 and 0018 and both subsequent independent cohorts stay sealed."
     },
     {
       "id": "parity-native-sadness-word-timing-fit",
@@ -3091,15 +3090,26 @@
     {
       "id": "parity-native-sadness-packet-replay",
       "title": "Replay learned sadness timing on native Talker packets",
-      "status": "pending",
-      "estimate_minutes": 12,
-      "note": "All 51 exact-zero comparisons matched and all graded lengths increased. Median clip extension was 3.2%, 6.8%, and 10.3%. CTC measured 133/153 ordered steps but unit and strong added one and six word edits across 355 words. The exact clock map left 93 of 268 recognized unit gaps unchanged. Recognition still moved their boundaries by 7.1 ms on average. Retain the pause and word gates."
+      "status": "failed",
+      "note": "All 51 exact-zero comparisons matched. Both clocks passed word timing and missed word protection and matched-duration pause protection. CTC found one additional word error at unit strength and six at strong across 355 words. The high-strength median CAM++ similarity delta was −0.01070, beyond the frozen −0.01 margin. The full scored listening edition is available."
     },
     {
       "id": "parity-native-sadness-consensus-pause-fit",
       "title": "Protect native pauses with agreement from both neutral word clocks",
+      "status": "failed",
+      "note": "All four omitted-reader folds crossed the original 65% speech recall and 10% pause false-action thresholds. The worst false-action rate increased from 2.88% to 7.52%, so the consensus-only mask missed its comparison gate and was retained as a diagnostic."
+    },
+    {
+      "id": "parity-native-sadness-agreement-fit",
+      "title": "Qualify cadence stretching where two fitted speech masks agree",
+      "status": "failed",
+      "note": "The intersection kept the worst protected false-action rate at 2.88% instead of improving it. Speech recall was 64.98% on reader 0013 against the 65% minimum. All four folds and the unchanged thresholds are retained."
+    },
+    {
+      "id": "parity-native-sadness-parakeet-diagnostic",
+      "title": "Check cadence word errors with an independent transducer",
       "status": "pending",
-      "note": "Use the two independently recognized, byte-identical stock arms from the 51 fitting comparisons. Build speech and pause targets where CTC and Whisper agree. Compare to the CTC-only timing mask on omitted readers and scripts under the original recall and false-action thresholds."
+      "note": "Run Parakeet on all 255 original diagnostic waveforms across five arms. Compare every recognition against the same scripts and report full word counts. The registered CTC and Whisper verdicts remain the qualification evidence."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",
@@ -3111,14 +3121,13 @@
       "id": "parity-native-affect-excitation-protected-replay",
       "title": "Verify affect replay with original excitation and protected phonetic transitions",
       "status": "pending",
-      "estimate_minutes": 25,
-      "note": "All 454 new replays repeated exactly. All 133 zero-strength comparisons matched and all 399 strength comparisons kept their sample count and original Talker frames. Anger improved ordered effort from 78/144 to 81/144, happiness from 69/129 to 91/129, and surprise from 76/126 to 97/126. Unit effort error fell for all three. Both independent word clocks are scoring 798 clips."
+      "note": "All 454 new replays repeated exactly. All 133 zero-strength comparisons matched and all 399 strength comparisons kept their sample count and original Talker frames. Ordered effort improved for all three directions. The completed CTC clock found added word errors at one or more strengths in each direction. Whisper is still scoring the 798 registered clips for the terminal diagnostic and listening edition."
     },
     {
       "id": "parity-native-affect-protected-optimizer-access",
       "title": "Gate the protected affect control on disjoint optimizer speech",
       "status": "pending",
-      "note": "The same untouched 36 optimizer scripts remain unavailable until a sealed excitation-protected candidate passes effort, exact zero, duration and both lexical clocks. No independent audio is opened by scheduling this gate."
+      "note": "The access verifier and evaluator are waiting on the original word-clock seal. The completed CTC clock currently leaves no qualifying direction. The 36 untouched optimizer scripts remain sealed."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

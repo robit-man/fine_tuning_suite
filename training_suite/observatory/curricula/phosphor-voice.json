@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1336,
+  "revision": 1339,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4457,7 +4457,7 @@
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
       "status": "done",
-      "note": "The corrected capture supplied 11 matched cases on both provider routes. Reuse audit verified all 11 canonical WAVs per route. Each route has 89 eligible missing requests and 20 cases pending verified pronunciation dictionaries. The reference runner now supports versioned dictionaries over HTTP and WebSocket and can reuse exact prior PCM. The 120-case gate remains open."
+      "note": "The corrected capture supplied 11 matched cases on both routes. Each route has 89 eligible missing requests and 20 cases pending verified pronunciation dictionaries. The reference runner can reuse exact PCM and load versioned dictionaries. A read-only subscription check on December 15 found 4 of 10,000 credits available. New capture is waiting for provider budget."
     },
     {
       "id": "parity-matched-provider-compact-listening",
@@ -5926,6 +5926,27 @@
       "title": "Add verified human anger and happiness endpoints",
       "status": "done",
       "note": "Verified 67 endpoints from four human readers, 33 anger and 34 happiness, across 17 protected-split training scripts. All 17 matching native mel inputs reconstructed the original PCM byte for byte. The human sources carry one measured directed endpoint."
+    },
+    {
+      "id": "parity-voice-human-endpoint-fit",
+      "title": "Fit native strengths with additional human affect endpoints",
+      "status": "running",
+      "estimate_minutes": 15,
+      "note": "Of 67 registered human targets, 61 had enough native voiced frames to enter the optimizer (29 anger, 32 happiness). The fit runs 252 updates on the original Talker with ordinal and lexical replay. The human measurements supervise strong only."
+    },
+    {
+      "id": "parity-voice-human-endpoint-held",
+      "title": "Measure the effect of human endpoints on held generated speech",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Replay the protected 42-arm panel with the same published punctuation component. Compare coverage, both word clocks, strengths and endpoints with the previous checkpoint. The happiness endpoint needs a separate independent comparison."
+    },
+    {
+      "id": "parity-voice-human-endpoint-transfer",
+      "title": "Check full-strength anger and happiness against held human recordings",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Freeze 34 voiced targets out of 36 registered contexts from seven scripts and two readers outside this fit. Evaluate 26 renders at matched stock and strong settings with both word clocks. This comparison measures endpoint transfer."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

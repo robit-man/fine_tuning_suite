@@ -2,13 +2,15 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from fit_graded_lexical_rehearsal import contributing_code_mask
-from fit_graded_order import strength_objective
+from fit_graded_order import human_endpoint_groups, strength_objective
 from score_native_grade_response import compare
+from training_suite.training.sophon_voice.data import transcript_digest
 
 
 POLICY = {
@@ -82,3 +84,22 @@ def test_order_loss_requires_reference_magnitude_and_adjacent_progression():
     assert exact == 0
     assert weak > exact
     assert reversed_order > weak
+
+
+def test_human_target_admits_only_one_strong_grade_on_a_verified_native_span():
+    text = "You can stay here."
+    pin = transcript_digest(text)
+    anchor = {"id": "reading", "latent_sha256": "latent", "waveform_sha256": "wave", "window_s": [.3, .6]}
+    take = dict(anchor, tagged_text=text, audio_seconds=1., native_replay_exact=True)
+    label = {
+        "text": text, "text_sha256": pin, "index": 2, "word": "stay", "neighborhood": ["can", "stay", "here"],
+        "native": anchor, "direction": "happiness", "neutral": {"window_s": [.2, .6]},
+        "endpoint": {"pitch_st": 4.5, "periodicity_db": -1.5, "duration_change_in_agreed_word_span_ms": 100.},
+    }
+    target, = human_endpoint_groups([label], {"reading": take}, set())["reading", "happiness"]
+    assert target["native"] == {"start_s": .3, "end_s": .6}
+    assert target["targets"] == pytest.approx([4.5, -1.5, -.22314355])
+    with pytest.raises(ValueError, match="protected-split"):
+        human_endpoint_groups([label], {"reading": take}, {pin})
+    with pytest.raises(ValueError, match="protected-split"):
+        human_endpoint_groups([label], {"reading": dict(take, waveform_sha256="changed")}, set())

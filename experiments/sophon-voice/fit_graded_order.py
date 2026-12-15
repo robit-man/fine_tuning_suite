@@ -12,7 +12,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from audit_opening_breath import digest, read_pinned, write_json
+from audit_opening_breath import digest, read_pinned, words, write_json
 from capture_native_word_mels import load_audited_engine
 from fit_e2_reference_residual import differentiate_chunk
 from fit_graded_lexical_rehearsal import acoustic_groups, capture_assets, generated_example, lexical_loss
@@ -20,6 +20,7 @@ from fit_graded_native_delivery import expected_rate, periodicity, prepare
 from fit_laugh_text_trajectory import log_pitch, predicted_frames
 from fit_talker_code_targets import emit
 from native_hift_replay import render_with_excitation
+from training_suite.training.sophon_voice.data import transcript_digest
 
 
 class GradeKnots(nn.Module):
@@ -52,6 +53,58 @@ def read_order(rows, permitted):
             raise ValueError("The order targets must follow the registered increasing progression")
         groups[row["script"], row["style"]].append(steps)
     return {key: np.mean(values, axis=0) for key, values in groups.items()}
+
+
+def human_endpoint_groups(labels, native, excluded):
+    """Admit measured strong endpoints without synthesizing intermediate grades."""
+    groups = defaultdict(list)
+    seen = set()
+    for item in labels:
+        anchor = item["native"]
+        take = native[anchor["id"]]
+        transcript = transcript_digest(item["text"])
+        index = item["index"]
+        lexical = words(item["text"])
+        key = anchor["id"], item["direction"]
+        if (transcript != item["text_sha256"] or transcript in excluded
+                or words(take["tagged_text"]) != lexical or not 1 <= index < len(lexical) - 1
+                or lexical[index] != item["word"] or lexical[index - 1:index + 2] != item["neighborhood"]
+                or not take["native_replay_exact"]
+                or any(take[field] != anchor[field] for field in ("latent_sha256", "waveform_sha256"))
+                or (key, index) in seen):
+            raise ValueError("Human endpoint lacks a distinct, protected-split native word anchor")
+        seen.add((key, index))
+        start, end = anchor["window_s"]
+        neutral_start, neutral_end = item["neutral"]["window_s"]
+        neutral_duration = neutral_end - neutral_start
+        target = item["endpoint"]
+        directed_duration = neutral_duration + target["duration_change_in_agreed_word_span_ms"] / 1000.
+        if not (0 <= start < end <= take["audio_seconds"] and 0 < neutral_duration
+                and 0 < directed_duration and np.isfinite([start, end, neutral_duration, directed_duration,
+                                                            target["pitch_st"], target["periodicity_db"]]).all()):
+            raise ValueError("Invalid aligned natural speech target")
+        rate = -np.log(np.clip(directed_duration / neutral_duration, .5, 2.))
+        groups[key].append({"index": index, "native": {"start_s": start, "end_s": end},
+                            "targets": [target["pitch_st"], target["periodicity_db"], rate]})
+    return groups
+
+
+def load_human_endpoints(args, script_path, scripts):
+    root, endpoint_pin, mel_pin, provider_path = args.human_endpoints
+    root = Path(root)
+    labels = read_pinned(root / "human-affect-endpoints.json", endpoint_pin)
+    if labels["synthetic_training_registration_sha256"] != digest(script_path):
+        raise ValueError("Human targets were screened against a different graded registration")
+    provider = read_pinned(Path(provider_path), labels["provider_protection_sha256"])
+    excluded = {transcript_digest(case["text"]) for case in provider["cases"].values()}
+    excluded.update(row["text_sha256"] for row in scripts)
+    root = root / "human-native"
+    mels = read_pinned(root / "mels/summary.json", mel_pin)
+    source = read_pinned(root / "capture/source.json", mels["capture_source_sha256"])
+    native = capture_assets(root, mels["capture_summary_sha256"])
+    groups = human_endpoint_groups(labels["rows"], native, excluded)
+    observations = {row["id"]: row for row in mels["rows"]}
+    return root, groups, (native, observations, source["seed"], {key: index for index, key in enumerate(native)}), source
 
 
 def delivery_shift(engine, core, sample, condition):
@@ -135,11 +188,25 @@ def run(args):
         raise ValueError("The warm start changed")
     initial = load_file(checkpoint)["global_condition"]
     styles = previous_fit["styles"]
-    scripts = read_pinned(args.parent / "registration.json", pins["script_registration"])["rows"]
+    script_path = args.parent / "registration.json"
+    scripts = read_pinned(script_path, pins["script_registration"])["rows"]
     permitted = {row["id"] for row in scripts if row["split"] == "train"}
     protected = {row["id"] for row in scripts if row["split"] == "dev"}
     if set(recipe["held_scripts"]) != protected or set(registration["protected_held_scripts"]) != protected:
         raise ValueError("The registered holdout changed")
+    follow_up_pin = None
+    if args.follow_up:
+        prior_path, follow_up_pin = args.follow_up
+        prior_path = Path(prior_path)
+        prior = read_pinned(prior_path, follow_up_pin)
+        if (prior["plan_sha256"] != digest(plan_path) or prior["order_sha256"] != args.order_sha256
+                or prior["lexical_registration_sha256"] != args.lexical_sha256
+                or set(prior["protected_held_scripts"]) != protected or prior["styles"] != styles):
+            raise ValueError("The follow-up checkpoint came from different training or held speech")
+        checkpoint = prior_path.with_name("conditions.safetensors")
+        if digest(checkpoint) != prior["conditions_sha256"]:
+            raise ValueError("The follow-up checkpoint changed")
+        initial = load_file(checkpoint)["global_condition"]
     order = read_order(recipe["rows"], permitted)
     local = read_pinned(args.response / "local-native-aligned.json", pins["local_targets"])
     groups = acoustic_groups(args, local)
@@ -155,6 +222,18 @@ def run(args):
     drift = read_pinned(args.response / "grade-training-word-drift.json", pins["word_drift"])
     scope = args.response / "capture-train"
     identity = read_pinned(scope / "source.json", drift["capture_source_sha256"])
+    assets = {}
+    human_groups = {}
+    if args.human_endpoints:
+        human_root, human_groups, human_assets, human_source = load_human_endpoints(args, script_path, scripts)
+        if identity["voice_sha256"] != human_source["voice_sha256"]:
+            raise ValueError("Human training needs the original pinned native voice anchors")
+        new_styles = sorted({style for _, style in human_groups} - set(styles))
+        initial = torch.cat((initial, initial.new_zeros((len(new_styles), *initial.shape[1:]))))
+        styles = styles + new_styles
+        assets[human_root] = human_assets
+    else:
+        human_root = None
     original = read_pinned(args.parent / "mels/summary.json", original_fit["mels_sha256"])
     archived = capture_assets(args.parent, original["capture_summary_sha256"])
     native = {row["id"]: row for row in read_pinned(scope / "summary.json", pins["capture"])["rows"]}
@@ -173,8 +252,10 @@ def run(args):
             example = generated_example(args, engine, core, original_control, styles, plan, archived, native,
                                         item, name == "code")
             rehearsal.append((name, example))
-    acoustic, assets = [], {}
-    for position, ((root, identifier, style), targets) in enumerate(groups.items(), 1):
+    acoustic = []
+    examples = [("acoustic", *key, targets) for key, targets in groups.items()]
+    examples.extend(("human", human_root, *key, targets) for key, targets in human_groups.items())
+    for position, (lane, root, identifier, style, targets) in enumerate(examples, 1):
         if root not in assets:
             receipt = root / "mels/summary.json"
             mel_sha = digest(receipt)
@@ -190,8 +271,9 @@ def run(args):
         torch.manual_seed(seed + indices[identifier])
         prepared = prepare(root, engine, core, {"style": style}, rows[identifier], mel_rows[identifier], targets)
         if prepared is not None:
-            acoustic.append(("acoustic", prepared))
-        print(f"prepare {position}/{len(groups)} {identifier} {style}", flush=True)
+            acoustic.append((lane, prepared))
+        print(f"prepare {position}/{len(examples)} {lane} {identifier} {style} "
+              f"words={0 if prepared is None else len(prepared.targets)}", flush=True)
     steps = {key: torch.as_tensor(value, dtype=torch.float32, device="cuda") for key, value in order.items()}
     schedule = acoustic + rehearsal
     strengths = Counter((lane, row.style) for lane, row in schedule)
@@ -208,6 +290,15 @@ def run(args):
                 loss, measured = acoustic_backward(
                     engine, core, sample, control, index, steps.get((sample.identifier, sample.style)), weight
                 )
+            elif lane == "human":
+                identifier = sample.identifier
+                condition = control(index, 2)
+                movement, preservation = delivery_shift(engine, core, sample, condition)
+                scales = movement.new_tensor([3., 6., .4])
+                term = F.smooth_l1_loss(movement / scales, sample.targets / scales, beta=.35)
+                (weight * (term + preservation) + .25 * condition.square().mean()).backward()
+                loss = float(term.detach() + preservation.detach())
+                measured = movement.detach().mean(dim=0).tolist()
             else:
                 identifier = sample.key
                 condition = control.condition(index, *sample.setting)
@@ -229,9 +320,16 @@ def run(args):
         "warm_start_sha256": args.previous_fit_sha256, "parent_fit_sha256": plan["fit_sha256"],
         "plan_sha256": digest(plan_path), "conditions_sha256": digest(path), "styles": styles,
         "grades": ["low", "medium", "high"], "protected_held_scripts": sorted(protected), "updates": outcomes,
-        "acoustic_examples": len(acoustic), "ordered_acoustic_examples": sum(
-            (row.identifier, row.style) in order for _, row in acoustic
+        "acoustic_examples": sum(lane == "acoustic" for lane, _ in acoustic), "ordered_acoustic_examples": sum(
+            lane == "acoustic" and (row.identifier, row.style) in order for lane, row in acoustic
         ), "retained_rehearsals": len(rehearsal), "peak_mib": torch.cuda.max_memory_reserved() / 1024 ** 2,
+        "follow_up_sha256": follow_up_pin,
+        "human_endpoint_binding": None if not args.human_endpoints else {
+            "labels_sha256": args.human_endpoints[1], "mels_sha256": args.human_endpoints[2],
+            "registered_words": sum(map(len, human_groups.values())),
+            "optimized_words": sum(len(row.targets) for lane, row in acoustic if lane == "human"),
+            "optimized_examples": sum(lane == "human" for lane, _ in acoustic),
+        },
     })
 
 
@@ -242,4 +340,6 @@ if __name__ == "__main__":
     for name in ("order-sha256", "lexical-sha256", "previous-fit-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--follow-up", nargs=2, metavar=("SUMMARY", "SHA256"))
+    parser.add_argument("--human-endpoints", nargs=4, metavar=("ROOT", "LABEL_SHA256", "MEL_SHA256", "PROVIDER_PANEL"))
     run(parser.parse_args())

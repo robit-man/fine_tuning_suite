@@ -150,7 +150,7 @@ def run(args):
                     ids = [r["id"] for r in labels["rows"] if r["split"] == "train" and not r["unusable"]]
                     if not ids or ids != fit["extra_ids"] or len(ids) != corpus["extra"]:
                         raise ValueError("Changed training cohort")
-                    verified = path_checks(stats)
+                    verified = path_checks(stats, bands="band_weight" in plan)
                     windows += len(ids)
                 if fit["exact_decoder_calls"] != 2 * windows:
                     raise ValueError("Missing second-window verification")

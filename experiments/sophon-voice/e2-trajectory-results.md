@@ -851,6 +851,53 @@ All **86 candidate WAVs matched the earlier signed-duration model byte for byte*
 
 The new training archive retains the same 23 original ElevenLabs WAVs and all prior labels. Of 130 words, 70 have eligible final-vowel paths across 16 script families and 14 requested delivery styles. George supplied 38 and Jessica 32. Fifty end with consonants. Nine eligible paths are at the end of recordings. All 23 final words have timing from both recognizers, including cases excluded from path training. Only 20 recordings contain a complete 20 ms observation at least 250 ms after both final-word estimates. Of 146 such frames, two exceed −50 dBFS, one each after “safe” and “open”. There is too little trailing coverage to infer a universal silence target. The package built identically twice and passed all 626 checks across its manifests.
 
+## Preserving weak speech and learning the first safe ending
+
+### Which sounds change
+
+We [replayed the training recordings](presentation/README.md#check-what-changes-around-the-first-and-last-phones) on a single A100 80 GB PCIe with the pinned default Sophon Talker and the averaged first-vowel model. All 40 earlier and 120 added training scripts reproduced their original audio. Pitch, excitation and PCM from 500 ms onward matched on all 160. Of these, 88 had full consonant paths in training. Keeping the other 72 in the audit let us check what happened outside this subset.
+
+The independent phone clock aligned 157 pairs. The original and candidate each had 145 initial phones above the 0.5 support threshold. They agreed on 141 of them. Four gained support, four lost it (F, V, CH and JH) and 14 peaks moved. Only F lost support among the 88 trained paths. These are model confidence changes. Listening and transcript evidence are still needed to establish whether a sound was dropped.
+
+In the 20 ms before the original phone peak, the median change in the 4–10 kHz band was −4.80 dB for 27 stops and −1.11 dB for 45 fricatives. The median original stop level in that band was just −73.54 dBFS. Of 145 supported originals only 59 were above −50 dBFS in the high band, while 119 were above it in the 200 Hz to 4 kHz band. We therefore added a smooth power floor of 0.00001 before taking logarithms. Training measured both bands on Hann windows centered on the original peak and its immediate neighbors.
+
+### Two speech band fits
+
+Both arms used the existing full-path objective, 200 updates per arm and the average over the last 100. They shared the sampled recordings and initialization within each experiment. We repeated all 258 scheduled decoder checks per experiment. Validation covered 32 recordings with 17 complete paths and 51 band windows. Compare the two band errors against the matched full-path control within the same run. The previous weak-speech limit remained 0.41434 dB.
+
+| Additional weight | Speech band error in dB, control → candidate | High band error in dB, control → candidate | Weak speech error in dB | Result |
+|---|---|---|---:|---|
+| 0.20 | 0.57165 → 0.56861 | 0.41946 → 0.41090 | 0.41639 | 10/13. Missed weak speech, first level and contrast |
+| 0.05 | 0.57178 → 0.57086 | 0.41973 → 0.41580 | 0.41533 | 12/13. Missed weak speech |
+
+Neither advanced to complete spoken replay. The changes are small enough that these measurements alone cannot establish an audible improvement.
+
+### Delay after the last word
+
+Of 93 training pairs, 88 native and 84 recorded readings had estimated last words, including 82 supported pairs. Only 81 of those native and 43 recorded readings had a complete 20 ms frame at least 250 ms later. The two sides had 1,388 and six frames above −50 dBFS respectively. Unequal recording lengths limit this comparison. The final phone peak followed the estimated word end in 56/78 native cases with both measurements, with a median offset across all 78 of +32.46 ms. We kept the previous 620 ms margin.
+
+Eight native recordings had more than half a second of late activity. All eight already triggered the protected timing fit. On 986 of their 1,119 active frames, power in the three bins at 50, 100 and 150 Hz exceeded power from 200 to 3,950 Hz. In 212 frames the 4–10 kHz band exceeded −50 dBFS. These categories overlap. This identifies useful regions for listening without assigning every late frame to noise.
+
+The protected clock permitted as little as 0.54 seconds of total positive wait across the 93 recordings. The fit used 1.34 seconds. Five decisions each waited an extra 160 ms. We used excess active seconds in the native recording over the recorded speaker to weight the earliest safe step. An unpaired endpoint adds no weight. The first four reweighted duration fits changed no full-training decisions. We retained the failed comparison.
+
+Adding a squared penalty with a half-step margin on early decisions and the first safe step changed two decisions at strengths 10 and 100. We selected 10 on weighted delay across four training speaker folds (4.4700 → 3.7068). Ordinary wait fell from 1.46 to 1.18 seconds in the folds and from 1.34 to 1.02 seconds on full training. The single trigger in 15 validation recordings was unchanged with 0.10 seconds of wait and no early action. This provides limited evidence for generalization.
+
+### What reached the speaker
+
+On the A100 80 GB PCIe, the first safe step model reproduced 258/258 continuous renders on the same 86 previously examined prompts. Both word recognizers scored 92 unique files. Chromium 151 verified 172 report WAVs. **All 86 timing candidates were byte-identical to the preceding protected fit.** The 9/11 result still lost first-word timing on the paper crane example and retained a long tail on “safe”. The 27 requested closing cues remained unchanged. Preserving a cue says nothing about whether the original sounded natural.
+
+The separate final-word clock again paired 54/59 unmarked endings. Of 193 active 20 ms frames on the eight changed candidate endings, 34 preceded the first altered sample, six straddled it and 153 followed it. The counts for “safe” were 17, one and 29. The timing intervention cannot explain the earlier noise. Later activity alone does not establish that the intervention caused it.
+
+We played 12 pinned WAVs on the workstation's default Bluetooth output at unity playback gain. The system volume was 0.11 before and after. Nine files were native controls or candidates, three were ElevenLabs Jessica references. The two repeated scripts used unmarked Phosphor readings and directed ElevenLabs recordings. The opening and timing candidates ran separately. This was an identified demonstration with different voices and expression requests. The operator reported extensive cracks and pops and a broken laugh. **Listening failed.** No numerical preference scores were collected.
+
+### Laughter and speech between cues
+
+We [compared the original, opening and ending outputs](presentation/README.md#check-what-changes-around-the-first-and-last-phones) for 15 laughter requests and 15 plain counterparts. The timing model left 14 requested recordings unchanged and first changed the prefix example at 3.913 s, well after its initial laugh. In the “empty box” example the last opening edit was at sample 11,545 (0.481 s). The sound after “box” remained identical in all three versions.
+
+The raw word clocks placed the gap between “box” and “I” at 1.32–2.42 s with the laugh and 1.32–1.54 s in plain speech. CTC gave “I” only 20 ms with the cue, so the longer interval has weak support and cannot supervise cue timing. In the longer interval 54/55 frames exceeded −50 dBFS. Low frequencies dominated the speech band on 34 frames. That also happened on all 11 plain frames. These measurements do not distinguish natural breathing from noise.
+
+In identified model listening on the 30 originals, the plain gaps often had a rough low flutter. The laughter request on “paper crown” produced little audible change. After a terminal laugh in the café recording, a fragment resembling “I can meet” started again. Other endings sounded like short gasps or clipped snorts. Keep these diagnostic texts out of training. Track unwanted sounds in pauses separately from whether requested laughter is audible, completes naturally and returns to speech without a restart.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -923,6 +970,11 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-full-transition.BN2a5t/final-margin` | `audit-plan.json` and `lead.json` SHA-256 `7cd07b836fd77dac5c0594d2ebfdee367e889624badf17320ea64ff20b73d9a4`. |
 | `e2-full-transition.BN2a5t/guard` | `guard.json`, `fit.json`, `score/endings.json` SHA-256 `29b06b8ccb693c2c36dc3f7844ec801e943214706c19a78ace3d8995405988c5`, `tails.json`, `equivalence.json`, `model-notes.json`, `report/index.html` and `report-check.json`. |
 | `e2-full-transition.BN2a5t/provider-releases` | `eleven-v4-releases.tar.gz` SHA-256 `b63406417cb96126b636561bcc90f16dfc0c3265a78b9a8b42fafc6fe9056b95`, `verified.log`, `extracted/releases.jsonl`, `releases.json`, `eleven-v4-index.csv`, `index.py` and `files.sha256`. |
+| `e2-speech-shape.jGqA2O` | `plan.json`, `replay/renders.json`, `start.json` SHA-256 `bd4959a70cd1dc885313d484dfb1d25a3bac51077fb98fd9525f872fc8a27801`, `end.json` SHA-256 `fa8fe7beefe8b8c7f597405badd209ce646cbb8ebd2f9d5491b95c4852210634`, `sum-start.py`, `sum-end.py` and `tests/test-full.log`. |
+| `e2-speech-shape.jGqA2O/bands` and `gentle` | `plan.json`, `fit-pins.sha256` and `fit/fit.json` in each. SHA-256 of the respective fit receipts `11392bb096e914ac7ae90f33bcccf66f435dfef3b984956003b6959da1f7f1ef` and `0a21785cd9926ea7eb064dc87597ddb6cf0d951b14a955cfc9380399149a3b0b`. |
+| `e2-speech-shape.jGqA2O/noise` and `step` | `guard.json`, `noise-plan.json` and `fit.json` in each. SHA-256 of the fits `a3bcfec8a9e58a5694a16ba87829eebdce9a4bf15d4278dee07d3730050c43e5` and `93358b77fd15ce489c9f1f4114b940b03a178ec37a844a129f4597a82507f9e9`. |
+| `e2-speech-shape.jGqA2O/step` | `registration.sha256`, `render-evidence.sha256`, `score/endings.json` SHA-256 `86fc4417af8b48ecc8f42102415a1a2061c9b31080a7d9f71cd92643c86c3151`, `tails.json`, `report/index.html` and `report-check.json`. |
+| `e2-speech-shape.jGqA2O/audition` | `playlist.json`, `evidence.sha256`, `play.log`, `compared.json`, `cue-plan.json`, `cue-notes.json`, `cue-audit.json` SHA-256 `7c6b9e0208c13db8e0746ff8e3854344adbd5bdd7f2e9dceacd79d5e351e3b96` and `cue-repeat.json`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `punctuation-advance.g7oIl2` | Prior stock and candidate timing, archived token traces and full 68-take comparison |

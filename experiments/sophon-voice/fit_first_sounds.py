@@ -80,9 +80,26 @@ def path_loss(pred, ref, bins, mask, scale):
     return (per_clip + 0.5 * robust(contrast)).mean()
 
 
-def stats(pred, ref, bins, mask, scale):
+def speech_bands(audio, bins):
+    """Smooth power floor at -50 dBFS, on the same 20 ms grid as the paired audit."""
+    if audio.ndim != 2 or bins.ndim != 2 or len(audio) != len(bins):
+        raise ValueError("Mismatched speech and phone clocks")
+    starts = bins[:, :1] + torch.arange(-1, 2, device=audio.device) * HOP
+    frames = gather(audio, starts)
+    window = torch.hann_window(
+        HOP, periodic=False, device=audio.device, dtype=audio.dtype
+    )
+    power = torch.fft.rfft(frames * window).abs().square()
+    power = 2 * power / (HOP * window.square().sum())
+    bands = torch.stack(
+        [power[:, :, 4:80].sum(-1), power[:, :, 80:200].sum(-1)], dim=-1
+    )
+    return 10 * torch.log10(1e-5 + bands)
+
+
+def stats(pred, ref, bins, mask, scale, *, bands=False):
     energy, spectrum, _, contrast = trajectory(pred, ref, bins, mask, scale)
-    return {
+    result = {
         "paths": len(pred),
         "windows": int(mask.sum()),
         "first_mae_db": float(energy[:, 0].mean()),
@@ -90,19 +107,35 @@ def stats(pred, ref, bins, mask, scale):
         "contrast_mae_db": float(contrast.mean()),
         "spectrum": float(spectrum[mask].mean()),
     }
+    if bands:
+        error = (speech_bands(pred, bins) - speech_bands(ref, bins)).abs()
+        result.update(
+            band_windows=error.shape[0] * error.shape[1],
+            speech_band_mae_db=float(error[:, :, 0].mean()),
+            high_band_mae_db=float(error[:, :, 1].mean()),
+            before_mae_db=float(error[:, 0].mean()),
+        )
+    return result
 
 
-def checks(validation):
+def checks(validation, *, bands=False):
     a = validation["parent"]["transition"]
     b = validation["joint"]["transition"]
     if a["paths"] != 17 or any(a[k] != b[k] for k in ("paths", "windows")):
         raise ValueError("Changed validation transitions")
-    return {
+    result = {
         **prior.checks(validation),
         "first_consonant": b["first_mae_db"] < a["first_mae_db"],
         "through_vowel": b["contrast_mae_db"] < a["contrast_mae_db"],
         "transition_spectrum": b["spectrum"] <= a["spectrum"],
     }
+    if bands:
+        control = validation["level"]["transition"]
+        if any(r["band_windows"] != 3 * a["paths"] for r in (a, b, control)):
+            raise ValueError("Incomplete speech band coverage")
+        for name in ("speech_band_mae_db", "high_band_mae_db"):
+            result[name] = b[name] < control[name]
+    return result
 
 
 def corpus(args, plan, audit, groups):
@@ -216,6 +249,7 @@ def prepare(args, plan):
         )
         or plan["path_weight"] <= 0
         or plan["speech_weight"] <= 0
+        or ("band_weight" in plan and not 0 < plan["band_weight"] < float("inf"))
         or plan["steps"] < 1
         or plan["learning_rate"] <= 0
     ):
@@ -296,6 +330,9 @@ def run(args):
         )
         local = prior.first_frames(reference, anchors)
     bins, mask = [t.to(device) for t in speech_grid(items)]
+    band_weight = plan.get("band_weight", 0)
+    if band_weight:
+        reference_bands = speech_bands(reference, bins)
     weights = sampling_weights(items).to(device)
     print(
         f"Training cohort {len(items)} complete transitions with {len(extra)} new scripts",
@@ -344,8 +381,11 @@ def run(args):
             )
             # Both arms see the same extra recordings and the same sound-balanced draw.
             out = prior.decode(hift, model(expanded[aux]), [s[aux] for s in signals])
-            if arm == "joint":
+            if arm == "joint" or band_weight:
                 part = path_loss(out, reference[aux], bins[aux], mask[aux], scale)
+                if arm == "joint" and band_weight:
+                    error = speech_bands(out, bins[aux]) - reference_bands[aux]
+                    part = part + band_weight * robust(error).mean()
             else:
                 part = prior.retention(
                     prior.first_frames(out, anchors[aux]),
@@ -393,7 +433,9 @@ def run(args):
                     for j in range(0, len(items), 16)
                 ]
             )
-            train[name] = stats(wave, reference, bins, mask, scale)
+            train[name] = stats(
+                wave, reference, bins, mask, scale, bands=bool(band_weight)
+            )
         print("validation started", flush=True)
         v, vs, ref, rows, _, m, clock = cohort("validation")
         validation = {}
@@ -417,7 +459,9 @@ def run(args):
                 prior.first_frames(ref, clock),
                 threshold,
             )
-            data["transition"] = stats(wave[indices], ref[indices], bins, mask, scale)
+            data["transition"] = stats(
+                wave[indices], ref[indices], bins, mask, scale, bands=bool(band_weight)
+            )
             validation[arm] = data
             print(f"validated {arm}", flush=True)
     n = sum(map(len, groups.values())) + len(extra)
@@ -431,7 +475,7 @@ def run(args):
             "averaged_updates": average,
             "stats": {"training": train, "validation": validation},
             "checks": {
-                "joint": checks(validation),
+                "joint": checks(validation, bands=bool(band_weight)),
                 "level": motion.checks(validation["stock"], validation["level"]),
             },
             "soft_threshold_db": threshold,

@@ -156,6 +156,12 @@ def prepare(root, date, hardware, expected):
             f"Measure when a timing change first affects training audio. Require the later of the human "
             f"deadline and {margin:.3f} s beyond the last word when fitting the speech and punctuation thresholds."
         )
+    if fit.get("activity_cost", {}).get("kind") == "terminal_activity_margin_v1":
+        objective += " and a first safe step penalty"
+        calibration.append(
+            "Penalize early steps and missing the first safe step. Give extra weight to training "
+            "pairs where the Talker stays active longer than the recorded speaker after their last words."
+        )
     if "comparison" in fit:
         objective += " with separate punctuation calibration"
         calibration.append(

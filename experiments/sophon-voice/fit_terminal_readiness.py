@@ -61,7 +61,24 @@ def logit(model, row):
     return row.features @ model[0] + model[1]
 
 
-def fit_duration(rows, *, focus=None):
+def decision_weights(rows, costs, strength):
+    """Each recording keeps its original mass. Emphasize the first safe step."""
+    if not np.isfinite(strength) or strength < 0:
+        raise ValueError("Invalid activity cost strength")
+    parts = []
+    for row in rows:
+        cost = costs[row.identifier]
+        if not np.isfinite(cost) or cost < 0 or not len(row.ticks):
+            raise ValueError("Invalid training case or activity cost")
+        w = np.full(len(row.ticks), 1 / len(row.ticks))
+        after = np.flatnonzero(row.ticks >= row.deadline)
+        if len(after):
+            w[after[0]] += 1 + strength * cost
+        parts.append(w)
+    return np.concatenate(parts)
+
+
+def fit_duration(rows, *, focus=None, costs=None, strength=None):
     """Regress signed time past the aligned deadline, measured in average Talker steps."""
     step_s = emitted_codes(26) * 0.04 / 26
     x = np.concatenate([r.features for r in rows])
@@ -70,6 +87,10 @@ def fit_duration(rows, *, focus=None):
         raise ValueError("Duration fit needs frames on both sides of completion")
     # Equal total weight per recording even for very long native stalls.
     weights = np.concatenate([np.full(len(r.ticks), 1.0 / len(r.ticks)) for r in rows])
+    if costs is not None:
+        if focus is not None or strength is None:
+            raise ValueError("One duration weighting experiment at a time")
+        weights = decision_weights(rows, costs, strength)
     if focus is not None:
         if not np.isfinite(focus) or focus <= 0:
             raise ValueError("Expected a positive focus scale")
@@ -216,6 +237,156 @@ def select_frontier(train, registration, baseline):
     }
 
 
+def acoustic_costs(train, report):
+    rows = {r["id"]: r for r in report["rows"]}
+    if len(rows) != len(report["rows"]) or rows.keys() != {r.identifier for r in train}:
+        raise ValueError("Expected all and only training recordings")
+    costs = {}
+    for case in train:
+        r = rows[case.identifier]
+        if r["speaker"] != case.speaker:
+            raise ValueError("Changed training speaker")
+        native, human = (r[k]["tail"] for k in ("native", "human"))
+        costs[case.identifier] = 0.0
+        if native is not None and human is not None:
+            if any(not 0 <= t["active"] <= t["observed"] for t in (native, human)):
+                raise ValueError("Impossible late audio count")
+            costs[case.identifier] = max(0, native["active"] - human["active"]) * 0.02
+    return costs
+
+
+def cost_report(group, costs):
+    weighted = sum(
+        (1 + costs[row["id"]]) * max(0, (
+            row["original_end_s"] if row["exit_ready_s"] is None else row["exit_ready_s"]
+        ) - row["human_aligned_deadline_s"])
+        for row in group["rows"]
+    )
+    return {"wait": wait_seconds(group), "weighted": weighted}
+
+
+def attainable(rows, group):
+    """Earliest possible action on the archived clock, given the protected deadlines."""
+    records = []
+    for row, actual in zip(rows, group["rows"], strict=True):
+        chosen = actual["exit_ready_s"]
+        if (
+            actual["id"] != row.identifier
+            or actual["human_aligned_deadline_s"] != row.deadline
+            or actual["original_end_s"] != row.stock_end
+            or not np.isfinite(row.ticks).all()
+            or not np.all(np.diff(row.ticks) > 0)
+            or np.any(row.ticks > row.stock_end)
+            or (chosen is not None and (chosen < row.deadline or chosen not in row.ticks))
+        ):
+            raise ValueError("Inconsistent terminal decision or training clock")
+        valid = row.ticks[row.ticks >= row.deadline]
+        first = float(valid[0]) if len(valid) else None
+        earliest = row.stock_end if first is None else first
+        observed = row.stock_end if chosen is None else chosen
+        records.append(dict(
+            id=row.identifier, first_safe_step_s=first, exit_ready_s=chosen,
+            minimum_wait_s=max(0.0, earliest - row.deadline),
+            avoidable_wait_s=observed - earliest,
+        ))
+    return dict(
+        rows=records,
+        minimum_wait_s=sum(r["minimum_wait_s"] for r in records),
+        avoidable_wait_s=sum(r["avoidable_wait_s"] for r in records),
+    )
+
+
+def fit_margin(rows, *, costs, strength):
+    """Keep signed-duration regression and separate the first safe state from earlier states."""
+    from scipy.optimize import minimize
+
+    if not np.isfinite(strength) or strength <= 0:
+        raise ValueError("Invalid decision margin weight")
+    x = np.concatenate([row.features for row in rows])
+    step = emitted_codes(26) * 0.04 / 26
+    y = np.concatenate([(row.ticks - row.deadline) / step for row in rows])
+    weights = np.concatenate([np.full(len(r.ticks), 1 / len(r.ticks)) for r in rows])
+    weights /= weights.mean()
+    scaler = StandardScaler().fit(x, sample_weight=weights)
+    design = np.column_stack([scaler.transform(x), np.ones(len(x))])
+    # First safe steps and unsafe states each receive half the classification mass.
+    first = np.concatenate([
+        (r.ticks >= r.deadline) & (np.cumsum(r.ticks >= r.deadline) == 1)
+        for r in rows
+    ])
+    late = first * np.repeat([1 + costs[r.identifier] for r in rows], [len(r.ticks) for r in rows])
+    early = (y < 0) * weights
+    if not late.sum() or not early.sum() or not np.isfinite(late).all() or (late < 0).any():
+        raise ValueError("Missing early or safe decision evidence")
+    risk = (late / late.sum() + early / early.sum()) * (strength * len(y) / 2)
+    sign = np.where(y < 0, -1, 1)
+
+    def objective(theta):
+        z = design @ theta
+        residual = z - y
+        hinge = np.maximum(0, 0.5 - sign * z)
+        ridge = np.r_[theta[:-1], 0]
+        value = weights @ residual**2 + ridge @ ridge + risk @ hinge**2
+        gradient = design.T @ (weights * residual - risk * sign * hinge) + ridge
+        return value, 2 * gradient
+
+    start = np.linalg.solve(
+        design.T @ (weights[:, None] * design) + np.diag(np.r_[np.ones(x.shape[1]), 0]),
+        design.T @ (weights * y),
+    )
+    opt = minimize(objective, start, jac=True, method="L-BFGS-B", options={"ftol": 1e-13, "maxiter": 500})
+    if not opt.success or not np.isfinite(opt.x).all():
+        raise ValueError("Decision margin optimization failed")
+    coefficients = opt.x[:-1] / scaler.scale_
+    return coefficients, float(opt.x[-1] - scaler.mean_ @ coefficients)
+
+
+def activity_frontier(train, registration, original, guard):
+    audit = read_pinned(Path(registration["audit"]), registration["audit_sha256"])
+    old = read_pinned(Path(registration["baseline"]), registration["baseline_sha256"])
+    margin = registration["kind"] == "terminal_activity_margin_v1"
+    if (
+        (not margin and registration["kind"] != "terminal_activity_cost_v1")
+        or registration["weights"] != ([0.1, 1, 10, 100] if margin else [0, 0.25, 1, 4])
+        or registration["guard_sha256"] != guard["plan_sha256"]
+        or old["decoder_guard"]["plan_sha256"] != guard["plan_sha256"]
+        or original[0][0].tolist() != old["model"]["weights"]
+        or original[0][1] != old["model"]["bias"]
+        or original[1] != old["model"]["cutoff"]
+        or original[2] != old["speaker_folds"]
+        or original[3] != old["train"]
+    ):
+        raise ValueError("Guarded duration baseline did not reproduce")
+    costs = acoustic_costs(train, audit)
+    baseline = [cost_report(g, costs) for g in original[2:]]
+    candidates, trials = [], []
+    for i, weight in enumerate(registration["weights"]):
+        fit_model = partial(fit_margin if margin else fit_duration, costs=costs, strength=weight)
+        result = calibrate(train, fit_model, by_position=True)
+        model, cutoff, folds, full = result
+        metrics = [cost_report(g, costs) for g in result[2:]]
+        changed = sum(
+            a["exit_ready_s"] != b["exit_ready_s"]
+            for a, b in zip(full["rows"], old["train"]["rows"], strict=True)
+        )
+        passed = (
+            changed > 0 and metrics[0]["weighted"] < baseline[0]["weighted"]
+            and all(g["triggered"] and not g["before_human_aligned_deadline"] for g in result[2:])
+            and all(m[k] <= b[k] for m,b in zip(metrics, baseline, strict=True) for k in b)
+        )
+        trials.append(dict(strength=weight, metrics=metrics, changed=changed, passed=passed,
+            coefficients=model[0].tolist(), bias=model[1], cutoff=cutoff, folds=folds, full=full))
+        if passed:
+            candidates.append((metrics[0]["weighted"], metrics[1]["weighted"], i, result))
+        print(f"cost {i+1}/4 {weight} changed={changed} accepted={passed}", flush=True)
+    best = min(candidates, default=None)
+    return (best[3] if best else original), {
+        "kind": registration["kind"], "costs": costs, "trials": trials, "baseline": baseline,
+        "earliest": attainable(train, original[3]),
+        "selected": best[2] if best else None,
+    }, old["validation"]
+
+
 def protected_deadlines(rows, clocks, margin):
     """Keep the human deadline and add enough time for native decoder lookahead."""
     if len(rows) != len(clocks) or not 0 < margin <= 1:
@@ -313,12 +484,18 @@ def run(args):
             scripts.add(row.script)
     if scripts & (held_scripts | excluded) or held_speakers & {r.speaker for r in train}:
         raise ValueError("Overlapping speaker or text")
-    comparison = guard = None
+    comparison = guard = activity = None
+    if args.activity_plan and (not args.guard_plan or not args.activity_plan_sha256):
+        raise ValueError("Activity-weighted fit needs the guarded baseline and pinned plan")
     if args.guard_plan:
         if not duration or args.focus_plan or not args.guard_plan_sha256:
             raise ValueError("The decoder guard requires one signed-duration comparison")
         train, val, guard = honor_decoder_lead(train, val, args.guard_plan, args.guard_plan_sha256)
-        model, cutoff, folds, full = calibrate(train, fit_duration, by_position=True)
+        outcome = calibrate(train, fit_duration, by_position=True)
+        if args.activity_plan:
+            registration = read_pinned(args.activity_plan, args.activity_plan_sha256)
+            outcome, activity, held = activity_frontier(train, registration, outcome, guard)
+        model, cutoff, folds, full = outcome
     elif args.focus_plan:
         if not duration or not args.baseline or not args.focus_plan_sha256:
             raise ValueError(
@@ -371,6 +548,14 @@ def run(args):
     }
     if guard is not None:
         result["decoder_guard"] = {**guard, "code_sha256": digest(Path(__file__))}
+    if activity is not None:
+        if [r["id"] for r in held["rows"]] != [r["id"] for r in validation["rows"]]:
+            raise ValueError("Changed validation recordings")
+        delay = [wait_seconds(g) for g in (held, validation)]
+        result["activity_cost"] = {
+            **activity, "plan_sha256": args.activity_plan_sha256, "validation_wait": delay
+        }
+        result["qualifies_for_native_replay"] &= activity["selected"] is not None and delay[1] <= delay[0]
     if comparison is not None:
         before = baseline["validation"]
         if [r["id"] for r in before["rows"]] != [r["id"] for r in validation["rows"]]:
@@ -401,6 +586,8 @@ if __name__ == "__main__":
     cli.add_argument("--focus-plan-sha256")
     cli.add_argument("--guard-plan", type=Path)
     cli.add_argument("--guard-plan-sha256")
+    cli.add_argument("--activity-plan", type=Path)
+    cli.add_argument("--activity-plan-sha256")
     cli.add_argument("--prior-sha256", required=True)
     cli.add_argument("--objective", choices=("binary", "remaining_time"), default="binary")
     cli.add_argument("--exclude", nargs=2, action="append", required=True)

@@ -8,8 +8,10 @@ import torch
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice")
 )
+import audit_cue_residuals as cue
 import audit_final_activity as activity
 import audit_terminal_lead as lead
+import audit_training_phones as phones
 import fit_first_sounds as fit
 import fit_terminal_readiness as timing
 import label_first_sounds as labels
@@ -84,6 +86,123 @@ def test_grid_rejects_uncertain_and_out_of_window_phones():
             fit.speech_grid([invalid])
 
 
+def test_local_band_loss_matches_the_audit_and_only_updates_three_frames():
+    t = np.arange(11520) / 24000
+    x = 0.02 * np.sin(2 * np.pi * 600 * t) + 0.01 * np.sin(2 * np.pi * 7100 * t)
+    x[720:1200] = 0
+    audit = phones.band_levels(x[720:2160].reshape(3, -1))
+    expected = np.stack([audit["speech"], audit["high"]], axis=1)
+    expected = 10 * np.log10(1e-5 + 10 ** (expected / 10))
+    wave = torch.tensor(x[None], requires_grad=True)
+    bins, _ = fit.speech_grid([path()])
+    actual = fit.speech_bands(wave, bins)
+    np.testing.assert_allclose(actual.detach().numpy()[0], expected, atol=1e-6)
+    assert actual[0, 0].tolist() == pytest.approx([-50, -50])
+    actual.sum().backward()
+    grad = wave.grad[0]
+    assert grad.isfinite().all() and grad[1200:2160].abs().sum() > 0
+    assert grad[:720].count_nonzero() == grad[2160:].count_nonzero() == 0
+    with pytest.raises(ValueError, match="Incomplete"):
+        phones.band_levels(x[:479].reshape(1, -1))
+
+
+def test_activity_requires_complete_frames_beyond_the_later_end():
+    grid = np.sin(2 * np.pi * 100 * np.arange(480) / 24000) * 0.1
+    x = np.r_[np.zeros(8400), grid, np.zeros(480), grid[:479]]
+    assert phones.trailing(x, None) is None
+    assert phones.trailing(x, dict(last_end_s=0.1, active_frames=[0])) == dict(
+        observed=2, active=1, bass_above_speech=1, high_above_minus50=0
+    )
+    assert phones.trailing(x, dict(last_end_s=1.0, active_frames=[]))["observed"] == 0
+    with pytest.raises(ValueError, match="changed"):
+        phones.trailing(x, dict(last_end_s=0.1, active_frames=[1]))
+
+
+def test_band_gate_checks_both_bands_against_the_matched_control(monkeypatch):
+    monkeypatch.setattr(fit.prior, "checks", lambda x: {"weak_speech": False})
+    base = dict(
+        paths=17,
+        windows=81,
+        band_windows=51,
+        first_mae_db=1,
+        contrast_mae_db=1,
+        spectrum=1,
+        speech_band_mae_db=1,
+        high_band_mae_db=1,
+    )
+    stats = {key: {"transition": base.copy()} for key in ("joint", "level", "parent")}
+    stats["joint"]["transition"]["speech_band_mae_db"] = 0.99
+    result = fit.checks(stats, bands=True)
+    assert result["speech_band_mae_db"] and not result["high_band_mae_db"]
+    assert not result["weak_speech"]
+    stats["level"]["transition"]["band_windows"] -= 1
+    with pytest.raises(ValueError, match="Incomplete"):
+        fit.checks(stats, bands=True)
+
+
+def timed_case(deadline=0.5):
+    ticks = np.arange(1, 9) * 0.16
+    return Ending("a", "voice", (), ticks, ticks[:, None], None, 0.2, deadline, 1.4)
+
+
+def test_activity_cost_preserves_unsupported_examples_and_rejects_bad_pairs():
+    row = timed_case()
+    item = dict(
+        id="a",
+        speaker="voice",
+        native={"tail": dict(active=30, observed=40)},
+        human={"tail": dict(active=5, observed=20)},
+    )
+    report = {"rows": [item]}
+    cost = timing.acoustic_costs([row], report)
+    assert cost == {"a": 0.5}
+    w = timing.decision_weights([row], cost, 2)
+    assert w.tolist() == pytest.approx([0.125] * 3 + [2.125] + [0.125] * 4)
+    assert timing.decision_weights([timed_case(1.5)], cost, 2).sum() == 1
+    item["human"]["tail"] = None
+    assert timing.acoustic_costs([row], report) == {"a": 0}
+    item["human"]["tail"] = dict(active=5, observed=3)
+    with pytest.raises(ValueError, match="Impossible"):
+        timing.acoustic_costs([row], report)
+    with pytest.raises(ValueError, match="only training"):
+        timing.acoustic_costs([row], {"rows": [item, item]})
+
+
+def test_earliest_step_accounts_for_stalls_and_rejects_unreachable_decisions():
+    row = timed_case()
+    actual = dict(
+        id="a",
+        exit_ready_s=None,
+        human_aligned_deadline_s=row.deadline,
+        original_end_s=row.stock_end,
+    )
+    report = dict(rows=[actual])
+    assert timing.cost_report(report, {"a": 0.5}) == pytest.approx(
+        dict(wait=0.9, weighted=1.35)
+    )
+    assert timing.attainable([row], report)["avoidable_wait_s"] == pytest.approx(0.76)
+    actual["exit_ready_s"] = row.ticks[4]
+    result = timing.attainable([row], report)
+    assert result["minimum_wait_s"] == pytest.approx(0.14)
+    assert result["avoidable_wait_s"] == pytest.approx(0.16)
+    for invalid in (0.48, 0.71):
+        actual["exit_ready_s"] = invalid
+        with pytest.raises(ValueError, match="Inconsistent"):
+            timing.attainable([row], report)
+
+
+def test_first_safe_step_margin_fits_both_sides_and_requires_decision_evidence():
+    row = timed_case()
+    costs = {"a": 0.7}
+    model = timing.fit_margin([row], costs=costs, strength=10)
+    y = timing.logit(model, row)
+    assert np.isfinite(y).all() and y[2] < 0 < y[3]
+    with pytest.raises(ValueError, match="Missing"):
+        timing.fit_margin([timed_case(1.5)], costs=costs, strength=10)
+    with pytest.raises(ValueError, match="Invalid"):
+        timing.fit_margin([row], costs=costs, strength=float("nan"))
+
+
 def test_sampling_equalizes_sound_classes_and_requires_word_clock_agreement():
     rows = [path(), path(), path("D")]
     assert fit.sampling_weights(rows).tolist() == [0.5, 0.5, 1.0]
@@ -136,6 +255,55 @@ def test_changed_waveform_requires_both_clocks_to_claim_speech_clearance():
         "identical_samples": 24000,
         "clearance_samples": -240,
     }
+
+
+def test_cue_comparison_distinguishes_the_two_interventions():
+    x = np.zeros(48000)
+    y = x.copy()
+    y[11999] = 1
+    assert cue.comparison(x, y, x[:36000]) == dict(
+        last_opening_change=11999, first_timing_change=36000
+    )
+    assert cue.comparison(x, x, x) == dict(
+        last_opening_change=None, first_timing_change=None
+    )
+    y[12000] = 1
+    with pytest.raises(ValueError, match="later samples"):
+        cue.comparison(x, y, x)
+
+
+def test_cue_audit_keeps_unreliable_intervals_out_of_speech_supervision(monkeypatch):
+    x = np.zeros(24000)
+    clock = [
+        dict(word="go", start_s=0.0, end_s=0.2),
+        dict(word="on", start_s=0.4, end_s=0.6),
+    ]
+    w = dict(reference="Go on.", words=clock)
+    c = dict(word_spans=clock)
+    monkeypatch.setattr(cue, "supported_words", lambda *args: {0: {}})
+    gap = cue.measure_gap(x, 1, c, w)
+    assert gap["status"] == "weak_anchor" and gap["frames"] == 10
+    monkeypatch.setattr(cue, "supported_words", lambda *args: {0: {}, 1: {}})
+    assert cue.measure_gap(x, 1, c, w)["status"] == "supported"
+    assert (
+        cue.measure_gap(x, 1, c, {**w, "words": clock[:1]})["status"]
+        == "disputed_transcript"
+    )
+
+
+def test_activity_straddling_a_changed_sample_is_never_double_counted():
+    activity = dict(start_sample=24000, active_frames=[0, 1, 3], complete_frames=4)
+    assert cue.activity_parts(dict(identical_samples=24500), activity) == dict(
+        before=1, across=1, after=1
+    )
+    assert cue.activity_parts(dict(identical_samples=24480), activity) == dict(
+        before=1, across=0, after=2
+    )
+    assert cue.activity_parts(None, activity) is None
+    with pytest.raises(ValueError, match="Invalid"):
+        cue.activity_parts(
+            dict(identical_samples=24500), {**activity, "active_frames": [4]}
+        )
 
 
 def test_release_keeps_the_last_vowel_and_marks_unobserved_tails():

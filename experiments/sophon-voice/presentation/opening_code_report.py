@@ -56,6 +56,8 @@ def prepare(root, pin, date, hardware):
         }
     if plan.get("kind") == "opening_path_v1":
         arms = {"stock": "Original Talker", "joint": "Through the first vowel", "level": "Fixed 60 ms window"}
+        if "band_weight" in plan:
+            arms.update(joint="With speech band protection", level="Through the first vowel")
     names = dict(GATES)
     carry = "excitation" in score
     if (rise and not carry) or carry != ("excitation_plan_sha256" in renders):
@@ -246,6 +248,13 @@ def prepare(root, pin, date, hardware):
             "the first word clock. The primary model protects the entire initial consonant sequence "
             "through the first vowel. Only training uses these timing labels."
         )
+        if "band_weight" in plan:
+            title = "Phosphor · Preserving the lead into consonants"
+            method = (
+                "Both fits protect the full transition into the first vowel. The primary fit also "
+                "preserves the energy in two frequency bands during three adjacent 20 ms intervals "
+                "around the first phone peak. The original pitch and excitation are unchanged."
+            )
     return {
         "schema": 1,
         "date": date,

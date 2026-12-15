@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1228,
+  "revision": 1255,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5547,16 +5547,128 @@
     {
       "id": "parity-native-e2-mel-phone-shape",
       "title": "Measure which first sounds lose phonetic support",
-      "note": "On the training split, compare independent sound confidence and high-frequency release energy before and after the correction. Retain weak and unsupported examples. Use the full speech checks without selecting on the 30 reserved recordings.",
-      "status": "planned",
+      "note": "Originals 160/160 reproduced, later PCM preserved. 157 mapped. 145 supported before and after with four losses and gains each. Median high-frequency loss in the preceding 20 ms was 4.80 dB on 27 stops, 1.11 dB on 45 fricatives.",
+      "status": "done",
       "estimate_minutes": 7
     },
     {
       "id": "parity-native-e2-mel-ending-shape",
       "title": "Separate final consonants from late decoder noise",
-      "note": "Compare final phone intervals, post-speech activity and the first changed sample on paired training recordings. Test whether the previous and guarded models actually differ before repeating the diagnostic panel. Preserve human and synthetic clocks separately.",
-      "status": "planned",
+      "note": "93 training pairs. All three fits trigger on all eight native tails over 0.5 s. Of 1119 late active frames there, 986 had stronger 50–150 Hz energy than 200–3950 Hz, and 212 had 4–10 kHz above −50 dBFS. On 78 supported final sounds, 56 peak after the last word estimate.",
+      "status": "done",
       "estimate_minutes": 9
+    },
+    {
+      "id": "parity-native-e2-mel-speech-bands",
+      "title": "Protect speech frequencies before and during consonants",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "10/13 after 200 updates. Both bands improved against matched control (0.572→0.569 and 0.419→0.411 dB). Lost weak speech, first level and contrast checks against frozen parent. No full replay."
+    },
+    {
+      "id": "parity-native-e2-mel-noise-evidence",
+      "title": "Train timing against the acoustic cost of prolonged holds",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "All four fits held timing deadlines. Weight 1 reduced delay in speaker folds from 1.460 to 1.180 s, weighted delay 4.470→3.707. None changed any of the 93 full-training decisions. Replay withheld."
+    },
+    {
+      "id": "parity-native-e2-mel-band-strength",
+      "title": "Adjust the weight on quiet speech detail",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "12/13. Speech MAE 0.571 vs 0.572 dB and high band 0.416 vs 0.420 on the matched control. Weak speech MAE 0.41533 exceeded parent 0.41434. Retain miss and withhold speech replay."
+    },
+    {
+      "id": "parity-native-e2-mel-duration-feasible",
+      "title": "Check attainable timing on the measured decoder schedule",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Under the 620 ms protection, minimum sum of positive wait was 0.54 s. Full fit 1.34 s. Five of eight actionable cases delayed exactly one additional 160 ms step. All four weights and every prediction reproduced."
+    },
+    {
+      "id": "parity-native-e2-mel-first-step",
+      "title": "Learn the first available step after speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Weight 10/100 qualified in training. Selected 10 by weighted speaker fold wait. Two decisions changed, 1.46→1.18 s speaker folds and 1.34→1.02 s in full training. Validation 1/15 triggered, zero early, unchanged 0.10 s wait. Full panel required."
+    },
+    {
+      "id": "parity-native-e2-mel-step-replay",
+      "title": "Compare the earliest safe step on full responses",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "258/258 on the native Talker, all matched their replay. Broker verified release of GPU 2."
+    },
+    {
+      "id": "parity-native-e2-mel-step-score",
+      "title": "Verify speech retention and timing after the first safe step",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "9/11 again. All 86 candidate files matched prior fit exactly. 27 deliberate endings intact. Lost first-word timing on paper crane, late activity after safe. 172 WAVs verified in Chromium. No promotion."
+    },
+    {
+      "id": "parity-native-e2-mel-ear-audition",
+      "title": "Listen to native timing, articulation and synthetic references",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "12/12 files played at unity on the default speaker. Nine native and three ElevenLabs, two shared scripts with different requested delivery. No human vote inferred. Remaining rattle, pickup and sharp hiss documented."
+    },
+    {
+      "id": "parity-native-e2-mel-speaker-feedback",
+      "title": "Assess listening quality on the speaker",
+      "status": "failed",
+      "estimate_minutes": 1,
+      "note": "Operator heard many cracks and pops and a broken laugh in the demonstration. Informal listening failure. No numerical rating."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-audit",
+      "title": "Check all 15 laughter prompts against plain and original speech",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "15 paired cues, 30 original clips checked against both models and heard directly. Existing rattle in plain pauses, missing laugh during speech, residual speech after laughs. In the example the longest opening edit ends at 481.1 ms. The 1.32 to 2.42 s gap is unchanged."
+    },
+    {
+      "id": "parity-native-e2-mel-noise-location",
+      "title": "Locate remaining late noise relative to the first changed sample",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Of 193 active 20 ms frames in the eight modified endings, 34 precede the changed region, six cross it and 153 follow it. Safe has 17, one and 29. Cannot attribute all noise to this timing model."
+    },
+    {
+      "id": "parity-native-e2-mel-noise-pairs",
+      "title": "Separate clean human pauses from native crackle and intended breaths",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Use training speakers only, matching exact recording hashes, script families and reliable boundaries. Separate synthetic controls and preserve weak or missing clocks. Exclude audition scripts."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-data",
+      "title": "Label laughter and neighboring speech on independent sources",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Split by speaker and text. Separate laughter during speech, a distinct chuckle, gasps, omitted cues, abrupt cuts and extra speech. Exclude diagnostic recordings and preserve cue-free controls."
+    },
+    {
+      "id": "parity-native-e2-mel-gap-energy",
+      "title": "Train against low rumble and abrupt noise in pauses",
+      "status": "planned",
+      "estimate_minutes": 20,
+      "note": "Use paired acoustic evidence and full native replay. Require better coverage, preserved quiet speech, no new individual word errors and a stable pitch and voice. No waveform muting."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-context",
+      "title": "Train cue placement and recovery into speech",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "note": "Use human contextual recordings and acoustic cue targets after boundary review. Evaluate cue presence, completeness, unintended restarts, timbre and pitch independently from timing. Retain failures on plain speech."
+    },
+    {
+      "id": "parity-native-e2-mel-listen-cues",
+      "title": "Recheck speech and laughter with the operator and independent listeners",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Compare continuous PCM with identical requests. Separate blind cue recognition, artifact ratings, word fidelity and expression. Keep onset and timing controls separate until qualification."
     },
     {
       "id": "parity-native-e2-mel-combined",

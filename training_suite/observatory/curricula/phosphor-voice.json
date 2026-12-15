@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1310,
+  "revision": 1311,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5785,9 +5785,16 @@
     {
       "id": "parity-native-e2-mel-laugh-target-support",
       "title": "Prepare speech-through-laughter and native return targets",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 20,
-      "note": "Five currently matched internal stock and reference families. Grow verified timed examples and qualify where laughter overlaps speech rather than lengthening a gap. Use the completed 378-take corpus for onset, cadence and prosody measurements."
+      "note": "49 unique human excerpts verified. Five explicit clips, seven marked words, three CTC and Whisper anchors. 104 tag renders and 38 continuous prefix streams scored. The input split increased CTC 8 to 32, Whisper 8 to 23."
+    },
+    {
+      "id": "parity-native-e2-mel-laugh-span-fit",
+      "title": "Fit word-aligned spoken laughter while preserving lexical content",
+      "status": "planned",
+      "estimate_minutes": 30,
+      "note": "Use the verified explicit words and same-script Expresso contrasts for cue and content targets. Retain 24 matched native span diagnostics. Verify spoken words outside and inside the cue separately. Require fresh replay and independent cue review before playback qualification."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

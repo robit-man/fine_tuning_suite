@@ -306,3 +306,43 @@ def test_event_proposal_must_fit_inside_one_original_take():
     assert pack.event_evidence(take, dict(proposals=labels["a"]))["events"][0][
         "overlapping_supported_words"
     ] == [dict(index=0, word="well", samples=1200)]
+
+
+def test_icsi_comment_scopes_do_not_give_ambiguous_comments_word_labels():
+    from prepare_icsi_laughed_speech import comment_scope
+
+    assert comment_scope("while laughing", 5) is None
+    assert comment_scope("last two words spoken while slightly laughing", 5) == [3, 4]
+    assert comment_scope("last word while laughing", 5) == [4]
+    assert comment_scope("last five words while laughing", 2) is None
+    assert comment_scope("all while laughing", 3) == [0, 1, 2]
+
+
+def test_prefix_score_keeps_whole_line_edits_separate():
+    from score_laughter_prefix import score
+
+    take = dict(
+        id="one",
+        case="line",
+        arm="prefix-first",
+        sha256="pin",
+        reference="We made it today.",
+        word_index=2,
+        samples=24000,
+        samples_before_later_text=12000,
+        trace={"first_pcm": 0.24},
+    )
+    result = score(
+        take,
+        dict(hash="pin", decoded="WE MADE IT"),
+        dict(input_sha256="pin", transcript="We made it today."),
+    )
+    assert result["prefix_exact"] == {"ctc": True, "whisper": True}
+    assert result["edits"] == {"ctc": 1, "whisper": 0}
+    assert result["samples_before_suffix"] == 12000
+    with pytest.raises(ValueError, match="capture identity"):
+        score(
+            take,
+            dict(hash="wrong", decoded="WE MADE IT"),
+            dict(input_sha256="pin", transcript="We made it today."),
+        )

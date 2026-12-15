@@ -377,6 +377,27 @@ word clock receipts before running [compare_native_expression.py](../compare_nat
 The comparison reports exact words and interval deltas for the same boundary.
 Use separate cue review for audibility and placement.
 
+Use [prepare_icsi_laughed_speech.py](../prepare_icsi_laughed_speech.py) to
+register publisher-linked ICSI speech-laugh segments and matched unmarked speech
+from the same headset. Pin the annotation file, audio inventory, reserved
+listening clips and earlier timing and return splits. Use an explicit speaker cap.
+Only counted and whole-segment descriptors can supply word scope. Keep comments
+without exact word scope at the segment level. Verify complete audio and both
+word clocks before treating a lexical span as a reliable training anchor.
+
+For a comparison of natural and read speech, use
+[fit_contextual_speech_laugh.py](../fit_contextual_speech_laugh.py) with pinned
+ICSI and Expresso pair manifests and the frozen audio embedding model. Report
+ranking by speaker and on the same untrained screen. For native runs use
+[score_native_laughter_tags.py](../score_native_laughter_tags.py) to compare
+plain, point and span inputs on the same words. Keep repeated originals and
+report recognition changes per script. The loopback
+[prefix capture](../capture_laughter_prefix.py) and
+[prefix scoring](../score_laughter_prefix.py) tools test the effect of input
+timing while preserving one continuous original PCM stream. Report both
+prefix and complete-line word retention. Worker PCM arrival times cannot
+substitute for the physical microphone and speaker test.
+
 For pause training use only the paired training distribution. Report detector
 coverage alongside selected-frame reduction. Run [audit_pause_peak_coverage.py](../audit_pause_peak_coverage.py)
 with `--root` pointing at the fit directory, `--split`, `--decision-sha256` and

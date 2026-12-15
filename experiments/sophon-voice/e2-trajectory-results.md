@@ -1082,6 +1082,63 @@ by both clocks, so the new material contributes no supervised speech-through-
 laughter labels. The two archives contain 378 distinct takes totaling
 1,228.88 seconds.
 
+### Human speech-laugh anchors and native tag behavior
+
+The ICSI publisher distinguishes standalone vocal sounds from comments on
+speech delivered while laughing. The comments do not supply event timings.
+We linked them to publisher segments and kept explicit word counts separate
+from comments about a whole segment. The contributed NXT archive includes
+speech quality and other annotation tiers. Its published files did not supply
+word-level laugh boundaries for these clips. [ICSI downloads](https://groups.inf.ed.ac.uk/ami/icsi/download/) · [Laughter annotation study](https://www.cs.cmu.edu/~kornel/pubs/laskowskiINTERSPEECH2007_B.pdf)
+
+The existing channels yielded 22 training pairs across five speakers and one
+calibration pair. Each pair uses laughter-marked and unmarked speech on the
+same headset with nonoverlapping clips. Unmarked speech may contain a laugh.
+The annotation scan found 63 additional segment candidates across 15 speakers
+outside the reserved meetings and speakers. Three had explicit lexical scopes.
+All three new SPHERE file decodes match the publisher's sample counts and PCM
+checksums. Combining them with the two earlier explicit clips yielded seven
+marked words. CTC and Whisper jointly support three of the publisher word
+intervals. Four are retained with publisher support only. The final test
+speakers were excluded from extraction.
+
+The CPU audio-embedding rankers learned on matched clips and left one
+conversational speaker out per fold. The human-only and mixed human plus
+Expresso arms each ranked 18/22 conversational pairs in the intended direction.
+The existing audio-event screen ranked 16/22. On 26 read pairs from two held-out
+Expresso actors, the screen ranked 24, the human-only ranker ranked 22, and
+the mixed ranker ranked 21. The single calibration pair failed all three.
+There was no change to the cue timing detector or the deployed voice.
+
+The original Talker rendered 104 takes comparing plain, point laughter and
+two spans starting at the same requested word. The short span covers up to
+three words. The longer span covers the remainder of the text. All 56 repeated
+plain and point controls reproduced their prior WAVs byte for byte.
+
+| Reading on the same 24 training scripts | Exact on both clocks | CTC edits | Whisper edits | Median added duration |
+| --- | ---: | ---: | ---: | ---: |
+| Plain | 15/24 | 8 | 9 | 0 ms |
+| Point laughter | 12/24 | 16 | 9 | 1,080 ms |
+| Three-word span | 12/24 | 13 | 12 | 480 ms |
+| Remaining-text span | 15/24 | 12 | 7 | 320 ms |
+
+Each row contains 165 reference words. The remaining-text span worsened five
+individual scripts on CTC and one on Whisper relative to plain. Ten of 24 had
+exact words and support for every word inside the intended span on both clocks.
+An explicit span and a shorter change in duration motivate closer cue review.
+The measurements do not establish audible laughter during those words.
+
+Sending the neutral prefix 240 ms before the span produced PCM before the
+second text packet in 13/19 cases. Both clocks recovered the complete prefix
+in 16/19 split runs and 15/19 whole-input runs. On 137 total words, CTC edits
+rose from 8 to 32 and Whisper edits from 8 to 23. Fifteen of the 19 whole-input
+renders matched the earlier lab originals exactly. The loopback worker sent
+first PCM at a median 64.29 ms for whole input and 66.03 ms for split input.
+These are request-to-worker PCM measurements. The split input is rejected for
+voice qualification because it damaged whole-line word retention. Nine paired
+lines accumulated more combined edits. Recognizer transcripts include repeated
+clauses and added speech near the end of some requests.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -1164,6 +1221,7 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `laugh-return.DVVtoS/affect-followup` | `affect-followup.tar.gz`, 21,282,829 bytes, SHA-256 `9fcd8a110f5acf9451254ba70e409196ddbbb7846db0cae082aa738bca273178`, `readback.json`, `event-screen.json`, all Scribe and YAMNet evidence. |
 | `laugh-return.DVVtoS/native-expression` | `scored.json`, `native/audio-index.json`, `native/clock-evidence.sha256`, `native/event-screen.json`. Training-script stock baselines, with the original default voice. |
 | `laugh-return.DVVtoS/{phonetic,phonetic-reset,peak-selection}` | Two speech-return fits, independent clock comparison on the 12 validation clips, and three peak selection fits. |
+| `speech-laugh-targets.gnUeTN` | `speech-laugh-references.tar.gz` includes 49 unique original waveforms and 51 audio entries. SHA-256 `d0e3bc798ea9c0043a512adfb6806b85ee0b4bda56c584b7f050b117e164b5c7`. Supporting reports include `humans/manifest.json`, `evidence-fit/results.json`, `explicit-targets/word-support.json`, `native-tag-diagnostic/comparison.json` and `prefix/comparison.json`. |
 | `laugh-return.DVVtoS` | `eleven-short.tar.gz`, `register-check.json`, `icsi-plan.json`, `audio/labels.json` (SHA-256 `32673b1587b5db93fbb494785e547e9415a05408f4b657bedb974b766d19f942`), `training-review.json`, `validation-listening.json`, `return/fit.json`, `reference/fit.json`, `augmented/fit.json` |
 | `laugh-return.DVVtoS/{paired,energy,upper}` | `pause-plan.json`, `fit/fit.json`, `validation-summary.json` and `validation-report/index.html`. The upper quartile trial also has `held-summary.json`, `held-report/index.html`, both peak audits, `heard.json` and `peak-context.json`. |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |

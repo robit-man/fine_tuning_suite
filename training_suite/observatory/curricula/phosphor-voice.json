@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 894,
+  "revision": 896,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3110,6 +3110,12 @@
       "title": "Check cadence word errors with an independent transducer",
       "status": "done",
       "note": "Parakeet decoded all 255 original waveforms. Across 355 words per arm, edits were 13 for stock, 15 at 50%, 12 at 100%, 13 at 150%, and 12 for matched uniform. This transducer did not corroborate the large Whisper insertion counts. The original word, pause and clone gates still govern qualification."
+    },
+    {
+      "id": "parity-native-sadness-pitch-retention-diagnostic",
+      "title": "Measure pitch and voicing after exact native cadence retiming",
+      "status": "done",
+      "note": "All 51 fitting cases measured on the exact native frame map. Median absolute pitch drift was 0.10 semitones in every arm. Median voiced-frame overlap was 89.4%, 86.4% and 86.7% at the three strengths, and 87.2% for matched uniform. The observed disagreement is mainly in which frames are voiced. Test preservation of voiced and unvoiced transitions while keeping the same cadence and clone gates."
     },
     {
       "id": "parity-native-sadness-fitting-listening-review",

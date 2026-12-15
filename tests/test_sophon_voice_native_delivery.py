@@ -208,6 +208,23 @@ def test_native_cadence_clock_distinguishes_recognizer_drift_from_unchanged_gaps
     assert result["clock_disagreement_s"] == pytest.approx(.003)
 
 
+def test_cadence_pitch_compares_the_same_points_after_nonuniform_retiming():
+    from audit_native_cadence_pitch import compare_pitch
+
+    stock = np.array([100., 110., 120., 140., 160.])
+    replay = np.array([100., 110., 120., 84., 140., 85., 160.])
+    all_stock = np.ones(len(stock), dtype=bool)
+    all_replay = np.ones(len(replay), dtype=bool)
+    comparison = compare_pitch((stock, all_stock), (replay, all_replay), np.array([0., 1., 3.]))
+    assert comparison["paired_voiced_frames"] == len(stock)
+    assert comparison["voiced_iou"] == 1.
+    assert comparison["median_absolute_pitch_drift_st"] == 0.
+    all_replay[4] = False
+    comparison = compare_pitch((stock, all_stock), (replay, all_replay), np.array([0., 1., 3.]))
+    assert comparison["paired_voiced_frames"] == 4
+    assert comparison["voiced_iou"] == .8
+
+
 def test_cadence_agreement_uses_only_stretch_allowed_by_both_masks():
     from fit_native_cadence_mask import classify, features
 

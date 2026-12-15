@@ -126,7 +126,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                     delivery_condition=None, advance_controls=None, advance_lookahead: int | None = None,
                     independent_render_phase: bool = False, track_advance: bool = False,
                     restore_advance_phase: bool = False, pause_fit=None, pause_tilts=None,
-                    delivery_conditions=None, case_seeds=None) -> dict:
+                    delivery_conditions=None, case_seeds=None, punctuation_fit=None,
+                    punctuation_strength: float = 1.) -> dict:
     import torch
     from safetensors.torch import save_file
 
@@ -142,7 +143,17 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     sys.path.insert(0, str(upstream / "sophon_expressive"))
     engine = importlib.import_module("engine220")
     track_cursors = (track_cursors or track_text_memory or track_advance or delivery_condition is not None
-                     or delivery_conditions is not None or advance_controls is not None)
+                     or delivery_conditions is not None or advance_controls is not None or punctuation_fit is not None)
+    if punctuation_fit is not None:
+        from tokenizers import Tokenizer
+        from .punctuation_advance import PunctuationAdvance
+
+        tokenizer_path = model_dir / "talker220/tokenizer.json"
+        if (advance_controls is not None or sha256(tokenizer_path) != punctuation_fit["tokenizer_sha256"]
+                or punctuation_fit["cue_token"] != engine.S.P_ID
+                or punctuation_fit["voice_sha256"] != identity["voice_sha256"]):
+            raise ValueError("Isolate the punctuation advance fit on the verified Talker tokenizer and voice")
+        punctuation_tokenizer = Tokenizer.from_file(str(tokenizer_path))
     if delivery_conditions is not None or case_seeds is not None:
         keys = {row[0] for row in panel}
         if (delivery_condition is not None or delivery_conditions is None or case_seeds is None
@@ -242,6 +253,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         contract["advance_trace"] = "position,cursor,progress,stall,next_cursor,next_progress,next_stall,stop_logit"
     if track_text_memory:
         contract["text_memory"] = "native_text_memory_and_optional_global_condition_before_frame_generation"
+    if punctuation_fit is not None:
+        contract["punctuation_strength"] = punctuation_strength
     if leading_breath_frames is not None:
         contract["leading_breath_frames"] = leading_breath_frames
     if leading_breath_percent is not None:
@@ -257,6 +270,11 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
     core = engine.Core()
     advance_hook = None
     pause_gate = None
+    punctuation_gate = None
+    if punctuation_fit is not None:
+        punctuation_gate = PunctuationAdvance(core.eng, punctuation_fit, punctuation_tokenizer,
+                                              engine.S.P_ID, punctuation_strength)
+        advance_hook = core.m.adv.register_forward_hook(punctuation_gate)
     if pause_fit is not None:
         pause_gate = PreviousFramePauseGate(core.eng, pause_fit, pause_tokenizer)
         scale_pause = identity.get("pause_response") == "progress"
@@ -293,7 +311,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             return controlled
 
         advance_hook = core.m.adv.register_forward_hook(apply_advance)
-    trace, advance_trace, pause_trace, encoded, text_state = [], [], [], [], []
+    trace, advance_trace, pause_trace, punctuation_trace, encoded, text_state = [], [], [], [], [], []
     stop_hook = None
     if track_advance:
         stop_logit = torch.empty(1, dtype=torch.float32, device="cuda")
@@ -316,6 +334,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             trace.append(torch.cat((before, (~state.done).long()[:, None]), dim=1)[0])
             if pause_gate is not None:
                 pause_trace.append(torch.stack((pause_gate.last_gate & ~state.done, applied_pause & ~state.done), dim=1)[0])
+            if punctuation_gate is not None:
+                punctuation_trace.append((punctuation_gate.applied & ~state.done).clone())
             if track_advance:
                 after_advance = torch.stack((state.cur, state.cf, state.stall, stop_logit), dim=1)
                 advance_trace.append(torch.cat((prior_advance, after_advance), dim=1)[0])
@@ -335,6 +355,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 encoded.append(tokens)
                 if pause_gate is not None:
                     pause_gate.load_tokens(tokens)
+                if punctuation_gate is not None:
+                    punctuation_gate.load_tokens(tokens)
             if track_text_memory:
                 text_state.extend(result)
             return result
@@ -370,6 +392,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
             trace.clear()
             advance_trace.clear()
             pause_trace.clear()
+            punctuation_trace.clear()
             encoded.clear()
             text_state.clear()
             leading_breath = False
@@ -431,6 +454,9 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 events = torch.stack(pause_trace).cpu().tolist()
                 row["pause_detected_frames"] = [n for n, (seen, _) in enumerate(events) if seen]
                 row["pause_applied_frames"] = [n for n, (_, applied) in enumerate(events) if applied]
+            if punctuation_gate is not None:
+                active = torch.cat(punctuation_trace).cpu().tolist()
+                row["punctuation_advance_frames"] = [frame for frame, applied in enumerate(active) if applied]
             if leading_breath_frames is not None:
                 row["leading_breath_limit_applied"] = leading_breath
             if leading_breath_percent is not None:

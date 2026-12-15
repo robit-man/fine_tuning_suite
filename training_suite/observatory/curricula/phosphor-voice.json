@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 936,
+  "revision": 938,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4492,8 +4492,14 @@
     {
       "id": "parity-native-cue-punctuation-advance",
       "title": "Fit native punctuation advance while preserving cue and lexical timing",
+      "status": "done",
+      "note": "The learned punctuation pilot passed its matched free-speech screen across 68 conditions and 703 reference words. Zero matched all 68 originals, and all 27 intentional final cue takes remained byte-identical at full strength. Four takes shortened by 2.12 to 3.08 seconds. Both word clocks found no worsened changed take. CTC edits moved 70 to 69 and Whisper 29 to 28. Active post-word audio fell from 1.94 seconds to zero on the opening laugh and 1.76 to 0.04 seconds on the medial sigh. A second fit added 57 cadence endings and remains separate from the rendered checkpoint."
+    },
+    {
+      "id": "parity-native-punctuation-advance-transfer",
+      "title": "Qualify learned endings across enrolled voices and independent listeners",
       "status": "planned",
-      "note": "Use learned native advance conditioned on punctuation position and acoustic evidence. Prespecify voice transfer, plain pacing, intentional terminal cue preservation, independent word clocks, and neutral replay. Reserve the 16-pair trace for evaluation."
+      "note": "Test the exact punctuation checkpoint at intermediate and full strength on disjoint scripts and enrolled voices. Preserve pronunciation and intentional closing cues. Use blinded original-level audio for naturalness, and measure the physical conversation path separately before release."
     },
     {
       "id": "voice-evaluation-live-lab",

@@ -20,6 +20,33 @@ def test_rate_waits_for_live_increments_then_estimates():
     assert 2500 < rate.eta_seconds(53, 100) < 3500
 
 
+def test_completed_gpu_scope_retries_normal_release_and_leaves_peer_running(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from training_suite.observatory import release_gpu_scope as scope
+
+    owner, gpu, token = "completed-worker", "GPU-fixture", "fixture-token"
+    finished = {"owner": owner, "gpu_uuids": [gpu], "token": token}
+    peer = {"owner": "peer", "gpu_uuids": [gpu]}
+    state = tmp_path / "leases.json"
+    state.write_text(json.dumps({"leases": [finished]}))
+    current = iter(([finished, peer], [finished, peer], [peer]))
+    release_codes = iter((1, 0))
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        if command[-1] == "discover":
+            return SimpleNamespace(stdout=json.dumps({"available": True, "active_leases": next(current)}))
+        return SimpleNamespace(returncode=next(release_codes))
+
+    monkeypatch.setattr(scope, "BROKER_LEASES", state)
+    monkeypatch.setattr(scope.subprocess, "run", run)
+    monkeypatch.setattr(scope, "sleep", lambda _: None)
+    snapshot = scope.release(owner, gpu, 2147483647, 60)
+    assert snapshot["active_leases"] == [peer]
+    assert [args for args in commands if args[2] == "release"] == [["docker", "gpu", "release", token]] * 2
+
+
 def test_rate_does_not_overweight_a_short_first_interval():
     rate = Rate()
     for step, when in enumerate((0., .5, 9.5, 18.5)):

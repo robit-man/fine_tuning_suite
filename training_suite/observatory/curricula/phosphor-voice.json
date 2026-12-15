@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 857,
+  "revision": 858,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -2874,8 +2874,9 @@
     {
       "id": "parity-native-four-affect-mel-refined-fit",
       "title": "Replay refined affect steps through the original Talker",
-      "status": "waiting",
-      "note": "Use only the radii registered from fitting losses and the original guarded warm start. Check all 75 fitting pairs at all three strengths. Wait for the first checkpoint's waveform and qualification workloads to release their GPU scopes, then coordinate new capacity with peer inference."
+      "status": "done",
+      "estimate_minutes": 21,
+      "note": "All 75 pairs completed. Anger, sadness and surprise retained the guarded controls. Happiness passed the 15-pair fitting recheck at the same radius and reproduced the previous checkpoint bytes. Its emitted waveform miss remains on record. The broker verified GPU 1 release after a normal retry at 16:25 PST."
     },
     {
       "id": "parity-native-four-affect-mel-direct-waveform-probes",

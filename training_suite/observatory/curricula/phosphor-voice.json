@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 869,
+  "revision": 870,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3009,21 +3009,21 @@
     {
       "id": "parity-native-four-affect-expansion-native-recovery",
       "title": "Recover the 67 original word-anchored native frame targets",
-      "status": "waiting",
+      "status": "pending",
       "estimate_minutes": 8,
       "note": "The fit-only cursor schedules are sealed. A short shared GPU 1 scope waits through the peer coordination window."
     },
     {
       "id": "parity-native-four-affect-expansion-native-assembly",
       "title": "Register the expanded guarded Talker optimizer and its lexical anchors",
-      "status": "waiting",
+      "status": "pending",
       "estimate_minutes": 1,
       "note": "Merge the previous optimizer data with the recovered fitting targets. Retain the previous validation split and preserve the new independent optimizer reservation."
     },
     {
       "id": "parity-native-four-affect-expansion-native-fit",
       "title": "Fit the expanded graded affect controls with original lexical guards",
-      "status": "waiting",
+      "status": "pending",
       "estimate_minutes": 9,
       "note": "Start from the previously admitted graded condition and its curvature. The next native fit must improve its objective while preserving full and opening words at each qualified strength. The new optimizer, independent development and reserve gates remain closed."
     },

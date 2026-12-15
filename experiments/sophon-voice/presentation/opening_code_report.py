@@ -18,7 +18,10 @@ GATES = {
     "no_individual_word_regressions": "No individual word regressions",
     "no_new_trailing_activity": "No new 200 ms of trailing activity",
 }
-ARMS = {"stock": "Original Talker", "localized": "First 40 ms of conditioning", "vector": "Full vector offset"}
+CODE_ARMS = {"stock": "Original Talker", "localized": "First 40 ms of conditioning", "vector": "Full vector offset"}
+
+
+ACOUSTIC_ARMS = {"stock": "Original Talker", "joint": "Level and pitch", "level": "Level only"}
 
 
 def prepare(root, pin, date, hardware):
@@ -34,17 +37,27 @@ def prepare(root, pin, date, hardware):
     score = read("score", "decision.json", "Word clocks and opening profile", pin)
     renders = read("audio", "replay/renders.json", "Scheduled replay", score["render_sha256"])
     plan = read("plan", "plan.json", "Predeclared arms and thresholds", score["plan_sha256"])
-    fit = read("fit", "fit/fit.json", "Frozen opening offset", renders["fit_sha256"])
+    acoustic = plan.get("kind") == "opening_acoustics_v1"
+    arms = ACOUSTIC_ARMS if acoustic else CODE_ARMS
+    fit = read(
+        "fit",
+        "fit/fit.json",
+        "Frozen acoustic models" if acoustic else "Frozen opening offset",
+        renders["fit_sha256"],
+    )
     if (
         score["primary"] != plan["primary"]
-        or score["primary"] != "localized"
+        or score["primary"] != ("joint" if acoustic else "localized")
+        or renders["arms"] != plan["arms"]
+        or plan["arms"] != ["stock", "zero", *reversed(list(arms)[1:])]
+        or score["passes"] != score["decision"][score["primary"]]["passes"]
         or plan["minimum_level_drop_db"] != 6
         or plan["signal_ratio"] != 0.5
         or plan["active_increase_s"] != 0.2
         or renders["plan_sha256"] != fit["plan_sha256"]
         or fit["plan_sha256"] != score["plan_sha256"]
         or len(renders["rows"]) != score["count"]
-        or set(score["arms"]) != set(ARMS)
+        or set(score["arms"]) != set(arms)
         or set(plan["gates"]) != set(GATES)
     ):
         raise ValueError("Unexpected opening report configuration")
@@ -67,7 +80,7 @@ def prepare(root, pin, date, hardware):
             "value": f"{score['originals']}/{score['count']} stock matches and {score['zero']}/{score['count']} exact zero renders",
         },
     ]
-    for name in ("localized", "vector"):
+    for name in list(arms)[1:]:
         base = "decision/" + name + "/"
         decision = score["decision"][name]
         if (
@@ -78,7 +91,7 @@ def prepare(root, pin, date, hardware):
         ):
             raise ValueError("Inconsistent gate results")
         item = {
-            "group": ARMS[name],
+            "group": arms[name],
             "name": "Registered checks",
             "detail": "Each check is required for the primary arm.",
             "candidate": measurement(base + "passed", base + "total"),
@@ -88,7 +101,7 @@ def prepare(root, pin, date, hardware):
         metrics.append(item)
         setup.append(
             {
-                "label": ARMS[name] + " misses",
+                "label": arms[name] + " misses",
                 "value": " · ".join(GATES[k] for k in GATES if not decision["gates"][k]) or "None",
             }
         )
@@ -118,7 +131,7 @@ def prepare(root, pin, date, hardware):
             ("ctc", "CTC edits", "words", "", "Count every recorded reading."),
             ("whisper", "Whisper edits", "words", "", "Count every recorded reading."),
         ):
-            row = {"group": ARMS[name], "name": title, "unit": unit, "detail": detail}
+            row = {"group": arms[name], "name": title, "unit": unit, "detail": detail}
             for side, arm in (("baseline", "stock"), ("candidate", name)):
                 prefix = "arms/" + arm + "/"
                 row[side] = measurement(prefix + field, prefix + "words" if denom == "words" else denom)
@@ -127,7 +140,7 @@ def prepare(root, pin, date, hardware):
     for row in renders["rows"]:
         key = row["id"]
         tracks = []
-        for name, label in ARMS.items():
+        for name, label in arms.items():
             sound = row["arms"][name]
             if Path(sound["file"]).name != sound["file"]:
                 raise ValueError("Invalid audio basename")
@@ -155,12 +168,17 @@ def prepare(root, pin, date, hardware):
             }
         )
     prof = score["arms"]["stock"]["profile"]
+    intervention = (
+        "The primary model adjusts the first two mel frames before vocoding. Listen for changes beyond that interval."
+        if acoustic
+        else "The primary comparison changes only the first two conditioning columns."
+    )
     return {
         "schema": 1,
         "date": date,
-        "title": "Phosphor · The first 40 milliseconds",
+        "title": "Phosphor · Acoustic opening training" if acoustic else "Phosphor · The first 40 milliseconds",
         "scope": "Original Talker frames through scheduled E2 and HiFT, pinned default voice, 24 kHz mono PCM16.",
-        "summary": f"{len(examples)} scripts and variants. {prof['clips']} distinct plain readings contributed {prof['windows'][0]['pcm_40ms']['pairs']} different-first-word pairs. The primary comparison changes only the first two conditioning columns.",
+        "summary": f"{len(examples)} scripts and variants. {prof['clips']} distinct plain readings contributed {prof['windows'][0]['pcm_40ms']['pairs']} different-first-word pairs. {intervention}",
         "sources": sources,
         "metrics": metrics,
         "registered_decision": ptr("passes"),
@@ -171,7 +189,9 @@ def prepare(root, pin, date, hardware):
             "examples": examples,
         },
         "method": [
-            "One offset learned on separate native training scripts. Compare the localized input with the full first-vector offset.",
+            "Two models trained on the same separate scripts through frozen HiFT. Compare the joint pitch and level objective with the level objective alone."
+            if acoustic
+            else "One offset learned on separate native training scripts. Compare the localized input with the full first-vector offset.",
             "Review each word clock and listen for altered consonants and unintended sounds before or after speech.",
             "Only recordings with a supported first and final word can contribute to the trailing activity comparison.",
         ],

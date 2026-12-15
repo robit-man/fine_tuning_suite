@@ -230,6 +230,34 @@ Run `replay_opening_codes.py` in a separate scoped lease with the frozen fit. Re
 
 For noise attribution, use `probe_opening_flow.py` with the same native panel and four frozen offsets. Record the first conditioning and prompt hashes, predicted pitch, onset level and PCM correlation. Compare all positions, preserve the original control and limit conclusions to the first block. The alternate positions belong to a diagnostic experiment only.
 
+### Build the standalone ElevenLabs word corpus
+
+Use the requested take inventory in the pinned ElevenLabs training capture and the extracted, reviewed speech-code archive. Run the following command in the CPU environment.
+
+```sh
+python package_eleven_word_boundaries.py --corpus EXTRACTED_CODES --manifest-sha256 CONTENTS_PIN \
+  --plan CAPTURE/request-plan.json --plan-sha256 REQUEST_PIN --out RUN/eleven-v4-boundaries.tar.gz
+```
+
+Rebuild to a second filename, compare both archives byte for byte and verify every extracted member with `sha256sum -c CONTENTS.sha256`. Check take counts, missing styles and voices, transcript discrepancies, boundary support, exclusions, per-family mass and label joins. Keep the original waveform levels. Train only from `training_weight` for this task. Preserve missing values. Keep model listening notes separate from requested controls, objective features and human ratings. Exclude all registered training texts from an independent evaluation.
+
+Use the new archive and the original matched archive for the internal-word prediction check.
+
+```sh
+python compare_eleven_word_boundaries.py --corpus EXTRACTED_WORDS --manifest-sha256 WORDS_PIN \
+  --paired EXTRACTED_CODES --paired-manifest-sha256 CODES_PIN --out RUN/pair-boundaries.json
+python fit_interior_attacks.py --plan RUN/target-plan.json --plan-sha256 TARGET_PLAN_PIN \
+  --source RUN/pair-boundaries.json --out RUN/target.json
+```
+
+Use the pinned `e2-opening-acoustics.5pum3Z/target-plan.json` for the example format. Freeze the pairs digest, inputs, baselines and thresholds before training. Inspect each omitted family, the strong-attack subset and every failed check. This is an internal target experiment. Report a voice result only after a separate synthesis evaluation.
+
+### Train through the original streaming vocoder
+
+Use the pinned inputs in `e2-opening-acoustics.5pum3Z/plan.json` as a worked example. Register the original and zero controls, level-only ablation, primary joint arm and all nine thresholds before loading a candidate. Start separate brokered runs for `fit_opening_acoustics.py` and `replay_opening_acoustics.py`. Both accept `--plan`, `--plan-sha256`, `--audit`, `--model`, `--upstream`, `--gpu`, `--memory-mib` and a fresh `--out`. The fit also needs `--codes` and the complete `--exclude` panel. The replay needs `--fit` and `--fit-sha256` from the frozen fit receipt.
+
+Verify every original first window before optimizing. Record the two validation objectives and later pitch and energy changes. Run both CPU recognizers on stock, level and joint. Follow the same opening scorer and report procedure above. Verify original audio, zero controls, marked sounds, timing, word regressions, endpoints and audio element hashes. Review the original and primary WAVs at original level. Distinguish model listening observations from human evidence. Keep the entire subsequent waveform in the review because pitch and excitation can carry changes past the first two mel frames.
+
 ### Evaluate learned speech endings
 
 Train `fit_terminal_readiness.py` with the pinned human endpoint plan, tokenizer, prior punctuation fit and digest, registered cadence archive and every `--exclude PANEL SHA`, including the paired synthetic texts. Use `--objective binary` or `--objective remaining_time`. Record four speaker folds, full fit, validation counts, exclusions and first eligible decisions. Reject any early decision or zero coverage at any stage. A timing pass admits only a native replay.

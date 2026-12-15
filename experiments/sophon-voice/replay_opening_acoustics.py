@@ -1,0 +1,154 @@
+"""Compare the two fitted mel corrections without changing Talker frames or clocks."""
+
+from argparse import ArgumentParser
+from pathlib import Path
+from types import SimpleNamespace
+
+import fit_opening_acoustics as fit_module
+import torch
+from audit_opening_breath import digest, read_pinned, write_json
+from fit_opening_acoustics import OpeningAcoustics, engine_for
+from fit_opening_codes import reserve_device
+from replay_opening_codes import initial_event
+from safetensors.torch import load_file
+
+from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
+
+
+def corrected(engine, model, strength, protected):
+    """Apply a single correction at the start of an unmarked, nonfinal stream."""
+
+    class Render(engine.Render):
+        def after_mel(self, mel, fin):
+            if self.mel_cum is None and not fin and not protected:
+                mel = model(mel, strength)
+            return super().after_mel(mel, fin)
+
+    return SimpleNamespace(Render=Render, ad_batch=engine.ad_batch, EN=engine.EN, e2b_all=engine.e2b_all)
+
+
+def render(core, engine, row, frames):
+    record = {}
+
+    def pitch(_module, _args, result):
+        if "initial_hz" not in record:
+            record["initial_hz"] = result.flatten()[:4].float().tolist()
+
+    hook = core.hift.f0_predictor.register_forward_hook(pitch)
+    try:
+        pcm = replay_latents(
+            core, engine, row["language"], frames, row["native_adapter_plans"], row["native_decoder_batches"]
+        )
+    finally:
+        hook.remove()
+    return pcm, record["initial_hz"]
+
+
+@torch.no_grad()
+def run(args):
+    reserve_device(args.gpu, args.memory_mib)
+    plan = read_pinned(args.plan, args.plan_sha256)
+    fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
+    audit = read_pinned(args.audit, plan["audit"])
+    if (
+        fit["plan_sha256"] != args.plan_sha256
+        or plan["kind"] != "opening_acoustics_v1"
+        or plan["primary"] != "joint"
+        or fit["training_code_sha256"] != digest(Path(fit_module.__file__))
+    ):
+        raise ValueError("Changed source or fit")
+    models = {}
+    for name in ("level", "joint"):
+        path = args.fit / f"{name}.safetensors"
+        if digest(path) != fit["weights"][name]:
+            raise ValueError("Changed acoustic weights")
+        model = OpeningAcoustics()
+        model.load_state_dict(load_file(path))
+        if not all(p.isfinite().all() for p in model.parameters()):
+            raise ValueError("Invalid parameters")
+        models[name] = model.eval().cuda()
+    panel = plan["panel"]
+    folder = Path(panel["path"])
+    source = read_pinned(folder / "source.json", panel["source"])
+    data = read_pinned(folder / "summary.json", panel["summary"])
+    if (
+        source["voice_sha256"] != audit["conditioning"]["sha256"]
+        or source["upstream_commit"] != audit["source_revision"]
+        or source["arm"] != "stock"
+        or source["sample_rate_hz"] != 24000
+        or source["decoder_steps"] != 2
+        or not len(data["rows"]) == data["planned"] == data["replay_exact"]
+        or plan["arms"] != ["stock", "zero", "level", "joint"]
+    ):
+        raise ValueError("Changed native controls")
+    torch.manual_seed(plan["seed"])
+    engine, core = engine_for(args, audit)
+    args.out.mkdir(mode=0o700)
+    (args.out / "ready").touch()
+    rows = []
+    for i, row in enumerate(data["rows"]):
+        key = row["id"]
+        path = folder / (key + ".safetensors")
+        if (
+            Path(key).name != key
+            or not row["native_replay_exact"]
+            or digest(path) != row["latent_sha256"]
+            or row["waveform_sha256"] != row["replay_sha256"]
+            or digest(folder / (key + ".wav")) != row["waveform_sha256"]
+            or row["native_adapter_plans"][0] != [0, 3, 0, 2]
+        ):
+            raise ValueError("Invalid native adapter window or original audio")
+        frames = load_file(path, device="cuda")["frames"]
+        protected = initial_event(row["tagged_text"])
+        outputs = {}
+        for name in plan["arms"]:
+            torch.manual_seed(plan["seed"])
+            backend = engine
+            if name != "stock":
+                model = models["joint" if name == "zero" else name]
+                backend = corrected(engine, model, float(name != "zero"), protected)
+            pcm, initial_hz = render(core, backend, row, frames)
+            dest = args.out / f"{key}-{name}.wav"
+            _wav(dest, pcm)
+            checksum = digest(dest)
+            if len(pcm) != 2 * row["replay_samples"] or (
+                (name in ("stock", "zero") or protected) and checksum != row["replay_sha256"]
+            ):
+                raise ValueError(f"Clock or control mismatch for {key} {name}")
+            outputs[name] = {"file": dest.name, "sha256": checksum, "initial_hz": initial_hz}
+            print(f"{4 * i + len(outputs)}/{4 * len(data['rows'])} {key} {name}", flush=True)
+        rows.append(
+            {
+                "id": key,
+                "text": row["tagged_text"],
+                "language": row["language"],
+                "samples": row["replay_samples"],
+                "width": 16,
+                "stock_sha256": row["waveform_sha256"],
+                "protected": protected,
+                "arms": outputs,
+            }
+        )
+    write_json(
+        args.out / "renders.json",
+        {
+            "rows": rows,
+            "arms": plan["arms"],
+            "plan_sha256": args.plan_sha256,
+            "fit_sha256": args.fit_sha256,
+            "replay_sha256": digest(Path(__file__)),
+            "voice_sha256": source["voice_sha256"],
+            "scope": "Stored native Talker frames through the original KV decoder and scheduled HiFT. Same voice and seed.",
+        },
+    )
+
+
+if __name__ == "__main__":
+    cli = ArgumentParser(description=__doc__)
+    for field in ("audit", "model", "plan", "fit", "upstream", "out"):
+        cli.add_argument("--" + field, type=Path, required=True)
+    cli.add_argument("--gpu", required=True)
+    cli.add_argument("--memory-mib", type=int, required=True)
+    cli.add_argument("--plan-sha256", required=True)
+    cli.add_argument("--fit-sha256", required=True)
+    run(cli.parse_args())

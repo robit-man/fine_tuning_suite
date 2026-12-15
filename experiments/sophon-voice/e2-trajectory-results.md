@@ -4,11 +4,39 @@
 
 ## Synthetic training data
 
-The Eleven v4 plan registers 28 prompt variants across two voices. The account had 14 characters available after collection. The shortest outstanding request requires 24. The archive contains all 23 successful takes out of 56 planned, including the three with a transcript disagreement. It contains 53.76 seconds of 24 kHz mono PCM16, 18 script families, two voices and 15 requested delivery styles. The design remains incomplete and unbalanced. Perceived affect is unreviewed.
+The Eleven v4 plan registers 28 prompt variants across two voices. The account had 14 characters available after collection. The shortest outstanding request requires 24. The archive contains all 23 successful takes out of 56 planned, including the three with a transcript disagreement. It contains 53.76 seconds of 24 kHz mono PCM16, 18 script families, two voices and 15 requested delivery styles. The design remains incomplete and unbalanced. The model listening notes are weak labels. Human ratings remain open.
 
 Both CPU recognizers matched 20 complete texts. They supported intervals for 118 of the 130 reference words and 71 of the 73 registered word starts. Null alignments remain in the training JSONL. The package includes both transcripts, speaker and script family, requested cue, intensity, pitch, energy, harmonicity, speech rate and selected attack measurements. The three disputed takes include two kettle prompts and one gallery prompt. Keep the entire dataset separate from independent provider comparisons.
 
 The experimental waveform objective used 63 supported word starts from the 20 fully matched recordings. It used 32 from one voice and 31 from the other. Each speaker contributed equally to the estimated upper range of high-frequency contrast. The training loss penalizes isolated peaks throughout the waveform, allowing an aligned release already present in the native full-context teacher. The synthetic recordings supply an aggregate acoustic statistic. The Talker and speaker conditioning remain unchanged.
+
+## Word-level release of the synthetic training corpus
+
+The standalone archive has 12 George and 11 Jessica originals, with generation controls, independent transcripts, model listening notes, pitch and energy contours, speech tokens and all 130 words. It adds acoustic measurements for 47 words outside the 73 originally targeted. Of 118 measured boundaries, 102 qualify for supervised training across 16 equally weighted script families. Sixteen measured words belong to takes with transcript disagreements. Twelve words lack timing support. Every excluded word remains in the archive with zero weight and explicit reasons. Two independent builds matched byte for byte.
+
+The provider returned 14 characters remaining at 05:10 PST on 15 December. The 33 pending requests need an estimated 1,593 characters in total, with a minimum of 24 for one request. Reassurance and breath-to-speech have no captured examples. Most other styles have one or two. This corpus supports targeted experiments, with more data needed for conclusions about a broad range of voices.
+
+On the 69 training pairs, 16 first-word comparisons from eight families and 103 internal comparisons from ten families had accurate transcripts and supported timing on both sides. Each recording used its own CTC onset. For each pair, subtract the provider measurement from the native value, take the median within each script family, then take the median across families. These comparisons include repeated variants of the same words.
+
+| Training observation | First words | Internal words |
+| --- | ---: | ---: |
+| Peak 4–10 kHz excess over nearby speech, paired difference | −1.55 dB | +2.01 dB |
+| Families with greater native high-band excess | 3/8 | 7/10 |
+| Change in RMS from 40 ms before to 40 ms after, paired difference | −0.95 dB | +2.87 dB |
+| Maximum sample step divided by local p99, paired difference | −0.13 | −0.13 |
+
+The internal-word result motivates a separate comparison of attack envelopes. There is substantial family variation. A high-frequency peak can belong to a natural consonant. Measure preservation of consonants, timing and voice before accepting any general suppression.
+
+### Training-only prediction of internal attacks
+
+After inspecting the aggregate differences, we registered a CPU regression experiment to predict the provider's local high-band prominence from four native features. They were local prominence, log burst width, log ratio of the largest sample step to the local 99th percentile, and the 40 ms RMS rise. Each of ten folds withheld a complete script family including variants. Family weights were equal, then divided across positions and variants. Each fold used its own training means, scales, ridge penalty of 0.1 and weighted 75th percentile of reference prominence to identify strong examples.
+
+| Mean absolute error | Original native value | Training mean | Prediction |
+| --- | ---: | ---: | ---: |
+| All 103 internal comparisons | 5.74 dB | 4.98 dB | 4.72 dB |
+| 24 strong attacks | 7.97 dB | 8.96 dB | 8.33 dB |
+
+The family-balanced correlation was 0.254. Three of five checks passed. The strong subset regressed against the unchanged value, as did four families individually. The estimate stays out of the speech loss. This small training screen measures a target prediction, with no synthesized candidate and no independent evaluation. More context about voiced transitions and consonant class may help explain the difference.
 
 ## Paired training archive
 
@@ -163,6 +191,30 @@ We repeated all 28 distinct plain texts at four shared positions in the native n
 
 These estimates come from the frozen vocoder pitch predictor before waveform synthesis. They do not establish a listener's perceived pitch. All four settings had a median energy crossing at zero and an audible pickup in "Small crates". Flow initialization affects pitch and phase. Varying it alone left the recurring opening intact. Continue with direct acoustic supervision through the decoder and check first-word support, quiet consonants and explicit opening sounds. No provider identity, noise position or experimental offset has been deployed.
 
+## Direct training through streaming HiFT
+
+Two small models learned to adjust only the first two 20 ms mel frames, using the start of the first block already available to the renderer. The level target was the loudest 40 ms opening among the 16 admitted quiet provider takes, −59.44 dBFS. Both losses also guarded waveform energy and spectrum from 60 ms onward. The registered joint model added a penalty on early predicted pitch and protected later pitch. The excitation followed the native forward calculation with its gradient stopped. The mel decoder and direct pitch loss carried gradients. The Talker, decoder and vocoder weights stayed frozen.
+
+On a shared NVIDIA A100 80 GB PCIe, the differentiable first-window path reproduced all 72 original windows exactly before optimization. Both models used the same batches, with 100 updates of eight examples each from 40 distinct scripts. On the 32 separate validation scripts the first 40 ms median fell from −27.75 to −63.95 dBFS for level alone and −61.44 for joint. In the rest of the first block after 60 ms the average absolute shift in predicted pitch was 44.39 Hz for level and 18.22 Hz for joint. Unchanged later mel inputs do not guarantee identical later audio.
+
+The registered replay started from stored default-voice Talker frames and ended at original 24 kHz mono PCM16 after scheduled E2 and HiFT. It covered 68 previously opened English readings. Stock and zero controls matched 68/68 and all four explicit nonverbal openings stayed byte-identical. The level and correlation measurements used 28 distinct plain readings and 318 different-first-word pairs. The recognition counts include all 68 readings and 703 reference words.
+
+| Measure | Original | Level only | Level and pitch |
+| --- | ---: | ---: | ---: |
+| Median opening level at 0–40 ms | −29.36 dBFS | −64.43 dBFS | −60.39 dBFS |
+| Median level at 40–80 ms | −35.42 dBFS | −38.66 dBFS | −36.76 dBFS |
+| Median normalized correlation at 0–40 ms | 0.491 | 0.700 | 0.567 |
+| Supported first words | 47 | 42 | 43 |
+| Supported start and end | 40 | 36 | 37 |
+| CTC edits | 70 | 68 | 71 |
+| Whisper edits | 29 | 18 | 17 |
+| Readings with more edits on either clock | — | 8 | 9 |
+| Passed checks | — | 6/9 | 5/9 |
+
+**Hold both models.** The primary joint model reduced the opening level by 31.03 dB, while normalized correlation exceeded the 0.245 ceiling. Even a very quiet signal can remain correlated. The first-word timing losses included three readings of “I” that both recognizers still identified, with CTC support shortened from 40 to 20 ms. The other lost the CTC anchor for “the.” No new 200 ms tail occurred among the 36 comparable joint readings or the 35 level-only readings. This check cannot exclude damage in the unpaired readings.
+
+Model listening covered original and joint audio for all 28 distinct plain openings, with condition names visible. The recurring vowel before “Small crates” and “Someone moved” became much fainter. Some onsets retained a tick. Both versions contained a repeating rasp after “again,” a thump after “work” and an extra chuckle after “meeting.” Chromium verified 204 WAV hashes and durations. Human ratings, live devices and independent scripts remain open. No weights were deployed.
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.
@@ -184,6 +236,11 @@ The local evidence root is `/eval/fine-tuning-suite/sophon-voice/receipts/`.
 | `e2-opening-frames.leSeVT` | `frames-aligned.json`, SHA-256 `e717f51c63ac51514607b4b6fbe6f875b192b6de81a8fc463dcd8d5585a77b69` |
 | `e2-opening-intervention.EJvYki` | `eleven-phosphor-codes.tar.gz`, SHA-256 `e3433922ff17984a126e887253af795b9efa9e37d0757800d362fb3a72922f6e` |
 | `e2-opening-intervention.EJvYki` | `plan.json`, `metrics.txt`, `fit/fit.json`, `decision.json`, `report/index.html`. Decision SHA-256 `be87615dcb2d3787ec480fb3aa0c1ddb0e779a290bdeeb15209e6ca9448551fe` |
+| `e2-opening-acoustics.5pum3Z` | `eleven-v4-boundaries.tar.gz`, SHA-256 `e5ea6093bfd241a63f5a066bd5751204fb2c27431e3ea15c4e811ec26c40e4d4` |
+| `e2-opening-acoustics.5pum3Z` | `pair-boundaries.json`, SHA-256 `48f3e62ca40571d10fda99e247567c218c2898aa5c12d0d3b2063db164bb6aa3` |
+| `e2-opening-acoustics.5pum3Z` | `target-plan.json`, `target-repro.json`, SHA-256 of the replayed target fit `66b45a3b70fcf73da8497358e6312e019e9767c8e59e0796371e65ab7ea57e2e` |
+| `e2-opening-acoustics.5pum3Z` | `plan.json`, SHA-256 `3f34a618c4c6edf212fad47ce2d049502eb5540e1c95a4d8e1ef1420593ab191` |
+| `e2-opening-acoustics.5pum3Z` | `registration.sha256`, `fit/fit.json`, `diagnostic.json`, `listening.json`, `report/index.html` and `decision.json`, decision SHA-256 `72af96d206fee8bfd66a575c5a6fa4e0e5c4e3e0eea4bb1587aa9f013243bc6e` |
 | `e2-opening-flow.9EsojF` | `flow/renders.json`, SHA-256 `bc9811969992247242b84390877cb7f7bdacb3544655e45656e76162171ec88a` |
 | `terminal-readiness.ZAi7PG` | Binary fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |
 | `terminal-duration.DbAf87` | Signed duration fit, `pinned/`, `score/endings.json`, `confirmed/report/index.html` |

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 977,
+  "revision": 985,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4571,7 +4571,7 @@
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
       "status": "waiting",
-      "note": "Verified and packaged 23 of 56 planned Eleven v4 recordings, 53.76 s across two voices, 18 script families and 15 requested styles. Both clocks matched 20 complete texts and supported 118/130 words and 71/73 targeted starts. Includes measured pitch, RMS contours and harmonicity. Unrated affect. Rebuilt identical archive and training statistics. Remaining 14 characters, shortest pending 24."
+      "note": "23/56 captured. 53.76 s from 2 voices, 18 families, 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 listening annotations by model, no human ratings. Balance check 05:10 PST on Dec 15 confirmed 14 characters remaining. Shortest pending 24, all 33 estimated at 1593."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -4579,6 +4579,13 @@
       "title": "Annotate audible delivery in the available ElevenLabs training takes",
       "estimate_minutes": 6,
       "note": "Reviewed all 23 unique provider takes in shuffled order. Sealed 15 audible feature tags and individual notes as model impressions, separate from intent and pending human ratings. The 77 WAVs and sampling weights are unchanged. All 88 checks passed twice across reproducible builds."
+    },
+    {
+      "id": "parity-eleven-word-boundaries",
+      "title": "Label every supported word boundary in the ElevenLabs corpus",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "23 original ElevenLabs takes checked against all 56 registered requests. Labeled 118/130 word starts, 47 additional measurements. 102 eligible words across 16 equally weighted families. All exclusions retained. Rebuilt the identical archive. Reassurance and breath to speech have no recordings yet."
     },
     {
       "id": "parity-native-e2-synthetic-attack",
@@ -4699,10 +4706,38 @@
     },
     {
       "id": "parity-native-e2-start-acoustics",
-      "title": "Supervise the decoder opening using level and pitch before the first word",
+      "title": "Verify speech onset guards and level targets for direct acoustic training",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "40 native training references and 32 separate validation scripts. First-word guards at 60 and 100 ms respectively. Quiet ceiling −59.44 dBFS from 16 synthetic recordings. Explicit event bypass retained."
+    },
+    {
+      "id": "parity-native-e2-acoustic-fit",
+      "title": "Train speech openings through the frozen vocoder",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "72/72 original first windows exact. Both models ran 100 updates. On 32 validation examples, median first 40 ms went from −27.75 to −63.95 dBFS for level and −61.44 for joint. Pitch after 60 ms still moved by 44.39 and 18.22 Hz respectively. Full speech checks required."
+    },
+    {
+      "id": "parity-native-e2-acoustic-replay",
+      "title": "Check first words after acoustic training and listen to all openings",
+      "status": "failed",
+      "estimate_minutes": 10,
+      "note": "Joint 5/9. Level-only 6/9. 68/68 original and zero controls, 4/4 intentional openings exact. Joint reduced the first 40 ms by 31.03 dB. Residual correlation rose to 0.567, four first-word timing losses, CTC edits 70 to 71 and nine individual regressions. 204 WAVs verified. No deployment."
+    },
+    {
+      "id": "parity-native-e2-internal-target",
+      "title": "Learn how much high-frequency energy natural word attacks need",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "3/5. 103 internal word pairs across 10 families. Prediction MAE improved from 5.74 to 4.72 dB. On 24 strong attacks, error rose from 7.97 to 8.33 dB. Four families regressed. Labels, predictions and decisions reproduced. No synthesis changes."
+    },
+    {
+      "id": "parity-native-e2-transition-context",
+      "title": "Separate consonant attacks, voiced transitions and repeated pickup",
       "status": "planned",
-      "estimate_minutes": 15,
-      "note": "Use measured quiet reference acoustics, early native onset guards and the original pinned voice. Keep initial events, low-energy consonants and full PCM. Verify the acoustic result, exact zero and both word clocks across all registered cases."
+      "estimate_minutes": 10,
+      "note": "Audit the 102 supervised provider words and matched native contexts for voicing and nearby vowel energy. Evaluate family transfer and strong-attack preservation before changing the speech loss. Keep opening pickup and post-word bursts separate."
     },
     {
       "id": "parity-native-speech-grain-reference-isolation",

@@ -136,8 +136,15 @@ def run(args):
     plan = read_pinned(root / "plan.json", args.plan_sha256)
     renders = read_pinned(root / "replay/renders.json", args.render_sha256)
     fit = read_pinned(root / "fit/fit.json", renders["fit_sha256"])
+    expected = [
+        "stock",
+        "zero",
+        *(("level", "joint") if plan.get("kind") == "opening_acoustics_v1" else ("vector", "localized")),
+    ]
     if (
-        renders["plan_sha256"] != args.plan_sha256
+        plan["arms"] != expected
+        or plan["primary"] != expected[-1]
+        or renders["plan_sha256"] != args.plan_sha256
         or fit["plan_sha256"] != args.plan_sha256
         or renders["arms"] != plan["arms"]
     ):
@@ -148,7 +155,8 @@ def run(args):
         raise ValueError("Require a complete panel with explicit events")
     for row, old in zip(rows, original["rows"], strict=True):
         if (
-            row["id"] != old["id"]
+            set(row["arms"]) != set(expected)
+            or row["id"] != old["id"]
             or row["stock_sha256"] != old["waveform_sha256"]
             or row["text"] != old["tagged_text"]
             or row["samples"] != old["replay_samples"]
@@ -159,7 +167,7 @@ def run(args):
             if Path(take["file"]).name != take["file"] or take["sha256"] != digest(root / "replay" / take["file"]):
                 raise ValueError("Waveform changed")
     pins = dict(args.score)
-    if len(pins) != len(args.score) or set(pins) != {"stock", "localized", "vector"}:
+    if len(pins) != len(args.score) or set(pins) != set(expected) - {"zero"}:
         raise ValueError("Need all three transcription receipts")
     scores = {key: read_pinned(root / f"native-{key}" / "content-score.json", pin) for key, pin in pins.items()}
     arms = {}
@@ -173,7 +181,7 @@ def run(args):
 
     events = [r for r in rows if r["protected"]]
     comparisons = {}
-    for key in ("vector", "localized"):
+    for key in expected[2:]:
         controls = {
             "archived_pcm": identical("stock", rows) == len(rows),
             "zero_pcm": identical("zero", rows) == len(rows),

@@ -24,7 +24,7 @@ HOP = 480
 ARMS = ("stock", "zero", "50", "100", "150", "matched-uniform")
 
 
-def warp(mel, weights, ratio, final):
+def warp(mel, weights, ratio, final, transitions=None):
     if (mel.ndim != 3 or mel.shape[0] != 1 or not mel.shape[-1] or weights.shape != (mel.shape[-1],)
             or not np.isfinite(weights).all() or np.any((weights < 0.) | (weights > 1.))
             or not isfinite(ratio) or not 1. <= ratio <= 1.5):
@@ -40,16 +40,23 @@ def warp(mel, weights, ratio, final):
     left = np.maximum(0, right - 1)
     difference = centers[right] - centers[left]
     weight = np.divide(positions - centers[left], difference, out=np.zeros_like(positions), where=difference > 0.)
+    if transitions is not None:
+        if transitions.shape != weights.shape or transitions.dtype != np.bool_ or transitions[0]:
+            raise ValueError("Voicing transitions must label adjacent original mel frames")
+        crossing = (left < right) & transitions[right]
+        weight[crossing] = weight[crossing] >= .5
     locate = lambda index: torch.as_tensor(index, device=mel.device, dtype=torch.long)
     fraction = torch.as_tensor(weight.clip(0., 1.), device=mel.device, dtype=mel.dtype)
     transformed = torch.lerp(mel.index_select(-1, locate(left)), mel.index_select(-1, locate(right)), fraction)
     return transformed, edges
 
 
-def timing_renderer(engine, profile, ratio):
+def timing_renderer(engine, profile, ratio, transition_profile=None):
     """Use original E2 packets and account for overlap on the retimed output clock."""
     if ratio == 1.:
         return engine
+    if transition_profile is not None:
+        from fit_native_cadence_transitions import transition_mask
 
     class TimedRender(engine.Render):
         def __init__(self, *args):
@@ -60,11 +67,12 @@ def timing_renderer(engine, profile, ratio):
             self.mel_cum = self.source_mels
             offset, final = super().after_mel(mel, final)
             self.source_mels = self.mel_cum
-            if profile is None:
-                weights = np.ones(self.source_mels.shape[-1])
-            else:
-                weights = classify(self.source_mels[0].detach().float().cpu().numpy().astype(np.float64), profile)
-            self.mel_cum, edges = warp(self.source_mels, weights, ratio, final)
+            source = None
+            if profile is not None or transition_profile is not None:
+                source = self.source_mels[0].detach().float().cpu().numpy().astype(np.float64)
+            weights = np.ones(self.source_mels.shape[-1]) if profile is None else classify(source, profile)
+            boundaries = transition_mask(source, transition_profile) if transition_profile is not None else None
+            self.mel_cum, edges = warp(self.source_mels, weights, ratio, final, transitions=boundaries)
             return round(edges[offset]), final
 
     return SimpleNamespace(Render=TimedRender, EN=engine.EN, ad_batch=engine.ad_batch, e2b_all=engine.e2b_all)
@@ -78,6 +86,14 @@ def render(args):
     if (not fitted["passed"] or not all(fold["passed"] for fold in fitted["folds"].values())
             or anchors["voice_sha256"] != source["voice_sha256"] or timing["registration_sha256"] != fitted["registration_sha256"]):
         raise ValueError("The native timing control needs protected fitting folds and their original mel clock")
+    transition_profile = None
+    if args.transition_fit is not None:
+        transitions = read_pinned(args.transition_fit, args.transition_fit_sha256)
+        if (transitions["passed"] is not True or transitions["mask_fit_sha256"] != args.fit_sha256
+                or transitions["timing_fit_sha256"] != fitted["timing_sha256"] or transitions["voice_sha256"] != source["voice_sha256"]
+                or transitions["cases"] != len(fitted["cases"])):
+            raise ValueError("Use the passing transition fit on the same original voice and timings")
+        transition_profile = transitions["profile"]
     audit = read_asset(plan["inputs"]["audit"])
     if (source["voice_sha256"] != audit["conditioning"]["sha256"]
             or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
@@ -128,7 +144,7 @@ def render(args):
             if arm == "stock":
                 os.link(waveform, name)
             else:
-                native = timing_renderer(engine, profile, ratio)
+                native = timing_renderer(engine, profile, ratio, transition_profile)
                 outputs = []
                 for _ in range(2):
                     torch.manual_seed(plan["seeds"][key])
@@ -149,6 +165,7 @@ def render(args):
         print(f"Native cadence replay {number}/{len(fitted['cases'])} {pair['id']}", flush=True)
     write_json(args.out / "summary.json", {"scope": "Original packet-scheduled decoder on fitting speech",
                                            "mask_fit_sha256": args.fit_sha256, "timing_fit_sha256": fitted["timing_sha256"],
+                                           **({"transition_fit_sha256": args.transition_fit_sha256} if transition_profile is not None else {}),
                                            "voice_sha256": source["voice_sha256"], "audit_sha256": source["audit_sha256"],
                                            "cases": len(rows), "rows": rows})
 
@@ -158,9 +175,14 @@ def main():
     for name in ("parent", "anchors", "fit", "timing", "out", "model", "upstream"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--fit-sha256", required=True)
+    parser.add_argument("--transition-fit", type=Path)
+    parser.add_argument("--transition-fit-sha256")
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
-    render(parser.parse_args())
+    args = parser.parse_args()
+    if bool(args.transition_fit) != bool(args.transition_fit_sha256):
+        parser.error("The voicing transition fit and its SHA-256 must be supplied together")
+    render(args)
 
 
 if __name__ == "__main__":

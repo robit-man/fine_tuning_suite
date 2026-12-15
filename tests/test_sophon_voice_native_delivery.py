@@ -168,6 +168,39 @@ def test_native_cadence_warp_keeps_emitted_prefix_and_protected_clock():
     np.testing.assert_array_equal(stock_edges, np.arange(13))
 
 
+def test_cadence_warp_preserves_transition_frames_and_the_same_output_clock():
+    torch = pytest.importorskip("torch")
+    from render_native_cadence_mask import warp
+
+    mel = torch.tensor([[[0., 0., 10., 12., 14., 14.]]])
+    weights = np.ones(6)
+    transitions = np.array([False, False, True, False, False, False])
+    protected, edges = warp(mel, weights, 1.5, True, transitions=transitions)
+    baseline, original_edges = warp(mel, weights, 1.5, True)
+    np.testing.assert_array_equal(edges, original_edges)
+    assert 0 < baseline[0, 0, 2] < 10 and 0 < baseline[0, 0, 3] < 10
+    assert protected[0, 0, 2:4].tolist() == [0., 10.]
+    torch.testing.assert_close(protected[..., 4:], baseline[..., 4:])
+    prefix, _ = warp(mel[..., :4], weights[:4], 1.5, False, transitions=transitions[:4])
+    torch.testing.assert_close(protected[..., :prefix.shape[-1]], prefix, atol=0., rtol=0.)
+    zero, _ = warp(mel, weights, 1., True, transitions=transitions)
+    assert zero is mel
+
+
+def test_cadence_transition_predictions_are_stable_when_new_mel_frames_arrive():
+    pytest.importorskip("sklearn")
+    from fit_native_cadence_transitions import adjacent_features, transition_mask
+
+    rng = np.random.default_rng(23)
+    mel = rng.normal(size=(80, 19))
+    width = adjacent_features(mel).shape[1]
+    profile = {"center": [0.] * width, "scale": [1.] * width, "coefficients": rng.normal(size=width), "intercept": 0.}
+    result = transition_mask(mel, profile)
+    assert not result[0] and result.any()
+    for length in (1, 2, 8, 17):
+        np.testing.assert_array_equal(transition_mask(mel[:, :length], profile), result[:length])
+
+
 def test_voiced_affect_preserves_neutral_excitation_and_transition_frames():
     torch = pytest.importorskip("torch")
     from fit_fixed_effort_decoder import BANDS, KNOTS

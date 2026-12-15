@@ -87,6 +87,10 @@ def make_manifest(root, render_pin, score_pin, diagnostic_path=None, diagnostic_
                          "The original HiFT synthesizes the stretched mel packets and keeps its overlapping output schedule."],
               "qualifications": [{"name": "Independent listener and device qualification",
                                    "detail": "The examples represent fitting replay. Deployment and independent listening require separate evidence."}]}
+    if "transition_fit_sha256" in replay:
+        result["title"] = "Phosphor native sadness timing with voicing transition protection"
+        result["method"].append("At predicted voicing transitions, the renderer selects the nearest original mel frame. The graded and matched-uniform arms use the same transition protection.")
+        result["setup"].append({"label": "Voicing transition fit SHA-256", "value": replay["transition_fit_sha256"]})
     if scored:
         result["sources"]["scores"] = {"label": "Frozen word, cadence and clone checks", "path": "native-timing-score.json", "sha256": score_pin}
         result["registered_decision"] = {"source": "scores", "pointer": "/passed"}

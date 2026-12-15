@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 896,
+  "revision": 899,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -3118,6 +3118,19 @@
       "note": "All 51 fitting cases measured on the exact native frame map. Median absolute pitch drift was 0.10 semitones in every arm. Median voiced-frame overlap was 89.4%, 86.4% and 86.7% at the three strengths, and 87.2% for matched uniform. The observed disagreement is mainly in which frames are voiced. Test preservation of voiced and unvoiced transitions while keeping the same cadence and clone gates."
     },
     {
+      "id": "parity-native-sadness-transition-fit",
+      "title": "Learn which native mel frames cross a voicing transition",
+      "status": "done",
+      "note": "All 51 original stock waveforms were labeled. Across four reader- and script-disjoint folds, average precision was 0.329–0.434 for the trained detector versus 0.151–0.172 for spectral flux. At its fixed operating point, recall was 67.3–76.1% and false action on stable boundaries was 19.5–24.5%."
+    },
+    {
+      "id": "parity-native-sadness-transition-replay",
+      "title": "Replay native cadence while preserving learned voicing transitions",
+      "status": "pending",
+      "estimate_minutes": 20,
+      "note": "Use the original timing mask and ratios with the new transition detector. Apply the same protection to the local and matched-uniform arms. Run all 51 paired cases with exact zero, unchanged durations, and the frozen pronunciation, timing, pause and clone tests. Wait for the compatible brokered slot."
+    },
+    {
       "id": "parity-native-sadness-fitting-listening-review",
       "title": "Collect blind naturalness and direction ratings at matched cadence duration",
       "status": "waiting",
@@ -3151,8 +3164,14 @@
       "id": "parity-native-affect-spectral-envelope-replay",
       "title": "Replay broad spectral affect on original Talker frames",
       "status": "pending",
-      "estimate_minutes": 35,
-      "note": "Replay the three fitting controls at each registered strength with the same fixed-frame excitation protection. Check exact zero, sample length, effort and both CPU word clocks. Fresh optimizer and deployment audio remain sealed."
+      "note": "All 454 new replays completed exactly. All 133 zero comparisons matched and sample lengths held at all three strengths. Ordered effort improved from 78/144 to 93/144 for anger, from 69/129 to 87/129 for happiness, and from 76/126 to 103/126 for surprise. Both registered CPU word clocks are scoring the 798 original guarded and envelope recordings."
+    },
+    {
+      "id": "parity-native-affect-spectral-envelope-identity",
+      "title": "Compare default voice identity across every spectral-envelope strength",
+      "status": "pending",
+      "estimate_minutes": 8,
+      "note": "Measure all 798 paired guarded and spectral-envelope recordings with the original CAM++ speaker model and pinned voice. Compare median paired clone similarity by affect and strength. This is fitting evidence alongside the independent pronunciation and eventual fresh-cohort transfer tests."
     },
     {
       "id": "parity-native-four-affect-emitted-held",

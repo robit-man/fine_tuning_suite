@@ -31,6 +31,10 @@ def install_projection(projection, original_weight, original_bias, delta, streng
 @torch.inference_mode()
 def run(args):
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
+    excitation = "candidate" if args.candidate_excitation else "exact-stock"
+    fit_excitation = fit.get("hift_excitation", "exact-stock")
+    if fit_excitation == "candidate" and excitation != fit_excitation:
+        raise ValueError("Score the native-source fit through its own HiFT excitation")
     panel = read_pinned(args.root / "panel.json", fit["panel_sha256"])
     target = read_pinned(args.root / "context/summary.json", fit["target_sha256"])
     arms = [{"id": f"projection-{round(ratio * 100)}", "model": "Native E2 projection", "strength": ratio}
@@ -43,7 +47,7 @@ def run(args):
         cohort = {row["id"]: row for row in panel if row["split"] == "fit" and row["partition"] == split}
         if not cohort or cohort.keys() != set(fit["calibration_ids"]):
             raise ValueError("Use the separately registered calibration scripts")
-        if args.candidate_excitation:
+        if args.candidate_excitation and fit_excitation == "exact-stock":
             selection = read_pinned(args.selection, args.selection_sha256)
             locked = read_pinned(args.calibration, selection["render_sha256"])
             if (not selection["eligible"] or selection["split"] != "calibration"
@@ -54,7 +58,7 @@ def run(args):
             if len(arms) != 1 or arms[0] not in locked["residual_arms"]:
                 raise ValueError("Change only the excitation path for the previously selected projection")
     else:
-        if args.candidate_excitation:
+        if args.candidate_excitation and fit_excitation == "exact-stock":
             raise ValueError("Qualify candidate-driven excitation separately on calibration speech first")
         split = "held"
         capture_dir = args.held_root / "render"
@@ -67,8 +71,8 @@ def run(args):
         selection = read_pinned(args.selection, args.selection_sha256)
         calibration = read_pinned(args.calibration, selection["render_sha256"])
         if (not selection["eligible"] or selection["split"] != "calibration" or selection["panel_sha256"] != fit["panel_sha256"]
-                or calibration["fit_sha256"] != args.fit_sha256 or calibration["hift_excitation"] != "exact-stock"):
-            raise ValueError("Held replay requires a passing, same-fit calibration through stock excitation")
+                or calibration["fit_sha256"] != args.fit_sha256 or calibration["hift_excitation"] != excitation):
+            raise ValueError("Held replay requires a passing, same-fit calibration through the same excitation path")
         arms = [arm for arm in arms if arm["id"] == selection["candidate"]]
         if len(arms) != 1 or arms[0] not in calibration["residual_arms"]:
             raise ValueError("Held replay uses only the exact selected projection")
@@ -148,7 +152,7 @@ def run(args):
         "scope": "Native E2 estimator weight change through the original E2 packet schedule and HiFT",
         "split": split, "panel_sha256": panel_pin, "fit_sha256": args.fit_sha256,
         "source_sha256": source_pin, "capture_sha256": capture_pin,
-        "hift_excitation": "candidate" if args.candidate_excitation else "exact-stock",
+        "hift_excitation": excitation,
         "projection_bands": model["mel_bands"],
         "residual_arms": arms, "rows": rows,
     })

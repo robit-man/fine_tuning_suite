@@ -1,4 +1,4 @@
-"""Fit native E2 projection weights through stock-excitation HiFT and timed words."""
+"""Fit native E2 projection weights through continuous HiFT and timed words."""
 
 from argparse import ArgumentParser
 from collections import defaultdict
@@ -16,7 +16,8 @@ from audit_opening_breath import digest, read_pinned, write_json
 from capture_native_word_mels import load_audited_engine
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
-from native_hift_replay import render_with_excitation
+from native_hift_replay import pcm16_bytes, render_with_excitation
+from native_hift_source import prepare_native_source, render_native_source
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
 
@@ -110,6 +111,10 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
         raise ValueError("The guarded decoder target must bind the exact original Talker frames")
     conditioning = projected_features(engine, core, original, native)
     example = make_example(engine, core.hift, row, item, anchors, source, policy)
+    if policy.get("hift_excitation") == "candidate":
+        reconstructed = render_native_source(core.hift, example.mel, example.windows)
+        if pcm16_bytes(reconstructed) != pcm16_bytes(example.stock):
+            raise ValueError("Native-source training must reproduce the exact stock PCM for every take")
     baseline = native_mels(engine, core, native["language"], conditioning, gradient=False)
     if tuple(baseline.shape) != tuple(example.mel.shape):
         raise ValueError("The differentiable E2 path must use the exact original frame count")
@@ -122,6 +127,9 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
 
 def run(args):
     policy = read_pinned(args.policy, args.policy_sha256)
+    excitation = policy.get("hift_excitation", "exact-stock")
+    if excitation not in ("exact-stock", "candidate"):
+        raise ValueError("Choose an explicit original HiFT excitation path")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -144,6 +152,10 @@ def run(args):
     engine, core = load_audited_engine(args, identity)
     core.dec.eval().requires_grad_(False)
     core.hift.eval().requires_grad_(False)
+    render = render_with_excitation
+    if excitation == "candidate":
+        prepare_native_source(core.hift)
+        render = render_native_source
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     groups = defaultdict(list)
@@ -185,7 +197,7 @@ def run(args):
         # Exact at zero. Remove the fixed eager-vs-scheduled control discrepancy
         # while retaining the waveform effect and gradient of the new weights.
         mel = take.example.mel + (eager - take.eager_stock)
-        audio = render_with_excitation(core.hift, mel, take.example.windows, recompute=True)
+        audio = render(core.hift, mel, take.example.windows, recompute=True)
         loss, error, pulse = waveform_objective(audio, take.example, policy)
         worst_words = word_error(audio, take.example.stock, take.intervals, policy["worst_words"])
         trust = ((trained.weight_delta - starting_weight).square().mean()
@@ -209,7 +221,8 @@ def run(args):
     out = args.out / "projection.safetensors"
     save_file({"weight_delta": trained.weight_delta.detach().cpu(), "bias_delta": trained.bias_delta.detach().cpu()}, out)
     write_json(args.out / "fit.json", {
-        "scope": "Native two-step E2 velocity projection trained through stock-excitation HiFT with protected words",
+        "scope": "Native two-step E2 velocity projection trained through HiFT with protected words",
+        "hift_excitation": excitation,
         "policy_sha256": args.policy_sha256, "panel_sha256": target["panel_sha256"],
         "target_sha256": args.target_sha256, "anchor_audit_sha256": digest(args.out / "anchor-audit.json"),
         "previous_fit_sha256": args.previous_fit_sha256, "seed_fit_sha256": args.seed_fit_sha256,

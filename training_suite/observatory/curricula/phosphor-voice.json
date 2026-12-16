@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1395,
+  "revision": 1397,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6333,23 +6333,32 @@
     {
       "id": "parity-voice-laughter-e2-expanded-preservation",
       "title": "Train packet suppression with broader word-attack protection",
-      "status": "running",
-      "estimate_minutes": 14,
-      "note": "Repeat native-source fitting across 90 exact recordings with 120 updates and a frozen independent speech encoder on dual-clock word-onset regions. Keep the native cue and timing guards."
+      "status": "done",
+      "note": "Completed 120 updates with 90 exact recordings and 9,528 protected onset frames. Verified a 20 ms gradient check with the frozen speech encoder. Released the 19000 MiB fit scope."
     },
     {
       "id": "parity-voice-laughter-e2-expanded-calibration",
       "title": "Calibrate the speech-protected packet correction",
-      "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Score exact stock controls and both fixed strengths using normal HiFT and the registered pulse, cue level, content and timing gates."
+      "status": "done",
+      "note": "Full strength passed with a 2.28 dB median reduction over six cues and no word or cue-level regressions. Half strength missed word checks. The original rule selected full strength."
     },
     {
       "id": "parity-voice-laughter-e2-expanded-held",
       "title": "Qualify the speech-protected correction on independent recordings",
+      "status": "failed",
+      "note": "The full-strength fit reduced the median pulse by 1.31 dB across eight cues on 30 held scripts. All cue level checks passed. Five word checks worsened and seven timing anchors fell out. Browser verification covered all 90 WAVs."
+    },
+    {
+      "id": "parity-voice-laughter-e2-scheduled-diagnostic",
+      "title": "Measure the training forward against the scheduled decoder",
+      "status": "done",
+      "note": "Both forwards had the same five word-check regressions. The original scheduled render and 60 original word-clock controls reproduced exactly. Sharing candidate HiFT excitation raised median PCM agreement from 2.42 to 36.15 dB SNR across 30 matched clips."
+    },
+    {
+      "id": "parity-voice-laughter-e2-recognition-source-isolation",
+      "title": "Isolate the effect of HiFT excitation on protected words",
       "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Open the 30-script holdout only when the original calibration admits a fixed setting. Compare exact native PCM and preserve the earlier decisions."
+      "note": "Score original versus learned excitation at the same candidate acoustic features on the completed forensic panel. Use the paired word clocks to distinguish pitch or source drift from the remaining acoustic differences. Preserve the held qualification decision."
     },
     {
       "id": "parity-native-e2-mel-combined",

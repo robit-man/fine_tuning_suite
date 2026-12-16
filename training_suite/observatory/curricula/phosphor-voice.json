@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1412,
+  "revision": 1413,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4594,9 +4594,8 @@
     {
       "id": "parity-eleven-provider-graded-generated-retention",
       "title": "Trace word retention in fresh expanded-grade fitting speech",
-      "status": "planned",
-      "estimate_minutes": 12,
-      "note": "All 276 fitting-only takes reproduced byte for byte, and all 69 zero controls matched. On the 56 supplemental conditioned takes, one CTC regression had no clean donor with the same timeline. The supplemental strength diagnostic ordered 31/56 steps. The original cohort's word clocks and component contrast screen are recorded in the linked workflows."
+      "status": "done",
+      "note": "Both word clocks scored 276 exact fitting renders. All 69 zero controls matched. Ordered steps were 77/138. Four of five exact-timeline component pairs recovered the written words with hard-code substitution on CTC, Whisper and Parakeet. Sealed four repair labels and 83 word-exact grade anchors covering 510 word observations."
     },
     {
       "id": "parity-eleven-delivery-labels",

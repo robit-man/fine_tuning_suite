@@ -12,6 +12,7 @@ from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 from fit_e2_phase_phone_preservation import phone_cost
+from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
@@ -113,6 +114,45 @@ def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):
     monkeypatch.setattr(score_lookahead, "verified_word_clocks", lambda root, takes: {})
     with pytest.raises(ValueError, match="identical stock PCM"):
         score_lookahead.evaluate("new", {}, [], {}, "archived")
+
+
+def test_emitted_join_loss_penalizes_a_peak_on_the_real_output_clock():
+    time = torch.arange(38400) / 24000
+    stock = .02 * torch.sin(2 * torch.pi * 50 * time)
+    sizes = [3840, 7680, 7680, 7680, 11520]
+    windows = [[SimpleNamespace(slices=((0, 0, size),))] for size in sizes]
+    joins = emitted_joins(windows, len(stock))
+    assert joins == [3840, 11520, 19200, 26880]
+    guard = prepare_join_guard(stock, windows)
+    assert emitted_join_cost(stock, guard).item() == pytest.approx(0.)
+    modulation = torch.exp(-((time[:, None] - torch.tensor(joins) / 24000) / .022).square()).sum(dim=1)
+    changed = (stock * (1 + 4 * modulation)).requires_grad_()
+    penalty = emitted_join_cost(changed, guard)
+    assert penalty.item() > 0.
+    penalty.backward()
+    assert changed.grad.isfinite().all() and changed.grad.abs().sum() > 0
+
+
+def test_calibration_can_require_recorded_join_preservation(monkeypatch):
+    stock = {"id": "stock", "samples": 24000, "vocoder_joins": [3840, 11520]}
+    changed = {**stock, "id": "changed"}
+    arms = {("line", "stock"): stock, ("line", "edited"): changed}
+    records = {row["id"]: row for row in arms.values()}
+    monkeypatch.setattr(score_lookahead, "catalog", lambda root, render: (records, arms))
+    monkeypatch.setattr(score_lookahead, "word_catalog", lambda root: records)
+    monkeypatch.setattr(score_lookahead, "verified_word_clocks", lambda root, records: {
+        key: ((0, 0), {}, {}) for key in records
+    })
+    monkeypatch.setattr(score_lookahead, "measures", lambda root, row, window: {
+        "full_packet_db": 2., "cue_loudness_db": -20., "cue_packet_db": 4. if row["id"] == "stock" else 2.,
+        "recorded_join_contrast_db": -3. if row["id"] == "stock" else -2.,
+    })
+    policy = {"min_rhythmic_cues": 1, "cue_improvement_db": 1., "full_regression_db": 3.,
+              "cue_loudness_change_db": 3.5, "max_median_recorded_join_delta_db": 0.}
+    _, ranked, selected = score_lookahead.evaluate(
+        "root", {"residual_arms": [{"id": "edited"}]}, [{"id": "line", "cue": "plain"}], policy)
+    assert not ranked[0]["recorded_join_gate_passed"]
+    assert selected is None
 
 
 def test_low_band_residual_preserves_existing_upper_bands_exactly():

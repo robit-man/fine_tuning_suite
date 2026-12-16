@@ -3,7 +3,6 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import accumulate
 from pathlib import Path
 from random import Random
 
@@ -19,6 +18,7 @@ from fit_e2_native_waveform_projection import optimizer_epoch, word_error, word_
 from fit_e2_packet_residual import BANDS, Example as MelExample, apply_residual, fit, load_residual, low_mel_db, protecting_frames
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
+from native_emitted_join_loss import JoinGuard, emitted_join_cost, emitted_joins, prepare_join_guard
 from native_hift_replay import pcm16_bytes
 from native_hift_source import prepare_native_source, render_native_source
 from native_phone_supervision import phone_teacher, posterior, word_phone_mask
@@ -36,6 +36,7 @@ class Take:
     phones: torch.Tensor
     timed: torch.Tensor
     teacher: MelExample
+    joins: JoinGuard | None
 
 
 def phone_cost(estimate, target, timed, tail_fraction):
@@ -103,9 +104,12 @@ def loss_inputs(engine, hift, phone_model, family, original, teachers, root, pol
             spans = word_intervals(anchors, len(example.stock), policy["word_margin_s"])
             intervals = torch.tensor(spans, dtype=torch.long, device=engine.dev).reshape(-1, 2)
             timed = word_phone_mask(len(target), intervals, stride, field)
+            joins = prepare_join_guard(example.stock, example.windows) if policy.get("emitted_join_weight", 0.) else None
         example.evidence.update(teacher.info, phone_frames=len(target), timed_phone_frames=int(timed.sum()))
+        if joins is not None:
+            example.evidence["protected_emitted_joins"] = len(joins.centers)
         groups[item["cue"] if example.projector is not None else "preserve"].append(
-            Take(example, intervals, target, timed, teacher))
+            Take(example, intervals, target, timed, teacher, joins))
         print(f"prepared {i}/{len(original)} {family}", flush=True)
     if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
         raise ValueError("Waveform training needs several supported cue types")
@@ -118,6 +122,8 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
     takes = sum(len(group) for group in groups.values())
     total = policy["wave_epochs"] * takes
     step = 0
+    join_proof = None
+    join_weight = policy.get("emitted_join_weight", 0.)
     for _ in range(policy["wave_epochs"]):
         for take in optimizer_epoch(groups, random):
             example = take.example
@@ -139,6 +145,19 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                                                          "timed_phone_frames": int(take.timed.sum())})
                 del gradient
             loss = waveform + policy["phone_weight"] * phonetic + policy["word_weight_loss"] * worst_word
+            join_loss = None
+            if take.joins is not None:
+                join_loss = emitted_join_cost(pcm, take.joins)
+                if join_proof is None and float(join_loss.detach()) > 0.:
+                    gradient = torch.autograd.grad(join_loss, tuple(model.parameters()), retain_graph=True)
+                    norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
+                    if not 0. < norm < float("inf"):
+                        raise ValueError("The emitted-join loss must reach trainable weights through native PCM")
+                    join_proof = out / "join-gradient.json"
+                    write_json(join_proof, {"id": example.evidence["id"], "update": step + 1,
+                                          "gradient_norm": norm, "protected_joins": len(take.joins.centers)})
+                    del gradient
+                loss = loss + join_weight * join_loss
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite phase and phonetic waveform objective")
             loss.backward()
@@ -149,8 +168,11 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"update {step}/{total} loss {float(loss.detach()):.6f} "
                   f"phone {float(phonetic.detach()):.6f} pcm {float(error):.6f} "
-                  f"pulse_delta_db {pulse_delta} peak_reserved_mib {peak}", flush=True)
-    return total
+                  f"pulse_delta_db {pulse_delta} join_loss {float(join_loss.detach()) if join_loss is not None else None} "
+                  f"peak_reserved_mib {peak}", flush=True)
+    if join_weight and join_proof is None:
+        raise ValueError("No emitted-join loss produced a measured training gradient")
+    return total, join_proof
 
 
 @torch.no_grad()
@@ -164,11 +186,7 @@ def calibrate(args, model, engine, hift, corpus, target, policy):
         example = reference_example(engine, hift, row, item, anchors, args.root, policy)
         key = row["id"]
         baseline = args.root / "render" / f"{key}.wav"
-        lengths = [size for batch in example.windows
-                   for _, _, size in sorted(entry for window in batch for entry in window.slices) if size]
-        if sum(lengths) != len(example.stock):
-            raise ValueError("Native join offsets must account for every calibration PCM sample")
-        geometry = {"samples": len(example.stock), "vocoder_joins": list(accumulate(lengths))[:-1]}
+        geometry = {"samples": len(example.stock), "vocoder_joins": emitted_joins(example.windows, len(example.stock))}
         for arm in ("stock", "zero"):
             path = context / f"{key}-{arm}.wav"
             path.hardlink_to(baseline)
@@ -232,7 +250,7 @@ def run(args):
     groups = loss_inputs(engine, core.hift, phones, "original", original, teachers, args.root, policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
-    steps = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
+    steps, join_proof = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
     path = args.out / "phase-phone.safetensors"
     save_file({key: tensor.detach().cpu() for key, tensor in model.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
@@ -240,7 +258,8 @@ def run(args):
                "seed_summary_sha256": args.seed_summary_sha256,
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
                "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
-               "phone_gradient_sha256": digest(args.out / "phone-gradient.json"), "updates": steps})
+               "phone_gradient_sha256": digest(args.out / "phone-gradient.json"),
+               "join_gradient_sha256": digest(join_proof) if join_proof else None, "updates": steps})
     del phones, groups
     calibrate(args, model.eval().cpu(), engine, core.hift, calibration, target, policy)
 

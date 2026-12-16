@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1477,
+  "revision": 1479,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4942,9 +4942,21 @@
     {
       "id": "parity-eleven-provider-packet-phase-two-clock-training",
       "title": "Train E2 pulse reduction while preserving emitted joins",
+      "status": "done",
+      "note": "Completed 60 updates on 30 archived Phosphor clips with 405 guarded emitted joins. Independently verified gradients from both the phone and recorded-join losses. GPU scope released. No provider calls."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-two-clock-calibration",
+      "title": "Check both acoustic clocks and word preservation",
+      "status": "failed",
+      "note": "On 15 calibration clips, half and full strength reduced E2 cue modulation 1.058 and 2.561 dB. Both preserved word checks, timing spans and levels. Recorded-join contrast rose 1.004 and 1.735 dB, so neither advanced. The comparison midpoints coincide with E2 packet starts at 186 of 201 analyzed positions. The 15 held cases remain sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-join-reference-isolation",
+      "title": "Isolate emitted-join measurements from the E2 pulse",
       "status": "planned",
-      "estimate_minutes": 10,
-      "note": "Train on the measured E2 pulse and protect the independently recorded HiFT PCM joins. Retain full-utterance phones and keep original calibration and held word gates."
+      "estimate_minutes": 5,
+      "note": "Use the 30 archived fitting clips and independently shifted decoder clocks to check which join measurements respond to each phase. Register the method before further calibration and preserve the failed contrast evidence and held panel."
     },
     {
       "id": "parity-eleven-delivery-labels",

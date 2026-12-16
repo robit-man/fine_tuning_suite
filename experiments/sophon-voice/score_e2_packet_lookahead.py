@@ -170,14 +170,20 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
         loudness_misses = sum(delta > policy["cue_loudness_change_db"] for delta in cue_shifts)
         join_deltas = [b["recorded_join_contrast_db"] - a["recorded_join_contrast_db"] for a, b in paired
                        if a.get("recorded_join_contrast_db") is not None and b.get("recorded_join_contrast_db") is not None]
+        join_delta = median(join_deltas) if join_deltas else None
+        join_limit = policy.get("max_median_recorded_join_delta_db")
+        joins_eligible = (join_limit is None
+                          or (len(join_deltas) == len(paired) and join_delta is not None and join_delta <= join_limit))
         ranked.append({**option, "cue_windows_with_activity": len(cue_shifts),
                        "cue_windows_with_two_packets": len(deltas), "median_cue_delta_db": value,
                        "full_packet_regressions": full_regressions, "cue_loudness_regressions": loudness_misses,
                        "additional_word_checks": regressions, "dropped_common_words": changed_support,
-                       **({"recorded_join_cases": len(join_deltas), "median_recorded_join_delta_db": median(join_deltas)}
+                       **({"recorded_join_cases": len(join_deltas), "median_recorded_join_delta_db": join_delta}
                           if join_deltas else {}),
+                       **({"recorded_join_gate_passed": joins_eligible} if join_limit is not None else {}),
                        "eligible": bool(option.get("lookahead", 1) and len(deltas) >= policy["min_rhythmic_cues"]
                                         and value <= -policy["cue_improvement_db"]
+                                        and joins_eligible
                                         and not any((regressions, changed_support, loudness_misses, full_regressions)))})
     selected = next((row for row in ranked if row["eligible"]), None)
     return results, ranked, selected

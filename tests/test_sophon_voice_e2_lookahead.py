@@ -368,6 +368,23 @@ def test_fixed_join_loss_protects_a_stock_normalized_step():
     assert changed.grad[7680] > 0.
 
 
+def test_fixed_join_margin_compares_median_local_prominence():
+    time = torch.arange(38400) / 24000
+    stock = .02 * torch.sin(2 * torch.pi * 50 * time)
+    sizes = [3840, 7680, 7680, 7680, 11520]
+    windows = [[SimpleNamespace(slices=((0, 0, size),))] for size in sizes]
+    guard = prepare_join_guard(stock, windows, fixed_reference=True)
+    marginal = emitted_join_cost(stock, guard, median_margin_db=.12)
+    assert marginal.item() == pytest.approx(.012)
+
+    distances = time[:, None] - guard.centers / 24000
+    modulation = torch.exp(-(distances / .025).square()).sum(dim=1)
+    quieter_joins = stock * (1 - .5 * modulation)
+    assert emitted_join_cost(quieter_joins, guard, median_margin_db=.12).item() == pytest.approx(
+        emitted_join_cost(quieter_joins, guard).item()
+    )
+
+
 def test_fixed_join_step_outlier_uses_the_stock_neighborhood():
     stock = (-35., 2., {3840: (.001, .002), 11520: (.005, .002), 19200: (.001, .002)})
     candidate = (-36., 1., {3840: (.003, .001), 11520: (.005, .001), 19200: (.005, .010)})

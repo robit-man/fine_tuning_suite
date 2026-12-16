@@ -88,7 +88,7 @@ def prominence(levels, close):
     return torch.stack((peak, peak - flank), dim=-1)
 
 
-def emitted_join_cost(audio, guard):
+def emitted_join_cost(audio, guard, *, median_margin_db=0.):
     if guard is None:
         return audio.sum() * 0.
     near = round(SAMPLE_RATE * .022)
@@ -99,7 +99,13 @@ def emitted_join_cost(audio, guard):
     if guard.steps is not None:
         steps = (audio[guard.steps] - audio[guard.steps - 1]).abs()
         excess = (steps / guard.step_limits - 1.).clamp_min(0.).log1p().mean()
-        return (peak.clamp_min(0.) + local.clamp_min(0.)).mean() / 30. + excess
+        cost = (peak.clamp_min(0.) + local.clamp_min(0.)).mean() / 30. + excess
+        if median_margin_db:
+            # Qualification compares the medians over all joins within a recording.
+            stock_prominence = guard.stock_levels[:, 1]
+            shift = (stock_prominence + local).quantile(.5) - stock_prominence.quantile(.5)
+            cost = cost + (shift + median_margin_db).clamp_min(0.) / 10.
+        return cost
     added_peak = peak[:, 0].clamp_min(0.)
     added_prominence = local[:, 0].clamp_min(0.)
     added_contrast = (local[:, 0] - local[:, 1]).clamp_min(0.)

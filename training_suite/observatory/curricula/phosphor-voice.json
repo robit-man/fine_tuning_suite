@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1562,
+  "revision": 1563,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5480,6 +5480,20 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "The corrected retry replayed one native E2 pass with unchanged pitch digests and identical PCM joins across all 15 scripts. At full strength the pulse fell 1.578 dB over six cues. Both word checks retained their stock counts and all timed words held. Median join prominence rose 0.078 dB while the median join peak fell 0.406 dB. Half strength also missed the pulse and timing gates. Chromium verified 60 original-level WAVs. The first replay stopped on a native decoder keyword mismatch and released its GPU scope."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-waveform-fit",
+      "title": "Train the single-pass correction on measured PCM joins",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "All 96 original optimizer-pool waveforms reproduced exactly on the retry. The 78 updates reduced join loss from 0.02907 to 0.01702 and total loss from 0.85853 to 0.80988 on the separate 18 validation scripts. A finite gradient reached the residual on update 1. The first attempt stopped during seed validation due to a local name collision. Both GPU scopes were released."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-waveform-calibration",
+      "title": "Verify the waveform-trained correction with the original pitch and word clocks",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "All 15 native stock controls reproduced exactly and all candidate pitch hashes and PCM join positions matched stock. Full strength reduced median cue pulse 1.625 dB over six cues and fixed join peak and prominence by 0.500 and 0.059 dB, with zero new step outliers. Both grades preserved word edit counts but moved the same CTC onset by 20 ms, leaving only 20 ms of overlap with Whisper. Half strength also missed the pulse floor. The 30 held scripts remain sealed. Chromium verified 60 original-level WAVs and the GPU scope was released."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

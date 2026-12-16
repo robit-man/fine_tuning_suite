@@ -13,6 +13,7 @@ from capture_native_word_mels import load_audited_engine
 from capture_strength_mels import observe_mel, replay_observed_mel
 from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_paired_whisper_mel import verified_file
+from native_emitted_join_loss import emitted_joins
 from native_hift_replay import pcm16_bytes, preserve_phase_windows, render_with_excitation
 from training_suite.training.sophon_voice.data import transcript_digest
 from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
@@ -189,13 +190,14 @@ def run(args):
             _wav(audio / f"{name}-{label}.wav", pcm)
             print(f"arm {label} complete {index}/{len(examples)}", flush=True)
 
-    for row, _, _, expected in examples:
+    for row, _, windows, expected in examples:
         name = row["id"]
+        geometry = {"vocoder_joins": emitted_joins(windows, len(expected) // 2)} if windows is not None else {}
         for label in ("stock", *(label for label, _ in settings)):
             path = audio / f"{name}-{label}.wav"
             rows.append({"id": path.stem, "script": name, "cue": cohort[name]["cue"], "arm": label,
                          "text": cohort[name]["text"], "file": str(path.relative_to(args.out)),
-                         "waveform_sha256": digest(path), "samples": len(expected) // 2})
+                         "waveform_sha256": digest(path), "samples": len(expected) // 2, **geometry})
     write_json(args.out / "summary.json", {
         "scope": "Native E2 estimator weight change through the original E2 packet schedule and HiFT",
         "split": split, "panel_sha256": panel_pin, "fit_sha256": args.fit_sha256,

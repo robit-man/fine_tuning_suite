@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1531,
+  "revision": 1534,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5339,8 +5339,22 @@
     {
       "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-fit",
       "title": "Train E2 against the signed packet envelope with lexical safeguards",
+      "status": "done",
+      "estimate_minutes": 8,
+      "note": "Completed all 90 updates with byte-exact original PCM controls. Signed targets covered 2,209 frames on 32 recordings. Signed-envelope and phone gradients reached the native velocity projection. Peak allocation was 9,760 MiB reserved and the GPU lease was released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-calibration",
+      "title": "Replay the signed-envelope projection on separate calibration scripts",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Half and full strength lowered median PCM pulse by 0.870 and 1.665 dB across six cues. Both preserved words, timing and loudness. Median peaks near HiFT joins rose 0.201 and 0.380 dB, missing the frozen join gate. Chromium verified all 60 tracks, including 15 exact zero controls. GPU released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-join-guard",
+      "title": "Fit the signed packet target with fixed HiFT join protection",
       "status": "planned",
-      "note": "Use same-noise packet-origin pairs and the component that moves with the decoder grid as a signed target. Preserve shared speech features and evaluate original-level PCM, cue energy, words and timing before opening a prospective release panel."
+      "note": "Apply the existing fixed-reference join loss to the native E2 projection alongside signed-envelope and lexical supervision. Keep the original PCM clock and frozen calibration gates. Require join, pulse and word checks before opening fresh held audio."
     },
     {
       "id": "parity-eleven-delivery-labels",

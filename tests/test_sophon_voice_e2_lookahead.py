@@ -14,6 +14,7 @@ from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
 from native_phone_supervision import confident_phone_cost
+from native_e2_packet_envelope import signed_envelope_cost, signed_target
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
 from audit_e2_voiced_laugh_targets import word_interior_frames
@@ -70,6 +71,22 @@ def test_rehearsal_phone_loss_uses_confident_timed_nonblank_emissions():
     loss.backward()
     assert torch.count_nonzero(predicted.grad) == 1
     assert predicted.grad[0, 1] < 0
+
+
+def test_signed_packet_target_removes_only_the_origin_dependent_harmonic():
+    time = (torch.arange(64) + .5) * .02
+    pulse = (.5 * torch.cos(time * (2 * torch.pi / .32))).expand(8, -1)
+    shared = (-3. + time * .2).expand_as(pulse)
+    original, shifted = shared + pulse, shared - pulse
+    target = signed_target(original, shifted, (0., 1.28), 3.)
+    assert target is not None
+    assert signed_target(original, original, (0., 1.28), 3.) is None
+    torch.testing.assert_close(signed_envelope_cost(shared, original, target), torch.tensor(0.), atol=1e-10, rtol=0.)
+    candidate = original.clone().requires_grad_()
+    loss = signed_envelope_cost(candidate, original, target)
+    loss.backward()
+    assert torch.count_nonzero(candidate.grad[:4]) > 0
+    assert torch.count_nonzero(candidate.grad[4:]) == 0
 
 
 def test_native_cue_clock_respects_dropped_codes_and_the_recorded_pcm():

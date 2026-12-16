@@ -19,6 +19,7 @@ from e2_content import SpeechContent, distance
 from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
+from native_e2_packet_envelope import PacketEnvelopeTarget, origin_tables, signed_envelope_cost, target_for_take
 from native_hift_replay import pcm16_bytes, render_with_excitation
 from native_hift_source import (
     excitation_terms,
@@ -174,6 +175,7 @@ class GuardedTake:
     protected_source: torch.Tensor | None = None
     pitch: PitchGuard | None = None
     phones: tuple[torch.Tensor, torch.Tensor] | None = None
+    signed_envelope: PacketEnvelopeTarget | None = None
 
 
 @torch.no_grad()
@@ -235,10 +237,13 @@ def run(args):
     if not 0 <= pitch_weight <= 10 or (pitch_weight and excitation != "candidate"):
         raise ValueError("A bounded pitch loss requires differentiable native excitation")
     phone_weight = policy.get("phone_weight", 0.)
-    if not 0 <= phone_weight <= 10 or (phone_weight and excitation != "candidate"):
-        raise ValueError("A bounded phone loss requires differentiable native excitation")
+    if not 0 <= phone_weight <= 10:
+        raise ValueError("Use a bounded phone loss with the original differentiable vocoder")
     if bool(phone_weight) != bool(args.phone_manifest and args.phone_manifest_sha256):
         raise ValueError("Phone supervision requires an independent pinned phone teacher")
+    envelope_weight = policy.get("signed_envelope_weight", 0.)
+    if not 0 <= envelope_weight <= 10 or bool(envelope_weight) != bool(args.origin_plan and args.origin_plan_sha256):
+        raise ValueError("Use a bounded signed-envelope loss with a pinned paired-origin plan")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -260,6 +265,9 @@ def run(args):
     unique = {transcript_digest(row[1]["text"]) for row in all_rows}
     if len(unique) != len(all_rows) or not calibration:
         raise ValueError("Keep development roles and transcripts disjoint")
+    origins = origin_tables(args.origin_plan, args.origin_plan_sha256, {
+        root.resolve(): digest(root / "context/summary.json") for root, _, _ in cohorts
+    }) if envelope_weight else {}
     identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
     for root, _, observation in cohorts:
         source_identity = read_pinned(root / "render/source.json", observation["source_sha256"])
@@ -290,6 +298,11 @@ def run(args):
     }
     for index, (root, (row, item, anchors)) in enumerate(sources, 1):
         take = prepare_take(engine, core, root, row, captures[root][row["id"]], item, anchors, policy)
+        if origins:
+            take.signed_envelope = target_for_take(origins[root.resolve()], row, item, anchors, engine.dev,
+                                                   policy["min_stock_pulse_db"])
+            take.example.evidence["signed_envelope_frames"] = (len(take.signed_envelope.frames)
+                                                               if take.signed_envelope is not None else 0)
         if content is not None and anchors:
             pcm = take.example.stock[None]
             with torch.no_grad():
@@ -337,6 +350,7 @@ def run(args):
     cycle = []
     pitch_gradient_pin = None
     phone_gradient_pin = None
+    envelope_gradient_pin = None
     voiced_threshold = float(core.hift.m_source.l_sin_gen.voiced_threshold) if pitch_weight else None
     for step in range(1, policy["updates"] + 1):
         if policy.get("cover_optimizer"):
@@ -424,6 +438,19 @@ def run(args):
                 phone_gradient_pin = digest(evidence)
                 del gradient
             loss = loss + phone_weight * phone_loss
+        if take.signed_envelope is not None:
+            signed = signed_envelope_cost(mel[0], take.example.mel[0], take.signed_envelope)
+            if envelope_gradient_pin is None:
+                gradients = torch.autograd.grad(signed, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradients if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("The signed envelope must yield a finite native projection gradient")
+                evidence = args.out / "signed-envelope-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step, "loss": float(signed.detach()),
+                                      "gradient_norm": norm, "frames": len(take.signed_envelope.frames)})
+                envelope_gradient_pin = digest(evidence)
+                del gradients
+            loss += envelope_weight * signed
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite lexical waveform objective")
         loss.backward()
@@ -462,6 +489,8 @@ def run(args):
         raise ValueError("Pitch supervision did not record a native projection gradient")
     if phone_weight and phone_gradient_pin is None:
         raise ValueError("Phone supervision did not record a native projection gradient")
+    if envelope_weight and envelope_gradient_pin is None:
+        raise ValueError("Signed-envelope supervision did not record a native projection gradient")
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
     write_json(args.out / "fit.json", {
@@ -479,6 +508,8 @@ def run(args):
         **({"pitch_weight": pitch_weight, "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
         **({"phone_weight": phone_weight, "phone_manifest_sha256": args.phone_manifest_sha256,
             "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
+        **({"signed_envelope_weight": envelope_weight, "origin_plan_sha256": args.origin_plan_sha256,
+            "signed_envelope_gradient_sha256": envelope_gradient_pin} if envelope_weight else {}),
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })
@@ -493,9 +524,13 @@ if __name__ == "__main__":
                  "seed-selection-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
-    for name in ("additional-root", "content-plan", "content-encoder", "phone-manifest"):
+    for name in ("additional-root", "content-plan", "content-encoder", "phone-manifest", "origin-plan"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--additional-target-sha256")
     parser.add_argument("--content-plan-sha256")
     parser.add_argument("--phone-manifest-sha256")
-    run(parser.parse_args())
+    parser.add_argument("--origin-plan-sha256")
+    args = parser.parse_args()
+    if bool(args.origin_plan) != bool(args.origin_plan_sha256):
+        parser.error("Provide the origin plan and its SHA-256 together")
+    run(args)

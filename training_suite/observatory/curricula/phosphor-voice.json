@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1586,
+  "revision": 1593,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5629,9 +5629,9 @@
     {
       "id": "parity-eleven-provider-original-source-causal-onset-held",
       "title": "Verify streaming PCM on the sealed 30-script native holdout",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 6,
-      "note": "Use the frozen six-script groups for opening laughter, speech laughter, closing laughter, inhale and plain speech. Compare the selected full-strength correction on the original native voice and record both independent word clocks, thump and fixed joins."
+      "note": "The original onset-protected arms failed calibration. The same sealed reserve was admitted for the separately frozen preceding-token correction after its calibration passed. Use the native word-clock holdout receipt."
     },
     {
       "id": "parity-eleven-provider-original-source-causal-onset-attribution",
@@ -5646,6 +5646,55 @@
       "status": "done",
       "estimate_minutes": 2,
       "note": "On 18 optimizer-validation recordings, the PCM predictor covered 87.0% of labeled onset frames and retained only 0.407 dB of median pulse reduction. Forty milliseconds of PCM lookahead yielded 0.401 dB. Current and previous native mel frames with PCM yielded 0.495 dB and 81.7% onset coverage. All fits used the original 78 recordings and kept the fresh reserve sealed."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-cursor-onset-prediction",
+      "title": "Measure word-start protection using the native Talker cursor",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "At the 75% training coverage point, the current-frame predictor retained 1.204 dB of median pulse reduction and covered 66.8% of held onset frames. The native-buffer predictor retained 1.241 dB and covered 64.8%. Both configurations passed the 1 dB optimizer-validation pulse screen."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-cursor-calibration",
+      "title": "Check cursor-guided streaming correction on the frozen word and pulse gates",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "The current and buffered cursor guards reduced the median cue pulse by 1.337 and 1.305 dB. Both passed fixed joins and preserved the original transcript edit counts. Both lost one timing anchor on the same opening-laugh script. The fresh 30-script reserve stayed sealed."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-word-clock-fit",
+      "title": "Fit acoustic word-start timing from the Talker cursor",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Scored all 207 optimizer-validation words after fitting 833 original words. The current token reached only 20.3% of onsets in time. The preceding token raised readiness to 84.5%, with 56.6 ms median timing error and 1.312 dB pulse reduction at the shortest tested window."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-word-clock-calibration",
+      "title": "Qualify the preceding-token correction against both frozen word clocks",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Both frozen preceding-token windows reduced the median pulse by 1.451 dB across six measured cues, with no extra transcript edits or lost anchors on 15 scripts. The fixed joins passed. The selection policy chose the 80 ms window."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-word-clock-held",
+      "title": "Check the selected correction on the independent 30-script native reserve",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "All 30 reserved native clips replayed exactly. Across 12 supported cues, median 320 ms pulse fell 1.648 dB. Both word clocks added zero edits or lost anchors. Median fixed join peaks and prominence fell 0.262 and 0.070 dB, with zero extra step outliers over 505 checks. Chromium verified all 90 original-level tracks. GPU 2 released after capture."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-native-word-clock-joint-evaluation",
+      "title": "Verify the admitted decoder correction with learned affect controls",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Preserve the qualified 80 ms guard, original conditioning and each learned affect control. Check continuous emission, both word clocks, fixed joins and blind affect ordering together before admission to the paired provider or physical voice path."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-operator-thump-response",
+      "title": "Measure the streaming correction on the operator's original laughter examples",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Across all 20 original operator-rated clips, the correction reduced median 3.125 Hz modulation by 1.943 dB. At 1 and 2 Hz the median reductions were 0.138 and 0.109 dB. Ten-hertz modulation changed by +0.031 dB. Chromium verified all 40 WAVs at original level. Existing ratings describe the original tracks."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1569,
+  "revision": 1573,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5517,6 +5517,27 @@
       "note": "All 30 stock replays and pitch traces held exact. The locked checkpoint cut the median cue pulse by 1.357 dB across ten supported cues and lowered fixed join peak and prominence by 0.558 and 0.128 dB, with zero new step outliers across 463 positions. Three CTC and one Whisper word checks worsened and four anchors lost timing support. Parakeet kept every paired edit count across all 60 scored WAVs. The primary held gate remains failed. All 90 browser tracks verified. Capture and replay scopes released."
     },
     {
+      "id": "parity-eleven-provider-original-source-phoneme-fit",
+      "title": "Train native PCM to retain the sounds and timing of words",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "The first 78-update fit improved joins, onsets and phone loss but increased total validation loss. The smaller-step retry selected update 78 after improving all four measures on 18 separate recordings. It projected 35 steps and supervised 833 timed fitting words. The training scope was released before calibration."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-phoneme-calibration",
+      "title": "Calibrate phone-protected PCM with both independent word clocks",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Full strength reduced the 320 ms pulse by 1.630 dB across six measurable cues and preserved both transcript edit counts. One word lost timing support at both strengths when the clocks' overlap contracted from 40 ms to 20 ms. All 60 original-level WAVs passed browser verification and the GPU scope released. The earlier held misses instead involved four lost CTC word matches with 120 to 360 ms of stock overlap."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-phoneme-held",
+      "title": "Check word fidelity and decoder thumps on 30 fresh native scripts",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "note": "Registered six scripts in each of five cue groups, with zero normalized text overlap against 300 archived panels. Keep the original PCM gain and the frozen two-clock and decoder gates. Capture starts only after the full-strength checkpoint passes calibration."
+    },
+    {
       "id": "parity-eleven-provider-first-context-affect-audition",
       "title": "Render the newest decoder candidate with learned affect controls",
       "status": "done",
@@ -7106,7 +7127,7 @@
       "title": "Check the two admitted advance controls on protected native speech",
       "status": "failed",
       "estimate_minutes": 5,
-      "note": "Six targeted native captures replayed exactly. Two strong WAVs changed after the fixed acoustic profile; each clock reused its other 66 scores. The complete 68-take comparison preserved all 17 zero controls. Ordered steps rose from 23/34 to 24/34 against 26 required. Nine word checks still added edits over stock, and strong endpoint loss rose from 0.4137 to 0.4165. Both GPU shares released."
+      "note": "Six targeted native captures replayed exactly. Two strong WAVs changed after the fixed acoustic profile and each clock reused its other 66 scores. All 17 zero controls held. Ordered steps rose from 23/34 to 24/34 against 26 required. Nine word checks added edits over stock and strong endpoint loss rose from 0.4137 to 0.4165. Pitch and harmonicity explain 0.00257 of the 0.00276 increase. Both GPU shares released."
     },
     {
       "id": "parity-voice-signed-cadence-source",

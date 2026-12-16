@@ -14,7 +14,7 @@ from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
 from fit_original_source_e2_residual import with_original_excitation
-from fit_original_source_e2_waveform import onset_cost, prepare_onsets
+from fit_original_source_e2_waveform import onset_cost, phone_guard, prepare_onsets, prepare_phones
 from native_phone_supervision import confident_phone_cost
 from native_e2_packet_envelope import signed_envelope_cost, signed_target
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
@@ -97,6 +97,31 @@ def test_rehearsal_phone_loss_uses_confident_timed_nonblank_emissions():
     loss.backward()
     assert torch.count_nonzero(predicted.grad) == 1
     assert predicted.grad[0, 1] < 0
+
+
+def test_original_source_phone_guard_reaches_pcm_through_checkpoint():
+    class PhoneEncoder(torch.nn.Module):
+        config = SimpleNamespace(pad_token_id=0)
+
+        def forward(self, samples):
+            energy = samples.unfold(-1, 320, 320).mean(dim=-1)
+            logits = torch.stack((torch.zeros_like(energy), 4. * energy, -4. * energy), dim=-1)
+            return SimpleNamespace(logits=logits)
+
+    model = PhoneEncoder().eval()
+    samples = torch.arange(24000) / 24000.
+    stock = torch.sin(2. * torch.pi * 5. * samples)
+    anchors = {0: {"ctc": {"start_s": .2, "end_s": .6}, "whisper": (.19, .61),
+                   "start_s": .2, "end_s": .6}}
+    target = prepare_phones(model, stock, anchors, .0, 320, 320)
+    assert target.timing is not None and target.timing.words == 1
+    torch.testing.assert_close(phone_guard(stock, target, model, recompute=False), torch.zeros(()))
+    shifted = stock.roll(640).requires_grad_()
+    direct = phone_guard(shifted, target, model, recompute=False)
+    recomputed = phone_guard(shifted, target, model, recompute=True)
+    torch.testing.assert_close(direct, recomputed)
+    gradient, = torch.autograd.grad(recomputed, shifted)
+    assert torch.isfinite(gradient).all() and gradient.norm() > 0.
 
 
 def test_signed_packet_target_removes_only_the_origin_dependent_harmonic():

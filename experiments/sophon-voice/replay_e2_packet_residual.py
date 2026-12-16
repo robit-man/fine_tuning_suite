@@ -20,9 +20,10 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 
 def replay_packetwise(model, mel, strength, packet=16):
     pieces = []
+    context_frames = getattr(model, "context_frames", CONTEXT)
     for left in range(0, mel.shape[-1], packet):
         right = min(left + packet, mel.shape[-1])
-        start = max(0, left - CONTEXT + 1)
+        start = max(0, left - context_frames + 1)
         piece = apply_residual(model, mel[..., start:right], strength, start)
         pieces.append(piece[..., left - start:])
     expected = apply_residual(model, mel, strength)

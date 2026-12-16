@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1496,
+  "revision": 1497,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5070,7 +5070,14 @@
       "title": "Train pulse correction with learned causal localization",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Start from the 16-frame support readout and train correction and localization on fitting speech with the measured phase targets and native waveform losses. Preserve multiple gains, all calibration gates and separate held speech."
+      "note": "Start from the 16-frame support readout and train correction and localization on 90 native fitting clips with the measured phase targets. Existing George and Sarah training data and the 240 Sarah reference WAVs remain available for expression work and provider comparison."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-localized-phase-calibration",
+      "title": "Calibrate the localized phase correction on native PCM",
+      "status": "planned",
+      "estimate_minutes": 2,
+      "note": "Check three gains across the 15 registered calibration clips with independent word and timing checks, fixed PCM joins, and pulse and cue-level gates. Keep held speech sealed until a gain qualifies."
     },
     {
       "id": "parity-eleven-delivery-labels",

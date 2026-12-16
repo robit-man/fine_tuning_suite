@@ -16,6 +16,7 @@ import fit_e2_phase_phone_preservation as phase_phone
 from audit_opening_breath import digest
 from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, phone_cost, training_gains
 from fit_e2_phase_support_readout import causal_windows
+from native_e2_localization import LocalizedResidual, SupportReadout
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
 from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_timing_targets
 from fit_paired_whisper_mel import MelResidual
@@ -287,6 +288,22 @@ def test_distilled_residual_retains_the_absolute_packet_phase():
     assert torch.equal(actual[:, 8:], features[:, 8:])
     assert not torch.allclose(actual[:, :8], features[:, :8])
     assert apply_residual(model, features, 0.) is features
+
+
+def test_localized_residual_replays_causal_history_and_preserves_zero_gain():
+    torch.manual_seed(42)
+    shape = (1, 82, 1)
+    correction = MelResidual(torch.zeros(shape), torch.ones(shape), torch.ones(shape), torch.full(shape, .2))
+    support = SupportReadout(torch.zeros(82 * 16), torch.ones(82 * 16))
+    model = LocalizedResidual(correction, support, 16)
+    mel = torch.randn(1, 80, 49)
+    replay = replay_packetwise(model, mel, .75, packet=11)
+    torch.testing.assert_close(replay[..., :27], apply_residual(model, mel[..., :27], .75))
+    assert torch.equal(replay[:, 8:], mel[:, 8:])
+    assert torch.equal(replay_packetwise(model, mel, 0.), mel)
+    assert not torch.equal(replay[:, :8], mel[:, :8])
+    replay[:, :8].sum().backward()
+    assert support.layers[0].weight.grad.abs().sum() > 0
 
 
 def test_word_edge_guard_spans_both_clock_estimates():

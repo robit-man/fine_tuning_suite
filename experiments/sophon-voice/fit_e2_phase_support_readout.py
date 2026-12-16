@@ -5,7 +5,6 @@ from pathlib import Path
 
 from safetensors.torch import save_file
 import torch
-from torch import nn
 from torch.nn import functional as F
 
 from audit_opening_breath import digest, read_pinned, write_json
@@ -13,24 +12,11 @@ from fit_e2_packet_residual import phase_features
 from fit_e2_packet_waveform import records
 from fit_e2_phase_phone_preservation import fitting_corpus, phase_teachers, seed_examples
 from fit_paired_whisper_mel import CONTEXT
+from native_e2_localization import SupportReadout, causal_feature_windows
 
 
 def causal_windows(mel, context_frames=CONTEXT):
-    features = phase_features(mel[None])[0]
-    padded = F.pad(features[None], (context_frames - 1, 0), mode="replicate")[0]
-    windows = padded.unfold(1, context_frames, 1).permute(1, 0, 2)
-    return windows.flatten(1)
-
-
-class SupportReadout(nn.Module):
-    def __init__(self, center, spread):
-        super().__init__()
-        self.register_buffer("center", center)
-        self.register_buffer("spread", spread)
-        self.layers = nn.Sequential(nn.Linear(center.numel(), 32), nn.SiLU(), nn.Linear(32, 1))
-
-    def forward(self, windows):
-        return self.layers(((windows - self.center) / self.spread).clamp(-5., 5.)).squeeze(-1)
+    return causal_feature_windows(phase_features(mel[None]), context_frames)[0]
 
 
 def join(items):

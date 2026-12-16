@@ -16,10 +16,13 @@ from audit_opening_breath import digest, read_pinned, write_json
 from capture_native_pause_phones import convolution_clock
 from capture_native_word_mels import load_audited_engine
 from fit_e2_native_waveform_projection import optimizer_epoch, word_error, word_intervals
-from fit_e2_packet_residual import BANDS, Example as MelExample, apply_residual, fit, load_residual, low_mel_db, protecting_frames
+from fit_e2_packet_residual import (
+    BANDS, Example as MelExample, apply_residual, fit, load_residual, low_mel_db, phase_features, protecting_frames,
+)
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
 from native_emitted_join_loss import JoinGuard, emitted_join_cost, emitted_joins, prepare_join_guard
+from native_e2_localization import load_localized
 from native_hift_replay import pcm16_bytes
 from native_hift_source import prepare_native_source, render_native_source
 from native_phone_supervision import (
@@ -210,6 +213,14 @@ def phase_retention_cost(adjustment, target):
     return supported + guarded
 
 
+def phase_support_cost(model, mel, target, positive_weight):
+    logits = model.support_logits(phase_features(mel))[0]
+    return F.binary_cross_entropy_with_logits(
+        logits, target.learn.to(logits.dtype), weight=1. + target.weights,
+        pos_weight=logits.new_tensor(positive_weight),
+    )
+
+
 def loss_inputs(engine, hift, phone_model, corpus, teachers, policy):
     stride, field = convolution_clock(phone_model.config.conv_kernel, phone_model.config.conv_stride)
     groups = defaultdict(list)
@@ -276,10 +287,12 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
     timing_proof = None
     blank_proof = None
     phase_proof = None
+    support_proof = None
     join_weight = policy.get("emitted_join_weight", 0.)
     timing_weight = policy.get("phone_timing_weight", 0.)
     extra_weight = policy.get("extra_phone_weight", 0.)
     phase_weight = policy.get("phase_retention_weight", 0.)
+    support_weight = policy.get("phase_support_weight", 0.)
     gains = training_gains(policy)
     offsets = {(take.example.evidence["source"], take.example.evidence["id"]): i
                for i, take in enumerate(take for group in groups.values() for take in group)}
@@ -305,7 +318,21 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                                                          "phone_frames": len(take.phones),
                                                          "timed_phone_frames": int(take.timed.sum())})
                 del gradient
+            support_loss = None
+            if support_weight:
+                support_loss = phase_support_cost(model, example.mel, take.phase, policy["phase_support_positive_weight"])
+                if support_proof is None:
+                    gradient = torch.autograd.grad(waveform, tuple(model.readout.parameters()), retain_graph=True)
+                    norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
+                    if not 0. < norm < float("inf"):
+                        raise ValueError("Native PCM loss must reach the causal phase support readout")
+                    support_proof = out / "localization-gradient.json"
+                    write_json(support_proof, {"id": example.evidence["id"], "update": step + 1,
+                                               "gain": strength, "gradient_norm": norm})
+                    del gradient
             loss = waveform + policy["phone_weight"] * phonetic + policy["word_weight_loss"] * worst_word
+            if support_loss is not None:
+                loss = loss + support_weight * support_loss
             join_loss = None
             if take.joins is not None:
                 join_loss = emitted_join_cost(pcm, take.joins)
@@ -375,6 +402,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                   f"timing_loss {float(timing_loss.detach()) if timing_loss is not None else None} "
                   f"extra_phone_loss {float(extra_loss.detach()) if extra_loss is not None else None} "
                   f"phase_loss {float(phase_loss.detach()) if phase_loss is not None else None} "
+                  f"support_loss {float(support_loss.detach()) if support_loss is not None else None} "
                   f"peak_reserved_mib {peak}", flush=True)
     if join_weight and join_proof is None:
         raise ValueError("No emitted-join loss produced a measured training gradient")
@@ -384,7 +412,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
         raise ValueError("No stock blank target produced a measured training gradient")
     if phase_weight and phase_proof is None:
         raise ValueError("No paired phase target produced a measured training gradient")
-    return total, join_proof, timing_proof, blank_proof, phase_proof, counts
+    return total, join_proof, timing_proof, blank_proof, phase_proof, support_proof, counts
 
 
 @torch.no_grad()
@@ -422,8 +450,24 @@ def calibrate(args, model, engine, hift, corpus, target, policy):
                "residual_device": "cpu-fp32", "residual_arms": arms, "rows": rows})
 
 
+def load_phase_phone_fit(root, receipt):
+    model = load_residual(verified_file(root, "phase-phone.safetensors", receipt["model_sha256"]))
+    support = receipt.get("localization")
+    if support is not None:
+        path = verified_file(root, "phase-support.safetensors", support["weights_sha256"])
+        model = load_localized(model, path, support["context_frames"])
+    return model
+
+
 def run(args):
     policy = read_pinned(args.policy, args.policy_sha256)
+    support_weight = policy.get("phase_support_weight", 0.)
+    if support_weight and (not isfinite(support_weight) or support_weight <= 0.
+            or not policy.get("phase_retention_weight", 0.)
+            or not isfinite(policy["phase_support_positive_weight"]) or policy["phase_support_positive_weight"] <= 0.):
+        raise ValueError("Use finite positive support weights with verified phase targets")
+    if not args.resume_calibration and bool(args.support_summary) != bool(support_weight):
+        raise ValueError("Joint localization requires a pinned readout seed and a support objective")
     paired = read_pinned(args.origin / "context/summary.json", args.origin_sha256)
     original, target = records(args.root, args.target_sha256, ("optimize",))
     calibration, _ = records(args.root, args.target_sha256, ("calibration",))
@@ -448,7 +492,9 @@ def run(args):
             raise ValueError("Calibration fitting inventory must match the sealed checkpoint")
         if args.phase_plan is not None and prior.get("phase_plan_sha256") != args.phase_plan_sha256:
             raise ValueError("Calibration phase targets must match the sealed checkpoint")
-        model = load_residual(verified_file(args.out, "phase-phone.safetensors", prior["model_sha256"]))
+        if bool(prior.get("localization")) != bool(support_weight):
+            raise ValueError("Calibration must preserve the sealed phase localization")
+        model = load_phase_phone_fit(args.out, prior)
         if args.calibration_strength is not None:
             policy = {**policy, "strengths": [args.calibration_strength]}
         calibrate(args, model, engine, core.hift, calibration, target, policy)
@@ -469,12 +515,28 @@ def run(args):
         model = load_residual(path).to(engine.dev).train()
     else:
         model = fit(teachers, policy, policy["seed_word_weight"], "paired-origin seed").to(engine.dev)
+    if args.support_summary:
+        support = read_pinned(args.support_summary, args.support_summary_sha256)
+        if (support["fitting_inventory_sha256"] != args.fitting_inventory_sha256
+                or support["phase_plan_sha256"] != args.phase_plan_sha256):
+            raise ValueError("The support seed must use the same fitting speech and phase targets")
+        path = verified_file(args.support_summary.parent, "phase-support.safetensors", support["weights_sha256"])
+        model = load_localized(model, path, support["context_frames"]).to(engine.dev).train()
     groups = loss_inputs(engine, core.hift, phones, corpus, phase_teachers(args, corpus, teachers, policy), policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
-    steps, join_proof, timing_proof, blank_proof, phase_proof, counts = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
+    steps, join_proof, timing_proof, blank_proof, phase_proof, support_proof, counts = fit_waveform(
+        model, engine, core.hift, phones, groups, policy, args.out)
+    localization = None
+    correction = model
+    if support_proof is not None:
+        correction = model.correction
+        support_path = args.out / "phase-support.safetensors"
+        save_file({key: tensor.detach().cpu() for key, tensor in model.readout.state_dict().items()}, support_path)
+        localization = {"weights_sha256": digest(support_path), "context_frames": model.support_context,
+                        "gradient_sha256": digest(support_proof), "seed_summary_sha256": args.support_summary_sha256}
     path = args.out / "phase-phone.safetensors"
-    save_file({key: tensor.detach().cpu() for key, tensor in model.state_dict().items()}, path)
+    save_file({key: tensor.detach().cpu() for key, tensor in correction.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
                "policy_sha256": args.policy_sha256, "origin_sha256": args.origin_sha256,
                "seed_summary_sha256": args.seed_summary_sha256,
@@ -487,6 +549,7 @@ def run(args):
                "timing_gradient_sha256": digest(timing_proof) if timing_proof else None,
                "blank_gradient_sha256": digest(blank_proof) if blank_proof else None,
                "phase_gradient_sha256": digest(phase_proof) if phase_proof else None,
+               "localization": localization,
                "gain_updates": {str(gain): count for gain, count in counts.items()}, "updates": steps})
     del phones, groups
     calibrate(args, model.eval().cpu(), engine, core.hift, calibration, target, policy)
@@ -507,6 +570,8 @@ if __name__ == "__main__":
     parser.add_argument("--fitting-inventory-sha256")
     parser.add_argument("--phase-plan", type=Path)
     parser.add_argument("--phase-plan-sha256")
+    parser.add_argument("--support-summary", type=Path)
+    parser.add_argument("--support-summary-sha256")
     args = parser.parse_args()
     if bool(args.seed_summary) != bool(args.seed_summary_sha256):
         parser.error("Provide --seed-summary and its pinned SHA-256 together")
@@ -514,6 +579,8 @@ if __name__ == "__main__":
         parser.error("Provide --fitting-inventory and its pinned SHA-256 together")
     if bool(args.phase_plan) != bool(args.phase_plan_sha256):
         parser.error("Provide --phase-plan and its pinned SHA-256 together")
+    if bool(args.support_summary) != bool(args.support_summary_sha256):
+        parser.error("Provide --support-summary and its pinned SHA-256 together")
     if args.calibration_strength is not None and (not args.resume_calibration
             or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
         parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")

@@ -42,15 +42,26 @@ def capture(args):
             raise ValueError("A held prompt occurs in the native advance fit")
         light, strong = weights[case["style"]]
         zero = torch.zeros_like(light)
-        for arm, condition in zip(ARMS, (zero, zero, light, strong), strict=True):
+        if args.changed_strong_only:
+            if torch.count_nonzero(light):
+                raise ValueError("A strong-only comparison requires unchanged light controls")
+            if not torch.count_nonzero(strong):
+                continue
+            pairs = (("stock", zero), ("strong", strong))
+        else:
+            pairs = zip(ARMS, (zero, zero, light, strong), strict=True)
+        for arm, condition in pairs:
             key = f"{case['id']}-{arm}"
             panel.append((key, "en", case["text"]))
             seeds[key] = stock["seed"] + index
             controls[key] = condition
+    if not panel:
+        raise ValueError("The pinned registration has no requested advance comparison")
     delivery = {key: None for key in controls}
     identity = dict(stock, graded_split="dev", script_registration_sha256=args.registration_sha256,
                     grading_fit_sha256=args.fit_sha256, advance_controls_sha256=controls_digest(controls),
-                    delivery_panel_sha256=delivery_panel_digest(delivery, seeds))
+                    delivery_panel_sha256=delivery_panel_digest(delivery, seeds),
+                    changed_strong_only=args.changed_strong_only)
     result = capture_targets(
         upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel, seed=stock["seed"],
         lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=.35,
@@ -148,6 +159,8 @@ if __name__ == "__main__":
             parser.add_argument(f"--{name}-sha256", required=True)
         parser.add_argument("--gpu", required=True)
         parser.add_argument("--memory-mib", type=int, required=True)
+        if callback is capture:
+            parser.add_argument("--changed-strong-only", action="store_true")
         parser.set_defaults(run=callback)
     args = cli.parse_args()
     args.run(args)

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1565,
+  "revision": 1568,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -7086,6 +7086,27 @@
       "title": "Expand script coverage for sparsely represented cue directions",
       "status": "planned",
       "note": "Cadence has seven fitting scripts with separate faster and slower supervision. Eligible listener-rated CREMA-D grades still use one repeated script. An audit of 30 emitted fitting cases in 17 script families found that the measured grid reaches a median 2.33% of the strong pitch and harmonicity target at the selected setting and 3.96% even with an unrestricted choice per case. The same fitting cases supplied 57 of 183 word targets with consistent strong-minus-light timing across both clocks."
+    },
+    {
+      "id": "parity-voice-emitted-graded-advance-fit",
+      "title": "Train strong affect timing against speech emitted by Talker",
+      "status": "failed",
+      "estimate_minutes": 9,
+      "note": "All 110 waveforms replayed exactly and were browser verified. One stock capture changed only in decoder batching, leaving 21 exact cases for fitting. The strongest positive setting moved all 22 cursor paths and mildly improved timing on 56 common target words, with two added word checks and four lost timing anchors. No cue passed both word clocks on omitted fitting scripts. The existing held panels remain sealed."
+    },
+    {
+      "id": "parity-voice-emitted-graded-advance-expanded",
+      "title": "Fit signed advance on expanded affect script coverage",
+      "status": "done",
+      "estimate_minutes": 10,
+      "note": "Reused 110 original WAVs and both clock receipts. Captured 145 added WAVs. Four stock cases differed in decoder batching, leaving 47 exact cases for selection. Strong fear and speech-through-laughter improved duration on both omitted-family clocks with zero added word edits or lost timing anchors. Chromium verified all 255 tracks."
+    },
+    {
+      "id": "parity-voice-emitted-graded-advance-protected",
+      "title": "Check the two admitted advance controls on protected native speech",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "Six targeted native captures replayed exactly. Two strong WAVs changed after the fixed acoustic profile; each clock reused its other 66 scores. The complete 68-take comparison preserved all 17 zero controls. Ordered steps rose from 23/34 to 24/34 against 26 required. Nine word checks still added edits over stock, and strong endpoint loss rose from 0.4137 to 0.4165. Both GPU shares released."
     },
     {
       "id": "parity-voice-signed-cadence-source",

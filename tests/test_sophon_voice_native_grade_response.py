@@ -27,6 +27,7 @@ from fit_signed_native_advance import word_weights
 from score_signed_native_advance import ordered_response
 from render_native_cadence_mask import transition_taper, warp
 from fit_emitted_cadence import rank
+from fit_emitted_graded_advance import PROBES, select as select_emitted_advance
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 from training_suite.training.sophon_voice.latent_targets import _wav
@@ -38,6 +39,20 @@ POLICY = {
     "ordinal_gate": .75,
     "min_common_word_fraction": .65,
 }
+
+
+def test_emitted_advance_preserves_both_clocks_and_independent_word_support():
+    def response(errors, *, missed_words=0):
+        return {"mean_absolute_error_ms": errors, "additional_word_checks": 0, "dropped_common_words": missed_words,
+                "cursor_changed": True, "supported_words": 1}
+
+    measurements = dict.fromkeys(PROBES, response([40., 40.]))
+    measurements.update(negative16=response([2., 3.], missed_words=1), negative04=response([25., 30.]),
+                        positive04=response([8., 48.]), positive16=response(None))
+    rows = [{"family": "fitting-script", "targets": [{}], "measurements": measurements}]
+    assert select_emitted_advance(rows) == "negative04"
+    measurements["negative04"] = response([38., 40.])
+    assert select_emitted_advance(rows) == "stock"
 
 
 def recording(pitch, *, harmonicity=0., ctc=0):

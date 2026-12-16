@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1393,
+  "revision": 1394,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6316,7 +6316,7 @@
       "id": "parity-voice-laughter-e2-expanded-cues",
       "title": "Build fresh laughter and breathing data with independent timing",
       "status": "done",
-      "note": "Verified 40 exact default-voice utterances, stock and preview mel pairs and both word clocks. The 30 optimizer takes contain 353 timed words and 11 supported stock pulse cues. The ten development calibration takes and the independent held panel are reserved."
+      "note": "Verified 40 exact default-voice utterances and paired mel targets. Exact-clock scoring found 357 supported optimizer words and 11 stock pulse cues across 30 takes. Ten development calibration scripts stay outside optimization."
     },
     {
       "id": "parity-voice-laughter-e2-position-transfer",
@@ -6327,9 +6327,14 @@
     {
       "id": "parity-voice-laughter-e2-position-full-held",
       "title": "Confirm full-strength E2 on a fresh independent held panel",
+      "status": "failed",
+      "note": "Twenty independent full-strength cases gave a median 2.25 dB reduction across four supported laugh windows. Cue-level checks passed. Three CTC word checks worsened and three timing anchors were lost. All 60 WAVs were verified."
+    },
+    {
+      "id": "parity-voice-laughter-e2-expanded-preservation",
+      "title": "Train packet suppression with broader word-attack protection",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Freeze 20 new scripts away from the original fitting, transfer and half-strength held panels. Use the unchanged full-strength checkpoint and the corrected exact-clock scorer."
+      "note": "Use the expanded fitting corpus and independent original word clocks to preserve speech around attacks while training packet-phase suppression. Keep both previous held results, lock the next candidate and use fresh independent scripts."
     },
     {
       "id": "parity-native-e2-mel-combined",

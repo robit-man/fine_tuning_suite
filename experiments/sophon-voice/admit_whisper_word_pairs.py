@@ -15,6 +15,7 @@ MIN_COVERAGE = .65
 MIN_WORDS = 3
 MIN_SUPPORT_S = .04
 MIN_CTC_POSTERIOR = .70
+NANOSECONDS_PER_SECOND = 1_000_000_000
 
 
 def local_words(reference, hypotheses, spans):
@@ -45,9 +46,13 @@ def supported_words(text, ctc, whisper):
         left, right = whisper_spans[index]
         start = max(ctc_word["start_s"], left)
         stop = min(ctc_word["end_s"], right)
-        support = stop - start
-        if (ctc_word["posterior_mean"] >= MIN_CTC_POSTERIOR and support >= MIN_SUPPORT_S
-                and support >= .4 * (ctc_word["end_s"] - ctc_word["start_s"])):
+        # Use integer timestamps for inclusive duration and overlap thresholds.
+        support = round(stop * NANOSECONDS_PER_SECOND) - round(start * NANOSECONDS_PER_SECOND)
+        ctc_duration = (round(ctc_word["end_s"] * NANOSECONDS_PER_SECOND)
+                        - round(ctc_word["start_s"] * NANOSECONDS_PER_SECOND))
+        if (ctc_word["posterior_mean"] >= MIN_CTC_POSTERIOR
+                and support >= round(MIN_SUPPORT_S * NANOSECONDS_PER_SECOND)
+                and 5 * support >= 2 * ctc_duration):
             intervals[index] = {"start_s": start, "end_s": stop, "ctc": ctc_word, "whisper": [left, right]}
     return intervals
 

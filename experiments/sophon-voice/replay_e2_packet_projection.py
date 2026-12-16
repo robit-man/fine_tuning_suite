@@ -43,7 +43,29 @@ def run(args):
     label = "Native E2 trailing-edge projection" if edge_frames else "Native E2 projection"
     arms = [{"id": f"projection-{round(ratio * 100)}", "model": label, "strength": ratio}
             for ratio in fit["strengths"]]
-    if args.held_root is None:
+    if args.transfer_root is not None:
+        if args.held_root is not None or excitation != "candidate" or fit_excitation != excitation:
+            raise ValueError("Use an independent development archive and the fit's native-source route")
+        split = "development-transfer"
+        transfer = read_pinned(args.transfer_root / "context/summary.json", args.transfer_target_sha256)
+        panel_pin = transfer["panel_sha256"]
+        fresh = read_pinned(args.transfer_root / "panel.json", panel_pin)
+        cohort = {row["id"]: row for row in fresh if row["split"] == "fit" and row["partition"] == "calibration"}
+        old_text = {row["text"].casefold() for row in panel}
+        if not cohort or {row["text"].casefold() for row in cohort.values()} & old_text:
+            raise ValueError("Keep the development transfer separate from the fit panel")
+        selection = read_pinned(args.selection, args.selection_sha256)
+        locked = read_pinned(args.calibration, selection["render_sha256"])
+        if (selection["split"] != "calibration" or selection["panel_sha256"] != fit["panel_sha256"]
+                or locked["fit_sha256"] != args.fit_sha256 or locked["hift_excitation"] != excitation):
+            raise ValueError("Bind transfer to the same fit's original calibration receipt")
+        arms = [arm for arm in arms if arm["id"] == args.transfer_arm and arm in locked["residual_arms"]]
+        passed = {arm["id"] for arm in selection["arms"] if arm["eligible"]}
+        if len(arms) != 1 or args.transfer_arm not in passed:
+            raise ValueError("The registered transfer strength must have passed the original calibration")
+        capture_dir = args.transfer_root / "render"
+        capture_pin, source_pin = transfer["capture_sha256"], transfer["source_sha256"]
+    elif args.held_root is None:
         split = "calibration"
         capture_dir = args.root / "render"
         capture_pin, source_pin = target["capture_sha256"], target["source_sha256"]
@@ -74,9 +96,16 @@ def run(args):
             raise ValueError("Held scripts must be separate from the development panel")
         selection = read_pinned(args.selection, args.selection_sha256)
         calibration = read_pinned(args.calibration, selection["render_sha256"])
-        if (not selection["eligible"] or selection["split"] != "calibration" or selection["panel_sha256"] != fit["panel_sha256"]
+        if (not selection["eligible"] or calibration["split"] != selection["split"]
+                or calibration["panel_sha256"] != selection["panel_sha256"]
                 or calibration["fit_sha256"] != args.fit_sha256 or calibration["hift_excitation"] != excitation):
-            raise ValueError("Held replay requires a passing, same-fit calibration through the same excitation path")
+            raise ValueError("Held replay requires a passing, same-fit decision through the same excitation path")
+        if args.held_transfer_panel is not None and selection["split"] == "development-transfer":
+            transfer = read_pinned(args.held_transfer_panel, selection["panel_sha256"])
+            if {row["text"].casefold() for row in cohort.values()} & {row["text"].casefold() for row in transfer}:
+                raise ValueError("Keep confirmation scripts separate from the development transfer")
+        elif selection["split"] != "calibration" or selection["panel_sha256"] != fit["panel_sha256"]:
+            raise ValueError("Lock the original calibration panel or explicitly verify an independent development transfer")
         arms = [arm for arm in arms if arm["id"] == selection["candidate"]]
         if len(arms) != 1 or arms[0] not in calibration["residual_arms"]:
             raise ValueError("Held replay uses only the exact selected projection")
@@ -84,6 +113,12 @@ def run(args):
     capture = read_pinned(capture_dir / "summary.json", capture_pin)
     if identity["panel_sha256"] != panel_pin:
         raise ValueError("The original capture panel changed")
+    if split == "development-transfer":
+        original = read_pinned(args.root / "render/source.json", target["source_sha256"])
+        if (any(original[key] != identity[key] for key in ("voice_sha256", "audit_sha256", "upstream_commit"))
+                or cohort.keys() - {row["id"] for row in capture["rows"]}
+                or capture["replay_exact"] != len(capture["rows"])):
+            raise ValueError("Development transfer needs exact stock capture with the same voice and native source")
     if split == "held" and (cohort.keys() != {row["id"] for row in capture["rows"]}
                             or capture["replay_exact"] != len(cohort)):
         raise ValueError("The exact capture must cover every held case")
@@ -180,7 +215,11 @@ if __name__ == "__main__":
     parser.add_argument("--memory-mib", type=int, required=True)
     for name in ("held-root", "selection", "calibration"):
         parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--held-transfer-panel", type=Path)
     for name in ("held-capture-sha256", "held-source-sha256", "held-panel-sha256", "selection-sha256"):
         parser.add_argument(f"--{name}")
     parser.add_argument("--candidate-excitation", action="store_true")
+    parser.add_argument("--transfer-root", type=Path)
+    parser.add_argument("--transfer-target-sha256")
+    parser.add_argument("--transfer-arm")
     run(parser.parse_args())

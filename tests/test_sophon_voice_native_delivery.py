@@ -1093,6 +1093,22 @@ def test_whisper_pair_requires_two_overlapping_word_clocks():
     assert supported[0]["end_s"] == .2
 
 
+@pytest.mark.parametrize(("ctc_start", "ctc_end", "whisper_end", "expected"), [
+    (.38, .44, .42, True),
+    (.38, .44, .419999, False),
+    (.38, .44, .40, False),
+    (.38, .48, .42, True),
+    (.38, .480001, .42, False),
+])
+def test_word_clock_inclusive_threshold_uses_measured_time(ctc_start, ctc_end, whisper_end, expected):
+    from admit_whisper_word_pairs import supported_words
+
+    ctc = {"word_spans": [{"word": "the", "start_s": ctc_start, "end_s": ctc_end, "posterior_mean": .98}]}
+    whisper = {"duration_s": 1., "words": [{"word": "the", "start_s": .28, "end_s": whisper_end}]}
+
+    assert bool(supported_words("The.", ctc, whisper)) is expected
+
+
 def test_whisper_lexical_loss_depends_on_phone_order_within_the_word_clock():
     from whisper_lexical_targets import lexical_score
 

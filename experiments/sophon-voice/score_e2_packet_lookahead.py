@@ -152,7 +152,7 @@ def run(args):
         return
     panel = read_pinned(args.panel, render["panel_sha256"])
     split = render["split"]
-    if split == "calibration":
+    if split in ("calibration", "development-transfer"):
         cohort = [row for row in panel if row["split"] == "fit" and row["partition"] == "calibration"]
     else:
         cohort = [row for row in panel if row["split"] == split]
@@ -160,7 +160,7 @@ def run(args):
         raise ValueError("Independent scoring requires the complete registered panel")
     policy = read_pinned(args.policy, args.policy_sha256)
     rows, ranked, selected = evaluate(args.root, render, cohort, policy)
-    write_json(args.root / "selection.json", {
+    write_json(args.out or args.root / "selection.json", {
         "scope": "Pinned native replay with independent lexical and low-frequency packet guards",
         "split": split, "eligible": bool(selected), "lookahead": selected.get("lookahead") if selected else None,
         "candidate": selected["id"] if selected else None,
@@ -179,4 +179,5 @@ if __name__ == "__main__":
     parser.add_argument("--panel", type=Path)
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--policy-sha256")
+    parser.add_argument("--out", type=Path, help="Write a separately auditable scoring decision")
     run(parser.parse_args())

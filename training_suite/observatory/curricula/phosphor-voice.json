@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1391,
+  "revision": 1393,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6291,36 +6291,45 @@
     {
       "id": "parity-voice-laughter-e2-position-conditioned",
       "title": "Fit the E2 correction around the trailing packet edge",
-      "status": "running",
-      "estimate_minutes": 9,
-      "note": "Train an additional low-band projection whose output rises over the final six frames of a full E2 packet. Keep the shared update, native HiFT, onset guard and unchanged comparison settings."
+      "status": "done",
+      "note": "Completed 100 updates on 60 exact optimizer recordings. The corrected saver wrote both projections and the broker verified GPU release."
     },
     {
       "id": "parity-voice-laughter-e2-position-calibration",
       "title": "Calibrate the trailing-edge E2 update on native HiFT",
-      "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Compare the two registered strengths through the scheduled native packet graph. Verify exact zero, word timing, laugh and inhale levels, and pulse reduction."
+      "status": "done",
+      "note": "Both strengths passed original calibration. Median pulse reduction was 1.10 dB at half strength and 1.96 dB at full strength. Both retained all 158 original timing anchors. The original selection rule locked half strength for the held test."
     },
     {
       "id": "parity-voice-laughter-e2-position-ablation",
       "title": "Isolate the learned trailing-edge term from the shared projection",
-      "status": "planned",
-      "estimate_minutes": 3,
-      "note": "Re-render the same calibration inputs at full strength with only the trailing-edge tensors zeroed. Compare the full and shared-only waveforms using the original cue intervals."
+      "status": "done",
+      "note": "Verified 15 matched controls. The learned edge term improved four of six supported cues and added 0.23 dB of suppression at the paired median."
     },
     {
       "id": "parity-voice-laughter-e2-position-held",
       "title": "Check the locked trailing-edge update on independent speech",
-      "status": "planned",
-      "estimate_minutes": 7,
-      "note": "The twenty previously registered scripts remain untouched. An eligible native-source calibration is required before held capture and review."
+      "status": "failed",
+      "note": "On 20 independently registered scripts, the locked half-strength update had zero added word edits, zero lost timing anchors and zero cue level or full-clip misses. Median pulse reduction was 0.74 dB across ten supported cues, below the 1 dB gate."
     },
     {
       "id": "parity-voice-laughter-e2-expanded-cues",
       "title": "Build fresh laughter and breathing data with independent timing",
       "status": "done",
       "note": "Verified 40 exact default-voice utterances, stock and preview mel pairs and both word clocks. The 30 optimizer takes contain 353 timed words and 11 supported stock pulse cues. The ten development calibration takes and the independent held panel are reserved."
+    },
+    {
+      "id": "parity-voice-laughter-e2-position-transfer",
+      "title": "Check full-strength pulse suppression on fresh development scripts",
+      "status": "done",
+      "note": "Full strength passed on ten fresh development scripts after correcting an inclusive timestamp comparison. Median suppression was 1.42 dB across four cues, with zero timing, word or cue-level misses. The exact-clock review preserved the half-strength held miss."
+    },
+    {
+      "id": "parity-voice-laughter-e2-position-full-held",
+      "title": "Confirm full-strength E2 on a fresh independent held panel",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "Freeze 20 new scripts away from the original fitting, transfer and half-strength held panels. Use the unchanged full-strength checkpoint and the corrected exact-clock scorer."
     },
     {
       "id": "parity-native-e2-mel-combined",

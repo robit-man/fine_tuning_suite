@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1497,
+  "revision": 1498,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5068,16 +5068,23 @@
     {
       "id": "parity-eleven-provider-packet-graded-localized-phase-fit",
       "title": "Train pulse correction with learned causal localization",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Start from the 16-frame support readout and train correction and localization on 90 native fitting clips with the measured phase targets. Existing George and Sarah training data and the 240 Sarah reference WAVs remain available for expression work and provider comparison."
+      "note": "Finished 270 updates on 90 native fitting clips and verified the PCM gradient to the 16-frame detector. Guarded-frame change fell from 0.1193 to 0.0032 mel units. The separate 202 George and Sarah training pairs and all 240 Sarah references passed audio digest checks."
     },
     {
       "id": "parity-eleven-provider-packet-graded-localized-phase-calibration",
       "title": "Calibrate the localized phase correction on native PCM",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 2,
-      "note": "Check three gains across the 15 registered calibration clips with independent word and timing checks, fixed PCM joins, and pulse and cue-level gates. Keep held speech sealed until a gain qualifies."
+      "note": "Scored all 45 candidates across 15 scripts. Full gain preserved words and timings and reduced the median pulse 0.587 dB, below the 1 dB requirement. Fixed join peak rose 0.025 dB. All gains missed calibration and held speech remains sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-localized-phase-attribution",
+      "title": "Separate readout coverage from waveform correction",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Pair the initialized and trained detectors with both corrections on optimizer speech. Compare coverage, cue pulses and fixed PCM joins before selecting the next training configuration."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1423,
+  "revision": 1424,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4648,9 +4648,8 @@
     {
       "id": "parity-eleven-provider-hybrid-fitting-audit",
       "title": "Verify generated fitting coverage across three word recognizers",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Rescore all 276 fitting-only original-level waveforms with the pinned CPU Parakeet checkpoint. Check agreement on admitted generated histories before using them in the next training recipe."
+      "status": "done",
+      "note": "All 276 fitting waveforms were scored. Both stock and directed audio in all 83 acoustic anchors preserved the words on all three clocks. Three clocks also corroborated two regressions at strong intensity outside the anchors, including an unstable ending on a 9.88-second take."
     },
     {
       "id": "parity-eleven-delivery-labels",

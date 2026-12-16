@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1377,
+  "revision": 1379,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6212,8 +6212,20 @@
     {
       "id": "parity-voice-laughter-packet-waveform-fit",
       "title": "Train packet correction against audible PCM with stock vocal excitation",
+      "status": "failed",
+      "note": "Completed 120 waveform-supervised updates on 60 exact development scripts. Both strengths passed fresh calibration. The locked 50 percent checkpoint reduced packet modulation by 1.71 dB across six cue windows on 15 new held scripts. Neither recognizer added word edits. One short article lost 20 ms of CTC and Whisper overlap, falling from the required 40 ms to 20 ms and missing the registered timing-support gate."
+    },
+    {
+      "id": "parity-voice-laughter-e2-edge-context",
+      "title": "Test a decoder-side context blend at E2 packet edges",
+      "status": "failed",
+      "note": "Compared full-spectrum and low-band edge blending on the same 15 calibration scripts. Median modulation fell 2.54 and 3.15 dB respectively over six supported cues. Each added one CTC edit and worsened packet modulation on one full utterance. All 60 PCM examples were verified."
+    },
+    {
+      "id": "parity-voice-laughter-e2-packet-consistency",
+      "title": "Train E2 to preserve acoustic output across packet boundaries",
       "status": "planned",
-      "note": "Use original-excitation HiFT waveforms as the fitting loss path. Broaden independently bounded cue training and preserve lexical regions through the frozen vocoder. Require transfer across cue classes on new held speech before blind preference and physical latency qualification."
+      "note": "Pair estimates of the same acoustic frames at shifted packet origins with identical conditioning and noise. Fit boundary consistency at the E2 estimator while preserving original voiced timing and cue energy. Retain the waveform-trained correction as a separately qualified comparison and measure any new preview latency on the device."
     },
     {
       "id": "parity-native-e2-mel-combined",

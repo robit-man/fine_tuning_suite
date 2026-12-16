@@ -10,7 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
+from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 from fit_paired_whisper_mel import MelResidual
+from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
 from score_e2_packet_lookahead import packet_modulation
 
@@ -88,3 +90,37 @@ def test_word_edge_guard_spans_both_clock_estimates():
     points = torch.tensor([.02, .08, .12, .18, .235, .27, .32, .34])
     guards = protecting_frames({0: span}, points, .025)
     assert guards.tolist() == [False, True, True, False, True, True, True, False]
+
+
+def test_waveform_loss_measures_packet_motion_and_backpropagates():
+    time = torch.arange(24000, dtype=torch.float32) / 24000
+    audio = ((.15 + .05 * torch.sin(2 * torch.pi * 3.125 * time)) *
+             torch.sin(2 * torch.pi * 76 * time)).requires_grad_()
+    levels = band_levels(audio, band_response(len(audio)))
+    assert levels.shape == (2, 50)
+    coefficients = packet_projector(6, 44) @ levels[0, 6:44]
+    modulation = 2 * torch.linalg.vector_norm(coefficients)
+    assert 4 < float(modulation.detach()) < 8
+    modulation.backward()
+    assert audio.grad.isfinite().all()
+    assert audio.grad.abs().sum() > 0
+
+
+def test_waveform_preservation_uses_only_the_protected_samples():
+    stock = torch.tensor([.25, .5, .6, .2])
+    guard = torch.tensor([0., 1., 2., 0.])
+    identical = torch.tensor([.1, .5, .6, .25])
+    changed = torch.tensor([.25, .45, .6, .2])
+    assert protected_error(identical, stock, guard).item() == pytest.approx(0., abs=1e-9)
+    assert protected_error(changed, stock, guard).item() > 0.
+
+
+def test_decoder_edge_blend_leaves_packet_interiors_and_utterance_edges_intact():
+    stock = torch.zeros(1, 80, 48)
+    preview = torch.ones_like(stock)
+    blended = blend_packet_edges(stock, preview, 4)
+    assert torch.equal(blended[..., :4], stock[..., :4])
+    assert torch.equal(blended[..., -4:], stock[..., -4:])
+    assert torch.equal(blended[..., 20:28], stock[..., 20:28])
+    assert torch.equal(blended[..., 12:16], blended[..., 16:20].flip(-1))
+    assert torch.all(blended[..., 15:17] > .95)

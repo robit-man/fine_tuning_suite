@@ -1641,7 +1641,18 @@ The fit finished 270 updates, 90 per gain. Across the 90 fitting clips, joint lo
 
 Both word checks scored all 45 candidate WAVs across the 15 calibration clips. On six measurable cues, median pulse reductions were 0.193, 0.192 and 0.587 dB at gains 0.50, 0.75 and 1.00. Full gain preserved words and timing, with no added whole-clip, level or join-step outliers. Median peak at the original PCM joins rose 0.025 dB and all three gains missed the fixed-join guard and the 1 dB pulse requirement. At three-quarter gain, one timed span also lost support. The pulse stayed level or fell across 9 of 12 adjacent gain steps, up from 7 of 12 in the preceding fit. The held panel remains sealed. [Calibration decision](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-localized-phase.XkCilD/fit/calibration/selection.json) · [Matched calibration comparison](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-localized-phase.XkCilD/paired-calibration-comparison.json)
 
-The next component comparison pairs the initialization and trained readouts with the initialization and trained corrections on the same optimizer clips. Measure supported-frame coverage, pulses, and fixed PCM joins before deciding whether to freeze the detector during waveform fitting.
+### Separate detector coverage from the learned correction
+
+Replay the four combinations at full gain through the original native schedule, using the initialized and trained versions of each component. Keep every optimizer clip and measure pulse modulation on the 35 original cue windows with both phase targets and enough acoustic support. The two detectors found 870 and 96 of the same 1,949 target frames at a 0.90 score. The stock controls and all four arms passed PCM digest and sample-clock checks across all 90 scripts. [Component replay inputs](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-localization-components.VIfQsJ/inputs.sha256) · [Fitting PCM comparison](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-localization-components.VIfQsJ/pcm/summary.json)
+
+| Correction | Detector | Median cue pulse change on 35 cues, dB | Median fixed join peak change on 90 clips, dB | Median fixed join prominence change on 90 clips, dB |
+| --- | --- | ---: | ---: | ---: |
+| Initialized | Initialized | −0.936 | +0.031 | +0.021 |
+| Initialized | Trained | −0.120 | +0.006 | +0.002 |
+| Trained | Initialized | −1.257 | +0.004 | −0.175 |
+| Trained | Trained | −0.139 | −0.019 | −0.055 |
+
+All four arms added zero sample-step outliers across 1,375 positions each. Keeping the trained correction and restoring its initialized detector improved the pulse by a median paired 0.997 dB on the same 35 cues. Seal that pairing for the three-gain calibration with both checkpoint digests, the parent fit receipt, and the fitting-only decision. The first replay stopped at HiFT pitch preparation because the runner created inference tensors. The retry used the native no-grad mode and completed all 450 tracks. [First attempt](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-localization-components.hMsRwG/failure-evidence.sha256) · [Sealed pairing](/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/e2-initial-detector.B3oeO7/fit/fit.json)
 
 ### Calibrate strength from emitted native speech
 

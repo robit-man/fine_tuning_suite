@@ -1,4 +1,4 @@
-"""Render preregistered stock, zero, light and strong speech on held scripts."""
+"""Render preregistered stock, zero, light and strong speech on one script split."""
 
 from argparse import ArgumentParser
 import importlib
@@ -43,12 +43,13 @@ def run(args):
     if vectors.shape != (len(fit["styles"]), 2, width) or not torch.isfinite(vectors).all():
         raise ValueError("Unexpected graded delivery conditions")
     panel, settings, seeds = [], {}, {}
-    for index, case in enumerate(plan["rows"]):
-        if case["split"] != "dev":
-            continue
+    cases = [(index, case) for index, case in enumerate(plan["rows"]) if case["split"] == args.split]
+    if not cases:
+        raise ValueError(f"No graded cases registered for {args.split}")
+    for index, case in cases:
         style = case["style"]
         if style not in fit["styles"]:
-            raise ValueError(f"The fit lost the held direction {style}")
+            raise ValueError(f"The fit lost the registered direction {style}")
         light, strong = vectors[fit["styles"].index(style)].float()
         for arm, condition in (("stock", None), ("zero", torch.zeros_like(light)), ("light", light),
                                ("strong", strong)):
@@ -57,31 +58,32 @@ def run(args):
             seeds[key] = source["seed"] + index
             settings[key] = condition
     delivery_sha = delivery_panel_digest(settings, seeds)
-    identity = dict(source, arm="graded-held", delivery_panel_sha256=delivery_sha,
+    identity = dict(source, arm="graded-held" if args.split == "dev" else "graded-fitting",
+                    graded_split=args.split, delivery_panel_sha256=delivery_sha,
                     grading_fit_sha256=args.fit_sha256, overlay_sha256=fit["checkpoint_sha256"],
                     script_registration_sha256=args.registration_sha256)
     result = capture_targets(
         upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel,
         seed=source["seed"], lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity,
-        max_audio_hours=.25, track_cursors=True, track_advance=True, track_text_memory=True,
+        max_audio_hours=.25 if args.split == "dev" else .5,
+        track_cursors=True, track_advance=True, track_text_memory=True,
         independent_render_phase=True, delivery_conditions=settings, case_seeds=seeds,
     )
     if result["completed"] != len(panel) or result["replay_exact"] != len(panel):
-        raise ValueError("Held native audio capture did not reproduce the entire panel")
+        raise ValueError("Native audio capture did not reproduce the entire registered split")
     keyed = {row["id"]: row for row in result["rows"]}
     identity_rows = []
-    for case in plan["rows"]:
-        if case["split"] == "dev":
-            key = case["id"]
-            stock, zero = keyed[f"{key}-stock"], keyed[f"{key}-zero"]
-            stock_frames, zero_frames = [
-                load_file(args.out / f"{arm['id']}.safetensors")["frames"] for arm in (stock, zero)
-            ]
-            identity_rows.append({
-                "id": key, "style": case["style"], "text": case["text"],
-                "zero_pcm_exact": stock["waveform_sha256"] == zero["waveform_sha256"],
-                "zero_frames_exact": torch.equal(stock_frames, zero_frames),
-            })
+    for _, case in cases:
+        key = case["id"]
+        stock, zero = keyed[f"{key}-stock"], keyed[f"{key}-zero"]
+        stock_frames, zero_frames = [
+            load_file(args.out / f"{arm['id']}.safetensors")["frames"] for arm in (stock, zero)
+        ]
+        identity_rows.append({
+            "id": key, "style": case["style"], "text": case["text"],
+            "zero_pcm_exact": stock["waveform_sha256"] == zero["waveform_sha256"],
+            "zero_frames_exact": torch.equal(stock_frames, zero_frames),
+        })
     write_json(args.out / "zero-identity.json", {"capture_sha256": digest(args.out / "summary.json"),
                                                 "rows": identity_rows})
 
@@ -93,4 +95,5 @@ if __name__ == "__main__":
     for name in ("registration-sha256", "fit-sha256", "source-sha256", "gpu"):
         cli.add_argument(f"--{name}", required=True)
     cli.add_argument("--memory-mib", required=True, type=int)
+    cli.add_argument("--split", choices=("dev", "train"), default="dev")
     run(cli.parse_args())

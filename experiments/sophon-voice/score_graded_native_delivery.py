@@ -50,12 +50,17 @@ def score(args):
     if identity["capture_sha256"] != args.capture_sha256:
         raise ValueError("The zero-strength identities refer to a different capture")
     capture = {row["id"]: row for row in summary["rows"]}
-    held = [row for row in plan["rows"] if row["split"] == "dev"]
-    if set(capture) != {f"{row['id']}-{arm}" for row in held for arm in ARMS}:
-        raise ValueError("All held script and arm pairs are required")
+    cases = [row for row in plan["rows"] if row["split"] == args.split]
+    if not cases or set(capture) != {f"{row['id']}-{arm}" for row in cases for arm in ARMS}:
+        raise ValueError("All registered cases and arms for one split are required")
+    if args.split == "train":
+        source = read_pinned(args.capture / "source.json", args.source_sha256)
+        if (source.get("graded_split") != args.split
+                or source.get("script_registration_sha256") != args.registration_sha256):
+            raise ValueError("Fitting diagnostics need a capture explicitly bound to the training split")
     ctc, whisper = read_clocks(args.clocks, capture)
     rows = []
-    for case in held:
+    for case in cases:
         text = case["text"]
         scripts, acoustics = {}, {}
         for arm in ARMS:
@@ -101,10 +106,13 @@ def score(args):
         edits = [sum(row["arms"][grade]["edit_counts"][index] > row["arms"]["stock"]["edit_counts"][index]
                      for row in rows) for index in range(2)]
         grades[grade] = {"axes": axes, "scripts_with_added_edits": dict(zip(("ctc", "whisper"), edits, strict=True))}
+    label = "script-held" if args.split == "dev" else "fitting"
     write_json(args.out, {
-        "scope": f"Fresh original Talker on {len(held)} script-held cases. Independent CPU word clocks and Praat.",
+        "scope": f"Fresh original Talker on {len(cases)} {label} cases. Independent CPU word clocks and Praat.",
+        "split": args.split,
         "registration_sha256": args.registration_sha256, "capture_sha256": args.capture_sha256,
         "clock_evidence_sha256": digest(args.clocks / "clock-evidence.sha256"),
+        **({"capture_source_sha256": args.source_sha256} if args.split == "train" else {}),
         "axes": AXES, "grades": grades, "zero_identity": identity["rows"], "rows": rows,
     })
 
@@ -115,4 +123,9 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", required=True, type=Path)
     for name in ("registration-sha256", "capture-sha256", "zero-sha256"):
         cli.add_argument(f"--{name}", required=True)
-    score(cli.parse_args())
+    cli.add_argument("--split", choices=("dev", "train"), default="dev")
+    cli.add_argument("--source-sha256")
+    args = cli.parse_args()
+    if args.split == "train" and not args.source_sha256:
+        cli.error("Supply the pinned training capture source with --source-sha256")
+    score(args)

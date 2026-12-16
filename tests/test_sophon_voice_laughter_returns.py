@@ -116,6 +116,20 @@ def test_graded_directions_can_share_an_anchor_without_crossing_script_splits():
         validate_case_splits([fear, {**quiet, "style": "fear"}])
 
 
+def test_graded_decoder_component_pair_requires_clean_words_and_the_same_native_schedule():
+    from classify_grade_training_replay import CLOCK_FIELDS
+    from prepare_graded_component_pairs import exact_donor
+
+    schedule = {field: "original" for field in CLOCK_FIELDS}
+    takes = {"light": schedule, "strong": {**schedule, "native_decoder_batches": "shifted"}, "stock": schedule}
+    edits = {"light": [0, 2], "strong": [0, 0], "stock": [0, 0]}
+    assert exact_donor("light", ("strong", "stock"), takes, edits) == ("stock", "same-timeline")
+    assert exact_donor("light", ("strong", "stock"), takes, {**edits, "stock": [1, 0]}) == (None, "changed-timeline")
+    assert exact_donor("light", ("strong", "stock"), takes, {**edits, "strong": [1, 0], "stock": [1, 0]}) == (
+        None, "no-clean-donor"
+    )
+
+
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
     source = SimpleNamespace(_abs=[(None, None, True, 0)])
     fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))

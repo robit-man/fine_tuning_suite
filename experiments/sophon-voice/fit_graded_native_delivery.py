@@ -198,7 +198,7 @@ def prepare(root, engine, core, pair, row, observation, targets, *, measure_onse
         native_steps = baseline_waveform.float().diff().abs()
         peaks = torch.stack([native_steps[lower - 1:upper - 1].amax() for lower, upper in starts])
         onsets = starts, peaks
-    return Example(pair["id"], pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
+    return Example(pair.get("id", identifier), pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
                    mels, streams, hift_windows, masks, frame_masks, active, samples, lags,
                    torch.as_tensor(gold, device="cuda"), base, onsets)
 

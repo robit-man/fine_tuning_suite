@@ -64,7 +64,13 @@ def run(args):
     capture = read_pinned(capture_path / "summary.json", contrast["capture_sha256"])
     identity = read_pinned(capture_path / "source.json", contrast["capture_source_sha256"])
     registered = {row["id"]: row for row in capture["rows"]}
-    if identity["response_split"] != "train" or identity["response_plan_sha256"] != contrast["plan_sha256"]:
+    if identity.get("graded_split") == "train":
+        training_plan = identity.get("script_registration_sha256")
+        if identity["grading_fit_sha256"] != contrast.get("grading_fit_sha256"):
+            raise ValueError("The component contrasts use a different graded fitting checkpoint")
+    else:
+        training_plan = identity.get("response_plan_sha256") if identity.get("response_split") == "train" else None
+    if not training_plan or training_plan != contrast["plan_sha256"]:
         raise ValueError("Component probes require the sealed training-only response panel")
     matched, excluded = [], []
     for pair in contrast["pairs"]:

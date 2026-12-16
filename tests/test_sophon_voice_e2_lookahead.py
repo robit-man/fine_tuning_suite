@@ -1,0 +1,68 @@
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+
+from render_e2_packet_lookahead import lookahead_mel, low_band_residual
+from score_e2_packet_lookahead import packet_modulation
+
+
+def test_extra_e2_context_does_not_commit_future_frames_or_keys():
+    class States(list):
+        pass
+
+    class Estimator:
+        def __init__(self):
+            self.sizes = []
+            self.committed = []
+
+        def start(self, stream, mu):
+            size = mu.shape[-1]
+            self.sizes.append(size)
+            states = States([torch.zeros_like(mu)])
+            states.kv = []
+            return {"states": states, "mu": mu, "L": size, "x": states[0]}
+
+        def inputs(self, stream, current, step):
+            return current["x"], current["mu"], None, None, None, current["L"]
+
+        def est_new(self, est, signal, mu, cond, spk, time, size, history, frames):
+            return mu, mu.reshape(1, 1, 1, size, 1)
+
+        def comb(self, stream, velocity):
+            return velocity
+
+        def finish(self, stream, current):
+            count = current["x"].shape[-1]
+            self.committed.append(count)
+            assert current["mu"].shape[-1] == count
+            assert all(signal.shape[-1] == count for signal in current["states"])
+            assert all(keys.shape[3] == count for keys in current["states"].kv)
+            return current["x"]
+
+    features = torch.arange(9, dtype=torch.float32).reshape(1, 1, 9)
+    stream = SimpleNamespace(ch=4, P=1, noise=torch.zeros(1, 1, 64), nt=1, ts=torch.tensor([0., 1.]), est=None)
+    estimator = Estimator()
+    torch.testing.assert_close(lookahead_mel(estimator, stream, features, 2), features)
+    assert estimator.sizes == [6, 5, 1]
+    assert estimator.committed == [4, 4, 1]
+
+
+def test_packet_modulation_detrends_levels_on_the_original_sample_clock():
+    frames = np.arange(70)
+    level_db = -40. + .2 * frames + 2.5 * np.cos((frames + .5) * (2 * np.pi / 16))
+    assert packet_modulation(level_db, .18, 1.28) == pytest.approx(5.)
+    assert packet_modulation(level_db, .18, .38) is None
+
+
+def test_low_band_residual_preserves_existing_upper_bands_exactly():
+    original = torch.zeros(1, 80, 16)
+    updated = low_band_residual(original, torch.ones_like(original), 8)
+    assert torch.equal(updated[:, :4], torch.ones_like(updated[:, :4]))
+    assert torch.all(torch.diff(updated[0, 4:9, 0]) < 0)
+    assert torch.equal(updated[:, 8:], original[:, 8:])

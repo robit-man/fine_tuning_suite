@@ -1467,6 +1467,21 @@ The operator rated 20 clips blind through the workstation speaker at the unchang
 
 All 20 original E2 mel sequences were observed on byte-exact scheduled replays, then passed unchanged through one invocation of the original HiFT. The long implicit tail had a 19.0 dB peak-to-trough 320 ms component in the 25–110 Hz PCM envelope under both HiFT schedules. The same interval had a 21.28 dB component in the low E2 mel channels. For six clips, the original Talker and adapter frames, E2 noise table and acoustic history limit were held fixed while E2 packet lengths changed to 8, 16 and 32 frames. On the long implicit tail the 640 ms low-mel component grew from 6.30 to 16.60 dB when packets grew from 16 to 32 frames. On the final closing laugh the 320 ms component fell from 11.53 to 1.58 dB when packets shrank from 16 to 8 frames. This implicates E2 packet generation. Selection of a streaming correction still requires independent word, cue and latency checks. The first variable-width probe reused a CUDA graph built for 16 frames and failed at 8 frames. The retry used separate graph pools and completed all 18 renders. [Identical-mel HiFT comparison](/eval/fine-tuning-suite/sophon-voice/receipts/laughter-packet-isolation.upC3DC/pulse-comparison.json) · [E2 packet-width comparison](/eval/fine-tuning-suite/sophon-voice/receipts/laughter-packet-isolation.upC3DC/packet-width-comparison.json)
 
+### Evaluate preview context while preserving the E2 output clock
+
+The 80 ms and 160 ms candidates condition the E2 sampler on extra right-side frames during all denoising steps. Each block keeps only its original 16 emitted frames and their corresponding cache entries. The next block regenerates its preview frames from the same absolute noise positions. The original HiFT phase and overlap schedule produces the audio. The comparison includes a bitwise original zero and an eager zero-right-context control.
+
+Ten fresh development scripts supplied two cases per cue class for opening, on-word and closing laughter, an inhale, and plain speech. Ten additional scripts are held separately. The full-band and low-band grids each have 50 verified original-level WAVs, ten byte-identical zero checks, and 40 distinct arms measured by both independent word clocks. Only three cue windows had both clocks and enough duration to compare energy. Two of those windows covered at least two packets and supported the pulse measure. The policy required four such windows before a candidate could advance.
+
+| Context arm | Median cue pulse change, dB | Loudness regressions, out of 3 measurable cues | Additional word checks with edits | Lost supported words | Full-clip pulse regressions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 80 ms, full band | −5.93 | 2 | 1 | 2 | 1 |
+| 160 ms, full band | −6.66 | 2 | 0 | 1 | 2 |
+| 80 ms, low bands | −5.61 | 0 | 1 | 2 | 1 |
+| 160 ms, low bands | −7.79 | 0 | 1 | 3 | 2 |
+
+Restricting the preview residual to the low bands preserved measured cue energy within the guard. For the 160 ms arm the paired closing-laugh and inhale loudness changes were −0.23 and +0.89 dB in the 400–4,000 Hz band. The extra word-check regression came from the same in-word-laugh script in both low-band arms. The next fit needs broader independently bounded cues, with word anchors preserved during residual training. Keep the held scripts outside selection and measure physical streaming and blind listening after the fitting gates pass. [Full-band report](/eval/fine-tuning-suite/sophon-voice/receipts/e2-causal-lookahead.iTxNt5/presentation/index.html) · [Low-band report](/eval/fine-tuning-suite/sophon-voice/receipts/e2-lookahead-low-band.C0dPMf/presentation/index.html)
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

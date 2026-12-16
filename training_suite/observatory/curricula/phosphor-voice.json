@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1375,
+  "revision": 1376,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6199,9 +6199,15 @@
     },
     {
       "id": "parity-voice-laughter-packet-correction",
-      "title": "Reduce packet-rate thumps and check laughter and breath retention",
+      "title": "Fit bounded E2 right context for packet-rate thumps",
+      "status": "failed",
+      "note": "Both grids rendered 50 original-level WAVs and passed all 20 exact zero checks. Full-band 160 ms lookahead reduced packet modulation by 6.66 dB at the median of two supported cue windows and missed two cue loudness checks. Restricting it to eight low mel bands preserved all three measurable cue levels and reduced modulation by 7.79 dB on the same two windows. It added one word-check regression and three lost supported spans. Coverage was two of four required windows. The held split is sealed."
+    },
+    {
+      "id": "parity-voice-laughter-packet-residual-fit",
+      "title": "Fit a packet-consistent E2 residual with independent cue and word anchors",
       "status": "planned",
-      "note": "Fit or select a packet-consistent acoustic candidate on separate speech. Require independent word retention and preserve intentional laughs and breaths. Prepare fresh blinded pairs spanning opening, in-word and closing laughs, a breath, and plain speech after the acoustic candidate clears those checks."
+      "note": "Expand the development cohort with supported laugh and breath boundaries. Learn a bounded low-band residual from paired original and right-context features while preserving independently supported words and cue energy. Require low packet-rate modulation across supported cue classes, then qualify held speech and obtain fresh blind A/B ratings before device latency checks."
     },
     {
       "id": "parity-native-e2-mel-combined",

@@ -95,12 +95,54 @@ def word_error(audio, stock, intervals, peaks):
 
 
 @dataclass
+class OnsetGuard:
+    frames: torch.Tensor
+    window: torch.Tensor
+    bands: torch.Tensor
+    reference_levels: torch.Tensor
+
+
+def onset_levels(audio, window, bands):
+    bins = torch.stft(audio, n_fft=len(window), hop_length=SAMPLE_RATE // 200, window=window,
+                      return_complex=True, pad_mode="constant")
+    power = bins.real.square() + bins.imag.square()
+    return (bands @ power + 1e-6).log10()
+
+
+def prepare_onset_guard(audio, anchors):
+    window = torch.hann_window(SAMPLE_RATE // 50, device=audio.device, dtype=audio.dtype)
+    centers = torch.fft.rfftfreq(len(window), 1 / SAMPLE_RATE, device=audio.device)
+    edges = torch.tensor([80, 500, 1500, 3500, 8000], device=audio.device)
+    bands = ((centers >= edges[:-1, None]) & (centers < edges[1:, None])).to(audio.dtype)
+    bands = bands / (len(window) * window.square().sum())
+    reference = onset_levels(audio, window, bands)
+    times = torch.arange(reference.shape[-1], device=audio.device) / 200
+    frames = torch.zeros_like(times, dtype=torch.bool)
+    for word in anchors.values():
+        a, b = (bounds(word, clock)[0] for clock in ("ctc", "whisper"))
+        frames |= (times >= min(a, b) - .025) & (times <= max(a, b) + .055)
+    return OnsetGuard(frames, window, bands, reference) if frames.any() else None
+
+
+def onset_error(audio, guard):
+    difference = onset_levels(audio, guard.window, guard.bands) - guard.reference_levels
+    selected = difference[:, guard.frames]
+    # A magnitude envelope preserves evidence for word timing without requiring
+    # the learned source to reproduce the stock carrier phase sample for sample.
+    change = torch.diff(difference, dim=-1, prepend=difference[:, :1])[:, guard.frames]
+    return F.smooth_l1_loss(selected, torch.zeros_like(selected), beta=.25) + (
+        F.smooth_l1_loss(change, torch.zeros_like(change), beta=.25)
+    )
+
+
+@dataclass
 class GuardedTake:
     example: Example
     conditioning: torch.Tensor
     eager_stock: torch.Tensor
     intervals: torch.Tensor
     language: str
+    onset: OnsetGuard | None
 
 
 @torch.no_grad()
@@ -120,9 +162,12 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
         raise ValueError("The differentiable E2 path must use the exact original frame count")
     intervals = torch.tensor(word_intervals(anchors, len(example.stock), policy["word_margin_s"]),
                              dtype=torch.long, device=engine.dev).reshape(-1, 2)
+    onset = prepare_onset_guard(example.stock, anchors) if policy.get("onset_weight", 0.) else None
     example.evidence["complete_word_guards"] = len(intervals)
     example.evidence["eager_stock_mel_difference"] = float((baseline - example.mel).abs().mean())
-    return GuardedTake(example, conditioning, baseline, intervals, native["language"])
+    if onset is not None:
+        example.evidence["protected_onset_spectral_frames"] = int(onset.frames.sum())
+    return GuardedTake(example, conditioning, baseline, intervals, native["language"], onset)
 
 
 def run(args):
@@ -203,20 +248,27 @@ def run(args):
         trust = ((trained.weight_delta - starting_weight).square().mean()
                  + (trained.bias_delta - starting_bias).square().mean())
         loss = loss + policy["word_wave_weight"] * worst_words + policy["seed_weight"] * trust
+        onset = None
+        if take.onset is not None:
+            onset = onset_error(audio, take.onset)
+            loss = loss + policy["onset_weight"] * onset
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite lexical waveform objective")
         loss.backward()
         torch.nn.utils.clip_grad_norm_(parameters, policy["grad_norm"], error_if_nonfinite=True)
         optimizer.step()
         cycle.append((float(loss.detach()), float(worst_words.detach()), float(error),
-                      None if pulse is None else float(pulse) - take.example.reference_pulse))
+                      None if pulse is None else float(pulse) - take.example.reference_pulse,
+                      None if onset is None else float(onset.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(deltas) / len(deltas) if deltas else None
+            onsets = [row[4] for row in cycle if row[4] is not None]
+            mean_onset = sum(onsets) / len(onsets) if onsets else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
-                  f"pulse_delta_db {pulse_delta} peak_reserved_mib {peak}", flush=True)
+                  f"pulse_delta_db {pulse_delta} onset_error {mean_onset} peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     out = args.out / "projection.safetensors"
     save_file({"weight_delta": trained.weight_delta.detach().cpu(), "bias_delta": trained.bias_delta.detach().cpu()}, out)

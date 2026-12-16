@@ -7,7 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from capture_e2_packet_origins import packet_spans, trim_history
-from fit_e2_native_waveform_projection import ProjectionCorrection, word_error, word_intervals
+from fit_e2_native_waveform_projection import ProjectionCorrection, onset_error, prepare_onset_guard, word_error, word_intervals
 from fit_e2_packet_projection import fold_regression
 from replay_e2_packet_projection import install_projection
 
@@ -90,3 +90,20 @@ def test_whole_word_guard_keeps_the_most_affected_word_from_being_averaged_away(
     intervals = torch.tensor([[10, 15], [22, 25], [30, 35]])
     assert abs(float(word_error(changed, stock, intervals, 1)) - .6) < 1e-4
     assert abs(float(word_error(changed, stock, intervals, 2)) - .4) < 1e-4
+
+
+def test_onset_guard_tracks_a_delayed_start_without_requiring_carrier_phase():
+    stock = torch.zeros(12000)
+    carrier = torch.sin(torch.arange(1800) * (2 * torch.pi * 950 / 24000)) * .12
+    stock[2400:4200] = carrier
+    anchors = {0: {"ctc": {"start_s": .100, "end_s": .175}, "whisper": [.105, .180]}}
+    guard = prepare_onset_guard(stock, anchors)
+    assert onset_error(-stock, guard).item() == 0
+    late = torch.zeros_like(stock)
+    late[2880:4680] = carrier
+    late.requires_grad_()
+    loss = onset_error(late, guard)
+    assert loss.item() > .1
+    loss.backward()
+    assert late.grad.isfinite().all() and late.grad.abs().sum() > 0
+    assert prepare_onset_guard(stock, {}) is None

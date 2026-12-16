@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1385,
+  "revision": 1386,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6273,8 +6273,23 @@
     {
       "id": "parity-voice-laughter-e2-native-source-onset",
       "title": "Protect short word onsets through the native HiFT source",
+      "status": "running",
+      "estimate_minutes": 9,
+      "note": "Train the native E2 projection with an added phase-insensitive word-onset envelope loss. The source path, original optimizer split and seed, and 100-update schedule are retained for a direct comparison."
+    },
+    {
+      "id": "parity-voice-laughter-e2-native-onset-calibration",
+      "title": "Calibrate the onset-guarded E2 update",
       "status": "planned",
-      "note": "Compare phase-insensitive word-onset protection across timed phonetic regions at all packet positions. Keep the original cue modulation, level and word timing gates. Preserve the sealed held scripts for an independently passing native-source candidate."
+      "estimate_minutes": 5,
+      "note": "Check both strengths on the same 15 calibration scripts through normal HiFT, preserving PCM level, lexical support and cue envelope."
+    },
+    {
+      "id": "parity-voice-laughter-e2-native-onset-held",
+      "title": "Check the locked onset-guarded update on independent speech",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "The original 20 independently registered scripts have never been rendered for this comparison. Open them only if the onset-guarded native-source calibration passes."
     },
     {
       "id": "parity-native-e2-mel-combined",

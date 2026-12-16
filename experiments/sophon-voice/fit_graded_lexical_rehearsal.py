@@ -109,33 +109,46 @@ def generated_example(args, engine, core, controls, styles, plan, previous, sour
             or not take["native_replay_exact"]):
         raise ValueError("The recorded generated rehearsal differs from its registered source")
     original = previous[script]
-    clock = take["text_alignment"]
-    memory = load_file(verify_native_path(args.parent, original), device="cuda")
-    if any(clock[key] != original["text_alignment"][key] for key in
-           ("token_ids", "register", "text_context_length")):
-        raise ValueError(f"Generated text memory changed for {script}")
-    latents = args.response / "capture-train" / f"{take['id']}.safetensors"
-    if digest(latents) != recorded_pin:
-        raise ValueError("Generated frame source changed")
-    frames = load_file(latents, device="cuda")["frames"]
-    voice = memory.get("text_condition")
     blend, level = plan["arms"][arm]["strong_fraction"], plan["arms"][arm]["amplitude"]
     style_index = styles.index(style)
     base = torch.lerp(*controls.parent[style_index], blend) * level
+    donor = None
+    if repair:
+        donor = source[f"{script}-{item['retained_condition']}"]
+        if (donor["waveform_sha256"] != item["retained_pcm_sha256"]
+                or donor["latent_sha256"] != item["retained_latent_sha256"]):
+            raise ValueError("The retained donor differs from the registered source")
+    return recorded_example(
+        engine, core, args.response / "capture-train", take, original, verify_native_path(args.parent, original),
+        base, style, (blend, level), donor=donor,
+        expected_code_changes=item["different_hard_codes"] if repair else None,
+    )
+
+
+@torch.no_grad()
+def recorded_example(engine, core, capture, take, original, original_path, base, style, setting, *,
+                     donor=None, expected_code_changes=None):
+    clock = take["text_alignment"]
+    if any(clock[key] != original["text_alignment"][key] for key in
+           ("token_ids", "register", "text_context_length")):
+        raise ValueError(f"Generated text memory changed for {take['id']}")
+    memory = load_file(original_path, device="cuda")
+    latents = capture / f"{take['id']}.safetensors"
+    if digest(latents) != take["latent_sha256"] or not take["native_replay_exact"]:
+        raise ValueError("Generated frame source changed")
+    frames = load_file(latents, device="cuda")["frames"]
+    voice = memory.get("text_condition")
     ref = predicted_frames(engine, core, frames, memory["text_memory"], clock, cond_with_voice(base, voice),
                            training=False)
     native = take["replay_samples"] // 960
     logits, _, detail = emit(core.m2, frames, native)
     labels, rejected = None, None
     windows = []
-    if repair:
-        donor = source[f"{script}-{item['retained_condition']}"]
-        if (donor["waveform_sha256"] != item["retained_pcm_sha256"]
-                or donor["latent_sha256"] != item["retained_latent_sha256"]
-                or any(take[key] != donor[key] for key in
-                       ("text_alignment", "native_adapter_plans", "native_decoder_batches", "replay_samples"))):
+    if donor is not None:
+        if (not donor["native_replay_exact"] or any(take[key] != donor[key] for key in
+                ("text_alignment", "native_adapter_plans", "native_decoder_batches", "replay_samples"))):
             raise ValueError("Code donor and failing take must share the exact original clock")
-        donor_path = args.response / "capture-train" / f"{donor['id']}.safetensors"
+        donor_path = capture / f"{donor['id']}.safetensors"
         if digest(donor_path) != donor["latent_sha256"]:
             raise ValueError("Retained code donor frame source changed")
         donor_frames = load_file(donor_path, device="cuda")["frames"]
@@ -144,7 +157,7 @@ def generated_example(args, engine, core, controls, styles, plan, previous, sour
         failed = components(core.m2, frames, schedule)
         labels = native_codes(engine, donor, clean)
         rejected = native_codes(engine, take, failed)
-        if len(labels) != len(logits) or int((labels != rejected).sum()) != item["different_hard_codes"]:
+        if len(labels) != len(logits) or int((labels != rejected).sum()) != expected_code_changes:
             raise ValueError("Exact native code differences disagree with the registered diagnostic")
         for window, positive, negative in zip(schedule, clean, failed, strict=True):
             preferred, wrong = positive[0][0], negative[0][0]
@@ -153,7 +166,7 @@ def generated_example(args, engine, core, controls, styles, plan, previous, sour
                 windows.append((window[0], window[1], altered, preferred[altered], wrong[altered]))
         if not windows:
             raise ValueError("The code rescue has no changed position in its native projection context")
-    return GeneratedExample(take["id"], style, (blend, level), frames, memory["text_memory"], voice,
+    return GeneratedExample(take["id"], style, setting, frames, memory["text_memory"], voice,
                             clock, ref, logits.log_softmax(-1), detail, labels, rejected, windows)
 
 

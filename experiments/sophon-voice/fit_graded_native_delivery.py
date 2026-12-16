@@ -107,6 +107,7 @@ class Example:
     targets: torch.Tensor
     base: torch.Tensor
     onsets: tuple | None = None
+    word_indices: tuple[int, ...] = ()
 
 
 def expected_rate(advance):
@@ -144,7 +145,7 @@ def prepare(root, engine, core, pair, row, observation, targets, *, measure_onse
     code_slots = torch.arange(len(frames) * 4, device="cuda")
     source_frames = (code_slots[code_slots % 26 != 25][:count] // 4).repeat_interleave(2)
     masks, frame_masks, centers, lags, gold = [], [], [], [], []
-    starts = []
+    starts, word_indices = [], []
     for item in targets:
         original = torch.from_numpy(interior(item["native"], mel.shape[-1])).cuda()
         voiced = original & (f0 >= 55.)
@@ -158,6 +159,7 @@ def prepare(root, engine, core, pair, row, observation, targets, *, measure_onse
         centers.append(point * 480 + 240)
         lags.append((24000. / f0[point]).round().clamp(1, 436).long())
         gold.append(item["targets"])
+        word_indices.append(item["index"])
         if measure_onsets and "ctc" in item["native"]:
             span = item["native"]["ctc"]
             lower = max(1, round(24000 * (span["start_s"] - .030)))
@@ -200,7 +202,7 @@ def prepare(root, engine, core, pair, row, observation, targets, *, measure_onse
         onsets = starts, peaks
     return Example(pair.get("id", identifier), pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
                    mels, streams, hift_windows, masks, frame_masks, active, samples, lags,
-                   torch.as_tensor(gold, device="cuda"), base, onsets)
+                   torch.as_tensor(gold, device="cuda"), base, onsets, tuple(word_indices))
 
 
 def objective(engine, core, example, condition, grade):

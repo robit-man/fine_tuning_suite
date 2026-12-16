@@ -130,6 +130,22 @@ def test_graded_decoder_component_pair_requires_clean_words_and_the_same_native_
     )
 
 
+def test_measured_grade_timing_uses_each_independent_stock_word_duration():
+    from fit_graded_emitted_repair import endpoint_values
+
+    axes = {
+        "pitch_st": {"observed": 1., "target": 3.},
+        "harmonicity_db": {"observed": None, "target": 2.},
+        "ctc_duration_ms": {"observed": 50., "target": 100.},
+        "whisper_duration_ms": {"observed": 50., "target": 100.},
+    }
+    spans = {"ctc": {"start_s": 0., "end_s": .1}, "whisper": (0., .2)}
+    observed, target = endpoint_values(axes, spans)
+    assert observed == [1., None, pytest.approx(-np.log([1.5, 1.25]).mean())]
+    assert target == [3., 2., pytest.approx(-np.log([2., 1.5]).mean())]
+    assert endpoint_values(axes, None) == ([1., None, None], [3., 2., None])
+
+
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
     source = SimpleNamespace(_abs=[(None, None, True, 0)])
     fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))

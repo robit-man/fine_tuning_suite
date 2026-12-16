@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1413,
+  "revision": 1417,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4451,7 +4451,7 @@
       "id": "parity-matched-provider-word-diagnostics",
       "title": "Measure word fidelity and timing on matched provider recordings",
       "status": "done",
-      "note": "Both frozen word clocks scored all 360 sealed Sarah comparison tracks. Across 120 matched cases and 1132 words, CTC counted 254 archived Phosphor edits, 89 Eleven v4 edits and 82 Turbo edits. Whisper counted 191, 12 and 12. The earlier 122-track comparison remains in the archive with its spoken-direction failures."
+      "note": "Both frozen word clocks scored all 360 Sarah comparison tracks. Across 1132 words, CTC counted 254 archived Phosphor edits, 89 Eleven v4 edits and 82 Turbo edits. Whisper counted 191, 12 and 12. Forty archived Phosphor replies changed the requested words upstream and accounted for 170 Whisper edits. On the 80 exact-text replies Whisper counted 21 edits."
     },
     {
       "id": "parity-matched-provider-input-repair",
@@ -4596,6 +4596,18 @@
       "title": "Trace word retention in fresh expanded-grade fitting speech",
       "status": "done",
       "note": "Both word clocks scored 276 exact fitting renders. All 69 zero controls matched. Ordered steps were 77/138. Four of five exact-timeline component pairs recovered the written words with hard-code substitution on CTC, Whisper and Parakeet. Sealed four repair labels and 83 word-exact grade anchors covering 510 word observations."
+    },
+    {
+      "id": "parity-eleven-provider-emitted-repair-fit",
+      "title": "Fit verified speech-code repairs and measured delivery endpoints",
+      "status": "done",
+      "note": "Completed 174 updates at two strengths across the existing 18 directions. Used four code-repair examples and 83 emitted grades on 1264 acoustic cells. Both supervision lanes produced finite nonzero gradients. GPU release verified."
+    },
+    {
+      "id": "parity-eleven-provider-emitted-repair-check",
+      "title": "Check the repaired delivery controls on fresh spoken scripts",
+      "status": "failed",
+      "note": "Both word clocks and Chromium verified all 68 fresh recordings. The 17 zero controls were exact. Additional word checks rose from 5 to 11. Ordered steps fell from 17 to 15 of 34 on common acoustic cells. The candidate missed development qualification."
     },
     {
       "id": "parity-eleven-delivery-labels",

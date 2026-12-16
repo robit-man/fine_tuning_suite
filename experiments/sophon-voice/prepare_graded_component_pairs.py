@@ -58,6 +58,13 @@ def prepare(args):
             raise ValueError(f"Zero-strength audio changed for {key}")
         edits = {arm: scored_case["arms"][arm]["edit_counts"] for arm in ARMS}
         for active, other in (("light", "strong"), ("strong", "light")):
+            if args.stock_factorial:
+                same_clock = all(by_arm[active][field] == by_arm["stock"][field] for field in CLOCK_FIELDS)
+                row = {"script": key, "style": case["style"], "condition": active,
+                       "retained_condition": "stock" if same_clock else None,
+                       "status": "same-timeline" if same_clock else "changed-timeline", "word_edits": edits}
+                (pairs if same_clock else regressions).append(row)
+                continue
             if not any(current > stock for current, stock in zip(edits[active], edits["stock"], strict=True)):
                 continue
             donor, status = exact_donor(active, (other, "stock"), by_arm, edits)
@@ -68,14 +75,19 @@ def prepare(args):
             if donor is not None:
                 pairs.append(row)
 
-    write_json(args.out, {
+    output = {
         "scope": "Fitting-only generated word regressions relative to stock with an exactly timed clean donor",
         "plan_sha256": args.registration_sha256, "score_sha256": args.score_sha256,
         "capture_sha256": score["capture_sha256"], "capture_source_sha256": score["capture_source_sha256"],
         "grading_fit_sha256": args.fit_sha256, "registered_cases": len(registered),
-        "conditioned_takes": 2 * len(registered), "regression_counts": dict(Counter(row["status"] for row in regressions)),
-        "regressions": regressions, "pairs": pairs,
-    })
+        "conditioned_takes": 2 * len(registered), "pairs": pairs,
+    }
+    if args.stock_factorial:
+        output.update(scope="Fitting-only stock and directed audio with matching native timelines",
+                      comparison="stock-factorial", unmatched=regressions)
+    else:
+        output.update(regression_counts=dict(Counter(row["status"] for row in regressions)), regressions=regressions)
+    write_json(args.out, output)
 
 
 if __name__ == "__main__":
@@ -84,4 +96,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True, type=Path)
     for name in ("registration-sha256", "score-sha256", "fit-sha256"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--stock-factorial", action="store_true",
+                        help="Register all stock/grade pairs with the same native timeline")
     prepare(parser.parse_args())

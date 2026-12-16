@@ -1,4 +1,4 @@
-"""Separate hard-code and continuous E2 changes on fitting-only speech failures."""
+"""Separate hard-code and continuous E2 changes on matched fitting-only speech."""
 
 from argparse import ArgumentParser
 from pathlib import Path
@@ -74,6 +74,9 @@ def run(args):
         raise ValueError("Component probes require the sealed training-only response panel")
     matched, excluded = [], []
     for pair in contrast["pairs"]:
+        if contrast.get("comparison") == "stock-factorial" and (
+                pair["retained_condition"] != "stock" or pair["condition"] not in ("light", "strong")):
+            raise ValueError("Stock factorial pairs must bind one stock and one registered directed grade")
         bad = registered[f"{pair['script']}-{pair['condition']}"]
         retained = registered[f"{pair['script']}-{pair['retained_condition']}"]
         if not all(bad[field] == retained[field] for field in

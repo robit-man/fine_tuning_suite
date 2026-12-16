@@ -146,6 +146,23 @@ def test_measured_grade_timing_uses_each_independent_stock_word_duration():
     assert endpoint_values(axes, None) == ([1., None, None], [3., 2., None])
 
 
+def test_stock_factorial_compares_each_arm_on_common_acoustic_cells(monkeypatch):
+    from score_graded_stock_factorial import ARMS, compare_case
+
+    stub = SimpleNamespace(measures=lambda index, audio: audio[index])
+    monkeypatch.setitem(sys.modules, "score_graded_native_delivery", stub)
+    values = {"stock": [10., 8.], "directed": [12., 7.],
+              "stock_codes": [11., None], "stock_residual": [10.5, 7.]}
+    anchors = {arm: {0: 0} for arm in ARMS.values()}
+    audio = {arm: {0: values[arm]} for arm in ARMS.values()}
+    result = compare_case({0: [2., -1.]}, anchors, audio, np.ones(2))
+    assert result["registered_cells"] == 2
+    assert result["common_cells"] == 1
+    assert result["arms"]["directed"]["signed_projection"] == 1.
+    assert result["arms"]["stock_codes"]["signed_projection"] == .5
+    assert result["arms"]["stock_residual"]["signed_projection"] == .25
+
+
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
     source = SimpleNamespace(_abs=[(None, None, True, 0)])
     fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))

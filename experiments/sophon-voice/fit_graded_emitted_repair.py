@@ -178,9 +178,19 @@ def fit(args):
             observed, target, mask = measured
             grade = GRADES[row["grade"]]
             base = controls.initial[styles.index(sample.style), grade]
+            rehearsal = None
+            if args.generated_guard_weight:
+                stock = generated[stock_id]
+                stock_path = capture / f"{stock_id}.safetensors"
+                if digest(stock_path) != stock["latent_sha256"]:
+                    raise ValueError("The emitted rehearsal uses different original text memory")
+                rehearsal = recorded_example(
+                    engine, core, capture, generated[row["conditioned"]["id"]], stock, stock_path,
+                    base, sample.style, (grade, 1.),
+                )
             with torch.no_grad():
                 baseline_shift, _ = delivery_shift(engine, core, sample, base)
-            emitted.append(("acoustic", grade, sample, (observed, target, mask, baseline_shift)))
+            emitted.append(("acoustic", grade, sample, (observed, target, mask, baseline_shift, rehearsal)))
             print(f"prepared {len(emitted)} {identifier} {row['grade']} cells={int(mask.sum())}", flush=True)
     if not repairs or not emitted:
         raise ValueError("Require measured delivery anchors and verified generated-history repairs")
@@ -194,13 +204,17 @@ def fit(args):
         for lane, grade, sample, anchor in Random(identity["seed"] + epoch).sample(schedule, len(schedule)):
             optimizer.zero_grad(set_to_none=True)
             condition = controls(styles.index(sample.style), grade)
+            generated_loss = None
             if lane == "acoustic":
-                observed, target, mask, baseline_shift = anchor
+                observed, target, mask, baseline_shift, rehearsal = anchor
                 shift, protection = delivery_shift(engine, core, sample, condition, guard_onsets=True)
                 scale = shift.new_tensor([3., 6., .4])
                 estimate = observed + (shift - baseline_shift)
                 error = F.smooth_l1_loss((estimate / scale)[mask], (target / scale)[mask])
                 loss = error + protection
+                if rehearsal is not None:
+                    generated_loss, _ = lexical_loss(engine, core, rehearsal, condition)
+                    loss = loss + args.generated_guard_weight * generated_loss
                 key = sample.identifier
             else:
                 loss, error = lexical_loss(engine, core, sample, condition)
@@ -211,7 +225,9 @@ def fit(args):
             gradient = torch.nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
             results.append({"lane": lane, "id": key, "grade": grade, "loss": float(loss.detach()),
-                            "measured_loss": float(error.detach()), "gradient": float(gradient)})
+                            "measured_loss": float(error.detach()), "gradient": float(gradient),
+                            **({"generated_guard_loss": float(generated_loss.detach())}
+                               if generated_loss is not None else {})})
             print(f"update {len(results)}/{total} {lane} {key} loss={float(loss.detach()):.6f}", flush=True)
     if any(not any(row["gradient"] > 0 for row in results if row["lane"] == lane) for lane in ("acoustic", "code")):
         raise ValueError("Both supervision lanes must reach the shared condition parameters")
@@ -228,6 +244,8 @@ def fit(args):
         "labels_sha256": args.labels_sha256, "parent_fit_sha256": labels["parent_fit_sha256"],
         "styles": styles, "grades": list(GRADES), "checkpoint_sha256": digest(output),
         "code_repairs": len(repairs), "emitted_grades": len(emitted),
+        "generated_guard_weight": args.generated_guard_weight,
+        "generated_rehearsals": sum(item[3][4] is not None for item in emitted),
         "emitted_cells": sum(int(item[3][2].sum()) for item in emitted), "updates": results,
         "peak_mib": torch.cuda.max_memory_reserved() / 1024**2,
     })
@@ -240,4 +258,8 @@ if __name__ == "__main__":
     for name in ("labels-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
-    fit(parser.parse_args())
+    parser.add_argument("--generated-guard-weight", type=float, default=0.)
+    args = parser.parse_args()
+    if not np.isfinite(args.generated_guard_weight) or args.generated_guard_weight < 0.:
+        parser.error("--generated-guard-weight must be finite and nonnegative")
+    fit(args)

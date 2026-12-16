@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1417,
+  "revision": 1420,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4608,6 +4608,26 @@
       "title": "Check the repaired delivery controls on fresh spoken scripts",
       "status": "failed",
       "note": "Both word clocks and Chromium verified all 68 fresh recordings. The 17 zero controls were exact. Additional word checks rose from 5 to 11. Ordered steps fell from 17 to 15 of 34 on common acoustic cells. The candidate missed development qualification."
+    },
+    {
+      "id": "parity-eleven-provider-stock-code-factorial",
+      "title": "Separate lexical and delivery effects of native speech codes",
+      "status": "done",
+      "note": "Matched 94 of 138 fitting grades and scored 185 distinct hybrids with both word clocks. Stock hard codes with directed residual raised CTC edits from 36 to 43 and had mean directional projection -0.012 versus +0.028 for full directed. Common acoustic support was 2050 cells and Chromium verified 128 original-level report tracks."
+    },
+    {
+      "id": "parity-eleven-provider-generated-guard-fit",
+      "title": "Fit delivery controls with word retention on generated speech",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Repeat the emitted acoustic and verified code-repair fit from its sealed starting conditions. Add a lexical, residual and timing preservation term at every clean generated grade while keeping measured acoustic targets active."
+    },
+    {
+      "id": "parity-eleven-provider-generated-guard-check",
+      "title": "Measure the word and strength effects of generated speech retention",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Replay the same development comparisons and apply both registered word clocks on all takes. Compare against the parent and emitted repair fit on common acoustically measured cells and verified zero controls."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -15,6 +15,7 @@ from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
 from audit_e2_voiced_laugh_targets import word_interior_frames
+from audit_e2_native_cue_state import mel_state
 from audit_opening_breath import digest
 from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, phone_cost, training_gains
 from fit_e2_phase_support_readout import causal_windows
@@ -29,6 +30,19 @@ from score_e2_hift_phase import phase_shift, tone
 import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
 from training_suite.training.sophon_voice.data import transcript_digest
+
+
+def test_native_cue_clock_respects_dropped_codes_and_the_recorded_pcm():
+    captured = {"id": "cue-clock", "text_alignment": {"pre_step_cursors": [0] * 6 + [1]},
+                "latent_shape": [7, 5120], "native_adapter_plans": [[0, 4, 0, 2], [0, 7, 2, 7]],
+                "replay_samples": 54 * 480, "waveform_sha256": "wave"}
+    row = {"frames": 54, "waveform_sha256": "wave"}
+    events = torch.tensor([[0.], [1.]])
+    assert mel_state(events, captured, row).flatten().tolist() == [0.] * 48 + [1.] * 6
+    with pytest.raises(ValueError, match="E2 waveform disagree"):
+        mel_state(events, captured, {**row, "frames": 56})
+    with pytest.raises(ValueError, match="Incomplete native adapter clock"):
+        mel_state(events, {**captured, "native_adapter_plans": [[0, 4, 0, 2], [0, 7, 3, 7]]}, row)
 
 
 def test_extra_e2_context_does_not_commit_future_frames_or_keys():

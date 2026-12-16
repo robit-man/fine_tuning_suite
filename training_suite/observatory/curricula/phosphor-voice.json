@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1519,
+  "revision": 1521,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5250,8 +5250,21 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-state",
       "title": "Check whether native cue state aligns with verified speech-laughter targets",
+      "status": "done",
+      "note": "Verified native token and mel clocks on all 126 optimizer recordings. Compiled laughter span covers 120/128 verified word-interior frames and 3,263/18,462 protected frames. Across 21 paired cues, the median onset and offset lagged the independent audio windows by 220 and 300 ms."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-fit",
+      "title": "Fit a speech-laughter detector with measured native cue state",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Across four omitted archives, the control, cue-conditioned and protected-speech arms detected 10, 27 and 21 of 128 targets at 0.5. Protected activations were 1,496, 1,392 and 1,291 overall, and 304, 670 and 615 on the longer archive. No arm advanced to the prospective panel."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-wave",
+      "title": "Measure the acoustic effect of cue-conditioned detector errors in native PCM",
       "status": "planned",
-      "note": "Map the original Talker's compiled cue states and emitted frame cursors to the E2 clock. Measure coverage of optimizer-only word interiors and spill into protected speech before fitting a cue-conditioned detector."
+      "note": "Compare the three trained readouts on omitted optimizer archives under the exact E2 and HiFT clocks. Measure protected PCM, words, timing and joins alongside pulse reduction. Retain the prospective holdout until choosing a candidate."
     },
     {
       "id": "parity-eleven-delivery-labels",

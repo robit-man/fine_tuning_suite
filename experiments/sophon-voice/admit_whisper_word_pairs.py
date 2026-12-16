@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from audit_opening_breath import digest, read_pinned, words, write_json
@@ -14,6 +15,22 @@ MIN_COVERAGE = .65
 MIN_WORDS = 3
 MIN_SUPPORT_S = .04
 MIN_CTC_POSTERIOR = .70
+
+
+def local_words(reference, hypotheses, spans):
+    """Keep only an unambiguous, uninterrupted three-word match on both clocks."""
+    triples = list(zip(reference, reference[1:], reference[2:]))
+    candidates = {
+        index for index in range(1, len(reference) - 1)
+        if {index - 1, index, index + 1} <= spans.keys()
+        and triples.count(triples[index - 1]) == 1
+    }
+    for tokens in hypotheses:
+        observed = list(zip(tokens, tokens[1:], tokens[2:]))
+        blocks = SequenceMatcher(None, reference, tokens, autojunk=False).get_matching_blocks()
+        candidates &= {index for block in blocks for index in range(block.a + 1, block.a + block.size - 1)
+                       if observed.count(triples[index - 1]) == 1}
+    return candidates
 
 
 def supported_words(text, ctc, whisper):

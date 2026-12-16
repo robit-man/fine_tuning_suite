@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1365,
+  "revision": 1368,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6129,7 +6129,31 @@
       "id": "parity-voice-graded-source-balance",
       "title": "Expand script coverage for sparsely represented cue directions",
       "status": "planned",
-      "note": "Nine directions have only one fitting script each. Inventory source-disjoint original recordings with independently verified words and graded cue strength. Exclude protected native scripts and the canonical provider panel from fit selection."
+      "note": "Cadence now has seven new fitting scripts with separate faster and slower supervision. Other sparse directions still need script diversity. Listener-rated CREMA-D strength comparisons for eligible fitting actors use one repeated script."
+    },
+    {
+      "id": "parity-voice-signed-cadence-source",
+      "title": "Register independent human readings for faster and slower cadence",
+      "status": "done",
+      "note": "Sealed 60 original recordings, with 42 fitting and 18 reserved. Both clocks completed on every recording. Retained full-passage misses and extracted independently matched word neighborhoods for each signed direction."
+    },
+    {
+      "id": "parity-voice-signed-cadence-targets",
+      "title": "Fit faster and slower targets on independent human speech",
+      "status": "done",
+      "note": "Measured 585 verified word contrasts across seven fitting scripts. The frozen predictor improved absolute duration error for both requested directions on both independent held clocks. All whole-passage coverage misses remain recorded."
+    },
+    {
+      "id": "parity-voice-signed-cadence-native-anchors",
+      "title": "Capture original Talker training anchors on the signed cadence scripts",
+      "status": "done",
+      "note": "All seven native fitting WAVs replayed exactly and the broker released GPU 2. Both CPU clocks completed and 325/376 distinct signed human timing observations matched supported native words."
+    },
+    {
+      "id": "parity-voice-signed-cadence-native-fit",
+      "title": "Train signed cadence in the original Talker and qualify fresh audio",
+      "status": "planned",
+      "note": "Fit separate faster and slower controls using the 325 native timing targets. Qualify exact-zero PCM, words, direction, ordered strength, pause timing and word attacks on the reserved and existing protected panels."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

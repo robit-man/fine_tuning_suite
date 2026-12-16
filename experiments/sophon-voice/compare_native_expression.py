@@ -6,8 +6,8 @@ from pathlib import Path
 from statistics import median
 import tarfile
 
-from admit_whisper_word_pairs import supported_words
-from audit_opening_breath import digest, words, write_json
+from admit_whisper_word_pairs import local_words, supported_words
+from audit_opening_breath import digest, read_pinned, words, write_json
 from audit_chunk_seams import pcm16
 from label_transition_context import index_by
 from package_expression_returns import bracket
@@ -38,6 +38,33 @@ def read_clocks(directory, capture):
     if not a.keys() == b.keys() == capture.keys():
         raise ValueError("Word clocks must account for all original takes")
     return a, b
+
+
+def verified_word_clocks(root, catalog):
+    ctc, whisper = read_clocks(root, catalog)
+    output = {}
+    for name, take in catalog.items():
+        a, b = ctc[name], whisper[name]
+        text = take["text"]
+        if not take["waveform_sha256"] == a["hash"] == b["input_sha256"] == digest(root / take["file"]):
+            raise ValueError(f"Both independent clocks must use the original waveform for {name}")
+        transcripts = a["decoded"], b["transcript"]
+        edits = tuple(word_error_counts(text, transcript)[0] for transcript in transcripts)
+        spans = supported_words(text, a, b)
+        timed_ctc = [span["word"] for span in a["word_spans"]]
+        timed_whisper = [token for span in b["words"] for token in words(span["word"])]
+        hypotheses = [words(transcript) for transcript in transcripts] + [timed_ctc, timed_whisper]
+        output[name] = edits, spans, local_words(words(text), hypotheses, spans)
+    return output
+
+
+def word_catalog(root):
+    path = root / "whisper-input.json"
+    rows = read_pinned(path, digest(path))["cases"]
+    result = {row["id"]: row for row in rows}
+    if len(result) != len(rows):
+        raise ValueError("A word clock catalog contains duplicate take IDs")
+    return result
 
 
 def measured(take, directory, ctc, whisper, cue):

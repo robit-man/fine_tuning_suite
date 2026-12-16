@@ -2,7 +2,6 @@
 
 from argparse import ArgumentParser
 from collections import Counter
-from difflib import SequenceMatcher
 from functools import lru_cache
 from math import log2
 from pathlib import Path
@@ -10,56 +9,11 @@ from pathlib import Path
 from scipy.signal import resample_poly
 import soundfile
 
-from admit_whisper_word_pairs import supported_words
 from audit_opening_breath import digest, read_pinned, words, write_json
 from audit_voiced_grain import inventory
-from compare_native_expression import read_clocks
+from compare_native_expression import verified_word_clocks, word_catalog
 from package_expression_returns import word_voice
-from training_suite.evals.transcription import word_error_counts
 from training_suite.training.sophon_voice.data import transcript_digest
-
-
-def local_words(reference, hypotheses, spans):
-    """Keep only an unambiguous, uninterrupted three-word match on both clocks."""
-    triples = list(zip(reference, reference[1:], reference[2:]))
-    candidates = {
-        index for index in range(1, len(reference) - 1)
-        if {index - 1, index, index + 1} <= spans.keys()
-        and triples.count(triples[index - 1]) == 1
-    }
-    for tokens in hypotheses:
-        observed = list(zip(tokens, tokens[1:], tokens[2:]))
-        blocks = SequenceMatcher(None, reference, tokens, autojunk=False).get_matching_blocks()
-        candidates &= {index for block in blocks for index in range(block.a + 1, block.a + block.size - 1)
-                       if observed.count(triples[index - 1]) == 1}
-    return candidates
-
-
-def clocks(root, catalog):
-    ctc, whisper = read_clocks(root, catalog)
-    output = {}
-    for name, take in catalog.items():
-        a, b = ctc[name], whisper[name]
-        text = take["text"]
-        if not take["waveform_sha256"] == a["hash"] == b["input_sha256"] == digest(root / take["file"]):
-            raise ValueError(f"Both independent clocks must use the original waveform for {name}")
-        transcripts = a["decoded"], b["transcript"]
-        edits = tuple(word_error_counts(text, transcript)[0] for transcript in transcripts)
-        spans = supported_words(text, a, b)
-        timed_ctc = [span["word"] for span in a["word_spans"]]
-        timed_whisper = [token for span in b["words"] for token in words(span["word"])]
-        hypotheses = [words(transcript) for transcript in transcripts] + [timed_ctc, timed_whisper]
-        output[name] = edits, spans, local_words(words(text), hypotheses, spans)
-    return output
-
-
-def catalog(root):
-    path = root / "whisper-input.json"
-    rows = read_pinned(path, digest(path))["cases"]
-    result = {row["id"]: row for row in rows}
-    if len(result) != len(rows):
-        raise ValueError("A word clock catalog contains duplicate take IDs")
-    return result
 
 
 def span_seconds(span):
@@ -76,15 +30,15 @@ def measure(root, out, *, matching_word_neighborhoods=False, analysis_audio=None
     if plan["source_sha256"] != digest(reg_path):
         raise ValueError("The stock transcripts came from a different listener-admitted source")
     native_rows = {row["text_sha256"]: row for row in plan["rows"]}
-    waveforms = catalog(source)
-    native_catalog = catalog(native / "clock")
+    waveforms = word_catalog(source)
+    native_catalog = word_catalog(native / "clock")
     summary_path = native / "capture/summary.json"
     summary = read_pinned(summary_path, digest(summary_path))
     frames = {row["id"]: row for row in summary["rows"]}
     if not frames.keys() == native_catalog.keys() == {row["id"] for row in plan["rows"]}:
         raise ValueError("The native capture and both recognizers must account for all registered stock texts")
-    human_clocks = clocks(source, waveforms)
-    native_clocks = clocks(native / "clock", native_catalog)
+    human_clocks = verified_word_clocks(source, waveforms)
+    native_clocks = verified_word_clocks(native / "clock", native_catalog)
     mapped = analysis_audio if analysis_audio is not None else root / "mapped-human"
     mapped.mkdir(mode=0o700)
 

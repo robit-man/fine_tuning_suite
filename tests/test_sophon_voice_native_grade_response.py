@@ -13,7 +13,8 @@ from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
-from measure_crema_affect_endpoints import local_words
+from admit_whisper_word_pairs import local_words
+from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -78,6 +79,42 @@ def test_human_word_admission_keeps_unambiguous_matches_away_from_edits():
     assert local_words(reference, (changed_end, inserted_word), supported) == {4}
     repeated_start = "we took the we took the night train back home".split()
     assert 1 not in local_words(reference, (repeated_start,), dict.fromkeys(range(len(reference))))
+
+
+def test_signed_cadence_reserves_both_text_families_and_ignores_missing_arms():
+    transcripts = {f"{family}_{index:02d}_{pace}": f"{family} reading number {index}"
+                   for family in ("rainbow", "sentences") for index in range(3)
+                   for pace in ("regular", "fast", "slow")}
+    del transcripts["rainbow_00_fast"]
+    splits = select_scripts(transcripts, {transcript_digest("sentences reading number 0")})
+    assert {row["script"] for row in splits["fit"] + splits["held"]} == {
+        "rainbow_01", "rainbow_02", "sentences_01", "sentences_02"}
+    assert set(row["script"] for row in splits["fit"]).isdisjoint(row["script"] for row in splits["held"])
+
+
+def test_signed_cadence_keeps_each_clock_and_direction_separate():
+    regular = {"ctc": {"start_s": .1, "end_s": .3}, "whisper": [.1, .3]}
+    slow = {"ctc": {"start_s": .1, "end_s": .4}, "whisper": [.1, .5]}
+    fast = {"ctc": {"start_s": .1, "end_s": .25}, "whisper": [.1, .2]}
+    longer = log_duration_change(regular, slow)
+    shorter = log_duration_change(regular, fast)
+    assert 0 < longer["ctc"] < longer["whisper"]
+    assert shorter["whisper"] < shorter["ctc"] < 0
+
+
+def test_cadence_pair_admits_only_words_supported_in_both_originals():
+    span = {"ctc": {"start_s": .1, "end_s": .3}, "whisper": [.1, .3], "start_s": .1, "end_s": .3}
+    word_spans = dict.fromkeys(range(5), span)
+    observations = {"regular": ((0, 0), word_spans, {1, 2, 3}),
+                    "slow": ((1, 0), word_spans, {0, 1, 2, 3}),
+                    "fast": ((1, 0), word_spans, {3})}
+    reference = "we need some extra time".split()
+    slow = paired_word_targets(observations, reference, "slow")
+    fast = paired_word_targets(observations, reference, "fast")
+    assert [word["index"] for word in slow["word_targets"]] == [1, 2, 3]
+    assert slow["eligible_for_word_fit"]
+    assert [word["index"] for word in fast["word_targets"]] == [3]
+    assert not fast["eligible_for_word_fit"]
 
 
 def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():

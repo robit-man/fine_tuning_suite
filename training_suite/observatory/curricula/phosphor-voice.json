@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1442,
+  "revision": 1444,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4758,6 +4758,18 @@
       "title": "Verify calibrated source controls on the frozen held speech",
       "status": "failed",
       "note": "Both clocks scored all 68 exact renders. Ordering rose from 18/34 to 19/34 against 26 required. Word checks with edits added over stock fell from 13 to seven. Parakeet corroborated none and flagged one different take. Strong endpoint improved and light endpoint worsened. Median low-band packet-clock prominence decreased at both strengths and stayed above stock."
+    },
+    {
+      "id": "parity-eleven-provider-harmonic-contrast-fit",
+      "title": "Fit voice strength with measured harmonic contrast",
+      "status": "done",
+      "note": "Completed 85 fitting cases and 230 probes. Across 471 shared fitting words, median harmonicity response to the signed coupling was 0.450 to 0.620 dB per command dB. Predicted endpoint error improved on 41 of 80 omitted-script folds."
+    },
+    {
+      "id": "parity-eleven-provider-harmonic-contrast-check",
+      "title": "Verify harmonic contrast on both held speech cohorts",
+      "status": "failed",
+      "note": "All 68 native replays and 17 zero identities verified. Ordering stayed at 20/34 on common cells against the previous source control and recovered to 21/34 on common cells against the continuous residual, below 26 required. Whisper flagged six extra word checks and CTC and Parakeet flagged zero. Low-band packet prominence fell at both strengths. The default speaker cosine recovered at strong and stayed below stock."
     },
     {
       "id": "parity-eleven-delivery-labels",

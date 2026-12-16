@@ -16,6 +16,22 @@ PROBES = {"stock": (0., 0.), "pitch-down": (-1.5, 0.), "pitch-up": (1.5, 0.),
 SCALE = np.asarray([3., 6.])
 
 
+def harmonic_contrast(mel, action):
+    """Adjust local spectral contrast inside the voiced harmonic band."""
+    import torch
+    from torch.nn import functional as F
+
+    from fit_laugh_coupled_pitch import mel_centers
+
+    bands = mel_centers(mel.shape[1])
+    weight = np.minimum(np.clip((bands - 120.) / 220., 0., 1.), np.clip((4100. - bands) / 1800., 0., 1.))
+    weight = torch.as_tensor(weight, device=mel.device, dtype=mel.dtype)[None, :, None]
+    smooth = F.avg_pool1d(F.pad(mel.transpose(1, 2), (3, 3), mode="replicate"), 7, stride=1).transpose(1, 2)
+    delta = torch.tanh((mel - smooth) / .35) * weight
+    gain = torch.as_tensor(action, device=mel.device, dtype=mel.dtype) * (np.log(10.) / 20.)
+    return mel + delta * gain
+
+
 def actuate(engine, hift, mel, batches, amount, policy):
     from fit_laugh_coupled_pitch import shift_detail
     from fit_word_laugh_spectrum import feature_grid
@@ -27,6 +43,12 @@ def actuate(engine, hift, mel, batches, amount, policy):
     _, activity = feature_grid(frames, policy["activity_floor"])
     commands = smooth_frames(activity[:, None] * amount)
     harmonics = shift_detail(mel, commands[:, 0], policy)
+    if policy.get("harmonic_contrast") and commands[:, 1].any():
+        contrast = commands[:, 1].copy()
+        harmonics = harmonic_contrast(harmonics, contrast)
+        # In the coupled route, positive commands sharpen harmonic detail and
+        # reduce the native voiced noise that competes with it.
+        commands[:, 1] = -3. * contrast
     return render(engine, hift, harmonics, batches, commands, strength=float(np.any(commands)))
 
 
@@ -87,6 +109,11 @@ def calibrate(args):
     original = read_pinned(args.activity, args.activity_sha256)
     policy = {key: motion[key] for key in ("maximum_mel_shift_db", "low_frequency_flat_hz", "low_frequency_cutoff_hz")}
     policy["activity_floor"] = original["activity_floor"]
+    probes = PROBES
+    if args.couple_harmonicity:
+        policy["harmonic_contrast"] = True
+        probes = {key.replace("noise", "contrast"): value for key, value in PROBES.items()}
+    stock_arm, pitch_down, pitch_up, source_down, source_up = probes
     cases, identity = fitting_cases(args, parent)
     engine, core = load_audited_engine(args, identity)
     args.out.mkdir(mode=0o700)
@@ -97,7 +124,7 @@ def calibrate(args):
         if checksum not in cached:
             mel = torch.from_numpy(load_mel(root, observed)).cuda()[None]
             files = {}
-            for arm, amount in PROBES.items():
+            for arm, amount in probes.items():
                 pcm, _ = actuate(engine, core.hift, mel, observed["vocoder_batches"], np.asarray(amount), policy)
                 path = args.out / f"probe-{len(cached) + 1:02d}-{arm}.wav"
                 _wav(path, pcm)
@@ -113,10 +140,10 @@ def calibrate(args):
             index = mark["index"]
             if not all(index in observed_values for observed_values in values.values()):
                 continue
-            stock = values["stock"][index]
+            stock = values[stock_arm][index]
             # Measure each direction separately. The physical response can be asymmetric.
-            slopes = np.asarray([[values[arm][index] - stock for arm in ("pitch-down", "noise-down")],
-                                 [values[arm][index] - stock for arm in ("pitch-up", "noise-up")]])
+            slopes = np.asarray([[values[arm][index] - stock for arm in (pitch_down, source_down)],
+                                 [values[arm][index] - stock for arm in (pitch_up, source_up)]])
             slopes /= np.asarray([[[-1.5], [-3.]], [[1.5], [3.]]])
             wanted = [None if target is None else target[:2] for target in mark["targets"]]
             rows.append({"id": identifier, "family": transcript_digest(native["tagged_text"]), "style": style,
@@ -125,7 +152,7 @@ def calibrate(args):
     if not rows:
         raise ValueError("No original words kept common acoustic support across the physical probes")
     write_json(args.out / "response.json", {"scope": "Emitted response on fitting-only original stock frames",
-                                            "policy": policy, "controls": PROBES, "responses": rows,
+                                            "policy": policy, "controls": probes, "responses": rows,
                                             "waves": waveforms, "training_cases": len(cases),
                                             "voice_sha256": identity["voice_sha256"], "audit_sha256": identity["audit_sha256"],
                                             "registration_sha256": args.registration_sha256,
@@ -208,6 +235,7 @@ if __name__ == "__main__":
             parser.add_argument(f"--{name}", required=True)
         if callback is calibrate:
             parser.add_argument("--memory-mib", type=int, required=True)
+            parser.add_argument("--couple-harmonicity", action="store_true")
         parser.set_defaults(run=callback)
     args = cli.parse_args()
     args.run(args)

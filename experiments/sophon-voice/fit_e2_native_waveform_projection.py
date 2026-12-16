@@ -220,19 +220,22 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
         protected = torch.zeros_like(example.stock, dtype=torch.bool)
         for start, stop in spans:
             protected[start:stop] = True
+    pitch_mask = protected
+    if policy.get("pitch_weight") and policy.get("pitch_scope") == "utterance":
+        pitch_mask = torch.ones_like(example.stock, dtype=torch.bool)
     pitch_windows = []
 
     def record_pitch(window, pitch):
-        pitch_windows.append((pitch.detach(), protected_pitch_weights(window, protected)))
+        pitch_windows.append((pitch.detach(), protected_pitch_weights(window, pitch_mask)))
 
     if policy.get("hift_excitation") == "candidate":
-        observe_pitch = record_pitch if protected is not None and policy.get("pitch_weight") else None
+        observe_pitch = record_pitch if pitch_mask is not None and policy.get("pitch_weight") else None
         reconstructed = render_native_source(core.hift, example.mel, example.windows, observe_pitch=observe_pitch)
         if pcm16_bytes(reconstructed) != pcm16_bytes(example.stock):
             raise ValueError("Native-source training must reproduce the exact stock PCM for every take")
         if pitch_windows:
             count = int(torch.stack([weights.sum() for _, weights in pitch_windows]).sum())
-            if count != int(protected.sum()) or not count:
+            if count != int(pitch_mask.sum()) or not count:
                 raise ValueError("Pitch supervision must cover every protected sample exactly once")
             pitch_guard = PitchGuard(pitch_windows, count)
             example.evidence["protected_pitch_samples"] = count
@@ -275,6 +278,9 @@ def run(args):
     pitch_weight = policy.get("pitch_weight", 0.)
     if not 0 <= pitch_weight <= 10 or (pitch_weight and excitation != "candidate"):
         raise ValueError("A bounded pitch loss requires differentiable native excitation")
+    pitch_scope = policy.get("pitch_scope", "words")
+    if pitch_scope not in ("words", "utterance") or (pitch_scope == "utterance" and not pitch_weight):
+        raise ValueError("Choose word or whole-utterance supervision with an active native pitch loss")
     phone_weight = policy.get("phone_weight", 0.)
     if not 0 <= phone_weight <= 10:
         raise ValueError("Use a bounded phone loss with the original differentiable vocoder")
@@ -655,7 +661,8 @@ def run(args):
         "registered_transcripts": sorted(unique),
         "content_plan_sha256": args.content_plan_sha256,
         **({"source_weight": source_weight} if source_weight else {}),
-        **({"pitch_weight": pitch_weight, "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
+        **({"pitch_weight": pitch_weight, "pitch_scope": pitch_scope,
+            "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
         **({"phone_weight": phone_weight, "phone_manifest_sha256": args.phone_manifest_sha256,
             "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
         **({"phone_timing_weight": phone_timing_weight,

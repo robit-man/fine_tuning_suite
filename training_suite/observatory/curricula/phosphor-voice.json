@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1553,
+  "revision": 1557,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5431,6 +5431,34 @@
       "status": "failed",
       "estimate_minutes": 4,
       "note": "Full strength reduced the median 320 ms pulse 1.309 dB over six cues, reduced both join measures and retained all timed words. One trailing vowel during a closing laugh still added a CTC edit. Half strength reduced the pulse 0.698 dB, lost one timed span and increased the median join peak. Both strengths missed calibration. Chromium decoded all 60 original-level WAVs. Held recordings stay outside the fit. A six-swap PCM diagnostic traced the added syllable to the trained closing-laugh continuation."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-exchange",
+      "title": "Isolate decoder features and regenerated excitation in the remaining cue edit",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Reproduced both input pairs byte for byte on 15 scripts. Both mixed routes retained every previously supported word span and added no word checks. The full native pair retained an extra closing-laugh vowel. Original excitation with learned features reduced the cue pulse 1.809 dB. Learned excitation alone increased it 0.550 dB. All 60 WAVs, 216 matched joins per arm and all speaker scores verified. The crossed recordings are diagnostic."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-pitch-fit",
+      "title": "Preserve native pitch and voicing through speech, laughter and breath",
+      "status": "planned",
+      "estimate_minutes": 9,
+      "note": "Train only on the registered 96 optimizer recordings. Protect the original pitch and voiced state on the complete emitted PCM clock while retaining signed pulse, join, lexical, phone timing and cue objectives. The separate calibration diagnostic informs the loss, and its clips provide no targets."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-pitch-calibration",
+      "title": "Calibrate packet cleanup with full-waveform pitch and voicing protection",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Run both predefined strengths through the same native HiFT route and the unchanged calibration gates. Keep the original-language cue level, words and join checks together."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-pitch-held",
+      "title": "Qualify the calibrated native-source decoder on 30 sealed cue scripts",
+      "status": "planned",
+      "estimate_minutes": 6,
+      "note": "The original registration contains 30 scripts with no overlap with the 171 registered optimizer, calibration and exposed held transcripts. Their audio stays sealed until the same native-source calibration passes."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

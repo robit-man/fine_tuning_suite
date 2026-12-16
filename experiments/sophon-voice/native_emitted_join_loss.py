@@ -9,7 +9,7 @@ from scipy.signal import butter, sosfreqz
 import torch
 from torch.nn import functional as F
 
-from audit_chunk_seams import BANDS
+from audit_chunk_seams import BANDS, step_reference
 from fit_e2_packet_waveform import FILTER_PADDING, LEVEL_WIDTH, SAMPLE_RATE
 
 
@@ -19,6 +19,8 @@ class JoinGuard:
     centers: torch.Tensor
     offsets: torch.Tensor
     stock_levels: torch.Tensor
+    steps: torch.Tensor | None = None
+    step_limits: torch.Tensor | None = None
 
 
 def emitted_joins(windows, samples):
@@ -48,7 +50,7 @@ def join_levels(audio, response, centers, offsets):
 
 
 @torch.no_grad()
-def prepare_join_guard(stock, windows):
+def prepare_join_guard(stock, windows, *, fixed_reference=False):
     joins = emitted_joins(windows, len(stock))
     if not joins:
         return None
@@ -56,19 +58,28 @@ def prepare_join_guard(stock, windows):
     # Match the diagnostic's 22 ms near window and 50–110 ms flanks.
     near, inner, outer = (round(SAMPLE_RATE * amount) for amount in (.022, .05, .11))
     margin = outer + LEVEL_WIDTH // 2
-    pairs = [(left, (left + right) // 2) for left, right in zip(joins, ends, strict=True)
-             if margin <= left and (left + right) // 2 < len(stock) - margin]
-    if not pairs:
+    if fixed_reference:
+        positions = [join for join in joins if margin <= join < len(stock) - margin]
+    else:
+        positions = [(left, (left + right) // 2) for left, right in zip(joins, ends, strict=True)
+                     if margin <= left and (left + right) // 2 < len(stock) - margin]
+    if not positions:
         return None
-    centers = torch.tensor(pairs, device=stock.device)
+    centers = torch.tensor(positions, device=stock.device)
     stride = SAMPLE_RATE // 500
     close = torch.arange(-near, near + 1, stride, device=stock.device)
     flank = torch.arange(inner, outer, stride, device=stock.device)
     offsets = torch.cat((close, -flank, flank))
     response = join_response(len(stock)).to(stock.device)
     levels = join_levels(stock, response, centers, offsets)
-    # Save the already separated local peaks and flank levels for the target.
-    return JoinGuard(response, centers, offsets, prominence(levels, len(close)))
+    guard = JoinGuard(response, centers, offsets, prominence(levels, len(close)))
+    if fixed_reference:
+        reference = list(step_reference(stock.detach().cpu().numpy(), joins))
+        steps, observed, normal = zip(*reference, strict=True)
+        guard.steps = torch.tensor(steps, device=stock.device)
+        guard.step_limits = torch.maximum(torch.tensor(observed, device=stock.device),
+                                          torch.tensor(normal, device=stock.device))
+    return guard
 
 
 def prominence(levels, close):
@@ -85,6 +96,10 @@ def emitted_join_cost(audio, guard):
     levels = join_levels(audio, guard.response, guard.centers, guard.offsets)
     change = prominence(levels, close) - guard.stock_levels
     peak, local = change.unbind(dim=-1)
+    if guard.steps is not None:
+        steps = (audio[guard.steps] - audio[guard.steps - 1]).abs()
+        excess = (steps / guard.step_limits - 1.).clamp_min(0.).log1p().mean()
+        return (peak.clamp_min(0.) + local.clamp_min(0.)).mean() / 30. + excess
     added_peak = peak[:, 0].clamp_min(0.)
     added_prominence = local[:, 0].clamp_min(0.)
     added_contrast = (local[:, 0] - local[:, 1]).clamp_min(0.)

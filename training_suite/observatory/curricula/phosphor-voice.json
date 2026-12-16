@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1479,
+  "revision": 1481,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4954,9 +4954,27 @@
     {
       "id": "parity-eleven-provider-packet-join-reference-isolation",
       "title": "Isolate emitted-join measurements from the E2 pulse",
+      "status": "done",
+      "note": "Compared 120 original PCM files on 30 fitting clips. The 80 ms HiFT delay moved 405 joins. Median contrast moved by 1.397 dB when comparison windows moved, and by 0.00012 dB at identical PCM positions. Both independent audit runs agreed byte for byte."
+    },
+    {
+      "id": "parity-eleven-provider-packet-fixed-join-training",
+      "title": "Train pulse reduction with fixed PCM join references",
+      "status": "done",
+      "note": "Completed 60 updates on 30 fitting clips. Both independent loss gradients reached the correction. Two strengths and 15 exact stock controls rendered through original HiFT. The broker verified GPU release."
+    },
+    {
+      "id": "parity-eleven-provider-packet-fixed-join-calibration",
+      "title": "Check pulse reduction and absolute PCM join preservation",
+      "status": "failed",
+      "note": "Full strength reduced cue modulation 2.006 dB and passed the fixed-position acoustic join guard, with no added word checks. Two timed spans lost support. Half strength reduced cue modulation 0.827 dB, increased local join prominence 0.083 dB and lost one timed span. Both missed qualification and the held panel stays sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-timed-lexical-retention",
+      "title": "Preserve independently aligned words during pulse correction",
       "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Use the 30 archived fitting clips and independently shifted decoder clocks to check which join measurements respond to each phase. Register the method before further calibration and preserve the failed contrast evidence and held panel."
+      "estimate_minutes": 7,
+      "note": "Train from independently aligned fitting audio at word edges and narrow timing overlaps. Use those timing targets along with existing phone, cue and PCM terms. Keep calibration and held decisions sealed under the original timing requirement."
     },
     {
       "id": "parity-eleven-delivery-labels",

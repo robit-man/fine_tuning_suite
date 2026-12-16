@@ -13,6 +13,8 @@ from hift_reference_oracle import SAMPLE_RATE, sha256, verify
 
 
 BANDS = ((22, 85), (85, 210), (210, 430))
+STEP_RADIUS = round(.027 * SAMPLE_RATE)
+PCM_STEP_FLOOR = 1 / 32768
 
 
 def pcm16(path, checksum):
@@ -61,17 +63,18 @@ def phase_scan(level, cadence, lower):
             "phase_ms": (shifts * 1000 / SAMPLE_RATE).tolist(), "median_prominence_db": trend}
 
 
-def step_check(pcm, boundaries):
+def step_reference(pcm, boundaries):
+    """Measure each boundary step and its fixed nearby 99th percentile."""
     jumps = np.abs(np.diff(pcm))
-    bracket = round(.027 * SAMPLE_RATE)
-    observed = []
-    for b in boundaries:
-        if bracket <= b < len(jumps) - bracket:
-            flank = np.r_[jumps[b - bracket:b - 3], jumps[b + 2:b + bracket]]
-            reference = np.quantile(flank, .99)
-            observed.append({"sample": b, "pcm_step": float(jumps[b - 1]),
-                             "ratio_to_local_p99": float(jumps[b - 1] / max(reference, 1 / 32768))})
-    return observed
+    for boundary in boundaries:
+        if STEP_RADIUS <= boundary < len(jumps) - STEP_RADIUS:
+            flank = np.r_[jumps[boundary - STEP_RADIUS:boundary - 3], jumps[boundary + 2:boundary + STEP_RADIUS]]
+            yield boundary, float(jumps[boundary - 1]), float(max(np.quantile(flank, .99), PCM_STEP_FLOOR))
+
+
+def step_check(pcm, boundaries):
+    return [{"sample": sample, "pcm_step": step, "ratio_to_local_p99": step / reference}
+            for sample, step, reference in step_reference(pcm, boundaries)]
 
 
 def plot(audios, report, destination):

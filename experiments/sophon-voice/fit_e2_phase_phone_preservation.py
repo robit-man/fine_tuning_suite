@@ -104,7 +104,10 @@ def loss_inputs(engine, hift, phone_model, family, original, teachers, root, pol
             spans = word_intervals(anchors, len(example.stock), policy["word_margin_s"])
             intervals = torch.tensor(spans, dtype=torch.long, device=engine.dev).reshape(-1, 2)
             timed = word_phone_mask(len(target), intervals, stride, field)
-            joins = prepare_join_guard(example.stock, example.windows) if policy.get("emitted_join_weight", 0.) else None
+            joins = None
+            if policy.get("emitted_join_weight", 0.):
+                joins = prepare_join_guard(example.stock, example.windows,
+                                           fixed_reference=policy.get("fixed_join_reference", False))
         example.evidence.update(teacher.info, phone_frames=len(target), timed_phone_frames=int(timed.sum()))
         if joins is not None:
             example.evidence["protected_emitted_joins"] = len(joins.centers)

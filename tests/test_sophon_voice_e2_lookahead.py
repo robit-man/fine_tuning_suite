@@ -133,6 +133,29 @@ def test_emitted_join_loss_penalizes_a_peak_on_the_real_output_clock():
     assert changed.grad.isfinite().all() and changed.grad.abs().sum() > 0
 
 
+def test_fixed_join_loss_protects_a_stock_normalized_step():
+    stock = torch.zeros(23040)
+    windows = [[SimpleNamespace(slices=((0, 0, 7680),))] for _ in range(3)]
+    guard = prepare_join_guard(stock, windows, fixed_reference=True)
+    assert guard.centers.tolist() == [7680, 15360]
+    assert emitted_join_cost(stock, guard).item() == pytest.approx(0.)
+    changed = stock.clone()
+    changed[7680] = .01
+    changed.requires_grad_()
+    penalty = emitted_join_cost(changed, guard)
+    assert penalty > 0.
+    penalty.backward()
+    assert changed.grad[7680] > 0.
+
+
+def test_fixed_join_step_outlier_uses_the_stock_neighborhood():
+    stock = (-35., 2., {3840: (.001, .002), 11520: (.005, .002), 19200: (.001, .002)})
+    candidate = (-36., 1., {3840: (.003, .001), 11520: (.005, .001), 19200: (.005, .010)})
+    result = score_lookahead.compare_fixed_joins(stock, candidate)
+    assert result == {"peak_delta_db": -1., "prominence_delta_db": -1.,
+                      "supported_steps": 3, "added_step_outliers": 1}
+
+
 def test_calibration_can_require_recorded_join_preservation(monkeypatch):
     stock = {"id": "stock", "samples": 24000, "vocoder_joins": [3840, 11520]}
     changed = {**stock, "id": "changed"}

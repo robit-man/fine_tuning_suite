@@ -6,7 +6,7 @@ from statistics import median
 
 import numpy as np
 
-from audit_chunk_seams import envelope, local_prominence, pcm16
+from audit_chunk_seams import envelope, local_prominence, pcm16, step_reference
 from audit_opening_breath import digest, read_pinned, words, write_json
 from compare_native_expression import verified_word_clocks, word_catalog
 from fit_emitted_cadence import stage
@@ -101,6 +101,32 @@ def measures(root, row, window):
     return output
 
 
+def fixed_join_measures(root, row):
+    audio = pcm16(root / "context" / row["file"], row["waveform_sha256"])
+    joins = row["vocoder_joins"]
+    level = envelope(audio, (22, 85))
+    selected, prominence = local_prominence(level, joins)
+    if not selected:
+        raise ValueError("Fixed-join qualification needs observed low-band support")
+    half = round(.022 * SAMPLE_RATE)
+    peaks = [float(level[join - half:join + half + 1].max()) for join in selected]
+    steps = {sample: (step, reference) for sample, step, reference in step_reference(audio, joins)}
+    if not steps:
+        raise ValueError("Fixed-join qualification needs observed PCM step support")
+    return median(peaks), median(prominence), steps
+
+
+def compare_fixed_joins(stock, candidate):
+    stock_peak, stock_prominence, stock_steps = stock
+    peak, prominence, steps = candidate
+    if stock_steps.keys() != steps.keys():
+        raise ValueError("Fixed-join steps must use the same PCM sample positions")
+    return {"peak_delta_db": peak - stock_peak, "prominence_delta_db": prominence - stock_prominence,
+            "supported_steps": len(steps),
+            "added_step_outliers": sum(step > max(stock_steps[sample][0], 2. * stock_steps[sample][1])
+                                       for sample, (step, _) in steps.items())}
+
+
 def fresh_catalog(records, arms):
     stock_ids = {take["id"] for (_, arm), take in arms.items() if arm == "stock"}
     return {key: row for key, row in records.items() if key not in stock_ids}
@@ -132,6 +158,7 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
     options = render.get("residual_arms")
     if options is None:
         options = [{"id": f"context-{size}", "lookahead": size} for size in sorted(render["right_context_frames"])]
+    require_fixed = policy.get("require_fixed_join_preservation", False)
     results = []
     for item in panel:
         script = item["id"]
@@ -139,6 +166,7 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
         edits, spans, _ = clocks[stock["id"]]
         window = cue_bounds(item, spans, stock["samples"] / SAMPLE_RATE)
         baseline = {**measures(root, stock, window), "edits": list(edits)}
+        fixed_stock = fixed_join_measures(root, stock) if require_fixed else None
         candidates = {}
         for option in options:
             key = option["id"]
@@ -147,6 +175,8 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
                 raise ValueError("A fixed-clock candidate changed the recorded HiFT join schedule")
             current, supported, _ = clocks[row["id"]]
             candidate = measures(root, row, window)
+            if fixed_stock is not None:
+                candidate["fixed_join_change"] = compare_fixed_joins(fixed_stock, fixed_join_measures(root, row))
             candidates[str(option.get("lookahead", key))] = {
                 **candidate, "edits": list(current),
                 "additional_word_checks": sum(a > b for a, b in zip(current, edits, strict=True)),
@@ -174,6 +204,18 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
         join_limit = policy.get("max_median_recorded_join_delta_db")
         joins_eligible = (join_limit is None
                           or (len(join_deltas) == len(paired) and join_delta is not None and join_delta <= join_limit))
+        fixed_summary = {}
+        fixed_eligible = True
+        if require_fixed:
+            differences = [candidate["fixed_join_change"] for _, candidate in paired]
+            peak_delta = median(row["peak_delta_db"] for row in differences)
+            prominence_delta = median(row["prominence_delta_db"] for row in differences)
+            outliers = sum(row["added_step_outliers"] for row in differences)
+            fixed_eligible = peak_delta <= 0. and prominence_delta <= 0. and outliers == 0
+            fixed_summary = {"median_fixed_join_peak_delta_db": peak_delta,
+                             "median_fixed_join_prominence_delta_db": prominence_delta,
+                             "fixed_join_step_opportunities": sum(row["supported_steps"] for row in differences),
+                             "added_fixed_join_step_outliers": outliers, "fixed_join_gate_passed": fixed_eligible}
         ranked.append({**option, "cue_windows_with_activity": len(cue_shifts),
                        "cue_windows_with_two_packets": len(deltas), "median_cue_delta_db": value,
                        "full_packet_regressions": full_regressions, "cue_loudness_regressions": loudness_misses,
@@ -181,9 +223,10 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
                        **({"recorded_join_cases": len(join_deltas), "median_recorded_join_delta_db": join_delta}
                           if join_deltas else {}),
                        **({"recorded_join_gate_passed": joins_eligible} if join_limit is not None else {}),
+                       **fixed_summary,
                        "eligible": bool(option.get("lookahead", 1) and len(deltas) >= policy["min_rhythmic_cues"]
                                         and value <= -policy["cue_improvement_db"]
-                                        and joins_eligible
+                                        and joins_eligible and fixed_eligible
                                         and not any((regressions, changed_support, loudness_misses, full_regressions)))})
     selected = next((row for row in ranked if row["eligible"]), None)
     return results, ranked, selected

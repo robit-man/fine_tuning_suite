@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1599,
+  "revision": 1602,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5720,9 +5720,30 @@
     {
       "id": "parity-eleven-provider-original-source-corrected-affect-response",
       "title": "Train native affect controls against the corrected emitted speech",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 15,
-      "note": "Measure provider-target pitch, harmonicity and actual timing after applying the frozen localized decoder on separate fitting speech. Reuse the existing measured native command grid and both word clocks. Fit the strength trajectory using the corrected renderer, with family-disjoint verification and fixed source, word and join checks. Extend upstream control where the measured grid cannot cover the requested expressive endpoints."
+      "note": "Replayed all 540 corrected grade probes and compared all 81 pairs. Fitting order improved from 33/46 to 35/46 while preserving the correction and both endpoints. On seven separate prompts, order fell from 12/14 to 11/14, strong endpoint error rose from 1.0521 to 1.0632, and fixed join peaks rose 0.109 dB. The median per-script upper pitch/harmonicity projection was 3.36% of the target in fitting and 8.46% in validation. No grade control advanced."
+    },
+    {
+      "id": "parity-eleven-provider-native-voicing-response",
+      "title": "Measure and learn sound activity available to source pitch control",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "A stock-mel voicing classifier lifted held AUC from 0.778 to 0.943 on 1,300 native frames. The median voiced activation fell from 1.0 to 0.840 and voiced coverage above half fell from 81.5% to 78.3%. Unvoiced activation fell from 0.386 to 0.057. The existing energy gate is near unity for the median voiced frame, so this candidate missed pitch authority admission."
+    },
+    {
+      "id": "parity-eleven-provider-native-source-authority",
+      "title": "Measure excitation and harmonic-detail authority in native voice output",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "300 native light/strong source probes replayed exactly and their localized decoder baselines matched by hash. On 32 disjoint strong command words, the median full-mel source pitch estimate moved 1.980 semitones; corrected waveform pitch moved 0.182. Excitation-only moved 1.775 predicted semitones and 0.015 emitted. Wider detail moved 0.368 emitted semitones. None of the 25 measured route pairs met all fitting gates. The measured range needs better spectral control. Chromium verified 77 original-level clips across all seven separate validation prompts."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-affect",
+      "title": "Learn pitch-synchronous spectral control at the native emitted frame clock",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Reuse the existing Slaney-filterbank MelPitch cepstral operator and original HiFT predictor. Transform only ready mel frames within each native window while retaining the original speech envelope. Compare mel-only, pitch-synchronous and coupled excitation responses with both calibrated strengths, then fit the correction using actual original-level waveform targets on separate script families. Preserve the fixed pulse, join, words, strength and endpoint gates."
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

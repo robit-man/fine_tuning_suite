@@ -15,6 +15,7 @@ from torch.nn import functional as F
 from audit_opening_breath import digest, read_pinned, words, write_json
 from capture_native_word_mels import load_audited_engine
 from fit_e2_reference_residual import differentiate_chunk
+from fit_grade_trajectory_replay import Evidence
 from fit_graded_lexical_rehearsal import acoustic_groups, capture_assets, generated_example, lexical_loss
 from fit_graded_native_delivery import expected_rate, periodicity, prepare
 from fit_laugh_text_trajectory import log_pitch, predicted_frames
@@ -26,10 +27,11 @@ from training_suite.training.sophon_voice.data import transcript_digest
 class GradeKnots(nn.Module):
     """Share a trainable correction basis across style directions and strengths."""
 
-    def __init__(self, initial, rank=12, *, high_only=False):
+    def __init__(self, initial, rank=12, *, high_only=False, bounds=(.12, .12, .12)):
         super().__init__()
         self.register_buffer("initial", initial)
         self.high_only = high_only
+        self.bounds = bounds
         self.coefficients = nn.Parameter(torch.zeros(*initial.shape[:2], rank, device=initial.device))
         self.basis = nn.Parameter(torch.empty(rank, initial.shape[-1], device=initial.device))
         nn.init.normal_(self.basis, std=.35)
@@ -37,7 +39,7 @@ class GradeKnots(nn.Module):
     def forward(self, index, knot):
         if self.high_only and knot < 2:
             return self.initial[index, knot]
-        return self.initial[index, knot] + .12 * (self.coefficients[index, knot] @ self.basis).tanh()
+        return self.initial[index, knot] + self.bounds[knot] * (self.coefficients[index, knot] @ self.basis).tanh()
 
     def condition(self, index, blend, amplitude):
         left = min(int(2 * blend), 1)
@@ -182,7 +184,29 @@ def strength_objective(shifts, endpoints, registered_steps):
     return error + .55 * order + .30 * reverse, steps
 
 
-def acoustic_backward(engine, core, sample, control, index, steps, weight, *, guard_onsets=False):
+def calibrated_strength_objective(shifts, endpoints, registered_steps, emitted, start):
+    """Anchor a local decoded-feature gradient at the independently measured starting projections."""
+    scales = shifts.new_tensor([3., 6., .4])
+    strong = endpoints[:, 1] / scales
+    magnitude = strong.square().sum()
+    acoustic, _ = strength_objective(shifts, endpoints, None)
+    if magnitude <= 1e-5:
+        return acoustic, None
+    delta = (((shifts - start) / scales) * strong).sum(dim=(1, 2)) / magnitude
+    calibrated = emitted + delta
+    progression = calibrated - F.pad(calibrated[:-1], (1, 0))
+    scale = emitted[2].clamp(.1, 1.)
+    normalized = progression / scale
+    reverse = F.relu(.08 - normalized).mean()
+    if registered_steps is None:
+        spacing = normalized.new_zeros(())
+    else:
+        spacing = F.smooth_l1_loss(normalized, registered_steps, beta=.30)
+    high_drift = F.smooth_l1_loss(delta[2] / scale, delta.new_zeros(()), beta=.3)
+    return .55 * acoustic + .65 * reverse + .45 * spacing + .2 * high_drift, progression
+
+
+def acoustic_backward(engine, core, sample, control, index, steps, weight, *, guard_onsets=False, calibration=None):
     # Differentiate the small joint objective first, then recompute one native grade at a time.
     # This preserves its joint gradient without retaining three vocoder graphs.
     snapshots = []
@@ -192,7 +216,10 @@ def acoustic_backward(engine, core, sample, control, index, steps, weight, *, gu
         del shift, guard
     snapshot = torch.stack(snapshots)
     projections = snapshot.requires_grad_(True)
-    loss, order = strength_objective(projections, sample.targets, steps)
+    if calibration is None:
+        loss, order = strength_objective(projections, sample.targets, steps)
+    else:
+        loss, order = calibrated_strength_objective(projections, sample.targets, steps, *calibration)
     (coefficients,) = torch.autograd.grad(loss * weight, projections)
     guard = 0.
     levels = (2,) if control.high_only else (0, 1, 2)
@@ -200,7 +227,7 @@ def acoustic_backward(engine, core, sample, control, index, steps, weight, *, gu
         condition = control(index, level)
         replay, preservation = delivery_shift(engine, core, sample, condition, guard_onsets=guard_onsets)
         torch.testing.assert_close(replay.detach(), snapshot[level].detach(), rtol=2e-4, atol=3e-5)
-        anchor = control.initial[index, level] if control.high_only else 0.
+        anchor = control.initial[index, level] if control.high_only or calibration is not None else 0.
         (torch.sum(coefficients[level] * replay) + weight * preservation / len(levels)
          + .25 * (condition - anchor).square().mean()).backward()
         guard += float(preservation.detach()) / len(levels)
@@ -212,6 +239,8 @@ def run(args):
         raise ValueError("High-grade onset protection requires a pinned graded follow-up checkpoint")
     if args.human_high_only and (not args.follow_up or not args.human_endpoints):
         raise ValueError("A high-grade human endpoint fit requires a pinned graded checkpoint and human targets")
+    if args.emitted_anchors and (not args.follow_up or args.human_endpoints or args.protect_high_onsets):
+        raise ValueError("Measured generated anchors require a pinned strength checkpoint and their fitting split")
     registration = read_pinned(args.response / "graded-lexical-rehearsal-registration.json", args.lexical_sha256)
     recipe = read_pinned(args.previous / "ordinal-anchor-registration.json", args.order_sha256)
     if recipe["lexical_rehearsal_registration_sha256"] != args.lexical_sha256:
@@ -234,18 +263,42 @@ def run(args):
     if set(recipe["held_scripts"]) != protected or set(registration["protected_held_scripts"]) != protected:
         raise ValueError("The registered holdout changed")
     follow_up_pin = None
+    emitted = None
+    emitted_by_script = {}
+    if args.emitted_anchors:
+        emitted_path, emitted_pin = args.emitted_anchors
+        emitted = read_pinned(Path(emitted_path), emitted_pin)
+        if emitted["registration_sha256"] != pins["script_registration"]:
+            raise ValueError("Generated anchors come from a different fitting registration")
+        expected_styles = {row["id"]: row["style"] for row in scripts if row["split"] == "train"}
+        for row in emitted["rows"]:
+            vector = np.asarray(row["projection"], dtype=float)
+            key = row["script"], row["style"]
+            if (expected_styles.get(row["script"]) != row["style"] or key in emitted_by_script
+                    or vector.shape != (3,) or not np.isfinite(vector).all()):
+                raise ValueError("Unexpected or unmeasured fitting cue strength")
+            emitted_by_script[key] = vector
+        if {key[0] for key in emitted_by_script} != permitted:
+            raise ValueError("The emitted strength anchor must cover the original fitting scripts")
     if args.follow_up:
         prior_path, follow_up_pin = args.follow_up
         prior_path = Path(prior_path)
         prior = read_pinned(prior_path, follow_up_pin)
-        if (prior["plan_sha256"] != digest(plan_path) or prior["order_sha256"] != args.order_sha256
-                or prior["lexical_registration_sha256"] != args.lexical_sha256
-                or set(prior["protected_held_scripts"]) != protected or prior["styles"] != styles):
+        if emitted is None:
+            compatible = (prior["order_sha256"] == args.order_sha256 and prior["lexical_registration_sha256"] == args.lexical_sha256
+                          and prior["styles"] == styles)
+        else:
+            compatible = (emitted["checkpoint_summary_sha256"] == follow_up_pin
+                          and emitted["checkpoint_sha256"] == prior["conditions_sha256"]
+                          and prior["styles"][:len(styles)] == styles)
+        if (not compatible or prior["plan_sha256"] != digest(plan_path) or prior["parent_fit_sha256"] != plan["fit_sha256"]
+                or set(prior["protected_held_scripts"]) != protected):
             raise ValueError("The follow-up checkpoint came from different training or held speech")
         checkpoint = prior_path.with_name("conditions.safetensors")
         if digest(checkpoint) != prior["conditions_sha256"]:
             raise ValueError("The follow-up checkpoint changed")
         initial = load_file(checkpoint)["global_condition"]
+        styles = prior["styles"]
     order = read_order(recipe["rows"], permitted)
     local = read_pinned(args.response / "local-native-aligned.json", pins["local_targets"])
     groups = acoustic_groups(args, local)
@@ -261,6 +314,8 @@ def run(args):
     drift = read_pinned(args.response / "grade-training-word-drift.json", pins["word_drift"])
     scope = args.response / "capture-train"
     identity = read_pinned(scope / "source.json", drift["capture_source_sha256"])
+    if emitted is not None and emitted["voice_sha256"] != identity["voice_sha256"]:
+        raise ValueError("The emitted anchors use a different voice conditioning")
     assets = {}
     human_groups = {}
     if args.human_endpoints:
@@ -281,12 +336,15 @@ def run(args):
     torch.manual_seed(20261216)
     high_only = args.protect_high_onsets or args.human_high_only
     human_styles = {style for _, style in human_groups}
-    control = GradeKnots(initial.cuda(), high_only=high_only)
+    bounds = (.035, .035, .015) if emitted is not None else (.12, .12, .12)
+    control = GradeKnots(initial.cuda(), high_only=high_only, bounds=bounds)
     original_control = SimpleNamespace(parent=reference.cuda())
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     rehearsal = []
-    for name, inputs in (("code", registration["code_contrasts"]), ("retained", registration["clean_grade_rehearsal"])):
+    historical = () if emitted is not None else (("code", registration["code_contrasts"]),
+                                                 ("retained", registration["clean_grade_rehearsal"]))
+    for name, inputs in historical:
         for item in inputs:
             if item["script"] not in permitted:
                 raise ValueError("A protected script entered lexical rehearsal")
@@ -297,6 +355,22 @@ def run(args):
             example = generated_example(args, engine, core, original_control, styles, plan, archived, native,
                                         item, name == "code")
             rehearsal.append((name, example))
+    if emitted is not None:
+        stock = Evidence(Path(emitted["archive_capture"]), {row["stock"]["id"]: row["stock"] for row in emitted["rehearsal"]},
+                         engine, core)
+        by_source = defaultdict(dict)
+        cases = {row["id"]: row for row in scripts if row["split"] == "train"}
+        for row in emitted["rehearsal"]:
+            script = row["stock"]["id"].removesuffix("-stock")
+            if (script not in cases or cases[script]["text"] != row["take"]["tagged_text"]
+                    or cases[script]["style"] != row["style"] or row["grade"] not in ("low", "medium", "high")
+                    or row["id"] != row["take"]["id"] or not row["id"].startswith(script + "-")):
+                raise ValueError("Generated lexical rehearsal crossed its fitting registration")
+            by_source[row["source"]][row["id"]] = row["take"]
+        replay = {folder: Evidence(Path(folder), takes, engine, core, stock_evidence=stock)
+                  for folder, takes in by_source.items()}
+        for row in emitted["rehearsal"]:
+            rehearsal.append(("emitted", replay[row["source"]].lexical(row)))
     acoustic = []
     examples = [("acoustic", *key, targets) for key, targets in groups.items()
                 if not args.human_high_only or key[2] in human_styles]
@@ -322,6 +396,14 @@ def run(args):
         print(f"prepare {position}/{len(examples)} {lane} {identifier} {style} "
               f"words={0 if prepared is None else len(prepared.targets)}", flush=True)
     steps = {key: torch.as_tensor(value, dtype=torch.float32, device="cuda") for key, value in order.items()}
+    calibration = {}
+    for _, sample in acoustic:
+        key = sample.identifier, sample.style
+        if key in emitted_by_script:
+            index = styles.index(sample.style)
+            start = torch.stack([delivery_shift(engine, core, sample, control.initial[index, level])[0].detach()
+                                 for level in range(3)])
+            calibration[key] = start.new_tensor(emitted_by_script[key]), start
     onset_windows = sum(len(row.onsets[0]) for _, row in acoustic if row.onsets is not None)
     if args.protect_high_onsets and onset_windows == 0:
         raise ValueError("No verified word-start windows entered the fit")
@@ -339,7 +421,7 @@ def run(args):
                 identifier = sample.identifier
                 loss, measured = acoustic_backward(
                     engine, core, sample, control, index, steps.get((sample.identifier, sample.style)), weight,
-                    guard_onsets=args.protect_high_onsets,
+                    guard_onsets=args.protect_high_onsets, calibration=calibration.get((sample.identifier, sample.style)),
                 )
             elif lane == "human":
                 identifier = sample.identifier
@@ -351,6 +433,13 @@ def run(args):
                 (weight * (term + preservation) + .25 * (condition - anchor).square().mean()).backward()
                 loss = float(term.detach() + preservation.detach())
                 measured = movement.detach().mean(dim=0).tolist()
+            elif lane == "emitted":
+                identifier = sample.key
+                knot = ("low", "medium", "high").index(sample.setting[0])
+                condition = control(index, knot)
+                term, measure = lexical_loss(engine, core, sample, condition)
+                (1.5 * weight * term + .25 * (condition - control.initial[index, knot]).square().mean()).backward()
+                loss, measured = float(term.detach()), float(measure)
             else:
                 identifier = sample.key
                 condition = control.condition(index, *sample.setting)
@@ -391,6 +480,9 @@ def run(args):
         },
         **({"human_high_only": {"fitted_directions": sorted(human_styles), "lower_knots_fixed": True}}
            if args.human_high_only else {}),
+        **({"emitted_calibration": {"anchors_sha256": emitted_pin, "calibrated_examples": len(calibration),
+                                    "rehearsals": len(rehearsal), "condition_bounds": list(bounds)}}
+           if emitted is not None else {}),
     })
 
 
@@ -404,5 +496,6 @@ if __name__ == "__main__":
     parser.add_argument("--follow-up", nargs=2, metavar=("SUMMARY", "SHA256"))
     parser.add_argument("--protect-high-onsets", action="store_true")
     parser.add_argument("--human-high-only", action="store_true")
+    parser.add_argument("--emitted-anchors", nargs=2, metavar=("FILE", "SHA256"))
     parser.add_argument("--human-endpoints", nargs=4, metavar=("ROOT", "LABEL_SHA256", "MEL_SHA256", "PROVIDER_PANEL"))
     run(parser.parse_args())

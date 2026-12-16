@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1360,
+  "revision": 1365,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6088,6 +6088,48 @@
       "title": "Measure the higher-order schedule against the original voice gates",
       "status": "failed",
       "note": "Frozen before any new protected score. All 42 exact native and browser checks passed. Word retention and both endpoints pass. Order fell from 10/21 to 9/21 despite 64/123 fitting steps. High and medium WAVs match the starting checkpoint. GPU scope released."
+    },
+    {
+      "id": "parity-voice-calibrated-grade-replay",
+      "title": "Register actual cue movement and word-exact generated rehearsal",
+      "status": "done",
+      "note": "Sealed 41 measured trajectories and 35 word-exact generated rehearsals from the original fitting scripts and clocks. Kept all protected scripts outside the optimizer."
+    },
+    {
+      "id": "parity-voice-calibrated-order-fit",
+      "title": "Train more consistent cue spacing from measured native speech",
+      "status": "done",
+      "note": "Completed 178 updates on 54 acoustic examples, with 41 measured anchors and 35 word-exact rehearsals. Verified the correction bounds and broker release."
+    },
+    {
+      "id": "parity-voice-calibrated-order-held",
+      "title": "Verify cue spacing, words and endpoints on the protected panel",
+      "status": "failed",
+      "note": "All 42 exact replays and browser tracks verified. On 154 shared cells, ordering fell from 12/21 to 11/21. Three word checks added edits and both endpoint errors rose. High-strength word-start burst prominence P95 rose from 28.59 to 30.90 dB. GPU scope released."
+    },
+    {
+      "id": "parity-voice-crema-word-neighborhoods",
+      "title": "Expand listener-rated human word targets using validated neighbors",
+      "status": "done",
+      "note": "All 41 strict word measurements are identical. Added 18 locally verified word neighborhoods, expanding the accepted CREMA-D pairs from 17 to 27."
+    },
+    {
+      "id": "parity-voice-crema-neighborhood-fit",
+      "title": "Train high-strength cues on the expanded human word targets",
+      "status": "done",
+      "note": "Finished 46 updates on 30 supported native voiced word targets across 17 prepared human examples. Preserved all 28 low and medium vectors and verified release of the GPU scope."
+    },
+    {
+      "id": "parity-voice-crema-neighborhood-held",
+      "title": "Evaluate the expanded human endpoint fit on protected native speech",
+      "status": "failed",
+      "note": "All 42 native replays and browser playback checks passed. Both word clocks and both endpoints passed. On 160 shared cells, order stayed at 10/21 and high endpoint error moved from 0.2788 to 0.2800. The required order is 16/21. Both GPU scopes were released."
+    },
+    {
+      "id": "parity-voice-graded-source-balance",
+      "title": "Expand script coverage for sparsely represented cue directions",
+      "status": "planned",
+      "note": "Nine directions have only one fitting script each. Inventory source-disjoint original recordings with independently verified words and graded cue strength. Exclude protected native scripts and the canonical provider panel from fit selection."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

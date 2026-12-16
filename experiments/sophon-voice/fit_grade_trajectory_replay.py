@@ -52,9 +52,10 @@ def overstay_alignment(failed, clean):
 
 
 class Evidence:
-    def __init__(self, folder, takes, engine, core):
+    def __init__(self, folder, takes, engine, core, *, stock_evidence=None):
         self.folder, self.takes, self.engine, self.core = folder, takes, engine, core
         self.data = {}
+        self.stock_evidence = stock_evidence
 
     def read(self, identifier):
         take = self.takes[identifier]
@@ -68,7 +69,8 @@ class Evidence:
     def anchor(self, take):
         identifier = take["id"]
         script = identifier.removesuffix("-stock") if identifier.endswith("-stock") else identifier.rsplit("-", 2)[0]
-        _, stock = self.read(f"{script}-stock")
+        original = self.stock_evidence or self
+        _, stock = original.read(f"{script}-stock")
         return stock.get("text_condition")
 
     @torch.no_grad()

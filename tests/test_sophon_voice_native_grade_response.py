@@ -11,8 +11,9 @@ from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
-from fit_graded_order import GradeKnots, human_endpoint_groups, onset_excess, strength_objective
+from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
+from measure_crema_affect_endpoints import local_words
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -66,6 +67,19 @@ def test_anchored_order_does_not_award_missing_registered_measurements():
     assert fixed_order(projections, (BASELINE[0], "other-direction", BASELINE[2]))[0] == [1, 0, 0]
 
 
+def test_human_word_admission_keeps_unambiguous_matches_away_from_edits():
+    reference = "we took the night train back home".split()
+    supported = dict.fromkeys(range(len(reference)))
+    changed_end = "we took the night train back today".split()
+    inserted_word = "we took the late night train back home".split()
+
+    assert local_words(reference, (changed_end, inserted_word), supported) == {1, 4}
+    del supported[2]
+    assert local_words(reference, (changed_end, inserted_word), supported) == {4}
+    repeated_start = "we took the we took the night train back home".split()
+    assert 1 not in local_words(reference, (repeated_start,), dict.fromkeys(range(len(reference))))
+
+
 def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():
     scored = evaluate(case(2.5, added_edits=1))
     assert scored["target_agreement_pass"]
@@ -96,6 +110,18 @@ def test_order_loss_requires_reference_magnitude_and_adjacent_progression():
     assert exact == 0
     assert weak > exact
     assert reversed_order > weak
+
+
+def test_calibrated_order_starts_from_emitted_projections_even_when_the_model_proxy_differs():
+    endpoints = torch.tensor([[[1.5, 0., 0.], [3., 0., 0.]]])
+    start = torch.tensor([[[1.2, 0., 0.]], [[2.1, 0., 0.]], [[2.9, 0., 0.]]])
+    emitted = torch.tensor([.05, .02, .11])
+    _, observed = calibrated_strength_objective(start, endpoints, None, emitted, start)
+    torch.testing.assert_close(observed, torch.tensor([.05, -.03, .09]))
+    changed = start.clone()
+    changed[1, 0, 0] += .15
+    _, observed = calibrated_strength_objective(changed, endpoints, None, emitted, start)
+    torch.testing.assert_close(observed, torch.tensor([.05, .02, .04]))
 
 
 def test_human_target_admits_only_one_strong_grade_on_a_verified_native_span():

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1404,
+  "revision": 1406,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -22,7 +22,7 @@
     {
       "name": "Deployment",
       "target": "Pass blind listening, the matched ElevenLabs comparison, and live microphone-to-speaker evaluation",
-      "current": "ElevenLabs parity is unverified. The corrected 11 of 120 archived Phosphor comparison scored 10 CTC and six Whisper edits over 103 words against zero and zero for Eleven v4, and one and zero for Turbo. A qualifying checkpoint, independent naturalness and instruction-adherence ratings, and physical microphone-to-speaker checks are pending."
+      "current": "The complete 120-case Sarah reference comparison scored all 360 recordings. Over 1132 script words, CTC edits were 254 for archived Phosphor, 89 for Eleven v4 and 82 for Turbo. Whisper edits were 191, 12 and 12. A qualifying checkpoint, independent naturalness and instruction-adherence ratings, and physical microphone-to-speaker checks are pending."
     }
   ],
   "stages": [
@@ -4451,19 +4451,19 @@
       "id": "parity-matched-provider-word-diagnostics",
       "title": "Measure word fidelity and timing on matched provider recordings",
       "status": "done",
-      "note": "Both frozen word clocks scored all 122 original tracks. On all 38 three-route cases over 382 script words, CTC counted 83 Phosphor, 509 Eleven v4 and 433 Turbo edits. Whisper counted 66, 427 and 369. The transcripts locate spoken provider directions and repetitions. These counts diagnose the original request configuration."
+      "note": "Both frozen word clocks scored all 360 sealed Sarah comparison tracks. Across 120 matched cases and 1132 words, CTC counted 254 archived Phosphor edits, 89 Eleven v4 edits and 82 Turbo edits. Whisper counted 191, 12 and 12. The earlier 122-track comparison remains in the archive with its spoken-direction failures."
     },
     {
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
       "status": "done",
-      "note": "Sarah supplied both original-level reference recordings for all 120 frozen cases. Two exact dictionary versions covered all 20 pronunciation controls on each route. Chromium verified the 360 WAVs including the archived Phosphor baseline. Independent scoring uses the sealed audio."
+      "note": "Sarah supplied both original-level reference recordings for all 120 frozen cases. Two exact dictionary versions covered all 20 pronunciation controls on each route. Chromium verified all 360 WAVs including the archived Phosphor baseline. Both independent word clocks finished scoring them."
     },
     {
       "id": "parity-matched-provider-compact-listening",
       "title": "Collect blinded ratings on the corrected provider references",
       "status": "waiting",
-      "note": "The authenticated worksheet has 11 corrected Eleven v4–Phosphor pairs, all 22 original-level clips, and a verified browser rating export. The 109 unavailable pairs remain in the registered denominator. Independent preference and direction judgments are pending."
+      "note": "The sealed Sarah references now cover all 120 cases on both routes. The archived 11-pair worksheet retains its original 22 tracks and ratings export. Independent preference and direction judgments on a qualifying candidate are pending."
     },
     {
       "id": "parity-live-native-cue-contract",
@@ -4577,7 +4577,7 @@
       "id": "parity-eleven-native-neutral-anchors",
       "title": "Capture native Talker anchors for the new alignment corpus",
       "status": "done",
-      "note": "Eight native training anchors reproduced byte for byte. Both word clocks accepted five native scripts and admitted 139 provider training pairs at 417 matched native and provider onsets."
+      "note": "Eight native training anchors reproduced byte for byte, including the mel capture. Five whole-line exact scripts admitted 139 provider training pairs at 417 onsets. The expanded local word join supports 60 neutral, low and extreme triplets with 347 word measurements across four scripts, two voices and ten directions."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -6411,8 +6411,22 @@
     {
       "id": "parity-voice-laughter-e2-phonetic-preservation",
       "title": "Protect phone identity during native decoder pulse correction",
+      "status": "done",
+      "note": "The original Talker completed 120 updates on 90 verified native replays with independent OpenPronounce phone supervision. The run saved its weights before a manifest error. The original failure and weights are sealed, the manifest was recovered from the pinned inputs, the trainer was fixed, and the broker verified GPU release."
+    },
+    {
+      "id": "parity-voice-laughter-e2-phonetic-preservation-calibration",
+      "title": "Calibrate the phone-preserving pulse correction",
       "status": "planned",
-      "note": "Separate voicing retention from phonetic fidelity. Use optimizer speech with independent word support and verify comparable voiced and unvoiced word neighborhoods. Keep all previously opened held recordings outside training and strength selection."
+      "estimate_minutes": 3,
+      "note": "Evaluate both registered strengths on the same 15 calibration recordings. Both independent word clocks and all existing timing and acoustic guards apply."
+    },
+    {
+      "id": "parity-voice-laughter-e2-phonetic-preservation-held",
+      "title": "Qualify phonetic preservation on new held speech",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "Seal new scripts before opening the phone fit calibration decision. Run the fresh holdout only after calibration passes."
     },
     {
       "id": "parity-native-e2-mel-combined",

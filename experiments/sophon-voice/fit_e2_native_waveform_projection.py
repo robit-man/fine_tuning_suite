@@ -13,6 +13,7 @@ from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 from audit_opening_breath import digest, read_pinned, write_json
+from capture_native_pause_phones import convolution_clock
 from capture_native_word_mels import load_audited_engine
 from e2_content import SpeechContent, distance
 from e2_projection import PACKET_FRAMES, ProjectionCorrection
@@ -26,6 +27,7 @@ from native_hift_source import (
     protected_pitch_weights,
     render_native_source,
 )
+from native_phone_supervision import phone_teacher, posterior, retention_kl, word_phone_mask
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
 from training_suite.training.sophon_voice.data import transcript_digest
@@ -171,6 +173,7 @@ class GuardedTake:
     content: tuple[torch.Tensor, torch.Tensor] | None = None
     protected_source: torch.Tensor | None = None
     pitch: PitchGuard | None = None
+    phones: tuple[torch.Tensor, torch.Tensor] | None = None
 
 
 @torch.no_grad()
@@ -231,6 +234,11 @@ def run(args):
     pitch_weight = policy.get("pitch_weight", 0.)
     if not 0 <= pitch_weight <= 10 or (pitch_weight and excitation != "candidate"):
         raise ValueError("A bounded pitch loss requires differentiable native excitation")
+    phone_weight = policy.get("phone_weight", 0.)
+    if not 0 <= phone_weight <= 10 or (phone_weight and excitation != "candidate"):
+        raise ValueError("A bounded phone loss requires differentiable native excitation")
+    if bool(phone_weight) != bool(args.phone_manifest and args.phone_manifest_sha256):
+        raise ValueError("Phone supervision requires an independent pinned phone teacher")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -265,6 +273,13 @@ def run(args):
         prepare_native_source(core.hift)
         render = render_native_source
     content = load_content(args, engine.dev) if args.content_plan is not None else None
+    phones = None
+    if phone_weight:
+        phone_manifest = read_pinned(args.phone_manifest, args.phone_manifest_sha256)
+        if phone_manifest["repository"] != "OpenPronounce/wav2vec2-base-phones-en":
+            raise ValueError("Use the independent acoustic phone teacher for waveform supervision")
+        phones = phone_teacher(args.phone_manifest, phone_manifest).to(engine.dev)
+        phone_stride, phone_field = convolution_clock(phones.config.conv_kernel, phones.config.conv_stride)
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     groups = defaultdict(list)
@@ -287,6 +302,13 @@ def run(args):
             take.example.evidence["content_onset_frames"] = int(frames.sum())
             if frames.any():
                 take.content = frames, reference[..., frames, :].contiguous()
+        if phones is not None and len(take.intervals):
+            with torch.no_grad():
+                reference = posterior(phones, take.example.stock)
+                frames = word_phone_mask(len(reference), take.intervals, phone_stride, phone_field)
+                if frames.any():
+                    take.phones = frames, reference[frames]
+                take.example.evidence["protected_phone_frames"] = int(frames.sum())
         label = item["cue"] if take.example.projector is not None else "preserve"
         groups[label].append(take)
         print(f"prepared {index}/{len(sources)}", flush=True)
@@ -314,6 +336,7 @@ def run(args):
     remaining = []
     cycle = []
     pitch_gradient_pin = None
+    phone_gradient_pin = None
     voiced_threshold = float(core.hift.m_source.l_sin_gen.voiced_threshold) if pitch_weight else None
     for step in range(1, policy["updates"] + 1):
         if policy.get("cover_optimizer"):
@@ -384,6 +407,23 @@ def run(args):
             estimate = content.features(audio[None])[..., frames, :]
             content_loss = distance(estimate, reference)
             loss = loss + content.weight * content_loss
+        phone_loss = None
+        if take.phones is not None:
+            frames, stock_phones = take.phones
+            estimate = posterior(phones, audio)[frames]
+            phone_loss = retention_kl(estimate, stock_phones)
+            if phone_gradient_pin is None and float(phone_loss.detach()) > 0:
+                gradient = torch.autograd.grad(phone_loss, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradient if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("Phone protection must yield a finite native projection gradient")
+                evidence = args.out / "phone-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step,
+                                      "phone_kl": float(phone_loss.detach()), "gradient_norm": norm,
+                                      "protected_frames": len(stock_phones)})
+                phone_gradient_pin = digest(evidence)
+                del gradient
+            loss = loss + phone_weight * phone_loss
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite lexical waveform objective")
         loss.backward()
@@ -394,7 +434,8 @@ def run(args):
                       None if onset is None else float(onset.detach()),
                       None if content_loss is None else float(content_loss.detach()),
                       None if source_error is None else float(source_error.detach()),
-                      None if pitch_error is None else float(pitch_error.detach())))
+                      None if pitch_error is None else float(pitch_error.detach()),
+                      None if phone_loss is None else float(phone_loss.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
@@ -406,16 +447,21 @@ def run(args):
             mean_source = sum(source_losses) / len(source_losses) if source_losses else None
             pitch_losses = [row[7] for row in cycle if row[7] is not None]
             mean_pitch = sum(pitch_losses) / len(pitch_losses) if pitch_losses else None
+            phone_losses = [row[8] for row in cycle if row[8] is not None]
+            mean_phone = sum(phone_losses) / len(phone_losses) if phone_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
                   f"pulse_delta_db {pulse_delta} onset_error {mean_onset} "
                   f"content_error {mean_content} "
                   f"{f'source_error {mean_source} ' if source_weight else ''}"
-                  f"{f'pitch_error {mean_pitch} ' if pitch_weight else ''}peak_reserved_mib {peak}", flush=True)
+                  f"{f'pitch_error {mean_pitch} ' if pitch_weight else ''}"
+                  f"{f'phone_kl {mean_phone} ' if phone_weight else ''}peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     if pitch_weight and pitch_gradient_pin is None:
         raise ValueError("Pitch supervision did not record a native projection gradient")
+    if phone_weight and phone_gradient_pin is None:
+        raise ValueError("Phone supervision did not record a native projection gradient")
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
     write_json(args.out / "fit.json", {
@@ -431,6 +477,8 @@ def run(args):
         "content_plan_sha256": args.content_plan_sha256,
         **({"source_weight": source_weight} if source_weight else {}),
         **({"pitch_weight": pitch_weight, "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
+        **({"phone_weight": phone_weight, "phone_manifest_sha256": args.phone_manifest_sha256,
+            "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })
@@ -445,8 +493,9 @@ if __name__ == "__main__":
                  "seed-selection-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
-    for name in ("additional-root", "content-plan", "content-encoder"):
+    for name in ("additional-root", "content-plan", "content-encoder", "phone-manifest"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--additional-target-sha256")
     parser.add_argument("--content-plan-sha256")
+    parser.add_argument("--phone-manifest-sha256")
     run(parser.parse_args())

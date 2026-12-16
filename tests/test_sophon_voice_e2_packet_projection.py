@@ -14,6 +14,7 @@ from fit_e2_packet_projection import fold_regression
 from fit_word_laugh_spectrum import HOP
 from native_hift_replay import DecodeWindow
 from native_hift_source import excitation_terms, protected_pitch_error, protected_pitch_weights
+from native_phone_supervision import retention_kl, word_phone_mask
 from replay_e2_packet_projection import install_projection
 
 
@@ -147,6 +148,20 @@ def test_pitch_guard_respects_emitted_frame_fractions_and_unvoiced_threshold():
     error.backward()
     torch.testing.assert_close(error, torch.tensor(.215))
     torch.testing.assert_close(estimate.grad, torch.tensor([[.05, .06, 0.]]))
+
+
+def test_phone_guard_preserves_posteriors_only_on_independent_word_frames():
+    mask = word_phone_mask(4, torch.tensor([[300, 780], [1259, 1260]]), 320, 400)
+    assert torch.equal(mask, torch.tensor([False, True, True, False]))
+    stock = torch.tensor([[4., 0., -1.], [-1., 4., 0.], [4., -1., 0.], [1., 0., 0.]])
+    target = stock[mask].log_softmax(dim=-1)
+    torch.testing.assert_close(retention_kl(target, target), torch.tensor(0.))
+    altered = stock.flip(-1).requires_grad_()
+    loss = retention_kl(altered[mask].log_softmax(dim=-1), target)
+    loss.backward()
+    assert float(loss.detach()) > 0
+    assert altered.grad.isfinite().all()
+    assert torch.equal(altered.grad.abs().sum(dim=-1) > 0, mask)
 
 
 def test_edge_projection_applies_only_at_the_trailing_frames_of_full_packets():

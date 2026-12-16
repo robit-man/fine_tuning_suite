@@ -97,6 +97,18 @@ def load_emitted(entry, label_root, parent_pin, registration_pin, native_identit
 
 def fit(args):
     labels = read_pinned(args.labels, args.labels_sha256)
+    hybrids = {}
+    if args.component_targets is not None:
+        targets = read_pinned(args.component_targets, args.component_targets_sha256)
+        if targets["labels_sha256"] != args.labels_sha256:
+            raise ValueError("The hybrid targets use a different set of emitted anchors")
+        for row in targets["rows"]:
+            key = row["cohort"], row["id"], row["grade"]
+            if key in hybrids or row["arm"] not in ("stock_codes", "stock_residual") or row["edits"] != [0, 0]:
+                raise ValueError("Require unique word-exact component targets")
+            hybrids[key] = row
+        if not hybrids:
+            raise ValueError("The component manifest admits no fitting grades")
     parent = read_pinned(args.parent / "summary.json", labels["parent_fit_sha256"])
     weights = args.parent / "conditions.safetensors"
     if digest(weights) != parent["checkpoint_sha256"]:
@@ -159,6 +171,7 @@ def fit(args):
         repairs.append(("code", grade, sample, None))
 
     emitted = []
+    hybrid_counts = Counter()
     prepared = {}
     for cohort, (endpoints, generated, capture, ctc, whisper) in assets.items():
         inputs = cohorts[cohort][1]
@@ -184,14 +197,28 @@ def fit(args):
                 stock_path = capture / f"{stock_id}.safetensors"
                 if digest(stock_path) != stock["latent_sha256"]:
                     raise ValueError("The emitted rehearsal uses different original text memory")
+                directed = generated[row["conditioned"]["id"]]
+                hybrid = hybrids.pop((cohort, identifier, row["grade"]), None)
+                component = {}
+                if hybrid is not None:
+                    if (hybrid["style"] != sample.style or hybrid["directed_latent_sha256"] != directed["latent_sha256"]
+                            or hybrid["stock_latent_sha256"] != stock["latent_sha256"]):
+                        raise ValueError("Hybrid rehearsal changed the stock or directed native frames")
+                    component = {
+                        "donor": stock, "expected_code_changes": hybrid["native_code_changes"],
+                        "component": "code" if hybrid["arm"] == "stock_codes" else "residual",
+                    }
+                    hybrid_counts[hybrid["arm"]] += 1
                 rehearsal = recorded_example(
-                    engine, core, capture, generated[row["conditioned"]["id"]], stock, stock_path,
-                    base, sample.style, (grade, 1.),
+                    engine, core, capture, directed, stock, stock_path, base, sample.style, (grade, 1.),
+                    **component,
                 )
             with torch.no_grad():
                 baseline_shift, _ = delivery_shift(engine, core, sample, base)
             emitted.append(("acoustic", grade, sample, (observed, target, mask, baseline_shift, rehearsal)))
             print(f"prepared {len(emitted)} {identifier} {row['grade']} cells={int(mask.sum())}", flush=True)
+    if hybrids:
+        raise ValueError(f"{len(hybrids)} registered hybrid grades did not reach the emitted training schedule")
     if not repairs or not emitted:
         raise ValueError("Require measured delivery anchors and verified generated-history repairs")
 
@@ -246,6 +273,8 @@ def fit(args):
         "code_repairs": len(repairs), "emitted_grades": len(emitted),
         "generated_guard_weight": args.generated_guard_weight,
         "generated_rehearsals": sum(item[3][4] is not None for item in emitted),
+        **({"component_targets_sha256": args.component_targets_sha256, "component_rehearsals": dict(hybrid_counts)}
+           if args.component_targets is not None else {}),
         "emitted_cells": sum(int(item[3][2].sum()) for item in emitted), "updates": results,
         "peak_mib": torch.cuda.max_memory_reserved() / 1024**2,
     })
@@ -259,7 +288,12 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
     parser.add_argument("--generated-guard-weight", type=float, default=0.)
+    parser.add_argument("--component-targets", type=Path)
+    parser.add_argument("--component-targets-sha256")
     args = parser.parse_args()
     if not np.isfinite(args.generated_guard_weight) or args.generated_guard_weight < 0.:
         parser.error("--generated-guard-weight must be finite and nonnegative")
+    if bool(args.component_targets) != bool(args.component_targets_sha256) or (
+            args.component_targets and not args.generated_guard_weight):
+        parser.error("Component targets need a digest and a positive --generated-guard-weight")
     fit(args)

@@ -156,6 +156,69 @@ def score(root, clocks, out, scale_path, scale_pin):
     })
 
 
+def preferred_hybrid(row):
+    if row["common_cells"] < 8:
+        return None
+    stock, directed = (row["arms"].get(arm, {}) for arm in ("stock", "directed"))
+    if directed.get("signed_projection") is None:
+        return None
+    choices = []
+    for arm in ("stock_codes", "stock_residual"):
+        result = row["arms"][arm]
+        if (row["edits"][arm] == [0, 0] and result["signed_projection"] > max(0., directed["signed_projection"])
+                and result["mean_absolute_scaled_error"] < min(stock["mean_absolute_scaled_error"],
+                                                               directed["mean_absolute_scaled_error"])):
+            choices.append(arm)
+    return min(choices, key=lambda arm: row["arms"][arm]["mean_absolute_scaled_error"], default=None)
+
+
+def targets(root, labels_path, labels_pin, score_pins, out):
+    labels = read_pinned(labels_path, labels_pin)
+    scores = {}
+    selected = []
+    for cohort, score_pin in zip(("original", "additional"), score_pins, strict=True):
+        directory = root / cohort
+        probe, pin, grid, cases, _ = inputs(directory)
+        measured = read_pinned(directory / "factorial-score.json", score_pin)
+        source = next(row for row in labels["emitted_acoustic_sources"] if row["cohort"] == cohort)
+        endpoints = read_pinned(Path(source["path"]), source["sha256"])
+        acoustic = {(row["id"], row["grade"]): row for row in endpoints["rows"]}
+        if (pin != measured["probe_sha256"] or grid["grading_fit_sha256"] != labels["parent_fit_sha256"]
+                or endpoints["registration_sha256"] != grid["plan_sha256"]
+                or endpoints["score_sha256"] != grid["score_sha256"]):
+            raise ValueError("Hybrid targets must bind the fitting-only replay and existing emitted grades")
+        emitted = {row["script"]: row for row in probe["rows"]}
+        if len(measured["rows"]) != len(emitted):
+            raise ValueError("A registered factorial replay lacks a measurement")
+        capture = read_pinned(directory / "fitting/summary.json", grid["capture_sha256"])
+        takes = {take["id"]: take for take in capture["rows"]}
+        for row in measured["rows"]:
+            key, grade = row["id"], row["grade"]
+            replay = emitted.pop(f"{key}-{grade}")
+            arm = preferred_hybrid(row)
+            if arm is None or (key, grade) not in acoustic:
+                continue
+            endpoint = acoustic[key, grade]
+            original, stock = (takes[replay[field]] for field in ("script", "retained"))
+            pcm = replay["arms"]["code" if arm == "stock_codes" else "residual"]
+            waveform = directory / "codec-probe" / pcm["file"]
+            if (row["style"] != cases[key]["style"] or row["edits"]["directed"] != [0, 0]
+                    or endpoint["stock"]["sha256"] != stock["waveform_sha256"]
+                    or endpoint["conditioned"]["sha256"] != original["waveform_sha256"]
+                    or digest(waveform) != pcm["sha256"]):
+                raise ValueError("Hybrid labels must preserve verified original waveform and grade identities")
+            selected.append({
+                "cohort": cohort, "id": key, "grade": grade, "style": row["style"], "arm": arm,
+                "directed_latent_sha256": original["latent_sha256"], "stock_latent_sha256": stock["latent_sha256"],
+                "native_code_changes": replay["different_codes"], "common_cells": row["common_cells"],
+                "measures": row["arms"], "edits": row["edits"][arm], "waveform_sha256": pcm["sha256"],
+            })
+        scores[cohort] = {"score_sha256": score_pin, "probe_sha256": pin, "matched": len(probe["rows"]),
+                          "registered": grid["conditioned_takes"]}
+    write_json(out, {"scope": "Fitting-only word-exact hybrid directions improving both shared acoustic measures",
+                     "labels_sha256": labels_pin, "minimum_common_cells": 8, "sources": scores, "rows": selected})
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
@@ -166,8 +229,15 @@ if __name__ == "__main__":
     for name in ("clocks", "out", "scale"):
         evaluate.add_argument(f"--{name}", type=Path, required=True)
     evaluate.add_argument("--scale-sha256", required=True)
+    choose = mode.add_parser("targets")
+    for name in ("labels", "out"):
+        choose.add_argument(f"--{name}", type=Path, required=True)
+    choose.add_argument("--labels-sha256", required=True)
+    choose.add_argument("--score-sha256", nargs=2, required=True, metavar=("ORIGINAL", "ADDITIONAL"))
     args = parser.parse_args()
     if args.mode == "catalog":
         catalog(args.root, args.out)
-    else:
+    elif args.mode == "score":
         score(args.root, args.clocks, args.out, args.scale, args.scale_sha256)
+    else:
+        targets(args.root, args.labels, args.labels_sha256, args.score_sha256, args.out)

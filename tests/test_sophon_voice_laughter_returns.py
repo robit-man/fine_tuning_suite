@@ -163,6 +163,45 @@ def test_stock_factorial_compares_each_arm_on_common_acoustic_cells(monkeypatch)
     assert result["arms"]["stock_residual"]["signed_projection"] == .25
 
 
+def test_stock_factorial_hybrid_requires_two_acoustic_gains_and_word_retention():
+    from score_graded_stock_factorial import preferred_hybrid
+
+    arms = {arm: {"signed_projection": projection, "mean_absolute_scaled_error": error}
+            for arm, projection, error in (("stock", 0., .9), ("directed", .1, .8),
+                                          ("stock_codes", .2, .6), ("stock_residual", .3, .7))}
+    row = {"common_cells": 12, "arms": arms, "edits": {"stock_codes": [0, 1], "stock_residual": [0, 0]}}
+    assert preferred_hybrid(row) == "stock_residual"
+    row["edits"]["stock_codes"] = [0, 0]
+    assert preferred_hybrid(row) == "stock_codes"
+    arms["stock_codes"]["signed_projection"] = .05
+    arms["stock_residual"]["mean_absolute_scaled_error"] = .81
+    assert preferred_hybrid(row) is None
+
+
+def test_generated_residual_rehearsal_keeps_timing_and_gradients(monkeypatch):
+    import fit_graded_lexical_rehearsal as rehearsal
+
+    frames = torch.zeros((3, 1))
+    logits = torch.zeros((1, 2))
+    timing = torch.zeros(1)
+
+    def forecast(engine, core, frames, memory, clock, condition, *, training):
+        return frames + condition, timing, timing
+
+    monkeypatch.setattr(rehearsal, "predicted_frames", forecast)
+    monkeypatch.setattr(rehearsal, "emit", lambda adapter, frames, count: (logits, None, frames))
+    core = SimpleNamespace(m2=lambda values: (None, None, values))
+    example = rehearsal.GeneratedExample(
+        "fixture", "breath", (0, 1.), frames, frames, None, {}, (frames, timing, timing),
+        logits.log_softmax(-1), frames, None, None, [],
+        [(0, 3, slice(0, 3), torch.tensor([True, False, True]), torch.ones((2, 1)))],
+    )
+    condition = torch.zeros(1, requires_grad=True)
+    loss, _ = rehearsal.lexical_loss(None, core, example, condition)
+    loss.backward()
+    torch.testing.assert_close(condition.grad, torch.tensor([-.5]))
+
+
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
     source = SimpleNamespace(_abs=[(None, None, True, 0)])
     fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))

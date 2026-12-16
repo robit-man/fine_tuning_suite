@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1421,
+  "revision": 1422,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4618,16 +4618,34 @@
     {
       "id": "parity-eleven-provider-generated-guard-fit",
       "title": "Fit delivery controls with word retention on generated speech",
-      "status": "planned",
-      "estimate_minutes": 12,
-      "note": "Repeat the emitted acoustic and verified code-repair fit from its sealed starting conditions. Add a lexical, residual and timing preservation term at every clean generated grade while keeping measured acoustic targets active."
+      "status": "done",
+      "note": "Completed 174 updates with acoustic targets, four fixed code repairs and retention on 83 clean generated grades. The fit scope released and the checkpoint bytes are sealed."
     },
     {
       "id": "parity-eleven-provider-generated-guard-check",
       "title": "Measure the word and strength effects of generated speech retention",
+      "status": "failed",
+      "note": "Both clocks and Chromium verified all 68 recordings and 17 zero controls. Versus the emitted repair pilot on common acoustic cells, ordered steps rose from 14 to 18 of 34 and additional word checks fell from 11 to eight. Seven of eight remaining regressions occur at the supplemental strong condition."
+    },
+    {
+      "id": "parity-eleven-provider-hybrid-targets",
+      "title": "Register word-exact decoder component targets",
+      "status": "done",
+      "note": "Nine of 94 same-timeline grades have a validated alternative on the existing fitting inputs. Six favor stock hard codes and three favor the stock continuous residual. Both clocks kept all words and both acoustic measures improved on 186 shared cells."
+    },
+    {
+      "id": "parity-eleven-provider-hybrid-distillation-fit",
+      "title": "Fit from expression-preserving speech component targets",
       "status": "planned",
       "estimate_minutes": 10,
-      "note": "Replay the same development comparisons and apply both registered word clocks on all takes. Compare against the parent and emitted repair fit on common acoustically measured cells and verified zero controls."
+      "note": "Repeat the guarded run from the same conditions. Use the verified decoder component targets on nine clean grades and retain the original objective and schedule elsewhere."
+    },
+    {
+      "id": "parity-eleven-provider-hybrid-distillation-check",
+      "title": "Verify component supervision on fresh native speech",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Replay both development cohorts using the same 68 recording definitions and two clocks. Compare directly with the generated-history guard and the original expanded fit on the shared acoustic cells."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -59,6 +59,7 @@ class GeneratedExample:
     labels: torch.Tensor | None
     rejected_codes: torch.Tensor | None
     windows: list
+    residual_windows: list
 
 
 def capture_assets(root, capture_sha):
@@ -127,7 +128,7 @@ def generated_example(args, engine, core, controls, styles, plan, previous, sour
 
 @torch.no_grad()
 def recorded_example(engine, core, capture, take, original, original_path, base, style, setting, *,
-                     donor=None, expected_code_changes=None):
+                     donor=None, expected_code_changes=None, component="code"):
     clock = take["text_alignment"]
     if any(clock[key] != original["text_alignment"][key] for key in
            ("token_ids", "register", "text_context_length")):
@@ -144,10 +145,11 @@ def recorded_example(engine, core, capture, take, original, original_path, base,
     logits, _, detail = emit(core.m2, frames, native)
     labels, rejected = None, None
     windows = []
+    residual_windows = []
     if donor is not None:
         if (not donor["native_replay_exact"] or any(take[key] != donor[key] for key in
                 ("text_alignment", "native_adapter_plans", "native_decoder_batches", "replay_samples"))):
-            raise ValueError("Code donor and failing take must share the exact original clock")
+            raise ValueError("A component donor must share the exact original clock")
         donor_path = capture / f"{donor['id']}.safetensors"
         if digest(donor_path) != donor["latent_sha256"]:
             raise ValueError("Retained code donor frame source changed")
@@ -155,31 +157,47 @@ def recorded_example(engine, core, capture, take, original, original_path, base,
         schedule = take["native_adapter_plans"]
         clean = components(core.m2, donor_frames, schedule)
         failed = components(core.m2, frames, schedule)
-        labels = native_codes(engine, donor, clean)
-        rejected = native_codes(engine, take, failed)
-        if len(labels) != len(logits) or int((labels != rejected).sum()) != expected_code_changes:
+        preferred_codes = native_codes(engine, donor, clean)
+        original_codes = native_codes(engine, take, failed)
+        if len(preferred_codes) != len(logits) or int((preferred_codes != original_codes).sum()) != expected_code_changes:
             raise ValueError("Exact native code differences disagree with the registered diagnostic")
-        for window, positive, negative in zip(schedule, clean, failed, strict=True):
-            preferred, wrong = positive[0][0], negative[0][0]
-            altered = contributing_code_mask(engine, core.m2.pla, window, preferred.device) & (preferred != wrong)
-            if altered.any():
-                windows.append((window[0], window[1], altered, preferred[altered], wrong[altered]))
-        if not windows:
-            raise ValueError("The code rescue has no changed position in its native projection context")
+        if component == "code":
+            labels, rejected = preferred_codes, original_codes
+            for window, positive, negative in zip(schedule, clean, failed, strict=True):
+                preferred, wrong = positive[0][0], negative[0][0]
+                altered = contributing_code_mask(engine, core.m2.pla, window, preferred.device) & (preferred != wrong)
+                if altered.any():
+                    windows.append((window[0], window[1], altered, preferred[altered], wrong[altered]))
+            if not windows:
+                raise ValueError("The code rescue has no changed position in its native projection context")
+        elif component == "residual":
+            for (start, stop, first, last), (_, _, target) in zip(schedule, clean, strict=True):
+                local = slice(8 * (first - start), 8 * (last - start))
+                keep = engine.keep65(4 * first, 4 * (last - first))
+                residual_windows.append((start, stop, local, keep, target[0, local][keep]))
+        else:
+            raise ValueError(f"Unknown decoder component {component}")
     return GeneratedExample(take["id"], style, setting, frames, memory["text_memory"], voice,
-                            clock, ref, logits.log_softmax(-1), detail, labels, rejected, windows)
+                            clock, ref, logits.log_softmax(-1), detail, labels, rejected, windows, residual_windows)
 
 
 def lexical_loss(engine, core, example, condition):
-    forecast, advance, stop = predicted_frames(
+    forecast, advance, stop_logits = predicted_frames(
         engine, core, example.frames, example.memory, example.clock, cond_with_voice(condition, example.voice),
         training=True
     )
     baseline, advance_base, stop_base = example.reference
     frames = example.frames + (forecast - baseline)
     logits, _, detail = emit(core.m2, frames, len(example.code_logits))
-    expression = F.smooth_l1_loss(detail, example.detail)
-    timing = F.smooth_l1_loss(advance, advance_base) + F.smooth_l1_loss(stop, stop_base)
+    if example.residual_windows:
+        losses = []
+        for window_start, window_end, local, keep, target in example.residual_windows:
+            _, _, residual = core.m2(frames[None, window_start:window_end].float())
+            losses.append(F.smooth_l1_loss(residual[0, local][keep], target, reduction="none"))
+        expression = torch.cat(losses).mean()
+    else:
+        expression = F.smooth_l1_loss(detail, example.detail)
+    timing = F.smooth_l1_loss(advance, advance_base) + F.smooth_l1_loss(stop_logits, stop_base)
     lexical = logits.new_zeros(())
     keep = torch.ones(len(logits), device=logits.device, dtype=torch.bool)
     if example.labels is not None:

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1430,
+  "revision": 1434,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4716,6 +4716,26 @@
       "title": "Measure graded delivery on the frozen direct-speech development cohorts",
       "status": "failed",
       "note": "All 68 held replays and three recognizers completed. Ordering rose from 18/34 to 19/34 against a gate of 26. The original cohort ordered 8/14 steps with exact words on both primary clocks. The supplemental script accounted for all 15 checks with added edits across 13 recordings with identical stock timing. Parakeet corroborated none of those 13. Both stock and all 17 zero controls remained exact."
+    },
+    {
+      "id": "parity-eleven-provider-held-decoder-attribution",
+      "title": "Locate expression and word changes in the original decoder components",
+      "status": "done",
+      "note": "Verified both original controls for 27 matched pairs and retained seven changed timelines in the denominator. Both word clocks scored all 54 new WAVs. The stock-code swap recovered 10 of 13 originally flagged recordings and added nine Whisper checks across all pairs. The stock-residual swap recovered five. Chromium decoded all 108 original-level report tracks."
+    },
+    {
+      "id": "parity-eleven-provider-residual-gain-fit",
+      "title": "Train expression gains through the continuous native decoder residual",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Use the existing disjoint fitting scripts and independently timed provider pitch and periodicity changes. Learn bounded per-grade residual gains through the original decoder and protect original speech attacks. Keep the Talker cursor and hard-code inputs frozen."
+    },
+    {
+      "id": "parity-eleven-provider-residual-gain-check",
+      "title": "Test graded continuous residual control on frozen held speech",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "note": "Keep the recorded stock Talker frames and hard codes in all arms. Render and exactly replay 68 held waveforms through the original decoder. Run both registered word clocks and compare strength ordering, coverage and provider endpoints with the previous expression checkpoint."
     },
     {
       "id": "parity-eleven-delivery-labels",

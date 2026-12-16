@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 7,
+  "revision": 8,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -49,14 +49,14 @@
     {
       "id": "orin-cuda-132-startup",
       "title": "Verify the JetPack 7 Orin CUDA voice environment",
-      "status": "active",
-      "note": "On Egg at 192.168.1.42 the old service is inactive and disabled. The operator approved raising the recovery user.slice cap from 3 GiB to 24 GiB. The clean CUDA 13.2 environment passed real Torch and TorchAudio probes. The original Talker produced PCM in a scoped service with zero OOM events. The 0.4.42 preview reached microphone readiness with the cached pinned GPU backplane and 4,096-token context. The clean llama.cpp build and normal installer activation remain open."
+      "status": "done",
+      "note": "Phosphor Harness 0.4.42 is public npm latest and the verified archive is installed on Egg at 192.168.1.42. The operator approved raising the recovery user.slice cap from 3 GiB to 24 GiB. The fresh CUDA 13.2 and native build passed, and the installed service is enabled after readiness with an automatic 32,768-token GPU context. The 4,096-token preview missed one recorded turn at the context limit. Measured ReSpeaker front-right calibration passed a physical acoustic replay, reaching the speaker stream in 16.337 seconds after commit with zero service OOM events. The updater recovered a live cached tarball 404 and verified the archive integrity."
     },
     {
       "id": "voice-context-on-egg",
       "title": "Verify direct spoken answers on the separate relay Egg",
       "status": "done",
-      "note": "The JetPack 6 relay Egg runs the byte-verified 0.4.41 archive. It selects the configured physical microphone channel before echo cancellation. The initial normal spoken question missed at recognition. Subsequent live turns reached the speaker, and the operator confirmed usable replies. The response receives only the transcript unless it requests available sound evidence."
+      "note": "The JetPack 6 relay Egg runs the byte-verified 0.4.42 runtime at an automatic 65,536-token GPU context. It selects the configured physical microphone channel before echo cancellation. On 0.4.41 the initial normal spoken question missed at recognition, then the operator confirmed usable live replies. Ordinary responses receive the transcript and can request available sound evidence."
     },
     {
       "id": "ornith-backbone-parity",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1389,
+  "revision": 1391,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6315,6 +6315,12 @@
       "status": "planned",
       "estimate_minutes": 7,
       "note": "The twenty previously registered scripts remain untouched. An eligible native-source calibration is required before held capture and review."
+    },
+    {
+      "id": "parity-voice-laughter-e2-expanded-cues",
+      "title": "Build fresh laughter and breathing data with independent timing",
+      "status": "done",
+      "note": "Verified 40 exact default-voice utterances, stock and preview mel pairs and both word clocks. The 30 optimizer takes contain 353 timed words and 11 supported stock pulse cues. The ten development calibration takes and the independent held panel are reserved."
     },
     {
       "id": "parity-native-e2-mel-combined",

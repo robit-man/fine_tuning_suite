@@ -214,8 +214,8 @@ def run(args):
     edge_frames = policy.get("edge_frames", 0)
     trained = ProjectionCorrection(original, initial, arm["strength"], edge_frames=edge_frames)
     core.dec.estimator.proj_out = trained
-    deltas = {name: value for name, value in trained.named_parameters() if value.requires_grad}
-    parameters = tuple(deltas.values())
+    projection_parameters = {name: value for name, value in trained.named_parameters() if value.requires_grad}
+    parameters = tuple(projection_parameters.values())
     starting = tuple(value.detach().clone() for value in parameters)
     optimizer = torch.optim.AdamW(parameters, lr=policy["lr"])
     random = Random(policy["seed"])
@@ -247,8 +247,8 @@ def run(args):
                       None if pulse is None else float(pulse) - take.example.reference_pulse,
                       None if onset is None else float(onset.detach())))
         if step % 5 == 0 or step == policy["updates"]:
-            deltas = [row[3] for row in cycle if row[3] is not None]
-            pulse_delta = sum(deltas) / len(deltas) if deltas else None
+            pulse_deltas = [row[3] for row in cycle if row[3] is not None]
+            pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
             onsets = [row[4] for row in cycle if row[4] is not None]
             mean_onset = sum(onsets) / len(onsets) if onsets else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
@@ -257,7 +257,7 @@ def run(args):
                   f"pulse_delta_db {pulse_delta} onset_error {mean_onset} peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     out = args.out / "projection.safetensors"
-    save_file({name: value.detach().cpu() for name, value in deltas.items()}, out)
+    save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
     write_json(args.out / "fit.json", {
         "scope": "Native two-step E2 velocity projection trained through HiFT with protected words",
         "hift_excitation": excitation,

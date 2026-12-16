@@ -1552,6 +1552,12 @@ Retain the shared low-band E2 projection and train a separate low-band term with
 
 The optimizer panel has 593 independently supported word starts across all 16 packet positions. There are 222 starts in the final six frames, including 32 with at most 60 ms of agreement between the clocks. The two recognizers and the pulse, level and timing thresholds remain the same. [Optimizer anchor coverage](/eval/fine-tuning-suite/sophon-voice/receipts/e2-position-fit.d1K0uK/anchor-position-coverage.json)
 
+The first run reached 100 updates and released its GPU. The pulse logger overwrote the name used by the checkpoint writer and the process exited before saving weights. The retry uses the same frozen inputs, initialization and policy. The original failure and lease receipt remain available. [First attempt log](/eval/fine-tuning-suite/sophon-voice/receipts/e2-position-fit.d1K0uK/first-attempt/fit.log)
+
+### Expand the development cue panel
+
+Register 40 distinct utterances covering opening laughter, laughter on words, closing laughter, inhalation and plain speech. Preserve six optimization and two calibration scripts per category. The native default-voice capture reproduced all 40 original WAVs sample for sample. Archive their exact stock and 160 ms preview mel pairs with both word clocks. The 30 fitting recordings supplied 353 independently timed words and 11 cue windows with two complete packets and at least 3 dB of stock modulation. The ten calibration recordings contained 118 timed words and four such cue windows. They remain outside fitting, along with the original 20 held scripts. [Verified training data](/eval/fine-tuning-suite/sophon-voice/receipts/e2-expanded-cues.CHJVJu/training-readiness.json) · [Label inventory and exclusions](/eval/fine-tuning-suite/sophon-voice/receipts/e2-expanded-cues.CHJVJu/script-exclusion.json)
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

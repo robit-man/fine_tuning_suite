@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1420,
+  "revision": 1421,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4451,7 +4451,7 @@
       "id": "parity-matched-provider-word-diagnostics",
       "title": "Measure word fidelity and timing on matched provider recordings",
       "status": "done",
-      "note": "Both frozen word clocks scored all 360 Sarah comparison tracks. Across 1132 words, CTC counted 254 archived Phosphor edits, 89 Eleven v4 edits and 82 Turbo edits. Whisper counted 191, 12 and 12. Forty archived Phosphor replies changed the requested words upstream and accounted for 170 Whisper edits. On the 80 exact-text replies Whisper counted 21 edits."
+      "note": "Both frozen word clocks scored 120 scripts on four archived routes. Across 1132 words, CTC edits were 93 for direct neutral Phosphor, 254 for queued Phosphor, 89 for Sarah Eleven v4 and 82 for Sarah Turbo. Whisper edits were 39, 191, 12 and 12. On the 80 exact queued replies, direct neutral CTC and Whisper made 42 and 17 edits and queued made 45 and 21. The neutral direct and queued recordings came from separate captures."
     },
     {
       "id": "parity-matched-provider-input-repair",

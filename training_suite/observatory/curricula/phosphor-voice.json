@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1437,
+  "revision": 1439,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4738,16 +4738,14 @@
     {
       "id": "parity-eleven-provider-native-source-ordinal-fit",
       "title": "Refine adjacent strength through native excitation with phone protection",
-      "status": "planned",
-      "estimate_minutes": 14,
-      "note": "Warm start from verified residual gains, verify original source PCM on fitting scripts, and train both adjacent strength steps. Protect the original acoustic phone distribution using an independent frozen teacher on timed words. The original Talker frames and hard codes remain fixed during this component fit."
+      "status": "done",
+      "note": "Verified regenerated stock PCM on 69 training cases and completed 276 updates through native excitation and independently timed phone supervision. Peak PyTorch reservation was 6428 MiB. The broker verified release."
     },
     {
       "id": "parity-eleven-provider-native-source-ordinal-check",
       "title": "Check native-source residual refinement on the frozen development scripts",
-      "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Score the same 68 held waveforms on both original word clocks. Keep the stock and exact zero controls, common-cell support, both endpoint errors and 26/34 required ordered steps. The fitting scripts and reference sources remain fixed."
+      "status": "failed",
+      "note": "All 68 held waveforms reproduced exactly. Ordering fell from 18/34 to 16/34 against 26 required and word checks with added edits rose from 13 to 17. Parakeet found no added edits relative to stock on the same WAVs. Both endpoint losses rose over 370 common cells. The strong packet-step ratio improved. The 22–85 Hz prominence remained elevated at both strengths."
     },
     {
       "id": "parity-eleven-delivery-labels",

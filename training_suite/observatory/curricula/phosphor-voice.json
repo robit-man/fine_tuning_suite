@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1568,
+  "revision": 1569,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -7494,6 +7494,18 @@
       "status": "done",
       "estimate_minutes": 5,
       "note": "The relay Egg cached 14 Phosphor and 23 Phosphor-Prism voice files, including both copies of all four checkpoint assets. It upgraded to the byte-verified public 0.4.45 tarball through the regular updater. The next check refreshed both manifests with the explicit managed weights argument present. Both backends and microphone readiness passed. Timer enabled."
+    },
+    {
+      "id": "harness-voice-source-release",
+      "title": "Release selectable local voice sources in the Phosphor tray and API",
+      "status": "done",
+      "workflows": [
+        "phosphor-harness-voice-source-presets",
+        "phosphor-harness-voice-source-enrollment",
+        "phosphor-harness-voice-source-runtime",
+        "phosphor-harness-voice-source-package-qualification"
+      ],
+      "note": "Public Phosphor Harness 0.4.47 includes the default Phosphor voice, both Qwen Omni Adapters tray presets and custom clip import for local English speech. The installed portal verified authentication, both preset selections, clip enrollment and restoring the default. The standalone original Talker synthesized all five selections and returned byte-identical default PCM."
     },
     {
       "id": "deploy",

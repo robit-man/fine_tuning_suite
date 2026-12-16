@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1379,
+  "revision": 1380,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6224,8 +6224,14 @@
     {
       "id": "parity-voice-laughter-e2-packet-consistency",
       "title": "Train E2 to preserve acoustic output across packet boundaries",
+      "status": "failed",
+      "note": "Shifting the packet origin by 160 ms moved the low-band pulse by a median 140 ms across 14 strongly modulated cue windows with identical noise. Folded the learned projection into native E2. The 50 percent strength passed 15-script calibration at 1.32 dB reduction. On 15 new held scripts it reduced modulation by 1.20 dB across eight supported cues and passed cue loudness, with two added word-check regressions and one lost supported span."
+    },
+    {
+      "id": "parity-voice-laughter-e2-native-waveform-guard",
+      "title": "Fit native E2 packet consistency with a rendered speech guard",
       "status": "planned",
-      "note": "Pair estimates of the same acoustic frames at shifted packet origins with identical conditioning and noise. Fit boundary consistency at the E2 estimator while preserving original voiced timing and cue energy. Retain the waveform-trained correction as a separately qualified comparison and measure any new preview latency on the device."
+      "note": "Keep absolute-noise origin pairs and the native E2 output clock. Train the native weight update through stock-excitation HiFT with a loss on full protected lexical regions and 320 ms energy. Check a new held split before subjective or live qualification."
     },
     {
       "id": "parity-native-e2-mel-combined",

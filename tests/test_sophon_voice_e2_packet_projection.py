@@ -1,0 +1,61 @@
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+
+from capture_e2_packet_origins import packet_spans, trim_history
+from fit_e2_packet_projection import fold_regression
+from replay_e2_packet_projection import install_projection
+
+
+def test_staggered_e2_packets_cover_the_exact_same_absolute_frames():
+    regular = list(packet_spans(45, 0))
+    shifted = list(packet_spans(45, 8))
+    assert regular == [(0, 16), (16, 32), (32, 45)]
+    assert shifted == [(0, 8), (8, 24), (24, 40), (40, 45)]
+    for packets in (regular, shifted):
+        assert [index for start, stop in packets for index in range(start, stop)] == list(range(45))
+
+
+def test_trimmed_e2_history_preserves_absolute_feature_and_key_alignment():
+    class States(list):
+        pass
+
+    def portion(start, stop):
+        position = torch.arange(start, stop)
+        states = States([position.reshape(1, 1, -1)])
+        states.kv = [position.reshape(1, 1, 1, -1, 1)]
+        return states, position.reshape(1, 1, -1)
+
+    stream = SimpleNamespace(chunks=[portion(0, 8), *(portion(i, i + 16) for i in range(8, 200, 16)), portion(200, 204)])
+    trim_history(SimpleNamespace(SL=States), stream)
+    actual = torch.cat([features[0, 0] for _, features in stream.chunks])
+    keys = torch.cat([states.kv[0][0, 0, 0, :, 0] for states, _ in stream.chunks])
+    assert torch.equal(actual, torch.arange(12, 204))
+    assert torch.equal(keys, actual)
+
+
+def test_projection_regression_folds_to_the_original_layer_and_preserves_other_bands():
+    torch.manual_seed(5)
+    features = torch.randn(64, 5) * 2 + 4
+    correct_weight = torch.randn(2, 5) * .1
+    correct_bias = torch.tensor([.3, -.2])
+    target = features @ correct_weight.T + correct_bias
+    weight, bias = fold_regression(features, target, torch.linspace(.3, 1., len(features)), 1e-8)
+    torch.testing.assert_close(weight, correct_weight)
+    torch.testing.assert_close(bias, correct_bias)
+
+    projection = torch.nn.Linear(5, 4)
+    with torch.no_grad():
+        original = projection(features)
+        a, b = projection.weight.clone(), projection.bias.clone()
+        delta = {"weight_delta": weight, "bias_delta": bias}
+        install_projection(projection, a, b, delta, .5)
+        result = projection(features)
+        torch.testing.assert_close(result[:, :2], original[:, :2] + .5 * target)
+        assert torch.equal(result[:, 2:], original[:, 2:])
+        install_projection(projection, a, b, delta, 0.)
+        assert torch.equal(projection(features), original)

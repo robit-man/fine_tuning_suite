@@ -21,6 +21,8 @@ CURRENT_ARMS = tuple(f"current-{grade}" for grade in GRADES)
 ARMS = ("stock", *(f"reference-{grade}" for grade in GRADES), *CURRENT_ARMS)
 CALIBRATION_FAMILIES = ("mid-repair", "word-delta", "expanded")
 CALIBRATION_ARMS = tuple(f"{family}-{grade}" for family in CALIBRATION_FAMILIES for grade in GRADES)
+ANCHOR_FRACTIONS = (.20, .35, .50, .65, .80)
+ANCHOR_ARMS = tuple(f"high-{amount * 100:03.0f}" for amount in ANCHOR_FRACTIONS) + ("current-high",)
 
 
 def calibration_vectors(reference, current, repaired):
@@ -31,6 +33,11 @@ def calibration_vectors(reference, current, repaired):
         *(reference + .5 * repaired_delta),
         *(reference * reference.new_tensor([.8, 1.15, 1.4]).unsqueeze(-1)),
     ), strict=True))
+
+
+def anchored_vectors(high):
+    """Sample weaker conditions along the same cue direction as the fitted high setting."""
+    return dict(zip(ANCHOR_ARMS, (*(high * fraction for fraction in ANCHOR_FRACTIONS), high), strict=True))
 
 
 def read_conditions(record, root, plan, protected, width):
@@ -62,7 +69,7 @@ def run(args):
     arms = tuple(plan["arms"])
     current_only = bool(arms) and arms == tuple(arm for arm in CURRENT_ARMS if arm in arms)
     if (plan["cases"] != {"train": [row["id"] for row in cases]}
-            or (arms not in (ARMS, CALIBRATION_ARMS) and not current_only)
+            or (arms not in (ARMS, CALIBRATION_ARMS, ANCHOR_ARMS) and not current_only)
             or protected.intersection(plan["cases"]["train"])):
         raise ValueError("Generated rehearsal must cover only the full registered training split")
     if (source["voice_sha256"] != audit["conditioning"]["sha256"]
@@ -94,6 +101,8 @@ def run(args):
         script, style = row["id"], row["style"]
         if calibration:
             vectors = calibration_vectors(reference[style], current[style], repaired[style]).values()
+        elif arms == ANCHOR_ARMS:
+            vectors = anchored_vectors(current[style][-1]).values()
         elif current_only:
             vectors = (current[style][CURRENT_ARMS.index(arm)] for arm in arms)
         else:

@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
+from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_order import GradeKnots, human_endpoint_groups, onset_excess, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
@@ -55,6 +56,14 @@ def test_grade_curves_use_the_mask_common_to_every_arm():
     assert scored["candidate_endpoint_loss"] == [0., 0.]
     assert (scored["ordered_steps"], scored["registered_steps"]) == (3, 3)
     assert scored["eligible"]
+
+
+def test_anchored_order_does_not_award_missing_registered_measurements():
+    row = case(1.5)
+    row["arms"].update({name: row["arms"][grade] for name, grade in zip(BASELINE, ("low", "medium", "high"), strict=True)})
+    projections = fixed_projections([row], POLICY)
+    assert fixed_order(projections, BASELINE)[0] == [1, 1, 1]
+    assert fixed_order(projections, (BASELINE[0], "other-direction", BASELINE[2]))[0] == [1, 0, 0]
 
 
 def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():

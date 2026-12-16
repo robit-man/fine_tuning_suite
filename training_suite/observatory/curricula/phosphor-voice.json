@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1357,
+  "revision": 1360,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6064,6 +6064,30 @@
       "title": "Score the human-endpoint fit on the fixed protected voice panel",
       "status": "failed",
       "note": "42 native PCM replays and browser-verified WAVs. Forty matched guarded PCM. Both lexical checks and both endpoint checks passed on the fixed panel, with 160 of 164 acoustic cells supported. High endpoint loss improved from 0.2905 to 0.2788 against the guard. Strength ordering stayed at 10/21 against 16 required. Both GPU scopes released."
+    },
+    {
+      "id": "parity-voice-anchored-grade-capture",
+      "title": "Measure lower cue settings along the fitted high-strength direction",
+      "status": "done",
+      "note": "All 246 fitting recordings at five fractions and the high setting replayed exactly, with both word clocks sealed. Reused prior stock, low and medium controls. Thirty-eight high WAVs matched the earlier archive and three used new high conditions. GPU scope released."
+    },
+    {
+      "id": "parity-voice-anchored-grade-fit",
+      "title": "Select the low and medium strength settings from emitted speech",
+      "status": "done",
+      "note": "Fit 21 shared schedules on fixed acoustic support. Keep fitted low and use 80% of high at medium. Order improves from 58/123 to 60/123, added word checks move from 20 to 17, and Whisper edits move from 46 to 43. All high vectors are exact."
+    },
+    {
+      "id": "parity-voice-anchored-grade-held",
+      "title": "Verify the fitted strength schedule on protected voice recordings",
+      "status": "failed",
+      "note": "42 exact native WAV and browser checks, with zero added word edits. On 160 shared cells, ordered steps rise from 10/21 to 12/21 and the middle transition rises from 1/7 to 4/7. Registered ordering is 11/21 and high endpoint misses on 162 cells. All high and low WAVs match the starting checkpoint. GPU scope released."
+    },
+    {
+      "id": "parity-voice-anchored-order-trial-held",
+      "title": "Measure the higher-order schedule against the original voice gates",
+      "status": "failed",
+      "note": "Frozen before any new protected score. All 42 exact native and browser checks passed. Word retention and both endpoints pass. Order fell from 10/21 to 9/21 despite 64/123 fitting steps. High and medium WAVs match the starting checkpoint. GPU scope released."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

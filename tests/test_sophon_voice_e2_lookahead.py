@@ -25,11 +25,23 @@ from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
+from replay_e2_native_cue_readouts import cue_mix
 from replay_e2_hift_phase import defer_hift
 from score_e2_hift_phase import phase_shift, tone
 import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
 from training_suite.training.sophon_voice.data import transcript_digest
+
+
+def test_cue_refinement_fades_on_the_causal_clock():
+    cue = torch.zeros(40, 1)
+    cue[10:25] = 1.
+    mixed = cue_mix(cue)
+    assert torch.count_nonzero(mixed[:10]) == 0
+    torch.testing.assert_close(mixed[10:18], torch.arange(1, 9) / 8)
+    assert mixed[24] == 1.
+    torch.testing.assert_close(mixed[25:33], torch.arange(7, -1, -1) / 8)
+    assert torch.count_nonzero(mixed[33:]) == 0
 
 
 def test_native_cue_clock_respects_dropped_codes_and_the_recorded_pcm():

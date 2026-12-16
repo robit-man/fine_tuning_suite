@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1521,
+  "revision": 1527,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5263,8 +5263,36 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-wave",
       "title": "Measure the acoustic effect of cue-conditioned detector errors in native PCM",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Reproduced 12 detector folds and rendered 630 original-level WAVs across 126 recordings. Cue conditioning improved median pulse reduction on 21 speech-laughter cues from 0.081 to 0.180 dB. Across all 53 measurable cues it fell from 0.853 to 0.592 dB. The broker verified release."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-words",
+      "title": "Verify words and timing in the native cue-detector comparison",
+      "status": "done",
+      "estimate_minutes": 6,
+      "note": "Both independent clocks scored all 504 candidate WAVs. The current, no-cue, cue-conditioned and protected-cue arms added 7, 4, 4 and 6 word checks and lost 4, 3, 2 and 2 timed words against exact stock. Chromium verified 210 original-level listening tracks."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-cue-refinement",
+      "title": "Replay cue-conditioned refinement while retaining the existing correction outside laughter spans",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "The causal blend reproduced 84 of 126 existing correction tracks byte for byte. Median native pulse reduction stayed 0.853 dB across 53 cues and rose from 0.081 to 0.185 dB across 21 speech-laughter cues. All 11 measurable speech-laughter cues in the newest archive improved. The replay GPU scope released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-cue-refinement-words",
+      "title": "Verify words retained by the cue refinement",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Scored 42 changed tracks and verified 84 byte-identical score reuses. The blend added one Whisper check and lost zero timed words on the changed cohort. It missed the zero-regression word gate. A third recognizer recovered the flagged word. Chromium verified all 72 listening tracks."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-waveform-preservation",
+      "title": "Fit cue-specific pulse correction with broadband word preservation",
       "status": "planned",
-      "note": "Compare the three trained readouts on omitted optimizer archives under the exact E2 and HiFT clocks. Measure protected PCM, words, timing and joins alongside pulse reduction. Retain the prospective holdout until choosing a candidate."
+      "note": "Fit the conditioned correction through the original HiFT path using the signed phase labels and broadband transient and phone supervision inside laughter spans. Compare pulse, words and timed spans on separate registration before opening a release panel."
     },
     {
       "id": "parity-eleven-delivery-labels",

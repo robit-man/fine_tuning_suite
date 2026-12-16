@@ -150,12 +150,18 @@ def fit_native_cue(args, corpus, teachers, policy, audited):
         candidate = train(training, policy["seed"], args.steps, args.interior_priority)
         protected = train(training, policy["seed"], args.steps, args.interior_priority,
                           cue_protection_priority=args.cue_protection_priority)
-        folds.append({"source": str(source), "interior_frames": int(validation[-1].sum()),
-                      "packet_history_control": evaluate(control, neutralize_cue(validation)),
-                      "native_cue_state": evaluate(candidate, validation),
-                      "protected_native_cue_state": evaluate(protected, validation)})
+        fold_dir = args.out / "folds" / f"{len(folds) + 1:02d}"
+        fold_dir.mkdir(parents=True, exist_ok=False)
+        fold = {"source": str(source), "interior_frames": int(validation[-1].sum()), "weights": {}}
+        for key, model, data in (("packet_history_control", control, neutralize_cue(validation)),
+                                 ("native_cue_state", candidate, validation),
+                                 ("protected_native_cue_state", protected, validation)):
+            path = fold_dir / f"{key}.safetensors"
+            save_file(model.state_dict(), path)
+            fold[key] = evaluate(model, data)
+            fold["weights"][key] = {"file": str(path.relative_to(args.out)), "sha256": digest(path)}
+        folds.append(fold)
         print(f"completed fold {len(folds)}/{len(sources)} {source.name}", flush=True)
-    args.out.mkdir(parents=True, exist_ok=False)
     all_data = join(list(sources.values()))
     for arm, data, protection in (("packet-history-control", neutralize_cue(all_data), 1.),
                                   ("native-cue-state", all_data, 1.),

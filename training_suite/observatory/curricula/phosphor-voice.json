@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1539,
+  "revision": 1542,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5367,8 +5367,22 @@
     {
       "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-cue-blank",
       "title": "Protect nonword cue frames in the join-protected decoder fit",
-      "status": "planned",
-      "note": "Full strength added a low-confidence vowel inside a closing laugh, 600 ms after the final supported word. Measure blank posterior retention on independently bounded optimizer cues, preserve signed pulse and fixed-join constraints, and keep the missed script outside fitting."
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "Completed all 90 matched updates using 1,816 cue blank frames on 33 optimizer recordings. The cue blank gradient reached the native decoder at update one. Peak reserved VRAM was 9,798 MiB. The broker confirmed release."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-cue-blank-calibration",
+      "title": "Calibrate cue blank retention against the signed pulse and PCM join gates",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Locked full strength under exact stock excitation. Median pulse fell 1.100 dB across six supported cues. Fixed join peak fell 0.221 dB and prominence 0.121 dB. No added word checks, lost timed spans, cue loudness or full-clip pulse regressions, or added step outliers. Half strength missed the 1 dB pulse minimum. Chromium verified all 60 WAVs and GPU released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-cue-blank-held",
+      "title": "Verify the locked cue blank projection on fresh scripts",
+      "status": "failed",
+      "note": "Full strength reduced pulse modulation on all ten measurable held cues, with a median of 0.826 dB against 1 dB required. Fixed joins and cue levels passed. One opening laugh added a Whisper check and lost two timed spans. Both recognizers scored all 60 nonzero and stock tracks. Chromium verified 90 original-level WAVs and both GPU scopes released."
     },
     {
       "id": "parity-eleven-provider-december-voice-checkpoint-publication",

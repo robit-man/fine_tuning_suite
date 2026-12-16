@@ -1,5 +1,6 @@
 """Frozen acoustic phone targets on the original PCM word clock."""
 
+import math
 from dataclasses import dataclass
 
 import torch
@@ -35,6 +36,17 @@ def word_phone_mask(frame_count, intervals, stride, receptive_field):
     centers = (2 * stride * torch.arange(frame_count, device=intervals.device) + receptive_field - 1) * 24000
     bounds = intervals * (2 * 16000)
     return ((centers >= bounds[:, :1]) & (centers < bounds[:, 1:])).any(dim=0)
+
+
+def cue_blank_mask(stock, window, word_intervals, stride, receptive_field, blank):
+    """Select confident stock blanks whose convolutional fields stay inside a cue and clear of words."""
+    start = torch.arange(len(stock), device=stock.device) * stride * 24000
+    stop = start + receptive_field * 24000
+    left = math.ceil(window[0] * 24000) * 16000
+    right = math.floor(window[1] * 24000) * 16000
+    word_bounds = word_intervals * 16000
+    overlaps_word = ((start < word_bounds[:, 1:]) & (stop > word_bounds[:, :1])).any(dim=0)
+    return (start >= left) & (stop <= right) & ~overlaps_word & (stock[:, blank].exp() >= .8)
 
 
 def retention_kl(predicted, target):

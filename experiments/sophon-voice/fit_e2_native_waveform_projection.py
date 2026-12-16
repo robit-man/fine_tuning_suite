@@ -29,9 +29,9 @@ from native_hift_source import (
     protected_pitch_weights,
     render_native_source,
 )
-from native_phone_supervision import phone_teacher, posterior, retention_kl, word_phone_mask
+from native_phone_supervision import cue_blank_mask, extra_phone_cost, phone_teacher, posterior, retention_kl, word_phone_mask
 from render_e2_packet_lookahead import projected_features
-from score_e2_packet_lookahead import SAMPLE_RATE, bounds
+from score_e2_packet_lookahead import SAMPLE_RATE, bounds, cue_bounds
 from training_suite.training.sophon_voice.data import transcript_digest
 
 
@@ -176,6 +176,7 @@ class GuardedTake:
     protected_source: torch.Tensor | None = None
     pitch: PitchGuard | None = None
     phones: tuple[torch.Tensor, torch.Tensor] | None = None
+    cue_blanks: tuple[torch.Tensor, torch.Tensor] | None = None
     signed_envelope: PacketEnvelopeTarget | None = None
     joins: JoinGuard | None = None
 
@@ -248,6 +249,11 @@ def run(args):
         raise ValueError("Use a bounded phone loss with the original differentiable vocoder")
     if bool(phone_weight) != bool(args.phone_manifest and args.phone_manifest_sha256):
         raise ValueError("Phone supervision requires an independent pinned phone teacher")
+    cue_blank_weight = policy.get("cue_blank_weight", 0.)
+    phone_tail_fraction = policy.get("phone_tail_fraction", .1)
+    if not 0 <= cue_blank_weight <= 10 or (
+            cue_blank_weight and (not phone_weight or not 0 < phone_tail_fraction <= 1)):
+        raise ValueError("Cue blank supervision requires bounded phone losses and a pinned phone teacher")
     envelope_weight = policy.get("signed_envelope_weight", 0.)
     if not 0 <= envelope_weight <= 10 or bool(envelope_weight) != bool(args.origin_plan and args.origin_plan_sha256):
         raise ValueError("Use a bounded signed-envelope loss with a pinned paired-origin plan")
@@ -332,6 +338,14 @@ def run(args):
                 if frames.any():
                     take.phones = frames, reference[frames]
                 take.example.evidence["protected_phone_frames"] = int(frames.sum())
+                if cue_blank_weight:
+                    window = cue_bounds(item, anchors, len(take.example.stock) / SAMPLE_RATE)
+                    if window is not None:
+                        blank = phones.config.pad_token_id
+                        cue_frames = cue_blank_mask(reference, window, take.intervals, phone_stride, phone_field, blank)
+                        if cue_frames.any():
+                            take.cue_blanks = cue_frames, reference
+                            take.example.evidence["protected_cue_blank_frames"] = int(cue_frames.sum())
         label = item["cue"] if take.example.projector is not None else "preserve"
         groups[label].append(take)
         print(f"prepared {index}/{len(sources)}", flush=True)
@@ -360,6 +374,7 @@ def run(args):
     cycle = []
     pitch_gradient_pin = None
     phone_gradient_pin = None
+    cue_blank_gradient_pin = None
     envelope_gradient_pin = None
     join_gradient_pin = None
     voiced_threshold = float(core.hift.m_source.l_sin_gen.voiced_threshold) if pitch_weight else None
@@ -433,10 +448,12 @@ def run(args):
             content_loss = distance(estimate, reference)
             loss = loss + content.weight * content_loss
         phone_loss = None
+        cue_blank_loss = None
+        if take.phones is not None or take.cue_blanks is not None:
+            phone_probs = posterior(phones, audio)
         if take.phones is not None:
             frames, stock_phones = take.phones
-            estimate = posterior(phones, audio)[frames]
-            phone_loss = retention_kl(estimate, stock_phones)
+            phone_loss = retention_kl(phone_probs[frames], stock_phones)
             if phone_gradient_pin is None and float(phone_loss.detach()) > 0:
                 gradient = torch.autograd.grad(phone_loss, parameters, retain_graph=True, allow_unused=True)
                 norm = sum(float(value.detach().square().sum()) for value in gradient if value is not None) ** .5
@@ -449,6 +466,21 @@ def run(args):
                 phone_gradient_pin = digest(evidence)
                 del gradient
             loss = loss + phone_weight * phone_loss
+        if take.cue_blanks is not None:
+            frames, stock_phones = take.cue_blanks
+            cue_blank_loss = extra_phone_cost(phone_probs, stock_phones, frames, phones.config.pad_token_id,
+                                              phone_tail_fraction)
+            if cue_blank_gradient_pin is None and float(cue_blank_loss.detach()) > 0:
+                gradients = torch.autograd.grad(cue_blank_loss, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradients if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("Cue blank protection must yield a finite native projection gradient")
+                evidence = args.out / "cue-blank-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step,
+                                      "gradient_norm": norm, "protected_frames": int(frames.sum())})
+                cue_blank_gradient_pin = digest(evidence)
+                del gradients
+            loss = loss + cue_blank_weight * cue_blank_loss
         if take.signed_envelope is not None:
             signed = signed_envelope_cost(mel[0], take.example.mel[0], take.signed_envelope)
             if envelope_gradient_pin is None:
@@ -488,7 +520,8 @@ def run(args):
                       None if source_error is None else float(source_error.detach()),
                       None if pitch_error is None else float(pitch_error.detach()),
                       None if phone_loss is None else float(phone_loss.detach()),
-                      None if join_loss is None else float(join_loss.detach())))
+                      None if join_loss is None else float(join_loss.detach()),
+                      None if cue_blank_loss is None else float(cue_blank_loss.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
@@ -504,6 +537,8 @@ def run(args):
             mean_phone = sum(phone_losses) / len(phone_losses) if phone_losses else None
             join_losses = [row[9] for row in cycle if row[9] is not None]
             mean_join = sum(join_losses) / len(join_losses) if join_losses else None
+            cue_blank_losses = [row[10] for row in cycle if row[10] is not None]
+            mean_cue_blank = sum(cue_blank_losses) / len(cue_blank_losses) if cue_blank_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
@@ -512,12 +547,15 @@ def run(args):
                   f"{f'source_error {mean_source} ' if source_weight else ''}"
                   f"{f'pitch_error {mean_pitch} ' if pitch_weight else ''}"
                   f"{f'phone_kl {mean_phone} ' if phone_weight else ''}"
-                  f"{f'join_loss {mean_join} ' if join_weight else ''}peak_reserved_mib {peak}", flush=True)
+                  f"{f'join_loss {mean_join} ' if join_weight else ''}"
+                  f"{f'cue_blank_loss {mean_cue_blank} ' if cue_blank_weight else ''}peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     if pitch_weight and pitch_gradient_pin is None:
         raise ValueError("Pitch supervision did not record a native projection gradient")
     if phone_weight and phone_gradient_pin is None:
         raise ValueError("Phone supervision did not record a native projection gradient")
+    if cue_blank_weight and cue_blank_gradient_pin is None:
+        raise ValueError("Cue blank supervision did not record a native projection gradient")
     if envelope_weight and envelope_gradient_pin is None:
         raise ValueError("Signed-envelope supervision did not record a native projection gradient")
     if join_weight and join_gradient_pin is None:
@@ -539,6 +577,8 @@ def run(args):
         **({"pitch_weight": pitch_weight, "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
         **({"phone_weight": phone_weight, "phone_manifest_sha256": args.phone_manifest_sha256,
             "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
+        **({"cue_blank_weight": cue_blank_weight, "phone_tail_fraction": phone_tail_fraction,
+            "cue_blank_gradient_sha256": cue_blank_gradient_pin} if cue_blank_weight else {}),
         **({"signed_envelope_weight": envelope_weight, "origin_plan_sha256": args.origin_plan_sha256,
             "signed_envelope_gradient_sha256": envelope_gradient_pin} if envelope_weight else {}),
         **({"emitted_join_weight": join_weight, "join_gradient_sha256": join_gradient_pin} if join_weight else {}),

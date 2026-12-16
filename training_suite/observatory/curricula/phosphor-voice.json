@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1578,
+  "revision": 1586,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5533,9 +5533,9 @@
     {
       "id": "parity-eleven-provider-original-source-phoneme-held",
       "title": "Check word fidelity and decoder thumps on 30 fresh native scripts",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 6,
-      "note": "Registered six scripts in each of five cue groups, with zero normalized text overlap against 300 archived panels. Keep the original PCM gain and the frozen two-clock and decoder gates. Capture starts only after the full-strength checkpoint passes calibration."
+      "note": "The phone-protected decoder missed calibration. The 30-script registration carries forward to the causal subband holdout."
     },
     {
       "id": "parity-eleven-provider-original-source-dual-clock-fit",
@@ -5570,6 +5570,82 @@
       "status": "done",
       "estimate_minutes": 1,
       "note": "Trained on 78 native examples and reproduced all 18 validation prefixes. With both arms measured on the corrected 20 ms clock, the causal student reduced median pulse 0.532 dB across eight measurable validation cues and the offline teacher reduced it 0.900 dB. The fit is an optimizer validation result. External calibration and live quality remain open."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-pulse-fit",
+      "title": "Fit the streaming correction directly against the 320 ms pulse",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Compared three pulse loss weights on 78 native fitting waveforms. On 18 validation recordings, the selected fit reduced the median 320 ms pulse by 2.300 dB across eight measurable cues, versus 0.532 dB for the waveform imitation fit. No validation clip had an above-limit full-clip pulse increase."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-pulse-calibration",
+      "title": "Check word fidelity and thump reduction from streaming PCM",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Full strength reduced the median cue pulse 2.039 dB on six measurable cues. Both transcripts and every timing anchor held. Median fixed join prominence increased 0.379 dB and peak level rose 0.446 dB. All 60 original-level WAVs passed browser checks and both strengths matched exactly across irregular PCM chunks. The fresh reserve stayed sealed."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-join-targets",
+      "title": "Record the true join locations on all optimizer-pool waveforms",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Recorded 1,542 emitted join positions on 96 byte-exact stock replays. The same 78 fitting and 18 validation recording identities, waveform hashes and sample counts held. GPU 2 released."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-join-fit",
+      "title": "Train the streaming correction to reduce both thumps and join prominence",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "The selected fit reduced median optimizer validation pulse 1.699 dB across eight supported cues, fixed join peaks 0.529 dB, and fixed join prominence 0.177 dB. It met the unchanged full-clip pulse check on all 18 validation recordings."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-join-calibration",
+      "title": "Recheck native words and joins after joint pulse training",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Full strength reduced median pulse 1.454 dB, fixed join peaks 0.618 dB, and fixed join prominence 0.275 dB. Both transcripts retained their edit counts, but one anchor's clock agreement fell from 40 to 20 ms. The original timing gate failed and the reserve stayed sealed."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-onset-targets",
+      "title": "Register the original speech onset windows for causal fitting",
+      "status": "done",
+      "note": "Both independent word clocks provided 833 onset windows across 78 fitting recordings and 207 across 18 validation recordings. The verified stock audio and digest match the original optimizer pool."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-onset-fit",
+      "title": "Protect original word onsets while reducing pulses and joins",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "On 18 optimizer-validation recordings the selected fit reduced relative onset correction RMS from 0.0410 to 0.0311. Median cue pulse fell 1.498 dB across eight measurable cues, fixed join peaks fell 0.460 dB and prominence fell 0.099 dB."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-onset-calibration",
+      "title": "Check onset-protected streaming PCM against the frozen gates",
+      "status": "failed",
+      "estimate_minutes": 3,
+      "note": "Full strength reduced median pulse 1.451 dB, passed fixed join and word edit checks, and lost one jointly supported timing anchor. Half strength retained the anchors and joined correctly but reduced the pulse by only 0.743 dB. Neither strength qualified."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-onset-held",
+      "title": "Verify streaming PCM on the sealed 30-script native holdout",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "note": "Use the frozen six-script groups for opening laughter, speech laughter, closing laughter, inhale and plain speech. Compare the selected full-strength correction on the original native voice and record both independent word clocks, thump and fixed joins."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-onset-attribution",
+      "title": "Locate the calibration timing change relative to original word starts",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "The offline correction outside measured word-start neighborhoods reduced the pulse 1.030 dB and met the existing word, anchor and fixed-join checks on all 15 diagnostic scripts. Changes inside word-start neighborhoods preserved the transcript and timing checks but carried essentially no pulse reduction. Both complementary corrections reconstruct the full candidate sample for sample. The diagnostic uses word clocks observed after synthesis."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-live-onset-prediction",
+      "title": "Measure whether PCM can predict word-start protection in time",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "On 18 optimizer-validation recordings, the PCM predictor covered 87.0% of labeled onset frames and retained only 0.407 dB of median pulse reduction. Forty milliseconds of PCM lookahead yielded 0.401 dB. Current and previous native mel frames with PCM yielded 0.495 dB and 81.7% onset coverage. All fits used the original 78 recordings and kept the fresh reserve sealed."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

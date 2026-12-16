@@ -15,6 +15,11 @@ from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
 from fit_original_source_e2_residual import with_original_excitation
 from fit_original_source_e2_waveform import onset_cost, phone_guard, prepare_onsets, prepare_phones
+from fit_causal_subband import (
+    BAND as SUBBAND, LAGS as SUBBAND_LAGS, SubbandCorrection, join_gram, join_metrics, low_levels, onset_gram,
+    spectral_gram,
+)
+from audit_chunk_seams import envelope
 from native_phone_supervision import confident_phone_cost
 from native_e2_packet_envelope import signed_envelope_cost, signed_target
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
@@ -142,6 +147,42 @@ def test_prefixed_phone_clock_still_uses_original_pcm_word_spans():
     torch.testing.assert_close(word_phone_mask(2, word, 320, 320, prefix_samples=240), torch.tensor([False, False]))
     word = torch.tensor([[475, 485]])
     torch.testing.assert_close(word_phone_mask(2, word, 320, 320, prefix_samples=240), torch.tensor([False, True]))
+
+
+def test_causal_subband_preserves_pcm_clock_and_arbitrary_chunk_splits():
+    t = np.arange(4800) / 24000.
+    pcm = .05 * np.sin(2. * np.pi * 63 * t) + .02 * np.sin(2. * np.pi * 900 * t)
+    weights = np.linspace(-.03, .04, 4 * len(SUBBAND_LAGS))
+    streamed = SubbandCorrection(weights)
+    parts = np.split(pcm, [1, 17, 40, 58, 111, 959, 2031])
+    complete = SubbandCorrection(weights).push(pcm)
+    np.testing.assert_allclose(np.concatenate([streamed.push(part) for part in parts]), complete, rtol=0., atol=1e-10)
+    np.testing.assert_array_equal(SubbandCorrection(np.zeros_like(weights)).push(pcm), pcm)
+
+    basis = SubbandCorrection().basis(pcm)
+    measured = low_levels(spectral_gram(pcm, basis), torch.from_numpy(np.r_[1., weights])).numpy()
+    np.testing.assert_allclose(measured, envelope(complete, SUBBAND)[240::480], rtol=0., atol=2e-6)
+
+
+def test_causal_subband_join_loss_measures_each_emitted_boundary():
+    t = np.arange(14400) / 24000.
+    pcm = np.sin(2. * np.pi * 63 * t) * (.10 + .03 * np.cos(2. * np.pi * 3 * t))
+    basis = SubbandCorrection().basis(pcm)
+    observed = join_gram(pcm, basis, [3840, 7680, 11520])
+    assert observed.shape[0] == 3
+    zero = torch.from_numpy(np.r_[1., np.zeros(basis.shape[1])])
+    stock = join_metrics(low_levels(observed, zero))
+    torch.testing.assert_close(stock, join_metrics(10. * observed[..., 0, 0].clamp_min(1e-10).log10()))
+
+
+def test_causal_subband_onset_loss_only_penalizes_edits_inside_word_windows():
+    pcm = np.full(4800, .1)
+    basis = np.zeros((len(pcm), 2))
+    basis[2400:2600, 0] = .01
+    basis[1200:1400, 1] = .01
+    observed = onset_gram(pcm, basis, [(1100, 1500, 1.)])
+    assert observed[0, 0] == 0.
+    assert observed[1, 1] > 0.
 
 
 def test_signed_packet_target_removes_only_the_origin_dependent_harmonic():

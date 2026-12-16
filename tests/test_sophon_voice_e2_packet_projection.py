@@ -9,13 +9,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from capture_e2_packet_origins import packet_spans, trim_history
 from e2_projection import ProjectionCorrection
-from fit_e2_native_waveform_projection import onset_error, optimizer_epoch, prepare_onset_guard, word_error, word_intervals
+from fit_e2_native_waveform_projection import (
+    first_word_context, onset_error, optimizer_epoch, prepare_onset_guard, word_error, word_intervals,
+)
 from fit_e2_packet_projection import fold_regression
 from fit_word_laugh_spectrum import HOP
 from native_hift_replay import DecodeWindow
 from native_hift_source import excitation_terms, protected_pitch_error, protected_pitch_weights
 from native_phone_supervision import retention_kl, word_phone_mask
 from replay_e2_packet_projection import install_projection
+
+
+def test_first_word_context_uses_ctc_boundary_when_whisper_includes_the_cue():
+    anchor = {"ctc": {"start_s": 1.16, "end_s": 1.26}, "whisper": (0., 1.28)}
+    assert first_word_context({0: anchor}, 48000, .16, .06) == (24000, 31680)
+    assert first_word_context({1: anchor}, 48000, .16, .06) is None
+    assert first_word_context({0: anchor}, 28800, .16, .06) == (24000, 28800)
 
 
 def test_staggered_e2_packets_cover_the_exact_same_absolute_frames():

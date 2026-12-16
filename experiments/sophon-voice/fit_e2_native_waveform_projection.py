@@ -82,6 +82,17 @@ def word_intervals(anchors, size, margin):
     return result
 
 
+def first_word_context(anchors, samples, before, after):
+    """Use the independently supported first word's CTC clock for the cue-to-word region."""
+    anchor = anchors.get(0)
+    if anchor is None:
+        return None
+    onset, end = bounds(anchor, "ctc")
+    left = max(0, round((onset - before) * SAMPLE_RATE))
+    right = min(samples, round((end + after) * SAMPLE_RATE))
+    return (left, right) if right > left else None
+
+
 def word_error(audio, stock, intervals, peaks):
     if not intervals.numel():
         return audio.sum() * 0
@@ -179,6 +190,7 @@ class GuardedTake:
     cue_blanks: tuple[torch.Tensor, torch.Tensor] | None = None
     signed_envelope: PacketEnvelopeTarget | None = None
     joins: JoinGuard | None = None
+    first_context: torch.Tensor | None = None
 
 
 @torch.no_grad()
@@ -229,8 +241,16 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
         joins = prepare_join_guard(example.stock, example.windows, fixed_reference=True)
         if joins is not None:
             example.evidence["protected_emitted_joins"] = len(joins.centers)
+    first_context = None
+    if policy.get("first_word_context_weight", 0.):
+        span = first_word_context(anchors, len(example.stock), policy["first_word_context_s"],
+                                  policy["word_margin_s"])
+        if span is not None:
+            first_context = torch.tensor([span], device=engine.dev)
+            example.evidence["first_context_samples"] = span[1] - span[0]
     return GuardedTake(example, conditioning, baseline, intervals, native["language"], onset,
-                       protected_source=protected_source, pitch=pitch_guard, joins=joins)
+                       protected_source=protected_source, pitch=pitch_guard, joins=joins,
+                       first_context=first_context)
 
 
 def run(args):
@@ -260,6 +280,10 @@ def run(args):
     join_weight = policy.get("emitted_join_weight", 0.)
     if not 0 <= join_weight <= 10:
         raise ValueError("Use a bounded emitted-join loss against the original PCM")
+    first_context_weight = policy.get("first_word_context_weight", 0.)
+    if not 0 <= first_context_weight <= 10 or (
+            first_context_weight and not 0 < policy.get("first_word_context_s", 0.) <= .5):
+        raise ValueError("Use a bounded first-word context loss and pre-onset window")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -377,6 +401,7 @@ def run(args):
     cue_blank_gradient_pin = None
     envelope_gradient_pin = None
     join_gradient_pin = None
+    first_context_gradient_pin = None
     voiced_threshold = float(core.hift.m_source.l_sin_gen.voiced_threshold) if pitch_weight else None
     for step in range(1, policy["updates"] + 1):
         if policy.get("cover_optimizer"):
@@ -433,6 +458,20 @@ def run(args):
         worst_words = word_error(audio, take.example.stock, take.intervals, policy["worst_words"])
         trust = sum((value - seed_value).square().mean() for value, seed_value in zip(parameters, starting, strict=True))
         loss = loss + policy["word_wave_weight"] * worst_words + policy["seed_weight"] * trust
+        first_context_loss = None
+        if take.first_context is not None:
+            first_context_loss = word_error(audio, take.example.stock, take.first_context, 1)
+            if first_context_gradient_pin is None and float(first_context_loss.detach()) > 0:
+                gradients = torch.autograd.grad(first_context_loss, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradients if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("First-word context protection must yield a finite native projection gradient")
+                evidence = args.out / "first-context-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step, "gradient_norm": norm,
+                                      "protected_samples": take.example.evidence["first_context_samples"]})
+                first_context_gradient_pin = digest(evidence)
+                del gradients
+            loss = loss + first_context_weight * first_context_loss
         if source_error is not None:
             loss = loss + source_weight * source_error
         if pitch_error is not None:
@@ -521,7 +560,8 @@ def run(args):
                       None if pitch_error is None else float(pitch_error.detach()),
                       None if phone_loss is None else float(phone_loss.detach()),
                       None if join_loss is None else float(join_loss.detach()),
-                      None if cue_blank_loss is None else float(cue_blank_loss.detach())))
+                      None if cue_blank_loss is None else float(cue_blank_loss.detach()),
+                      None if first_context_loss is None else float(first_context_loss.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
@@ -539,6 +579,8 @@ def run(args):
             mean_join = sum(join_losses) / len(join_losses) if join_losses else None
             cue_blank_losses = [row[10] for row in cycle if row[10] is not None]
             mean_cue_blank = sum(cue_blank_losses) / len(cue_blank_losses) if cue_blank_losses else None
+            first_context_losses = [row[11] for row in cycle if row[11] is not None]
+            mean_first_context = sum(first_context_losses) / len(first_context_losses) if first_context_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
@@ -548,7 +590,9 @@ def run(args):
                   f"{f'pitch_error {mean_pitch} ' if pitch_weight else ''}"
                   f"{f'phone_kl {mean_phone} ' if phone_weight else ''}"
                   f"{f'join_loss {mean_join} ' if join_weight else ''}"
-                  f"{f'cue_blank_loss {mean_cue_blank} ' if cue_blank_weight else ''}peak_reserved_mib {peak}", flush=True)
+                  f"{f'cue_blank_loss {mean_cue_blank} ' if cue_blank_weight else ''}"
+                  f"{f'first_context_loss {mean_first_context} ' if first_context_weight else ''}"
+                  f"peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     if pitch_weight and pitch_gradient_pin is None:
         raise ValueError("Pitch supervision did not record a native projection gradient")
@@ -560,6 +604,8 @@ def run(args):
         raise ValueError("Signed-envelope supervision did not record a native projection gradient")
     if join_weight and join_gradient_pin is None:
         raise ValueError("Emitted-join supervision did not record a native projection gradient")
+    if first_context_weight and first_context_gradient_pin is None:
+        raise ValueError("First-word context supervision did not record a native projection gradient")
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
     write_json(args.out / "fit.json", {
@@ -582,6 +628,8 @@ def run(args):
         **({"signed_envelope_weight": envelope_weight, "origin_plan_sha256": args.origin_plan_sha256,
             "signed_envelope_gradient_sha256": envelope_gradient_pin} if envelope_weight else {}),
         **({"emitted_join_weight": join_weight, "join_gradient_sha256": join_gradient_pin} if join_weight else {}),
+        **({"first_word_context_weight": first_context_weight, "first_word_context_s": policy["first_word_context_s"],
+            "first_context_gradient_sha256": first_context_gradient_pin} if first_context_weight else {}),
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })

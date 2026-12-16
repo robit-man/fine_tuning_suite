@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1542,
+  "revision": 1549,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5383,6 +5383,40 @@
       "title": "Verify the locked cue blank projection on fresh scripts",
       "status": "failed",
       "note": "Full strength reduced pulse modulation on all ten measurable held cues, with a median of 0.826 dB against 1 dB required. Fixed joins and cue levels passed. One opening laugh added a Whisper check and lost two timed spans. Both recognizers scored all 60 nonzero and stock tracks. Chromium verified 90 original-level WAVs and both GPU scopes released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-opening-context-attribution",
+      "title": "Locate the opening-laugh word regression on the original PCM clock",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Both clocks scored 32 diagnostic swaps across eight opening laughs. One of nine registrations lacked a confident first CTC onset. On the failed take, a corrected prefix ending 120 ms before the first word retained the stock transcript with the stock suffix. Extending that prefix to 60 ms before the word reproduced the Whisper miss. The corrected suffix reproduced the error with either stock prefix. All mixes remain outside training and promotion."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-first-word-context-fit",
+      "title": "Protect the first cue-to-word transition in the native E2 fit",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "All 90 updates completed at the 2.2 dB training target. The first-word loss covered 469,920 samples across 66 original recordings and produced a finite native gradient on update one. Peak reservation 9,816 MiB. GPU released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-first-word-context-calibration",
+      "title": "Calibrate first-word protection and packet pulse reduction together",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Full strength passed all frozen gates and was locked for held replay. Median pulse fell 1.373 dB across six cues. Fixed join peak and prominence fell 0.139 and 0.111 dB. Zero additional word checks, lost spans, loudness regressions or join outliers. Half strength missed the pulse gate. Chromium verified all 60 tracks."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-first-word-context-held",
+      "title": "Verify the locked first-word context projection on fresh scripts",
+      "status": "failed",
+      "note": "Thirty fresh scripts verified. Median pulse fell 1.267 dB across 14 cues, passing the acoustic floor. Fixed join peaks fell 0.155 dB. One opening laugh added a CTC edit on Owen and lost one timed span. The word gate rejected the checkpoint. All 90 WAVs passed browser verification and GPU scopes released."
+    },
+    {
+      "id": "parity-eleven-provider-first-context-affect-audition",
+      "title": "Render the newest decoder candidate with learned affect controls",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Rendered 36 fresh matched WAVs with the default voice. Stock and decoder-only use their recorded native paths, while light and strong use controlled native HiFT pitch and excitation. Both clocks and Chromium verified all 36. Played 13 takes through the current system output as a 60-second original-level PCM stream. Evaluation preview only."
     },
     {
       "id": "parity-eleven-provider-december-voice-checkpoint-publication",

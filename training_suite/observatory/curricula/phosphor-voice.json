@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1422,
+  "revision": 1423,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4636,16 +4636,21 @@
     {
       "id": "parity-eleven-provider-hybrid-distillation-fit",
       "title": "Fit from expression-preserving speech component targets",
-      "status": "planned",
-      "estimate_minutes": 10,
-      "note": "Repeat the guarded run from the same conditions. Use the verified decoder component targets on nine clean grades and retain the original objective and schedule elsewhere."
+      "status": "done",
+      "note": "The corrected retry completed 174 updates from the same starting conditions and used six hard-code targets, three residual targets and 74 unchanged generated rehearsals. The GPU scope released."
     },
     {
       "id": "parity-eleven-provider-hybrid-distillation-check",
       "title": "Verify component supervision on fresh native speech",
+      "status": "failed",
+      "note": "Both registered clocks scored 68 takes and 17 zero controls remained exact. On 348 common cells, ordering fell from 18/34 to 15/34 versus the guard and additional word checks rose from eight to 15. Parakeet corroborated one of 14 component and zero of six guarded word-regression recordings. All primary regressions retained the original native timing."
+    },
+    {
+      "id": "parity-eleven-provider-hybrid-fitting-audit",
+      "title": "Verify generated fitting coverage across three word recognizers",
       "status": "planned",
-      "estimate_minutes": 10,
-      "note": "Replay both development cohorts using the same 68 recording definitions and two clocks. Compare directly with the generated-history guard and the original expanded fit on the shared acoustic cells."
+      "estimate_minutes": 8,
+      "note": "Rescore all 276 fitting-only original-level waveforms with the pinned CPU Parakeet checkpoint. Check agreement on admitted generated histories before using them in the next training recipe."
     },
     {
       "id": "parity-eleven-delivery-labels",

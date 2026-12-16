@@ -14,7 +14,7 @@ from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_emitted_repair import adjacent_grade_loss, protected_optimizer_step
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
-from fit_graded_source_controls import prosody_accent, solve
+from fit_graded_source_controls import experiment_response, prosody_accent, solve
 from native_hift_excitation import SourceControl
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
@@ -83,6 +83,20 @@ def test_prosody_fit_uses_local_response_for_opposing_word_directions():
     tied, tied_error, _ = solve(rows, use_accent=True, tied_accent=True)
     assert tied_error < constant_error
     assert tied[1][2] == pytest.approx(2. * tied[0][2])
+
+
+def test_packet_penalty_prefers_a_control_with_less_join_energy():
+    word_response = [[1., 0.], [1., 0.], [0., 0.], [0., 0.]]
+    rows = [{"family": "fitting-script", "slopes": [word_response, word_response],
+             "target": [[.6, 0.], [1.2, 0.]]}]
+    packet_response = np.tile([[[10.], [0.], [0.], [0.]]], (1, 2, 1, 1))
+    flexible, _, _ = solve(rows, use_accent=True)
+    protected, _, _ = solve(rows, use_accent=True, packet_slopes=packet_response)
+    for before, after in zip(flexible, protected, strict=True):
+        assert experiment_response(packet_response, np.asarray(after)).item() < (
+            experiment_response(packet_response, np.asarray(before)).item()
+        )
+    assert protected[1][1] > protected[0][1] > 0.
 
 
 def test_reference_pitch_reads_original_mel_for_each_native_window():

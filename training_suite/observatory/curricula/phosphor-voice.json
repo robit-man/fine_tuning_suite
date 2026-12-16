@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1463,
+  "revision": 1466,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4854,6 +4854,31 @@
       "title": "Qualify the direction-specific control selected on fitting audio",
       "status": "failed",
       "note": "All 68 held recordings replayed exactly. Four changed relative to the flexible fit, all in the two selected directions. Ordering fell from 22/34 to 21/34 against 26 required. Whisper word regressions rose from ten to eleven, CTC and Parakeet added zero, and both endpoint losses rose. The flexible control remains the comparison baseline."
+    },
+    {
+      "id": "parity-eleven-provider-packet-aware-accent-fit",
+      "title": "Fit graded expression with measured decoder packet continuity",
+      "status": "done",
+      "note": "Fit both grades across 18 directions using 414 signed native probes over 46 source recordings. The command and diagnostic files reproduced byte for byte. Across 80 omitted training-script folds, predicted packet excess fell from 0.081/0.145 to 0.042/0.107 dB. Combined-control forecast median errors exceeded a zero-change prediction at both grades."
+    },
+    {
+      "id": "parity-eleven-provider-packet-aware-accent-verify",
+      "title": "Verify native audio from the continuity-aware expression fit",
+      "status": "failed",
+      "note": "All 68 original-level clips and 17 neutral controls verified. Ordering stayed at 22/34 against 26 required. Whisper regressions over stock fell from ten to eight. CTC and Parakeet added zero. The strong endpoint improved and light worsened. Median paired low-band join prominence rose 0.54 dB at light and fell 0.41 dB at strong."
+    },
+    {
+      "id": "parity-eleven-provider-packet-aware-accent-fitting-replay",
+      "title": "Measure packet-aware commands on emitted fitting speech",
+      "status": "done",
+      "note": "Both word clocks verified 150 exact WAVs on 30 fitting cases. The packet-aware fit improved CTC from four to three added checks and retained two Whisper checks. Ordering fell from 43/60 to 40/60. Both mixed combinations reached 39/60. No grade combination met fitting admission."
+    },
+    {
+      "id": "parity-eleven-provider-joint-packet-response",
+      "title": "Measure joint decoder response around the emitted strength commands",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Use original fitting prompts to capture how multiple controls interact at the emitted light and strong commands. Learn from measured PCM and word boundaries before using any held clips. Reuse recognition receipts for byte-identical controls."
     },
     {
       "id": "parity-eleven-delivery-labels",

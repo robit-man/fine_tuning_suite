@@ -220,7 +220,7 @@ def experiment_response(slopes, command):
     return np.einsum("nac,a->nc", slope, command)
 
 
-def solve(rows, *, use_accent=False, tied_accent=False):
+def solve(rows, *, use_accent=False, tied_accent=False, packet_slopes=None):
     from scipy.optimize import least_squares
 
     slopes = np.asarray([row["slopes"] for row in rows])
@@ -255,6 +255,12 @@ def solve(rows, *, use_accent=False, tied_accent=False):
         if use_accent:
             excess = (np.abs(commands[:, :2]) + np.abs(commands[:, 2:]) - BOUNDS).clip(min=0.)
             penalties = (.4 * excess / BOUNDS).ravel()
+        if packet_slopes is not None:
+            # Penalize added energy near decoder joins relative to the same
+            # speech off the packet clock. Use the harmonicity dB scale.
+            packet_delta = np.stack([experiment_response(packet_slopes, command) for command in commands])
+            packet_penalty = packet_delta.clip(min=0.) / (SCALE[1] * np.sqrt(len(packet_slopes)))
+            penalties = np.r_[penalties, packet_penalty.ravel()]
         return np.r_[mismatch[valid].ravel(), .5 * ordinal[complete].ravel(),
                      .25 * commands.ravel() / np.tile(bounds, 2), penalties]
 

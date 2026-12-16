@@ -13,6 +13,7 @@ from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 from fit_e2_phase_phone_preservation import phone_cost
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
+from native_phone_supervision import phone_timing_cost, phone_timing_targets
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
@@ -99,6 +100,22 @@ def test_phone_preservation_reaches_frames_outside_timed_words():
     (full + tail + words).backward()
     assert logits.grad[-1].abs().sum() > 0
     torch.testing.assert_close(logits.grad[:2], torch.zeros_like(logits.grad[:2]))
+
+
+def test_phone_timing_penalizes_shifted_emissions_with_unchanged_mass():
+    anchor = {0: {"ctc": {"start_s": .04, "end_s": .16}, "whisper": [.04, .15],
+                  "start_s": .04, "end_s": .15}}
+    logits = torch.tensor([[4., -4.]] * 10)
+    logits[4] = torch.tensor([-4., 4.])
+    teacher = logits.log_softmax(dim=-1)
+    timing = phone_timing_targets(teacher, anchor, stride=320, receptive_field=400, blank=0)
+    assert timing.words == 1
+    assert phone_timing_cost(teacher, timing).item() == pytest.approx(0.)
+    shifted = logits.roll(1, dims=0).requires_grad_()
+    cost = phone_timing_cost(shifted.log_softmax(dim=-1), timing)
+    assert cost.item() > .9
+    cost.backward()
+    assert shifted.grad.isfinite().all() and shifted.grad.abs().sum() > 0.
 
 
 def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):

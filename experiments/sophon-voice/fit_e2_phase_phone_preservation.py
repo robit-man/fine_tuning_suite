@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from random import Random
 
@@ -21,7 +22,7 @@ from fit_paired_whisper_mel import verified_file
 from native_emitted_join_loss import JoinGuard, emitted_join_cost, emitted_joins, prepare_join_guard
 from native_hift_replay import pcm16_bytes
 from native_hift_source import prepare_native_source, render_native_source
-from native_phone_supervision import phone_teacher, posterior, word_phone_mask
+from native_phone_supervision import PhoneTimingTargets, phone_teacher, phone_timing_cost, phone_timing_targets, posterior, word_phone_mask
 from render_e2_packet_lookahead import low_band_residual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
@@ -37,6 +38,7 @@ class Take:
     timed: torch.Tensor
     teacher: MelExample
     joins: JoinGuard | None
+    timing: PhoneTimingTargets | None
 
 
 def phone_cost(estimate, target, timed, tail_fraction):
@@ -108,11 +110,16 @@ def loss_inputs(engine, hift, phone_model, family, original, teachers, root, pol
             if policy.get("emitted_join_weight", 0.):
                 joins = prepare_join_guard(example.stock, example.windows,
                                            fixed_reference=policy.get("fixed_join_reference", False))
+            timing = None
+            if policy.get("phone_timing_weight", 0.):
+                timing = phone_timing_targets(target, anchors, stride, field, phone_model.config.pad_token_id)
         example.evidence.update(teacher.info, phone_frames=len(target), timed_phone_frames=int(timed.sum()))
         if joins is not None:
             example.evidence["protected_emitted_joins"] = len(joins.centers)
+        if timing is not None:
+            example.evidence["timed_phone_words"] = timing.words
         groups[item["cue"] if example.projector is not None else "preserve"].append(
-            Take(example, intervals, target, timed, teacher, joins))
+            Take(example, intervals, target, timed, teacher, joins, timing))
         print(f"prepared {i}/{len(original)} {family}", flush=True)
     if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
         raise ValueError("Waveform training needs several supported cue types")
@@ -126,7 +133,9 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
     total = policy["wave_epochs"] * takes
     step = 0
     join_proof = None
+    timing_proof = None
     join_weight = policy.get("emitted_join_weight", 0.)
+    timing_weight = policy.get("phone_timing_weight", 0.)
     for _ in range(policy["wave_epochs"]):
         for take in optimizer_epoch(groups, random):
             example = take.example
@@ -161,6 +170,19 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                                           "gradient_norm": norm, "protected_joins": len(take.joins.centers)})
                     del gradient
                 loss = loss + join_weight * join_loss
+            timing_loss = None
+            if take.timing is not None:
+                timing_loss = phone_timing_cost(phone_probs, take.timing)
+                if timing_proof is None:
+                    gradient = torch.autograd.grad(timing_loss, tuple(model.parameters()), retain_graph=True)
+                    norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
+                    if not 0. < norm < float("inf"):
+                        raise ValueError("Word timing supervision must reach the native waveform correction")
+                    timing_proof = out / "timing-gradient.json"
+                    write_json(timing_proof, {"id": example.evidence["id"], "update": step + 1,
+                                            "gradient_norm": norm, "aligned_words": take.timing.words})
+                    del gradient
+                loss = loss + timing_weight * timing_loss
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite phase and phonetic waveform objective")
             loss.backward()
@@ -172,10 +194,13 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             print(f"update {step}/{total} loss {float(loss.detach()):.6f} "
                   f"phone {float(phonetic.detach()):.6f} pcm {float(error):.6f} "
                   f"pulse_delta_db {pulse_delta} join_loss {float(join_loss.detach()) if join_loss is not None else None} "
+                  f"timing_loss {float(timing_loss.detach()) if timing_loss is not None else None} "
                   f"peak_reserved_mib {peak}", flush=True)
     if join_weight and join_proof is None:
         raise ValueError("No emitted-join loss produced a measured training gradient")
-    return total, join_proof
+    if timing_weight and timing_proof is None:
+        raise ValueError("No word timing target produced a measured training gradient")
+    return total, join_proof, timing_proof
 
 
 @torch.no_grad()
@@ -235,6 +260,8 @@ def run(args):
         if any(prior.get(key) != value for key, value in expected.items()):
             raise ValueError("Calibration must use the sealed, unchanged trained weights and data")
         model = load_residual(verified_file(args.out, "phase-phone.safetensors", prior["model_sha256"]))
+        if args.calibration_strength is not None:
+            policy = {**policy, "strengths": [args.calibration_strength]}
         calibrate(args, model, engine, core.hift, calibration, target, policy)
         return
     phones = phone_teacher(args.phones, teacher_receipt).to(engine.dev)
@@ -253,7 +280,7 @@ def run(args):
     groups = loss_inputs(engine, core.hift, phones, "original", original, teachers, args.root, policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
-    steps, join_proof = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
+    steps, join_proof, timing_proof = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
     path = args.out / "phase-phone.safetensors"
     save_file({key: tensor.detach().cpu() for key, tensor in model.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
@@ -262,7 +289,8 @@ def run(args):
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
                "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
                "phone_gradient_sha256": digest(args.out / "phone-gradient.json"),
-               "join_gradient_sha256": digest(join_proof) if join_proof else None, "updates": steps})
+               "join_gradient_sha256": digest(join_proof) if join_proof else None,
+               "timing_gradient_sha256": digest(timing_proof) if timing_proof else None, "updates": steps})
     del phones, groups
     calibrate(args, model.eval().cpu(), engine, core.hift, calibration, target, policy)
 
@@ -275,9 +303,13 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--resume-calibration", help="SHA-256 of the sealed fit receipt to calibrate again")
+    parser.add_argument("--calibration-strength", type=float, help="One gain to replay with the sealed fit")
     parser.add_argument("--seed-summary", type=Path)
     parser.add_argument("--seed-summary-sha256")
     args = parser.parse_args()
     if bool(args.seed_summary) != bool(args.seed_summary_sha256):
         parser.error("Provide --seed-summary and its pinned SHA-256 together")
+    if args.calibration_strength is not None and (not args.resume_calibration
+            or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
+        parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")
     run(args)

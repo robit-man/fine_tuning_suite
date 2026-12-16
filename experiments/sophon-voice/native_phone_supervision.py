@@ -1,5 +1,7 @@
 """Frozen acoustic phone targets on the original PCM word clock."""
 
+from dataclasses import dataclass
+
 import torch
 from torch.nn import functional as F
 from torchaudio.functional import resample
@@ -38,3 +40,52 @@ def word_phone_mask(frame_count, intervals, stride, receptive_field):
 def retention_kl(predicted, target):
     """Keep the original distribution over phones and the CTC blank."""
     return F.kl_div(predicted, target, log_target=True, reduction="batchmean")
+
+
+@dataclass
+class PhoneTimingTargets:
+    windows: torch.Tensor
+    mass: torch.Tensor
+    arrival: torch.Tensor
+    weights: torch.Tensor
+    words: int
+
+
+@torch.no_grad()
+def phone_timing_targets(log_probs, anchors, stride, receptive_field, blank):
+    """Keep stock phone arrival times within independently aligned word windows."""
+    device = log_probs.device
+    clock = (torch.arange(len(log_probs), device=device) * stride + (receptive_field - 1) / 2) / 16000
+    windows, priorities = [], []
+    for word in anchors.values():
+        ctc = word["ctc"]
+        whisper_start, whisper_end = word["whisper"]
+        start = min(ctc["start_s"], whisper_start)
+        end = max(ctc["end_s"], whisper_end)
+        windows.append((clock >= start - .02) & (clock < end + .02))
+        overlap = word["end_s"] - word["start_s"]
+        priorities.append(1. + .04 / max(.04, overlap))
+    if not windows:
+        return None
+    windows = torch.stack(windows)
+    probabilities = log_probs.exp()
+    probabilities[:, blank] = 0.
+    emissions = windows[:, :, None] * probabilities
+    mass = emissions.sum(dim=1)
+    supported = (mass >= .25) & (windows.sum(dim=1, keepdim=True) >= 2)
+    weights = supported * mass * log_probs.new_tensor(priorities)[:, None]
+    admitted = int(supported.any(dim=1).sum())
+    if not admitted:
+        return None
+    arrival = emissions.cumsum(dim=1) / mass.clamp_min(1e-6)[:, None, :]
+    return PhoneTimingTargets(windows, mass, arrival, weights / weights.sum(), admitted)
+
+
+def phone_timing_cost(log_probs, targets):
+    """Penalize transport of phone emissions and loss of aligned phone mass."""
+    emissions = targets.windows[:, :, None] * log_probs.exp()
+    mass = emissions.sum(dim=1)
+    arrived = emissions.cumsum(dim=1) / mass.clamp_min(1e-6)[:, None, :]
+    movement = ((arrived - targets.arrival).abs() * targets.windows[:, :, None]).sum(dim=1)
+    missing = ((targets.mass - mass) / targets.mass.clamp_min(.25)).clamp_min(0.)
+    return ((movement + missing) * targets.weights).sum()

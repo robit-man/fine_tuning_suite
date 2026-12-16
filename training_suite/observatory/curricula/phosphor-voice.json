@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1481,
+  "revision": 1484,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4972,9 +4972,27 @@
     {
       "id": "parity-eleven-provider-packet-timed-lexical-retention",
       "title": "Preserve independently aligned words during pulse correction",
+      "status": "done",
+      "note": "Completed 60 native updates over 30 clips and 318 timed words. The new loss reached the correction and detected controlled 20 ms advances and delays in exact fitting speech. GPU released after exact native calibration replays."
+    },
+    {
+      "id": "parity-eleven-provider-packet-timed-lexical-calibration",
+      "title": "Calibrate lexical timing and fixed PCM joins",
+      "status": "failed",
+      "note": "Both strengths passed fixed PCM joins with zero added word errors on 15 clips. Half strength kept every timed word and reduced pulse modulation 0.783 dB. Full strength reduced it 1.315 dB and lost one timed span. No strength advanced."
+    },
+    {
+      "id": "parity-eleven-provider-packet-timed-lexical-midpoint",
+      "title": "Calibrate the midpoint gain on the frozen timing fit",
+      "status": "failed",
+      "note": "The registered 0.75 gain reduced cue modulation 1.207 dB and passed fixed PCM joins, timing and levels. CTC flagged one extra token on a closing-laugh comparison. All 15 zero controls reproduced and the GPU scope released. Held speech stays sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-lexical-retention",
+      "title": "Preserve speech and nonverbal cues across correction strengths",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Train from independently aligned fitting audio at word edges and narrow timing overlaps. Use those timing targets along with existing phone, cue and PCM terms. Keep calibration and held decisions sealed under the original timing requirement."
+      "estimate_minutes": 8,
+      "note": "Train against original phone distributions at multiple correction gains on fitting-only audio. Give extra attention to recognizer changes outside supported words while preserving reference breaths and laughter. Keep the recorded join and independent word and timing gates."
     },
     {
       "id": "parity-eleven-delivery-labels",

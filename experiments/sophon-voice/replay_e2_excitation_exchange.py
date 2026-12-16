@@ -161,6 +161,7 @@ def word_clocks(root, render, action):
     if word_catalog(root) != changed:
         raise ValueError("Both candidate clocks must use every exchanged PCM recording")
     independent = verified_word_clocks(root, changed)
+    arms = tuple(render["summary"])
     archived = {}
     cases = []
     for clip in render["clips"]:
@@ -176,14 +177,14 @@ def word_clocks(root, render, action):
             raise ValueError("Archived word clocks must refer to the exact same original PCM")
         prior_edits, prior_words, _ = stock_clocks[key]
         variants = {}
-        for arm in ARMS:
+        for arm in arms:
             row = takes[clip["id"], arm]
             edits, words, _ = independent[row["id"]]
             variants[arm] = {"edits": edits, "added_word_checks": sum(new > old for new, old in zip(edits, prior_edits, strict=True)),
                              "lost_timed_words": len(prior_words.keys() - words.keys())}
         cases.append({"id": clip["id"], "prior_edits": prior_edits, "prior_timed_words": len(prior_words), "arms": variants})
     summary = {arm: {key: sum(case["arms"][arm][key] for case in cases) for key in ("added_word_checks", "lost_timed_words")}
-               for arm in ARMS}
+               for arm in arms}
     write_json(root / "word-comparison.json", {"scope": "Independent candidate clocks on the fitting-only source exchange",
                "render_sha256": digest(root / "context/summary.json"), "clips": len(cases), "arms": summary, "cases": cases})
 

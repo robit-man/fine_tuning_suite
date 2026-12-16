@@ -14,6 +14,7 @@ from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
+from audit_e2_voiced_laugh_targets import word_interior_frames
 from audit_opening_breath import digest
 from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, phone_cost, training_gains
 from fit_e2_phase_support_readout import causal_windows
@@ -364,6 +365,16 @@ def test_word_edge_guard_spans_both_clock_estimates():
     points = torch.tensor([.02, .08, .12, .18, .235, .27, .32, .34])
     guards = protecting_frames({0: span}, points, .025)
     assert guards.tolist() == [False, True, True, False, True, True, True, False]
+
+
+def test_speech_laugh_targets_stay_inside_joint_word_spans_and_away_from_neighbors():
+    item = {"tagged": "My <laughter>bright fiddle</laughter> slipped."}
+    anchors = {0: {"ctc": {"start_s": .05, "end_s": .28}, "whisper": [.08, .29]},
+               1: {"ctc": {"start_s": .28, "end_s": .60}, "whisper": [.31, .56]},
+               3: {"ctc": {"start_s": .75, "end_s": .89}, "whisper": [.76, .90]}}
+    clock = torch.tensor([.28, .34, .37, .50, .53, .56, .67, .80])
+    selected = word_interior_frames(item, anchors, clock, .04, .06)
+    assert selected.tolist() == [False, False, True, True, False, False, False, False]
 
 
 def test_waveform_loss_measures_packet_motion_and_backpropagates():

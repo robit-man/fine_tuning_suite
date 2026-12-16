@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1511,
+  "revision": 1514,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5173,9 +5173,51 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-target-support",
       "title": "Measure signed phase support during speech laughter",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Audited all 18 speech-laughter optimizer clips. A 40 ms boundary guard permits 43 additional signed target frames across ten clips. The audited mel target reduced median pulse 0.630 dB versus 0.480 dB with the legacy mask."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-target-replay",
+      "title": "Replay the target inside spoken laughter with original excitation",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Verified 72 fixed-source WAVs across 18 optimizer clips. On ten measurable cues, the word-interior target reduced the pulse 0.570 dB, versus 0.376 dB with the legacy target and 0.218 dB with the current fit."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-target-words",
+      "title": "Verify words in the speech-laughter target replay",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Both recognizers scored all 54 candidate WAVs. Each branch had zero added word-check errors and zero lost timing spans. The current detector's median score was 0.117 on the new verified frames."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-detector-transfer",
+      "title": "Train and test detection of voiced-laugh correction across archives",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Across three archive-disjoint folds, recall at score 0.5 changed from 1/43 to 7/43 word-interior targets. Protected activations rose from 651 to 705 out of 12,372. The pooled readout remains diagnostic."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-collection",
+      "title": "Collect new optimizer speech with longer laughter spans and controls",
+      "status": "planned",
+      "estimate_minutes": 2,
+      "note": "Capture 36 new native scripts. The panel has 24 speech-laughter scripts spanning early, middle and late phrases, plus 12 controls. Verify exact stock replay and text disjointness."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-anchors",
+      "title": "Align words on the new optimizer speech",
+      "status": "planned",
+      "estimate_minutes": 2,
+      "note": "Use both original CPU word clocks on all 36 stock waveforms before admitting any new word-interior phase targets."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-phase-pairs",
+      "title": "Capture same-noise paired E2 phases on the new optimizer speech",
       "status": "planned",
       "estimate_minutes": 4,
-      "note": "On optimizer speech, measure where paired E2 phase targets have support inside voiced laughter and at nearby word boundaries. Keep original excitation, independent word targets, and all held text reserves."
+      "note": "Seal original mel and HiFT schedule, then trace packet origins 0 and 8 with identical native conditioning and absolute E2 noise. Audit support before training."
     },
     {
       "id": "parity-eleven-delivery-labels",

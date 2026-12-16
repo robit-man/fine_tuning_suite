@@ -23,13 +23,17 @@ def join(items):
     return tuple(torch.cat(fields) for fields in zip(*items, strict=True))
 
 
-def fit(dataset, seed, steps):
+def fit(dataset, seed, steps, *, example_priority=None):
     windows, labels, protected, position = dataset
     generator = torch.Generator().manual_seed(seed)
     torch.manual_seed(seed)
     model = SupportReadout(windows.mean(0), windows.std(0).clamp_min(.1))
     optimizer = torch.optim.AdamW(model.parameters(), lr=.002)
     weights = 1. + protected.float()
+    if example_priority is not None:
+        if example_priority.shape != labels.shape:
+            raise ValueError("Use one example weight per native frame")
+        weights = weights * example_priority
     positive = (~labels).sum() / labels.sum()
     if not torch.isfinite(positive) or positive <= 0:
         raise ValueError("The fitting fold needs both supported and unsupported frames")

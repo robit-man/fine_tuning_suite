@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1501,
+  "revision": 1504,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5096,16 +5096,37 @@
     {
       "id": "parity-eleven-provider-packet-graded-frozen-detector-fit",
       "title": "Fit the correction with causal detection held fixed",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
-      "note": "Warm-start from the calibrated component pairing and keep its detector byte-identical. Fit 270 updates on original HiFT training PCM with the same signed phase targets and stronger fixed-join and word-timing weights."
+      "note": "Finished 270 original HiFT waveform updates, 90 at each gain. The detector stayed byte-identical to its parent. The join, word-timing and phase losses all reached the trained correction through native PCM."
     },
     {
       "id": "parity-eleven-provider-packet-graded-frozen-detector-calibration",
       "title": "Calibrate the correction trained with a fixed detector",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 2,
-      "note": "Render and score three gains on 15 registered calibration scripts. Apply both original word clocks and the unchanged timing, pulse, cue-level and fixed PCM join gates."
+      "note": "Both clocks scored all 45 candidate WAVs. Three-quarter gain passed all join and word checks with 0.488 dB pulse reduction. Full gain reduced the pulse 1.954 dB but raised fixed join peaks 0.268 dB and lost one word timing span."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-frozen-gain-calibration",
+      "title": "Calibrate one intermediate gain on the unchanged correction",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Gain 0.85 passed all gates on 15 calibration scripts. Pulse fell 1.206 dB over six supported cues. Fixed join peak fell 0.316 dB, with zero word edits added, timing spans lost, or new join step outliers."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-frozen-gain-held",
+      "title": "Qualify the sealed 0.85 correction on held native speech",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "All 15 held scripts scored. Median pulse fell 0.584 dB over six cues and fixed join peaks fell 0.223 dB. One CTC check worsened and two timing spans lost support. The checkpoint missed the pulse and word gates."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-frozen-gain-excitation-attribution",
+      "title": "Measure how native excitation changes words away from cues",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Use fitting speech and the same corrected mel sequences to compare fixed and regenerated native excitation. Measure changes within aligned words as well as the cue pulse and PCM joins. Keep all inspected held scripts outside fitting."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -194,19 +194,42 @@ def test_expanded_fitting_rejects_reserved_text_from_any_source(tmp_path, monkey
             phase_phone.fitting_corpus(args, archives[args.root][0], identity)
 
 
-def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):
+@pytest.mark.parametrize("archive_id", ("line", "line-stock"))
+def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch, archive_id):
     stock = {"id": "line-stock", "text": "A line.", "waveform_sha256": "stock", "samples": 24000}
     candidate = {**stock, "id": "line-edited", "waveform_sha256": "edited"}
-    archive = {**stock, "id": "line", "waveform_sha256": "different"}
+    archive = {**stock, "id": archive_id, "waveform_sha256": "different"}
     records = {row["id"]: row for row in (stock, candidate)}
     arms = {("line", "stock"): stock, ("line", "edited"): candidate}
     monkeypatch.setattr(score_lookahead, "catalog", lambda root, render: (records, arms))
     monkeypatch.setattr(score_lookahead, "word_catalog", lambda root: (
-        {"line": archive} if root == "archived" else {"line-edited": candidate}
+        {archive_id: archive} if root == "archived" else {"line-edited": candidate}
     ))
     monkeypatch.setattr(score_lookahead, "verified_word_clocks", lambda root, takes: {})
     with pytest.raises(ValueError, match="identical stock PCM"):
         score_lookahead.evaluate("new", {}, [], {}, "archived")
+
+
+def test_stock_clock_reuse_accepts_archived_held_take_ids(monkeypatch):
+    stock = {"id": "line-stock", "text": "A line.", "waveform_sha256": "stock", "samples": 24000}
+    candidate = {**stock, "id": "line-edited", "waveform_sha256": "edited"}
+    arms = {("line", "stock"): stock, ("line", "edited"): candidate}
+    records = {take["id"]: take for take in (stock, candidate)}
+    monkeypatch.setattr(score_lookahead, "catalog", lambda root, render: (records, arms))
+    monkeypatch.setattr(score_lookahead, "word_catalog", lambda root: (
+        {stock["id"]: stock} if root == "archived" else {candidate["id"]: candidate}
+    ))
+    monkeypatch.setattr(score_lookahead, "verified_word_clocks", lambda root, takes: {
+        key: ((0, 0), {}, {}) for key in takes
+    })
+    monkeypatch.setattr(score_lookahead, "verify_clock_settings", lambda *args: None)
+    monkeypatch.setattr(score_lookahead, "measures", lambda root, row, window: {
+        "full_packet_db": 2., "cue_loudness_db": -20., "cue_packet_db": 4. if row is stock else 2.,
+    })
+    policy = {"min_rhythmic_cues": 1, "cue_improvement_db": 1., "full_regression_db": 3., "cue_loudness_change_db": 3.5}
+    _, _, selected = score_lookahead.evaluate("held", {"residual_arms": [{"id": "edited"}]},
+                                             [{"id": "line", "cue": "plain"}], policy, "archived")
+    assert selected["id"] == "edited"
 
 
 def test_emitted_join_loss_penalizes_a_peak_on_the_real_output_clock():

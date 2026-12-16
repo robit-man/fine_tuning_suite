@@ -150,10 +150,12 @@ def evaluate(root, render, panel, policy, stock_clocks=None):
         archive = verified_word_clocks(stock_clocks, stock_catalog)
         for (script, arm), stock in arms.items():
             if arm == "stock":
-                old = stock_catalog[script]
-                if any(old[field] != records[stock["id"]][field] for field in ("text", "waveform_sha256", "samples")):
+                archive_key = stock["id"] if stock["id"] in stock_catalog else script
+                old = stock_catalog.get(archive_key)
+                if old is None or any(old[field] != records[stock["id"]][field]
+                                      for field in ("text", "waveform_sha256", "samples")):
                     raise ValueError("Reuse word scores only for the identical stock PCM and reference")
-                clocks[stock["id"]] = archive[script]
+                clocks[stock["id"]] = archive[archive_key]
         verify_clock_settings(root, stock_clocks)
     options = render.get("residual_arms")
     if options is None:

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1427,
+  "revision": 1428,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4439,7 +4439,7 @@
       "id": "parity-matched-provider-reference-capture",
       "title": "Capture the matched ElevenLabs voice-control reference",
       "status": "failed",
-      "note": "The first 42 preselected cases use Jessica on both provider routes. Eleven v4 produced 42/42 and Eleven v4 Turbo 38/42. The word audit found spoken delivery instructions and repetitions in both routes. The 122 verified original tracks document the initial request configuration. A corrected reference capture is required."
+      "note": "Historical Jessica capture. Eleven v4 produced 42/42 and Turbo 38/42 in the first group. The word audit found spoken delivery instructions and repetitions. The corrected Sarah capture now provides all 120 references per route."
     },
     {
       "id": "parity-matched-provider-interim-listening",
@@ -4457,7 +4457,7 @@
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
       "status": "done",
-      "note": "Sarah supplied both original-level reference recordings for all 120 frozen cases. Two exact dictionary versions covered all 20 pronunciation controls on each route. Chromium verified all 360 WAVs including the archived Phosphor baseline. Both independent word clocks finished scoring them."
+      "note": "Sarah supplied all 240 original-level references for 120 frozen cases across Eleven v4 and Turbo. Two exact dictionary versions covered all 20 pronunciation controls on both routes. Chromium and both word clocks verified all 360 WAVs including the archived Phosphor baseline. Reuse this reference for the next checkpoint."
     },
     {
       "id": "parity-matched-provider-compact-listening",
@@ -4571,7 +4571,7 @@
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
       "status": "done",
-      "note": "254 original PCM takes across two voices and eight matched training scripts. Both independent clocks support 202 same-voice neutral-to-directed pairs and 587 word onsets. The settled subscription used 9768 included credits."
+      "note": "254 original PCM takes across George and Sarah and eight matched training scripts. The verified corpus has 114 George and 88 Sarah neutral-to-directed pairs and 587 matched onsets. The next training stages can use the sealed corpus without further provider capture. The settled subscription used 9768 included credits."
     },
     {
       "id": "parity-eleven-native-neutral-anchors",
@@ -4690,16 +4690,20 @@
     {
       "id": "parity-eleven-provider-graded-margin-terminal-held",
       "title": "Verify final words and deliberate closing cues on the independent panel",
-      "status": "planned",
-      "estimate_minutes": 14,
-      "note": "The 86 prompts are disjoint from all 96 fitting texts and 15 timing-validation texts. Replay stock, zero and candidate at the original conditioning and compare both word clocks, exact zero behavior and intentional terminal cue identity."
+      "status": "done",
+      "note": "All 258 renders and both word clocks completed on 86 independent prompts. All 86 zero controls and 27 intentional closing cues remained byte-exact. The fit changed eight cases and shortened five unwanted tails, with zero added CTC or Whisper edits on changed takes. The listening report verified 70 original PCM tracks."
     },
     {
       "id": "parity-eleven-provider-terminal-grade-combination",
       "title": "Compare the expression checkpoint with and without protected endings",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Compose the generated-history expression checkpoint and the new completion model. Compare both direct-development cohorts across all 68 takes, with any changed stock recordings disclosed. Preserve the original grade, word and listening gates."
+      "status": "failed",
+      "note": "All 68 fresh native renders matched the expression checkpoint without the terminal model. Strength ordering stayed at 18/34 and eight primary word checks still added edits against stock across both cohorts. The integrated checkpoint missed the strength and word gates."
+    },
+    {
+      "id": "parity-eleven-provider-margin-terminal-stream",
+      "title": "Evaluate protected endings on the original Talker streaming route",
+      "status": "done",
+      "note": "The broker-ready replay completed 20/20 original Talker and Suite speech-client trials. The two deliberate closing cues and two short replies matched across strengths. All four cancellations emitted zero later PCM. The one changed continuation fell from 9.72 to 8.00 seconds with all 12 Whisper words and one fewer CTC edit. The initial width check and empty readiness marker were corrected. The broker confirmed release. Physical conversation remains pending."
     },
     {
       "id": "parity-eleven-delivery-labels",

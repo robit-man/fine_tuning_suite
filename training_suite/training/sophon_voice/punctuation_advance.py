@@ -73,6 +73,10 @@ class PunctuationAdvance:
         for cursor in punctuation_suffix(ids, self.tokenizer, self.marker):
             self.permitted[cursor] = True
 
+    def clear_tokens(self):
+        self.permitted.zero_()
+        self.length.zero_()
+
     def __call__(self, _module, _inputs, logits):
         state = self.state
         fresh = state.pos == 0

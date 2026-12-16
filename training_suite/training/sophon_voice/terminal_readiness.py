@@ -61,6 +61,10 @@ class TerminalReadiness:
         self.length.fill_(len(ids))
         self.start.fill_(suffix[0] - 1 if suffix else self.state.Smax)
 
+    def clear_tokens(self):
+        self.length.zero_()
+        self.start.fill_(self.state.Smax)
+
     def __call__(self, _module, _inputs, logits):
         s = self.state
         fresh = s.pos == 0

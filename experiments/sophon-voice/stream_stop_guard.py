@@ -411,19 +411,19 @@ def main():
         attach_first_vocoder_trace(importlib.import_module("engine220"), torch)
     if args.punctuation_advance_fit:
         from tokenizers import Tokenizer
-        from stream_punctuation_advance import attach_punctuation_advance
+        from stream_punctuation_advance import TERMINAL_SCHEMAS, attach_punctuation_advance
 
         verify(args.punctuation_advance_fit, args.punctuation_advance_fit_sha256)
         fit = json.loads(args.punctuation_advance_fit.read_bytes())
-        if (fit["schema"] != "phosphor.talker.punctuation-advance.v1"
+        if (fit["schema"] not in TERMINAL_SCHEMAS
                 or fit["native_source_revision"] != PUNCTUATION_SOURCE_REVISION or fit["voice_sha256"] != VOICE_SHA256):
-            raise ValueError("the published punctuation fit uses a different schema, source revision or default voice")
+            raise ValueError("the terminal component uses a different schema, source revision or default voice")
         verify(args.model / "talker220/model.safetensors", fit["base_talker_sha256"])
         tokenizer_path = args.model / "talker220/tokenizer.json"
         verify(tokenizer_path, fit["tokenizer_sha256"])
         original = importlib.import_module("engine220")
         if fit["cue_token"] != original.S.P_ID:
-            raise ValueError("the published model uses a different native event token")
+            raise ValueError("the terminal model uses a different native event token")
         attach_punctuation_advance(original, fit, Tokenizer.from_file(str(tokenizer_path)), args.punctuation_advance_strength)
     worker = upstream / "talker220_server.py"
     sys.argv = [str(worker), "--port", str(args.port)]

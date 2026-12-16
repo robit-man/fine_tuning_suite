@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1439,
+  "revision": 1442,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4746,6 +4746,18 @@
       "title": "Check native-source residual refinement on the frozen development scripts",
       "status": "failed",
       "note": "All 68 held waveforms reproduced exactly. Ordering fell from 18/34 to 16/34 against 26 required and word checks with added edits rose from 13 to 17. Parakeet found no added edits relative to stock on the same WAVs. Both endpoint losses rose over 370 common cells. The strong packet-step ratio improved. The 22–85 Hz prominence remained elevated at both strengths."
+    },
+    {
+      "id": "parity-eleven-provider-calibrated-source-fit",
+      "title": "Fit voice strength from measured native pitch and noise response",
+      "status": "done",
+      "note": "Calibrated 85 fitting cases with 230 original native probe renders and 472 commonly supported word observations. The fit resolved 18 style directions, using archival George and Sarah references and the recovered strong endpoints. All 46 stock originals reproduced byte for byte."
+    },
+    {
+      "id": "parity-eleven-provider-calibrated-source-check",
+      "title": "Verify calibrated source controls on the frozen held speech",
+      "status": "failed",
+      "note": "Both clocks scored all 68 exact renders. Ordering rose from 18/34 to 19/34 against 26 required. Word checks with edits added over stock fell from 13 to seven. Parakeet corroborated none and flagged one different take. Strong endpoint improved and light endpoint worsened. Median low-band packet-clock prominence decreased at both strengths and stayed above stock."
     },
     {
       "id": "parity-eleven-delivery-labels",

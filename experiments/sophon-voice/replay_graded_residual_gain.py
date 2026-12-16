@@ -3,21 +3,30 @@
 from argparse import ArgumentParser
 from pathlib import Path
 
+import numpy as np
 from safetensors.torch import load_file
 import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
+from capture_strength_mels import replay_observed_mel
 from capture_native_word_mels import load_audited_engine
 from fit_graded_residual_gain import GAIN_LIMIT, GRADES
+from fit_graded_source_controls import actuate
 from probe_graded_codec_residual import components, original, render
 from training_suite.training.sophon_voice.latent_targets import _wav
 
 
 def replay(args):
     fitted = read_pinned(args.fit / "summary.json", args.fit_sha256)
-    conditions = args.fit / "residual-gains.safetensors"
-    if digest(conditions) != fitted["checkpoint_sha256"] or fitted["grades"] != list(GRADES):
-        raise ValueError("Use the sealed native residual checkpoint and registered grades")
+    gains = None
+    if not args.source_controls:
+        conditions = args.fit / "residual-gains.safetensors"
+        if digest(conditions) != fitted["checkpoint_sha256"] or fitted["grades"] != list(GRADES):
+            raise ValueError("Use the sealed native residual checkpoint and registered grades")
+        gains = load_file(conditions)["gain"]
+        if (gains.ndim != 3 or gains.shape[:2] != (len(fitted["styles"]), len(GRADES))
+                or not torch.isfinite(gains).all() or ((gains - 1.).abs() > GAIN_LIMIT + 1e-6).any()):
+            raise ValueError("Invalid bounded per-grade residual gains")
     seal = read_pinned(args.stock / "held-verdict.json", args.stock_score_sha256)
     identity = read_pinned(args.stock / "held/source.json", args.stock_source_sha256)
     plan = read_pinned(args.stock / "registration.json", seal["registration_sha256"])
@@ -33,18 +42,16 @@ def replay(args):
     expected = {f"{case['id']}-{arm}" for case in cases for arm in ("stock", "zero", *GRADES)}
     if takes.keys() != expected or not len(takes) == summary["completed"] == summary["replay_exact"]:
         raise ValueError("Require the complete byte-exact cold-stock source")
-    local = load_file(conditions)["gain"]
-    if (local.ndim != 3 or local.shape[:2] != (len(fitted["styles"]), len(GRADES))
-            or not torch.isfinite(local).all() or ((local - 1.).abs() > GAIN_LIMIT + 1e-6).any()):
-        raise ValueError("Invalid bounded per-grade residual gains")
     engine, core = load_audited_engine(args, identity)
     if core.m2.soft_g != 0 or core.adg is not None:
         raise ValueError("Keep the original native hard-code decoder route")
-    gains = local.cuda()
+    if gains is not None:
+        gains = gains.cuda()
+    scope = ("Calibrated pitch and source-noise controls on saved stock Talker frames" if args.source_controls
+             else "Learned residual gain on saved stock Talker frames")
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "cases": len(cases)})
-    write_json(args.out / "source.json", dict(identity, scope="Learned residual gain on saved stock Talker frames",
-                                             gain_fit_sha256=args.fit_sha256,
+    write_json(args.out / "source.json", dict(identity, scope=scope, gain_fit_sha256=args.fit_sha256,
                                              original_stock_sha256=seal["capture_sha256"]))
     rows, zeros = [], []
     with torch.inference_mode():
@@ -54,20 +61,33 @@ def replay(args):
             frames, archive = original(capture, stock)
             if stock["tagged_text"] != case["text"] or not stock["native_replay_exact"]:
                 raise ValueError("The original stock frames must share the unchanged registered script")
-            stock_pieces = components(core.m2, frames, stock["native_adapter_plans"])
-            native_width = stock_pieces[0][2].shape[-1]
-            if gains.shape[-1] != native_width:
-                raise ValueError("The residual fit has a different decoder input channel count")
-            style = fitted["styles"].index(case["style"])
-            unity = torch.ones_like(gains[style, 0])
-            arms = dict(zip(("stock", "zero", *GRADES), (unity, unity, *gains[style]), strict=True))
-            for arm, gain in arms.items():
-                conditioning = [(codes + residual * gain).transpose(1, 2)
-                                for _, codes, residual in stock_pieces]
-                pcm = render(engine, core, stock, frames, conditioning)
+            if args.source_controls:
+                batches = []
+                mel = replay_observed_mel(engine, core, stock, capture / f"{stock['id']}.wav", vocoder_batches=batches)
+                mel = torch.from_numpy(mel).cuda()[None]
+                controls = {"stock": (0., 0.), "zero": (0., 0.), **fitted["commands"][case["style"]]}
+
+                def render_arm(arm):
+                    return actuate(engine, core.hift, mel, batches, np.asarray(controls[arm]), fitted["policy"])[0]
+
+            else:
+                stock_pieces = components(core.m2, frames, stock["native_adapter_plans"])
+                if gains.shape[-1] != stock_pieces[0][2].shape[-1]:
+                    raise ValueError("The residual fit has a different decoder input channel count")
+                style = fitted["styles"].index(case["style"])
+                unity = torch.ones_like(gains[style, 0])
+                arms = dict(zip(("stock", "zero", *GRADES), (unity, unity, *gains[style]), strict=True))
+
+                def render_arm(arm):
+                    conditioning = [(codes + residual * arms[arm]).transpose(1, 2)
+                                    for _, codes, residual in stock_pieces]
+                    return render(engine, core, stock, frames, conditioning)
+
+            for arm in ("stock", "zero", *GRADES):
+                pcm = render_arm(arm)
                 if arm in ("stock", "zero") and pcm != archive:
                     raise ValueError(f"Residual replay changed reference {arm} PCM for {name}")
-                if render(engine, core, stock, frames, conditioning) != pcm:
+                if render_arm(arm) != pcm:
                     raise ValueError(f"Residual replay is nondeterministic for {name}-{arm}")
                 key = f"{name}-{arm}"
                 waveform = args.out / f"{key}.wav"
@@ -81,7 +101,8 @@ def replay(args):
                           "zero_pcm_exact": rows[-4]["waveform_sha256"] == rows[-3]["waveform_sha256"],
                           "zero_frames_exact": True})
     target = args.out / "summary.json"
-    write_json(target, {"scope": "Exact locked-stock residual gains on the original native decoder",
+    summary_scope = scope if args.source_controls else "Exact locked-stock residual gains on the original native decoder"
+    write_json(target, {"scope": summary_scope,
                         "planned": len(expected), "completed": len(rows), "replay_exact": len(rows), "rows": rows})
     write_json(args.out / "zero-identity.json", {"capture_sha256": digest(target), "rows": zeros})
 
@@ -93,4 +114,5 @@ if __name__ == "__main__":
     for name in ("fit-sha256", "stock-score-sha256", "stock-source-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--source-controls", action="store_true")
     replay(parser.parse_args())

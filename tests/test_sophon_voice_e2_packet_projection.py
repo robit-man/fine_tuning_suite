@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from random import Random
 from types import SimpleNamespace
 
 import torch
@@ -8,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from capture_e2_packet_origins import packet_spans, trim_history
 from e2_projection import ProjectionCorrection
-from fit_e2_native_waveform_projection import onset_error, prepare_onset_guard, word_error, word_intervals
+from fit_e2_native_waveform_projection import onset_error, optimizer_epoch, prepare_onset_guard, word_error, word_intervals
 from fit_e2_packet_projection import fold_regression
 from replay_e2_packet_projection import install_projection
 
@@ -126,3 +127,11 @@ def test_edge_projection_applies_only_at_the_trailing_frames_of_full_packets():
     correction(batch).sum().backward()
     assert correction.edge_weight_delta.grad is not None
     assert projection.weight.grad is None
+
+
+def test_optimizer_epoch_includes_every_take_from_uneven_cue_groups():
+    examples = {"inhale": ["a", "b"], "laugh": ["c"], "preserve": ["d", "e", "f", "g"]}
+    actual = optimizer_epoch(examples, Random(10))
+    assert actual == optimizer_epoch(examples, Random(10))
+    assert sorted(actual) == list("abcdefg")
+    assert actual[0] in examples["inhale"] and actual[1] == "c" and actual[2] in examples["preserve"]

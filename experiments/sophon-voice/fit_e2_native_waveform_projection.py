@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from random import Random
 
@@ -13,6 +14,7 @@ from torch.utils.checkpoint import checkpoint
 
 from audit_opening_breath import digest, read_pinned, write_json
 from capture_native_word_mels import load_audited_engine
+from e2_content import SpeechContent, distance
 from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
@@ -20,6 +22,7 @@ from native_hift_replay import pcm16_bytes, render_with_excitation
 from native_hift_source import prepare_native_source, render_native_source
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
+from training_suite.training.sophon_voice.data import transcript_digest
 
 
 def native_mels(engine, core, language, features, *, gradient):
@@ -103,11 +106,35 @@ def prepare_onset_guard(audio, anchors):
     bands = bands / (len(window) * window.square().sum())
     reference = onset_levels(audio, window, bands)
     times = torch.arange(reference.shape[-1], device=audio.device) / 200
+    frames = onset_frames(times, anchors)
+    return OnsetGuard(frames, window, bands, reference) if frames.any() else None
+
+
+def onset_frames(times, anchors):
     frames = torch.zeros_like(times, dtype=torch.bool)
     for word in anchors.values():
         a, b = (bounds(word, clock)[0] for clock in ("ctc", "whisper"))
         frames |= (times >= min(a, b) - .025) & (times <= max(a, b) + .055)
-    return OnsetGuard(frames, window, bands, reference) if frames.any() else None
+    return frames
+
+
+def optimizer_epoch(groups, random):
+    """Visit every fitting take once, alternating available cue groups."""
+    columns = [random.sample(groups[group], len(groups[group])) for group in sorted(groups)]
+    return [take for row in zip_longest(*columns) for take in row if take is not None]
+
+
+def load_content(args, device):
+    if args.content_encoder is None or not args.content_plan_sha256:
+        raise ValueError("Pin the encoder snapshot and content plan")
+    plan = read_pinned(args.content_plan, args.content_plan_sha256)
+    files = {"config.json", "model.safetensors", "preprocessor_config.json"}
+    if (plan["model"] != "facebook/w2v-bert-2.0" or plan["revision"] != args.content_encoder.name
+            or plan["layers"] != [8, 16] or not 0 < plan["weight"] <= 10
+            or set(plan["files"]) != files
+            or any(digest(args.content_encoder / name) != plan["files"][name] for name in files)):
+        raise ValueError("Use the pinned frozen speech encoder and frontend")
+    return SpeechContent(args.content_encoder, plan, device)
 
 
 def onset_error(audio, guard):
@@ -129,6 +156,7 @@ class GuardedTake:
     intervals: torch.Tensor
     language: str
     onset: OnsetGuard | None
+    content: tuple[torch.Tensor, torch.Tensor] | None = None
 
 
 @torch.no_grad()
@@ -173,13 +201,20 @@ def run(args):
     development, target = records(args.root, args.target_sha256, ("optimize", "calibration"))
     active = [row for row in development if row[1]["partition"] == "optimize"]
     calibration = [row[0]["id"] for row in development if row[1]["partition"] == "calibration"]
-    unique = {row[1]["text"].casefold() for row in archive + development}
-    if len(unique) != len(archive) + len(development) or not calibration:
+    cohorts = [(args.previous, archive, older), (args.root, active, target)]
+    all_rows = archive + development
+    if args.additional_root is not None:
+        expanded, expansion = records(args.additional_root, args.additional_target_sha256, ("optimize", "calibration"))
+        cohorts.append((args.additional_root, [row for row in expanded if row[1]["partition"] == "optimize"], expansion))
+        all_rows += expanded
+    unique = {transcript_digest(row[1]["text"]) for row in all_rows}
+    if len(unique) != len(all_rows) or not calibration:
         raise ValueError("Keep development roles and transcripts disjoint")
     identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
-    past_identity = read_pinned(args.previous / "render/source.json", older["source_sha256"])
-    if any(identity[key] != past_identity[key] for key in ("voice_sha256", "audit_sha256", "upstream_commit")):
-        raise ValueError("Use the same original decoder and conditioning voice for both fitting cohorts")
+    for root, _, observation in cohorts:
+        source_identity = read_pinned(root / "render/source.json", observation["source_sha256"])
+        if any(identity[key] != source_identity[key] for key in ("voice_sha256", "audit_sha256", "upstream_commit")):
+            raise ValueError("Use the same original decoder and conditioning voice throughout the fit")
     engine, core = load_audited_engine(args, identity)
     core.dec.eval().requires_grad_(False)
     core.hift.eval().requires_grad_(False)
@@ -187,16 +222,29 @@ def run(args):
     if excitation == "candidate":
         prepare_native_source(core.hift)
         render = render_native_source
+    content = load_content(args, engine.dev) if args.content_plan is not None else None
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     groups = defaultdict(list)
-    sources = [(args.previous, item) for item in archive] + [(args.root, item) for item in active]
+    sources = [(root, item) for root, rows, _ in cohorts for item in rows]
     captures = {
         root: {row["id"]: row for row in read_pinned(root / "render/summary.json", observation["capture_sha256"])["rows"]}
-        for root, observation in ((args.previous, older), (args.root, target))
+        for root, _, observation in cohorts
     }
     for index, (root, (row, item, anchors)) in enumerate(sources, 1):
         take = prepare_take(engine, core, root, row, captures[root][row["id"]], item, anchors, policy)
+        if content is not None and anchors:
+            pcm = take.example.stock[None]
+            with torch.no_grad():
+                if index == 1:
+                    take.example.evidence["content_frontend_max_error"] = content.check_frontend(pcm)
+                reference = content.features(pcm)
+            # The 20 ms pairs each center between two 25 ms filters.
+            times = torch.arange(reference.shape[-2], device=engine.dev) * .02 + .0175
+            frames = onset_frames(times, anchors)
+            take.example.evidence["content_onset_frames"] = int(frames.sum())
+            if frames.any():
+                take.content = frames, reference[..., frames, :].contiguous()
         label = item["cue"] if take.example.projector is not None else "preserve"
         groups[label].append(take)
         print(f"prepared {index}/{len(sources)}", flush=True)
@@ -205,6 +253,7 @@ def run(args):
     write_json(args.out / "anchor-audit.json", {
         "archived_optimize_count": len(archive), "fresh_optimize_count": len(active),
         "calibration_count": len(calibration),
+        "additional_optimize_count": len(sources) - len(archive) - len(active),
         "groups": {label: [take.example.evidence for take in takes] for label, takes in groups.items()},
     })
 
@@ -220,10 +269,16 @@ def run(args):
     optimizer = torch.optim.AdamW(parameters, lr=policy["lr"])
     random = Random(policy["seed"])
     classes = sorted(groups)
+    remaining = []
     cycle = []
     for step in range(1, policy["updates"] + 1):
-        label = classes[(step - 1) % len(classes)]
-        take = random.choice(groups[label])
+        if policy.get("cover_optimizer"):
+            if not remaining:
+                remaining = list(reversed(optimizer_epoch(groups, random)))
+            take = remaining.pop()
+        else:
+            label = classes[(step - 1) % len(classes)]
+            take = random.choice(groups[label])
         optimizer.zero_grad(set_to_none=True)
         eager = native_mels(engine, core, take.language, take.conditioning, gradient=True)
         # Exact at zero. Remove the fixed eager-vs-scheduled control discrepancy
@@ -238,6 +293,12 @@ def run(args):
         if take.onset is not None:
             onset = onset_error(audio, take.onset)
             loss = loss + policy["onset_weight"] * onset
+        content_loss = None
+        if take.content is not None:
+            frames, reference = take.content
+            estimate = content.features(audio[None])[..., frames, :]
+            content_loss = distance(estimate, reference)
+            loss = loss + content.weight * content_loss
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite lexical waveform objective")
         loss.backward()
@@ -245,16 +306,20 @@ def run(args):
         optimizer.step()
         cycle.append((float(loss.detach()), float(worst_words.detach()), float(error),
                       None if pulse is None else float(pulse) - take.example.reference_pulse,
-                      None if onset is None else float(onset.detach())))
+                      None if onset is None else float(onset.detach()),
+                      None if content_loss is None else float(content_loss.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
             onsets = [row[4] for row in cycle if row[4] is not None]
             mean_onset = sum(onsets) / len(onsets) if onsets else None
+            content_losses = [row[5] for row in cycle if row[5] is not None]
+            mean_content = sum(content_losses) / len(content_losses) if content_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
-                  f"pulse_delta_db {pulse_delta} onset_error {mean_onset} peak_reserved_mib {peak}", flush=True)
+                  f"pulse_delta_db {pulse_delta} onset_error {mean_onset} "
+                  f"content_error {mean_content} peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
@@ -266,6 +331,9 @@ def run(args):
         "previous_fit_sha256": args.previous_fit_sha256, "seed_fit_sha256": args.seed_fit_sha256,
         "seed_selection_sha256": args.seed_selection_sha256, "seed_strength": arm["strength"],
         "calibration_ids": calibration, "strengths": policy["strengths"],
+        "additional_target_sha256": args.additional_target_sha256,
+        "registered_transcripts": sorted(unique),
+        "content_plan_sha256": args.content_plan_sha256,
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })
@@ -280,4 +348,8 @@ if __name__ == "__main__":
                  "seed-selection-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    for name in ("additional-root", "content-plan", "content-encoder"):
+        parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--additional-target-sha256")
+    parser.add_argument("--content-plan-sha256")
     run(parser.parse_args())

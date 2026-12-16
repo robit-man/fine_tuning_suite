@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1394,
+  "revision": 1395,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6333,8 +6333,23 @@
     {
       "id": "parity-voice-laughter-e2-expanded-preservation",
       "title": "Train packet suppression with broader word-attack protection",
+      "status": "running",
+      "estimate_minutes": 14,
+      "note": "Repeat native-source fitting across 90 exact recordings with 120 updates and a frozen independent speech encoder on dual-clock word-onset regions. Keep the native cue and timing guards."
+    },
+    {
+      "id": "parity-voice-laughter-e2-expanded-calibration",
+      "title": "Calibrate the speech-protected packet correction",
       "status": "planned",
-      "note": "Use the expanded fitting corpus and independent original word clocks to preserve speech around attacks while training packet-phase suppression. Keep both previous held results, lock the next candidate and use fresh independent scripts."
+      "estimate_minutes": 5,
+      "note": "Score exact stock controls and both fixed strengths using normal HiFT and the registered pulse, cue level, content and timing gates."
+    },
+    {
+      "id": "parity-voice-laughter-e2-expanded-held",
+      "title": "Qualify the speech-protected correction on independent recordings",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "note": "Open the 30-script holdout only when the original calibration admits a fixed setting. Compare exact native PCM and preserve the earlier decisions."
     },
     {
       "id": "parity-native-e2-mel-combined",

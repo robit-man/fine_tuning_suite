@@ -14,6 +14,7 @@ from capture_strength_mels import observe_mel, replay_observed_mel
 from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_paired_whisper_mel import verified_file
 from native_hift_replay import pcm16_bytes, preserve_phase_windows, render_with_excitation
+from training_suite.training.sophon_voice.data import transcript_digest
 from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
 
 
@@ -37,6 +38,7 @@ def run(args):
     if fit_excitation == "candidate" and excitation != fit_excitation:
         raise ValueError("Score the native-source fit through its own HiFT excitation")
     panel = read_pinned(args.root / "panel.json", fit["panel_sha256"])
+    registered_text = set(fit.get("registered_transcripts", ())) | {transcript_digest(row["text"]) for row in panel}
     target = read_pinned(args.root / "context/summary.json", fit["target_sha256"])
     model = fit["model"]
     edge_frames = model.get("edge_frames", 0)
@@ -51,8 +53,7 @@ def run(args):
         panel_pin = transfer["panel_sha256"]
         fresh = read_pinned(args.transfer_root / "panel.json", panel_pin)
         cohort = {row["id"]: row for row in fresh if row["split"] == "fit" and row["partition"] == "calibration"}
-        old_text = {row["text"].casefold() for row in panel}
-        if not cohort or {row["text"].casefold() for row in cohort.values()} & old_text:
+        if not cohort or {transcript_digest(row["text"]) for row in cohort.values()} & registered_text:
             raise ValueError("Keep the development transfer separate from the fit panel")
         selection = read_pinned(args.selection, args.selection_sha256)
         locked = read_pinned(args.calibration, selection["render_sha256"])
@@ -92,7 +93,7 @@ def run(args):
         panel_pin = args.held_panel_sha256
         held = read_pinned(args.held_root / "panel.json", panel_pin)
         cohort = {row["id"]: row for row in held if row["split"] == split}
-        if not cohort or {row["text"].casefold() for row in cohort.values()} & {row["text"].casefold() for row in panel}:
+        if not cohort or {transcript_digest(row["text"]) for row in cohort.values()} & registered_text:
             raise ValueError("Held scripts must be separate from the development panel")
         selection = read_pinned(args.selection, args.selection_sha256)
         calibration = read_pinned(args.calibration, selection["render_sha256"])

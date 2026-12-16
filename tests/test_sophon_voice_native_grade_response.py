@@ -12,6 +12,7 @@ from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
+from fit_graded_emitted_repair import adjacent_grade_loss, protected_optimizer_step
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
@@ -55,6 +56,40 @@ def case(medium, *, added_edits=0):
 
 def evaluate(row):
     return compare([row], POLICY, "low", "medium", "high", ("previous-light", "previous-strong"))
+
+
+@pytest.mark.parametrize("guard_sign", [1., -1.])
+def test_protected_adam_step_removes_only_a_conflicting_direction(guard_sign):
+    previous = torch.tensor([1., 2., 3.])
+    parameter = torch.nn.Parameter(previous.clone())
+    optimizer = torch.optim.AdamW([parameter], lr=.05)
+    parameter.grad = torch.tensor([-1., 1., 1.])
+    guard = torch.tensor([2. * guard_sign, 0., 0.])
+
+    proposed = protected_optimizer_step(optimizer, (parameter,), (guard,))
+    applied = (parameter - previous) @ guard
+
+    assert parameter[1] < previous[1] and parameter[2] < previous[2]
+    assert proposed * guard_sign > 0
+    assert applied.item() == pytest.approx(min(0., proposed), abs=1e-7)
+
+
+def test_adjacent_grade_loss_uses_only_shared_measured_axes():
+    scale = torch.ones(3)
+    supported = torch.tensor([[True, False, True]])
+    low = torch.tensor([[.3, 0., 0.]])
+    high = torch.tensor([[.15, 0., 0.]], requires_grad=True)
+    target = torch.tensor([[1., 20., 0.]])
+    low_anchor = (None, target * .5, supported, None, None)
+    high_anchor = (None, target, supported, None, None)
+
+    loss = adjacent_grade_loss(high, high_anchor, (low, low_anchor), 1, scale)
+    loss.backward()
+
+    assert loss.item() > 0 and high.grad[0, 0] < 0
+    assert high.grad[0, 1] == 0
+    missing = (None, target, torch.zeros_like(supported), None, None)
+    assert adjacent_grade_loss(low, low_anchor, (high, missing), 0, scale) is None
 
 
 def test_grade_curves_use_the_mask_common_to_every_arm():

@@ -95,6 +95,38 @@ def load_emitted(entry, label_root, parent_pin, registration_pin, native_identit
     return data["rows"], native, capture, ctc, whisper
 
 
+def adjacent_grade_loss(estimate, anchor, other, grade, scale):
+    """Fit positive adjacent steps on the same measured words and axes."""
+    _, target, mask, _, _ = anchor
+    other_estimate, other_anchor = other
+    _, other_target, other_mask, _, _ = other_anchor
+    shared = mask & other_mask
+    if not shared.any():
+        return None
+    light, strong = (estimate, other_estimate) if grade == 0 else (other_estimate, estimate)
+    direction = ((target if grade == 1 else other_target) / scale)[shared]
+    size = direction.square().sum()
+    if size <= 1e-6:
+        return None
+    light_step = ((light / scale)[shared] * direction).sum() / size
+    strong_step = (((strong - light) / scale)[shared] * direction).sum() / size
+    return (F.relu(.05 - light_step) + F.relu(.05 - strong_step)) / 2
+
+
+@torch.no_grad()
+def protected_optimizer_step(optimizer, parameters, guard_gradients):
+    """Project the actual AdamW update onto the non-worsening guard half-space."""
+    previous = [parameter.clone() for parameter in parameters]
+    optimizer.step()
+    changes = [parameter - old for parameter, old in zip(parameters, previous, strict=True)]
+    directional = sum((change * guard).sum() for change, guard in zip(changes, guard_gradients, strict=True))
+    norm_squared = sum(guard.square().sum() for guard in guard_gradients)
+    correction = directional.clamp_min(0.) / norm_squared.clamp_min(1e-20)
+    for parameter, guard in zip(parameters, guard_gradients, strict=True):
+        parameter.sub_(correction * guard)
+    return directional.item()
+
+
 def fit(args):
     labels = read_pinned(args.labels, args.labels_sha256)
     hybrids = {}
@@ -224,7 +256,9 @@ def fit(args):
 
     schedule = emitted + repairs
     counts = Counter((lane, sample.style) for lane, _, sample, _ in schedule)
-    optimizer = torch.optim.AdamW(controls.parameters(), lr=.004, foreach=False)
+    parameters = tuple(controls.parameters())
+    optimizer = torch.optim.AdamW(parameters, lr=.004, foreach=False)
+    paired = {(sample.identifier, grade): anchor for _, grade, sample, anchor in emitted}
     results = []
     total = 2 * len(schedule)
     for epoch in range(2):
@@ -232,32 +266,56 @@ def fit(args):
             optimizer.zero_grad(set_to_none=True)
             condition = controls(styles.index(sample.style), grade)
             generated_loss = None
+            adjacent = None
+            guard_gradients = None
+            directional = None
             if lane == "acoustic":
                 observed, target, mask, baseline_shift, rehearsal = anchor
                 shift, protection = delivery_shift(engine, core, sample, condition, guard_onsets=True)
                 scale = shift.new_tensor([3., 6., .4])
                 estimate = observed + (shift - baseline_shift)
                 error = F.smooth_l1_loss((estimate / scale)[mask], (target / scale)[mask])
+                guard = protection
                 loss = error + protection
                 if rehearsal is not None:
                     generated_loss, _ = lexical_loss(engine, core, rehearsal, condition)
-                    loss = loss + args.generated_guard_weight * generated_loss
+                    weighted_rehearsal = args.generated_guard_weight * generated_loss
+                    guard = guard + weighted_rehearsal
+                    loss = loss + weighted_rehearsal
                 key = sample.identifier
+                if args.guard_adjacent_steps:
+                    mate = paired.get((key, 1 - grade))
+                    if mate is not None:
+                        with torch.no_grad():
+                            mate_condition = controls(styles.index(sample.style), 1 - grade)
+                            mate_shift, _ = delivery_shift(engine, core, sample, mate_condition)
+                            mate_estimate = mate[0] + (mate_shift - mate[3])
+                        adjacent = adjacent_grade_loss(estimate, anchor, (mate_estimate, mate), grade, scale)
+                        if adjacent is not None:
+                            loss = loss + .4 * adjacent
+                    guard_gradients = torch.autograd.grad(guard, parameters, retain_graph=True)
             else:
                 loss, error = lexical_loss(engine, core, sample, condition)
                 key = sample.key
             if not torch.isfinite(loss):
                 raise ValueError(f"Nonfinite {lane} loss for {key}")
             (loss / np.sqrt(counts[lane, sample.style])).backward()
-            gradient = torch.nn.utils.clip_grad_norm_(controls.parameters(), 1., error_if_nonfinite=True)
-            optimizer.step()
+            gradient = torch.nn.utils.clip_grad_norm_(parameters, 1., error_if_nonfinite=True)
+            if guard_gradients is None:
+                optimizer.step()
+            else:
+                directional = protected_optimizer_step(optimizer, parameters, guard_gradients)
             results.append({"lane": lane, "id": key, "grade": grade, "loss": float(loss.detach()),
                             "measured_loss": float(error.detach()), "gradient": float(gradient),
+                            **({"adjacent_loss": adjacent.item()} if adjacent is not None else {}),
+                            **({"guard_directional_before_projection": directional} if directional is not None else {}),
                             **({"generated_guard_loss": float(generated_loss.detach())}
                                if generated_loss is not None else {})})
             print(f"update {len(results)}/{total} {lane} {key} loss={float(loss.detach()):.6f}", flush=True)
     if any(not any(row["gradient"] > 0 for row in results if row["lane"] == lane) for lane in ("acoustic", "code")):
         raise ValueError("Both supervision lanes must reach the shared condition parameters")
+    if args.guard_adjacent_steps and not any("adjacent_loss" in row for row in results):
+        raise ValueError("The registered acoustic schedule has no common adjacent-grade targets")
     with torch.no_grad():
         trained = torch.stack([torch.stack([controls(index, grade) for grade in range(len(GRADES))])
                                for index in range(len(styles))]).cpu().contiguous()
@@ -272,6 +330,10 @@ def fit(args):
         "styles": styles, "grades": list(GRADES), "checkpoint_sha256": digest(output),
         "code_repairs": len(repairs), "emitted_grades": len(emitted),
         "generated_guard_weight": args.generated_guard_weight,
+        **({"guard_adjacent_steps": True,
+            "adjacent_updates": sum("adjacent_loss" in row for row in results),
+            "guard_projected_updates": sum(row.get("guard_directional_before_projection", 0.) > 0 for row in results)}
+           if args.guard_adjacent_steps else {}),
         "generated_rehearsals": sum(item[3][4] is not None for item in emitted),
         **({"component_targets_sha256": args.component_targets_sha256, "component_rehearsals": dict(hybrid_counts)}
            if args.component_targets is not None else {}),
@@ -288,11 +350,14 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", required=True, type=int)
     parser.add_argument("--generated-guard-weight", type=float, default=0.)
+    parser.add_argument("--guard-adjacent-steps", action="store_true")
     parser.add_argument("--component-targets", type=Path)
     parser.add_argument("--component-targets-sha256")
     args = parser.parse_args()
     if not np.isfinite(args.generated_guard_weight) or args.generated_guard_weight < 0.:
         parser.error("--generated-guard-weight must be finite and nonnegative")
+    if args.guard_adjacent_steps and not args.generated_guard_weight:
+        parser.error("Protected adjacent grades require measured generated-speech rehearsal")
     if bool(args.component_targets) != bool(args.component_targets_sha256) or (
             args.component_targets and not args.generated_guard_weight):
         parser.error("Component targets need a digest and a positive --generated-guard-weight")

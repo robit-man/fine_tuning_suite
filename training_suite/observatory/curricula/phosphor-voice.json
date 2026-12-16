@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1428,
+  "revision": 1429,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4704,6 +4704,20 @@
       "title": "Evaluate protected endings on the original Talker streaming route",
       "status": "done",
       "note": "The broker-ready replay completed 20/20 original Talker and Suite speech-client trials. The two deliberate closing cues and two short replies matched across strengths. All four cancellations emitted zero later PCM. The one changed continuation fell from 9.72 to 8.00 seconds with all 12 Whisper words and one fewer CTC edit. The initial width check and empty readiness marker were corrected. The broker confirmed release. Physical conversation remains pending."
+    },
+    {
+      "id": "parity-eleven-provider-protected-adjacent-fit",
+      "title": "Fit adjacent expression strengths while protecting generated speech",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "note": "Use the existing fitting-only provider labels and same-clock native anchors. Supervise adjacent strength on shared word and axis measurements. Project the applied optimizer step when it increases the speech retention objective to first order. Keep the original code repairs and optimizer schedule."
+    },
+    {
+      "id": "parity-eleven-provider-protected-adjacent-check",
+      "title": "Measure graded delivery on the frozen direct-speech development cohorts",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "After fit and lease release, render all 68 registered clips with the independent ending component. Compare both primary word clocks, adjacent ordering, and stock and zero identity on the original and supplemental held scripts."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -19,6 +19,18 @@ from training_suite.training.sophon_voice.latent_targets import capture_targets,
 GRADES = ("low", "medium", "high")
 CURRENT_ARMS = tuple(f"current-{grade}" for grade in GRADES)
 ARMS = ("stock", *(f"reference-{grade}" for grade in GRADES), *CURRENT_ARMS)
+CALIBRATION_FAMILIES = ("mid-repair", "word-delta", "expanded")
+CALIBRATION_ARMS = tuple(f"{family}-{grade}" for family in CALIBRATION_FAMILIES for grade in GRADES)
+
+
+def calibration_vectors(reference, current, repaired):
+    """Propose complete native conditions from previously fitted trajectories."""
+    repaired_delta = repaired - current
+    return dict(zip(CALIBRATION_ARMS, (
+        *torch.lerp(reference, repaired, .5),
+        *(reference + .5 * repaired_delta),
+        *(reference * reference.new_tensor([.8, 1.15, 1.4]).unsqueeze(-1)),
+    ), strict=True))
 
 
 def read_conditions(record, root, plan, protected, width):
@@ -48,7 +60,8 @@ def run(args):
     cases = [row for row in registration["rows"] if row["split"] == "train"]
     protected = {row["id"] for row in registration["rows"] if row["split"] == "dev"}
     arms = tuple(plan["arms"])
-    if (plan["cases"] != {"train": [row["id"] for row in cases]} or arms not in (ARMS, CURRENT_ARMS)
+    if (plan["cases"] != {"train": [row["id"] for row in cases]}
+            or arms not in (ARMS, CURRENT_ARMS, CALIBRATION_ARMS)
             or protected.intersection(plan["cases"]["train"])):
         raise ValueError("Generated rehearsal must cover only the full registered training split")
     if (source["voice_sha256"] != audit["conditioning"]["sha256"]
@@ -62,6 +75,11 @@ def run(args):
     width = audit["representation"]["talker_hidden_width"]
     reference, reference_sha = read_conditions(plan["reference"], args.reference_root, plan, protected, width)
     current, current_sha = read_conditions(plan["current"], args.current_root, plan, protected, width)
+    calibration = arms == CALIBRATION_ARMS
+    if calibration:
+        if args.repaired_root is None:
+            raise ValueError("Emitted calibration requires the pinned repaired checkpoint")
+        repaired, repaired_sha = read_conditions(plan["repaired"], args.repaired_root, plan, protected, width)
     checkout = (args.upstream / "sophon_expressive").resolve()
     sys.path.insert(0, str(checkout))
     spec = importlib.import_module("talker220_model")
@@ -73,7 +91,10 @@ def run(args):
     panel, conditions, seeds = [], {}, {}
     for row in cases:
         script, style = row["id"], row["style"]
-        vectors = (None, *reference[style], *current[style]) if arms == ARMS else current[style]
+        if calibration:
+            vectors = calibration_vectors(reference[style], current[style], repaired[style]).values()
+        else:
+            vectors = (None, *reference[style], *current[style]) if arms == ARMS else current[style]
         for arm, vector in zip(arms, vectors, strict=True):
             key = f"{script}-{arm}"
             panel.append((key, "en", row["text"]))
@@ -85,6 +106,8 @@ def run(args):
                      "reference_conditions_sha256": reference_sha, "current_conditions_sha256": current_sha,
                      "punctuation_fit_sha256": plan["punctuation_fit_sha256"],
                      "delivery_panel_sha256": delivery_panel_digest(conditions, seeds)})
+    if calibration:
+        identity["repaired_conditions_sha256"] = repaired_sha
     result = capture_targets(
         upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel, seed=source["seed"],
         lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=1.,
@@ -100,6 +123,7 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for name in ("plan", "parent", "reference-root", "current-root", "audit", "model", "upstream", "out", "punctuation-fit"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--repaired-root", type=Path)
     parser.add_argument("--plan-sha256", required=True)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)

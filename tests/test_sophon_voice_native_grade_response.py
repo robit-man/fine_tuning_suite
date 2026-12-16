@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
+from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_order import human_endpoint_groups, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment
 from score_native_grade_response import compare
@@ -121,3 +122,29 @@ def test_generated_code_donor_prefers_an_exact_clean_timeline_to_a_same_grade_mi
     assert choose_donor(take, controls, edits, "medium") == ("stock", True)
     edits["stock"] = [0, 1]
     assert choose_donor(take, controls, edits, "medium") == ("reference-medium", False)
+
+
+def test_emitted_selection_uses_shared_clean_progression_and_keeps_comparable_cells():
+    row = case(1.5)
+    row["arms"] = {"stock": recording(0.)}
+    for family in FAMILIES:
+        for grade in GRADES:
+            row["arms"][f"{family}-{grade}"] = recording(.1)
+    for grade, pitch in zip(GRADES, (1., 1.5, 2.), strict=True):
+        row["arms"][f"expanded-{grade}"] = recording(pitch)
+        row["arms"][f"mid-repair-{grade}"] = recording(pitch, harmonicity=None)
+        row["arms"][f"word-delta-{grade}"] = recording(pitch, ctc=1)
+    baseline, best, curves = select_curve([row], POLICY)
+    assert len(curves) == len(FAMILIES) ** len(GRADES)
+    assert best["eligible"]
+    assert [best[grade] for grade in GRADES] == [f"expanded-{grade}" for grade in GRADES]
+    assert best["scored_cells"] == baseline["scored_cells"] == 4
+
+
+def test_missing_proposal_cell_pays_loss_on_the_reference_support():
+    row = case(1.5)
+    for grade in GRADES:
+        row["arms"][f"reference-{grade}"] = recording(.1)
+    row["arms"]["medium"] = recording(1.5)
+    row["arms"]["high"] = recording(2., harmonicity=None)
+    assert fixed_support_endpoints([row], POLICY, "low", "high") == pytest.approx([0., .25])

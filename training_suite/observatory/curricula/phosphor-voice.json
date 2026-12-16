@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1344,
+  "revision": 1347,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5976,6 +5976,36 @@
       "note": "All 123 exact replays. The 17 earlier regressions improved from 9 to 4 CTC edits and 15 to 11 Whisper edits. Total edits rose by two on each recognizer across the full training panel."
     },
     {
+      "id": "parity-voice-emitted-grade-capture",
+      "title": "Measure candidate strength controls in native generated speech",
+      "status": "done",
+      "note": "All 369 original Talker WAVs replayed exactly on 41 fitting scripts and both independent word clocks completed. Added 410 archived training takes for the fit. The seven protected scripts stayed outside selection. The broker verified GPU 2 release."
+    },
+    {
+      "id": "parity-voice-emitted-grade-fit",
+      "title": "Fit a shared three-grade schedule from actual native outputs",
+      "status": "done",
+      "note": "Ranked 216 schedules. Two retained all 914 measured baseline cells. The frozen middle-only adjustment improved ordering from 57/123 to 58/123 and word checks with added edits against stock from 20 to 18. The checkpoint and decision reproduced byte for byte."
+    },
+    {
+      "id": "parity-voice-emitted-grade-held",
+      "title": "Verify the fitted native strength schedule on protected scripts",
+      "status": "failed",
+      "note": "All 42 exact replays and all playback assets verified. Ordering stayed at 10/21 on 158 shared cells. Endpoint errors tied the guard and one word check added edits. The release tests still missed."
+    },
+    {
+      "id": "parity-voice-emitted-grade-support-fit",
+      "title": "Fit native strengths with a fixed acoustic denominator",
+      "status": "done",
+      "note": "Ranked 216 schedules with penalties for missing endpoint cells. The frozen candidate ordered 64/123 training steps versus 57/123 and reduced word checks with added edits against stock from 20 to 10. Nine raw counts worsened against the guard and high-grade endpoint loss rose. No schedule passed every training gate."
+    },
+    {
+      "id": "parity-voice-emitted-grade-support-held",
+      "title": "Check fixed-denominator strength calibration on protected speech",
+      "status": "failed",
+      "note": "All 42 exact replays and original-level playback assets verified. Ordered steps fell from 10/21 to 8/21, both endpoint errors increased on 158 shared cells and five word checks added edits. High-grade sample-step P95 rose from 2.57 to 3.35. GPU 2 lease released."
+    },
+    {
       "id": "parity-native-e2-mel-listen-cues",
       "title": "Recheck speech and laughter with the operator and independent listeners",
       "status": "planned",
@@ -6064,8 +6094,8 @@
     {
       "id": "parity-egg-runtime-gate",
       "title": "Qualify memory-aware JetPack startup on Egg",
-      "status": "failed",
-      "note": "Egg clean-installed the 0.4.40 npm tarball on L4T 39.2.1. The mapped CPU backplane reached readiness in 11 seconds and passed text and image. Full CUDA startup still times out. Two direct CUDA Driver API probes returned from initialization and device selection in about five seconds, then timed out acquiring the device context before any allocation or tensor transfer. Disabling huge pages only for the probe did not change that result. Public npm is at 0.4.39."
+      "status": "done",
+      "note": "Public Phosphor Harness 0.4.42 passed standard startup on Egg L4T 39.2.1 and the JetPack 6 relay Egg. The JetPack 7 deployment selected 32,768 tokens on CUDA and completed a calibrated physical microphone-to-speaker replay. Timing is 16.337 seconds after commit for that acoustic fixture. This closes startup qualification. Live voice quality and parity remain separate gates."
     },
     {
       "id": "deploy",

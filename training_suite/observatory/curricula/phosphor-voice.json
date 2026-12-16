@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1434,
+  "revision": 1436,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4726,16 +4726,14 @@
     {
       "id": "parity-eleven-provider-residual-gain-fit",
       "title": "Train expression gains through the continuous native decoder residual",
-      "status": "planned",
-      "estimate_minutes": 12,
-      "note": "Use the existing disjoint fitting scripts and independently timed provider pitch and periodicity changes. Learn bounded per-grade residual gains through the original decoder and protect original speech attacks. Keep the Talker cursor and hard-code inputs frozen."
+      "status": "done",
+      "note": "Completed 276 updates on 69 fitting cases with original Talker frames and hard codes. Learned gains range from 0.473 to 1.507. Peak PyTorch reservation was 5586 MiB, and the broker verified release."
     },
     {
       "id": "parity-eleven-provider-residual-gain-check",
       "title": "Test graded continuous residual control on frozen held speech",
-      "status": "planned",
-      "estimate_minutes": 5,
-      "note": "Keep the recorded stock Talker frames and hard codes in all arms. Render and exactly replay 68 held waveforms through the original decoder. Run both registered word clocks and compare strength ordering, coverage and provider endpoints with the previous expression checkpoint."
+      "status": "failed",
+      "note": "All 68 held waveforms replayed exactly and all three recognizers finished. Both endpoint losses improved on 348 common cells. Strength ordering stayed at 18/34 against 26 required. Added CTC checks fell from three to one and Whisper checks rose from five to 12. Parakeet corroborated none of the 12 flagged recordings. The 34-pair blind worksheet is ready for independent ratings."
     },
     {
       "id": "parity-eleven-delivery-labels",

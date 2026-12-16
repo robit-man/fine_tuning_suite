@@ -24,7 +24,7 @@ from fit_e2_packet_waveform import Example, make_example, records, waveform_obje
 from fit_paired_whisper_mel import verified_file
 from native_emitted_join_loss import JoinGuard, emitted_join_cost, emitted_joins, prepare_join_guard
 from native_e2_localization import LocalizedResidual, load_localized
-from native_hift_replay import pcm16_bytes
+from native_hift_replay import pcm16_bytes, render_with_excitation
 from native_hift_source import prepare_native_source, render_native_source
 from native_phone_supervision import (
     PhoneTimingTargets, extra_phone_cost, phone_teacher, phone_timing_cost, phone_timing_targets, posterior, word_phone_mask,
@@ -281,6 +281,7 @@ def training_gains(policy):
 def fit_waveform(model, engine, hift, phones, groups, policy, out):
     trainable = tuple(parameter for parameter in model.parameters() if parameter.requires_grad)
     optimizer = torch.optim.AdamW(trainable, lr=policy["wave_lr"])
+    render = render_with_excitation if policy.get("waveform_excitation") == "stock" else render_native_source
     random = Random(policy["seed"])
     takes = sum(len(group) for group in groups.values())
     total = policy["wave_epochs"] * takes
@@ -305,7 +306,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             strength = gains[(epoch + offsets[example.evidence["source"], example.evidence["id"]]) % len(gains)]
             optimizer.zero_grad(set_to_none=True)
             corrected = apply_residual(model, example.mel, strength)
-            pcm = render_native_source(hift, corrected, example.windows, recompute=True)
+            pcm = render(hift, corrected, example.windows, recompute=True)
             phone_probs = checkpoint(lambda signal: posterior(phones, signal), pcm, use_reentrant=False)
             all_frames, tail, aligned = phone_cost(phone_probs, take.phones, take.timed, policy["phone_tail_fraction"])
             waveform, error, pulse = waveform_objective(pcm, example, policy, strength=strength)
@@ -423,6 +424,8 @@ def calibrate(args, model, engine, hift, corpus, target, policy):
     context = root / "context"
     context.mkdir(parents=True)
     arms = [{"id": f"phase-phone-{round(value * 100)}", "strength": value} for value in policy["strengths"]]
+    fixed_excitation = args.fixed_calibration_excitation or policy.get("waveform_excitation") == "stock"
+    render = render_with_excitation if fixed_excitation else render_native_source
     rows = []
     for i, (row, item, anchors) in enumerate(corpus, 1):
         example = reference_example(engine, hift, row, item, anchors, args.root, policy)
@@ -438,8 +441,8 @@ def calibrate(args, model, engine, hift, corpus, target, policy):
             # Use the existing CPU packetwise residual path. Its convolution
             # arithmetic must agree across prefix sizes before native vocoding.
             mel = replay_packetwise(model, example.mel.cpu(), arm["strength"]).to(engine.dev)
-            pcm = pcm16_bytes(render_native_source(hift, mel, example.windows))
-            if len(pcm) != 2 * len(example.stock) or pcm != pcm16_bytes(render_native_source(hift, mel, example.windows)):
+            pcm = pcm16_bytes(render(hift, mel, example.windows))
+            if len(pcm) != 2 * len(example.stock) or pcm != pcm16_bytes(render(hift, mel, example.windows)):
                 raise ValueError("A calibration arm changed the duration or failed to repeat exactly")
             path = context / f"{key}-{arm['id']}.wav"
             _wav(path, pcm)
@@ -448,7 +451,8 @@ def calibrate(args, model, engine, hift, corpus, target, policy):
         print(f"validation {i}/{len(corpus)} {key}", flush=True)
     write_json(context / "summary.json", {"scope": "Causal phase residual under native-excitation calibration",
                "split": "calibration", "panel_sha256": target["panel_sha256"], "target_sha256": args.target_sha256,
-               "fit_sha256": digest(args.out / "fit.json"), "hift_excitation": "candidate",
+               "fit_sha256": digest(args.out / "fit.json"),
+               "hift_excitation": "stock" if fixed_excitation else "candidate",
                "residual_device": "cpu-fp32", "residual_arms": arms, "rows": rows})
 
 
@@ -473,6 +477,9 @@ def frozen_phase_checkpoint(args):
 
 def run(args):
     policy = read_pinned(args.policy, args.policy_sha256)
+    excitation = policy.get("waveform_excitation", "candidate")
+    if excitation not in ("stock", "candidate"):
+        raise ValueError("Waveform supervision must use original or regenerated native excitation")
     support_weight = policy.get("phase_support_weight", 0.)
     frozen_support = policy.get("freeze_phase_support", False)
     if support_weight and (not isfinite(support_weight) or support_weight <= 0.
@@ -574,6 +581,7 @@ def run(args):
     save_file({key: tensor.detach().cpu() for key, tensor in correction.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
                "policy_sha256": args.policy_sha256, "origin_sha256": args.origin_sha256,
+               "hift_excitation": excitation,
                "seed_summary_sha256": initial["seed_summary_sha256"] if initial else args.seed_summary_sha256,
                "initial_fit_sha256": args.initial_fit_sha256,
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
@@ -600,6 +608,8 @@ if __name__ == "__main__":
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--resume-calibration", help="SHA-256 of the sealed fit receipt to calibrate again")
     parser.add_argument("--calibration-strength", type=float, help="One gain to replay with the sealed fit")
+    parser.add_argument("--fixed-calibration-excitation", action="store_true",
+                        help="Evaluate the sealed correction with original HiFT excitation")
     parser.add_argument("--seed-summary", type=Path)
     parser.add_argument("--seed-summary-sha256")
     parser.add_argument("--fitting-inventory", type=Path)
@@ -626,4 +636,6 @@ if __name__ == "__main__":
     if args.calibration_strength is not None and (not args.resume_calibration
             or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
         parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")
+    if args.fixed_calibration_excitation and not args.resume_calibration:
+        parser.error("Use original HiFT excitation with --resume-calibration and a sealed fit")
     run(args)

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1504,
+  "revision": 1507,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5124,9 +5124,37 @@
     {
       "id": "parity-eleven-provider-packet-graded-frozen-gain-excitation-attribution",
       "title": "Measure how native excitation changes words away from cues",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Use fitting speech and the same corrected mel sequences to compare fixed and regenerated native excitation. Measure changes within aligned words as well as the cue pulse and PCM joins. Keep all inspected held scripts outside fitting."
+      "note": "Verified 360 WAVs on 90 optimizer scripts. Preserving original excitation lowered the median 25–110 Hz difference from 114.5% to 1.0% of stock RMS outside cues and lowered the pulse by 1.293 dB over 35 measured cues."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-frozen-gain-excitation-words",
+      "title": "Compare independent word clocks after exchanging native excitation",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "note": "Independently score 270 exchanged WAVs across 90 fitting scripts. Reuse original stock scores after verifying speech, exact PCM and recognizer settings."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-fixed-excitation-calibration",
+      "title": "Calibrate the sealed correction with original excitation",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "The sealed 0.85 correction with original excitation lowered the pulse 1.871 dB across six supported cues with no added word errors or lost timings. Fixed join peak rose 0.002752 dB, missing the unchanged join gate."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-fixed-source-fit",
+      "title": "Train waveform correction with original excitation preserved",
+      "status": "planned",
+      "estimate_minutes": 6,
+      "note": "Warm-start the saved correction and hold its detector and the original HiFT excitation fixed. Fit 270 original-waveform updates with increased fixed-join supervision and the same general timing and phase targets."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-fixed-source-calibration",
+      "title": "Calibrate the correction trained with original excitation",
+      "status": "planned",
+      "estimate_minutes": 2,
+      "note": "Check the existing 0.85 gain on all 15 calibration scripts through the same original excitation route used for training. Check the unchanged word, timing, pulse and PCM join gates before qualifying on new held scripts."
     },
     {
       "id": "parity-eleven-delivery-labels",

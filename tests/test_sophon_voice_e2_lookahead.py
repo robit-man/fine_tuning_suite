@@ -14,6 +14,8 @@ from fit_e2_packet_waveform import band_levels, band_response, packet_projector,
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
+from replay_e2_hift_phase import defer_hift
+from score_e2_hift_phase import phase_shift, tone
 from score_e2_packet_lookahead import packet_modulation
 
 
@@ -63,6 +65,25 @@ def test_packet_modulation_detrends_levels_on_the_original_sample_clock():
     level_db = -40. + .2 * frames + 2.5 * np.cos((frames + .5) * (2 * np.pi / 16))
     assert packet_modulation(level_db, .18, 1.28) == pytest.approx(5.)
     assert packet_modulation(level_db, .18, .38) is None
+
+
+def test_hift_delay_preserves_finalization_and_the_mel_clock():
+    schedule = [[{"prefix_frames": 16, "start_frame": 0, "final": False}],
+                [{"prefix_frames": 64, "start_frame": 8, "final": False}],
+                [{"prefix_frames": 72, "start_frame": 16, "final": True}]]
+    delayed = defer_hift(schedule, 72)
+    assert delayed == [[{"prefix_frames": 20, "start_frame": 0, "final": False}],
+                       [{"prefix_frames": 68, "start_frame": 12, "final": False}],
+                       [{"prefix_frames": 72, "start_frame": 16, "final": True}]]
+    assert schedule[0][0]["prefix_frames"] == 16
+
+
+def test_phase_measurement_recovers_a_half_packet_shift():
+    time = (np.arange(160) + .5) * .020
+    old = -40. + np.cos(time * 2 * np.pi / .32)
+    moved = -40. + np.cos((time - .16) * 2 * np.pi / .32)
+    limits = (.24, 2.56)
+    assert abs(phase_shift(tone(old, limits), tone(moved, limits))) == pytest.approx(160.)
 
 
 def test_low_band_residual_preserves_existing_upper_bands_exactly():

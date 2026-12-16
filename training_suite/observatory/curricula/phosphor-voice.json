@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1471,
+  "revision": 1474,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4900,9 +4900,21 @@
     {
       "id": "parity-eleven-provider-packet-phase-isolation",
       "title": "Separate E2 block effects from emitted HiFT joins",
+      "status": "done",
+      "note": "150 exact WAVs across 30 fitting cases. The 160 ms shift in E2 moved the measured cue pulse by median 143.76 ms. Delaying HiFT by 80 ms moved it by 0.0008 ms. The full E2 blend lowered cue modulation 2.93 dB and missed one whole-clip guard, five word checks, and one supported span."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-blend-fit",
+      "title": "Select a low-band E2 correction strength on fitting speech",
+      "status": "failed",
+      "note": "90 fresh native PCM WAVs reproduced and 30 stock WAVs were reused. Half strength was the smallest acoustic pass with a 1.15 dB median cue reduction and zero whole-clip or loudness misses. It added three CTC and one Whisper check and lost one CTC-supported word span, despite identical PCM inside that span. Held evaluation stayed closed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-word-preservation",
+      "title": "Learn E2 block consistency with rendered word preservation",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Trace E2 block positions and emitted HiFT offsets independently through original continuous PCM. Compare each measured phase against an off-clock control before learning a correction."
+      "estimate_minutes": 10,
+      "note": "Use the paired origin traces for E2 supervision with independently timed speech and phonetic preservation. Check the continuous PCM through native excitation and measure both packet phases before opening held audio."
     },
     {
       "id": "parity-eleven-delivery-labels",

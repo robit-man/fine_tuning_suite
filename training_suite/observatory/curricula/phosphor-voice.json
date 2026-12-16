@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1368,
+  "revision": 1369,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6161,6 +6161,12 @@
       "status": "planned",
       "estimate_minutes": 8,
       "note": "Compare continuous PCM with identical requests. Separate blind cue recognition, artifact ratings, word fidelity and expression. Keep onset and timing controls separate until qualification."
+    },
+    {
+      "id": "parity-voice-laughter-pcm-audition",
+      "title": "Play fresh laughter controls and measure the reported trailing fuzz",
+      "status": "done",
+      "note": "All 30 fresh WAVs replayed exactly. Both word clocks and browser verification completed for every take, and 15 played through the workstation speaker. The original parade clip contains 1.70 s of sound after the final word and 250 ms grace period. The fresh implicit speech-laugh case contains 4.96 s, while an explicitly requested closing laugh retained all words."
     },
     {
       "id": "parity-native-e2-mel-combined",

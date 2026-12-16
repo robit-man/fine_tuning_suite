@@ -149,10 +149,15 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         from .punctuation_advance import PunctuationAdvance
 
         tokenizer_path = model_dir / "talker220/tokenizer.json"
-        if (advance_controls is not None or sha256(tokenizer_path) != punctuation_fit["tokenizer_sha256"]
+        if (sha256(tokenizer_path) != punctuation_fit["tokenizer_sha256"]
                 or punctuation_fit["cue_token"] != engine.S.P_ID
                 or punctuation_fit["voice_sha256"] != identity["voice_sha256"]):
-            raise ValueError("Isolate the punctuation advance fit on the verified Talker tokenizer and voice")
+            raise ValueError("Use the punctuation advance fit with its verified Talker tokenizer and voice")
+        if advance_controls is not None and (punctuation_fit.get("kind") != "terminal_readiness_v1"
+                                             or not punctuation_fit.get("qualifies_for_native_replay")
+                                             or not restore_advance_phase or advance_lookahead is None
+                                             or pause_fit is not None):
+            raise ValueError("Joint native advance requires qualified terminal readiness and protected fractional progress")
         punctuation_tokenizer = Tokenizer.from_file(str(tokenizer_path))
     if delivery_conditions is not None or case_seeds is not None:
         keys = {row[0] for row in panel}
@@ -281,7 +286,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                      if punctuation_fit.get("kind") == "terminal_readiness_v1" else PunctuationAdvance)
         punctuation_gate = gate_type(core.eng, punctuation_fit, punctuation_tokenizer,
                                      engine.S.P_ID, punctuation_strength)
-        advance_hook = core.m.adv.register_forward_hook(punctuation_gate)
+        if advance_controls is None:
+            advance_hook = core.m.adv.register_forward_hook(punctuation_gate)
     if pause_fit is not None:
         pause_gate = PreviousFramePauseGate(core.eng, pause_fit, pause_tokenizer)
         scale_pause = identity.get("pause_response") == "progress"
@@ -313,8 +319,12 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                 updated = terminal_fractional_progress(progress, core.eng.cur, offset, scale)
                 native_advance, controlled_advance = expected_advance(output), expected_advance(controlled)
                 progress.copy_(updated)
-                prior_prediction.copy_(updated + controlled_advance)
                 carried.copy_(torch.where(scale > 0, offset + controlled_advance - native_advance, 0.))
+            if punctuation_gate is not None:
+                controlled = punctuation_gate(_module, inputs, controlled)
+            if restore_advance_phase:
+                final_advance = expected_advance(controlled) if punctuation_gate is not None else controlled_advance
+                prior_prediction.copy_(updated + final_advance)
             return controlled
 
         advance_hook = core.m.adv.register_forward_hook(apply_advance)

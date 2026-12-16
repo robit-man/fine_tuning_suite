@@ -61,7 +61,9 @@ def audit(args):
                 take = takes[selected["id"]]
                 source_clock = CLOCK_FIELDS if recorded_cuts is None else (
                     key for key in CLOCK_FIELDS if key != "replay_samples")
-                if any(take[key] != control[key] for key in source_clock):
+                if args.fresh_native and (recorded_cuts is None or take["tagged_text"] != control["tagged_text"]):
+                    raise ValueError("Fresh native timing requires the same registered text and both emitted packet clocks")
+                if not args.fresh_native and any(take[key] != control[key] for key in source_clock):
                     raise ValueError("Continuity evaluation must share the archived Talker and E2 schedule")
                 changed = pcm16(folder / "held" / f"{take['id']}.wav", selected["sha256"])
                 if recorded_cuts is None:
@@ -101,5 +103,6 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--decision-sha256", required=True)
+    parser.add_argument("--fresh-native", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     audit(parser.parse_args())

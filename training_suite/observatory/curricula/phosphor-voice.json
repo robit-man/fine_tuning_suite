@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1447,
+  "revision": 1449,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4782,6 +4782,18 @@
       "title": "Verify graded cadence with the native PCM renderer",
       "status": "failed",
       "note": "The multi-window retry verified all 68 native replays and 17 zero controls. Ordering rose from 20/34 to 21/34 against 26 required. Word checks with added edits rose from six to ten on the primary clocks, and Parakeet found zero. Mean CTC duration error and default voice similarity worsened at both grades. The larger measured packet steps and light endpoint remain regressions."
+    },
+    {
+      "id": "parity-eleven-provider-graded-advance-fit",
+      "title": "Fit graded affect timing through the original Talker advance head",
+      "status": "done",
+      "note": "Used 46 original Talker traces and 1442 supported word-clock entries, including 192 recovered strong entries. An offset, contextual control and the original head were compared on omitted fitting scripts. A contextual control was selected for 16 of 36 settings. Mean held fitting-script progress-ratio error moved from 0.10504 to 0.10464."
+    },
+    {
+      "id": "parity-eleven-provider-graded-advance-check",
+      "title": "Verify endogenous cadence with fresh native voice generation",
+      "status": "failed",
+      "note": "All 68 fresh native renders and 17 zero identities verified. The control changed 18 fractional cursor paths by at most 0.055 tokens. Every integer cursor and native PCM waveform stayed exact. All final WAVs matched the harmonic-contrast comparison. Ordering stayed at 20/34 against 26 required and six primary word-check failures remained."
     },
     {
       "id": "parity-eleven-delivery-labels",

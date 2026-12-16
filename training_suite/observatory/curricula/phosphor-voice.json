@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1593,
+  "revision": 1595,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5685,9 +5685,23 @@
     {
       "id": "parity-eleven-provider-original-source-native-word-clock-joint-evaluation",
       "title": "Verify the admitted decoder correction with learned affect controls",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "note": "All 34 controlled waveforms reproduced exactly and the 80 ms guard matched whole replay when applied in native buffers. Median full-clip pulse fell 1.336 dB light and 1.347 dB strong, with zero new join outliers over 220 checks. Ordering fell from 24/34 to 23/34 against 26 required. Whisper improved three edits at light and added four at strong. Sly light lost two timing anchors. Strong endpoint error rose, mostly on the Whisper duration axis. Chromium verified all 85 original-level tracks. Independent Parakeet found zero added edits on any pair. The frozen two-clock verdict still applies."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-affect-word-clock-fit",
+      "title": "Fit the emitted word clock on both expressive strengths",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "On 445 supported words in 60 fitting takes across 17 families, the 80 ms residual reduced median onset timing error by 5.29 ms light and 7.11 ms strong. Relative strong onset residual RMS increased from 0.02413 to 0.02628 despite the timing improvement. It missed the training-only retention check and did not advance."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-affect-joint-phonetic-protection",
+      "title": "Train speech retention directly against the expressive decoder correction",
       "status": "planned",
       "estimate_minutes": 12,
-      "note": "Preserve the qualified 80 ms guard, original conditioning and each learned affect control. Check continuous emission, both word clocks, fixed joins and blind affect ordering together before admission to the paired provider or physical voice path."
+      "note": "Build the protection target from the exact fitting-speech PCM, both native grades and both word clocks. Penalize waveform and phonetic changes in reliably timed speech while keeping the join and thump targets active. Preserve a fresh family-disjoint evaluation and verify strength response independently."
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

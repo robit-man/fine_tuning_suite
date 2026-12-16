@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 5,
+  "revision": 6,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -49,14 +49,14 @@
     {
       "id": "orin-cuda-132-startup",
       "title": "Verify the JetPack 7 Orin CUDA voice environment",
-      "status": "waiting",
-      "note": "Egg at 192.168.1.42 reported L4T 39.2.1 and an incompatible cu130 PyTorch warning. The candidate selects CUDA 13.2 and checks actual FP16, BF16 and audio operations before ready. The remote shell stalls after authentication. Physical GPU qualification and npm release are pending."
+      "status": "active",
+      "note": "On Egg at 192.168.1.42 the old service is inactive and disabled after reboot. L4T 39.2.1 exposes CUDA driver API 13020 and SM 8.7. The verified 0.4.41 npm archive selected CUDA 13.2. Preparation is running in a fresh managed runtime root with existing checksum-verified weights. CUDA, service readiness and npm publication gates remain open."
     },
     {
       "id": "voice-context-on-egg",
       "title": "Verify direct spoken answers on the separate relay Egg",
-      "status": "waiting",
-      "note": "The JetPack 6 relay Egg is listening on the 0.4.40 candidate. Ordinary audio input passes only the transcript to the response model. A read-only tool can return sound evidence when asked. The recorded-input check kept acoustic evidence out of the answer request but the recognizer appended one extra word. Physical listening is pending."
+      "status": "done",
+      "note": "The JetPack 6 relay Egg runs the byte-verified 0.4.41 archive. It selects the configured physical microphone channel before echo cancellation. The initial normal spoken question missed at recognition. Subsequent live turns reached the speaker, and the operator confirmed usable replies. The response receives only the transcript unless it requests available sound evidence."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1353,
+  "revision": 1357,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6040,6 +6040,30 @@
       "title": "Verify the component-supervised fit in fresh protected speech",
       "status": "failed",
       "note": "42 exact native replays and browser-verified WAVs. Against the starting fit, ordering rose from 10/21 to 11/21 and added word checks fell from two to one. Against the guarded baseline, high endpoint error rose from 0.3085 to 0.3311 on 156 cells and high sample-step ratio P95 rose from 2.64 to 2.91 on 54 common words. The remaining CTC edit was at high-strength fear. GPU 2 released."
+    },
+    {
+      "id": "parity-voice-crema-endpoint-admission",
+      "title": "Expand human endpoint targets for fear, sadness, happiness and anger",
+      "status": "done",
+      "note": "Both word clocks scored all 109 original WAVs in 59 same-reader candidates. The exact words and shared voicing requirements admitted 17 pairs with 41 word observations across 11 actors and four scripts. Fear contributes seven observations from four actors. Reserved actors and scripts stayed outside fitting."
+    },
+    {
+      "id": "parity-voice-crema-native-anchors",
+      "title": "Capture and align original Talker baselines for the eight new fitting scripts",
+      "status": "done",
+      "note": "All eight native stock captures and scheduled mel replays reproduced the original PCM byte for byte. Both independent word clocks completed on the stock takes. Both GPU 2 scopes released."
+    },
+    {
+      "id": "parity-voice-crema-high-endpoint-fit",
+      "title": "Fit high strength on listener-rated human endpoints with lexical rehearsal",
+      "status": "done",
+      "note": "34 updates on 22 voiced native word targets in 11 human script-direction groups, three graded acoustic examples and three generated lexical rehearsals. All 28 lower vectors and 10 unrelated high vectors kept their initial values. Peak reserved 5,382 MiB on GPU 2. Broker verified scope release."
+    },
+    {
+      "id": "parity-voice-crema-high-endpoint-held",
+      "title": "Score the human-endpoint fit on the fixed protected voice panel",
+      "status": "failed",
+      "note": "42 native PCM replays and browser-verified WAVs. Forty matched guarded PCM. Both lexical checks and both endpoint checks passed on the fixed panel, with 160 of 164 acoustic cells supported. High endpoint loss improved from 0.2905 to 0.2788 against the guard. Strength ordering stayed at 10/21 against 16 required. Both GPU scopes released."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

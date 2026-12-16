@@ -58,7 +58,7 @@ def read_order(rows, permitted):
     return {key: np.mean(values, axis=0) for key, values in groups.items()}
 
 
-def human_endpoint_groups(labels, native, excluded):
+def human_endpoint_groups(labels, native, excluded, *, merge_readers=False):
     """Admit measured strong endpoints without synthesizing intermediate grades."""
     groups = defaultdict(list)
     seen = set()
@@ -69,14 +69,15 @@ def human_endpoint_groups(labels, native, excluded):
         index = item["index"]
         lexical = words(item["text"])
         key = anchor["id"], item["direction"]
+        identity = (key, index, item["actor"]) if merge_readers else (key, index)
         if (transcript != item["text_sha256"] or transcript in excluded
                 or words(take["tagged_text"]) != lexical or not 1 <= index < len(lexical) - 1
                 or lexical[index] != item["word"] or lexical[index - 1:index + 2] != item["neighborhood"]
                 or not take["native_replay_exact"]
                 or any(take[field] != anchor[field] for field in ("latent_sha256", "waveform_sha256"))
-                or (key, index) in seen):
+                or identity in seen):
             raise ValueError("Human endpoint lacks a distinct, protected-split native word anchor")
-        seen.add((key, index))
+        seen.add(identity)
         start, end = anchor["window_s"]
         neutral_start, neutral_end = item["neutral"]["window_s"]
         neutral_duration = neutral_end - neutral_start
@@ -89,6 +90,19 @@ def human_endpoint_groups(labels, native, excluded):
         rate = -np.log(np.clip(directed_duration / neutral_duration, .5, 2.))
         groups[key].append({"index": index, "native": {"start_s": start, "end_s": end},
                             "targets": [target["pitch_st"], target["periodicity_db"], rate]})
+    if merge_readers:
+        for key, observations in groups.items():
+            by_word = defaultdict(list)
+            for observation in observations:
+                by_word[observation["index"]].append(observation)
+            merged = []
+            for index, alternatives in sorted(by_word.items()):
+                anchor = alternatives[0]["native"]
+                if any(row["native"] != anchor for row in alternatives):
+                    raise ValueError("Readers for the same word must share one independently timed native anchor")
+                target = np.median([row["targets"] for row in alternatives], axis=0)
+                merged.append({"index": index, "native": anchor, "targets": target.tolist()})
+            groups[key] = merged
     return groups
 
 
@@ -105,7 +119,10 @@ def load_human_endpoints(args, script_path, scripts):
     mels = read_pinned(root / "mels/summary.json", mel_pin)
     source = read_pinned(root / "capture/source.json", mels["capture_source_sha256"])
     native = capture_assets(root, mels["capture_summary_sha256"])
-    groups = human_endpoint_groups(labels["rows"], native, excluded)
+    aggregation = labels.get("reader_aggregation")
+    if aggregation not in (None, "median_per_script_direction_word"):
+        raise ValueError("Unsupported human endpoint reader aggregation")
+    groups = human_endpoint_groups(labels["rows"], native, excluded, merge_readers=aggregation is not None)
     observations = {row["id"]: row for row in mels["rows"]}
     return root, groups, (native, observations, source["seed"], {key: index for index, key in enumerate(native)}), source
 
@@ -165,7 +182,7 @@ def strength_objective(shifts, endpoints, registered_steps):
     return error + .55 * order + .30 * reverse, steps
 
 
-def acoustic_backward(engine, core, sample, control, index, steps, weight):
+def acoustic_backward(engine, core, sample, control, index, steps, weight, *, guard_onsets=False):
     # Differentiate the small joint objective first, then recompute one native grade at a time.
     # This preserves its joint gradient without retaining three vocoder graphs.
     snapshots = []
@@ -181,7 +198,7 @@ def acoustic_backward(engine, core, sample, control, index, steps, weight):
     levels = (2,) if control.high_only else (0, 1, 2)
     for level in levels:
         condition = control(index, level)
-        replay, preservation = delivery_shift(engine, core, sample, condition, guard_onsets=control.high_only)
+        replay, preservation = delivery_shift(engine, core, sample, condition, guard_onsets=guard_onsets)
         torch.testing.assert_close(replay.detach(), snapshot[level].detach(), rtol=2e-4, atol=3e-5)
         anchor = control.initial[index, level] if control.high_only else 0.
         (torch.sum(coefficients[level] * replay) + weight * preservation / len(levels)
@@ -193,6 +210,8 @@ def acoustic_backward(engine, core, sample, control, index, steps, weight):
 def run(args):
     if args.protect_high_onsets and (not args.follow_up or args.human_endpoints):
         raise ValueError("High-grade onset protection requires a pinned graded follow-up checkpoint")
+    if args.human_high_only and (not args.follow_up or not args.human_endpoints):
+        raise ValueError("A high-grade human endpoint fit requires a pinned graded checkpoint and human targets")
     registration = read_pinned(args.response / "graded-lexical-rehearsal-registration.json", args.lexical_sha256)
     recipe = read_pinned(args.previous / "ordinal-anchor-registration.json", args.order_sha256)
     if recipe["lexical_rehearsal_registration_sha256"] != args.lexical_sha256:
@@ -260,7 +279,9 @@ def run(args):
     engine, core = load_audited_engine(args, identity)
     core.hift.f0_predictor.to(torch.float64)
     torch.manual_seed(20261216)
-    control = GradeKnots(initial.cuda(), high_only=args.protect_high_onsets)
+    high_only = args.protect_high_onsets or args.human_high_only
+    human_styles = {style for _, style in human_groups}
+    control = GradeKnots(initial.cuda(), high_only=high_only)
     original_control = SimpleNamespace(parent=reference.cuda())
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
@@ -269,13 +290,16 @@ def run(args):
         for item in inputs:
             if item["script"] not in permitted:
                 raise ValueError("A protected script entered lexical rehearsal")
-            if args.protect_high_onsets and plan["arms"][item["condition"]]["strong_fraction"] <= .5:
+            if args.human_high_only and item["style"] not in human_styles:
+                continue
+            if high_only and plan["arms"][item["condition"]]["strong_fraction"] <= .5:
                 continue
             example = generated_example(args, engine, core, original_control, styles, plan, archived, native,
                                         item, name == "code")
             rehearsal.append((name, example))
     acoustic = []
-    examples = [("acoustic", *key, targets) for key, targets in groups.items()]
+    examples = [("acoustic", *key, targets) for key, targets in groups.items()
+                if not args.human_high_only or key[2] in human_styles]
     examples.extend(("human", human_root, *key, targets) for key, targets in human_groups.items())
     for position, (lane, root, identifier, style, targets) in enumerate(examples, 1):
         if root not in assets:
@@ -314,7 +338,8 @@ def run(args):
             if lane == "acoustic":
                 identifier = sample.identifier
                 loss, measured = acoustic_backward(
-                    engine, core, sample, control, index, steps.get((sample.identifier, sample.style)), weight
+                    engine, core, sample, control, index, steps.get((sample.identifier, sample.style)), weight,
+                    guard_onsets=args.protect_high_onsets,
                 )
             elif lane == "human":
                 identifier = sample.identifier
@@ -322,7 +347,8 @@ def run(args):
                 movement, preservation = delivery_shift(engine, core, sample, condition)
                 scales = movement.new_tensor([3., 6., .4])
                 term = F.smooth_l1_loss(movement / scales, sample.targets / scales, beta=.35)
-                (weight * (term + preservation) + .25 * condition.square().mean()).backward()
+                anchor = control.initial[index, 2] if args.human_high_only else 0.
+                (weight * (term + preservation) + .25 * (condition - anchor).square().mean()).backward()
                 loss = float(term.detach() + preservation.detach())
                 measured = movement.detach().mean(dim=0).tolist()
             else:
@@ -330,7 +356,7 @@ def run(args):
                 condition = control.condition(index, *sample.setting)
                 term, measure = lexical_loss(engine, core, sample, condition)
                 anchor = 0.
-                if args.protect_high_onsets:
+                if high_only:
                     blend, amplitude = sample.setting
                     anchor = amplitude * torch.lerp(control.initial[index, 1], control.initial[index, 2], 2 * blend - 1)
                 (term * weight + .25 * (condition - anchor).square().mean()).backward()
@@ -363,6 +389,8 @@ def run(args):
             "optimized_words": sum(len(row.targets) for lane, row in acoustic if lane == "human"),
             "optimized_examples": sum(lane == "human" for lane, _ in acoustic),
         },
+        **({"human_high_only": {"fitted_directions": sorted(human_styles), "lower_knots_fixed": True}}
+           if args.human_high_only else {}),
     })
 
 
@@ -375,5 +403,6 @@ if __name__ == "__main__":
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--follow-up", nargs=2, metavar=("SUMMARY", "SHA256"))
     parser.add_argument("--protect-high-onsets", action="store_true")
+    parser.add_argument("--human-high-only", action="store_true")
     parser.add_argument("--human-endpoints", nargs=4, metavar=("ROOT", "LABEL_SHA256", "MEL_SHA256", "PROVIDER_PANEL"))
     run(parser.parse_args())

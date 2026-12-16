@@ -106,6 +106,15 @@ def test_human_target_admits_only_one_strong_grade_on_a_verified_native_span():
         human_endpoint_groups([label], {"reading": take}, {pin})
     with pytest.raises(ValueError, match="protected-split"):
         human_endpoint_groups([label], {"reading": dict(take, waveform_sha256="changed")}, set())
+    second = dict(label, actor="second", endpoint=dict(label["endpoint"], pitch_st=-1.5))
+    first = dict(label, actor="first")
+    merged, = human_endpoint_groups([first, second], {"reading": take}, set(), merge_readers=True)["reading", "happiness"]
+    assert merged["targets"] == pytest.approx([1.5, -1.5, -.22314355])
+    with pytest.raises(ValueError, match="protected-split"):
+        human_endpoint_groups([first, first], {"reading": take}, set(), merge_readers=True)
+    misaligned = dict(second, native=dict(anchor, window_s=[.35, .6]))
+    with pytest.raises(ValueError, match="one independently timed native anchor"):
+        human_endpoint_groups([first, misaligned], {"reading": take}, set(), merge_readers=True)
 
 
 def test_generated_overstay_keeps_the_clean_token_boundary_without_relabeling_other_tokens():

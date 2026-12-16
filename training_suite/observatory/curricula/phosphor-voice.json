@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1527,
+  "revision": 1529,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5291,8 +5291,29 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-waveform-preservation",
       "title": "Fit cue-specific pulse correction with broadband word preservation",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Completed 54 native waveform updates on 18 older speech-laughter clips with 293 signed phase frames and 4,911 broadband speech frames. Verified a finite gradient of 0.03929 through the original HiFT waveform."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-waveform-preservation-validation",
+      "title": "Replay the broadband-trained correction on an omitted native archive",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "All 144 WAVs verified on 36 omitted-archive clips. Speech-laughter pulse fell by a median 0.324 dB versus 0.168 dB for the prior refinement. All 11 measured cues improved and all 12 non-laughter-span controls matched the current correction. The broker released GPU 2."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-waveform-preservation-words",
+      "title": "Check lexical retention of the broadband-trained correction",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Both recognizers scored all 36 trained tracks. Both cue refinements added two word checks and lost one timed word versus stock. The laughter-word check persisted and neither refinement lost a timed word on speech laughter. Chromium verified all 144 listening tracks."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-lexical-rehearsal",
+      "title": "Train lexical preservation on speech-laughter and control cues together",
       "status": "planned",
-      "note": "Fit the conditioned correction through the original HiFT path using the signed phase labels and broadband transient and phone supervision inside laughter spans. Compare pulse, words and timed spans on separate registration before opening a release panel."
+      "note": "Retain the broadband-trained pulse gains while supervising the original word trajectories for speech laughter, plain speech and inhales. Use archived training controls, and require separate lexical and pulse results before opening a fresh prospective release panel."
     },
     {
       "id": "parity-eleven-delivery-labels",

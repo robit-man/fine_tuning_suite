@@ -28,6 +28,7 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 READOUTS = ("packet_history_control", "native_cue_state", "protected_native_cue_state")
 ARMS = ("current_fit", *READOUTS)
 REFINEMENT = "native_cue_refinement"
+TRAINED_REFINEMENT = "trained_native_cue_refinement"
 
 
 def readout_scores(readout, mel, cue, context):
@@ -73,19 +74,29 @@ def cue_mix(cue):
     return torch.nn.functional.avg_pool1d(torch.nn.functional.pad(signal, (frames - 1, 0)), frames, stride=1)[0, 0]
 
 
-def variants(current, readouts, mel, cue, context, arms):
+def apply_cue_refinement(mel, baseline, adjustment, score, cue):
+    result = mel.clone()
+    result[:, :BANDS] = torch.lerp(baseline[:, :BANDS], mel[:, :BANDS] + adjustment * score, cue_mix(cue))
+    return result
+
+
+def variants(current, readouts, mel, cue, context, arms, specialist=None):
     raw_correction = replay_packetwise(current.correction, mel, 1.)[:, :BANDS] - mel[:, :BANDS]
     baseline = replay_packetwise(current, mel, 1.)
     if "current_fit" in arms:
         yield "current_fit", baseline, None
     for arm in (name for name in arms if name != "current_fit"):
-        model = readouts["native_cue_state" if arm == REFINEMENT else arm]
+        model = readouts["native_cue_state" if arm in (REFINEMENT, TRAINED_REFINEMENT) else arm]
         observed = torch.zeros_like(cue) if arm == "packet_history_control" else cue
         score = readout_scores(model, mel, observed, context)
-        candidate = mel.clone()
-        candidate[:, :BANDS] += raw_correction * score
-        if arm == REFINEMENT:
-            candidate[:, :BANDS] = torch.lerp(baseline[:, :BANDS], candidate[:, :BANDS], cue_mix(cue))
+        if arm == TRAINED_REFINEMENT:
+            adjustment = replay_packetwise(specialist, mel, 1.)[:, :BANDS] - mel[:, :BANDS]
+            candidate = apply_cue_refinement(mel, baseline, adjustment, score, cue)
+        elif arm == REFINEMENT:
+            candidate = apply_cue_refinement(mel, baseline, raw_correction, score, cue)
+        else:
+            candidate = mel.clone()
+            candidate[:, :BANDS] += raw_correction * score
         yield arm, candidate, score
 
 
@@ -101,8 +112,8 @@ def summary(clips, arms):
                        "median_word_delta_percent": median(w["relative_delta_percent"] for w in words) if words else None,
                        "p95_word_delta_percent": float(np.percentile([w["relative_delta_percent"] for w in words], 95))
                        if words else None,
-                       "median_join_peak_delta_db": median(row["peak_delta_db"] for row in rows),
-                       "median_join_prominence_delta_db": median(row["prominence_delta_db"] for row in rows),
+                       "median_join_peak_delta_db": median(row["peak_delta_db"] for row in rows) if rows else None,
+                       "median_join_prominence_delta_db": median(row["prominence_delta_db"] for row in rows) if rows else None,
                        "added_step_outliers": sum(row["added_step_outliers"] for row in rows),
                        "join_step_opportunities": sum(row["supported_steps"] for row in rows)}
     return result
@@ -126,6 +137,11 @@ def run(args):
     selected = (REFINEMENT,) if args.cue_refinement else ARMS
     engine, core = load_audited_engine(args, identity)
     core.hift.eval().requires_grad_(False)
+    replay_cohort(args, engine, core, corpus, teachers, cues, fold_models, current, detector, selected)
+
+
+@torch.no_grad()
+def replay_cohort(args, engine, core, corpus, teachers, cues, fold_models, current, detector, selected, specialist=None):
     context = args.out / "context"
     context.mkdir(parents=True)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "clips": len(corpus)})
@@ -155,7 +171,8 @@ def run(args):
         source_measures = measures(args.out, stock, cue_window)
         source_joins = fixed_join_measures(args.out, stock)
         arms = {}
-        for arm, features, scores in variants(current, fold_models[archive], mel, cue, detector["context_frames"], selected):
+        for arm, features, scores in variants(current, fold_models[archive], mel, cue, detector["context_frames"],
+                                              selected, specialist):
             pcm = pcm16_bytes(render_with_excitation(core.hift, features.to(engine.dev), windows))
             if len(pcm) != len(exact):
                 raise ValueError("The detector changed the native PCM length")
@@ -177,10 +194,11 @@ def run(args):
     write_json(context / "summary.json", {
         "scope": "Archive-disjoint detector replay with shared frozen residual on optimizer speech",
         "fit_sha256": args.fit_sha256, "detectors_sha256": args.detectors_sha256,
+        "specialist_fit_sha256": getattr(args, "specialist_fit_sha256", None),
         "fitting_inventory_sha256": args.fitting_inventory_sha256, "gain": 1.,
         "rows": rows, "clips": clips, "summary": summary(clips, selected),
-        "by_archive": {str(archive): summary([clip for clip in clips if clip["archive"] == str(archive)], selected)
-                       for archive in fold_models},
+        "by_archive": {archive: summary([clip for clip in clips if clip["archive"] == archive], selected)
+                       for archive in dict.fromkeys(clip["archive"] for clip in clips)},
         "speech_laughter": summary([clip for clip in clips if clip["cue"] == "laugh on words"], selected)})
 
 

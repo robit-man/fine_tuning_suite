@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
+from fit_e2_cue_waveform_preservation import word_transient_guard
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
 from audit_e2_voiced_laugh_targets import word_interior_frames
@@ -42,6 +43,21 @@ def test_cue_refinement_fades_on_the_causal_clock():
     assert mixed[24] == 1.
     torch.testing.assert_close(mixed[25:33], torch.arange(7, -1, -1) / 8)
     assert torch.count_nonzero(mixed[33:]) == 0
+
+
+def test_broadband_word_guard_uses_the_active_cue_clock():
+    audio = torch.zeros(24000)
+    anchors = {
+        0: {"ctc": {"start_s": .20, "end_s": .40}, "whisper": (.21, .41), "start_s": .21, "end_s": .40},
+        1: {"ctc": {"start_s": .70, "end_s": .80}, "whisper": (.71, .81), "start_s": .71, "end_s": .80},
+    }
+    cue = torch.zeros(50, 1)
+    assert word_transient_guard(audio, anchors, cue) is None
+    cue[11:20] = 1.
+    guard = word_transient_guard(audio, anchors, cue)
+    assert guard.frames[60]
+    assert not guard.frames[40]  # This frame predates the cue.
+    assert not guard.frames[150]  # The later word stays outside the cue correction.
 
 
 def test_native_cue_clock_respects_dropped_codes_and_the_recorded_pcm():

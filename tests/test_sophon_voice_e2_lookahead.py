@@ -11,11 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
+from fit_e2_phase_phone_preservation import phone_cost
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
 from replay_e2_hift_phase import defer_hift
 from score_e2_hift_phase import phase_shift, tone
+import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
 
 
@@ -84,6 +86,33 @@ def test_phase_measurement_recovers_a_half_packet_shift():
     moved = -40. + np.cos((time - .16) * 2 * np.pi / .32)
     limits = (.24, 2.56)
     assert abs(phase_shift(tone(old, limits), tone(moved, limits))) == pytest.approx(160.)
+
+
+def test_phone_preservation_reaches_frames_outside_timed_words():
+    stock = torch.zeros(3, 2).log_softmax(dim=-1)
+    logits = torch.tensor([[0., 0.], [0., 0.], [2., -1.]], requires_grad=True)
+    timed = torch.tensor([True, True, False])
+    full, tail, words = phone_cost(logits.log_softmax(dim=-1), stock, timed, .1)
+    assert words.item() == pytest.approx(0.)
+    assert tail > full > 0.
+    (full + tail + words).backward()
+    assert logits.grad[-1].abs().sum() > 0
+    torch.testing.assert_close(logits.grad[:2], torch.zeros_like(logits.grad[:2]))
+
+
+def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):
+    stock = {"id": "line-stock", "text": "A line.", "waveform_sha256": "stock", "samples": 24000}
+    candidate = {**stock, "id": "line-edited", "waveform_sha256": "edited"}
+    archive = {**stock, "id": "line", "waveform_sha256": "different"}
+    records = {row["id"]: row for row in (stock, candidate)}
+    arms = {("line", "stock"): stock, ("line", "edited"): candidate}
+    monkeypatch.setattr(score_lookahead, "catalog", lambda root, render: (records, arms))
+    monkeypatch.setattr(score_lookahead, "word_catalog", lambda root: (
+        {"line": archive} if root == "archived" else {"line-edited": candidate}
+    ))
+    monkeypatch.setattr(score_lookahead, "verified_word_clocks", lambda root, takes: {})
+    with pytest.raises(ValueError, match="identical stock PCM"):
+        score_lookahead.evaluate("new", {}, [], {}, "archived")
 
 
 def test_low_band_residual_preserves_existing_upper_bands_exactly():

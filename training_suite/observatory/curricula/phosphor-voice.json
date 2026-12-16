@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1474,
+  "revision": 1477,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4912,9 +4912,39 @@
     {
       "id": "parity-eleven-provider-packet-phase-word-preservation",
       "title": "Learn E2 block consistency with rendered word preservation",
+      "status": "done",
+      "note": "Completed 60 waveform updates on 30 optimizer scripts. Supervised 7,292 whole-utterance phone frames, including 5,252 frames inside timed words. Verified finite native phone gradients and preserved the exact checkpoint through the calibration retry."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-phone-calibration",
+      "title": "Calibrate the phonetic phase correction on original PCM",
+      "status": "failed",
+      "note": "Verified 60 original-level PCM tracks. At half strength neither recognizer added a word error or lost a supported span. Cue modulation fell 0.054 dB against 1 dB required. Full strength raised modulation 0.418 dB and lost one supported span. The held panel remains sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-balanced-seed",
+      "title": "Fit paired E2 context without collapsing the correction",
+      "status": "done",
+      "note": "Across three omitted-transcript folds, the equal-budget absolute preservation baseline measured 0.09665 MAE and the squared preservation fit 0.08184. Mean guarded correction rose from 0.00093 to 0.04803 mel units. Sealed the balanced seed for native validation."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-balanced-phone-fit",
+      "title": "Train the balanced seed with native word protection",
+      "status": "done",
+      "note": "Completed the same 60 native waveform updates with the balanced seed as the sole changed initialization. The independent phone gradient reached the correction and all 60 calibration WAVs were exact."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-balanced-phone-calibration",
+      "title": "Qualify the balanced E2 seed after waveform training",
+      "status": "failed",
+      "note": "Half strength reduced median cue modulation 0.567 dB against 1 dB required. Word counts held, one timed span was lost, and actual join prominence rose 0.528 dB. Full strength reduced modulation 0.521 dB, added one word regression, and raised emitted-join prominence 2.156 dB. Held speech remains sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-two-clock-training",
+      "title": "Train E2 pulse reduction while preserving emitted joins",
       "status": "planned",
       "estimate_minutes": 10,
-      "note": "Use the paired origin traces for E2 supervision with independently timed speech and phonetic preservation. Check the continuous PCM through native excitation and measure both packet phases before opening held audio."
+      "note": "Train on the measured E2 pulse and protect the independently recorded HiFT PCM joins. Retain full-utterance phones and keep original calibration and held word gates."
     },
     {
       "id": "parity-eleven-delivery-labels",

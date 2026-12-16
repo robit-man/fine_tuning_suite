@@ -1,0 +1,261 @@
+"""Distill alternate E2 context into a causal correction with continuous speech supervision."""
+
+from argparse import ArgumentParser
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import accumulate
+from pathlib import Path
+from random import Random
+
+import torch
+from safetensors.torch import load_file, save_file
+from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
+
+from audit_opening_breath import digest, read_pinned, write_json
+from capture_native_pause_phones import convolution_clock
+from capture_native_word_mels import load_audited_engine
+from fit_e2_native_waveform_projection import optimizer_epoch, word_error, word_intervals
+from fit_e2_packet_residual import BANDS, Example as MelExample, apply_residual, fit, load_residual, low_mel_db, protecting_frames
+from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
+from fit_paired_whisper_mel import verified_file
+from native_hift_replay import pcm16_bytes
+from native_hift_source import prepare_native_source, render_native_source
+from native_phone_supervision import phone_teacher, posterior, word_phone_mask
+from render_e2_packet_lookahead import low_band_residual
+from replay_e2_packet_edges import blend_packet_edges
+from replay_e2_packet_residual import replay_packetwise
+from score_e2_packet_lookahead import HOP, SAMPLE_RATE, cue_bounds, packet_modulation
+from training_suite.training.sophon_voice.latent_targets import _wav
+
+
+@dataclass
+class Take:
+    example: Example
+    intervals: torch.Tensor
+    phones: torch.Tensor
+    timed: torch.Tensor
+    teacher: MelExample
+
+
+def phone_cost(estimate, target, timed, tail_fraction):
+    """Retain full-utterance phonetics as well as the supervised words."""
+    if estimate.shape != target.shape or timed.shape != estimate.shape[:1]:
+        raise ValueError("Keep the original phone and timed-word sample clocks")
+    divergence = F.kl_div(estimate, target, log_target=True, reduction="none").sum(dim=-1).clamp_min(0.)
+    count = max(1, round(len(divergence) * tail_fraction))
+    tail = divergence.topk(count).values.mean()
+    within_words = (divergence * timed).sum() / timed.sum().clamp_min(1)
+    return divergence.mean(), tail, within_words
+
+
+def seed_examples(root, origin, paired, rows, policy):
+    index = {row["id"]: row for row in paired["rows"]}
+    if index.keys() != {row["id"] for row, _, _ in rows} or paired["origins"] != [0, 8]:
+        raise ValueError("Seed from the complete fitting-only paired origin measurements")
+    examples = []
+    for row, item, anchors in rows:
+        trace = index[row["id"]]
+        if trace["waveform_sha256"] != row["waveform_sha256"]:
+            raise ValueError("Alternate context and exact stock mel must describe the same utterance")
+        stock = load_file(verified_file(root / "context", row["file"], row["sha256"]))["stock"]
+        paired_mel = load_file(verified_file(origin / "context", trace["file"], trace["sha256"]))
+        alternate = stock + (paired_mel["mel_8"] - paired_mel["mel_0"])
+        target = low_band_residual(stock[None], blend_packet_edges(stock[None], alternate[None], 4), BANDS)[0]
+        target = stock.lerp(target, policy["teacher_strength"])
+        time = (torch.arange(stock.shape[-1]) + .5) * HOP / SAMPLE_RATE
+        preserve = protecting_frames(anchors, time, policy["word_margin_s"])
+        window = cue_bounds(item, anchors, stock.shape[-1] * HOP / SAMPLE_RATE)
+        learn = torch.zeros_like(preserve)
+        improvement = None
+        if window:
+            before = packet_modulation(low_mel_db(stock), *window)
+            after = packet_modulation(low_mel_db(target), *window)
+            if before is not None and after is not None:
+                improvement = before - after
+                if before >= policy["min_stock_pulse_db"] and improvement >= policy["teacher_improvement_db"]:
+                    learn = (time >= window[0]) & (time < window[1]) & ~preserve
+        delta = (target[:BANDS] - stock[:BANDS]).clamp(-policy["bound"], policy["bound"])
+        examples.append(MelExample({"id": row["id"], "cue": item["cue"],
+                                    "teacher_improvement_db": improvement,
+                                    "teacher_frames": int(learn.sum()), "guard_frames": int(preserve.sum())},
+                                   stock, delta, learn, preserve))
+    if not any(example.learn.any() for example in examples):
+        raise ValueError("No independently bounded cue had a supported alternate-origin target")
+    return examples
+
+
+def reference_example(engine, hift, path, item, anchors, root, policy):
+    example = make_example(engine, hift, path, item, anchors, root, policy)
+    actual = render_native_source(hift, example.mel, example.windows)
+    if pcm16_bytes(actual) != pcm16_bytes(example.stock):
+        raise ValueError("The native-excitation route must reproduce stock PCM before learning")
+    return example
+
+
+def loss_inputs(engine, hift, phone_model, family, original, teachers, root, policy):
+    stride, field = convolution_clock(phone_model.config.conv_kernel, phone_model.config.conv_stride)
+    groups = defaultdict(list)
+    for i, ((row, item, anchors), teacher) in enumerate(zip(original, teachers, strict=True), 1):
+        with torch.no_grad():
+            example = reference_example(engine, hift, row, item, anchors, root, policy)
+            target = posterior(phone_model, example.stock)
+            spans = word_intervals(anchors, len(example.stock), policy["word_margin_s"])
+            intervals = torch.tensor(spans, dtype=torch.long, device=engine.dev).reshape(-1, 2)
+            timed = word_phone_mask(len(target), intervals, stride, field)
+        example.evidence.update(teacher.info, phone_frames=len(target), timed_phone_frames=int(timed.sum()))
+        groups[item["cue"] if example.projector is not None else "preserve"].append(
+            Take(example, intervals, target, timed, teacher))
+        print(f"prepared {i}/{len(original)} {family}", flush=True)
+    if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
+        raise ValueError("Waveform training needs several supported cue types")
+    return groups
+
+
+def fit_waveform(model, engine, hift, phones, groups, policy, out):
+    optimizer = torch.optim.AdamW(model.parameters(), lr=policy["wave_lr"])
+    random = Random(policy["seed"])
+    takes = sum(len(group) for group in groups.values())
+    total = policy["wave_epochs"] * takes
+    step = 0
+    for _ in range(policy["wave_epochs"]):
+        for take in optimizer_epoch(groups, random):
+            example = take.example
+            optimizer.zero_grad(set_to_none=True)
+            corrected = apply_residual(model, example.mel, 1.)
+            pcm = render_native_source(hift, corrected, example.windows, recompute=True)
+            phone_probs = checkpoint(lambda signal: posterior(phones, signal), pcm, use_reentrant=False)
+            all_frames, tail, aligned = phone_cost(phone_probs, take.phones, take.timed, policy["phone_tail_fraction"])
+            waveform, error, pulse = waveform_objective(pcm, example, policy)
+            worst_word = word_error(pcm, example.stock, take.intervals, policy["worst_words"])
+            phonetic = all_frames + tail + aligned
+            if step == 0:
+                gradient = torch.autograd.grad(phonetic, tuple(model.parameters()), retain_graph=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
+                if not 0. < norm < float("inf"):
+                    raise ValueError("Phone loss must send a finite nonzero gradient through native-excitation PCM")
+                write_json(out / "phone-gradient.json", {"id": example.evidence["id"], "gradient_norm": norm,
+                                                         "phone_frames": len(take.phones),
+                                                         "timed_phone_frames": int(take.timed.sum())})
+                del gradient
+            loss = waveform + policy["phone_weight"] * phonetic + policy["word_weight_loss"] * worst_word
+            if not torch.isfinite(loss):
+                raise ValueError("Nonfinite phase and phonetic waveform objective")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
+            optimizer.step()
+            step += 1
+            pulse_delta = float(pulse) - example.reference_pulse if pulse is not None else None
+            peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
+            print(f"update {step}/{total} loss {float(loss.detach()):.6f} "
+                  f"phone {float(phonetic.detach()):.6f} pcm {float(error):.6f} "
+                  f"pulse_delta_db {pulse_delta} peak_reserved_mib {peak}", flush=True)
+    return total
+
+
+@torch.no_grad()
+def calibrate(args, model, engine, hift, corpus, target, policy):
+    root = args.out / "calibration"
+    context = root / "context"
+    context.mkdir(parents=True)
+    arms = [{"id": f"phase-phone-{round(value * 100)}", "strength": value} for value in policy["strengths"]]
+    rows = []
+    for i, (row, item, anchors) in enumerate(corpus, 1):
+        example = reference_example(engine, hift, row, item, anchors, args.root, policy)
+        key = row["id"]
+        baseline = args.root / "render" / f"{key}.wav"
+        lengths = [size for batch in example.windows
+                   for _, _, size in sorted(entry for window in batch for entry in window.slices) if size]
+        if sum(lengths) != len(example.stock):
+            raise ValueError("Native join offsets must account for every calibration PCM sample")
+        geometry = {"samples": len(example.stock), "vocoder_joins": list(accumulate(lengths))[:-1]}
+        for arm in ("stock", "zero"):
+            path = context / f"{key}-{arm}.wav"
+            path.hardlink_to(baseline)
+            rows.append({"id": path.stem, "script": key, "arm": arm, "text": item["text"],
+                         "file": path.name, "waveform_sha256": row["waveform_sha256"], **geometry})
+        for arm in arms:
+            # Use the existing CPU packetwise residual path. Its convolution
+            # arithmetic must agree across prefix sizes before native vocoding.
+            mel = replay_packetwise(model, example.mel.cpu(), arm["strength"]).to(engine.dev)
+            pcm = pcm16_bytes(render_native_source(hift, mel, example.windows))
+            if len(pcm) != 2 * len(example.stock) or pcm != pcm16_bytes(render_native_source(hift, mel, example.windows)):
+                raise ValueError("A calibration arm changed the duration or failed to repeat exactly")
+            path = context / f"{key}-{arm['id']}.wav"
+            _wav(path, pcm)
+            rows.append({"id": path.stem, "script": key, "arm": arm["id"], "text": item["text"],
+                         "file": path.name, "waveform_sha256": digest(path), **geometry})
+        print(f"validation {i}/{len(corpus)} {key}", flush=True)
+    write_json(context / "summary.json", {"scope": "Causal phase residual under native-excitation calibration",
+               "split": "calibration", "panel_sha256": target["panel_sha256"], "target_sha256": args.target_sha256,
+               "fit_sha256": digest(args.out / "fit.json"), "hift_excitation": "candidate",
+               "residual_device": "cpu-fp32", "residual_arms": arms, "rows": rows})
+
+
+def run(args):
+    policy = read_pinned(args.policy, args.policy_sha256)
+    paired = read_pinned(args.origin / "context/summary.json", args.origin_sha256)
+    original, target = records(args.root, args.target_sha256, ("optimize",))
+    calibration, _ = records(args.root, args.target_sha256, ("calibration",))
+    if (paired["target_sha256"] != args.target_sha256 or not calibration
+            or {item["text"].casefold() for _, item, _ in original} & {item["text"].casefold() for _, item, _ in calibration}):
+        raise ValueError("Keep paired optimizer sources and separate calibration texts")
+    teacher_receipt = read_pinned(args.phones, args.phones_sha256)
+    if teacher_receipt.get("repository") != "OpenPronounce/wav2vec2-base-phones-en":
+        raise ValueError("Use the pinned independent acoustic phone recognizer")
+    identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
+    engine, core = load_audited_engine(args, identity)
+    core.hift.eval().requires_grad_(False)
+    prepare_native_source(core.hift)
+    if args.resume_calibration:
+        prior = read_pinned(args.out / "fit.json", args.resume_calibration)
+        expected = {"policy_sha256": args.policy_sha256, "origin_sha256": args.origin_sha256,
+                    "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256}
+        if any(prior.get(key) != value for key, value in expected.items()):
+            raise ValueError("Calibration must use the sealed, unchanged trained weights and data")
+        model = load_residual(verified_file(args.out, "phase-phone.safetensors", prior["model_sha256"]))
+        calibrate(args, model, engine, core.hift, calibration, target, policy)
+        return
+    phones = phone_teacher(args.phones, teacher_receipt).to(engine.dev)
+    args.out.mkdir(mode=0o700)
+    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    teachers = seed_examples(args.root, args.origin, paired, original, policy)
+    if args.seed_summary:
+        seed = read_pinned(args.seed_summary, args.seed_summary_sha256)
+        if (seed["target_sha256"] != args.target_sha256 or seed["origin_sha256"] != args.origin_sha256
+                or not seed["summary"]["teacher_transfer"]):
+            raise ValueError("Use the admitted balanced seed from these same optimizer recordings")
+        path = verified_file(args.seed_summary.parent, "balanced-seed.safetensors", seed["summary"]["seed_sha256"])
+        model = load_residual(path).to(engine.dev).train()
+    else:
+        model = fit(teachers, policy, policy["seed_word_weight"], "paired-origin seed").to(engine.dev)
+    groups = loss_inputs(engine, core.hift, phones, "original", original, teachers, args.root, policy)
+    rows = [take.example.evidence for group in groups.values() for take in group]
+    write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
+    steps = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
+    path = args.out / "phase-phone.safetensors"
+    save_file({key: tensor.detach().cpu() for key, tensor in model.state_dict().items()}, path)
+    write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
+               "policy_sha256": args.policy_sha256, "origin_sha256": args.origin_sha256,
+               "seed_summary_sha256": args.seed_summary_sha256,
+               "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
+               "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
+               "phone_gradient_sha256": digest(args.out / "phone-gradient.json"), "updates": steps})
+    del phones, groups
+    calibrate(args, model.eval().cpu(), engine, core.hift, calibration, target, policy)
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("root", "origin", "phones", "policy", "model", "audit", "upstream", "out"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    for name in ("target-sha256", "origin-sha256", "phones-sha256", "policy-sha256", "gpu"):
+        parser.add_argument("--" + name, required=True)
+    parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--resume-calibration", help="SHA-256 of the sealed fit receipt to calibrate again")
+    parser.add_argument("--seed-summary", type=Path)
+    parser.add_argument("--seed-summary-sha256")
+    args = parser.parse_args()
+    if bool(args.seed_summary) != bool(args.seed_summary_sha256):
+        parser.error("Provide --seed-summary and its pinned SHA-256 together")
+    run(args)

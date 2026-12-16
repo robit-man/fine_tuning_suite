@@ -6,10 +6,11 @@ from statistics import median
 
 import numpy as np
 
-from audit_chunk_seams import envelope, pcm16
+from audit_chunk_seams import envelope, local_prominence, pcm16
 from audit_opening_breath import digest, read_pinned, words, write_json
 from compare_native_expression import verified_word_clocks, word_catalog
 from fit_emitted_cadence import stage
+from reuse_native_word_clocks import CLOCKS
 from score_signed_native_advance import bounds
 
 
@@ -83,6 +84,15 @@ def measures(root, row, window):
     low_db = envelope(audio, (25, 110))[HOP // 2::HOP]
     seconds = len(audio) / SAMPLE_RATE
     output = {"full_packet_db": packet_modulation(low_db, 0., seconds)}
+    joins = row.get("vocoder_joins")
+    if joins:
+        ends = [*joins[1:], len(audio)]
+        if not all(0 < left < right <= len(audio) for left, right in zip(joins, ends, strict=True)):
+            raise ValueError("Recorded HiFT joins must increase inside the original PCM")
+        level = envelope(audio, (22, 85))
+        _, at_joins = local_prominence(level, joins)
+        _, between = local_prominence(level, [(left + right) // 2 for left, right in zip(joins, ends, strict=True)])
+        output["recorded_join_contrast_db"] = median(at_joins) - median(between) if at_joins and between else None
     if window is not None:
         left, right = window
         output["cue_packet_db"] = packet_modulation(low_db, left, right)
@@ -91,11 +101,34 @@ def measures(root, row, window):
     return output
 
 
-def evaluate(root, render, panel, policy):
+def fresh_catalog(records, arms):
+    stock_ids = {take["id"] for (_, arm), take in arms.items() if arm == "stock"}
+    return {key: row for key, row in records.items() if key not in stock_ids}
+
+
+def verify_clock_settings(root, archive):
+    for clock, relative in (("ctc", "ctc/summary.json"), ("whisper", "whisper.json")):
+        current, original = (read_pinned(folder / relative, digest(folder / relative)) for folder in (root, archive))
+        if any(current[name] != original[name] for name in CLOCKS[clock]["config"]):
+            raise ValueError(f"The reused stock and candidate {clock} clocks must use the same settings")
+
+
+def evaluate(root, render, panel, policy, stock_clocks=None):
     records, arms = catalog(root, render)
-    if records != word_catalog(root):
+    required = records if stock_clocks is None else fresh_catalog(records, arms)
+    if required != word_catalog(root):
         raise ValueError("Use the full registered independent word clocks")
-    clocks = verified_word_clocks(root, records)
+    clocks = verified_word_clocks(root, required)
+    if stock_clocks is not None:
+        stock_catalog = word_catalog(stock_clocks)
+        archive = verified_word_clocks(stock_clocks, stock_catalog)
+        for (script, arm), stock in arms.items():
+            if arm == "stock":
+                old = stock_catalog[script]
+                if any(old[field] != records[stock["id"]][field] for field in ("text", "waveform_sha256", "samples")):
+                    raise ValueError("Reuse word scores only for the identical stock PCM and reference")
+                clocks[stock["id"]] = archive[script]
+        verify_clock_settings(root, stock_clocks)
     options = render.get("residual_arms")
     if options is None:
         options = [{"id": f"context-{size}", "lookahead": size} for size in sorted(render["right_context_frames"])]
@@ -110,6 +143,8 @@ def evaluate(root, render, panel, policy):
         for option in options:
             key = option["id"]
             row = arms[script, key]
+            if row.get("vocoder_joins") != stock.get("vocoder_joins"):
+                raise ValueError("A fixed-clock candidate changed the recorded HiFT join schedule")
             current, supported, _ = clocks[row["id"]]
             candidate = measures(root, row, window)
             candidates[str(option.get("lookahead", key))] = {
@@ -133,10 +168,14 @@ def evaluate(root, render, panel, policy):
         changed_support = sum(b["dropped_common_words"] for _, b in paired)
         full_regressions = sum(b["full_packet_db"] - a["full_packet_db"] > policy["full_regression_db"] for a, b in paired)
         loudness_misses = sum(delta > policy["cue_loudness_change_db"] for delta in cue_shifts)
+        join_deltas = [b["recorded_join_contrast_db"] - a["recorded_join_contrast_db"] for a, b in paired
+                       if a.get("recorded_join_contrast_db") is not None and b.get("recorded_join_contrast_db") is not None]
         ranked.append({**option, "cue_windows_with_activity": len(cue_shifts),
                        "cue_windows_with_two_packets": len(deltas), "median_cue_delta_db": value,
                        "full_packet_regressions": full_regressions, "cue_loudness_regressions": loudness_misses,
                        "additional_word_checks": regressions, "dropped_common_words": changed_support,
+                       **({"recorded_join_cases": len(join_deltas), "median_recorded_join_delta_db": median(join_deltas)}
+                          if join_deltas else {}),
                        "eligible": bool(option.get("lookahead", 1) and len(deltas) >= policy["min_rhythmic_cues"]
                                         and value <= -policy["cue_improvement_db"]
                                         and not any((regressions, changed_support, loudness_misses, full_regressions)))})
@@ -146,9 +185,13 @@ def evaluate(root, render, panel, policy):
 
 def run(args):
     render = read_pinned(args.root / "context/summary.json", args.render_sha256)
-    catalog_rows, _ = catalog(args.root, render)
+    catalog_rows, arms = catalog(args.root, render)
+    if bool(args.stock_clocks) != bool(args.stock_clocks_sha256):
+        raise ValueError("Provide the archive and the digest of its word clock receipt together")
+    if args.stock_clocks and digest(args.stock_clocks / "clock-evidence.sha256") != args.stock_clocks_sha256:
+        raise ValueError("The stock word clock receipt changed")
     if args.action == "prepare":
-        stage(args.root, catalog_rows)
+        stage(args.root, fresh_catalog(catalog_rows, arms) if args.stock_clocks else catalog_rows)
         return
     panel = read_pinned(args.panel, render["panel_sha256"])
     split = render["split"]
@@ -159,7 +202,7 @@ def run(args):
     if {row["script"] for row in render["rows"]} != {row["id"] for row in cohort}:
         raise ValueError("Independent scoring requires the complete registered panel")
     policy = read_pinned(args.policy, args.policy_sha256)
-    rows, ranked, selected = evaluate(args.root, render, cohort, policy)
+    rows, ranked, selected = evaluate(args.root, render, cohort, policy, args.stock_clocks)
     write_json(args.out or args.root / "selection.json", {
         "scope": "Pinned native replay with independent lexical and low-frequency packet guards",
         "split": split, "eligible": bool(selected), "lookahead": selected.get("lookahead") if selected else None,
@@ -167,6 +210,7 @@ def run(args):
         "mel_residual_bands": render.get("mel_residual_bands", 0),
         "panel_sha256": render["panel_sha256"], "render_sha256": args.render_sha256,
         "policy_sha256": args.policy_sha256, "clock_evidence_sha256": digest(args.root / "clock-evidence.sha256"),
+        **({"stock_clocks_sha256": args.stock_clocks_sha256} if args.stock_clocks else {}),
         "rows": rows, "arms": ranked,
     })
 
@@ -179,5 +223,7 @@ if __name__ == "__main__":
     parser.add_argument("--panel", type=Path)
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--policy-sha256")
+    parser.add_argument("--stock-clocks", type=Path)
+    parser.add_argument("--stock-clocks-sha256")
     parser.add_argument("--out", type=Path, help="Write a separately auditable scoring decision")
     run(parser.parse_args())

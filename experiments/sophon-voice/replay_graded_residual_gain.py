@@ -69,7 +69,9 @@ def replay(args):
                 batches = []
                 mel = replay_observed_mel(engine, core, stock, capture / f"{stock['id']}.wav", vocoder_batches=batches)
                 mel = torch.from_numpy(mel).cuda()[None]
-                controls = {"stock": (0., 0.), "zero": (0., 0.), **fitted["commands"][case["style"]]}
+                directed = fitted["commands"][case["style"]]
+                zero = np.zeros_like(directed["light"])
+                controls = {"stock": zero, "zero": zero, **directed}
                 weight, speed = None, {}
                 if cadence is not None:
                     weight = timing_weights(mel[0].float().cpu().numpy(), cadence["policy"])

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1453,
+  "revision": 1457,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4812,6 +4812,24 @@
       "title": "Measure emitted timing response on four fitting scripts",
       "status": "done",
       "note": "All 20 fitting-only waveforms replayed exactly. Gains of 1×, 4× and 16× changed native timing on 3/4, 4/4 and 4/4 prompts. Both recognizers added zero word edits. All gains increased CTC and Whisper duration error on 28 shared provider-timed words."
+    },
+    {
+      "id": "parity-eleven-provider-accent-prosody-fit",
+      "title": "Fit stress-local pitch and timbre response through native HiFT",
+      "status": "done",
+      "note": "Measured 414 native render probes from 46 stock waveforms across 85 fitting cases. The flexible accent fit improved 26 of 80 fitting-script folds and raised median scaled error. The shared contour reduced mean error from 0.9526 to 0.9520 and selected local modulation for anger, fear and sadness."
+    },
+    {
+      "id": "parity-eleven-provider-accent-prosody-check",
+      "title": "Qualify learned pitch and timbre across fresh held phrases",
+      "status": "failed",
+      "note": "All 68 held waveforms replayed exactly. Ordering improved from 20/34 to 23/34 against 26 required. Whisper word checks with added edits rose from six to ten. The light endpoint worsened and low-band packet-clock prominence rose at both strengths."
+    },
+    {
+      "id": "parity-eleven-provider-tied-accent-prosody-check",
+      "title": "Verify shared accent contours across both requested strengths",
+      "status": "failed",
+      "note": "All 68 held replays and 17 zero controls verified. Only ten waveforms changed, in anger, fear and sadness. Ordering improved from 20/34 to 21/34 against 26 required. Whisper word-check regressions rose from six to nine, CTC retained stock, and the light endpoint worsened."
     },
     {
       "id": "parity-eleven-delivery-labels",

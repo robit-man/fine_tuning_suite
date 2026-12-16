@@ -14,6 +14,8 @@ BOUNDS = np.asarray([3., 4.])
 PROBES = {"stock": (0., 0.), "pitch-down": (-1.5, 0.), "pitch-up": (1.5, 0.),
           "noise-down": (0., -3.), "noise-up": (0., 3.)}
 SCALE = np.asarray([3., 6.])
+ACCENT_BOUNDS = BOUNDS * .5
+ACCENT_PROBES = ((-1.5, 0.), (1.5, 0.), (0., -2.), (0., 2.))
 
 
 def harmonic_contrast(mel, action):
@@ -32,16 +34,31 @@ def harmonic_contrast(mel, action):
     return mel + delta * gain
 
 
+def prosody_accent(frames):
+    """Measure local stress relative to the preceding voiced-band energy."""
+    from scipy.signal import lfilter
+
+    energy = .5 * np.logaddexp.reduce(2. * frames[:45], axis=0)
+    # Start the causal running mean at the first completed frame and keep the
+    # response bounded through silent gaps and the first voiced onset.
+    history, _ = lfilter([.12], [1., -.88], energy, zi=np.asarray([.88 * energy[0]]))
+    return np.tanh((energy - history) / .75)
+
+
 def actuate(engine, hift, mel, batches, amount, policy):
     from fit_laugh_coupled_pitch import shift_detail
     from fit_word_laugh_spectrum import feature_grid
     from native_hift_excitation import render, smooth_frames
 
-    if np.shape(amount) != (2,) or not np.isfinite(amount).all() or (np.abs(amount) > BOUNDS).any():
-        raise ValueError("Use a finite bounded pitch and noise command")
+    bound = np.r_[BOUNDS, ACCENT_BOUNDS] if policy.get("prosody_modulation") else BOUNDS
+    if np.shape(amount) != bound.shape or not np.isfinite(amount).all() or (np.abs(amount) > bound).any():
+        raise ValueError("Use finite bounded pitch and harmonic-contrast commands")
     frames = mel[0].float().cpu().numpy()
     _, activity = feature_grid(frames, policy["activity_floor"])
-    commands = smooth_frames(activity[:, None] * amount)
+    contour = amount[:2]
+    if policy.get("prosody_modulation"):
+        contour = (contour + prosody_accent(frames)[:, None] * amount[2:]).clip(-BOUNDS, BOUNDS)
+    commands = smooth_frames(activity[:, None] * contour)
     harmonics = shift_detail(mel, commands[:, 0], policy)
     if policy.get("harmonic_contrast") and commands[:, 1].any():
         contrast = commands[:, 1].copy()
@@ -113,7 +130,17 @@ def calibrate(args):
     if args.couple_harmonicity:
         policy["harmonic_contrast"] = True
         probes = {key.replace("noise", "contrast"): value for key, value in PROBES.items()}
-    stock_arm, pitch_down, pitch_up, source_down, source_up = probes
+    if args.prosody_modulation:
+        if not args.couple_harmonicity:
+            raise ValueError("Prosody modulation requires the coupled harmonic-contrast route")
+        policy["prosody_modulation"] = True
+        probes = {key: (*value, 0., 0.) for key, value in probes.items()}
+        probes.update({key: (0., 0., *value) for key, value in zip(
+            ("accent-pitch-down", "accent-pitch-up", "accent-contrast-down", "accent-contrast-up"),
+            ACCENT_PROBES, strict=True)})
+    stock_arm, *perturbations = probes
+    pairs = np.asarray(perturbations).reshape(-1, 2).T
+    probe_steps = np.asarray([[sum(probes[arm]) for arm in direction] for direction in pairs])
     cases, identity = fitting_cases(args, parent)
     engine, core = load_audited_engine(args, identity)
     args.out.mkdir(mode=0o700)
@@ -142,9 +169,8 @@ def calibrate(args):
                 continue
             stock = values[stock_arm][index]
             # Measure each direction separately. The physical response can be asymmetric.
-            slopes = np.asarray([[values[arm][index] - stock for arm in (pitch_down, source_down)],
-                                 [values[arm][index] - stock for arm in (pitch_up, source_up)]])
-            slopes /= np.asarray([[[-1.5], [-3.]], [[1.5], [3.]]])
+            slopes = np.asarray([[values[arm][index] - stock for arm in direction] for direction in pairs])
+            slopes /= probe_steps[..., None]
             wanted = [None if target is None else target[:2] for target in mark["targets"]]
             rows.append({"id": identifier, "family": transcript_digest(native["tagged_text"]), "style": style,
                          "index": index, "target": wanted, "slopes": slopes.tolist(), "stock_sha256": checksum})
@@ -165,10 +191,12 @@ def experiment_response(slopes, command):
     return np.einsum("nac,a->nc", slope, command)
 
 
-def solve(rows):
+def solve(rows, *, use_accent=False, tied_accent=False):
     from scipy.optimize import least_squares
 
     slopes = np.asarray([row["slopes"] for row in rows])
+    if not use_accent:
+        slopes = slopes[:, :, :2, :]
     target = np.asarray([[item if item is not None else [np.nan, np.nan] for item in row["target"]] for row in rows])
     valid = np.isfinite(target).all(axis=2)
     counts = Counter(row["family"] for row in rows)
@@ -177,23 +205,69 @@ def solve(rows):
     energy = np.square(direction).sum(axis=1)
     complete = valid.all(axis=1) & (energy > 1e-6)
 
+    bounds = np.r_[BOUNDS, ACCENT_BOUNDS] if use_accent else BOUNDS
+    dims = len(bounds)
+
+    def unpack(parameters):
+        if not tied_accent:
+            return parameters.reshape(2, dims)
+        global_commands = parameters[:4].reshape(2, 2)
+        local_commands = np.asarray([.5, 1.])[:, None] * parameters[4:]
+        return np.column_stack((global_commands, local_commands))
+
     def residual(parameters):
-        commands = parameters.reshape(2, 2)
+        commands = unpack(parameters)
         values = np.stack([experiment_response(slopes, command) for command in commands], axis=1) / SCALE
         mismatch = (values - target / SCALE) * weight[:, None, None]
         projected = (values * direction[:, None, :]).sum(axis=2) / np.maximum(energy[:, None], 1e-6)
         steps = np.column_stack((projected[:, 0], projected[:, 1] - projected[:, 0]))
         ordinal = (.08 - steps).clip(min=0) * weight[:, None]
-        return np.r_[mismatch[valid].ravel(), .5 * ordinal[complete].ravel(), .25 * parameters / np.tile(BOUNDS, 2)]
+        penalties = []
+        if use_accent:
+            excess = (np.abs(commands[:, :2]) + np.abs(commands[:, 2:]) - BOUNDS).clip(min=0.)
+            penalties = (.4 * excess / BOUNDS).ravel()
+        return np.r_[mismatch[valid].ravel(), .5 * ordinal[complete].ravel(),
+                     .25 * commands.ravel() / np.tile(bounds, 2), penalties]
 
-    limit = np.tile(BOUNDS, 2)
+    limit = np.tile(bounds, 2)
     starts = [(0., 0.), (.35, .35), (-.35, .35), (.35, -.35), (-.35, -.35)]
-    candidates = [least_squares(residual, (p / 2, n / 2, p, n), bounds=(-limit, limit), loss="soft_l1")
-                  for p, n in starts]
+    proposals = [np.r_[p / 2., n / 2., np.zeros(dims - 2), p, n, np.zeros(dims - 2)] for p, n in starts]
+    if tied_accent:
+        if not use_accent:
+            raise ValueError("Tied accent requires measured local accent response")
+        limit = np.r_[BOUNDS, BOUNDS, ACCENT_BOUNDS]
+        proposals = [np.r_[p / 2., n / 2., p, n, 0., 0.] for p, n in starts]
+    candidates = [least_squares(residual, initial, bounds=(-limit, limit), loss="soft_l1") for initial in proposals]
     found = min(candidates, key=lambda item: item.cost)
-    zero = np.square(residual(np.zeros(4)))
+    zero = np.square(residual(np.zeros_like(limit)))
     zero_cost = (np.sqrt(1. + zero) - 1.).sum()
-    return found.x.reshape(2, 2).tolist(), float(found.cost), float(zero_cost)
+    return unpack(found.x).tolist(), float(found.cost), float(zero_cost)
+
+
+def select_accent(rows):
+    """Compare base and tied accent control on the same omitted fitting scripts."""
+    families = sorted({row["family"] for row in rows})
+    predictions = []
+    if len(families) > 1:
+        for family in families:
+            training = [row for row in rows if row["family"] != family]
+            hold = [row for row in rows if row["family"] == family]
+            slopes = np.asarray([row["slopes"] for row in hold])
+            target = np.asarray([[grade if grade is not None else [np.nan, np.nan] for grade in row["target"]]
+                                 for row in hold])
+            results = []
+            for accent in (False, True):
+                commands, _, _ = solve(training, use_accent=accent, tied_accent=accent)
+                measured = slopes if accent else slopes[:, :, :2, :]
+                prediction = np.stack([experiment_response(measured, np.asarray(arm)) for arm in commands], axis=1)
+                results.append(float(np.nanmean(np.abs((prediction - target) / SCALE))))
+            predictions.append({"family": family, "global_error": results[0], "tied_accent_error": results[1]})
+    prefer_accent = sum(row["tied_accent_error"] for row in predictions) < sum(
+        row["global_error"] for row in predictions)
+    commands, cost, zero = solve(rows, use_accent=prefer_accent, tied_accent=prefer_accent)
+    if not prefer_accent:
+        commands = [[*command, 0., 0.] for command in commands]
+    return commands, cost, zero, {"selected": "tied_accent" if prefer_accent else "global", "folds": predictions}
 
 
 def fit(args):
@@ -207,10 +281,17 @@ def fit(args):
         if style not in by_style:
             raise ValueError(f"Missing fitting response for {style}")
         rows = by_style[style]
-        values, cost, baseline = solve(rows)
+        use_accent = source["policy"].get("prosody_modulation", False)
+        if args.select_tied_accent and not use_accent:
+            raise ValueError("Tied accent selection needs native accent calibration probes")
+        if args.select_tied_accent:
+            values, cost, baseline, selection = select_accent(rows)
+        else:
+            values, cost, baseline = solve(rows, use_accent=use_accent)
+            selection = {}
         commands[style] = dict(zip(GRADES, values, strict=True))
         fitting[style] = {"words": len(rows), "scripts": len({row["family"] for row in rows}),
-                          "objective": cost, "zero_objective": baseline}
+                          "objective": cost, "zero_objective": baseline, **selection}
     write_json(args.out, {"scope": "Measured native pitch and voiced source-noise response with original speech frames fixed",
                           "response_sha256": args.response_sha256, "endpoints_sha256": source["endpoints_sha256"],
                           "original_registration_sha256": registration["original_registration_sha256"],
@@ -236,6 +317,9 @@ if __name__ == "__main__":
         if callback is calibrate:
             parser.add_argument("--memory-mib", type=int, required=True)
             parser.add_argument("--couple-harmonicity", action="store_true")
+            parser.add_argument("--prosody-modulation", action="store_true")
+        else:
+            parser.add_argument("--select-tied-accent", action="store_true")
         parser.set_defaults(run=callback)
     args = cli.parse_args()
     args.run(args)

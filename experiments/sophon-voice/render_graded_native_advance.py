@@ -100,7 +100,8 @@ def apply(args):
         batches = []
         mel = replay_observed_mel(engine, core, taken, waveform, vocoder_batches=batches)
         mel = torch.from_numpy(mel).cuda()[None]
-        amount = np.asarray(spectral["commands"][case["style"]][arm] if arm in GRADES else [0., 0.])
+        directed = spectral["commands"][case["style"]]
+        amount = np.asarray(directed[arm]) if arm in GRADES else np.zeros_like(directed["light"])
         pcm, joins = actuate(engine, core.hift, mel, batches, amount, spectral["policy"])
         if len(pcm) != 2 * taken["replay_samples"]:
             raise ValueError(f"Frozen acoustic controls must preserve fresh native timing for {key}")

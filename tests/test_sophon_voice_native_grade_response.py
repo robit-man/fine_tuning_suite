@@ -14,6 +14,7 @@ from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_emitted_repair import adjacent_grade_loss, protected_optimizer_step
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
+from fit_graded_source_controls import prosody_accent, solve
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
 from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
@@ -56,6 +57,31 @@ def case(medium, *, added_edits=0):
 
 def evaluate(row):
     return compare([row], POLICY, "low", "medium", "high", ("previous-light", "previous-strong"))
+
+
+def test_prosody_accent_from_a_mel_prefix_does_not_read_future_frames():
+    frames = np.full((80, 24), -5.)
+    frames[:45, 10:13] += 1.5
+    frames[:45, 16:] -= 1.
+    accent = prosody_accent(frames)
+    np.testing.assert_array_equal(accent[:15], prosody_accent(frames[:, :15]))
+    assert np.all(np.abs(accent) <= 1.)
+    assert accent[10] > 0. > accent[16]
+
+
+def test_prosody_fit_uses_local_response_for_opposing_word_directions():
+    rows = []
+    for direction in (-1., 1.):
+        response = [[1., 0.], [0., 1.], [direction, 0.], [0., direction]]
+        rows.append({"family": "fitting-script", "slopes": [response, response],
+                     "target": [[direction * .6, 0.], [direction, 0.]]})
+    _, constant_error, _ = solve(rows)
+    learned, accent_error, _ = solve(rows, use_accent=True)
+    assert accent_error < constant_error
+    assert learned[1][2] > learned[0][2] > 0.
+    tied, tied_error, _ = solve(rows, use_accent=True, tied_accent=True)
+    assert tied_error < constant_error
+    assert tied[1][2] == pytest.approx(2. * tied[0][2])
 
 
 @pytest.mark.parametrize("guard_sign", [1., -1.])

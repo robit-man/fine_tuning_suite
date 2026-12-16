@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1436,
+  "revision": 1437,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4734,6 +4734,20 @@
       "title": "Test graded continuous residual control on frozen held speech",
       "status": "failed",
       "note": "All 68 held waveforms replayed exactly and all three recognizers finished. Both endpoint losses improved on 348 common cells. Strength ordering stayed at 18/34 against 26 required. Added CTC checks fell from three to one and Whisper checks rose from five to 12. Parakeet corroborated none of the 12 flagged recordings. The 34-pair blind worksheet is ready for independent ratings."
+    },
+    {
+      "id": "parity-eleven-provider-native-source-ordinal-fit",
+      "title": "Refine adjacent strength through native excitation with phone protection",
+      "status": "planned",
+      "estimate_minutes": 14,
+      "note": "Warm start from verified residual gains, verify original source PCM on fitting scripts, and train both adjacent strength steps. Protect the original acoustic phone distribution using an independent frozen teacher on timed words. The original Talker frames and hard codes remain fixed during this component fit."
+    },
+    {
+      "id": "parity-eleven-provider-native-source-ordinal-check",
+      "title": "Check native-source residual refinement on the frozen development scripts",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "note": "Score the same 68 held waveforms on both original word clocks. Keep the stock and exact zero controls, common-cell support, both endpoint errors and 26/34 required ordered steps. The fitting scripts and reference sources remain fixed."
     },
     {
       "id": "parity-eleven-delivery-labels",

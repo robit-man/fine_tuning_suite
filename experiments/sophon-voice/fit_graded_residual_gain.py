@@ -23,7 +23,7 @@ GRADES = ("light", "strong")
 GAIN_LIMIT = .65
 
 
-def shifted_examples(core, example, base, residual, gain):
+def gain_mels(example, base, residual, gain):
     """Differentiate the continuous E2 input while retaining the exact stock code stream."""
     conditioning = base + residual * (gain[:, None] - 1.)
     blocks = list(example.mels)
@@ -32,9 +32,11 @@ def shifted_examples(core, example, base, residual, gain):
         stop = start + blocks[index].shape[-1]
         chunk = conditioning[None, :, start:stop]
         blocks[index] = blocks[index] + (differentiate_chunk(stream, chunk, recompute=True) - baseline)
-    mel = torch.cat(blocks, dim=-1)
+    return torch.cat(blocks, dim=-1)
+
+
+def measure_delivery(core, example, mel, audio):
     _, pitch = log_pitch(core.hift, mel)
-    audio = render_with_excitation(core.hift, mel, example.hift_windows, recompute=True)
     measured = torch.stack((example.word_mel @ pitch, periodicity(audio, example.samples, example.lags)), dim=-1)
     protected = ~example.centers
     reference = torch.cat(example.mels, dim=-1)
@@ -45,8 +47,7 @@ def shifted_examples(core, example, base, residual, gain):
     return measured - example.base[:, :2], protection
 
 
-def fit(args):
-    parent = read_pinned(args.registration, args.registration_sha256)
+def fitting_inputs(args, parent):
     all_cases = []
     sources = []
     identity = None
@@ -60,6 +61,12 @@ def fit(args):
             raise ValueError("Use one original voice and engine in both fitting cohorts")
         sources.extend(row for row in inputs if row[1]["split"] == "train")
     validate_case_splits(all_cases)
+    return sources, identity
+
+
+def fit(args):
+    parent = read_pinned(args.registration, args.registration_sha256)
+    sources, identity = fitting_inputs(args, parent)
     engine, core = load_audited_engine(args, identity)
     core.hift.f0_predictor.to(torch.float64)
     if core.m2.soft_g != 0 or core.adg is not None:
@@ -90,7 +97,9 @@ def fit(args):
         for index, grade in Random(identity["seed"] + epoch).sample(order, len(order)):
             sample, base, residual = prepared[index]
             gain = 1. + GAIN_LIMIT * weights[styles.index(sample.style), grade].tanh()
-            shift, protection = shifted_examples(core, sample, base, residual, gain)
+            mel = gain_mels(sample, base, residual, gain)
+            audio = render_with_excitation(core.hift, mel, sample.hift_windows, recompute=True)
+            shift, protection = measure_delivery(core, sample, mel, audio)
             desired = sample.targets[:, grade, :2]
             endpoint = F.smooth_l1_loss(shift / scale, desired / scale)
             signed = sample.targets[:, 1, :2] / scale

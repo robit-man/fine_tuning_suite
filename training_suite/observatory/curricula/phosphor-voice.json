@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1387,
+  "revision": 1389,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6291,8 +6291,30 @@
     {
       "id": "parity-voice-laughter-e2-position-conditioned",
       "title": "Fit the E2 correction around the trailing packet edge",
+      "status": "running",
+      "estimate_minutes": 9,
+      "note": "Train an additional low-band projection whose output rises over the final six frames of a full E2 packet. Keep the shared update, native HiFT, onset guard and unchanged comparison settings."
+    },
+    {
+      "id": "parity-voice-laughter-e2-position-calibration",
+      "title": "Calibrate the trailing-edge E2 update on native HiFT",
       "status": "planned",
-      "note": "The median absolute movement of the residual pulse was 4.89 ms across six 320 ms cues. Compare a correction that can use relative packet position with the shared projection. Preserve the current native source, cue levels and timing gates."
+      "estimate_minutes": 5,
+      "note": "Compare the two registered strengths through the scheduled native packet graph. Verify exact zero, word timing, laugh and inhale levels, and pulse reduction."
+    },
+    {
+      "id": "parity-voice-laughter-e2-position-ablation",
+      "title": "Isolate the learned trailing-edge term from the shared projection",
+      "status": "planned",
+      "estimate_minutes": 3,
+      "note": "Re-render the same calibration inputs at full strength with only the trailing-edge tensors zeroed. Compare the full and shared-only waveforms using the original cue intervals."
+    },
+    {
+      "id": "parity-voice-laughter-e2-position-held",
+      "title": "Check the locked trailing-edge update on independent speech",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "The twenty previously registered scripts remain untouched. An eligible native-source calibration is required before held capture and review."
     },
     {
       "id": "parity-native-e2-mel-combined",

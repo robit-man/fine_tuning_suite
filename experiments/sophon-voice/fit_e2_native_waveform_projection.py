@@ -8,34 +8,18 @@ from random import Random
 
 from safetensors.torch import load_file, save_file
 import torch
-from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 from audit_opening_breath import digest, read_pinned, write_json
 from capture_native_word_mels import load_audited_engine
+from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
 from native_hift_replay import pcm16_bytes, render_with_excitation
 from native_hift_source import prepare_native_source, render_native_source
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
-
-
-class ProjectionCorrection(nn.Module):
-    """Train an update that folds into the original linear velocity projection."""
-
-    def __init__(self, original, delta, strength):
-        super().__init__()
-        self.original = original.requires_grad_(False)
-        self.weight_delta = nn.Parameter(delta["weight_delta"] * strength)
-        self.bias_delta = nn.Parameter(delta["bias_delta"] * strength)
-
-    def forward(self, inputs):
-        original = self.original(inputs)
-        correction = F.linear(inputs, self.weight_delta, self.bias_delta)
-        bands = correction.shape[-1]
-        return torch.cat((original[..., :bands] + correction, original[..., bands:]), dim=-1)
 
 
 def native_mels(engine, core, language, features, *, gradient):
@@ -47,8 +31,10 @@ def native_mels(engine, core, language, features, *, gradient):
     kvc._PKV.clear()
     with torch.no_grad():
         stream = engine.Render(core, language).v2
-    if stream.ch != 16 or stream.nt != 2 or stream.cfg != 0:
+    if stream.ch != PACKET_FRAMES or stream.nt != 2 or stream.cfg != 0:
         raise ValueError("Expected the original 16-frame, two-step E2 route")
+    if getattr(stream.est.proj_out, "edge_frames", 0) and stream.P <= PACKET_FRAMES:
+        raise ValueError("Separate the conditioning prompt from the position-conditioned query geometry")
     output = []
     for block in features.split(stream.ch, dim=-1):
         state = kvc.start(stream, block)
@@ -225,11 +211,12 @@ def run(args):
     original = core.dec.estimator.proj_out
     seed_model = seed["model"]
     initial = load_file(verified_file(args.seed_fit, seed_model["file"], seed_model["sha256"]), device=engine.dev)
-    trained = ProjectionCorrection(original, initial, arm["strength"])
+    edge_frames = policy.get("edge_frames", 0)
+    trained = ProjectionCorrection(original, initial, arm["strength"], edge_frames=edge_frames)
     core.dec.estimator.proj_out = trained
-    starting_weight = trained.weight_delta.detach().clone()
-    starting_bias = trained.bias_delta.detach().clone()
-    parameters = (trained.weight_delta, trained.bias_delta)
+    deltas = {name: value for name, value in trained.named_parameters() if value.requires_grad}
+    parameters = tuple(deltas.values())
+    starting = tuple(value.detach().clone() for value in parameters)
     optimizer = torch.optim.AdamW(parameters, lr=policy["lr"])
     random = Random(policy["seed"])
     classes = sorted(groups)
@@ -245,8 +232,7 @@ def run(args):
         audio = render(core.hift, mel, take.example.windows, recompute=True)
         loss, error, pulse = waveform_objective(audio, take.example, policy)
         worst_words = word_error(audio, take.example.stock, take.intervals, policy["worst_words"])
-        trust = ((trained.weight_delta - starting_weight).square().mean()
-                 + (trained.bias_delta - starting_bias).square().mean())
+        trust = sum((value - seed_value).square().mean() for value, seed_value in zip(parameters, starting, strict=True))
         loss = loss + policy["word_wave_weight"] * worst_words + policy["seed_weight"] * trust
         onset = None
         if take.onset is not None:
@@ -271,7 +257,7 @@ def run(args):
                   f"pulse_delta_db {pulse_delta} onset_error {mean_onset} peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     out = args.out / "projection.safetensors"
-    save_file({"weight_delta": trained.weight_delta.detach().cpu(), "bias_delta": trained.bias_delta.detach().cpu()}, out)
+    save_file({name: value.detach().cpu() for name, value in deltas.items()}, out)
     write_json(args.out / "fit.json", {
         "scope": "Native two-step E2 velocity projection trained through HiFT with protected words",
         "hift_excitation": excitation,
@@ -280,7 +266,8 @@ def run(args):
         "previous_fit_sha256": args.previous_fit_sha256, "seed_fit_sha256": args.seed_fit_sha256,
         "seed_selection_sha256": args.seed_selection_sha256, "seed_strength": arm["strength"],
         "calibration_ids": calibration, "strengths": policy["strengths"],
-        "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta)},
+        "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
+                  "edge_frames": edge_frames},
     })
 
 

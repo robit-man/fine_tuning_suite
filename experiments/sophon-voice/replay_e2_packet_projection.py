@@ -11,6 +11,7 @@ import torch
 from audit_opening_breath import digest, read_pinned, write_json
 from capture_native_word_mels import load_audited_engine
 from capture_strength_mels import observe_mel, replay_observed_mel
+from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_paired_whisper_mel import verified_file
 from native_hift_replay import pcm16_bytes, preserve_phase_windows, render_with_excitation
 from training_suite.training.sophon_voice.latent_targets import _wav, replay_latents
@@ -37,7 +38,10 @@ def run(args):
         raise ValueError("Score the native-source fit through its own HiFT excitation")
     panel = read_pinned(args.root / "panel.json", fit["panel_sha256"])
     target = read_pinned(args.root / "context/summary.json", fit["target_sha256"])
-    arms = [{"id": f"projection-{round(ratio * 100)}", "model": "Native E2 projection", "strength": ratio}
+    model = fit["model"]
+    edge_frames = model.get("edge_frames", 0)
+    label = "Native E2 trailing-edge projection" if edge_frames else "Native E2 projection"
+    arms = [{"id": f"projection-{round(ratio * 100)}", "model": label, "strength": ratio}
             for ratio in fit["strengths"]]
     if args.held_root is None:
         split = "calibration"
@@ -89,8 +93,9 @@ def run(args):
 
     projection = core.dec.estimator.proj_out
     stock_weight, stock_bias = projection.weight.clone(), projection.bias.clone()
-    model = fit["model"]
     delta = load_file(verified_file(args.fit, model["file"], model["sha256"]), device=engine.dev)
+    if edge_frames and not {"edge_weight_delta", "edge_bias_delta"} <= delta.keys():
+        raise ValueError("The registered position-conditioned projection is missing its trailing-edge tensors")
     args.out.mkdir(mode=0o700)
     audio = args.out / "audio"
     audio.mkdir()
@@ -105,6 +110,8 @@ def run(args):
             raise ValueError("The original registered speech changed")
         if digest(original.with_suffix(".safetensors")) != row["latent_sha256"]:
             raise ValueError("The original Talker frames changed")
+        if edge_frames and engine.Render(core, row["language"]).v2.P <= PACKET_FRAMES:
+            raise ValueError("Separate the conditioning prompt from the position-conditioned query geometry")
         schedule = []
         stock = torch.from_numpy(replay_observed_mel(engine, core, row, original, vocoder_batches=schedule))
         with wave.open(str(original), "rb") as reader:
@@ -119,7 +126,12 @@ def run(args):
     settings = [("zero", 0.), *((arm["id"], arm["strength"]) for arm in arms)]
     for label, strength in settings:
         torch.cuda.synchronize()
-        install_projection(projection, stock_weight, stock_bias, delta, strength)
+        if edge_frames:
+            core.dec.estimator.proj_out = (
+                ProjectionCorrection(projection, delta, strength, edge_frames=edge_frames) if strength else projection
+            )
+        else:
+            install_projection(projection, stock_weight, stock_bias, delta, strength)
         # The original conditioning prompt states and graph buffers belong to
         # the velocity projection that produced them. Start a clean arm.
         stream._PS.clear()
@@ -154,6 +166,7 @@ def run(args):
         "source_sha256": source_pin, "capture_sha256": capture_pin,
         "hift_excitation": excitation,
         "projection_bands": model["mel_bands"],
+        "edge_frames": edge_frames,
         "residual_arms": arms, "rows": rows,
     })
 

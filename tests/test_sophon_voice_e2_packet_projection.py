@@ -7,7 +7,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from capture_e2_packet_origins import packet_spans, trim_history
-from fit_e2_native_waveform_projection import ProjectionCorrection, onset_error, prepare_onset_guard, word_error, word_intervals
+from e2_projection import ProjectionCorrection
+from fit_e2_native_waveform_projection import onset_error, prepare_onset_guard, word_error, word_intervals
 from fit_e2_packet_projection import fold_regression
 from replay_e2_packet_projection import install_projection
 
@@ -107,3 +108,21 @@ def test_onset_guard_tracks_a_delayed_start_without_requiring_carrier_phase():
     loss.backward()
     assert late.grad.isfinite().all() and late.grad.abs().sum() > 0
     assert prepare_onset_guard(stock, {}) is None
+
+
+def test_edge_projection_applies_only_at_the_trailing_frames_of_full_packets():
+    projection = torch.nn.Linear(5, 4)
+    delta = {"weight_delta": torch.zeros(2, 5), "bias_delta": torch.zeros(2)}
+    delta.update(edge_weight_delta=torch.zeros(2, 5), edge_bias_delta=torch.ones(2))
+    correction = ProjectionCorrection(projection, delta, .5, edge_frames=4)
+    batch = torch.randn(3, 16, 5)
+    changed = correction(batch) - projection(batch)
+    assert torch.equal(changed[:, :12], torch.zeros_like(changed[:, :12]))
+    assert torch.equal(changed[..., 2:], torch.zeros_like(changed[..., 2:]))
+    torch.testing.assert_close(changed[:, -1, :2], torch.full((3, 2), .5))
+    assert (torch.diff(changed[:, -4:, :2], dim=1) > 0).all()
+    short = batch[:, :-1]
+    assert torch.equal(correction(short), projection(short))
+    correction(batch).sum().backward()
+    assert correction.edge_weight_delta.grad is not None
+    assert projection.weight.grad is None

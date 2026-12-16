@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1370,
+  "revision": 1373,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6158,8 +6158,26 @@
     {
       "id": "parity-voice-emitted-cadence-response",
       "title": "Train cadence against timing measured in generated speech",
+      "status": "failed",
+      "note": "All 84 fitting WAVs replayed exactly and all seven zero controls matched stock. Leading faster and slower schedules ordered 39/42 and 28/42 steps, with four and six additional word checks. No added excessive tails across 70 supported comparisons."
+    },
+    {
+      "id": "parity-voice-emitted-cadence-phonetic-boundaries",
+      "title": "Calibrate cadence while protecting transitions between speech sounds",
+      "status": "failed",
+      "note": "All 84 fitting WAVs replayed exactly and all seven zero controls matched stock. Leading faster and slower schedules ordered 38/42 and 32/42 steps, with two and four additional word checks. At matched duration, word-start high-band burst prominence P95 rose from 25.01 to 27.88 dB."
+    },
+    {
+      "id": "parity-voice-emitted-cadence-protected",
+      "title": "Verify a qualifying emitted cadence schedule on protected speech",
+      "status": "skipped",
+      "note": "Both schedules missed the fitting-only word gates. The protected and reserved scripts remain outside these cadence trials."
+    },
+    {
+      "id": "parity-voice-emitted-cadence-continuous-transitions",
+      "title": "Fit continuous cadence transitions with word and onset protection",
       "status": "planned",
-      "note": "Use transparent signed controls and fitting-only native PCM to measure timing convergence before opening the fixed reserved panels. Preserve independent word, pause, tail and original-level playback checks."
+      "note": "Learn timing changes inside stable voiced spans while preserving the progression of original word attacks and release transitions. Evaluate both signed directions on actual emitted PCM against the established training gates before opening the reserved panel."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

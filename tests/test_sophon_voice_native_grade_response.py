@@ -18,6 +18,8 @@ from admit_whisper_word_pairs import local_words
 from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
 from fit_signed_native_advance import word_weights
 from score_signed_native_advance import ordered_response
+from render_native_cadence_mask import warp
+from fit_emitted_cadence import rank
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -133,6 +135,36 @@ def test_signed_cadence_order_uses_common_words_and_excludes_ties():
     assert ordered_response(candidates, "slow", 4)["ordered_steps"] == 4
     candidates["slow-150"] = spans(.30, count=2)
     assert ordered_response(candidates, "slow", 4)["ordered_steps"] == 0
+
+
+def test_bidirectional_decoder_warp_keeps_committed_frames_identical():
+    mel = torch.arange(20, dtype=torch.float32).reshape(1, 2, 10)
+    weights = np.array([0., 1., .5, 1., 0., 0., 1., .75, 0., 1.])
+    stock, stock_edges = warp(mel, weights, 1., True)
+    assert stock is mel
+    np.testing.assert_array_equal(stock_edges, np.arange(11))
+    for ratio in (.7, 1.4):
+        early, early_edges = warp(mel[..., :6], weights[:6], ratio, False)
+        final, final_edges = warp(mel, weights, ratio, True)
+        torch.testing.assert_close(early, final[..., :early.shape[-1]], atol=0, rtol=0)
+        np.testing.assert_array_equal(early_edges, final_edges[:7])
+        np.testing.assert_allclose(np.diff(final_edges)[weights == 0], 1., rtol=0, atol=1e-12)
+        assert final.shape[-1] == round(final_edges[-1])
+
+
+def test_emitted_cadence_fit_preserves_word_and_tail_checks():
+    options = ["slow-1", "slow-2", "slow-3"]
+    events = {name: {"changes": {clock: [level] for clock in ("ctc", "whisper")},
+                     "new_word_checks": 0, "tail_supported": True, "added_excessive_tail": False}
+              for name, level in zip(options, [.1, .2, .3], strict=True)}
+    row = {"pace": {"slow": {"supported": True, "encoded_targets": {"ctc": [.2], "whisper": [.2]}, "arms": events}}}
+    eligible = rank([row], "slow", options)[0]
+    assert eligible["eligible"]
+    assert eligible["script_mean_error"] == pytest.approx(0.)
+    events["slow-3"]["new_word_checks"] = 1
+    verdict = rank([row], "slow", options)[0]
+    assert verdict["ordered_steps"] == 6
+    assert not verdict["eligible"]
 
 
 def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():

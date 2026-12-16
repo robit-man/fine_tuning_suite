@@ -27,8 +27,8 @@ ARMS = ("stock", "zero", "50", "100", "150", "matched-uniform")
 def warp(mel, weights, ratio, final, transitions=None):
     if (mel.ndim != 3 or mel.shape[0] != 1 or not mel.shape[-1] or weights.shape != (mel.shape[-1],)
             or not np.isfinite(weights).all() or np.any((weights < 0.) | (weights > 1.))
-            or not isfinite(ratio) or not 1. <= ratio <= 1.5):
-        raise ValueError("Expected a positive bounded stretch of the native mono mel clock")
+            or not isfinite(ratio) or not .65 <= ratio <= 1.5):
+        raise ValueError("Expected a bounded compression or stretch of the native mono mel clock")
     widths = 1. + (ratio - 1.) * weights
     edges = np.r_[0., np.cumsum(widths)]
     if ratio == 1. or not weights.any():
@@ -73,7 +73,12 @@ def timing_renderer(engine, profile, ratio, transition_profile=None):
             weights = np.ones(self.source_mels.shape[-1]) if profile is None else classify(source, profile)
             boundaries = transition_mask(source, transition_profile) if transition_profile is not None else None
             self.mel_cum, edges = warp(self.source_mels, weights, ratio, final, transitions=boundaries)
-            return round(edges[offset]), final
+            mapped_offset = round(edges[offset])
+            if ratio < 1.:
+                previous_end = self.source_mels.shape[-1] - mel.shape[-1]
+                # Retain the original HiFT context length in output-time frames.
+                mapped_offset = min(mapped_offset, max(0, round(edges[previous_end]) - 40))
+            return mapped_offset, final
 
     return SimpleNamespace(Render=TimedRender, EN=engine.EN, ad_batch=engine.ad_batch, e2b_all=engine.e2b_all)
 

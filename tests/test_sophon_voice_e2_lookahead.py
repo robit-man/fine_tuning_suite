@@ -26,7 +26,9 @@ from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, 
 from fit_e2_phase_support_readout import causal_windows
 from native_e2_localization import LocalizedResidual, SupportReadout, support_feature_count
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
-from native_phone_supervision import cue_blank_mask, extra_phone_cost, phone_timing_cost, phone_timing_targets
+from native_phone_supervision import (
+    cue_blank_mask, extra_phone_cost, phone_timing_cost, phone_timing_targets, word_phone_mask,
+)
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
@@ -122,6 +124,24 @@ def test_original_source_phone_guard_reaches_pcm_through_checkpoint():
     torch.testing.assert_close(direct, recomputed)
     gradient, = torch.autograd.grad(recomputed, shifted)
     assert torch.isfinite(gradient).all() and gradient.norm() > 0.
+
+    second_origin = prepare_phones(model, stock, anchors, .0, 320, 320, prefix_samples=240)
+    assert second_origin.timing.words == 1
+    zero = phone_guard(stock, second_origin, model, recompute=False, local_words=True)
+    torch.testing.assert_close(zero, torch.zeros(()))
+    altered = phone_guard(shifted, second_origin, model, recompute=True, local_words=True)
+    assert altered > zero
+    gradient, = torch.autograd.grad(altered, shifted)
+    assert torch.isfinite(gradient).all() and gradient.norm() > 0.
+
+
+def test_prefixed_phone_clock_still_uses_original_pcm_word_spans():
+    # The first phone-frame center is at 9.97 ms before adding any PCM prefix.
+    word = torch.tensor([[235, 245]])
+    torch.testing.assert_close(word_phone_mask(2, word, 320, 320), torch.tensor([True, False]))
+    torch.testing.assert_close(word_phone_mask(2, word, 320, 320, prefix_samples=240), torch.tensor([False, False]))
+    word = torch.tensor([[475, 485]])
+    torch.testing.assert_close(word_phone_mask(2, word, 320, 320, prefix_samples=240), torch.tensor([False, True]))
 
 
 def test_signed_packet_target_removes_only_the_origin_dependent_harmonic():

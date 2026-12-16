@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1573,
+  "revision": 1578,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5536,6 +5536,40 @@
       "status": "waiting",
       "estimate_minutes": 6,
       "note": "Registered six scripts in each of five cue groups, with zero normalized text overlap against 300 archived panels. Keep the original PCM gain and the frozen two-clock and decoder gates. Capture starts only after the full-strength checkpoint passes calibration."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-dual-clock-fit",
+      "title": "Train phone fidelity at two acoustic frame origins",
+      "status": "failed",
+      "estimate_minutes": 6,
+      "note": "Both phone origins supported 833 fitting words. The fit projected 39 of 78 updates and improved join, onset and phonetic validation losses. Aggregate validation loss rose from 0.76838 to 0.76886, so the initial checkpoint was retained. Across 45 older scored pairs, the new phone metric ranked held word misses above unaffected pairs 50 of 104 times."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-dual-clock-calibration",
+      "title": "Check dual-origin decoder weights on original PCM",
+      "status": "skipped",
+      "note": "The two-origin fit retained its initial weights. No new PCM entered external calibration or opened the reserved scripts."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-pcm-band-attribution",
+      "title": "Isolate the decoder correction below and above the thump band",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "On 30 previously scored pairs, the below-110 Hz correction reduced the median cue pulse by 1.220 dB, kept every timing anchor and added one Whisper word check. The upper-band correction reduced the pulse by 0.112 dB and accounted for three added CTC word checks and all four lost anchors. All 90 original-level tracks passed Chromium verification."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-pcm-band-targets",
+      "title": "Prepare low-frequency residual targets from fitting speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All 96 stock replays matched byte for byte. Sealed 78 fitting and 18 validation targets on original HiFT excitation. No audio from external calibration, the opened analysis panels or the fresh reserve entered the dataset. GPU 2 released."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-causal-low-band-fit",
+      "title": "Fit a causal correction to the low-frequency decoder targets",
+      "status": "done",
+      "estimate_minutes": 1,
+      "note": "Trained on 78 native examples and reproduced all 18 validation prefixes. With both arms measured on the corrected 20 ms clock, the causal student reduced median pulse 0.532 dB across eight measurable validation cues and the offline teacher reduced it 0.900 dB. The fit is an optimizer validation result. External calibration and live quality remain open."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

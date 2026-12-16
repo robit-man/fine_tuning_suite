@@ -9,6 +9,7 @@ from statistics import mean
 
 from safetensors.torch import save_file
 import torch
+from torch.nn.functional import pad
 from torch.utils.checkpoint import checkpoint
 
 from audit_opening_breath import digest, read_pinned, write_json
@@ -25,7 +26,7 @@ from native_emitted_join_loss import JoinGuard, emitted_join_cost, prepare_join_
 from native_hift_replay import render_with_excitation
 from native_phone_supervision import (
     PhoneTimingTargets, confident_phone_cost, phone_teacher, phone_timing_cost, phone_timing_targets,
-    posterior, word_phone_mask,
+    posterior, word_phone_mask, word_phone_tail,
 )
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
 
@@ -45,6 +46,7 @@ class PhoneReference:
     log_probs: torch.Tensor
     aligned: torch.Tensor
     timing: PhoneTimingTargets | None
+    prefix_samples: int = 0
 
 
 @dataclass
@@ -53,7 +55,7 @@ class Take:
     joins: JoinGuard | None
     seed_audio: torch.Tensor
     onset: OnsetEnvelope | None = None
-    phones: PhoneReference | None = None
+    phones: tuple[PhoneReference, ...] = ()
 
 
 def onset_envelope(audio, frames):
@@ -81,24 +83,28 @@ def onset_cost(audio, target):
     return (deviation.mean() + deviation.quantile(.90)) / 20.
 
 
-def prepare_phones(model, stock, anchors, margin, stride, field):
-    log_probs = posterior(model, stock)
+def prepare_phones(model, stock, anchors, margin, stride, field, *, prefix_samples=0):
+    log_probs = posterior(model, pad(stock, (prefix_samples, 0)) if prefix_samples else stock)
     intervals = torch.tensor(word_intervals(anchors, len(stock), margin), dtype=torch.long, device=stock.device)
-    aligned = word_phone_mask(len(log_probs), intervals.reshape(-1, 2), stride, field)
-    timing = phone_timing_targets(log_probs, anchors, stride, field, model.config.pad_token_id)
-    return PhoneReference(log_probs, aligned, timing)
+    aligned = word_phone_mask(len(log_probs), intervals.reshape(-1, 2), stride, field, prefix_samples=prefix_samples)
+    timing = phone_timing_targets(log_probs, anchors, stride, field, model.config.pad_token_id,
+                                  prefix_samples=prefix_samples)
+    return PhoneReference(log_probs, aligned, timing, prefix_samples)
 
 
-def phone_guard(audio, target, model, *, recompute):
+def phone_guard(audio, target, model, *, recompute, local_words=False):
     """Protect the stock phone distribution and local arrival times on original PCM."""
     if target is None:
         return audio.new_zeros(())
+    if target.prefix_samples:
+        audio = pad(audio, (target.prefix_samples, 0))
     estimate = (checkpoint(posterior, model, audio, use_reentrant=False)
                 if recompute else posterior(model, audio))
     all_frames, tail, aligned = phone_cost(estimate, target.log_probs, target.aligned, .15)
     confidence = confident_phone_cost(estimate, target.log_probs, target.aligned, model.config.pad_token_id)
     timing = phone_timing_cost(estimate, target.timing) if target.timing is not None else 0.
-    return all_frames + .25 * tail + aligned + .5 * confidence + .5 * timing
+    per_word = word_phone_tail(estimate, target.log_probs, target.timing) if local_words and target.timing else 0.
+    return all_frames + .25 * tail + aligned + .5 * confidence + .5 * timing + .5 * per_word
 
 
 def loss(hift, model, take, policy, phone_model, *, recompute):
@@ -109,7 +115,11 @@ def loss(hift, model, take, policy, phone_model, *, recompute):
     boundary = emitted_join_cost(audio, take.joins, median_margin_db=policy["join_margin_db"])
     retention = protected_error(audio, take.seed_audio, item.lex_weights)
     onset = onset_cost(audio, take.onset)
-    phonetic = phone_guard(audio, take.phones, phone_model, recompute=recompute)
+    phonetic = audio.new_zeros(())
+    if take.phones:
+        phase_losses = [phone_guard(audio, target, phone_model, recompute=recompute, local_words=len(take.phones) > 1)
+                        for target in take.phones]
+        phonetic = torch.stack(phase_losses).amax()
     total = waveform + policy["join_weight"] * boundary + policy["seed_pcm_weight"] * retention
     total += policy.get("onset_weight", 0.) * onset + policy.get("phone_weight", 0.) * phonetic
     return total, boundary, onset, phonetic
@@ -118,9 +128,12 @@ def loss(hift, model, take, policy, phone_model, *, recompute):
 def run(args):
     policy = read_pinned(args.policy, args.policy_sha256)
     phone_weight = policy.get("phone_weight", 0.)
+    phone_phase_guard = policy.get("phone_phase_guard", False)
     if (not isfinite(phone_weight) or phone_weight < 0.
             or not (bool(phone_weight) == bool(args.phones) == bool(args.phones_sha256))):
         raise ValueError("Phone-protected fitting requires a positive phone weight and a pinned teacher receipt")
+    if phone_phase_guard and not phone_weight:
+        raise ValueError("The phone phase guard requires a phone-protected fitting policy")
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_sha256)
     split = read_pinned(args.seed_fit / "split.json", seed["split_sha256"])
     targets = read_pinned(args.targets / "summary.json", seed["targets_sha256"])
@@ -152,9 +165,11 @@ def run(args):
     parameters = tuple(model.parameters())
     optimizer = torch.optim.AdamW(parameters, lr=policy["lr"])
     phone_model = None
+    offsets = ()
     if phone_weight:
         phone_model = phone_teacher(args.phones, read_pinned(args.phones, args.phones_sha256)).to(engine.dev)
         stride, field = convolution_clock(phone_model.config.conv_kernel, phone_model.config.conv_stride)
+        offsets = (0, round(stride / 2 * SAMPLE_RATE / 16000)) if phone_phase_guard else (0,)
     args.out.mkdir(mode=0o700)
     (args.out / "split.json").write_bytes((args.seed_fit / "split.json").read_bytes())
     write_json(args.out / "ready.json", {"gpu": args.gpu, "clips": len(inputs)})
@@ -168,14 +183,17 @@ def run(args):
             joins = prepare_join_guard(example.stock, example.windows, fixed_reference=True)
             reference = render_with_excitation(hift, correct_mel(model, example.mel, 1.), example.windows)
             onset = prepare_onsets(example.stock, anchors) if onset_weight else None
-            phones = (prepare_phones(phone_model, example.stock, anchors, policy["word_margin_s"], stride, field)
-                      if phone_model is not None else None)
+            phones = tuple(prepare_phones(phone_model, example.stock, anchors, policy["word_margin_s"], stride, field,
+                                          prefix_samples=offset) for offset in offsets)
             (train if row["id"] in train_ids else validation).append(Take(example, joins, reference, onset, phones))
             print(f"prepared {index}/{len(inputs)}", flush=True)
     if onset_weight and not all(any(take.onset for take in partition) for partition in (train, validation)):
         raise ValueError("The fitting and validation partitions both need timed word onsets")
-    if phone_weight and not all(any(take.phones.timing for take in partition) for partition in (train, validation)):
-        raise ValueError("The fitting and validation partitions both need independently timed phones")
+    timed_words = {name: [sum(take.phones[index].timing.words for take in subset if take.phones[index].timing)
+                          for index in range(len(offsets))]
+                   for name, subset in (("fit", train), ("validation", validation))}
+    if phone_weight and not all(all(counts) for counts in timed_words.values()):
+        raise ValueError("Each phone frame origin needs independently timed words in both partitions")
 
     @torch.no_grad()
     def validate(update):
@@ -248,9 +266,8 @@ def run(args):
         "strengths": seed["strengths"], "updates": len(train), "selected_update": best["update"],
         "validation": evaluations, "gpu_peak_reserved_mib": torch.cuda.max_memory_reserved() // (1024 * 1024),
         "phonetic_supervision": {"teacher_sha256": args.phones_sha256, "projected_steps": projected_steps,
-                                 "timed_words": {name: sum(take.phones.timing.words for take in subset
-                                                           if take.phones is not None and take.phones.timing is not None)
-                                                 for name, subset in (("fit", train), ("validation", validation))}},
+                                 "timed_words": {name: counts[0] if counts else 0 for name, counts in timed_words.items()},
+                                 "prefix_samples": offsets, "timed_words_by_origin": timed_words},
         "onset_support": {name: {"clips": sum(take.onset is not None for take in subset),
                                   "frames": sum(len(take.onset.frames) for take in subset if take.onset is not None)}
                           for name, subset in (("fit", train), ("validation", validation))},

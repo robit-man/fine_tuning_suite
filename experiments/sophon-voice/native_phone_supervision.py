@@ -31,9 +31,10 @@ def posterior(model, signal):
     return model(samples[None]).logits[0].float().log_softmax(dim=-1)
 
 
-def word_phone_mask(frame_count, intervals, stride, receptive_field):
+def word_phone_mask(frame_count, intervals, stride, receptive_field, *, prefix_samples=0):
     """Select phone-frame centers inside half-open original 24 kHz word spans."""
     centers = (2 * stride * torch.arange(frame_count, device=intervals.device) + receptive_field - 1) * 24000
+    centers -= prefix_samples * (2 * 16000)
     bounds = intervals * (2 * 16000)
     return ((centers >= bounds[:, :1]) & (centers < bounds[:, 1:])).any(dim=0)
 
@@ -64,10 +65,11 @@ class PhoneTimingTargets:
 
 
 @torch.no_grad()
-def phone_timing_targets(log_probs, anchors, stride, receptive_field, blank):
+def phone_timing_targets(log_probs, anchors, stride, receptive_field, blank, *, prefix_samples=0):
     """Keep stock phone arrival times within independently aligned word windows."""
     device = log_probs.device
     clock = (torch.arange(len(log_probs), device=device) * stride + (receptive_field - 1) / 2) / 16000
+    clock -= prefix_samples / 24000
     windows, priorities = [], []
     for word in anchors.values():
         ctc = word["ctc"]
@@ -101,6 +103,14 @@ def phone_timing_cost(log_probs, targets):
     movement = ((arrived - targets.arrival).abs() * targets.windows[:, :, None]).sum(dim=1)
     missing = ((targets.mass - mass) / targets.mass.clamp_min(.25)).clamp_min(0.)
     return ((movement + missing) * targets.weights).sum()
+
+
+def word_phone_tail(log_probs, stock, targets):
+    """Measure the largest word-local posterior changes separately from the utterance average."""
+    divergence = F.kl_div(log_probs, stock, log_target=True, reduction="none").sum(dim=-1).clamp_min(0.)
+    windows = targets.windows[targets.weights.any(dim=-1)].to(divergence.dtype)
+    per_word = (windows @ divergence) / windows.sum(dim=-1)
+    return per_word.quantile(.90)
 
 
 def extra_phone_cost(predicted, stock, mask, blank, tail_fraction):

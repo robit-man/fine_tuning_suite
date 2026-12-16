@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
+from fit_original_source_e2_residual import with_original_excitation
 from native_phone_supervision import confident_phone_cost
 from native_e2_packet_envelope import signed_envelope_cost, signed_target
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
@@ -34,6 +35,29 @@ from score_e2_hift_phase import phase_shift, tone
 import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
 from training_suite.training.sophon_voice.data import transcript_digest
+
+
+def test_causal_correction_preserves_original_keyword_vocoder_source():
+    class HiFT:
+        def decode(self, *, x, s, finalize):
+            return x, s, finalize
+
+    model = SimpleNamespace(residual=lambda features: torch.ones_like(features))
+    hift = HiFT()
+    stock = torch.arange(80 * 12).reshape(1, 80, 12).float()
+    excitation = torch.arange(24)
+    window = (SimpleNamespace(mel_cum=stock), 4, False)
+
+    def native_batch(vocoder, windows):
+        reference, start, final = windows[0]
+        torch.testing.assert_close(reference.mel_cum, stock)
+        return vocoder.decode(x=reference.mel_cum[..., start:-2], s=excitation, finalize=final)
+
+    decoded, source, final = with_original_excitation(native_batch, model, 0.5)(hift, [window])
+    torch.testing.assert_close(decoded, stock[..., 4:-2] + 0.5)
+    assert source is excitation
+    assert final is False
+    assert "decode" not in vars(hift)
 
 
 def test_cue_refinement_fades_on_the_causal_clock():

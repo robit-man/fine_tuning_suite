@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1557,
+  "revision": 1562,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5442,23 +5442,44 @@
     {
       "id": "parity-eleven-provider-native-excitation-pitch-fit",
       "title": "Preserve native pitch and voicing through speech, laughter and breath",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 9,
-      "note": "Train only on the registered 96 optimizer recordings. Protect the original pitch and voiced state on the complete emitted PCM clock while retaining signed pulse, join, lexical, phone timing and cue objectives. The separate calibration diagnostic informs the loss, and its clips provide no targets."
+      "note": "Completed 96 optimizer updates with exact original PCM on all 96 recordings, covering 12,357,120 native pitch-supervised samples and 1,040 aligned words. The first pitch gradient was finite. Peak PyTorch reservation was 11,924 MiB. GPU released."
     },
     {
       "id": "parity-eleven-provider-native-excitation-pitch-calibration",
       "title": "Calibrate packet cleanup with full-waveform pitch and voicing protection",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 4,
-      "note": "Run both predefined strengths through the same native HiFT route and the unchanged calibration gates. Keep the original-language cue level, words and join checks together."
+      "note": "Full strength removed the added vowel, preserved both transcript checks and reduced the pulse 1.441 dB. The word 'the' lost shared timing as its CTC onset moved 20 ms later. Median fixed-join prominence rose 0.026 dB while peak fell 0.618 dB. Half strength also missed timing, prominence and pulse. Verified 60 original-level WAVs. Exact traces found median voiced pitch error in cue regions outside words fell from 33.67 to 23.06 Hz."
     },
     {
       "id": "parity-eleven-provider-native-excitation-pitch-held",
       "title": "Qualify the calibrated native-source decoder on 30 sealed cue scripts",
-      "status": "planned",
+      "status": "skipped",
       "estimate_minutes": 6,
-      "note": "The original registration contains 30 scripts with no overlap with the 171 registered optimizer, calibration and exposed held transcripts. Their audio stays sealed until the same native-source calibration passes."
+      "note": "The 30-script registration has no overlap with 171 optimizer, calibration or exposed held transcripts. Neither strength passed the current calibration. Capture and scoring remained sealed."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-distillation-targets",
+      "title": "Extract scheduled E2 correction targets for a single-pass original-source decoder",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Captured all 96 independent optimizer mel pairs with identical native schedules and sample counts. The feature-only teacher uses the frozen phone-timing projection. Calibration and held speech were excluded. GPU 2 released."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-distillation-fit",
+      "title": "Learn a short causal post-E2 correction from the optimizer feature pairs",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Completed 360 CPU updates on 78 fitting scripts. The frozen 18-script internal validation median scaled feature loss fell from 0.19263 at zero correction to 0.11296. Locked the selected weights before acoustic calibration."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-distillation-calibration",
+      "title": "Verify original pitch closure and cue cleanup through the native vocoder",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "The corrected retry replayed one native E2 pass with unchanged pitch digests and identical PCM joins across all 15 scripts. At full strength the pulse fell 1.578 dB over six cues. Both word checks retained their stock counts and all timed words held. Median join prominence rose 0.078 dB while the median join peak fell 0.406 dB. Half strength also missed the pulse and timing gates. Chromium verified 60 original-level WAVs. The first replay stopped on a native decoder keyword mismatch and released its GPU scope."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

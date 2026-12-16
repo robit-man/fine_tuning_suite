@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1369,
+  "revision": 1370,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6152,8 +6152,14 @@
     {
       "id": "parity-voice-signed-cadence-native-fit",
       "title": "Train signed cadence in the original Talker and qualify fresh audio",
+      "status": "failed",
+      "note": "The fit used 315 native timing targets with measurable progress. All 80 fresh PCM files replayed exactly, including all 10 stock versus zero pairs. Ordering tied at 0/120, with three more CTC and one more Whisper word-check regressions. There were no added excessive tails in 59 supported comparisons. GPU scopes released and all browser tracks verified."
+    },
+    {
+      "id": "parity-voice-emitted-cadence-response",
+      "title": "Train cadence against timing measured in generated speech",
       "status": "planned",
-      "note": "Fit separate faster and slower controls using the 325 native timing targets. Qualify exact-zero PCM, words, direction, ordered strength, pause timing and word attacks on the reserved and existing protected panels."
+      "note": "Use transparent signed controls and fitting-only native PCM to measure timing convergence before opening the fixed reserved panels. Preserve independent word, pause, tail and original-level playback checks."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

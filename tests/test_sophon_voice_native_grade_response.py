@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
@@ -15,6 +16,8 @@ from fit_graded_order import GradeKnots, calibrated_strength_objective, human_en
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
 from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
+from fit_signed_native_advance import word_weights
+from score_signed_native_advance import ordered_response
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -115,6 +118,21 @@ def test_cadence_pair_admits_only_words_supported_in_both_originals():
     assert slow["eligible_for_word_fit"]
     assert [word["index"] for word in fast["word_targets"]] == [3]
     assert not fast["eligible_for_word_fit"]
+
+
+def test_signed_cadence_word_weights_use_partial_native_frames():
+    np.testing.assert_allclose(word_weights(np.array([0., .16, .32, .44]), .08, .35), [.5, 1., .25])
+
+
+def test_signed_cadence_order_uses_common_words_and_excludes_ties():
+    def spans(duration, count=4):
+        return {index: {"ctc": {"start_s": float(index), "end_s": index + duration},
+                        "whisper": [float(index), index + duration]} for index in range(count)}
+
+    candidates = {"stock": spans(.2), "slow-50": spans(.22), "slow-100": spans(.25), "slow-150": spans(.25)}
+    assert ordered_response(candidates, "slow", 4)["ordered_steps"] == 4
+    candidates["slow-150"] = spans(.30, count=2)
+    assert ordered_response(candidates, "slow", 4)["ordered_steps"] == 0
 
 
 def test_endpoint_matches_cannot_hide_word_errors_or_a_reversed_step():

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1401,
+  "revision": 1404,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4457,7 +4457,7 @@
       "id": "parity-matched-provider-input-repair",
       "title": "Verify compact provider cues before recapturing the comparison",
       "status": "done",
-      "note": "The corrected capture supplied 11 matched cases on both routes. Each route has 89 eligible missing requests and 20 cases pending verified pronunciation dictionaries. The reference runner can reuse exact PCM and load versioned dictionaries. A read-only subscription check on December 15 found 4 of 10,000 credits available. New capture is waiting for provider budget."
+      "note": "Sarah supplied both original-level reference recordings for all 120 frozen cases. Two exact dictionary versions covered all 20 pronunciation controls on each route. Chromium verified the 360 WAVs including the archived Phosphor baseline. Independent scoring uses the sealed audio."
     },
     {
       "id": "parity-matched-provider-compact-listening",
@@ -4570,8 +4570,14 @@
     {
       "id": "parity-eleven-synthetic-onset-corpus",
       "title": "Generate and label a diverse synthetic onset and affect corpus",
-      "status": "waiting",
-      "note": "23/56 captured, 53.76 s, two voices, 18 families and 15 requested styles. 20/23 texts exact and 118/130 supported words. 23 model listening labels and 69 usable consonant-to-vowel paths. At 09:39 PST Dec 15, 14 characters remained. Minimum pending request 24. Estimated remaining cost 1,593 characters."
+      "status": "done",
+      "note": "254 original PCM takes across two voices and eight matched training scripts. Both independent clocks support 202 same-voice neutral-to-directed pairs and 587 word onsets. The settled subscription used 9768 included credits."
+    },
+    {
+      "id": "parity-eleven-native-neutral-anchors",
+      "title": "Capture native Talker anchors for the new alignment corpus",
+      "status": "done",
+      "note": "Eight native training anchors reproduced byte for byte. Both word clocks accepted five native scripts and admitted 139 provider training pairs at 417 matched native and provider onsets."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -6387,23 +6393,26 @@
     {
       "id": "parity-voice-laughter-e2-pitch-preservation",
       "title": "Protect pitch during the E2 pulse correction",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Train 120 updates on 90 original recordings. Supervise native pitch and voicing around independently timed words. Keep the previously registered held scripts outside optimization."
+      "status": "done",
+      "note": "120 updates on 90 exact PCM replays with a 0.75 native pitch weight. The first native pitch gradient was finite on 102720 protected samples. GPU scope released."
     },
     {
       "id": "parity-voice-laughter-e2-pitch-preservation-calibration",
       "title": "Calibrate the pitch-preserving pulse correction",
-      "status": "planned",
-      "estimate_minutes": 3,
-      "note": "Compare two locked strengths on the same 15 calibration scripts through native scheduled HiFT. Use the original speech, cue, timing, and pulse thresholds."
+      "status": "done",
+      "note": "Full strength passed all checks with 1.51 dB median pulse reduction over six cues. All 60 calibration WAVs verified. The matched pitch trace reduced protected voicing changes from 1.19% to 0.76% and increased voiced pitch error from 4.02 to 5.04 Hz."
     },
     {
       "id": "parity-voice-laughter-e2-pitch-preservation-held",
       "title": "Qualify pitch preservation on new held speech",
+      "status": "failed",
+      "note": "The frozen 30 scripts had 1.16 dB median pulse reduction over ten cues with no cue-level regressions, four worsening word checks and five lost timing anchors. Chromium verified all 90 original-level clips."
+    },
+    {
+      "id": "parity-voice-laughter-e2-phonetic-preservation",
+      "title": "Protect phone identity during native decoder pulse correction",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Reuse the 30 registered scripts that remained sealed after the source-loss fit. Open only if the pitch correction passes calibration."
+      "note": "Separate voicing retention from phonetic fidelity. Use optimizer speech with independent word support and verify comparable voiced and unvoiced word neighborhoods. Keep all previously opened held recordings outside training and strength selection."
     },
     {
       "id": "parity-native-e2-mel-combined",

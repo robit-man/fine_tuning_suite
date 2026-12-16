@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1514,
+  "revision": 1515,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5201,23 +5201,30 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-collection",
       "title": "Collect new optimizer speech with longer laughter spans and controls",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 2,
-      "note": "Capture 36 new native scripts. The panel has 24 speech-laughter scripts spanning early, middle and late phrases, plus 12 controls. Verify exact stock replay and text disjointness."
+      "note": "All 36 new stock clips replayed byte-exactly with the original voice. The 24 speech-laughter scripts and 12 controls share no normalized text with 883 archived panel scripts."
     },
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-anchors",
       "title": "Align words on the new optimizer speech",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 2,
-      "note": "Use both original CPU word clocks on all 36 stock waveforms before admitting any new word-interior phase targets."
+      "note": "Both independent recognizers scored all 36 original recordings and found 445 joint word spans. Eleven laughter-during-speech clips supported the complete cue window."
     },
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-phase-pairs",
       "title": "Capture same-noise paired E2 phases on the new optimizer speech",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Sealed both original E2 phases and recorded HiFT schedules for 36 new clips. The 126-clip expanded optimizer inventory has 105 new measured word-interior phase frames across 11 longer laughter clips."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-expanded-native-targets",
+      "title": "Verify the longer signed phase targets through native PCM",
       "status": "planned",
       "estimate_minutes": 4,
-      "note": "Seal original mel and HiFT schedule, then trace packet origins 0 and 8 with identical native conditioning and absolute E2 noise. Audit support before training."
+      "note": "Check the signed targets on the fresh optimizer speech with original excitation and independent word clocks. Compare legacy and word-interior targets before fitting causal transfer on the expanded inventory."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -1,6 +1,7 @@
 """Verify a folded E2 velocity projection through the original native decoder."""
 
 from argparse import ArgumentParser
+from itertools import accumulate
 from pathlib import Path
 import shutil
 import wave
@@ -149,17 +150,18 @@ def run(args):
             raise ValueError("The original Talker frames changed")
         if edge_frames and engine.Render(core, row["language"]).v2.P <= PACKET_FRAMES:
             raise ValueError("Separate the conditioning prompt from the position-conditioned query geometry")
-        schedule = []
-        stock = torch.from_numpy(replay_observed_mel(engine, core, row, original, vocoder_batches=schedule))
         with wave.open(str(original), "rb") as reader:
             expected = reader.readframes(reader.getnframes())
         windows = None
         if not args.candidate_excitation:
+            schedule = []
+            stock = torch.from_numpy(replay_observed_mel(engine, core, row, original, vocoder_batches=schedule))
             windows, _ = preserve_phase_windows(engine, core.hift, stock[None].to(engine.dev), schedule, expected)
         examples.append((row, original, windows, expected))
         shutil.copyfile(original, audio / f"{name}-stock.wav")
 
     rows = []
+    join_schedules = {}
     settings = [("zero", 0.), *((arm["id"], arm["strength"]) for arm in arms)]
     for label, strength in settings:
         torch.cuda.synchronize()
@@ -179,25 +181,33 @@ def run(args):
             name = row["id"]
             frames = load_file(original.with_suffix(".safetensors"), device=engine.dev)["frames"]
             final_mel = []
+            lengths = []
             rendered = replay_latents(core, engine, row["language"], frames, row["native_adapter_plans"],
                                      row["native_decoder_batches"],
-                                     vocode=observe_mel(engine.EN._hift_batch, final_mel))
+                                     vocode=observe_mel(engine.EN._hift_batch, final_mel),
+                                     emitted_samples=lengths)
             mel, = final_mel
             pcm = (rendered if args.candidate_excitation else
                    pcm16_bytes(render_with_excitation(core.hift, torch.from_numpy(mel)[None].to(engine.dev), windows)))
             if len(pcm) != len(expected) or (strength == 0. and (pcm != expected or rendered != expected)):
                 raise ValueError("Native E2 replay changed the source duration or the exact zero")
+            joins = list(accumulate(lengths))
+            if not joins or joins.pop() * 2 != len(expected):
+                raise ValueError("Native PCM join schedule did not account for the complete waveform")
+            stock_joins = join_schedules.setdefault(name, joins)
+            if joins != stock_joins or (windows is not None and joins != emitted_joins(windows, len(expected) // 2)):
+                raise ValueError("Native E2 replay changed the original PCM joins")
             _wav(audio / f"{name}-{label}.wav", pcm)
             print(f"arm {label} complete {index}/{len(examples)}", flush=True)
 
-    for row, _, windows, expected in examples:
+    for row, _, _, expected in examples:
         name = row["id"]
-        geometry = {"vocoder_joins": emitted_joins(windows, len(expected) // 2)} if windows is not None else {}
         for label in ("stock", *(label for label, _ in settings)):
             path = audio / f"{name}-{label}.wav"
             rows.append({"id": path.stem, "script": name, "cue": cohort[name]["cue"], "arm": label,
                          "text": cohort[name]["text"], "file": str(path.relative_to(args.out)),
-                         "waveform_sha256": digest(path), "samples": len(expected) // 2, **geometry})
+                         "waveform_sha256": digest(path), "samples": len(expected) // 2,
+                         "vocoder_joins": join_schedules[name]})
     write_json(args.out / "summary.json", {
         "scope": "Native E2 estimator weight change through the original E2 packet schedule and HiFT",
         "split": split, "panel_sha256": panel_pin, "fit_sha256": args.fit_sha256,

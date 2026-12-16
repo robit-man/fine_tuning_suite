@@ -39,7 +39,8 @@ def _wav(path: Path, pcm: bytes) -> None:
         stream.writeframes(pcm)
 
 
-def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches, *, condition=None, vocode=None) -> bytes:
+def replay_latents(core, engine, language, frames, adapter_plans, decoder_batches, *,
+                   condition=None, vocode=None, emitted_samples=None) -> bytes:
     """Route saved native frames through the released acoustic renderer modules."""
     import numpy as np
     import torch
@@ -69,6 +70,8 @@ def replay_latents(core, engine, language, frames, adapter_plans, decoder_batche
             for waveform, (_, offset, _) in zip(audio, windows, strict=True):
                 clipped = np.clip(render.after_wav(waveform, offset), -1, 1)
                 pending.append((clipped * 32767).astype("<i2").tobytes())
+                if emitted_samples is not None and clipped.size:
+                    emitted_samples.append(clipped.size)
         if render.take(True, count) is not None:
             raise RuntimeError("saved native decoder schedule left feature chunks unused")
         return b"".join(pending)

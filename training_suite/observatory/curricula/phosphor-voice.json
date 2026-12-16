@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1549,
+  "revision": 1552,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5410,6 +5410,27 @@
       "title": "Verify the locked first-word context projection on fresh scripts",
       "status": "failed",
       "note": "Thirty fresh scripts verified. Median pulse fell 1.267 dB across 14 cues, passing the acoustic floor. Fixed join peaks fell 0.155 dB. One opening laugh added a CTC edit on Owen and lost one timed span. The word gate rejected the checkpoint. All 90 WAVs passed browser verification and GPU scopes released."
+    },
+    {
+      "id": "parity-eleven-provider-first-context-native-excitation",
+      "title": "Replay first-word protection with native HiFT pitch and excitation",
+      "status": "failed",
+      "estimate_minutes": 5,
+      "note": "The locked update reduced the median pulse 1.253 dB over six cues and passed 216 fixed-join checks with zero added step outliers. One closing laugh produced an additional CTC vowel and one opening laugh lost a shared timing span. Fifteen exact-zero controls and all 45 browser-decoded WAVs verified. The first launch used an incorrect archive path and released its scope before model load. The verified retry released GPU 2."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-phone-timing-fit",
+      "title": "Train cue cleanup with regenerated HiFT excitation and protected phone timing",
+      "status": "done",
+      "estimate_minutes": 9,
+      "note": "Verified exact native-source PCM on all 96 optimizer recordings and finished 90 updates. The phone-timing targets covered 1,040 aligned words in the optimizer pool and reached the active projection on update one. Peak PyTorch reservation 11,926 MiB. GPU 2 released."
+    },
+    {
+      "id": "parity-eleven-provider-native-excitation-phone-timing-calibration",
+      "title": "Verify phonetic fidelity and fixed PCM joins through native HiFT excitation",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Full strength reduced the median 320 ms pulse 1.309 dB over six cues, reduced both join measures and retained all timed words. One trailing vowel during a closing laugh still added a CTC edit. Half strength reduced the pulse 0.698 dB, lost one timed span and increased the median join peak. Both strengths missed calibration. Chromium decoded all 60 original-level WAVs. Held recordings stay outside the fit."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

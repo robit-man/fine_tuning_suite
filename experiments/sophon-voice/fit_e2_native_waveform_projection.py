@@ -29,7 +29,17 @@ from native_hift_source import (
     protected_pitch_weights,
     render_native_source,
 )
-from native_phone_supervision import cue_blank_mask, extra_phone_cost, phone_teacher, posterior, retention_kl, word_phone_mask
+from native_phone_supervision import (
+    PhoneTimingTargets,
+    cue_blank_mask,
+    extra_phone_cost,
+    phone_teacher,
+    phone_timing_cost,
+    phone_timing_targets,
+    posterior,
+    retention_kl,
+    word_phone_mask,
+)
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds, cue_bounds
 from training_suite.training.sophon_voice.data import transcript_digest
@@ -187,6 +197,7 @@ class GuardedTake:
     protected_source: torch.Tensor | None = None
     pitch: PitchGuard | None = None
     phones: tuple[torch.Tensor, torch.Tensor] | None = None
+    phone_timing: PhoneTimingTargets | None = None
     cue_blanks: tuple[torch.Tensor, torch.Tensor] | None = None
     signed_envelope: PacketEnvelopeTarget | None = None
     joins: JoinGuard | None = None
@@ -269,6 +280,9 @@ def run(args):
         raise ValueError("Use a bounded phone loss with the original differentiable vocoder")
     if bool(phone_weight) != bool(args.phone_manifest and args.phone_manifest_sha256):
         raise ValueError("Phone supervision requires an independent pinned phone teacher")
+    phone_timing_weight = policy.get("phone_timing_weight", 0.)
+    if not 0 <= phone_timing_weight <= 10 or (phone_timing_weight and not phone_weight):
+        raise ValueError("Phone timing requires bounded supervision and a pinned phone teacher")
     cue_blank_weight = policy.get("cue_blank_weight", 0.)
     phone_tail_fraction = policy.get("phone_tail_fraction", .1)
     if not 0 <= cue_blank_weight <= 10 or (
@@ -362,10 +376,14 @@ def run(args):
                 if frames.any():
                     take.phones = frames, reference[frames]
                 take.example.evidence["protected_phone_frames"] = int(frames.sum())
+                blank = phones.config.pad_token_id
+                if phone_timing_weight:
+                    take.phone_timing = phone_timing_targets(reference, anchors, phone_stride, phone_field, blank)
+                    if take.phone_timing is not None:
+                        take.example.evidence["phone_timing_words"] = take.phone_timing.words
                 if cue_blank_weight:
                     window = cue_bounds(item, anchors, len(take.example.stock) / SAMPLE_RATE)
                     if window is not None:
-                        blank = phones.config.pad_token_id
                         cue_frames = cue_blank_mask(reference, window, take.intervals, phone_stride, phone_field, blank)
                         if cue_frames.any():
                             take.cue_blanks = cue_frames, reference
@@ -398,6 +416,7 @@ def run(args):
     cycle = []
     pitch_gradient_pin = None
     phone_gradient_pin = None
+    phone_timing_gradient_pin = None
     cue_blank_gradient_pin = None
     envelope_gradient_pin = None
     join_gradient_pin = None
@@ -488,7 +507,7 @@ def run(args):
             loss = loss + content.weight * content_loss
         phone_loss = None
         cue_blank_loss = None
-        if take.phones is not None or take.cue_blanks is not None:
+        if take.phones is not None or take.cue_blanks is not None or take.phone_timing is not None:
             phone_probs = posterior(phones, audio)
         if take.phones is not None:
             frames, stock_phones = take.phones
@@ -505,6 +524,20 @@ def run(args):
                 phone_gradient_pin = digest(evidence)
                 del gradient
             loss = loss + phone_weight * phone_loss
+        if take.phone_timing is not None:
+            timing_loss = phone_timing_cost(phone_probs, take.phone_timing)
+            if phone_timing_gradient_pin is None and float(timing_loss.detach()) > 0:
+                gradients = torch.autograd.grad(timing_loss, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradients if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("Phone timing must yield a finite native projection gradient")
+                evidence = args.out / "phone-timing-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step,
+                                      "loss": float(timing_loss.detach()), "gradient_norm": norm,
+                                      "aligned_words": take.phone_timing.words})
+                phone_timing_gradient_pin = digest(evidence)
+                del gradients
+            loss = loss + phone_timing_weight * timing_loss
         if take.cue_blanks is not None:
             frames, stock_phones = take.cue_blanks
             cue_blank_loss = extra_phone_cost(phone_probs, stock_phones, frames, phones.config.pad_token_id,
@@ -598,6 +631,8 @@ def run(args):
         raise ValueError("Pitch supervision did not record a native projection gradient")
     if phone_weight and phone_gradient_pin is None:
         raise ValueError("Phone supervision did not record a native projection gradient")
+    if phone_timing_weight and phone_timing_gradient_pin is None:
+        raise ValueError("Phone timing did not record a native projection gradient")
     if cue_blank_weight and cue_blank_gradient_pin is None:
         raise ValueError("Cue blank supervision did not record a native projection gradient")
     if envelope_weight and envelope_gradient_pin is None:
@@ -623,6 +658,8 @@ def run(args):
         **({"pitch_weight": pitch_weight, "pitch_gradient_sha256": pitch_gradient_pin} if pitch_weight else {}),
         **({"phone_weight": phone_weight, "phone_manifest_sha256": args.phone_manifest_sha256,
             "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
+        **({"phone_timing_weight": phone_timing_weight,
+            "phone_timing_gradient_sha256": phone_timing_gradient_pin} if phone_timing_weight else {}),
         **({"cue_blank_weight": cue_blank_weight, "phone_tail_fraction": phone_tail_fraction,
             "cue_blank_gradient_sha256": cue_blank_gradient_pin} if cue_blank_weight else {}),
         **({"signed_envelope_weight": envelope_weight, "origin_plan_sha256": args.origin_plan_sha256,

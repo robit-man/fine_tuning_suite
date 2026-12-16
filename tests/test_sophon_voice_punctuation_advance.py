@@ -1,5 +1,7 @@
+from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import torch
 
 from training_suite.training.sophon_voice.pause_advance import PREVIOUS_FRAME_RANK, PROJECTION_SEED
@@ -50,3 +52,27 @@ def test_fitted_gate_waits_for_final_punctuation_in_complete_text():
     assert torch.equal(gate(None, None, stock), stock)
     state.n.fill_(3)
     assert gate(None, None, stock).argmax().item() == 1
+
+
+def test_archived_punctuation_scores_follow_native_dwell(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
+    from audit_graded_punctuation import archived_punctuation_scores
+
+    state = SimpleNamespace(pos=torch.tensor([0]), n=torch.tensor([3]), cur=torch.tensor([0]),
+                            fprev=torch.zeros(1, 2), Smax=8)
+    model = {"weights": [1., *([0.] * PREVIOUS_FRAME_RANK)], "bias": 1.8, "threshold": .9,
+             "projection": {"rank": PREVIOUS_FRAME_RANK, "seed": PROJECTION_SEED, "width": 2}}
+    gate = PunctuationAdvance(state, {"model": model}, Tokenizer(), 3, 1.)
+    gate.load_tokens([1, 2, 5])
+    cursors = np.asarray([0, 0, 1, 1, 1, 2])
+    frames = np.zeros((len(cursors), 2), dtype=np.float32)
+    stock = torch.tensor([[2., 0., -1.]])
+    observed = []
+    for position, cursor in enumerate(cursors):
+        state.pos.fill_(position)
+        state.cur.fill_(int(cursor))
+        gate(None, None, stock)
+        if gate.applied.item():
+            observed.append(position)
+    indices, scores = archived_punctuation_scores(frames, cursors, (1,), gate.frame_weights.numpy(), 1., 1.8)
+    assert indices[scores >= gate.threshold].tolist() == observed == [3, 4]

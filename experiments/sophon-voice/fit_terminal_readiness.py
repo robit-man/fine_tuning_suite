@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from audit_opening_breath import digest, read_pinned, words, write_json
-from fit_punctuation_advance import cadence_endings, evaluate, fit, load_corpus
+from fit_punctuation_advance import Ending, cadence_endings, evaluate, fit, load_corpus
 from prepare_talker_codec_alignment import emitted_codes
 from safetensors.torch import load_file
 from sklearn.linear_model import Ridge
@@ -17,6 +17,8 @@ from sklearn.preprocessing import StandardScaler
 from tokenizers import Tokenizer
 
 from training_suite.sophon_speech import MARKUP
+from training_suite.training.sophon_voice.data import transcript_digest
+from training_suite.training.sophon_voice.punctuation_advance import punctuation_suffix
 from training_suite.training.sophon_voice.terminal_readiness import (
     DURATION_FEATURES,
     FEATURES,
@@ -442,6 +444,64 @@ def honor_decoder_lead(train, val, plan_path, pin):
     return groups[0], groups[1], info
 
 
+def graded_endings(args, tokenizer, marker, excluded_scripts, voice, width, previous_margin):
+    path, pin, capture_path, verdict_path, verdict_pin = args
+    path, capture, verdict_path = map(Path, (path, capture_path, verdict_path))
+    intake = read_pinned(path, pin)
+    archive = read_pinned(path.parent / "archive-audit.json", intake["inputs"]["native_archive_audit"])
+    recorded = read_pinned(capture / "summary.json", archive["inputs"]["additional"]["capture_sha256"])
+    source = read_pinned(capture / "source.json", digest(capture / "source.json"))
+    verdict = read_pinned(verdict_path, verdict_pin)
+    if source["graded_split"] != "train" or source["voice_sha256"] != voice or verdict["takes"] != 276:
+        raise ValueError("Graded timing targets require the same fitting-only original Talker")
+    pins = {(row["cohort"], row["id"]): row["waveform_sha256"] for row in archive["rows"]}
+    lead = []
+    for row in verdict["rows"]:
+        if pins[row["cohort"], row["id"]] != row["original_sha256"]:
+            raise ValueError("Decoder lead must use the registered fitting-only PCM")
+        if row["changed"] and row["triggered_frames"]:
+            first_tick = emitted_codes(row["triggered_frames"][0]) * .04
+            lead.append(first_tick - row["identical_prefix_s"])
+    if not lead:
+        raise ValueError("Expected measured decoder lead on the signed-duration replays")
+    margin = float(max(previous_margin, (np.ceil(max(lead) / .02) + 1.) * .02))
+    measures = {}
+    for item in intake["rows"]:
+        key = f'{item["id"]}-{item["grade"]}'
+        if item["matched_reference_deadline_s"] is not None:
+            measures.setdefault(key, []).append(item)
+    captures = {row["id"]: row for row in recorded["rows"]}
+    rows = []
+    for key, targets in measures.items():
+        render = captures[key]
+        text = render["tagged_text"]
+        script = tuple(words(MARKUP.sub("", text)))
+        if script in excluded_scripts:
+            raise ValueError("Graded fitting text overlaps a protected script")
+        if any(item["native_sha256"] != render["waveform_sha256"] or item["text_sha256"] != transcript_digest(text)
+               for item in targets):
+            raise ValueError("A graded ending differs from the registered teacher comparison")
+        suffix = punctuation_suffix(render["text_alignment"]["token_ids"], tokenizer, marker)
+        ticks, values, eligible, source_width = terminal_frames(
+            render, capture / f"{key}.safetensors", suffix, linear_time=True
+        )
+        if source_width != width or not len(ticks):
+            raise ValueError("A graded ending has no valid native terminal frames")
+        last_word = max(item["native_final_word_end_s"] for item in targets)
+        deadline = max(last_word + margin, float(np.median([item["matched_reference_deadline_s"] for item in targets])))
+        # Hold out all strengths and directions from a text together during fit calibration.
+        group = f"graded-script:{transcript_digest(text)}"
+        rows.append(Ending(f"graded:{key}", group, script, ticks, values, eligible, last_word, deadline,
+                           render["replay_samples"] / 24000))
+    if not rows:
+        raise ValueError("No usable graded ending labels")
+    return rows, {
+        "teacher_sha256": pin, "lead_verdict_sha256": verdict_pin, "graded_records": len(rows),
+        "distinct_scripts": len({row.script for row in rows}), "decoder_margin_s": float(margin),
+        "deadline_in_capture": sum(row.deadline <= row.stock_end for row in rows),
+    }
+
+
 def run(args):
     torch.set_num_threads(1)
     prior = read_pinned(args.prior, args.prior_sha256)
@@ -484,13 +544,21 @@ def run(args):
             scripts.add(row.script)
     if scripts & (held_scripts | excluded) or held_speakers & {r.speaker for r in train}:
         raise ValueError("Overlapping speaker or text")
-    comparison = guard = activity = None
+    comparison = guard = activity = graded = None
     if args.activity_plan and (not args.guard_plan or not args.activity_plan_sha256):
         raise ValueError("Activity-weighted fit needs the guarded baseline and pinned plan")
+    if args.graded_endings and (not args.guard_plan or args.activity_plan):
+        raise ValueError("Graded duration supervision requires a measured decoder guard and its own fit")
     if args.guard_plan:
         if not duration or args.focus_plan or not args.guard_plan_sha256:
             raise ValueError("The decoder guard requires one signed-duration comparison")
         train, val, guard = honor_decoder_lead(train, val, args.guard_plan, args.guard_plan_sha256)
+        if args.graded_endings:
+            extra, graded = graded_endings(args.graded_endings, tokenizer, marker,
+                                          excluded | held_scripts | scripts, voice, width, guard["margin_s"])
+            train.extend(extra)
+            print(f"Loaded {graded['graded_records']} graded endings from {graded['distinct_scripts']} fitting scripts",
+                  flush=True)
         outcome = calibrate(train, fit_duration, by_position=True)
         if args.activity_plan:
             registration = read_pinned(args.activity_plan, args.activity_plan_sha256)
@@ -548,6 +616,8 @@ def run(args):
     }
     if guard is not None:
         result["decoder_guard"] = {**guard, "code_sha256": digest(Path(__file__))}
+    if graded is not None:
+        result["graded_endings"] = graded
     if activity is not None:
         if [r["id"] for r in held["rows"]] != [r["id"] for r in validation["rows"]]:
             raise ValueError("Changed validation recordings")
@@ -588,6 +658,7 @@ if __name__ == "__main__":
     cli.add_argument("--guard-plan-sha256")
     cli.add_argument("--activity-plan", type=Path)
     cli.add_argument("--activity-plan-sha256")
+    cli.add_argument("--graded-endings", nargs=5, metavar=("LABELS", "SHA256", "CAPTURE", "VERDICT", "VERDICT_SHA256"))
     cli.add_argument("--prior-sha256", required=True)
     cli.add_argument("--objective", choices=("binary", "remaining_time"), default="binary")
     cli.add_argument("--exclude", nargs=2, action="append", required=True)

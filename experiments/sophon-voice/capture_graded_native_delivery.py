@@ -27,6 +27,14 @@ def run(args):
             or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):
         raise ValueError("The grading checkpoint uses a different original voice, model or script panel")
     verify_speech_assets(args.model, audit)
+    punctuation = None
+    if args.punctuation_fit is not None:
+        punctuation = read_pinned(args.punctuation_fit, args.punctuation_fit_sha256)
+        readiness = punctuation.get("kind") == "terminal_readiness_v1"
+        if (punctuation["voice_sha256"] != source["voice_sha256"]
+                or (readiness and not punctuation["qualifies_for_native_replay"])
+                or (not readiness and punctuation["native_source_revision"] != source["upstream_commit"])):
+            raise ValueError("Use a qualified terminal component for the same verified voice and native source")
     if source.get("weight_storage") == "host_embeddings_native_graph_precision":
         checkout = (args.upstream / "sophon_expressive").resolve()
         sys.path.insert(0, str(checkout))
@@ -62,12 +70,15 @@ def run(args):
                     graded_split=args.split, delivery_panel_sha256=delivery_sha,
                     grading_fit_sha256=args.fit_sha256, overlay_sha256=fit["checkpoint_sha256"],
                     script_registration_sha256=args.registration_sha256)
+    if punctuation is not None:
+        identity["punctuation_fit_sha256"] = args.punctuation_fit_sha256
     result = capture_targets(
         upstream=args.upstream, model_dir=args.model, output=args.out, panel=panel,
         seed=source["seed"], lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity,
         max_audio_hours=.25 if args.split == "dev" else .5,
         track_cursors=True, track_advance=True, track_text_memory=True,
         independent_render_phase=True, delivery_conditions=settings, case_seeds=seeds,
+        punctuation_fit=punctuation,
     )
     if result["completed"] != len(panel) or result["replay_exact"] != len(panel):
         raise ValueError("Native audio capture did not reproduce the entire registered split")
@@ -96,4 +107,9 @@ if __name__ == "__main__":
         cli.add_argument(f"--{name}", required=True)
     cli.add_argument("--memory-mib", required=True, type=int)
     cli.add_argument("--split", choices=("dev", "train"), default="dev")
-    run(cli.parse_args())
+    cli.add_argument("--punctuation-fit", type=Path)
+    cli.add_argument("--punctuation-fit-sha256")
+    args = cli.parse_args()
+    if bool(args.punctuation_fit) != bool(args.punctuation_fit_sha256):
+        cli.error("Supply the terminal component and its digest together")
+    run(args)

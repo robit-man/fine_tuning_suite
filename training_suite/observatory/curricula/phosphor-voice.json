@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1424,
+  "revision": 1426,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4650,6 +4650,43 @@
       "title": "Verify generated fitting coverage across three word recognizers",
       "status": "done",
       "note": "All 276 fitting waveforms were scored. Both stock and directed audio in all 83 acoustic anchors preserved the words on all three clocks. Three clocks also corroborated two regressions at strong intensity outside the anchors, including an unstable ending on a 9.88-second take."
+    },
+    {
+      "id": "parity-eleven-provider-graded-punctuation-archive",
+      "title": "Measure late waveform activity and terminal decision coverage",
+      "status": "done",
+      "note": "Scored archived states for all 276 fitting waveforms. The published punctuation component triggered on three of 12 strong takes with sustained post-word activity. Each of two previously qualified terminal-readiness models covered six, with no predicted trigger before a supported final word. These are archived-state predictions."
+    },
+    {
+      "id": "parity-eleven-provider-graded-punctuation-replay",
+      "title": "Qualify the published punctuation component on generated fitting speech",
+      "status": "failed",
+      "note": "All 276 fitting replays reproduced exactly and 69 zero controls matched stock. The component changed 13 PCM tracks, reduced activity on all 11 timed changed tails, and added edits on one CTC and five Parakeet checks. Three Parakeet revisions were timed inside unchanged PCM. Two recordings first differed before a supported final-word end."
+    },
+    {
+      "id": "parity-eleven-provider-graded-signed-terminal-replay",
+      "title": "Measure earlier signed-duration readiness on the same generated speech",
+      "status": "failed",
+      "note": "All 276 fitting renders reproduced exactly. Signed duration changed 24 WAVs and reduced active tails on all 22 timed changed recordings. CTC and Whisper made no additional word edits. Parakeet flagged three recordings and five changes began before the aligned final word ended. The long example fell from 9.88 to 5.08 seconds."
+    },
+    {
+      "id": "parity-eleven-provider-graded-terminal-teacher-intake",
+      "title": "Match graded provider ending durations to native fitting speech",
+      "status": "done",
+      "note": "Verified 123 same-script, same-grade provider reference assignments across ten directions. Both clocks supported each provider final word and the native end was measurable in all 123 matches. Eighty-eight reference-aligned deadlines fall inside the original native render. Retain the other 35 as explicit limited-coverage examples."
+    },
+    {
+      "id": "parity-eleven-provider-graded-terminal-readiness-fit",
+      "title": "Fit graded terminal readiness with the measured decoder lead",
+      "status": "done",
+      "note": "The sealed fit added 84 timed graded histories from three fitting scripts to 93 prior human pairs. The 660 ms measured margin put all graded completion deadlines after their native captures. Speaker-and-script folds produced eight ready events and protected validation produced one on 15 pairs, all after the aligned deadline."
+    },
+    {
+      "id": "parity-eleven-provider-graded-margin-terminal-replay",
+      "title": "Measure finished words and late activity with the new decoder-lead fit",
+      "status": "planned",
+      "estimate_minutes": 10,
+      "note": "Replay all 276 registered fitting takes with the sealed graded readiness model. Compare against the unmodified, published punctuation and signed-duration captures. Report three-clock word edits, changed waveform prefixes, and remaining intended and unintended tail activity before independent held qualification."
     },
     {
       "id": "parity-eleven-delivery-labels",

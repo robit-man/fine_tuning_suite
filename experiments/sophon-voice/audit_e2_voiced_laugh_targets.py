@@ -53,15 +53,34 @@ def apply_teacher_mask(teacher, mask):
 def load_optimizer(args):
     policy = read_pinned(args.policy, args.policy_sha256)
     fit = read_pinned(args.fit / "fit.json", args.fit_sha256)
-    fields = ("policy_sha256", "origin_sha256", "target_sha256", "fitting_inventory_sha256", "phase_plan_sha256")
+    fields = ("policy_sha256", "origin_sha256", "target_sha256")
     if any(fit.get(key) != getattr(args, key) for key in fields) or fit.get("hift_excitation") != "stock":
-        raise ValueError("Use the fixed-excitation checkpoint and the original fitting inventory")
+        raise ValueError("Use the fixed-excitation checkpoint and its original primary archive")
+    for name, keys in (("fitting_inventory", ("sources", "rows")), ("phase_plan", ("cohorts",))):
+        checksum = f"{name}_sha256"
+        parent_path = getattr(args, f"parent_{name}", None)
+        if fit[checksum] == getattr(args, checksum):
+            continue
+        if parent_path is None:
+            raise ValueError("Provide the original manifest when auditing an expanded fitting corpus")
+        parent = read_pinned(parent_path, fit[checksum])
+        expanded = read_pinned(getattr(args, name), getattr(args, checksum))
+        if any(expanded[key][:len(parent[key])] != parent[key] for key in keys):
+            raise ValueError("The expanded optimizer manifests must retain all original records")
     original, target = records(args.root, args.target_sha256, ("optimize",))
     identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
     corpus = fitting_corpus(args, original, identity)
     origins = read_pinned(args.origin / "context/summary.json", args.origin_sha256)
     teachers = phase_teachers(args, corpus, seed_examples(args.root, args.origin, origins, original, policy), policy)
     return policy, fit, identity, corpus, teachers
+
+
+def overlap_corpus(corpus, archive):
+    archive = archive.resolve() if archive is not None else None
+    selected = [take for take in corpus if take[2]["cue"] == "laugh on words" and (archive is None or archive == take[0])]
+    if not selected:
+        raise ValueError("The registered optimizer source contains no speech laughter")
+    return selected
 
 
 def trial_masks(teacher, item, anchors, policy, edge_seconds):
@@ -87,9 +106,7 @@ def audit(args):
     policy, fit, _, corpus, teachers = load_optimizer(args)
     model = load_phase_phone_fit(args.fit, fit)
     rows = []
-    for archive, row, item, anchors in corpus:
-        if item["cue"] != "laugh on words":
-            continue
+    for archive, row, item, anchors in overlap_corpus(corpus, args.archive):
         teacher = teachers[archive, row["id"]]
         window, before, cue, interior, expanded = trial_masks(teacher, item, anchors, policy, args.edge_seconds)
         eligible = 0 < int(expanded.sum()) and before is not None
@@ -129,7 +146,7 @@ def replay(args):
             "fit_sha256", "fitting_inventory_sha256", "phase_plan_sha256", "edge_seconds")):
         raise ValueError("Native comparison must use the predeclared mel audit and word margin")
     audit_rows = {(Path(row["archive"]), row["id"]): row for row in audit_receipt["rows"]}
-    overlap = [(archive, row, item, anchors) for archive, row, item, anchors in corpus if item["cue"] == "laugh on words"]
+    overlap = overlap_corpus(corpus, args.archive)
     if set(audit_rows) != {(archive, row["id"]) for archive, row, _, _ in overlap}:
         raise ValueError("Replay every registered optimizer case with laughter during speech")
     engine, core = load_audited_engine(args, identity)
@@ -181,18 +198,20 @@ def replay(args):
                       "new_target_frames": int((expanded & ~teacher.learn).sum())})
         print(f"complete {index}/{len(overlap)} {key}", flush=True)
     summary = {}
-    for arm in arms:
+    for arm in ("current-fit", "legacy-target", "interior-target"):
         rows = [clip["arms"][arm] for clip in clips]
         cues = [row["cue_delta_db"] for row in rows if row["cue_delta_db"] is not None]
-        changed = [clip["arms"][arm]["cue_delta_db"] for clip in clips if clip["new_target_frames"]]
-        summary[arm] = {"clips": len(rows), "measurable_cues": len(cues), "median_cue_delta_db": median(cues),
-                        "median_cue_delta_on_new_targets_db": median(changed),
+        changed = [clip["arms"][arm]["cue_delta_db"] for clip in clips
+                   if clip["new_target_frames"] and clip["arms"][arm]["cue_delta_db"] is not None]
+        summary[arm] = {"clips": len(rows), "measurable_cues": len(cues), "median_cue_delta_db": median(cues) if cues else None,
+                        "median_cue_delta_on_new_targets_db": median(changed) if changed else None,
                         "median_fixed_join_peak_delta_db": median(row["peak_delta_db"] for row in rows),
                         "median_fixed_join_prominence_delta_db": median(row["prominence_delta_db"] for row in rows),
                         "added_step_outliers": sum(row["added_step_outliers"] for row in rows),
                         "join_step_opportunities": sum(row["supported_steps"] for row in rows)}
     write_json(context / "summary.json", {"scope": "Fitting-only fixed-excitation replay of paired-phase word-interior targets",
                "fit_sha256": args.fit_sha256, "mel_audit_sha256": args.mel_audit_sha256,
+               "fitting_inventory_sha256": args.fitting_inventory_sha256, "phase_plan_sha256": args.phase_plan_sha256,
                "rows": clock_rows, "clips": clips, "summary": summary})
 
 
@@ -205,6 +224,8 @@ if __name__ == "__main__":
             cmd.add_argument(f"--{name}", type=Path, required=True)
         for name in ("target-sha256", "origin-sha256", "policy-sha256", "fitting-inventory-sha256", "phase-plan-sha256", "fit-sha256"):
             cmd.add_argument(f"--{name}", required=True)
+        for name in ("parent-fitting-inventory", "parent-phase-plan", "archive"):
+            cmd.add_argument(f"--{name}", type=Path)
         cmd.add_argument("--edge-seconds", type=float, required=True)
         if command == "replay":
             for name in ("audit", "model", "upstream", "mel-audit"):

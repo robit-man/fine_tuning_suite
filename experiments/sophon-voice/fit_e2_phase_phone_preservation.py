@@ -461,7 +461,7 @@ def load_phase_phone_fit(root, receipt):
     support = receipt.get("localization")
     if support is not None:
         path = verified_file(root, "phase-support.safetensors", support["weights_sha256"])
-        model = load_localized(model, path, support["context_frames"])
+        model = load_localized(model, path, support["context_frames"], support.get("features", "mel"))
     return model
 
 
@@ -551,7 +551,7 @@ def run(args):
                 or support["phase_plan_sha256"] != args.phase_plan_sha256):
             raise ValueError("The support seed must use the same fitting speech and phase targets")
         path = verified_file(args.support_summary.parent, "phase-support.safetensors", support["weights_sha256"])
-        model = load_localized(model, path, support["context_frames"]).to(engine.dev).train()
+        model = load_localized(model, path, support["context_frames"], support.get("features", "mel")).to(engine.dev).train()
     groups = loss_inputs(engine, core.hift, phones, corpus, phase_teachers(args, corpus, teachers, policy), policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
@@ -576,7 +576,7 @@ def run(args):
             support_seed_sha256 = args.support_summary_sha256
         localization = {"weights_sha256": digest(support_path), "context_frames": model.support_context,
                         "gradient_sha256": digest(support_proof) if support_proof else None,
-                        "seed_summary_sha256": support_seed_sha256, "frozen": frozen_support}
+                        "seed_summary_sha256": support_seed_sha256, "frozen": frozen_support, "features": model.support_mode}
     path = args.out / "phase-phone.safetensors"
     save_file({key: tensor.detach().cpu() for key, tensor in correction.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",

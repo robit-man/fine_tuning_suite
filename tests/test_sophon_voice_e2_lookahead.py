@@ -18,7 +18,7 @@ from audit_e2_voiced_laugh_targets import word_interior_frames
 from audit_opening_breath import digest
 from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, phone_cost, training_gains
 from fit_e2_phase_support_readout import causal_windows
-from native_e2_localization import LocalizedResidual, SupportReadout
+from native_e2_localization import LocalizedResidual, SupportReadout, support_feature_count
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
 from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_timing_targets
 from fit_paired_whisper_mel import MelResidual
@@ -315,13 +315,15 @@ def test_distilled_residual_retains_the_absolute_packet_phase():
     assert apply_residual(model, features, 0.) is features
 
 
-def test_localized_residual_replays_causal_history_and_preserves_zero_gain():
+@pytest.mark.parametrize(("mode", "frames"), (("mel", 16), ("packet-history", 32)))
+def test_localized_residual_replays_causal_history_and_preserves_zero_gain(mode, frames):
     torch.manual_seed(42)
     shape = (1, 82, 1)
     correction = MelResidual(torch.zeros(shape), torch.ones(shape), torch.ones(shape), torch.full(shape, .2))
-    support = SupportReadout(torch.zeros(82 * 16), torch.ones(82 * 16))
-    model = LocalizedResidual(correction, support, 16)
-    mel = torch.randn(1, 80, 49)
+    width = support_feature_count(82, frames, mode)
+    support = SupportReadout(torch.zeros(width), torch.ones(width))
+    model = LocalizedResidual(correction, support, frames, mode)
+    mel = torch.randn(1, 80, 67)
     replay = replay_packetwise(model, mel, .75, packet=11)
     torch.testing.assert_close(replay[..., :27], apply_residual(model, mel[..., :27], .75))
     assert torch.equal(replay[:, 8:], mel[:, 8:])

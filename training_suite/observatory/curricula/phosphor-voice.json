@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1515,
+  "revision": 1519,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5222,9 +5222,36 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-expanded-native-targets",
       "title": "Verify the longer signed phase targets through native PCM",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Check the signed targets on the fresh optimizer speech with original excitation and independent word clocks. Compare legacy and word-interior targets before fitting causal transfer on the expanded inventory."
+      "note": "Verified all 96 native WAVs on 24 new overlap scripts. On 11 measurable fitting cues the current fit, legacy target and interior target reduced median pulse 0.067, 0.256 and 0.280 dB respectively."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-expanded-native-words",
+      "title": "Verify words and timing on the new native target replays",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Both recognizers scored all 72 candidate WAVs. All branches retained every word and timing check. Of the 105 new word-interior frames, 98 occur on scripts where the expanded target improved the native pulse over the legacy target without added join steps."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-expanded-detector",
+      "title": "Fit causal detection on the expanded four-archive inventory",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Four archive-disjoint folds on 128 admitted interior frames. Expanded labels raised recall at 0.5 from 7 to 11 frames. On the longer-laughter archive alone recall fell from 4/98 to 3/98. Protected activations rose from 1,350 to 1,649."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-packet-history",
+      "title": "Test a two-packet causal history for speech-laughter phase detection",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "Across four omitted archives, packet history detected 14/128 interior frames at 0.5 versus 11/128 with raw features. On the longer archive this rose from 3/98 to 7/98. Protected activations fell from 1,649 to 1,525 at 0.5 and rose from 130 to 181 at 0.9 across 18,462 frames. Both readouts remain experimental."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-native-cue-state",
+      "title": "Check whether native cue state aligns with verified speech-laughter targets",
+      "status": "planned",
+      "note": "Map the original Talker's compiled cue states and emitted frame cursors to the E2 clock. Measure coverage of optimizer-only word interiors and spill into protected speech before fitting a cue-conditioned detector."
     },
     {
       "id": "parity-eleven-delivery-labels",

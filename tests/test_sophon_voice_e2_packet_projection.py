@@ -11,6 +11,9 @@ from capture_e2_packet_origins import packet_spans, trim_history
 from e2_projection import ProjectionCorrection
 from fit_e2_native_waveform_projection import onset_error, optimizer_epoch, prepare_onset_guard, word_error, word_intervals
 from fit_e2_packet_projection import fold_regression
+from fit_word_laugh_spectrum import HOP
+from native_hift_replay import DecodeWindow
+from native_hift_source import excitation_terms
 from replay_e2_packet_projection import install_projection
 
 
@@ -109,6 +112,26 @@ def test_onset_guard_tracks_a_delayed_start_without_requiring_carrier_phase():
     loss.backward()
     assert late.grad.isfinite().all() and late.grad.abs().sum() > 0
     assert prepare_onset_guard(stock, {}) is None
+
+
+def test_source_guard_uses_protected_pcm_positions_after_skipping_overlap():
+    original = torch.ones(2, 1, 3 * HOP)
+    window = DecodeWindow(1, 4, original, False, ((0, 0, HOP), (1, HOP, 2 * HOP)))
+    protected = torch.zeros(4 * HOP, dtype=torch.bool)
+    protected[HOP + 10:HOP + 25] = True
+    protected[3 * HOP + 10:3 * HOP + 35] = True
+    assert all(error == 0 for error, _ in excitation_terms(window, original, protected))
+
+    estimate = (-original).requires_grad_()
+    terms = excitation_terms(window, estimate, protected)
+    loss = sum(error for error, _ in terms) / sum(energy for _, energy in terms)
+    torch.testing.assert_close(loss, torch.tensor(4.))
+    loss.backward()
+    expected = torch.zeros_like(estimate, dtype=torch.bool)
+    expected[0, :, 10:25] = True
+    expected[1, :, 2 * HOP + 10:2 * HOP + 35] = True
+    assert estimate.grad.isfinite().all()
+    assert torch.equal(estimate.grad != 0, expected)
 
 
 def test_edge_projection_applies_only_at_the_trailing_frames_of_full_packets():

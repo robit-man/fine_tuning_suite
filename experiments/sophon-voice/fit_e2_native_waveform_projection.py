@@ -19,7 +19,7 @@ from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
 from native_hift_replay import pcm16_bytes, render_with_excitation
-from native_hift_source import prepare_native_source, render_native_source
+from native_hift_source import excitation_terms, prepare_native_source, render_native_source
 from render_e2_packet_lookahead import projected_features
 from score_e2_packet_lookahead import SAMPLE_RATE, bounds
 from training_suite.training.sophon_voice.data import transcript_digest
@@ -157,6 +157,7 @@ class GuardedTake:
     language: str
     onset: OnsetGuard | None
     content: tuple[torch.Tensor, torch.Tensor] | None = None
+    protected_source: torch.Tensor | None = None
 
 
 @torch.no_grad()
@@ -174,14 +175,21 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
     baseline = native_mels(engine, core, native["language"], conditioning, gradient=False)
     if tuple(baseline.shape) != tuple(example.mel.shape):
         raise ValueError("The differentiable E2 path must use the exact original frame count")
-    intervals = torch.tensor(word_intervals(anchors, len(example.stock), policy["word_margin_s"]),
-                             dtype=torch.long, device=engine.dev).reshape(-1, 2)
+    spans = word_intervals(anchors, len(example.stock), policy["word_margin_s"])
+    intervals = torch.tensor(spans, dtype=torch.long, device=engine.dev).reshape(-1, 2)
+    protected_source = None
+    if policy.get("source_weight", 0.) and spans:
+        protected_source = torch.zeros_like(example.stock, dtype=torch.bool)
+        for start, stop in spans:
+            protected_source[start:stop] = True
+        example.evidence["protected_source_samples"] = int(protected_source.sum())
     onset = prepare_onset_guard(example.stock, anchors) if policy.get("onset_weight", 0.) else None
     example.evidence["complete_word_guards"] = len(intervals)
     example.evidence["eager_stock_mel_difference"] = float((baseline - example.mel).abs().mean())
     if onset is not None:
         example.evidence["protected_onset_spectral_frames"] = int(onset.frames.sum())
-    return GuardedTake(example, conditioning, baseline, intervals, native["language"], onset)
+    return GuardedTake(example, conditioning, baseline, intervals, native["language"], onset,
+                       protected_source=protected_source)
 
 
 def run(args):
@@ -189,6 +197,9 @@ def run(args):
     excitation = policy.get("hift_excitation", "exact-stock")
     if excitation not in ("exact-stock", "candidate"):
         raise ValueError("Choose an explicit original HiFT excitation path")
+    source_weight = policy.get("source_weight", 0.)
+    if not 0 <= source_weight <= 10 or (source_weight and excitation != "candidate"):
+        raise ValueError("A bounded source loss requires differentiable native excitation")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -284,11 +295,25 @@ def run(args):
         # Exact at zero. Remove the fixed eager-vs-scheduled control discrepancy
         # while retaining the waveform effect and gradient of the new weights.
         mel = take.example.mel + (eager - take.eager_stock)
-        audio = render(core.hift, mel, take.example.windows, recompute=True)
+        source_error = None
+        if take.protected_source is None:
+            audio = render(core.hift, mel, take.example.windows, recompute=True)
+        else:
+            measured = []
+
+            def compare_source(window, actual):
+                measured.extend(excitation_terms(window, actual, take.protected_source))
+
+            audio = render_native_source(core.hift, mel, take.example.windows, recompute=True,
+                                         observe_excitation=compare_source)
+            errors, energies = zip(*measured, strict=True)
+            source_error = torch.stack(errors).sum() / torch.stack(energies).sum().clamp_min(1e-5)
         loss, error, pulse = waveform_objective(audio, take.example, policy)
         worst_words = word_error(audio, take.example.stock, take.intervals, policy["worst_words"])
         trust = sum((value - seed_value).square().mean() for value, seed_value in zip(parameters, starting, strict=True))
         loss = loss + policy["word_wave_weight"] * worst_words + policy["seed_weight"] * trust
+        if source_error is not None:
+            loss = loss + source_weight * source_error
         onset = None
         if take.onset is not None:
             onset = onset_error(audio, take.onset)
@@ -307,7 +332,8 @@ def run(args):
         cycle.append((float(loss.detach()), float(worst_words.detach()), float(error),
                       None if pulse is None else float(pulse) - take.example.reference_pulse,
                       None if onset is None else float(onset.detach()),
-                      None if content_loss is None else float(content_loss.detach())))
+                      None if content_loss is None else float(content_loss.detach()),
+                      None if source_error is None else float(source_error.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
@@ -315,11 +341,14 @@ def run(args):
             mean_onset = sum(onsets) / len(onsets) if onsets else None
             content_losses = [row[5] for row in cycle if row[5] is not None]
             mean_content = sum(content_losses) / len(content_losses) if content_losses else None
+            source_losses = [row[6] for row in cycle if row[6] is not None]
+            mean_source = sum(source_losses) / len(source_losses) if source_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
                   f"pulse_delta_db {pulse_delta} onset_error {mean_onset} "
-                  f"content_error {mean_content} peak_reserved_mib {peak}", flush=True)
+                  f"content_error {mean_content} "
+                  f"{f'source_error {mean_source} ' if source_weight else ''}peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
@@ -334,6 +363,7 @@ def run(args):
         "additional_target_sha256": args.additional_target_sha256,
         "registered_transcripts": sorted(unique),
         "content_plan_sha256": args.content_plan_sha256,
+        **({"source_weight": source_weight} if source_weight else {}),
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })

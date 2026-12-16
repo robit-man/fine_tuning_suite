@@ -1588,6 +1588,20 @@ Reproduce the scheduled candidate byte for byte on the completed 30-script panel
 
 The median per-script mel difference between candidate forwards was 0.00076. With independent HiFT excitation the median agreement between the two raw waveforms was 2.42 dB SNR. Using the same scheduled candidate excitation for both acoustic paths raised it to 36.15 dB, improving all 30 cases. This isolates the sensitivity of raw PCM differences to HiFT excitation. It leaves the effect of stock versus learned excitation on word recognition to a separate comparison. [Common-excitation diagnostic](/eval/fine-tuning-suite/sophon-voice/receipts/e2-content-onset-fit.thj5mG/source-isolation/source-comparison.json)
 
+### Exchange acoustic features and excitation independently
+
+Cross the original and learned E2 features with the original and learned excitation on the 30 completed held scripts. Run the pinned default-voice Talker and native HiFT on A100 GPU 2. Preserve the absolute sample positions and every emitted span at 24 kHz. Both original PCM conditions and the zero controls reproduce byte for byte. Both recognizers reproduce the 60 original decisions, including their timed word spans. Chromium verifies all 150 original-level WAVs.
+
+| E2 features | HiFT excitation | Median 320 ms cue pulse change across 8 cues | CTC checks with more edits | Whisper checks with more edits | Lost timing anchors |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Learned | Learned | −1.31 dB | 4 | 1 | 7 |
+| Learned | Original | −1.45 dB | 2 | 0 | 1 |
+| Original | Learned | +0.01 dB | 4 | 1 | 7 |
+
+Learned excitation alone reproduces the same five word-check regressions. With original excitation retained, all five recover, two different CTC checks regress, and one timing anchor is lost. The learned features retain their pulse reduction. All three arms pass the nine supported cue-level checks and the full-clip pulse guard. The crossed variants are forensic comparisons on the already evaluated recordings. The original held result still fails. [Original-level audio report](/eval/fine-tuning-suite/sophon-voice/receipts/e2-content-onset-fit.thj5mG/recognition-source-isolation/presentation/index.html) · [Exact word-clock attribution](/eval/fine-tuning-suite/sophon-voice/receipts/e2-content-onset-fit.thj5mG/recognition-source-isolation/source-attribution.json)
+
+Keep the stock excitation as a training target on the existing optimizer recordings. Compare each regenerated source window with its recorded reference at the original sample positions. Count only samples actually emitted by that window, including the union of the two word clocks and their existing 60 ms margins. Keep the waveform, cue and speech-encoder losses. The source objective adds no processing to rendering. A sample-clock check reproduces zero error with the original excitation and places finite gradients on exactly the 40 protected samples in its phase inversion probe. [Source-loss clock check](/eval/fine-tuning-suite/sophon-voice/receipts/e2-content-onset-fit.thj5mG/recognition-source-isolation/source-loss-clock-check.json)
+
 ## Reproduction and receipts
 
 Follow the [presentation and training procedure](presentation/README.md#audit-a-streaming-e2-correction) for the waveform and transcript checks. Use the original Sophon Talker with `adventists-ai/Sophon-Realtime-32B-E2E` revision `6360c8210770748da8bb0eedde594357005d2733`, engine `2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6` and conditioning SHA-256 `dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1`.

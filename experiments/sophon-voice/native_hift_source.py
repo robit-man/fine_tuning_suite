@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import torch
 from torch.utils.checkpoint import checkpoint
 
+from fit_word_laugh_spectrum import HOP
+
 
 def prepare_native_source(hift):
     """Promote the pitch predictor before native inference creates its tensors."""
@@ -13,7 +15,24 @@ def prepare_native_source(hift):
         raise ValueError("Prepare the HiFT pitch predictor before the first native replay")
 
 
-def render_native_source(hift, mel, batches, *, recompute=False):
+def excitation_terms(window, actual, protected):
+    """Compare source samples only where this window emitted protected speech."""
+    if actual.shape[-1] != (window.stop - window.start) * HOP:
+        raise ValueError("Protected excitation must use the native PCM sample clock")
+    terms = []
+    for row, (_, skip, length) in enumerate(window.slices):
+        offset = window.start * HOP + skip
+        mask = protected[offset:offset + length]
+        current = actual[row, :, skip:skip + length]
+        original = window.excitation[row, :, skip:skip + length]
+        terms.append((
+            ((current - original).square() * mask).sum(),
+            (original.square() * mask).sum(),
+        ))
+    return terms
+
+
+def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None):
     """Replay recorded window geometry with regenerated source and carried phase.
 
     The native inference wrapper disables autograd. Use its original predictor,
@@ -48,6 +67,8 @@ def render_native_source(hift, mel, batches, *, recompute=False):
             excitation = source.l_tanh(source.l_linear(harmonic)).transpose(1, 2)
             if excitation.shape != window.excitation.shape:
                 raise ValueError("Own-source excitation changed the recorded sample geometry")
+            if observe_excitation is not None:
+                observe_excitation(window, excitation)
             for index, plan in enumerate(plans):
                 hift_abs.commit(render, plan, phase[index])
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1397,
+  "revision": 1398,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6357,8 +6357,29 @@
     {
       "id": "parity-voice-laughter-e2-recognition-source-isolation",
       "title": "Isolate the effect of HiFT excitation on protected words",
+      "status": "done",
+      "note": "On 30 previously opened scripts, learned excitation alone reproduced all five word-check regressions and seven lost anchors with essentially no pulse reduction. With original excitation, the learned acoustic features reduced the pulse by 1.45 dB across eight cues, recovered all five earlier word checks, and introduced two other CTC regressions and one lost anchor. Both stock and learned controls were reproduced. The held decision stays failed."
+    },
+    {
+      "id": "parity-voice-laughter-e2-source-preservation",
+      "title": "Train the E2 correction to preserve excitation around spoken words",
       "status": "planned",
-      "note": "Score original versus learned excitation at the same candidate acoustic features on the completed forensic panel. Use the paired word clocks to distinguish pitch or source drift from the remaining acoustic differences. Preserve the held qualification decision."
+      "estimate_minutes": 8,
+      "note": "Use the 90 previously registered optimizer recordings. Train with native HiFT excitation, the same phonetic and acoustic objectives, and an added source loss on independently timed protected speech. The completed 30-script panel is forensic only."
+    },
+    {
+      "id": "parity-voice-laughter-e2-source-preservation-calibration",
+      "title": "Calibrate the excitation-preserving E2 correction",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "Replay half and full strength with the original Talker and the candidate's own source on the 15 calibration scripts. Keep the same word, timing, cue-level, and pulse thresholds."
+    },
+    {
+      "id": "parity-voice-laughter-e2-source-preservation-held",
+      "title": "Qualify excitation preservation on fresh held speech",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "Thirty unseen scripts across five cue classes, checked against 21 prior panels. Open the registered holdout only after passing calibration."
     },
     {
       "id": "parity-native-e2-mel-combined",

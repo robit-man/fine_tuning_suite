@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1552,
+  "revision": 1553,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5430,7 +5430,7 @@
       "title": "Verify phonetic fidelity and fixed PCM joins through native HiFT excitation",
       "status": "failed",
       "estimate_minutes": 4,
-      "note": "Full strength reduced the median 320 ms pulse 1.309 dB over six cues, reduced both join measures and retained all timed words. One trailing vowel during a closing laugh still added a CTC edit. Half strength reduced the pulse 0.698 dB, lost one timed span and increased the median join peak. Both strengths missed calibration. Chromium decoded all 60 original-level WAVs. Held recordings stay outside the fit."
+      "note": "Full strength reduced the median 320 ms pulse 1.309 dB over six cues, reduced both join measures and retained all timed words. One trailing vowel during a closing laugh still added a CTC edit. Half strength reduced the pulse 0.698 dB, lost one timed span and increased the median join peak. Both strengths missed calibration. Chromium decoded all 60 original-level WAVs. Held recordings stay outside the fit. A six-swap PCM diagnostic traced the added syllable to the trained closing-laugh continuation."
     },
     {
       "id": "parity-eleven-provider-first-context-affect-audition",

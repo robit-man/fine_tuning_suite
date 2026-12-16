@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1398,
+  "revision": 1400,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6363,23 +6363,32 @@
     {
       "id": "parity-voice-laughter-e2-source-preservation",
       "title": "Train the E2 correction to preserve excitation around spoken words",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Use the 90 previously registered optimizer recordings. Train with native HiFT excitation, the same phonetic and acoustic objectives, and an added source loss on independently timed protected speech. The completed 30-script panel is forensic only."
+      "status": "done",
+      "note": "Completed 120 updates on 90 exact original PCM replays with a 0.35 source loss. Both word clocks supplied protected speech for all optimizer recordings. The optimizer GPU lease was released."
     },
     {
       "id": "parity-voice-laughter-e2-source-preservation-calibration",
       "title": "Calibrate the excitation-preserving E2 correction",
-      "status": "planned",
-      "estimate_minutes": 4,
-      "note": "Replay half and full strength with the original Talker and the candidate's own source on the 15 calibration scripts. Keep the same word, timing, cue-level, and pulse thresholds."
+      "status": "failed",
+      "note": "Full strength reduced the pulse by 1.53 dB across six cues. Half strength reduced it by 0.54 dB. Each arm worsened one word check and lost one anchor. All eight cue-level checks passed in both arms. Chromium verified all 60 original-level tracks."
     },
     {
       "id": "parity-voice-laughter-e2-source-preservation-held",
       "title": "Qualify excitation preservation on fresh held speech",
+      "status": "skipped",
+      "note": "The 30 registered fresh scripts across five cue classes remain sealed. Both strengths missed the calibration gates."
+    },
+    {
+      "id": "parity-voice-laughter-e2-pitch-trace",
+      "title": "Measure pitch and excitation changes on the scored calibration clips",
+      "status": "done",
+      "note": "All 15 calibration clips reproduced on the original and both fitted paths. Median relative excitation error fell from 1.86 to 1.73. Median absolute voiced pitch error rose from 4.02 to 4.18 Hz. The diagnostic GPU scope was released."
+    },
+    {
+      "id": "parity-voice-laughter-e2-pitch-preservation",
+      "title": "Protect pitch during the E2 pulse correction",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Thirty unseen scripts across five cue classes, checked against 21 prior panels. Open the registered holdout only after passing calibration."
+      "note": "Target native HiFT pitch around independently timed speech as a separate objective. Test the clock and gradients on the registered optimizer inputs, then calibrate with the model's own excitation. Keep the 30 sealed scripts outside training and selection."
     },
     {
       "id": "parity-native-e2-mel-combined",

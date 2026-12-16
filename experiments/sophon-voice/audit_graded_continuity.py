@@ -71,6 +71,8 @@ def audit(args):
                         raise ValueError("A same-clock grade changed its PCM duration")
                     metrics = measure(changed, cuts)
                 else:
+                    if not args.fresh_native and take.get("cadence_amount", 0.) == 0. and take["vocoder_joins"] != recorded_cuts:
+                        raise ValueError("A fixed-timing grade changed the recorded decoder joins")
                     mapped_packet_clock = True
                     metrics = actual_joins(changed, take["vocoder_joins"])
                 rows.append({"id": case["id"], "cohort": cohort, "grade": grade, "stock": stock_metrics,
@@ -94,7 +96,7 @@ def audit(args):
                           "stock_candidate_step_p95": [float(np.quantile(arm, .95)) if arm else None for arm in steps],
                           "low_band_prominence": bands}
     scope = ("Original-level PCM diagnostic at recorded decoder joins and local packet midpoints" if mapped_packet_clock
-             else "Original-level PCM diagnostic on fixed 320 ms decoder joins and half-packet offsets")
+             else "Original-level PCM diagnostic at nominal 320 ms positions and half-packet offsets")
     write_json(args.out, {"scope": scope,
                           "decision_sha256": args.decision_sha256, "sources": sources, "summary": summary, "rows": rows})
 

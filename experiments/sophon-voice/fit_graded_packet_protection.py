@@ -12,15 +12,22 @@ from fit_graded_source_controls import GRADES, SCALE, experiment_response, solve
 from probe_native_cadence_pcm import DECODER_CHUNK_FRAMES, HOP
 
 
-def packet_contrast(path, checksum):
+def packet_contrast(path, checksum, *, joins=None):
     pcm = pcm16(path, checksum)
     period = DECODER_CHUNK_FRAMES * HOP
     level = envelope(pcm, BANDS[0])
     # The archived probes have fixed native timing and no recorded join offsets.
     # Use the same nominal join and midpoint positions as the held audit.
-    joins = np.arange(period, len(pcm), period)
+    if joins is None:
+        joins = np.arange(period, len(pcm), period)
+        midpoints = joins + period // 2
+    else:
+        ends = [*joins[1:], len(pcm)]
+        if not all(0 < left < right <= len(pcm) for left, right in zip(joins, ends, strict=True)):
+            raise ValueError("Native joins must increase inside the verified waveform")
+        midpoints = [(left + right) // 2 for left, right in zip(joins, ends, strict=True)]
     on_clock, on = local_prominence(level, joins)
-    between_clock, between = local_prominence(level, joins + period // 2)
+    between_clock, between = local_prominence(level, midpoints)
     if not on or not between:
         return None
     return {"on": len(on_clock), "between": len(between_clock),

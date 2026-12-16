@@ -109,9 +109,11 @@ def replay(args):
                 (args.out / f"{key}.safetensors").hardlink_to(capture / f"{stock['id']}.safetensors")
                 checksum = digest(waveform)
                 row = dict(stock, id=key, waveform_sha256=checksum, replay_sha256=checksum, native_replay_exact=True)
+                if joins is not None:
+                    row["vocoder_joins"] = joins
                 if cadence is not None:
                     row.update(replay_samples=len(pcm) // 2, audio_seconds=len(pcm) / 48000,
-                               cadence_amount=speed.get(arm, 0.), vocoder_joins=joins)
+                               cadence_amount=speed.get(arm, 0.))
                 rows.append(row)
                 print(f"replay {len(rows)}/{len(expected)} {key} exact", flush=True)
             zeros.append({"id": name, "style": case["style"], "text": case["text"],

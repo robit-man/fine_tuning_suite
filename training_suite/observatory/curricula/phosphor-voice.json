@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1466,
+  "revision": 1471,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4876,9 +4876,33 @@
     {
       "id": "parity-eleven-provider-joint-packet-response",
       "title": "Measure joint decoder response around the emitted strength commands",
+      "status": "done",
+      "note": "Captured 480 bit-repeated native WAVs and reused 90 exact stock and center recordings. Four of 81 combinations passed the acoustic screen on 177/179 common words. The first choice keeps light fixed and raises strong-grade pitch control. Median paired strong join prominence fell 0.449 dB and ordering stayed 44/60 on fitting speech."
+    },
+    {
+      "id": "parity-eleven-provider-joint-packet-words",
+      "title": "Verify the selected joint control on independent word clocks",
+      "status": "done",
+      "note": "Both fitting word gates passed. Reused 61 identical scores per clock and recognized 29 changed clips. Strong-grade CTC checks with added edits fell from three to two and first-word misses from five to four. Whisper counts held and light controls stayed exact."
+    },
+    {
+      "id": "parity-eleven-provider-joint-packet-verify",
+      "title": "Qualify the joint control on the held native voice panel",
+      "status": "failed",
+      "note": "All 68 held WAVs and 17 zero controls repeated exactly. Ordering stayed 23/34 against 26 required. Whisper regressions fell from ten to nine and CTC added zero. Parakeet flagged one new recording and median strong speaker similarity fell from 0.584 to 0.565. The strong endpoint improved while light stayed exact."
+    },
+    {
+      "id": "parity-eleven-provider-joint-packet-join-clock",
+      "title": "Verify low-frequency prominence at emitted PCM joins",
+      "status": "done",
+      "note": "All 68 replayed PCM digests matched, with the first emitted join at 160 ms in every held script. The new strong-grade fit changed median paired prominence by 0.00 dB at emitted joins and -0.13 dB on the nominal clock. The prior fit changed +0.38 dB at emitted joins versus -0.41 dB nominally."
+    },
+    {
+      "id": "parity-eleven-provider-packet-phase-isolation",
+      "title": "Separate E2 block effects from emitted HiFT joins",
       "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Use original fitting prompts to capture how multiple controls interact at the emitted light and strong commands. Learn from measured PCM and word boundaries before using any held clips. Reuse recognition receipts for byte-identical controls."
+      "estimate_minutes": 7,
+      "note": "Trace E2 block positions and emitted HiFT offsets independently through original continuous PCM. Compare each measured phase against an off-clock control before learning a correction."
     },
     {
       "id": "parity-eleven-delivery-labels",

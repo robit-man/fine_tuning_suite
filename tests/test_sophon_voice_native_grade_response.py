@@ -8,6 +8,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
+from capture_joint_graded_controls import CENTER, GRID, scale_controls
+from audit_opening_breath import digest
 from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_anchored_grade_schedule import BASELINE, fixed_order, fixed_projections
@@ -15,6 +17,8 @@ from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoi
 from fit_graded_emitted_repair import adjacent_grade_loss, protected_optimizer_step
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
 from fit_graded_source_controls import experiment_response, prosody_accent, solve
+from fit_graded_packet_protection import packet_contrast
+from fit_joint_graded_controls import screen
 from native_hift_excitation import SourceControl
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
@@ -25,6 +29,7 @@ from render_native_cadence_mask import transition_taper, warp
 from fit_emitted_cadence import rank
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
+from training_suite.training.sophon_voice.latent_targets import _wav
 
 
 POLICY = {
@@ -97,6 +102,39 @@ def test_packet_penalty_prefers_a_control_with_less_join_energy():
             experiment_response(packet_response, np.asarray(before)).item()
         )
     assert protected[1][1] > protected[0][1] > 0.
+
+
+def test_joint_controls_center_and_bounds_follow_native_actuators():
+    command = [2.8, -3.8, -.4, 1.7]
+    np.testing.assert_array_equal(scale_controls(command, GRID[CENTER]), command)
+    np.testing.assert_allclose(scale_controls(command, GRID["pitch2-contrast2"]), [3., -4., -.54, 2.])
+
+
+def test_joint_screen_preserves_the_order_of_both_measured_strengths():
+    changed = "pitch0-contrast0"
+    light = {arm: {"endpoint": 1., "projection": .25, "paired_packet_db": 0.} for arm in GRID}
+    strong = {arm: {"endpoint": 1.1, "projection": .5, "paired_packet_db": 0.} for arm in GRID}
+    strong[CENTER] = {"endpoint": 1., "projection": .5, "paired_packet_db": 0.}
+    light[changed] = {"endpoint": .8, "projection": .3, "paired_packet_db": -.5}
+    strong[changed] = {"endpoint": .8, "projection": .1, "paired_packet_db": -.75}
+    rows = [{"family": "independent fitting script", "registered_words": 4, "shared_words": 4,
+             "metrics": {"light": light, "strong": strong}}]
+    baseline, _, valid = screen(rows, .65)
+    assert baseline["ordered"] == 2
+    assert [row["controls"] for row in valid] == [(changed, CENTER)]
+
+
+def test_packet_measurement_uses_recorded_pcm_offsets(tmp_path):
+    rate = 24000
+    time = np.arange(rate * 2) / rate
+    joins = list(range(3840, len(time), 7680))
+    pulse = np.exp(-((time[:, None] - np.asarray(joins) / rate) / .025) ** 2).sum(axis=1)
+    waveform = np.rint(8000 * (.01 + pulse) * np.sin(2 * np.pi * 50 * time)).astype("<i2")
+    path = tmp_path / "shifted-packet-pulses.wav"
+    _wav(path, waveform.tobytes())
+    nominal = packet_contrast(path, digest(path))
+    recorded = packet_contrast(path, digest(path), joins=joins)
+    assert recorded["contrast_db"] > 0. > nominal["contrast_db"]
 
 
 def test_reference_pitch_reads_original_mel_for_each_native_window():

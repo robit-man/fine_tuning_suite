@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1537,
+  "revision": 1539,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5365,6 +5365,12 @@
       "note": "Both strengths passed fixed PCM join, loudness and timing checks. Half strength passed word checks and reduced the pulse 0.652 dB. Full strength reduced it 1.261 dB and added one CTC edit. Neither advanced. Chromium verified 60 WAVs and the broker confirmed release."
     },
     {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-cue-blank",
+      "title": "Protect nonword cue frames in the join-protected decoder fit",
+      "status": "planned",
+      "note": "Full strength added a low-confidence vowel inside a closing laugh, 600 ms after the final supported word. Measure blank posterior retention on independently bounded optimizer cues, preserve signed pulse and fixed-join constraints, and keep the missed script outside fitting."
+    },
+    {
       "id": "parity-eleven-provider-december-voice-checkpoint-publication",
       "title": "Publish the evaluated voice checkpoint components for review",
       "status": "done",
@@ -7301,6 +7307,19 @@
       "title": "Qualify memory-aware JetPack startup on Egg",
       "status": "done",
       "note": "Public Phosphor Harness 0.4.42 passed standard startup on Egg L4T 39.2.1 and the JetPack 6 relay Egg. The JetPack 7 deployment selected 32,768 tokens on CUDA and completed a calibrated physical microphone-to-speaker replay. Timing is 16.337 seconds after commit for that acoustic fixture. This closes startup qualification. Live voice quality and parity remain separate gates."
+    },
+    {
+      "id": "parity-egg-relay-memory-recovery",
+      "title": "Recover the relay Egg voice service after memory pressure",
+      "status": "done",
+      "note": "The released 0.4.43 package matched the tested bytes. The relay Egg recovered after the existing memory-guard signal, selected an 8,192-token CUDA context and returned to microphone readiness in 90 seconds without a systemd restart."
+    },
+    {
+      "id": "parity-egg-hub-voice-autosync",
+      "title": "Verify both Hub voice manifests through the installed harness updater",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "The relay Egg cached 14 Phosphor and 23 Phosphor-Prism voice files, including both copies of all four checkpoint assets. It upgraded to the byte-verified public 0.4.45 tarball through the regular updater. The next check refreshed both manifests with the explicit managed weights argument present. Both backends and microphone readiness passed. Timer enabled."
     },
     {
       "id": "deploy",

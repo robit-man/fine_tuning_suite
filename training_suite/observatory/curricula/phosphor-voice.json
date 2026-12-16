@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1406,
+  "revision": 1410,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4463,7 +4463,7 @@
       "id": "parity-matched-provider-compact-listening",
       "title": "Collect blinded ratings on the corrected provider references",
       "status": "waiting",
-      "note": "The sealed Sarah references now cover all 120 cases on both routes. The archived 11-pair worksheet retains its original 22 tracks and ratings export. Independent preference and direction judgments on a qualifying candidate are pending."
+      "note": "The full archived-baseline blind worksheet has 120 matched Sarah synthesis pairs. Chromium verified all 240 original-level WAVs and the ratings export. Baseline ratings and a qualifying candidate comparison are pending."
     },
     {
       "id": "parity-live-native-cue-contract",
@@ -4578,6 +4578,18 @@
       "title": "Capture native Talker anchors for the new alignment corpus",
       "status": "done",
       "note": "Eight native training anchors reproduced byte for byte, including the mel capture. Five whole-line exact scripts admitted 139 provider training pairs at 417 onsets. The expanded local word join supports 60 neutral, low and extreme triplets with 347 word measurements across four scripts, two voices and ten directions."
+    },
+    {
+      "id": "parity-eleven-provider-graded-fit",
+      "title": "Fit expanded, graded voice delivery from original spoken contrasts",
+      "status": "done",
+      "note": "138 updates completed on 69 cases across 18 directions with 359 voiced word targets. The 28 new cases use three new fitting scripts. The seven original development scripts, an additional script in ten directions and the frozen provider and packet tests stay outside training. Peak CUDA reservation was 6674 MiB and broker release verified."
+    },
+    {
+      "id": "parity-eleven-provider-graded-held",
+      "title": "Measure graded expression and word retention on fresh held speech",
+      "status": "done",
+      "note": "Both word clocks and Chromium verified 68 fresh WAVs. All 17 zero controls were exact. One original light laugh added two Whisper edits. Four of 20 conditioned takes on the additional wording added Whisper edits with unchanged native cursors and durations. Pitch and harmonicity errors rose at both strengths on that wording. The checkpoint remains experimental."
     },
     {
       "id": "parity-eleven-delivery-labels",
@@ -6417,16 +6429,14 @@
     {
       "id": "parity-voice-laughter-e2-phonetic-preservation-calibration",
       "title": "Calibrate the phone-preserving pulse correction",
-      "status": "planned",
-      "estimate_minutes": 3,
-      "note": "Evaluate both registered strengths on the same 15 calibration recordings. Both independent word clocks and all existing timing and acoustic guards apply."
+      "status": "done",
+      "note": "Full strength passed on 15 calibration scripts with 1.03 dB median pulse reduction across six measurable cues, zero added word errors and zero lost shared word anchors. Half strength missed the pulse target. Chromium verified 60 original-level WAVs."
     },
     {
       "id": "parity-voice-laughter-e2-phonetic-preservation-held",
       "title": "Qualify phonetic preservation on new held speech",
-      "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Seal new scripts before opening the phone fit calibration decision. Run the fresh holdout only after calibration passes."
+      "status": "failed",
+      "note": "Full strength reduced the median pulse 0.91 dB across nine measurable cues and preserved all measured cue levels. Five CTC word checks worsened and six common timing anchors were lost on the 30-script held test. Chromium verified all 90 original-level WAVs. The checkpoint did not qualify."
     },
     {
       "id": "parity-native-e2-mel-combined",

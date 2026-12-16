@@ -20,7 +20,8 @@ def run(args):
     fit = read_pinned(args.fit / "summary.json", args.fit_sha256)
     source = read_pinned(root / "capture/source.json", args.source_sha256)
     audit = read_pinned(args.audit, source["audit_sha256"])
-    if (fit["registration_sha256"] != args.registration_sha256
+    approved_registrations = {fit["registration_sha256"], fit.get("additional_registration_sha256")}
+    if (args.registration_sha256 not in approved_registrations
             or source["voice_sha256"] != audit["conditioning"]["sha256"]
             or source["upstream_commit"] != audit["source_revision"]
             or _verified_sources(args.upstream, audit["source_revision"]) != audit["upstream_sources"]):

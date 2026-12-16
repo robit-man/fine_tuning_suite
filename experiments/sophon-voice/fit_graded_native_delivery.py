@@ -24,6 +24,7 @@ from fit_talker_code_targets import emit, native_windows
 from fit_word_laugh_spectrum import interior
 from native_hift_replay import preserve_phase_windows, render_with_excitation
 from training_suite.evals.transcription import word_error_counts
+from training_suite.training.sophon_voice.data import transcript_digest
 
 
 class GradedConditions(nn.Module):
@@ -197,7 +198,7 @@ def prepare(root, engine, core, pair, row, observation, targets, *, measure_onse
         native_steps = baseline_waveform.float().diff().abs()
         peaks = torch.stack([native_steps[lower - 1:upper - 1].amax() for lower, upper in starts])
         onsets = starts, peaks
-    return Example(identifier, pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
+    return Example(pair["id"], pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
                    mels, streams, hift_windows, masks, frame_masks, active, samples, lags,
                    torch.as_tensor(gold, device="cuda"), base, onsets)
 
@@ -230,44 +231,97 @@ def objective(engine, core, example, condition, grade):
     return errors.mean() + lexical + .3 * stability + .1 * timing, errors.detach()
 
 
-def run(args):
-    root = args.root
-    plan = read_pinned(root / "registration.json", args.registration_sha256)
-    observed = read_pinned(root / "mels/summary.json", args.mels_sha256)
+def validate_case_splits(cases):
+    transcripts = {}
+    directions = set()
+    for case in cases:
+        key = transcript_digest(case["text"])
+        native_id = case.get("native_id", case["id"])
+        split = case["split"]
+        direction = (key, case["style"])
+        if (split not in ("train", "dev")
+                or transcripts.setdefault(key, (native_id, split)) != (native_id, split)
+                or direction in directions):
+            raise ValueError("Keep each script on one capture and split, with distinct delivery directions")
+        directions.add(direction)
+    if len({case["id"] for case in cases}) != len(cases):
+        raise ValueError("Graded case IDs must be unique across sources")
+
+
+def load_training_data(root, registration_sha256, mels_sha256):
+    plan = read_pinned(root / "registration.json", registration_sha256)
+    observed = read_pinned(root / "mels/summary.json", mels_sha256)
     capture = read_pinned(root / "capture/summary.json", observed["capture_summary_sha256"])
     identity = read_pinned(root / "capture/source.json", observed["capture_source_sha256"])
     native = {row["id"]: row for row in capture["rows"]}
     mels = {row["id"]: row for row in observed["rows"]}
     cases = plan["rows"]
-    if (set(native) != set(mels) or set(mels) != {row["id"] for row in cases}
-            or len({row["text_sha256"] for row in cases}) != len(cases)):
-        raise ValueError("The registered capture and script split disagree")
+    case_native_ids = {row.get("native_id", row["id"]) for row in cases}
+    uses_shared_anchors = any("native_id" in row for row in cases)
+    if (native.keys() != mels.keys() or not case_native_ids <= native.keys()
+            or (not uses_shared_anchors and case_native_ids != native.keys())):
+        raise ValueError("The registered cases must be backed by the native captures and mels")
     ctc, whisper = read_clocks(root / "clock", native)
-    alignment = {row["id"]: targets_for(row, native[row["id"]], ctc[row["id"]], whisper[row["id"]])
-                 for row in cases}
+    inputs, aligned = [], []
+    for row in cases:
+        identifier = row.get("native_id", row["id"])
+        original, mel = native[identifier], mels[identifier]
+        if (original["tagged_text"] != row["text"]
+                or original["waveform_sha256"] != mel["waveform_sha256"]
+                or any(source.get("native_latent_sha256", original["latent_sha256"]) != original["latent_sha256"]
+                       for source in row["sources"])):
+            raise ValueError(f"The registered case changed native audio, wording or latents for {row['id']}")
+        targets = targets_for(row, original, ctc[identifier], whisper[identifier])
+        inputs.append((root, row, original, mel, targets))
+        aligned.append({
+            "id": row["id"], "split": row["split"], "style": row["style"], "words": targets,
+            "stock_word_edits": [word_error_counts(row["text"], text)[0] for text in
+                                 (ctc[identifier]["decoded"], whisper[identifier]["transcript"])],
+        })
+    return plan, identity, inputs, aligned
+
+
+def run(args):
+    root = args.root
+    plan, identity, inputs, aligned = load_training_data(root, args.registration_sha256, args.mels_sha256)
+    extra_evidence = {}
+    if args.additional:
+        extra_root, registration_sha, mels_sha = args.additional
+        extra_root = Path(extra_root)
+        _, extra_identity, more_inputs, more_aligned = load_training_data(extra_root, registration_sha, mels_sha)
+        for key in ("voice_sha256", "audit_sha256", "upstream_commit", "weight_storage"):
+            if identity.get(key) != extra_identity.get(key):
+                raise ValueError("All graded sources must use the same audited Talker and conditioning voice")
+        inputs.extend(more_inputs)
+        aligned.extend(more_aligned)
+        extra_evidence = {
+            "additional_registration_sha256": registration_sha,
+            "additional_mels_sha256": mels_sha,
+            "additional_clock_evidence_sha256": digest(extra_root / "clock/clock-evidence.sha256"),
+        }
+    validate_case_splits([pair for _, pair, _, _, _ in inputs])
     args.out.mkdir(mode=0o700)
     write_json(args.out / "aligned.json", {
         "registration_sha256": args.registration_sha256, "mels_sha256": args.mels_sha256,
         "clock_evidence_sha256": digest(root / "clock/clock-evidence.sha256"),
-        "rows": [{"id": row["id"], "split": row["split"], "style": row["style"],
-                  "words": alignment[row["id"]],
-                  "stock_word_edits": [word_error_counts(row["text"], transcript)[0] for transcript in
-                                       (ctc[row["id"]]["decoded"], whisper[row["id"]]["transcript"])]}
-                 for row in cases],
+        **extra_evidence,
+        "rows": aligned,
     })
     engine, core = load_audited_engine(args, identity)
     core.hift.f0_predictor.to(torch.float64)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     examples = []
-    for index, pair in enumerate(cases):
-        identifier = pair["id"]
+    training_total = sum(pair["split"] == "train" for _, pair, _, _, _ in inputs)
+    prepared_count = 0
+    for index, (source, pair, original, mel, targets) in enumerate(inputs):
         if pair["split"] != "train":
             continue
         torch.manual_seed(identity["seed"] + index)
-        prepared = prepare(root, engine, core, pair, native[identifier], mels[identifier], alignment[identifier])
+        prepared = prepare(source, engine, core, pair, original, mel, targets)
         if prepared is not None:
             examples.append(prepared)
-        print(f"prepare {index + 1}/{len(cases)} {identifier} words={0 if prepared is None else len(prepared.targets)}",
+        prepared_count += 1
+        print(f"prepare {prepared_count}/{training_total} {pair['id']} words={0 if prepared is None else len(prepared.targets)}",
               flush=True)
     counts = Counter(row.style for row in examples)
     if not counts:
@@ -301,6 +355,7 @@ def run(args):
         "scope": "Original Talker with fixed history, E2 and HiFT word-level training surrogates",
         "checkpoint_sha256": digest(weights), "registration_sha256": args.registration_sha256,
         "mels_sha256": args.mels_sha256, "aligned_sha256": digest(args.out / "aligned.json"),
+        **extra_evidence,
         "styles": styles, "scripts": dict(counts), "updates": losses,
         "eligible_scripts": len(examples), "voiced_words": sum(len(row.targets) for row in examples),
         "peak_mib": torch.cuda.max_memory_reserved() / 1024**2,
@@ -314,4 +369,5 @@ if __name__ == "__main__":
     for name in ("registration-sha256", "mels-sha256", "gpu"):
         cli.add_argument(f"--{name}", required=True)
     cli.add_argument("--memory-mib", required=True, type=int)
+    cli.add_argument("--additional", nargs=3, metavar=("ROOT", "REGISTRATION_SHA256", "MELS_SHA256"))
     run(cli.parse_args())

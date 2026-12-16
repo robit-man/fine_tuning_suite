@@ -102,7 +102,7 @@ def score(args):
                      for row in rows) for index in range(2)]
         grades[grade] = {"axes": axes, "scripts_with_added_edits": dict(zip(("ctc", "whisper"), edits, strict=True))}
     write_json(args.out, {
-        "scope": "Fresh original Talker on seven script-held cases. Independent CPU word clocks and Praat.",
+        "scope": f"Fresh original Talker on {len(held)} script-held cases. Independent CPU word clocks and Praat.",
         "registration_sha256": args.registration_sha256, "capture_sha256": args.capture_sha256,
         "clock_evidence_sha256": digest(args.clocks / "clock-evidence.sha256"),
         "axes": AXES, "grades": grades, "zero_identity": identity["rows"], "rows": rows,

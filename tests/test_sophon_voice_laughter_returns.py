@@ -104,6 +104,18 @@ def test_graded_word_targets_keep_observed_direction_and_both_original_durations
     assert result["duration_change_ms"] == {"ctc": [0., 40., 140.], "whisper": [0., 50., 80.]}
 
 
+def test_graded_directions_can_share_an_anchor_without_crossing_script_splits():
+    from fit_graded_native_delivery import validate_case_splits
+
+    fear = {"id": "hall-fear", "native_id": "hall", "text": "I heard you calling.", "split": "train", "style": "fear"}
+    quiet = {**fear, "id": "hall-whisper", "style": "whisper"}
+    validate_case_splits([fear, quiet])
+    with pytest.raises(ValueError, match="one capture and split"):
+        validate_case_splits([fear, {**quiet, "split": "dev", "text": "I heard you calling!"}])
+    with pytest.raises(ValueError, match="distinct delivery directions"):
+        validate_case_splits([fear, {**quiet, "style": "fear"}])
+
+
 def test_source_noise_ramp_uses_the_same_coordinates_in_overlapping_windows():
     source = SimpleNamespace(_abs=[(None, None, True, 0)])
     fake_hift = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=source))

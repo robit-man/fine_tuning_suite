@@ -101,8 +101,9 @@ def apply(args):
         mel = replay_observed_mel(engine, core, taken, waveform, vocoder_batches=batches)
         mel = torch.from_numpy(mel).cuda()[None]
         directed = spectral["commands"][case["style"]]
+        policy = spectral.get("style_policies", {}).get(case["style"], spectral["policy"])
         amount = np.asarray(directed[arm]) if arm in GRADES else np.zeros_like(directed["light"])
-        pcm, joins = actuate(engine, core.hift, mel, batches, amount, spectral["policy"])
+        pcm, joins = actuate(engine, core.hift, mel, batches, amount, policy)
         if len(pcm) != 2 * taken["replay_samples"]:
             raise ValueError(f"Frozen acoustic controls must preserve fresh native timing for {key}")
         if arm in ("stock", "zero"):
@@ -111,7 +112,7 @@ def apply(args):
             (args.out / waveform.name).hardlink_to(waveform)
             checksum = taken["waveform_sha256"]
         else:
-            if actuate(engine, core.hift, mel, batches, amount, spectral["policy"]) != (pcm, joins):
+            if actuate(engine, core.hift, mel, batches, amount, policy) != (pcm, joins):
                 raise ValueError(f"Frozen acoustic controls must repeat exactly for {key}")
             target = args.out / waveform.name
             _wav(target, pcm)

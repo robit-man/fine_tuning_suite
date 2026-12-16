@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1457,
+  "revision": 1463,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4830,6 +4830,30 @@
       "title": "Verify shared accent contours across both requested strengths",
       "status": "failed",
       "note": "All 68 held replays and 17 zero controls verified. Only ten waveforms changed, in anger, fear and sadness. Ordering improved from 20/34 to 21/34 against 26 required. Whisper word-check regressions rose from six to nine, CTC retained stock, and the light endpoint worsened."
+    },
+    {
+      "id": "parity-eleven-provider-guarded-accent-fit",
+      "title": "Fit accent with protected speech transitions and reference pitch",
+      "status": "done",
+      "note": "Completed 414 waveform probes across 85 fitting cases. The guard permitted 2298 of 7226 stock mel frames. Median scaled omitted-script endpoint error fell from 0.6297 to 0.6277 on 471 shared fitting word observations."
+    },
+    {
+      "id": "parity-eleven-provider-guarded-accent-check",
+      "title": "Qualify the speech-protected accent fit on held native waveforms",
+      "status": "failed",
+      "note": "Verified 68 native replays and 17 zero identities. Both endpoint losses improved and light enrollment cosine rose from 0.561 to 0.589. Ordering fell from 21/34 to 20/34 against 26 required. Whisper word-check regressions rose from six to fifteen. CTC and Parakeet added zero."
+    },
+    {
+      "id": "parity-eleven-provider-guarded-accent-fitting-replay",
+      "title": "Measure emitted word retention across fitting styles",
+      "status": "done",
+      "note": "Verified 150 fitting-only WAVs across 30 cases and 18 directions. Guarding reduced CTC regressions from four to two and increased Whisper regressions from two to three. It reduced ordering from 43/60 to 36/60. Relief and speech laughter alone met the fitting word and acoustic criteria."
+    },
+    {
+      "id": "parity-eleven-provider-selected-accent-check",
+      "title": "Qualify the direction-specific control selected on fitting audio",
+      "status": "failed",
+      "note": "All 68 held recordings replayed exactly. Four changed relative to the flexible fit, all in the two selected directions. Ordering fell from 22/34 to 21/34 against 26 required. Whisper word regressions rose from ten to eleven, CTC and Parakeet added zero, and both endpoint losses rose. The flexible control remains the comparison baseline."
     },
     {
       "id": "parity-eleven-delivery-labels",

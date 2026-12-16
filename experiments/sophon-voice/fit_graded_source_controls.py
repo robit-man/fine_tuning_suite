@@ -45,6 +45,16 @@ def prosody_accent(frames):
     return np.tanh((energy - history) / .75)
 
 
+def voiced_protection(frames, policy):
+    from fit_native_cadence_mask import classify
+    from fit_native_cadence_transitions import transition_mask
+    from render_native_cadence_mask import transition_taper
+
+    weight = classify(frames, policy["speech_mask"])
+    boundary = transition_mask(frames, policy["transition_mask"])
+    return transition_taper(weight, boundary, policy["recovery_frames"])
+
+
 def actuate(engine, hift, mel, batches, amount, policy):
     from fit_laugh_coupled_pitch import shift_detail
     from fit_word_laugh_spectrum import feature_grid
@@ -59,6 +69,9 @@ def actuate(engine, hift, mel, batches, amount, policy):
     if policy.get("prosody_modulation"):
         contour = (contour + prosody_accent(frames)[:, None] * amount[2:]).clip(-BOUNDS, BOUNDS)
     commands = smooth_frames(activity[:, None] * contour)
+    protection = policy.get("voiced_protection")
+    if protection is not None and commands.any():
+        commands *= voiced_protection(frames, protection)[:, None]
     harmonics = shift_detail(mel, commands[:, 0], policy)
     if policy.get("harmonic_contrast") and commands[:, 1].any():
         contrast = commands[:, 1].copy()
@@ -66,7 +79,8 @@ def actuate(engine, hift, mel, batches, amount, policy):
         # In the coupled route, positive commands sharpen harmonic detail and
         # reduce the native voiced noise that competes with it.
         commands[:, 1] = -3. * contrast
-    return render(engine, hift, harmonics, batches, commands, strength=float(np.any(commands)))
+    return render(engine, hift, harmonics, batches, commands, strength=float(np.any(commands)),
+                  stock_pitch_mel=mel if protection is not None else None)
 
 
 def fitting_cases(args, parent):
@@ -126,6 +140,17 @@ def calibrate(args):
     original = read_pinned(args.activity, args.activity_sha256)
     policy = {key: motion[key] for key in ("maximum_mel_shift_db", "low_frequency_flat_hz", "low_frequency_cutoff_hz")}
     policy["activity_floor"] = original["activity_floor"]
+    cases, identity = fitting_cases(args, parent)
+    if args.voiced_guard is not None:
+        mask_path, mask_pin, transition_path, transition_pin = args.voiced_guard
+        mask = read_pinned(Path(mask_path), mask_pin)
+        transitions = read_pinned(Path(transition_path), transition_pin)
+        if (not mask["passed"] or not transitions["passed"] or transitions["mask_fit_sha256"] != mask_pin
+                or transitions["voice_sha256"] != identity["voice_sha256"]):
+            raise ValueError("Use the matched speech and transition classifiers for the same native voice")
+        policy["voiced_protection"] = {"speech_mask": mask["profile"], "transition_mask": transitions["profile"],
+                                       "recovery_frames": 2, "speech_mask_sha256": mask_pin,
+                                       "transition_mask_sha256": transition_pin}
     probes = PROBES
     if args.couple_harmonicity:
         policy["harmonic_contrast"] = True
@@ -141,15 +166,18 @@ def calibrate(args):
     stock_arm, *perturbations = probes
     pairs = np.asarray(perturbations).reshape(-1, 2).T
     probe_steps = np.asarray([[sum(probes[arm]) for arm in direction] for direction in pairs])
-    cases, identity = fitting_cases(args, parent)
     engine, core = load_audited_engine(args, identity)
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "cases": len(cases)})
-    rows, waveforms, cached = [], [], {}
+    rows, waveforms, cached, coverage = [], [], {}, []
     for number, (root, identifier, style, native, observed, targets) in enumerate(cases, 1):
         checksum = native["waveform_sha256"]
         if checksum not in cached:
             mel = torch.from_numpy(load_mel(root, observed)).cuda()[None]
+            if args.voiced_guard is not None:
+                weight = voiced_protection(mel[0].float().cpu().numpy(), policy["voiced_protection"])
+                coverage.append({"stock_sha256": checksum, "frames": len(weight),
+                                 "eligible": int((weight > 0.).sum()), "mean_weight": float(weight.mean())})
             files = {}
             for arm, amount in probes.items():
                 pcm, _ = actuate(engine, core.hift, mel, observed["vocoder_batches"], np.asarray(amount), policy)
@@ -177,9 +205,10 @@ def calibrate(args):
         print(f"probe {number}/{len(cases)} {identifier} words={len(rows)}", flush=True)
     if not rows:
         raise ValueError("No original words kept common acoustic support across the physical probes")
+    coverage_report = {"voiced_coverage": coverage} if coverage else {}
     write_json(args.out / "response.json", {"scope": "Emitted response on fitting-only original stock frames",
                                             "policy": policy, "controls": probes, "responses": rows,
-                                            "waves": waveforms, "training_cases": len(cases),
+                                            "waves": waveforms, "training_cases": len(cases), **coverage_report,
                                             "voice_sha256": identity["voice_sha256"], "audit_sha256": identity["audit_sha256"],
                                             "registration_sha256": args.registration_sha256,
                                             "endpoints_sha256": args.endpoints_sha256})
@@ -318,6 +347,7 @@ if __name__ == "__main__":
             parser.add_argument("--memory-mib", type=int, required=True)
             parser.add_argument("--couple-harmonicity", action="store_true")
             parser.add_argument("--prosody-modulation", action="store_true")
+            parser.add_argument("--voiced-guard", nargs=4, metavar=("SPEECH_MASK", "MASK_SHA256", "TRANSITIONS", "TRANSITIONS_SHA256"))
         else:
             parser.add_argument("--select-tied-accent", action="store_true")
         parser.set_defaults(run=callback)

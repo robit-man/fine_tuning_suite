@@ -48,6 +48,19 @@ class SourceControl:
         offset = window_controls(self.controls[:, 0], self.offsets(), output.shape[-1])
         return output * torch.exp2(self.activity(output) * offset / 12.)
 
+    def reference_pitch_input(self, stock_mel):
+        """Run the pitch predictor on the original mel for the same native window."""
+        def replace(_module, inputs):
+            frames = inputs[0].shape[-1]
+            starts = torch.as_tensor(self.offsets(), device=stock_mel.device)
+            indices = starts[:, None] + torch.arange(frames, device=stock_mel.device)
+            original = stock_mel[0][:, indices].transpose(0, 1)
+            if original.shape != inputs[0].shape:
+                raise ValueError("Reference pitch must keep the same original HiFT window")
+            return (original.to(inputs[0]), *inputs[1:])
+
+        return replace
+
     def noise(self, module, inputs, output):
         voiced_harmonics_and_noise, voiced, noise = output
         pitch = inputs[0]
@@ -66,16 +79,20 @@ class SourceControl:
 
 
 @torch.no_grad()
-def render(engine, hift, mel, batches, correction, *, strength):
+def render(engine, hift, mel, batches, correction, *, strength, stock_pitch_mel=None):
     """Apply the learned controls to the original pitch and source synthesis."""
     if mel.shape[-1] != len(correction) or not 0 <= strength <= 1:
         raise ValueError("Excitation strength or frame count does not match native input")
     if correction.shape[1:] != (2,) or not np.isfinite(correction).all():
         raise ValueError("Use finite paired pitch and noise gains at each native frame")
+    if stock_pitch_mel is not None and stock_pitch_mel.shape != mel.shape:
+        raise ValueError("Reference pitch must be on the same mel clock as the new waveform")
     control = SourceControl(hift, torch.as_tensor(correction, dtype=mel.dtype, device=mel.device) * strength)
     session = SimpleNamespace(mel_cum=None, off=0)
     output = []
     with ExitStack() as hooks:
+        if strength and stock_pitch_mel is not None:
+            hooks.enter_context(hift.f0_predictor.register_forward_pre_hook(control.reference_pitch_input(stock_pitch_mel)))
         if strength and correction[:, 0].any():
             hooks.enter_context(hift.f0_predictor.register_forward_hook(control.pitch))
         if strength and correction[:, 1].any():

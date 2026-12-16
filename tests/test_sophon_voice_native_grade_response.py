@@ -15,6 +15,7 @@ from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoi
 from fit_graded_emitted_repair import adjacent_grade_loss, protected_optimizer_step
 from fit_graded_order import GradeKnots, calibrated_strength_objective, human_endpoint_groups, onset_excess, strength_objective
 from fit_graded_source_controls import prosody_accent, solve
+from native_hift_excitation import SourceControl
 from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from admit_whisper_word_pairs import local_words
 from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
@@ -82,6 +83,17 @@ def test_prosody_fit_uses_local_response_for_opposing_word_directions():
     tied, tied_error, _ = solve(rows, use_accent=True, tied_accent=True)
     assert tied_error < constant_error
     assert tied[1][2] == pytest.approx(2. * tied[0][2])
+
+
+def test_reference_pitch_reads_original_mel_for_each_native_window():
+    stock = torch.arange(24, dtype=torch.float32).reshape(1, 2, 12)
+    sine = SimpleNamespace(_abs=[(0, 0, 0, 1), (0, 0, 0, 5)])
+    decoder = SimpleNamespace(m_source=SimpleNamespace(l_sin_gen=sine))
+    controls = SourceControl(decoder, torch.zeros(12, 2))
+    modified = torch.zeros((2, 2, 4), dtype=torch.float64)
+    original, = controls.reference_pitch_input(stock)(None, (modified,))
+    expected = torch.stack((stock[0, :, 1:5], stock[0, :, 5:9])).to(modified)
+    torch.testing.assert_close(original, expected, rtol=0., atol=0.)
 
 
 @pytest.mark.parametrize("guard_sign", [1., -1.])

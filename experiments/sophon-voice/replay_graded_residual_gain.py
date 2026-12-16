@@ -70,6 +70,7 @@ def replay(args):
                 mel = replay_observed_mel(engine, core, stock, capture / f"{stock['id']}.wav", vocoder_batches=batches)
                 mel = torch.from_numpy(mel).cuda()[None]
                 directed = fitted["commands"][case["style"]]
+                policy = fitted.get("style_policies", {}).get(case["style"], fitted["policy"])
                 zero = np.zeros_like(directed["light"])
                 controls = {"stock": zero, "zero": zero, **directed}
                 weight, speed = None, {}
@@ -81,7 +82,7 @@ def replay(args):
                     frames, schedule = mel, batches
                     if arm in speed:
                         frames, schedule = retime(mel, batches, weight, speed[arm])
-                    return actuate(engine, core.hift, frames, schedule, np.asarray(controls[arm]), fitted["policy"])
+                    return actuate(engine, core.hift, frames, schedule, np.asarray(controls[arm]), policy)
 
             else:
                 stock_pieces = components(core.m2, frames, stock["native_adapter_plans"])

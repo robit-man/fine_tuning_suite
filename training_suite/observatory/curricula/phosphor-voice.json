@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1376,
+  "revision": 1377,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6206,8 +6206,14 @@
     {
       "id": "parity-voice-laughter-packet-residual-fit",
       "title": "Fit a packet-consistent E2 residual with independent cue and word anchors",
+      "status": "failed",
+      "note": "Captured 40 exact development scripts, fitted two 140-update residuals on 30 scripts and locked the guarded full-strength model with original HiFT excitation after calibration on ten scripts. Calibration reduced packet modulation by 1.40 dB across four supported cue windows with zero word regressions. On ten independent held scripts, only three windows supported scoring, median reduction was 0.02 dB, and CTC added one word edit with one lost supported span. All 30 held WAVs and two independent transcripts are sealed."
+    },
+    {
+      "id": "parity-voice-laughter-packet-waveform-fit",
+      "title": "Train packet correction against audible PCM with stock vocal excitation",
       "status": "planned",
-      "note": "Expand the development cohort with supported laugh and breath boundaries. Learn a bounded low-band residual from paired original and right-context features while preserving independently supported words and cue energy. Require low packet-rate modulation across supported cue classes, then qualify held speech and obtain fresh blind A/B ratings before device latency checks."
+      "note": "Use original-excitation HiFT waveforms as the fitting loss path. Broaden independently bounded cue training and preserve lexical regions through the frozen vocoder. Require transfer across cue classes on new held speech before blind preference and physical latency qualification."
     },
     {
       "id": "parity-native-e2-mel-combined",

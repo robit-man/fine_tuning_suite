@@ -9,6 +9,9 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
+from fit_e2_packet_residual import apply_residual, protecting_frames
+from fit_paired_whisper_mel import MelResidual
+from replay_e2_packet_residual import replay_packetwise
 from score_e2_packet_lookahead import packet_modulation
 
 
@@ -66,3 +69,22 @@ def test_low_band_residual_preserves_existing_upper_bands_exactly():
     assert torch.equal(updated[:, :4], torch.ones_like(updated[:, :4]))
     assert torch.all(torch.diff(updated[0, 4:9, 0]) < 0)
     assert torch.equal(updated[:, 8:], original[:, 8:])
+
+
+def test_distilled_residual_retains_the_absolute_packet_phase():
+    torch.manual_seed(12)
+    shape = (1, 82, 1)
+    model = MelResidual(torch.zeros(shape), torch.ones(shape), torch.ones(shape), torch.zeros(shape))
+    torch.nn.init.normal_(model.output.weight, std=.03)
+    features = torch.randn(1, 80, 39)
+    actual = replay_packetwise(model, features, 1.)
+    assert torch.equal(actual[:, 8:], features[:, 8:])
+    assert not torch.allclose(actual[:, :8], features[:, :8])
+    assert apply_residual(model, features, 0.) is features
+
+
+def test_word_edge_guard_spans_both_clock_estimates():
+    span = {"ctc": {"start_s": .1, "end_s": .3}, "whisper": [.12, .26]}
+    points = torch.tensor([.02, .08, .12, .18, .235, .27, .32, .34])
+    guards = protecting_frames({0: span}, points, .025)
+    assert guards.tolist() == [False, True, True, False, True, True, True, False]

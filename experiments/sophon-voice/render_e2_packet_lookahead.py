@@ -6,7 +6,7 @@ import shutil
 from types import SimpleNamespace
 
 import numpy as np
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 import torch
 
 from audit_opening_breath import digest, read_pinned, write_json
@@ -59,6 +59,18 @@ def hift_pcm(engine, hift, mel, schedule):
     return b"".join(parts)
 
 
+def projected_features(engine, core, waveform, row):
+    frames = load_file(waveform.with_suffix(".safetensors"), device=engine.dev)["frames"]
+    frontend = engine.Render(core, row["language"])
+    for plan in row["native_adapter_plans"]:
+        start, stop, _, _ = plan
+        projected = engine.ad_batch(core, [frames[None, start:stop].float()])[0]
+        frontend.ad_apply(projected, plan)
+    if frontend.v2.ch != 16:
+        raise ValueError("Replay requires the original 16-frame E2 packet clock")
+    return frontend.pend
+
+
 def low_band_residual(stock, candidate, bands):
     """Restrict the decoder change to the low mel bands where the pulse was measured."""
     if not 1 < bands < stock.shape[-2] or stock.shape != candidate.shape:
@@ -69,6 +81,42 @@ def low_band_residual(stock, candidate, bands):
     weight = .5 + .5 * torch.cos(torch.pi * phase)
     low = torch.lerp(stock[..., :bands, :], candidate[..., :bands, :], weight)
     return torch.cat((low, stock[..., bands:, :]), dim=-2)
+
+
+@torch.inference_mode()
+def collect_targets(args, rows, engine, core, panel):
+    """Keep paired original and preview E2 features only for the development split."""
+    import e2v2_kvc as kvc
+
+    if len(args.lookahead) != 1 or args.split != "fit":
+        raise ValueError("Collect development targets at one registered right-context setting")
+    right_context = args.lookahead[0]
+    entries = []
+    for index, row in enumerate(rows, 1):
+        name = row["id"]
+        item = panel[name]
+        if row["tagged_text"] != item["tagged"] or Path(name).name != name:
+            raise ValueError("The captured script or ID changed")
+        original = args.capture / f"{name}.wav"
+        schedule = []
+        stock = replay_observed_mel(engine, core, row, original, vocoder_batches=schedule)
+        features = projected_features(engine, core, original, row)
+        acoustic = engine.Render(core, row["language"]).v2
+        preview = lookahead_mel(kvc, acoustic, features, right_context)[0]
+        if tuple(preview.shape) != stock.shape or not preview.isfinite().all():
+            raise ValueError("The paired acoustic targets must remain on the original E2 clock")
+        path = args.out / f"{name}.safetensors"
+        save_file({"stock": torch.from_numpy(stock), "preview": preview.float().cpu().contiguous()}, path)
+        entries.append({
+            "id": name, "file": path.name, "sha256": digest(path), "frames": stock.shape[-1],
+            "waveform_sha256": row["waveform_sha256"], "schedule": schedule,
+        })
+        print(f"complete {index}/{len(rows)}", flush=True)
+    write_json(args.out / "summary.json", {
+        "scope": "Exact native mel observations paired with right-context targets on development speech",
+        "split": args.split, "panel_sha256": args.panel_sha256, "capture_sha256": args.capture_sha256,
+        "source_sha256": args.source_sha256, "right_context_frames": right_context, "rows": entries,
+    })
 
 
 @torch.inference_mode()
@@ -95,9 +143,11 @@ def run(args):
     import e2v2_kvc as kvc
 
     args.out.mkdir(mode=0o700)
+    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    if args.targets_only:
+        return collect_targets(args, rows, engine, core, panel)
     audio = args.out / "audio"
     audio.mkdir()
-    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     results = []
     for index, row in enumerate(rows, 1):
         name = row["id"]
@@ -114,15 +164,9 @@ def run(args):
         _wav(audio / f"{name}-zero.wav", pcm)
         if digest(audio / f"{name}-zero.wav") != row["waveform_sha256"]:
             raise ValueError(f"The original E2 and HiFT zero control changed for {name}")
-        frames = load_file(original.with_suffix(".safetensors"), device=engine.dev)["frames"]
-        frontend = engine.Render(core, row["language"])
-        for plan in row["native_adapter_plans"]:
-            start, stop, _, _ = plan
-            projected = engine.ad_batch(core, [frames[None, start:stop].float()])[0]
-            frontend.ad_apply(projected, plan)
-        features = frontend.pend
-        if features.shape != stock_mel.shape or frontend.v2.ch != 16:
-            raise ValueError("Replay requires the original 16-frame E2 packet clock")
+        features = projected_features(engine, core, original, row)
+        if features.shape != stock_mel.shape:
+            raise ValueError("Replay requires the original E2 mel clock")
         for size in sizes:
             stream = engine.Render(core, row["language"]).v2
             candidate = lookahead_mel(kvc, stream, features, size)
@@ -158,6 +202,7 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=("fit", "held"), default="fit")
     parser.add_argument("--lookahead", type=int, choices=(4, 8), nargs="+", default=[4, 8])
     parser.add_argument("--mel-residual-bands", type=int, default=0)
+    parser.add_argument("--targets-only", action="store_true")
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--selection-sha256")
     parser.add_argument("--memory-mib", required=True, type=int)

@@ -60,8 +60,9 @@ def run(args):
     cases = [row for row in registration["rows"] if row["split"] == "train"]
     protected = {row["id"] for row in registration["rows"] if row["split"] == "dev"}
     arms = tuple(plan["arms"])
+    current_only = bool(arms) and arms == tuple(arm for arm in CURRENT_ARMS if arm in arms)
     if (plan["cases"] != {"train": [row["id"] for row in cases]}
-            or arms not in (ARMS, CURRENT_ARMS, CALIBRATION_ARMS)
+            or (arms not in (ARMS, CALIBRATION_ARMS) and not current_only)
             or protected.intersection(plan["cases"]["train"])):
         raise ValueError("Generated rehearsal must cover only the full registered training split")
     if (source["voice_sha256"] != audit["conditioning"]["sha256"]
@@ -93,8 +94,10 @@ def run(args):
         script, style = row["id"], row["style"]
         if calibration:
             vectors = calibration_vectors(reference[style], current[style], repaired[style]).values()
+        elif current_only:
+            vectors = (current[style][CURRENT_ARMS.index(arm)] for arm in arms)
         else:
-            vectors = (None, *reference[style], *current[style]) if arms == ARMS else current[style]
+            vectors = (None, *reference[style], *current[style])
         for arm, vector in zip(arms, vectors, strict=True):
             key = f"{script}-{arm}"
             panel.append((key, "en", row["text"]))

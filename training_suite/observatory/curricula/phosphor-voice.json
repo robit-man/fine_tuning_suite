@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1349,
+  "revision": 1353,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6016,6 +6016,30 @@
       "title": "Verify high-strength word starts and speech on protected scripts",
       "status": "failed",
       "note": "All 42 native recordings replayed exactly and 35 matched the earlier guarded PCM. Ordering stayed at 10/21 across 154 shared cells, two high-grade CTC checks added edits, and high endpoint loss rose from 0.3186 to 0.3524. On 53 matched high-grade starts, the sample-step ratio P95 rose from 2.15 to 2.51. The original-level report passed browser verification after a report-only retry. GPU 2 was released."
+    },
+    {
+      "id": "parity-voice-high-onset-train-replay",
+      "title": "Trace high-strength onset changes in freshly generated fitting speech",
+      "status": "done",
+      "note": "All 41 high-strength fitting takes replayed exactly and both word clocks completed. There were 280 jointly supported words. Four word checks regressed across the 27 identical schedules. The sample-step ratio P95 moved from 2.12 to 2.02 across all pairs, and high-band prominence rose from 27.17 to 28.84 dB. GPU 2 released."
+    },
+    {
+      "id": "parity-voice-high-onset-swap",
+      "title": "Isolate speech-code and residual effects on generated word starts",
+      "status": "done",
+      "note": "All 27 original pairs reproduced exactly. Two of four regressed word checks recovered with the guarded codes and two with the guarded continuous residual. All 54 novel waveforms received both word checks. Both swaps raised the sample-step ratio P95 on 178 shared words. Browser verified 16 original-level examples. GPU 2 released."
+    },
+    {
+      "id": "parity-voice-high-onset-component-fit",
+      "title": "Train high-strength speech with separately verified code and residual targets",
+      "status": "done",
+      "note": "38 updates on two speech-code repairs, two continuous-residual repairs and 15 clean generated rehearsals. All 26 lower-strength vectors stayed exact. Peak reserved 5,046 MiB on GPU 2. Broker verified release."
+    },
+    {
+      "id": "parity-voice-high-onset-component-held",
+      "title": "Verify the component-supervised fit in fresh protected speech",
+      "status": "failed",
+      "note": "42 exact native replays and browser-verified WAVs. Against the starting fit, ordering rose from 10/21 to 11/21 and added word checks fell from two to one. Against the guarded baseline, high endpoint error rose from 0.3085 to 0.3311 on 156 cells and high sample-step ratio P95 rose from 2.64 to 2.91 on 54 common words. The remaining CTC edit was at high-strength fear. GPU 2 released."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

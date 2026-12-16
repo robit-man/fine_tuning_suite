@@ -11,7 +11,7 @@ from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
 from fit_graded_order import GradeKnots, human_endpoint_groups, onset_excess, strength_objective
-from fit_grade_trajectory_replay import overstay_alignment
+from fit_grade_trajectory_replay import overstay_alignment, restores_residual
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
 
@@ -113,6 +113,14 @@ def test_generated_overstay_keeps_the_clean_token_boundary_without_relabeling_ot
     clean = [0, 1, 1, 2, 4]
     assert overstay_alignment(failed, clean) == ([2, 3, 4, 5], [2, 2, 2, 2])
     assert overstay_alignment(clean, clean) == ([], [])
+
+
+def test_residual_rehearsal_requires_a_separate_recovery_on_the_measured_clocks():
+    edits = {"failed": [0, 3], "retained": [0, 2], "code": [1, 3], "residual": [0, 2]}
+    assert restores_residual(edits)
+    assert not restores_residual(dict(edits, code=[0, 2]))
+    assert not restores_residual(dict(edits, residual=[1, 2]))
+    assert not restores_residual(dict(edits, failed=[0, 2]))
 
 
 def test_generated_code_donor_prefers_an_exact_clean_timeline_to_a_same_grade_mismatch():

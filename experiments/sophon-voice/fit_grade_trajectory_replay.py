@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from random import Random
 
@@ -103,6 +104,19 @@ class Evidence:
                                 clock, reference, logits.log_softmax(-1), detail, labels, rejected, windows)
 
     @torch.no_grad()
+    def residual(self, item, donor_id):
+        take, _ = self.read(item["id"])
+        donor, clean = self.read(donor_id)
+        if any(take[field] != donor[field] for field in
+               ("text_alignment", "native_adapter_plans", "native_decoder_batches", "replay_samples")):
+            raise ValueError("Residual rehearsal requires a verified matching native timeline")
+        anchor = self.lexical(item)
+        _, _, target = emit(self.core.m2, clean["frames"], len(anchor.code_logits))
+        if target.shape != anchor.detail.shape or not torch.isfinite(target).all() or torch.equal(target, anchor.detail):
+            raise ValueError("Residual swap requires changed finite continuous conditioning on the same grid")
+        return replace(anchor, detail=target)
+
+    @torch.no_grad()
     def timing(self, item):
         failed, bad = self.read(item["id"])
         donor, good = self.read(item["donor_id"])
@@ -155,11 +169,20 @@ def run(args):
     paired = {row["id"]: row for row in contrasts["pairs"]}
     schedule = []
     for row in swap["rows"]:
-        if row["different_codes"] > 0 and row["edits"]["code"] == [0, 0] and any(row["edits"]["failed"]):
+        edits = row["edits"]
+        if args.residual_rehearsal and not any(candidate > guard for candidate, guard in
+                                               zip(edits["failed"], edits["retained"], strict=True)):
+            continue
+        if row["different_codes"] > 0 and edits["code"] == [0, 0] and any(edits["failed"]):
             item = paired[row["script"]]
             if row["retained"] != item["donor_id"]:
                 raise ValueError("Verified codec donor changed")
             schedule.append(("code", item, evidence.lexical(item, row["retained"], row["different_codes"])))
+        if args.residual_rehearsal and restores_residual(edits):
+            item = paired[row["script"]]
+            if row["retained"] != item["donor_id"]:
+                raise ValueError("Verified residual donor changed")
+            schedule.append(("residual", item, evidence.residual(item, row["retained"])))
     timing = contrasts["timing_pairs"]
     for item in timing:
         schedule.append(("timing", item, evidence.timing(item)))
@@ -207,6 +230,13 @@ def run(args):
     })
 
 
+def restores_residual(edits):
+    counts = list(zip(edits["failed"], edits["retained"], edits["code"], edits["residual"], strict=True))
+    return (any(failed > guard and code > guard for failed, guard, code, _ in counts)
+            and all(residual <= min(failed, guard) for failed, guard, _, residual in counts)
+            and any(residual < failed for failed, _, _, residual in counts))
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for name in ("root", "current-root", "audit", "model", "upstream", "out"):
@@ -214,4 +244,5 @@ if __name__ == "__main__":
     for name in ("contrasts-sha256", "codec-sha256", "gpu"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
+    parser.add_argument("--residual-rehearsal", action="store_true")
     run(parser.parse_args())

@@ -34,6 +34,14 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 
 
 @dataclass
+class PhaseTargets:
+    residual: torch.Tensor
+    learn: torch.Tensor
+    preserve: torch.Tensor
+    weights: torch.Tensor
+
+
+@dataclass
 class Take:
     example: Example
     intervals: torch.Tensor
@@ -42,6 +50,7 @@ class Take:
     joins: JoinGuard | None
     timing: PhoneTimingTargets | None
     blank_frames: torch.Tensor | None
+    phase: PhaseTargets | None
 
 
 def phone_cost(estimate, target, timed, tail_fraction):
@@ -154,7 +163,54 @@ def fitting_corpus(args, original, identity):
     return [actual[key] for key in expected]
 
 
-def loss_inputs(engine, hift, phone_model, corpus, teacher_info, policy):
+def phase_teachers(args, corpus, primary, policy):
+    initial = {(args.root.resolve(), example.info["id"]): example for example in primary}
+    weight = policy.get("phase_retention_weight", 0.)
+    if not isfinite(weight) or weight < 0 or bool(weight) != bool(args.phase_plan):
+        raise ValueError("Provide a pinned phase plan with a positive phase retention weight")
+    if not weight:
+        return initial
+
+    plan = read_pinned(args.phase_plan, args.phase_plan_sha256)
+    if not args.fitting_inventory_sha256 or plan["fitting_inventory_sha256"] != args.fitting_inventory_sha256:
+        raise ValueError("Phase targets must use the same verified fitting inventory as waveform training")
+    inventory = read_pinned(args.fitting_inventory, args.fitting_inventory_sha256)
+    grouped = defaultdict(list)
+    for root, row, item, anchors in corpus:
+        grouped[root].append((row, item, anchors))
+    sources = {Path(row["root"]).resolve(): row["target_sha256"] for row in inventory["sources"]}
+    traced = set()
+    for entry in plan["cohorts"]:
+        root = Path(entry["archive"]).resolve()
+        if root in traced or root not in grouped or entry["target_sha256"] != sources.get(root):
+            raise ValueError("Require exactly one matching paired-origin archive per fitting source")
+        traced.add(root)
+        if root == args.root.resolve():
+            if Path(entry["origin"]).resolve() != args.origin.resolve() or entry["origin_sha256"] != args.origin_sha256:
+                raise ValueError("Primary phase targets must match the pinned initialization source")
+            continue
+        origin = Path(entry["origin"])
+        paired = read_pinned(origin / "context/summary.json", entry["origin_sha256"])
+        if paired["target_sha256"] != sources[root]:
+            raise ValueError("Paired-origin traces must match the fitting source")
+        initial.update({(root, example.info["id"]): example
+                        for example in seed_examples(root, origin, paired, grouped[root], policy)})
+    if traced != grouped.keys() or initial.keys() != {(root, row["id"]) for root, row, _, _ in corpus}:
+        raise ValueError("Phase retention requires matching teacher evidence for all fitting clips")
+    return initial
+
+
+def phase_retention_cost(adjustment, target):
+    """Fit the signed phase correction and limit changes on unsupported frames."""
+    if adjustment.shape != target.residual.shape:
+        raise ValueError("Phase retention must use the original mel frame clock")
+    error = F.smooth_l1_loss(adjustment, target.residual, beta=.15, reduction="none").mean(dim=0)
+    supported = (error * target.learn).sum() / target.learn.sum().clamp_min(1)
+    guarded = (adjustment.square().mean(dim=0) * target.weights).sum() / target.preserve.sum().clamp_min(1)
+    return supported + guarded
+
+
+def loss_inputs(engine, hift, phone_model, corpus, teachers, policy):
     stride, field = convolution_clock(phone_model.config.conv_kernel, phone_model.config.conv_stride)
     groups = defaultdict(list)
     for i, (root, row, item, anchors) in enumerate(corpus, 1):
@@ -176,7 +232,16 @@ def loss_inputs(engine, hift, phone_model, corpus, teacher_info, policy):
                 mask = ~timed & (target[:, phone_model.config.pad_token_id].exp() >= .8)
                 if mask.any():
                     blank_frames = mask
-        example.evidence.update(teacher_info.get((root, row["id"]), {}), source=str(root),
+            teacher = teachers.get((root, row["id"]))
+            phase = None
+            if policy.get("phase_retention_weight", 0.):
+                if teacher is None or not torch.equal(example.mel[0].cpu(), teacher.mel):
+                    raise ValueError("Phase teacher mel must match the original native waveform fit")
+                learn = teacher.learn.to(engine.dev)
+                preserve = ~learn
+                weights = torch.where(teacher.preserve, policy["seed_word_weight"], policy["outside_weight"])
+                phase = PhaseTargets(teacher.residual.to(engine.dev), learn, preserve, weights.to(engine.dev) * preserve)
+        example.evidence.update(teacher.info if teacher is not None else {}, source=str(root),
                                 phone_frames=len(target), timed_phone_frames=int(timed.sum()))
         if joins is not None:
             example.evidence["protected_emitted_joins"] = len(joins.centers)
@@ -185,7 +250,7 @@ def loss_inputs(engine, hift, phone_model, corpus, teacher_info, policy):
         if blank_frames is not None:
             example.evidence["stock_blank_guard_frames"] = int(blank_frames.sum())
         groups[item["cue"] if example.projector is not None else "preserve"].append(
-            Take(example, intervals, target, timed, joins, timing, blank_frames))
+            Take(example, intervals, target, timed, joins, timing, blank_frames, phase))
         print(f"prepared {i}/{len(corpus)} {row['id']}", flush=True)
     if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
         raise ValueError("Waveform training needs several supported cue types")
@@ -210,9 +275,11 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
     join_proof = None
     timing_proof = None
     blank_proof = None
+    phase_proof = None
     join_weight = policy.get("emitted_join_weight", 0.)
     timing_weight = policy.get("phone_timing_weight", 0.)
     extra_weight = policy.get("extra_phone_weight", 0.)
+    phase_weight = policy.get("phase_retention_weight", 0.)
     gains = training_gains(policy)
     offsets = {(take.example.evidence["source"], take.example.evidence["id"]): i
                for i, take in enumerate(take for group in groups.values() for take in group)}
@@ -279,6 +346,20 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                                             "gradient_norm": norm, "protected_frames": int(take.blank_frames.sum())})
                     del gradient
                 loss = loss + extra_weight * extra_loss
+            phase_loss = None
+            if take.phase is not None:
+                adjustment = (corrected[0, :BANDS] - example.mel[0, :BANDS]) / strength
+                phase_loss = phase_retention_cost(adjustment, take.phase)
+                if phase_proof is None and take.phase.learn.any():
+                    gradient = torch.autograd.grad(phase_loss, tuple(model.parameters()), retain_graph=True)
+                    norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
+                    if not 0. < norm < float("inf"):
+                        raise ValueError("The paired phase target must reach the waveform correction")
+                    phase_proof = out / "phase-gradient.json"
+                    write_json(phase_proof, {"id": example.evidence["id"], "update": step + 1, "gain": strength,
+                                            "gradient_norm": norm, "teacher_frames": int(take.phase.learn.sum())})
+                    del gradient
+                loss = loss + phase_weight * phase_loss
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite phase and phonetic waveform objective")
             loss.backward()
@@ -293,6 +374,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                   f"pulse_delta_db {pulse_delta} join_loss {float(join_loss.detach()) if join_loss is not None else None} "
                   f"timing_loss {float(timing_loss.detach()) if timing_loss is not None else None} "
                   f"extra_phone_loss {float(extra_loss.detach()) if extra_loss is not None else None} "
+                  f"phase_loss {float(phase_loss.detach()) if phase_loss is not None else None} "
                   f"peak_reserved_mib {peak}", flush=True)
     if join_weight and join_proof is None:
         raise ValueError("No emitted-join loss produced a measured training gradient")
@@ -300,7 +382,9 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
         raise ValueError("No word timing target produced a measured training gradient")
     if extra_weight and blank_proof is None:
         raise ValueError("No stock blank target produced a measured training gradient")
-    return total, join_proof, timing_proof, blank_proof, counts
+    if phase_weight and phase_proof is None:
+        raise ValueError("No paired phase target produced a measured training gradient")
+    return total, join_proof, timing_proof, blank_proof, phase_proof, counts
 
 
 @torch.no_grad()
@@ -362,6 +446,8 @@ def run(args):
             raise ValueError("Calibration must use the sealed, unchanged trained weights and data")
         if args.fitting_inventory is not None and prior.get("fitting_inventory_sha256") != args.fitting_inventory_sha256:
             raise ValueError("Calibration fitting inventory must match the sealed checkpoint")
+        if args.phase_plan is not None and prior.get("phase_plan_sha256") != args.phase_plan_sha256:
+            raise ValueError("Calibration phase targets must match the sealed checkpoint")
         model = load_residual(verified_file(args.out, "phase-phone.safetensors", prior["model_sha256"]))
         if args.calibration_strength is not None:
             policy = {**policy, "strengths": [args.calibration_strength]}
@@ -383,11 +469,10 @@ def run(args):
         model = load_residual(path).to(engine.dev).train()
     else:
         model = fit(teachers, policy, policy["seed_word_weight"], "paired-origin seed").to(engine.dev)
-    teacher_info = {(args.root.resolve(), teacher.info["id"]): teacher.info for teacher in teachers}
-    groups = loss_inputs(engine, core.hift, phones, corpus, teacher_info, policy)
+    groups = loss_inputs(engine, core.hift, phones, corpus, phase_teachers(args, corpus, teachers, policy), policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
-    steps, join_proof, timing_proof, blank_proof, counts = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
+    steps, join_proof, timing_proof, blank_proof, phase_proof, counts = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
     path = args.out / "phase-phone.safetensors"
     save_file({key: tensor.detach().cpu() for key, tensor in model.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
@@ -396,10 +481,12 @@ def run(args):
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
                "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
                "fitting_inventory_sha256": args.fitting_inventory_sha256,
+               "phase_plan_sha256": args.phase_plan_sha256,
                "phone_gradient_sha256": digest(args.out / "phone-gradient.json"),
                "join_gradient_sha256": digest(join_proof) if join_proof else None,
                "timing_gradient_sha256": digest(timing_proof) if timing_proof else None,
                "blank_gradient_sha256": digest(blank_proof) if blank_proof else None,
+               "phase_gradient_sha256": digest(phase_proof) if phase_proof else None,
                "gain_updates": {str(gain): count for gain, count in counts.items()}, "updates": steps})
     del phones, groups
     calibrate(args, model.eval().cpu(), engine, core.hift, calibration, target, policy)
@@ -418,11 +505,15 @@ if __name__ == "__main__":
     parser.add_argument("--seed-summary-sha256")
     parser.add_argument("--fitting-inventory", type=Path)
     parser.add_argument("--fitting-inventory-sha256")
+    parser.add_argument("--phase-plan", type=Path)
+    parser.add_argument("--phase-plan-sha256")
     args = parser.parse_args()
     if bool(args.seed_summary) != bool(args.seed_summary_sha256):
         parser.error("Provide --seed-summary and its pinned SHA-256 together")
     if bool(args.fitting_inventory) != bool(args.fitting_inventory_sha256):
         parser.error("Provide --fitting-inventory and its pinned SHA-256 together")
+    if bool(args.phase_plan) != bool(args.phase_plan_sha256):
+        parser.error("Provide --phase-plan and its pinned SHA-256 together")
     if args.calibration_strength is not None and (not args.resume_calibration
             or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
         parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")

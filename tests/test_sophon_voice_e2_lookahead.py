@@ -14,7 +14,8 @@ from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
 from audit_opening_breath import digest
-from fit_e2_phase_phone_preservation import phone_cost, training_gains
+from fit_e2_phase_phone_preservation import PhaseTargets, phase_retention_cost, phone_cost, training_gains
+from fit_e2_phase_support_readout import causal_windows
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
 from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_timing_targets
 from fit_paired_whisper_mel import MelResidual
@@ -139,6 +140,23 @@ def test_multigain_training_requires_complete_gain_cycles():
     assert training_gains(policy) == (.5, .75, 1.)
     with pytest.raises(ValueError, match="complete cycle"):
         training_gains({**policy, "wave_epochs": 2})
+
+
+def test_phase_retention_preserves_the_signed_target_and_guards_other_frames():
+    learn = torch.tensor([True, False, False])
+    teacher = PhaseTargets(torch.tensor([[-.2, .7, .7]]), learn, ~learn, torch.tensor([0., 2., .45]))
+    on_target = torch.tensor([[-.2, 0., 0.]])
+    assert phase_retention_cost(on_target, teacher).item() == pytest.approx(0.)
+    prediction = torch.tensor([[.2, .1, .1]], requires_grad=True)
+    phase_retention_cost(prediction, teacher).backward()
+    assert prediction.grad[0, 0] > 0.
+    assert prediction.grad[0, 1] > prediction.grad[0, 2] > 0.
+
+
+@pytest.mark.parametrize("frames", [5, 16])
+def test_phase_support_features_do_not_read_future_mel_frames(frames):
+    mel = torch.arange(240, dtype=torch.float32).reshape(8, 30)
+    assert torch.equal(causal_windows(mel[:, :17], frames), causal_windows(mel, frames)[:17])
 
 
 @pytest.mark.parametrize("supplemental_text,allowed", [("A new line.", True), ("HELD, LINE!", False)])

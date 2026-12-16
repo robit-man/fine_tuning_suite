@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1492,
+  "revision": 1496,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5044,9 +5044,33 @@
     {
       "id": "parity-eleven-provider-packet-graded-phase-retention-fit",
       "title": "Retain paired-origin targets during native waveform training",
+      "status": "done",
+      "note": "Completed all 270 updates. Mean target error fell to 0.1754 from 0.3708 in the matched unanchored fit. Exact native zero controls reproduced and the GPU scope released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-phase-retention-calibration",
+      "title": "Calibrate the phase-target waveform fit",
+      "status": "failed",
+      "note": "Full gain preserved words, timing and fixed-position PCM joins, and reduced the pulse only 0.039 dB. Half and three-quarter gain increased pulse modulation and each added one word check. No held replay admitted."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-phase-target-replay",
+      "title": "Measure the effect of the phase targets through original PCM",
+      "status": "done",
+      "note": "Direct masked target replay on 35 supported fitting cues reduced median modulation 1.153 dB with regenerated excitation and 0.893 dB with original excitation. Join medians were unchanged within numerical precision and no new sample steps appeared."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-causal-support",
+      "title": "Identify where the phase correction can act from causal mel features",
+      "status": "done",
+      "note": "Both causal readouts improved on packet position in all three archive-disjoint folds. With 16 frames, average precision was 0.314 to 0.472, and recall at 0.90 score was 25 to 35 percent. The readouts are diagnostic components without waveform qualification."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-localized-phase-fit",
+      "title": "Train pulse correction with learned causal localization",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Start from the stronger original seed. Apply the 90-clip paired-origin targets during waveform updates alongside the existing timing and fixed-position PCM join losses. Keep the same three candidate gains and frozen calibration and held gates."
+      "note": "Start from the 16-frame support readout and train correction and localization on fitting speech with the measured phase targets and native waveform losses. Preserve multiple gains, all calibration gates and separate held speech."
     },
     {
       "id": "parity-eleven-delivery-labels",

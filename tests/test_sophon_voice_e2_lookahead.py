@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
-from fit_e2_phase_phone_preservation import phone_cost
+from fit_e2_phase_phone_preservation import phone_cost, training_gains
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
-from native_phone_supervision import phone_timing_cost, phone_timing_targets
+from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_timing_targets
 from fit_paired_whisper_mel import MelResidual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
@@ -116,6 +116,25 @@ def test_phone_timing_penalizes_shifted_emissions_with_unchanged_mass():
     assert cost.item() > .9
     cost.backward()
     assert shifted.grad.isfinite().all() and shifted.grad.abs().sum() > 0.
+
+
+def test_nonverbal_phone_guard_penalizes_new_emissions_only_where_stock_was_blank():
+    stock = torch.tensor([[.99, .01], [.70, .30], [.95, .05]]).log()
+    guarded = torch.tensor([True, False, True])
+    changed = torch.tensor([[.99, .01], [.30, .70], [.80, .20]]).log().requires_grad_()
+    assert extra_phone_cost(stock, stock, guarded, blank=0, tail_fraction=.1).item() == pytest.approx(0.)
+    loss = extra_phone_cost(changed, stock, guarded, blank=0, tail_fraction=.1)
+    assert loss.item() == pytest.approx(.15)
+    loss.backward()
+    assert changed.grad[2, 0] < 0.
+    assert changed.grad[:2].abs().sum() == 0.
+
+
+def test_multigain_training_requires_complete_gain_cycles():
+    policy = {"training_gains": [.5, .75, 1.], "wave_epochs": 3}
+    assert training_gains(policy) == (.5, .75, 1.)
+    with pytest.raises(ValueError, match="complete cycle"):
+        training_gains({**policy, "wave_epochs": 2})
 
 
 def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1484,
+  "revision": 1488,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4990,9 +4990,39 @@
     {
       "id": "parity-eleven-provider-packet-graded-lexical-retention",
       "title": "Preserve speech and nonverbal cues across correction strengths",
+      "status": "done",
+      "note": "Completed 90 updates, 30 per gain. Verified gradients from the new blank preservation loss on fitting speech across 1,894 target frames and rendered original PCM for calibration. The training GPU lease released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-lexical-calibration",
+      "title": "Calibrate three strengths against the frozen voice gates",
+      "status": "failed",
+      "note": "Half, three-quarter and full strength reduced pulse modulation 0.519, 1.151 and 1.118 dB. All three raised the median fixed-position join peak. The sole word and timing regressions occurred on one opening-laugh script. No arm advanced."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-blank-ablation",
+      "title": "Isolate the effect of the stock blank loss",
+      "status": "done",
+      "note": "Completed the matched 90-update fit. Verified the same starting weights, optimizer order, 30 updates per gain and unchanged thresholds with only the stock blank weight changed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-blank-ablation-calibration",
+      "title": "Calibrate the matched three-gain comparison",
+      "status": "failed",
+      "note": "Removing the blank loss improved paired join peaks at every gain. Half strength reduced the pulse 1.364 dB with no added word or timing checks, and missed the join peak threshold by 0.176 dB. Higher gains also missed. The held panel stays sealed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-expanded-readiness",
+      "title": "Verify additional native speech for three-gain training",
+      "status": "done",
+      "note": "Verified 90 exact native fitting recordings and paired mel files, 952 independently aligned words and 171 narrow timing overlaps. Excluded all 60 registered calibration and held transcripts across the three source panels."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-expanded-fit",
+      "title": "Train graded correction on the verified broader speech pool",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Train against original phone distributions at multiple correction gains on fitting-only audio. Give extra attention to recognizer changes outside supported words while preserving reference breaths and laughter. Keep the recorded join and independent word and timing gates."
+      "note": "Use 90 distinct optimizer scripts to improve fixed-position join peak retention and opening-laugh speech transitions across gains. Keep the gain-only comparator and the 15-script calibration and independent held gates intact."
     },
     {
       "id": "parity-eleven-delivery-labels",

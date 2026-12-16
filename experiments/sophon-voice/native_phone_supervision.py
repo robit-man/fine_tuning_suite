@@ -89,3 +89,10 @@ def phone_timing_cost(log_probs, targets):
     movement = ((arrived - targets.arrival).abs() * targets.windows[:, :, None]).sum(dim=1)
     missing = ((targets.mass - mass) / targets.mass.clamp_min(.25)).clamp_min(0.)
     return ((movement + missing) * targets.weights).sum()
+
+
+def extra_phone_cost(predicted, stock, mask, blank, tail_fraction):
+    """Penalize new phone probability where stock had reliable CTC blank support."""
+    increase = (stock[mask, blank].exp() - predicted[mask, blank].exp()).clamp_min(0.)
+    count = max(1, round(len(increase) * tail_fraction))
+    return increase.topk(count).values.mean()

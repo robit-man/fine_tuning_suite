@@ -120,7 +120,7 @@ def protected_error(audio, stock, weights):
     return (ratio + 1e-8).sqrt() - 1e-4
 
 
-def waveform_objective(audio, example, policy):
+def waveform_objective(audio, example, policy, *, strength=1.):
     error = protected_error(audio, example.stock, example.lex_weights)
     if example.projector is None:
         return policy["pcm_weight"] * error, error.detach(), None
@@ -128,7 +128,7 @@ def waveform_objective(audio, example, policy):
     bands = band_levels(audio, example.response)[:, left:right]
     stock_bands = example.stock_levels[:, left:right]
     measured = 2 * torch.linalg.vector_norm(example.projector @ bands[0])
-    target = max(0., example.reference_pulse - policy["pulse_reduction_db"])
+    target = max(0., example.reference_pulse - strength * policy["pulse_reduction_db"])
     penalty = (measured - target).clamp_min(0) / 10.
     cue_loudness = (bands.mean(-1) - stock_bands.mean(-1)).abs().mean() / 10.
     cue_envelope = (bands[1] - stock_bands[1]).abs().mean() / 10.

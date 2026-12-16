@@ -18,7 +18,7 @@ from admit_whisper_word_pairs import local_words
 from prepare_signed_cadence import log_duration_change, paired_word_targets, select_scripts
 from fit_signed_native_advance import word_weights
 from score_signed_native_advance import ordered_response
-from render_native_cadence_mask import warp
+from render_native_cadence_mask import transition_taper, warp
 from fit_emitted_cadence import rank
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
@@ -150,6 +150,24 @@ def test_bidirectional_decoder_warp_keeps_committed_frames_identical():
         np.testing.assert_array_equal(early_edges, final_edges[:7])
         np.testing.assert_allclose(np.diff(final_edges)[weights == 0], 1., rtol=0, atol=1e-12)
         assert final.shape[-1] == round(final_edges[-1])
+
+
+def test_cadence_transition_taper_recovers_causally_without_changing_stock():
+    weights = np.full(9, .75)
+    boundaries = np.array([False, True, False, False, False, True, False, False, False])
+    tapered = transition_taper(weights, boundaries, 3)
+    np.testing.assert_allclose(tapered, .75 * np.array([1., 0., 7/27, 20/27, 1., 0., 7/27, 20/27, 1.]))
+    for end in range(1, len(weights) + 1):
+        np.testing.assert_array_equal(
+            transition_taper(weights[:end], boundaries[:end], 3), tapered[:end],
+        )
+    mel = torch.arange(18, dtype=torch.float32).reshape(1, 2, 9)
+    stock, edges = warp(mel, tapered, 1., True)
+    assert stock is mel
+    np.testing.assert_array_equal(edges, np.arange(10))
+    for ratio in (.7, 1.4):
+        _, edges = warp(mel, tapered, ratio, True)
+        np.testing.assert_allclose(np.diff(edges)[boundaries], 1., rtol=0, atol=1e-12)
 
 
 def test_emitted_cadence_fit_preserves_word_and_tail_checks():

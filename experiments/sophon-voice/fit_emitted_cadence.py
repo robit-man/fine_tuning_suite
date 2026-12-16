@@ -169,6 +169,7 @@ def fit(args, replay, records):
                "render_sha256": args.render_sha256, "clock_evidence_sha256": digest(args.root / "clock-evidence.sha256"),
                "voice_sha256": replay["voice_sha256"], "mask_sha256": replay["mask_sha256"],
                "transition_sha256": replay.get("transition_sha256"),
+               **({"recovery_frames": replay["recovery_frames"]} if replay.get("recovery_frames") else {}),
                "strength_gate": STRENGTH_GATE, "rankings": rankings, "rows": rows})
 
 

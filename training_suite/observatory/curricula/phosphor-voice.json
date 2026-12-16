@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1373,
+  "revision": 1375,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6176,21 +6176,32 @@
     {
       "id": "parity-voice-emitted-cadence-continuous-transitions",
       "title": "Fit continuous cadence transitions with word and onset protection",
-      "status": "planned",
-      "note": "Learn timing changes inside stable voiced spans while preserving the progression of original word attacks and release transitions. Evaluate both signed directions on actual emitted PCM against the established training gates before opening the reserved panel."
+      "status": "failed",
+      "note": "The 60 ms causal recovery rendered all 84 fitting WAVs and retained seven exact zero controls. Leading faster and slower schedules ordered 32/42 and 30/42 steps, with three and six additional word checks and zero added excessive tails in 42 selected comparisons. Across 2,517 shared word starts, high-band burst prominence P95 fell from 27.96 to 23.80 dB relative to abrupt protection at the same grid ratios. The measured durations differed. The reserved panel remains sealed."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",
-      "title": "Recheck speech and laughter with the operator and independent listeners",
-      "status": "planned",
-      "estimate_minutes": 8,
-      "note": "Compare continuous PCM with identical requests. Separate blind cue recognition, artifact ratings, word fidelity and expression. Keep onset and timing controls separate until qualification."
+      "title": "Collect blinded operator labels for speech and laughter",
+      "status": "done",
+      "note": "The operator rated 20 of 20 clips through the workstation speaker at original PCM gain. The saved labels distinguish natural laughter, quiet cues, sharp and interrupted laughs, and trailing artifacts. Keep these single-listener labels separate from independent quality qualification."
     },
     {
       "id": "parity-voice-laughter-pcm-audition",
       "title": "Play fresh laughter controls and measure the reported trailing fuzz",
       "status": "done",
       "note": "All 30 fresh WAVs replayed exactly. Both word clocks and browser verification completed for every take, and 15 played through the workstation speaker. The original parade clip contains 1.70 s of sound after the final word and 250 ms grace period. The fresh implicit speech-laugh case contains 4.96 s, while an explicitly requested closing laugh retained all words."
+    },
+    {
+      "id": "parity-voice-laughter-packet-isolation",
+      "title": "Trace periodic laughter and breath thumps through the decoder",
+      "status": "done",
+      "note": "All 20 unchanged-mel HiFT pairs and 18 E2 width renders completed. The long tail retained its 320 ms pulse in one-call HiFT. With the original Talker and adapter frames fixed, changing E2 from 16 to 32 frames increased the long tail's 640 ms low-mel modulation from 6.30 to 16.60 dB peak-to-trough. The acoustic packet schedule is implicated."
+    },
+    {
+      "id": "parity-voice-laughter-packet-correction",
+      "title": "Reduce packet-rate thumps and check laughter and breath retention",
+      "status": "planned",
+      "note": "Fit or select a packet-consistent acoustic candidate on separate speech. Require independent word retention and preserve intentional laughs and breaths. Prepare fresh blinded pairs spanning opening, in-word and closing laughs, a breath, and plain speech after the acoustic candidate clears those checks."
     },
     {
       "id": "parity-native-e2-mel-combined",

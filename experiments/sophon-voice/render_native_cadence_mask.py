@@ -51,8 +51,20 @@ def warp(mel, weights, ratio, final, transitions=None):
     return transformed, edges
 
 
-def timing_renderer(engine, profile, ratio, transition_profile=None):
+def transition_taper(weights, boundaries, recovery_frames):
+    """Keep voicing transitions at native speed and recover without a timing step."""
+    if not 1 <= recovery_frames <= 8 or weights.shape != boundaries.shape or boundaries.dtype != np.bool_:
+        raise ValueError("Expected one causal voicing decision per frame and a bounded recovery")
+    index = np.arange(len(weights))
+    previous = np.maximum.accumulate(np.where(boundaries, index, -recovery_frames))
+    phase = np.minimum((index - previous) / recovery_frames, 1.)
+    return weights * (phase**2 * (3. - 2. * phase))
+
+
+def timing_renderer(engine, profile, ratio, transition_profile=None, *, recovery_frames=0):
     """Use original E2 packets and account for overlap on the retimed output clock."""
+    if recovery_frames and transition_profile is None:
+        raise ValueError("Continuous transition recovery requires a voicing boundary profile")
     if ratio == 1.:
         return engine
     if transition_profile is not None:
@@ -72,6 +84,9 @@ def timing_renderer(engine, profile, ratio, transition_profile=None):
                 source = self.source_mels[0].detach().float().cpu().numpy().astype(np.float64)
             weights = np.ones(self.source_mels.shape[-1]) if profile is None else classify(source, profile)
             boundaries = transition_mask(source, transition_profile) if transition_profile is not None else None
+            if recovery_frames:
+                weights = transition_taper(weights, boundaries, recovery_frames)
+                boundaries = None
             self.mel_cum, edges = warp(self.source_mels, weights, ratio, final, transitions=boundaries)
             mapped_offset = round(edges[offset])
             if ratio < 1.:

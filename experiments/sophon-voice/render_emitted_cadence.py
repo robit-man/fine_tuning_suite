@@ -46,6 +46,7 @@ def render(args):
         fit = read_pinned(args.calibration, args.calibration_sha256)
         if (not fit["eligible"] or fit["targets_sha256"] != args.targets_sha256 or fit["mask_sha256"] != args.mask_sha256
                 or fit.get("transition_sha256") != args.transition_sha256
+                or fit.get("recovery_frames", 0) != args.recovery_frames
                 or fit["voice_sha256"] != identity["voice_sha256"] or basis.intersection(fitting)):
             raise ValueError("Held replay requires the sealed fitting decision and different scripts")
         ratios = fit["selected_ratios"]
@@ -67,7 +68,7 @@ def render(args):
         shutil.copyfile(original, stock)
         arm_files["stock"] = {"file": stock.name, "sha256": digest(stock), "samples": take["replay_samples"]}
         for arm, ratio in {"zero": 1., **ratios}.items():
-            renderer = timing_renderer(engine, support["profile"], ratio, transitions)
+            renderer = timing_renderer(engine, support["profile"], ratio, transitions, recovery_frames=args.recovery_frames)
 
             def replay():
                 torch.manual_seed(seed)
@@ -89,6 +90,7 @@ def render(args):
                "purpose": purpose, "source_sha256": args.source_sha256, "capture_sha256": args.capture_sha256,
                "voice_sha256": identity["voice_sha256"], "mask_sha256": args.mask_sha256,
                "transition_sha256": args.transition_sha256,
+               "recovery_frames": args.recovery_frames,
                "targets_sha256": args.targets_sha256, "calibration_sha256": args.calibration_sha256,
                "ratios": ratios, "exact_zero": len(output), "peak_mib": torch.cuda.max_memory_reserved() / 1024**2,
                "rows": output})
@@ -104,9 +106,12 @@ if __name__ == "__main__":
     parser.add_argument("--calibration-sha256")
     parser.add_argument("--transition", type=Path)
     parser.add_argument("--transition-sha256")
+    parser.add_argument("--recovery-frames", type=int, choices=range(9), default=0)
     parser.add_argument("--gpu", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
     args = parser.parse_args()
     if bool(args.calibration) != bool(args.calibration_sha256) or bool(args.transition) != bool(args.transition_sha256):
         parser.error("Supply each optional calibration or transition profile with its digest")
+    if args.recovery_frames and args.transition is None:
+        parser.error("Continuous recovery requires the pinned transition profile")
     render(args)

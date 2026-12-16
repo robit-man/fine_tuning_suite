@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1536,
+  "revision": 1537,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5367,8 +5367,8 @@
     {
       "id": "parity-eleven-provider-december-voice-checkpoint-publication",
       "title": "Publish the evaluated voice checkpoint components for review",
-      "status": "planned",
-      "note": "Bind the learned affect controls and latest signed decoder projection to the matching public base assets. Publish identical opt-in components with evidence and limitations to Phosphor and Phosphor-Prism."
+      "status": "done",
+      "note": "Published the same 18 affect controls and latest signed decoder projection as opt-in evaluation components. Anonymous reads verified all files and asset identities at Phosphor 19085d210cdf and Phosphor-Prism 51d2356f144."
     },
     {
       "id": "parity-eleven-delivery-labels",

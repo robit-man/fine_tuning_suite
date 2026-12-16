@@ -56,6 +56,7 @@ def capture(args):
         lease_gpu=args.gpu, memory_mib=args.memory_mib, identity=identity, max_audio_hours=.35,
         track_cursors=True, track_advance=True, track_text_memory=True, independent_render_phase=True,
         advance_controls=controls, advance_lookahead=spec.LA, restore_advance_phase=True,
+        advance_mode=fit.get("advance_mode", "tilt"),
         delivery_conditions=delivery, case_seeds=seeds, punctuation_fit=terminal)
     if result["planned"] != len(panel) or result["completed"] != result["replay_exact"] or result["completed"] != len(panel):
         raise ValueError("The original Talker must reproduce every newly generated take")

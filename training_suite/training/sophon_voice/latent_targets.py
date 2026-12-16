@@ -125,7 +125,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
                     leading_breath_frames: int | None = None, leading_breath_percent: int | None = None,
                     delivery_condition=None, advance_controls=None, advance_lookahead: int | None = None,
                     independent_render_phase: bool = False, track_advance: bool = False,
-                    restore_advance_phase: bool = False, pause_fit=None, pause_tilts=None,
+                    restore_advance_phase: bool = False, advance_mode: str = "tilt", pause_fit=None, pause_tilts=None,
                     delivery_conditions=None, case_seeds=None, punctuation_fit=None,
                     punctuation_strength: float = 1.) -> dict:
     import torch
@@ -175,11 +175,16 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         raise ValueError("advance ending protection requires the native lookahead")
     if restore_advance_phase and advance_lookahead is None:
         raise ValueError("fractional restoration requires native ending protection")
+    if advance_mode not in ("tilt", "transport") or (advance_mode == "transport"
+            and (advance_controls is None or not restore_advance_phase or pause_fit is not None)):
+        raise ValueError("Transport requires protected native advance controls")
     if (pause_fit is None) != (pause_tilts is None) or (pause_fit is not None and
                                                        (advance_controls is None or advance_lookahead is None)):
         raise ValueError("pause advance requires a pinned classifier, tilts and native ending protection")
     if advance_controls is not None:
-        from .advance import MAX_TILT, controls_digest, terminal_advance_scale, tilt_logits
+        from .advance import MAX_TILT, controls_digest, terminal_advance_scale, tilt_logits, transport_logits
+
+        control_logits = transport_logits if advance_mode == "transport" else tilt_logits
 
         if (set(advance_controls) != {row[0] for row in panel}
                 or any(value.shape != (engine.S.d + 1,) or not torch.isfinite(value).all()
@@ -254,6 +259,8 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         contract["independent_render_phase"] = True
     if restore_advance_phase:
         contract["restore_advance_phase"] = True
+    if advance_mode != "tilt":
+        contract["advance_mode"] = advance_mode
     if track_advance:
         contract["advance_trace"] = "position,cursor,progress,stall,next_cursor,next_progress,next_stall,stop_logit"
     if track_text_memory:
@@ -304,7 +311,7 @@ def capture_targets(*, upstream: Path, model_dir: Path, output: Path, panel: lis
         def apply_advance(_module, inputs, output):
             scale = (terminal_advance_scale(core.eng.cur, core.eng.n, advance_lookahead)
                      if advance_lookahead is not None else 1.)
-            controlled = tilt_logits(inputs[0], output, active_advance, scale=scale)
+            controlled = control_logits(inputs[0], output, active_advance, scale=scale)
             if pause_gate is not None:
                 permit = pause_gate()
                 shift = permit.float() * scale * active_pause_tilt

@@ -20,6 +20,7 @@ from training_suite.training.sophon_voice.data import transcript_digest
 
 GRADES = ("light", "strong")
 RIDGE = {"offset": (.08,), "context": (.25, .08)}
+TRANSPORT_GAINS = (.0625, .125, .25, .5, 1.)
 
 
 def spans(native):
@@ -78,7 +79,7 @@ def targets(args, identity):
 
 
 @torch.no_grad()
-def encode(root, captured, records, model, spec):
+def encode(root, captured, records, model, spec, *, token_timing=False):
     path = root / "capture" / f"{captured['id']}.safetensors"
     if not captured["native_replay_exact"] or digest(path) != captured["latent_sha256"]:
         raise ValueError("Use byte-exact native Talker frames with their archived cursor trace")
@@ -91,11 +92,16 @@ def encode(root, captured, records, model, spec):
     scale = terminal_advance_scale(cursor[:-1], len(clock["token_ids"]), spec.LA)
     steps = torch.arange(logits.shape[-1], dtype=torch.float32, device=logits.device)
     expected = expected_advance(logits)
+    edges = np.asarray([.04 * emitted_codes(frame) for frame in range(len(frames) + 1)])
+    progress = fractional_clock(captured)
+    if token_timing:
+        from fit_native_token_timing import make_examples
+
+        return make_examples(captured, records, edges, progress, (hidden, logits, scale, expected))
     variance = ((logits.softmax(-1) @ steps.square()) - expected.square()).clamp_min(0.)
     features = torch.cat((hidden / sqrt(hidden.shape[-1]), torch.ones_like(scale[:, None])), dim=1)
     derivative = features * (scale * variance)[:, None]
-    progress = np.diff(fractional_clock(captured))
-    edges = np.asarray([.04 * emitted_codes(frame) for frame in range(len(frames) + 1)])
+    progress = np.diff(progress)
     script = transcript_digest(captured["tagged_text"])
     observations = defaultdict(list)
     terminal = scale.cpu().numpy()
@@ -144,6 +150,8 @@ def error(row, condition):
 
 
 def fit(args):
+    if args.transport_gain_grid and not args.token_timing:
+        raise ValueError("The transport gain grid requires token timing supervision")
     audit, spec = approved_model(args)
     identity = {"voice_sha256": audit["conditioning"]["sha256"], "audit_sha256": args.audit_sha256}
     parent, registered, captures = targets(args, identity)
@@ -156,11 +164,26 @@ def fit(args):
     write_json(args.out / "ready.json", {"gpu": args.gpu, "recordings": len(registered)})
     by_condition = defaultdict(list)
     for index, (key, records) in enumerate(registered.items(), 1):
-        for condition, value in encode(key[0], captures[key], records, model, spec).items():
+        for condition, value in encode(key[0], captures[key], records, model, spec,
+                                       token_timing=args.token_timing).items():
             by_condition[condition].append(value)
         print(f"encode {index}/{len(registered)} {key[1]}", flush=True)
 
-    blank = next(item for rows in by_condition.values() for item in rows)["features"][0].new_zeros(model.bos.numel() + 1)
+    blank = model.bos.new_zeros(model.bos.numel() + 1, dtype=torch.float32)
+    score = error
+    if args.token_timing:
+        from fit_native_token_timing import optimize, transition_error
+
+        score = transition_error
+
+    def learn(rows, mode):
+        if args.token_timing:
+            return optimize(rows, blank, mode, iterations=18)
+        return ridge(rows, mode)
+
+    gains = TRANSPORT_GAINS if args.transport_gain_grid else (1.,)
+    variants = {mode if gain == 1. else f"{mode}@{gain:g}": (mode, gain) for mode in RIDGE for gain in gains}
+    count_name = "agreed_frames" if args.token_timing else "word_clocks"
     coefficients, diagnostics = defaultdict(dict), {}
     for style in parent["styles"]:
         diagnostics[style] = {}
@@ -171,18 +194,23 @@ def fit(args):
             for script in sorted(scripts) if len(scripts) > 1 else ():
                 train = [row for row in rows if row["script"] != script]
                 hold = [row for row in rows if row["script"] == script]
-                selected = {"stock": blank, **{mode: ridge(train, mode) for mode in RIDGE}}
-                errors = {mode: float(np.mean([error(row, coefficients) for row in hold]))
+                learned = {mode: learn(train, mode) for mode in RIDGE}
+                selected = {"stock": blank, **{name: learned[mode] * gain for name, (mode, gain) in variants.items()}}
+                errors = {mode: float(np.mean([score(row, coefficients) for row in hold]))
                           for mode, coefficients in selected.items()}
-                folds.append({"script": script, "word_clocks": sum(row["cases"] for row in hold), **errors})
+                folds.append({"script": script, count_name: sum(row["cases"] for row in hold), **errors})
             averages = {name: float(np.mean([row[name] for row in folds]))
-                        for name in ("stock", *RIDGE)} if folds else {}
+                        for name in ("stock", *variants)} if folds else {}
             chosen = min(averages, key=averages.get) if averages else "stock"
-            result = ridge(rows, chosen) if chosen != "stock" else blank
+            mode, gain = variants.get(chosen, ("stock", 0.))
+            result = learn(rows, mode) * gain if gain else blank
             coefficients[style][grade] = result.cpu().contiguous()
             diagnostics[style][grade] = {"selected": chosen, "folds": folds, "mean_error": averages,
-                                         "word_clocks": sum(row["cases"] for row in rows),
+                                         count_name: sum(row["cases"] for row in rows),
                                          "recovered_word_clocks": sum(row["recovered"] for row in rows)}
+            if args.token_timing:
+                diagnostics[style][grade]["requested_transitions"] = sum(
+                    int((row["agreed"] & row["requested_move"]).sum()) for row in rows)
         print(f"fit {len(diagnostics)}/{len(parent['styles'])} {style}", flush=True)
     path = args.out / "advance.safetensors"
     save_file({style: torch.stack([values[grade] for grade in GRADES]) for style, values in coefficients.items()}, path)
@@ -192,6 +220,9 @@ def fit(args):
         "original_registration_sha256": parent["registration_sha256"],
         "additional_registration_sha256": parent["additional_registration_sha256"],
         "lookahead": spec.LA, "weights_sha256": digest(path), "styles": list(coefficients), "diagnostics": diagnostics,
+        "advance_mode": "transport" if args.token_timing else "tilt",
+        "selection_metric": "token_cursor_absolute_error" if args.token_timing else "word_progress_ratio_error",
+        "candidate_gains": list(gains),
         "fitting_text_sha256": sorted({transcript_digest(take["tagged_text"]) for take in captures.values()}),
         "peak_reserved_mib": torch.cuda.max_memory_reserved() / 1024**2,
     })
@@ -205,4 +236,6 @@ if __name__ == "__main__":
         cli.add_argument("--" + name + "-sha256", required=True)
     cli.add_argument("--memory-mib", required=True, type=int)
     cli.add_argument("--gpu", required=True)
+    cli.add_argument("--token-timing", action="store_true")
+    cli.add_argument("--transport-gain-grid", action="store_true")
     fit(cli.parse_args())

@@ -5,9 +5,31 @@ import sys
 import pytest
 import torch
 
+from training_suite.training.sophon_voice.advance import MAX_TRANSPORT, transport_logits
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 from trace_talker_advance import restore_first_lexical_position
+
+
+@pytest.mark.parametrize(
+    ("signed", "neighbor"),
+    [(1., [.0, .2, .8]), (-1., [.5, .5, .0])],
+)
+def test_advance_transport_preserves_probability_at_the_edges(signed, neighbor):
+    original = torch.tensor([[.2, .3, .5]])
+    hidden = torch.zeros((1, 2))
+    weight = torch.tensor([.0, .0, signed])
+    observed = transport_logits(hidden, original.log(), weight).softmax(-1)
+    expected = original.lerp(torch.tensor([neighbor]), MAX_TRANSPORT)
+    torch.testing.assert_close(observed, expected)
+
+
+def test_advance_transport_returns_original_logits_at_zero_control_and_terminal_scale():
+    original = torch.tensor([[.6, 1.1, -.8], [.4, 1., -.5]], dtype=torch.bfloat16)
+    hidden = torch.zeros((2, 2))
+    assert torch.equal(transport_logits(hidden, original, torch.zeros(3)), original.float())
+    assert torch.equal(transport_logits(hidden, original, torch.ones(3), scale=torch.zeros(2)), original.float())
 
 
 @pytest.mark.parametrize(

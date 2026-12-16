@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1449,
+  "revision": 1453,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4794,6 +4794,24 @@
       "title": "Verify endogenous cadence with fresh native voice generation",
       "status": "failed",
       "note": "All 68 fresh native renders and 17 zero identities verified. The control changed 18 fractional cursor paths by at most 0.055 tokens. Every integer cursor and native PCM waveform stayed exact. All final WAVs matched the harmonic-contrast comparison. Ordering stayed at 20/34 against 26 required and six primary word-check failures remained."
+    },
+    {
+      "id": "parity-eleven-provider-token-timing-fit",
+      "title": "Train on discrete Talker token transition times",
+      "status": "done",
+      "note": "Trained on 1433 agreed frames including 147 requested cursor changes. The unscaled fit retained stock for all 36 settings. The five-gain calibration admitted strong fear and light relief and improved mean omitted-script error from 0.0867 to 0.0816 tokens."
+    },
+    {
+      "id": "parity-eleven-provider-token-timing-check",
+      "title": "Qualify generated speech with trained token timing",
+      "status": "failed",
+      "note": "All 68 calibrated held WAVs matched the harmonic-contrast comparison. Three directed requests changed fractional progress by at most 0.051 tokens. No integer cursor or PCM changed. Ordering stayed at 20/34 against 26 required and the same six Whisper checks added word edits over stock."
+    },
+    {
+      "id": "parity-eleven-provider-token-timing-emitted-response",
+      "title": "Measure emitted timing response on four fitting scripts",
+      "status": "done",
+      "note": "All 20 fitting-only waveforms replayed exactly. Gains of 1×, 4× and 16× changed native timing on 3/4, 4/4 and 4/4 prompts. Both recognizers added zero word edits. All gains increased CTC and Whisper duration error on 28 shared provider-timed words."
     },
     {
       "id": "parity-eleven-delivery-labels",

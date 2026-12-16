@@ -7,6 +7,7 @@ import torch
 
 
 MAX_TILT = .45
+MAX_TRANSPORT = .30
 
 
 def controls_digest(controls):
@@ -42,3 +43,20 @@ def tilt_logits(hidden, baseline, coefficients, *, scale=1.):
     tilt = (hidden.float() @ coefficients[:-1] / sqrt(hidden.shape[-1]) + coefficients[-1]).clamp(-MAX_TILT, MAX_TILT)
     increments = torch.arange(baseline.shape[-1], dtype=torch.float32, device=baseline.device)
     return baseline.float() + (tilt * scale)[..., None] * increments
+
+
+def transport_probabilities(hidden, baseline, coefficients, *, scale=1.):
+    """Move a bounded share of the head's mass by one supported advance step."""
+    amount = (hidden.float() @ coefficients[:-1] / sqrt(hidden.shape[-1]) + coefficients[-1])
+    amount = (amount.clamp(-MAX_TRANSPORT, MAX_TRANSPORT) * scale)[..., None]
+    probabilities = baseline.float().softmax(-1)
+    zero = torch.zeros_like(probabilities[..., :1])
+    right = torch.cat((zero, probabilities[..., :-2], probabilities[..., -2:].sum(-1, keepdim=True)), dim=-1)
+    left = torch.cat((probabilities[..., :2].sum(-1, keepdim=True), probabilities[..., 2:], zero), dim=-1)
+    delta = torch.where(amount >= 0., amount * (right - probabilities), -amount * (left - probabilities))
+    return probabilities + delta, amount
+
+
+def transport_logits(hidden, baseline, coefficients, *, scale=1.):
+    probability, amount = transport_probabilities(hidden, baseline, coefficients, scale=scale)
+    return torch.where(amount == 0., baseline.float(), probability.clamp_min(torch.finfo(probability.dtype).tiny).log())

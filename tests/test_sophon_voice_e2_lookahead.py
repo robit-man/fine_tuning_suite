@@ -14,6 +14,7 @@ from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
 from fit_original_source_e2_residual import with_original_excitation
+from fit_original_source_e2_waveform import onset_cost, prepare_onsets
 from native_phone_supervision import confident_phone_cost
 from native_e2_packet_envelope import signed_envelope_cost, signed_target
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
@@ -31,6 +32,7 @@ from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
 from replay_e2_native_cue_readouts import cue_mix
 from replay_e2_hift_phase import defer_hift
+from replay_original_source_e2_residual import held_inputs
 from score_e2_hift_phase import phase_shift, tone
 import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
@@ -383,6 +385,54 @@ def test_fixed_join_margin_compares_median_local_prominence():
     assert emitted_join_cost(quieter_joins, guard, median_margin_db=.12).item() == pytest.approx(
         emitted_join_cost(quieter_joins, guard).item()
     )
+
+
+def test_onset_envelope_uses_local_dual_clock_speech():
+    stock = torch.zeros(24000)
+    stock[12000:15000] = .05 * (-1.) ** torch.arange(3000)
+    anchors = {1: {"ctc": {"start_s": .50, "end_s": .60}, "whisper": (.44, .60)}}
+    target = prepare_onsets(stock, anchors)
+    assert onset_cost(stock, target).item() == pytest.approx(0.)
+    distant = stock.clone()
+    distant[1000:2000] = .03
+    assert onset_cost(distant, target).item() == pytest.approx(0.)
+
+    shifted = torch.roll(stock, 480).requires_grad_()
+    cost = onset_cost(shifted, target)
+    assert cost.item() > 0.
+    cost.backward()
+    assert shifted.grad[12000:14500].abs().sum() > 0.
+    assert shifted.grad[:9000].count_nonzero() == 0
+
+
+def test_held_original_source_uses_only_the_calibration_winner(tmp_path):
+    def write(name, value):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+        return digest(path)
+
+    arms = [{"id": f"original-source-{strength}", "strength": strength / 100} for strength in (50, 100)]
+    panel = write("held/panel.json", [{"id": "independent", "split": "held"}])
+    registration = write("held/registration.json", {"panel_sha256": panel, "shared_transcripts": 0})
+    render = write("calibration/context/summary.json", {
+        "fit_sha256": "fitted", "target_sha256": "calibration-targets",
+        "residual_arms": arms, "hift_excitation": "exact-stock",
+    })
+    decision = write("calibration/selection.json", {
+        "split": "calibration", "panel_sha256": "calibration-panel", "eligible": True,
+        "candidate": "original-source-100", "render_sha256": render,
+    })
+    hold = write("held/replay.json", {"selection_sha256": decision, "registration_sha256": registration,
+                                     "panel_sha256": panel})
+    args = SimpleNamespace(held=tmp_path / "held", held_sha256=hold, panel_sha256="calibration-panel",
+                           fit_sha256="fitted", target_sha256="calibration-targets")
+    cohort, selected, _ = held_inputs(args, arms)
+    assert set(cohort) == {"independent"}
+    assert selected == arms[1:]
+    args.fit_sha256 = "other-checkpoint"
+    with pytest.raises(ValueError, match="same stock-source checkpoint"):
+        held_inputs(args, arms)
 
 
 def test_fixed_join_step_outlier_uses_the_stock_neighborhood():

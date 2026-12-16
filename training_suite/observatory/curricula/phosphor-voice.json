@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1563,
+  "revision": 1565,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5496,6 +5496,27 @@
       "note": "All 15 native stock controls reproduced exactly and all candidate pitch hashes and PCM join positions matched stock. Full strength reduced median cue pulse 1.625 dB over six cues and fixed join peak and prominence by 0.500 and 0.059 dB, with zero new step outliers. Both grades preserved word edit counts but moved the same CTC onset by 20 ms, leaving only 20 ms of overlap with Whisper. Half strength also missed the pulse floor. The 30 held scripts remain sealed. Chromium verified 60 original-level WAVs and the GPU scope was released."
     },
     {
+      "id": "parity-eleven-provider-original-source-onset-fit",
+      "title": "Train the native correction to preserve local word attacks",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "All 78 updates completed on pinned originals with 7,084 aligned word-onset frames. On 18 separate optimizer validation recordings, update 78 reduced onset loss from 0.04041 to 0.03961 and join loss from 0.01702 to 0.01377. The fit scope was released before external calibration."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-onset-calibration",
+      "title": "Verify the onset-protected decoder with both word clocks",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "Full strength passed all external calibration gates on 15 scripts. Pulse fell 1.632 dB over six cues and fixed join prominence fell 0.125 dB. Both word-edit and timing gates held. Half strength kept the join and edit checks but lost one timing anchor and missed the pulse floor. All 60 WAVs passed browser verification."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-onset-held",
+      "title": "Qualify the locked onset checkpoint on independent native speech",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "All 30 stock replays and pitch traces held exact. The locked checkpoint cut the median cue pulse by 1.357 dB across ten supported cues and lowered fixed join peak and prominence by 0.558 and 0.128 dB, with zero new step outliers across 463 positions. Three CTC and one Whisper word checks worsened and four anchors lost timing support. Parakeet kept every paired edit count across all 60 scored WAVs. The primary held gate remains failed. All 90 browser tracks verified. Capture and replay scopes released."
+    },
+    {
       "id": "parity-eleven-provider-first-context-affect-audition",
       "title": "Render the newest decoder candidate with learned affect controls",
       "status": "done",
@@ -7064,7 +7085,7 @@
       "id": "parity-voice-graded-source-balance",
       "title": "Expand script coverage for sparsely represented cue directions",
       "status": "planned",
-      "note": "Cadence now has seven new fitting scripts with separate faster and slower supervision. Other sparse directions still need script diversity. Listener-rated CREMA-D strength comparisons for eligible fitting actors use one repeated script."
+      "note": "Cadence has seven fitting scripts with separate faster and slower supervision. Eligible listener-rated CREMA-D grades still use one repeated script. An audit of 30 emitted fitting cases in 17 script families found that the measured grid reaches a median 2.33% of the strong pitch and harmonicity target at the selected setting and 3.96% even with an unrestricted choice per case. The same fitting cases supplied 57 of 183 word targets with consistent strong-minus-light timing across both clocks."
     },
     {
       "id": "parity-voice-signed-cadence-source",

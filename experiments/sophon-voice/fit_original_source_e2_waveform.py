@@ -17,6 +17,17 @@ from fit_original_source_e2_residual import correct_mel
 from fit_paired_whisper_mel import verified_file
 from native_emitted_join_loss import JoinGuard, emitted_join_cost, prepare_join_guard
 from native_hift_replay import render_with_excitation
+from score_e2_packet_lookahead import SAMPLE_RATE, bounds
+
+
+ONSET_HOP = SAMPLE_RATE // 100
+ONSET_WIDTH = 2 * ONSET_HOP
+
+
+@dataclass
+class OnsetEnvelope:
+    frames: torch.Tensor
+    stock_db: torch.Tensor
 
 
 @dataclass
@@ -24,6 +35,32 @@ class Take:
     example: Example
     joins: JoinGuard | None
     seed_audio: torch.Tensor
+    onset: OnsetEnvelope | None = None
+
+
+def onset_envelope(audio, frames):
+    windows = audio.unfold(0, ONSET_WIDTH, ONSET_HOP)[frames]
+    detail = windows[:, 1:] - .97 * windows[:, :-1]
+    power = torch.stack((windows.square().mean(-1), detail.square().mean(-1)))
+    return 10. * (power + 1e-6).log10()
+
+
+def prepare_onsets(stock, anchors):
+    if not anchors:
+        return None
+    starts = [max(bounds(word, clock)[0] for clock in ("ctc", "whisper")) for word in anchors.values()]
+    count = 1 + (len(stock) - ONSET_WIDTH) // ONSET_HOP
+    centers = (torch.arange(count, device=stock.device) + 1) * ONSET_HOP / SAMPLE_RATE
+    supported = (centers[:, None] - centers.new_tensor(starts)).abs().amin(dim=1) <= .04
+    frames = supported.nonzero().flatten()
+    return OnsetEnvelope(frames, onset_envelope(stock, frames)) if len(frames) else None
+
+
+def onset_cost(audio, target):
+    if target is None:
+        return audio.new_zeros(())
+    deviation = (onset_envelope(audio, target.frames) - target.stock_db).abs()
+    return (deviation.mean() + deviation.quantile(.90)) / 20.
 
 
 def loss(hift, model, take, policy, *, recompute):
@@ -33,8 +70,9 @@ def loss(hift, model, take, policy, *, recompute):
     waveform, _, _ = waveform_objective(audio, item, policy)
     boundary = emitted_join_cost(audio, take.joins, median_margin_db=policy["join_margin_db"])
     retention = protected_error(audio, take.seed_audio, item.lex_weights)
+    onset = onset_cost(audio, take.onset)
     total = waveform + policy["join_weight"] * boundary + policy["seed_pcm_weight"] * retention
-    return total, boundary
+    return total + policy.get("onset_weight", 0.) * onset, boundary, onset
 
 
 def run(args):
@@ -72,6 +110,7 @@ def run(args):
     (args.out / "split.json").write_bytes((args.seed_fit / "split.json").read_bytes())
     write_json(args.out / "ready.json", {"gpu": args.gpu, "clips": len(inputs)})
     train, validation = [], []
+    onset_weight = policy.get("onset_weight", 0.)
     with torch.no_grad():
         for index, (root, row, panel, anchors) in enumerate(inputs, 1):
             if registered[row["id"]]["waveform_sha256"] != row["waveform_sha256"]:
@@ -79,18 +118,27 @@ def run(args):
             example = make_example(engine, hift, row, panel, anchors, root, policy)
             joins = prepare_join_guard(example.stock, example.windows, fixed_reference=True)
             reference = render_with_excitation(hift, correct_mel(model, example.mel, 1.), example.windows)
-            (train if row["id"] in train_ids else validation).append(Take(example, joins, reference))
+            onset = prepare_onsets(example.stock, anchors) if onset_weight else None
+            (train if row["id"] in train_ids else validation).append(Take(example, joins, reference, onset))
             print(f"prepared {index}/{len(inputs)}", flush=True)
+    if onset_weight and not all(any(take.onset for take in partition) for partition in (train, validation)):
+        raise ValueError("The fitting and validation partitions both need timed word onsets")
 
     @torch.no_grad()
     def validate(update):
         model.eval()
         values = [loss(hift, model, take, policy, recompute=False) for take in validation]
-        return {"update": update, "objective": mean(float(value) for value, _ in values),
-                "boundary": mean(float(boundary) for _, boundary in values)}
+        return {"update": update, "objective": mean(float(value) for value, _, _ in values),
+                "boundary": mean(float(boundary) for _, boundary, _ in values),
+                "onset": mean(float(onset) for _, _, onset in values)}
+
+    def report_validation(row):
+        print(f"validation {row['update']} objective {row['objective']:.6f} "
+              f"boundary {row['boundary']:.6f} onset {row['onset']:.6f}", flush=True)
 
     evaluations = [validate(0)]
     best = evaluations[0]
+    report_validation(best)
     checkpoint = args.out / "residual.safetensors"
     save_file({key: tensor.cpu() for key, tensor in model.state_dict().items()}, checkpoint)
     Random(policy["seed"]).shuffle(train)
@@ -98,7 +146,7 @@ def run(args):
     for update, take in enumerate(train, 1):
         model.train()
         optimizer.zero_grad(set_to_none=True)
-        total, boundary = loss(hift, model, take, policy, recompute=True)
+        total, boundary, onset = loss(hift, model, take, policy, recompute=True)
         if not torch.isfinite(total):
             raise ValueError("The waveform objective must be finite")
         if gradient_info is None and float(boundary.detach()) > 0:
@@ -111,14 +159,16 @@ def run(args):
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
         optimizer.step()
         print(f"waveform update {update}/{len(train)} loss {float(total.detach()):.6f} "
-              f"join {float(boundary.detach()):.6f}", flush=True)
+              f"join {float(boundary.detach()):.6f} onset {float(onset.detach()):.6f}", flush=True)
         if update in policy["validation_updates"]:
             row = validate(update)
             evaluations.append(row)
-            if row["objective"] < best["objective"] and row["boundary"] < evaluations[0]["boundary"]:
+            improved_onsets = not onset_weight or row["onset"] < evaluations[0]["onset"]
+            if (row["objective"] < best["objective"] and row["boundary"] < evaluations[0]["boundary"]
+                    and improved_onsets):
                 best = row
                 save_file({key: tensor.cpu() for key, tensor in model.state_dict().items()}, checkpoint)
-            print(f"validation {update} objective {row['objective']:.6f} boundary {row['boundary']:.6f}", flush=True)
+            report_validation(row)
     if gradient_info is None:
         raise ValueError("The fixed join waveform loss never reached the causal model")
     write_json(args.out / "fit.json", {
@@ -128,6 +178,9 @@ def run(args):
         "model": {**seed["model"], "file": checkpoint.name, "sha256": digest(checkpoint)},
         "strengths": seed["strengths"], "updates": len(train), "selected_update": best["update"],
         "validation": evaluations, "gpu_peak_reserved_mib": torch.cuda.max_memory_reserved() // (1024 * 1024),
+        "onset_support": {name: {"clips": sum(take.onset is not None for take in subset),
+                                  "frames": sum(len(take.onset.frames) for take in subset if take.onset is not None)}
+                          for name, subset in (("fit", train), ("validation", validation))},
     })
 
 

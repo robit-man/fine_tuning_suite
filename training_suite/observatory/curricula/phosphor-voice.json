@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1444,
+  "revision": 1447,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -4770,6 +4770,18 @@
       "title": "Verify harmonic contrast on both held speech cohorts",
       "status": "failed",
       "note": "All 68 native replays and 17 zero identities verified. Ordering stayed at 20/34 on common cells against the previous source control and recovered to 21/34 on common cells against the continuous residual, below 26 required. Whisper flagged six extra word checks and CTC and Parakeet flagged zero. Low-band packet prominence fell at both strengths. The default speaker cosine recovered at strong and stayed below stock."
+    },
+    {
+      "id": "parity-eleven-provider-graded-cadence-fit",
+      "title": "Fit graded cadence from independent provider word timings",
+      "status": "done",
+      "note": "Fit 411 dual-clock words across 69 fitting cases. Predicted duration improved on 28 of 63 omitted-script comparisons and mean absolute error rose from 29.3 to 30.5 ms. Recovered 186 additional strong-only duration labels from 31 archived pairs for later fitting."
+    },
+    {
+      "id": "parity-eleven-provider-graded-cadence-check",
+      "title": "Verify graded cadence with the native PCM renderer",
+      "status": "failed",
+      "note": "The multi-window retry verified all 68 native replays and 17 zero controls. Ordering rose from 20/34 to 21/34 against 26 required. Word checks with added edits rose from six to ten on the primary clocks, and Parakeet found zero. Mean CTC duration error and default voice similarity worsened at both grades. The larger measured packet steps and light endpoint remain regressions."
     },
     {
       "id": "parity-eleven-delivery-labels",

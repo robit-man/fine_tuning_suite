@@ -13,6 +13,11 @@ from package_expression_returns import word_voice
 from training_suite.training.sophon_voice.data import transcript_digest
 
 
+def duration_ms(spans):
+    return [1000. * (spans["ctc"]["end_s"] - spans["ctc"]["start_s"]),
+            1000. * (spans["whisper"][1] - spans["whisper"][0])]
+
+
 def prepare(args):
     native = args.provider / "native-training-anchors"
     joined_path = native / "joined-training-alignment.json"
@@ -48,7 +53,7 @@ def prepare(args):
             raise ValueError("Keep the original PCM inside its provider receipt")
         return inventory(path, checksum)
 
-    eligible, omitted, output = Counter(), Counter(), []
+    eligible, omitted, output, timing = Counter(), Counter(), [], []
     for pair in joined["joined"]:
         text = pair["text"]
         key = transcript_digest(text)
@@ -68,9 +73,13 @@ def prepare(args):
         if any(any(item[0]) for item in (neutral, directed, native_words)):
             raise ValueError("Both registered clocks must agree with the full strong endpoint transcript inputs")
         neutral_pcm, directed_pcm = (acoustic(pair[f"{arm}_file"], pair[f"{arm}_sha256"]) for arm in ("neutral", "directed"))
-        marks = []
+        marks, durations = [], []
         for index in sorted(neutral[1].keys() & directed[1].keys() & native_words[1].keys()):
             a, b = neutral[1][index], directed[1][index]
+            if args.timing_out is not None:
+                durations.append({"index": index, "native": native_words[1][index],
+                                  "duration_change_ms": [after - before for before, after in
+                                                         zip(duration_ms(a), duration_ms(b), strict=True)]})
             original, high = word_voice(neutral_pcm, a), word_voice(directed_pcm, b)
             if original is None or high is None:
                 omitted["unvoiced_words"] += 1
@@ -78,29 +87,42 @@ def prepare(args):
             marks.append({"index": index, "native": native_words[1][index],
                           "pitch_st": 12 * log2(high["median_f0_hz"] / original["median_f0_hz"]),
                           "periodicity_db": high["hnr_median_db"] - original["hnr_median_db"]})
-        if not marks:
+        source = {"text": text, "text_sha256": key, "style": style, "native_id": identifier,
+                  "native_sha256": captured["waveform_sha256"], "mel_sha256": mels[identifier]["mel_sha256"],
+                  "speaker": pair["speaker"], "native_latent_sha256": captured["latent_sha256"],
+                  "neutral_sha256": pair["neutral_sha256"], "directed_sha256": pair["directed_sha256"],
+                  "requested_grade": pair["requested_strength"]}
+        if durations:
+            timing.append(dict(source, targets=durations))
+        if marks:
+            output.append(dict(source, targets=marks))
+        else:
             omitted["pairs_without_joint_voicing"] += 1
-            continue
-        output.append({"text": text, "text_sha256": key, "style": style, "native_id": identifier,
-                       "native_sha256": captured["waveform_sha256"], "mel_sha256": mels[identifier]["mel_sha256"],
-                       "speaker": pair["speaker"], "native_latent_sha256": captured["latent_sha256"],
-                       "neutral_sha256": pair["neutral_sha256"], "directed_sha256": pair["directed_sha256"],
-                       "requested_grade": pair["requested_strength"], "targets": marks})
     if not output:
         raise ValueError("No independently supported strong endpoints on unused fitting text")
+    pins = {"joined_sha256": args.joined_sha256, "mels_sha256": args.mels_sha256,
+            "active_fit_sha256": args.active_fit_sha256, "benchmark_sha256": args.benchmark_sha256,
+            "clock_evidence_sha256": evidence}
     write_json(args.out, {"scope": "Fitting-only strong endpoints, with no implied light target",
-                          "joined_sha256": args.joined_sha256, "mels_sha256": args.mels_sha256,
-                          "active_fit_sha256": args.active_fit_sha256, "benchmark_sha256": args.benchmark_sha256,
-                          "clock_evidence_sha256": evidence, "eligible_by_style": eligible, "omitted": omitted,
+                          **pins, "eligible_by_style": eligible, "omitted": omitted,
                           "summary": {"pairs": len(output), "words": sum(len(row["targets"]) for row in output),
                                       "new_texts": len({row["text_sha256"] for row in output}),
                                       "styles": dict(Counter(row["style"] for row in output))}, "rows": output})
+    if args.timing_out is not None:
+        if not timing:
+            raise ValueError("No independently timed words remain after split and transcript checks")
+        write_json(args.timing_out, {"scope": "Fitting-only strong endpoints from two independent duration clocks",
+                                     **pins, "clocks": ["ctc", "whisper"],
+                                     "summary": {"pairs": len(timing), "words": sum(len(row["targets"]) for row in timing),
+                                                 "new_texts": len({row["text_sha256"] for row in timing}),
+                                                 "styles": dict(Counter(row["style"] for row in timing))}, "rows": timing})
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for name in ("provider", "active-fit", "original", "supplement", "benchmark", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--timing-out", type=Path)
     for name in ("active-fit-sha256", "benchmark-sha256", "joined-sha256", "mels-sha256"):
         parser.add_argument(f"--{name}", required=True)
     prepare(parser.parse_args())

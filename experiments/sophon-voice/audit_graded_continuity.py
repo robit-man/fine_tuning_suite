@@ -1,4 +1,4 @@
-"""Measure packet continuity in a graded replay with unchanged stock scheduling."""
+"""Measure packet continuity on the stock or remapped native decoder clock."""
 
 from argparse import ArgumentParser
 from pathlib import Path
@@ -15,12 +15,14 @@ GRADES = ("light", "strong")
 COHORTS = ("original", "additional")
 
 
-def measure(pcm, cuts):
+def measure(pcm, cuts, midpoints=None):
+    if midpoints is None:
+        midpoints = [cut + DECODER_CHUNK_FRAMES * HOP // 2 for cut in cuts]
     results = {}
     for band in BANDS:
         near = envelope(pcm, band)
         _, on_clock = local_prominence(near, cuts)
-        _, between = local_prominence(near, [cut + DECODER_CHUNK_FRAMES * HOP // 2 for cut in cuts])
+        _, between = local_prominence(near, midpoints)
         results[f"{band[0]}-{band[1]}"] = {"boundaries": len(on_clock), "between": len(between),
                                            "median_boundary_db": float(np.median(on_clock)) if on_clock else None,
                                            "median_between_db": float(np.median(between)) if between else None}
@@ -28,9 +30,17 @@ def measure(pcm, cuts):
     return {"steps": [item["ratio_to_local_p99"] for item in steps], "bands": results}
 
 
+def actual_joins(pcm, cuts):
+    if not all(0 < left < right <= len(pcm) for left, right in zip(cuts, [*cuts[1:], len(pcm)])):
+        raise ValueError("Recorded packet offsets must advance inside the emitted native PCM")
+    midpoints = [(left + right) // 2 for left, right in zip(cuts, [*cuts[1:], len(pcm)])]
+    return measure(pcm, cuts, midpoints)
+
+
 def audit(args):
     read_pinned(args.root / "development-decision.json", args.decision_sha256)
     rows, sources = [], {}
+    mapped_packet_clock = False
     for cohort in COHORTS:
         folder = args.root / cohort
         score = folder / "held-verdict.json"
@@ -44,22 +54,30 @@ def audit(args):
             stock = pcm16(folder / "held" / f"{control['id']}.wav", control_path["sha256"])
             packet_boundaries(control["native_decoder_batches"], len(stock))
             cuts = list(range(DECODER_CHUNK_FRAMES * HOP, len(stock), DECODER_CHUNK_FRAMES * HOP))
-            stock_metrics = measure(stock, cuts)
+            recorded_cuts = control.get("vocoder_joins")
+            stock_metrics = measure(stock, cuts) if recorded_cuts is None else actual_joins(stock, recorded_cuts)
             for grade in GRADES:
                 selected = case["arms"][grade]
                 take = takes[selected["id"]]
-                if any(take[key] != control[key] for key in CLOCK_FIELDS):
-                    raise ValueError("Continuous residual evaluation must share the archived stock schedule")
+                source_clock = CLOCK_FIELDS if recorded_cuts is None else (
+                    key for key in CLOCK_FIELDS if key != "replay_samples")
+                if any(take[key] != control[key] for key in source_clock):
+                    raise ValueError("Continuity evaluation must share the archived Talker and E2 schedule")
                 changed = pcm16(folder / "held" / f"{take['id']}.wav", selected["sha256"])
-                if len(changed) != len(stock):
-                    raise ValueError("A same-clock grade changed its PCM duration")
+                if recorded_cuts is None:
+                    if len(changed) != len(stock):
+                        raise ValueError("A same-clock grade changed its PCM duration")
+                    metrics = measure(changed, cuts)
+                else:
+                    mapped_packet_clock = True
+                    metrics = actual_joins(changed, take["vocoder_joins"])
                 rows.append({"id": case["id"], "cohort": cohort, "grade": grade, "stock": stock_metrics,
-                             "candidate": measure(changed, cuts), "wav_sha256": selected["sha256"]})
+                             "candidate": metrics, "wav_sha256": selected["sha256"]})
     summary = {}
     for grade in GRADES:
         selected = [row for row in rows if row["grade"] == grade]
         steps = [[step for row in selected for step in row[arm]["steps"]] for arm in ("stock", "candidate")]
-        if not len(steps[0]) == len(steps[1]):
+        if not mapped_packet_clock and len(steps[0]) != len(steps[1]):
             raise ValueError("Different packet denominators in the compared arms")
         bands = {}
         for band in selected[0]["stock"]["bands"]:
@@ -68,10 +86,14 @@ def audit(args):
             contrasts = [[arm["median_boundary_db"] - arm["median_between_db"] for arm in pair] for pair in usable]
             bands[band] = {"measurable_cases": len(contrasts),
                            "median_clock_minus_between_db": np.median(contrasts, axis=0).tolist() if contrasts else None}
-        summary[grade] = {"cases": len(selected), "matched_packet_joins": len(steps[0]),
+        matched = ({"stock_candidate_packet_joins": list(map(len, steps))} if mapped_packet_clock
+                   else {"matched_packet_joins": len(steps[0])})
+        summary[grade] = {"cases": len(selected), **matched,
                           "stock_candidate_step_p95": [float(np.quantile(arm, .95)) if arm else None for arm in steps],
                           "low_band_prominence": bands}
-    write_json(args.out, {"scope": "Original-level PCM diagnostic on fixed 320 ms decoder joins and half-packet offsets",
+    scope = ("Original-level PCM diagnostic at recorded decoder joins and local packet midpoints" if mapped_packet_clock
+             else "Original-level PCM diagnostic on fixed 320 ms decoder joins and half-packet offsets")
+    write_json(args.out, {"scope": scope,
                           "decision_sha256": args.decision_sha256, "sources": sources, "summary": summary, "rows": rows})
 
 

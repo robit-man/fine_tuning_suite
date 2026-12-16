@@ -10,6 +10,7 @@ import torch
 from audit_opening_breath import digest, read_pinned, write_json
 from capture_strength_mels import replay_observed_mel
 from capture_native_word_mels import load_audited_engine
+from fit_graded_native_cadence import retime, timing_weights
 from fit_graded_residual_gain import GAIN_LIMIT, GRADES
 from fit_graded_source_controls import actuate
 from probe_graded_codec_residual import components, original, render
@@ -18,6 +19,7 @@ from training_suite.training.sophon_voice.latent_targets import _wav
 
 def replay(args):
     fitted = read_pinned(args.fit / "summary.json", args.fit_sha256)
+    cadence = fitted.get("cadence") if args.source_controls else None
     gains = None
     if not args.source_controls:
         conditions = args.fit / "residual-gains.safetensors"
@@ -49,6 +51,8 @@ def replay(args):
         gains = gains.cuda()
     scope = ("Calibrated pitch and source-noise controls on saved stock Talker frames" if args.source_controls
              else "Learned residual gain on saved stock Talker frames")
+    if cadence is not None:
+        scope = "Calibrated pitch, harmonic contrast and cadence on saved stock Talker frames"
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "cases": len(cases)})
     write_json(args.out / "source.json", dict(identity, scope=scope, gain_fit_sha256=args.fit_sha256,
@@ -66,9 +70,16 @@ def replay(args):
                 mel = replay_observed_mel(engine, core, stock, capture / f"{stock['id']}.wav", vocoder_batches=batches)
                 mel = torch.from_numpy(mel).cuda()[None]
                 controls = {"stock": (0., 0.), "zero": (0., 0.), **fitted["commands"][case["style"]]}
+                weight, speed = None, {}
+                if cadence is not None:
+                    weight = timing_weights(mel[0].float().cpu().numpy(), cadence["policy"])
+                    speed = cadence["commands"][case["style"]]
 
                 def render_arm(arm):
-                    return actuate(engine, core.hift, mel, batches, np.asarray(controls[arm]), fitted["policy"])[0]
+                    frames, schedule = mel, batches
+                    if arm in speed:
+                        frames, schedule = retime(mel, batches, weight, speed[arm])
+                    return actuate(engine, core.hift, frames, schedule, np.asarray(controls[arm]), fitted["policy"])
 
             else:
                 stock_pieces = components(core.m2, frames, stock["native_adapter_plans"])
@@ -81,21 +92,24 @@ def replay(args):
                 def render_arm(arm):
                     conditioning = [(codes + residual * arms[arm]).transpose(1, 2)
                                     for _, codes, residual in stock_pieces]
-                    return render(engine, core, stock, frames, conditioning)
+                    return render(engine, core, stock, frames, conditioning), None
 
             for arm in ("stock", "zero", *GRADES):
-                pcm = render_arm(arm)
+                pcm, joins = render_arm(arm)
                 if arm in ("stock", "zero") and pcm != archive:
                     raise ValueError(f"Residual replay changed reference {arm} PCM for {name}")
-                if render_arm(arm) != pcm:
+                if render_arm(arm) != (pcm, joins):
                     raise ValueError(f"Residual replay is nondeterministic for {name}-{arm}")
                 key = f"{name}-{arm}"
                 waveform = args.out / f"{key}.wav"
                 _wav(waveform, pcm)
                 (args.out / f"{key}.safetensors").hardlink_to(capture / f"{stock['id']}.safetensors")
                 checksum = digest(waveform)
-                rows.append(dict(stock, id=key, waveform_sha256=checksum, replay_sha256=checksum,
-                                 native_replay_exact=True))
+                row = dict(stock, id=key, waveform_sha256=checksum, replay_sha256=checksum, native_replay_exact=True)
+                if cadence is not None:
+                    row.update(replay_samples=len(pcm) // 2, audio_seconds=len(pcm) / 48000,
+                               cadence_amount=speed.get(arm, 0.), vocoder_joins=joins)
+                rows.append(row)
                 print(f"replay {len(rows)}/{len(expected)} {key} exact", flush=True)
             zeros.append({"id": name, "style": case["style"], "text": case["text"],
                           "zero_pcm_exact": rows[-4]["waveform_sha256"] == rows[-3]["waveform_sha256"],

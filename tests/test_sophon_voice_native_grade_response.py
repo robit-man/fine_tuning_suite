@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from fit_graded_lexical_rehearsal import contributing_code_mask
 from classify_grade_training_replay import CLOCK_FIELDS, choose_donor
 from fit_emitted_grade_calibration import FAMILIES, GRADES, fixed_support_endpoints, select_curve
-from fit_graded_order import human_endpoint_groups, strength_objective
+from fit_graded_order import GradeKnots, human_endpoint_groups, onset_excess, strength_objective
 from fit_grade_trajectory_replay import overstay_alignment
 from score_native_grade_response import compare
 from training_suite.training.sophon_voice.data import transcript_digest
@@ -148,3 +148,21 @@ def test_missing_proposal_cell_pays_loss_on_the_reference_support():
     row["arms"]["medium"] = recording(1.5)
     row["arms"]["high"] = recording(2., harmonicity=None)
     assert fixed_support_endpoints([row], POLICY, "low", "high") == pytest.approx([0., .25])
+def test_high_onset_fit_preserves_lower_knots_and_penalizes_only_excess_steps():
+    initial = torch.full((1, 3, 4), .1)
+    knots = GradeKnots(initial, high_only=True)
+    with torch.no_grad():
+        knots.coefficients.fill_(.5)
+        knots.basis.fill_(.5)
+    torch.testing.assert_close(knots(0, 0), initial[0, 0], rtol=0, atol=0)
+    torch.testing.assert_close(knots(0, 1), initial[0, 1], rtol=0, atol=0)
+    assert not torch.equal(knots(0, 2), initial[0, 2])
+
+    baseline = ([(1, 6)], torch.tensor([.02]))
+    normal = torch.tensor([0., .01, .03, .02, .01, 0.])
+    hot = torch.tensor([0., .01, .04, .02, .01, 0.], requires_grad=True)
+    assert onset_excess(normal, baseline).item() == 0.
+    loss = onset_excess(hot, baseline)
+    loss.backward()
+    assert loss.item() > 0.
+    assert hot.grad[2] > 0.

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1347,
+  "revision": 1349,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6004,6 +6004,18 @@
       "title": "Check fixed-denominator strength calibration on protected speech",
       "status": "failed",
       "note": "All 42 exact replays and original-level playback assets verified. Ordered steps fell from 10/21 to 8/21, both endpoint errors increased on 158 shared cells and five word checks added edits. High-grade sample-step P95 rose from 2.57 to 3.35. GPU 2 lease released."
+    },
+    {
+      "id": "parity-voice-high-onset-fit",
+      "title": "Train the strongest voice cue with native word-start protection",
+      "status": "done",
+      "note": "140 updates on 54 acoustic examples, 255 word-start windows and 16 lexical rehearsals. All 26 low and medium vectors stayed exact. Peak reserved 6,938 MiB on GPU 2. Broker verified release."
+    },
+    {
+      "id": "parity-voice-high-onset-held",
+      "title": "Verify high-strength word starts and speech on protected scripts",
+      "status": "failed",
+      "note": "All 42 native recordings replayed exactly and 35 matched the earlier guarded PCM. Ordering stayed at 10/21 across 154 shared cells, two high-grade CTC checks added edits, and high endpoint loss rose from 0.3186 to 0.3524. On 53 matched high-grade starts, the sample-step ratio P95 rose from 2.15 to 2.51. The original-level report passed browser verification after a report-only retry. GPU 2 was released."
     },
     {
       "id": "parity-native-e2-mel-listen-cues",

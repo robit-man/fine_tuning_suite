@@ -105,6 +105,7 @@ class Example:
     lags: torch.Tensor
     targets: torch.Tensor
     base: torch.Tensor
+    onsets: tuple | None = None
 
 
 def expected_rate(advance):
@@ -113,7 +114,7 @@ def expected_rate(advance):
 
 
 @torch.no_grad()
-def prepare(root, engine, core, pair, row, observation, targets):
+def prepare(root, engine, core, pair, row, observation, targets, *, measure_onsets=False):
     identifier = row["id"]
     stored = root / "capture" / f"{identifier}.safetensors"
     mel_file = root / "mels" / f"{identifier}.npy"
@@ -142,6 +143,7 @@ def prepare(root, engine, core, pair, row, observation, targets):
     code_slots = torch.arange(len(frames) * 4, device="cuda")
     source_frames = (code_slots[code_slots % 26 != 25][:count] // 4).repeat_interleave(2)
     masks, frame_masks, centers, lags, gold = [], [], [], [], []
+    starts = []
     for item in targets:
         original = torch.from_numpy(interior(item["native"], mel.shape[-1])).cuda()
         voiced = original & (f0 >= 55.)
@@ -155,6 +157,12 @@ def prepare(root, engine, core, pair, row, observation, targets):
         centers.append(point * 480 + 240)
         lags.append((24000. / f0[point]).round().clamp(1, 436).long())
         gold.append(item["targets"])
+        if measure_onsets and "ctc" in item["native"]:
+            span = item["native"]["ctc"]
+            lower = max(1, round(24000 * (span["start_s"] - .030)))
+            upper = min(waveform.numel(), round(24000 * min(span["start_s"] + .075, span["end_s"])))
+            if upper - lower >= 240:
+                starts.append((lower, upper))
     if not masks:
         return None
     masks, frame_masks = torch.stack(masks), torch.stack(frame_masks)
@@ -162,6 +170,9 @@ def prepare(root, engine, core, pair, row, observation, targets):
     samples = samples.clamp(436, waveform.numel() - 1)
     lags = torch.stack(lags)
     active = masks.any(dim=0)
+    differentiable = active.clone()
+    for lower, upper in starts:
+        differentiable[(lower - 1) // 480:(upper - 1) // 480 + 1] = True
     stream = engine.Render(core, "en").v2
     stream.use_graph = False
     mels = list(mel.split(stream.ch, dim=-1))
@@ -169,7 +180,7 @@ def prepare(root, engine, core, pair, row, observation, targets):
     eager = getattr(stream, "gen0_kvc", stream.gen)
     for index, chunk in enumerate(mu[None].split(stream.ch, dim=-1)):
         start = index * stream.ch
-        if active[max(0, start - 4):start + chunk.shape[-1] + 4].any():
+        if differentiable[max(0, start - 4):start + chunk.shape[-1] + 4].any():
             saved = copy(stream)
             saved.chunks = list(stream.chunks)
             expected_mel = differentiate_chunk(saved, chunk, recompute=False)
@@ -181,9 +192,14 @@ def prepare(root, engine, core, pair, row, observation, targets):
     baseline_waveform = render_with_excitation(core.hift, mel, hift_windows)
     base = torch.stack((masks @ pitch, periodicity(baseline_waveform, samples, lags),
                         frame_masks @ expected_rate(stock[1][:len(frames)])), dim=-1)
+    onsets = None
+    if starts:
+        native_steps = baseline_waveform.float().diff().abs()
+        peaks = torch.stack([native_steps[lower - 1:upper - 1].amax() for lower, upper in starts])
+        onsets = starts, peaks
     return Example(identifier, pair["style"], frames, memory, voice, clock, stock, logits.log_softmax(-1),
                    mels, streams, hift_windows, masks, frame_masks, active, samples, lags,
-                   torch.as_tensor(gold, device="cuda"), base)
+                   torch.as_tensor(gold, device="cuda"), base, onsets)
 
 
 def objective(engine, core, example, condition, grade):

@@ -26,14 +26,17 @@ from training_suite.training.sophon_voice.data import transcript_digest
 class GradeKnots(nn.Module):
     """Share a trainable correction basis across style directions and strengths."""
 
-    def __init__(self, initial, rank=12):
+    def __init__(self, initial, rank=12, *, high_only=False):
         super().__init__()
         self.register_buffer("initial", initial)
+        self.high_only = high_only
         self.coefficients = nn.Parameter(torch.zeros(*initial.shape[:2], rank, device=initial.device))
         self.basis = nn.Parameter(torch.empty(rank, initial.shape[-1], device=initial.device))
         nn.init.normal_(self.basis, std=.35)
 
     def forward(self, index, knot):
+        if self.high_only and knot < 2:
+            return self.initial[index, knot]
         return self.initial[index, knot] + .12 * (self.coefficients[index, knot] @ self.basis).tanh()
 
     def condition(self, index, blend, amplitude):
@@ -107,7 +110,17 @@ def load_human_endpoints(args, script_path, scripts):
     return root, groups, (native, observations, source["seed"], {key: index for index, key in enumerate(native)}), source
 
 
-def delivery_shift(engine, core, sample, condition):
+def onset_excess(audio, reference):
+    windows, baseline = reference
+    steps = audio.float().diff().abs()
+    peaks = torch.stack([steps[lower - 1:upper - 1].amax() for lower, upper in windows])
+    # Fixed stock peaks leave a margin for native consonants and prevent changing the normalization.
+    allowed = (1.15 * baseline).clamp_min(.015)
+    excess = F.relu(peaks - allowed) / baseline.clamp_min(.03)
+    return F.smooth_l1_loss(excess, torch.zeros_like(excess), beta=.25)
+
+
+def delivery_shift(engine, core, sample, condition, *, guard_onsets=False):
     voice = condition if sample.voice is None else sample.voice + condition
     predicted, advance, stop = predicted_frames(
         engine, core, sample.frames, sample.memory, sample.clock, voice, training=True
@@ -128,7 +141,10 @@ def delivery_shift(engine, core, sample, condition):
     lexical = F.kl_div(logits.log_softmax(-1), sample.code_reference, reduction="batchmean", log_target=True)
     preserved = F.smooth_l1_loss(mel[..., ~sample.centers], torch.cat(sample.mels, dim=-1)[..., ~sample.centers])
     timing = F.smooth_l1_loss(advance, native_advance) + F.smooth_l1_loss(stop, native_stop)
-    return measurements - sample.base, lexical + .3 * preserved + .12 * timing
+    protection = lexical + .3 * preserved + .12 * timing
+    if guard_onsets and sample.onsets is not None:
+        protection = protection + onset_excess(audio, sample.onsets)
+    return measurements - sample.base, protection
 
 
 def strength_objective(shifts, endpoints, registered_steps):
@@ -162,17 +178,21 @@ def acoustic_backward(engine, core, sample, control, index, steps, weight):
     loss, order = strength_objective(projections, sample.targets, steps)
     (coefficients,) = torch.autograd.grad(loss * weight, projections)
     guard = 0.
-    for level in range(3):
+    levels = (2,) if control.high_only else (0, 1, 2)
+    for level in levels:
         condition = control(index, level)
-        replay, preservation = delivery_shift(engine, core, sample, condition)
+        replay, preservation = delivery_shift(engine, core, sample, condition, guard_onsets=control.high_only)
         torch.testing.assert_close(replay.detach(), snapshot[level].detach(), rtol=2e-4, atol=3e-5)
-        (torch.sum(coefficients[level] * replay) + weight * preservation / 3
-         + .25 * condition.square().mean()).backward()
-        guard += float(preservation.detach()) / 3
+        anchor = control.initial[index, level] if control.high_only else 0.
+        (torch.sum(coefficients[level] * replay) + weight * preservation / len(levels)
+         + .25 * (condition - anchor).square().mean()).backward()
+        guard += float(preservation.detach()) / len(levels)
     return float(loss.detach()) + guard, None if order is None else order.detach().tolist()
 
 
 def run(args):
+    if args.protect_high_onsets and (not args.follow_up or args.human_endpoints):
+        raise ValueError("High-grade onset protection requires a pinned graded follow-up checkpoint")
     registration = read_pinned(args.response / "graded-lexical-rehearsal-registration.json", args.lexical_sha256)
     recipe = read_pinned(args.previous / "ordinal-anchor-registration.json", args.order_sha256)
     if recipe["lexical_rehearsal_registration_sha256"] != args.lexical_sha256:
@@ -240,7 +260,7 @@ def run(args):
     engine, core = load_audited_engine(args, identity)
     core.hift.f0_predictor.to(torch.float64)
     torch.manual_seed(20261216)
-    control = GradeKnots(initial.cuda())
+    control = GradeKnots(initial.cuda(), high_only=args.protect_high_onsets)
     original_control = SimpleNamespace(parent=reference.cuda())
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
@@ -249,6 +269,8 @@ def run(args):
         for item in inputs:
             if item["script"] not in permitted:
                 raise ValueError("A protected script entered lexical rehearsal")
+            if args.protect_high_onsets and plan["arms"][item["condition"]]["strong_fraction"] <= .5:
+                continue
             example = generated_example(args, engine, core, original_control, styles, plan, archived, native,
                                         item, name == "code")
             rehearsal.append((name, example))
@@ -269,12 +291,16 @@ def run(args):
             assets[root] = rows, mel_rows, capture_source["seed"], indices
         rows, mel_rows, seed, indices = assets[root]
         torch.manual_seed(seed + indices[identifier])
-        prepared = prepare(root, engine, core, {"style": style}, rows[identifier], mel_rows[identifier], targets)
+        prepared = prepare(root, engine, core, {"style": style}, rows[identifier], mel_rows[identifier], targets,
+                           measure_onsets=args.protect_high_onsets)
         if prepared is not None:
             acoustic.append((lane, prepared))
         print(f"prepare {position}/{len(examples)} {lane} {identifier} {style} "
               f"words={0 if prepared is None else len(prepared.targets)}", flush=True)
     steps = {key: torch.as_tensor(value, dtype=torch.float32, device="cuda") for key, value in order.items()}
+    onset_windows = sum(len(row.onsets[0]) for _, row in acoustic if row.onsets is not None)
+    if args.protect_high_onsets and onset_windows == 0:
+        raise ValueError("No verified word-start windows entered the fit")
     schedule = acoustic + rehearsal
     strengths = Counter((lane, row.style) for lane, row in schedule)
     optimizer = torch.optim.AdamW(control.parameters(), lr=.006, foreach=False)
@@ -303,7 +329,11 @@ def run(args):
                 identifier = sample.key
                 condition = control.condition(index, *sample.setting)
                 term, measure = lexical_loss(engine, core, sample, condition)
-                (term * weight + .25 * condition.square().mean()).backward()
+                anchor = 0.
+                if args.protect_high_onsets:
+                    blend, amplitude = sample.setting
+                    anchor = amplitude * torch.lerp(control.initial[index, 1], control.initial[index, 2], 2 * blend - 1)
+                (term * weight + .25 * (condition - anchor).square().mean()).backward()
                 loss, measured = float(term.detach()), float(measure)
             norm = torch.nn.utils.clip_grad_norm_(control.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
@@ -324,6 +354,9 @@ def run(args):
             lane == "acoustic" and (row.identifier, row.style) in order for lane, row in acoustic
         ), "retained_rehearsals": len(rehearsal), "peak_mib": torch.cuda.max_memory_reserved() / 1024 ** 2,
         "follow_up_sha256": follow_up_pin,
+        **({"high_onset_protection": {"windows": onset_windows, "lower_knots_fixed": True,
+                                     "peak_margin": 1.15, "minimum_peak": .015}}
+           if args.protect_high_onsets else {}),
         "human_endpoint_binding": None if not args.human_endpoints else {
             "labels_sha256": args.human_endpoints[1], "mels_sha256": args.human_endpoints[2],
             "registered_words": sum(map(len, human_groups.values())),
@@ -341,5 +374,6 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--follow-up", nargs=2, metavar=("SUMMARY", "SHA256"))
+    parser.add_argument("--protect-high-onsets", action="store_true")
     parser.add_argument("--human-endpoints", nargs=4, metavar=("ROOT", "LABEL_SHA256", "MEL_SHA256", "PROVIDER_PANEL"))
     run(parser.parse_args())

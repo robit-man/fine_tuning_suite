@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1500,
+  "revision": 1501,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5098,7 +5098,14 @@
       "title": "Fit the correction with causal detection held fixed",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Keep the initialized detector fixed through original HiFT waveform training. Preserve support while fitting pulse reduction, fixed PCM joins and short-word timing on the optimizer split. Qualify at the registered gains before opening held speech."
+      "note": "Warm-start from the calibrated component pairing and keep its detector byte-identical. Fit 270 updates on original HiFT training PCM with the same signed phase targets and stronger fixed-join and word-timing weights."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-frozen-detector-calibration",
+      "title": "Calibrate the correction trained with a fixed detector",
+      "status": "planned",
+      "estimate_minutes": 2,
+      "note": "Render and score three gains on 15 registered calibration scripts. Apply both original word clocks and the unchanged timing, pulse, cue-level and fixed PCM join gates."
     },
     {
       "id": "parity-eleven-delivery-labels",

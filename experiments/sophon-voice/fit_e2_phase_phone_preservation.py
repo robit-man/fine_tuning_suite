@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 from random import Random
+from shutil import copyfile
 
 import torch
 from safetensors.torch import load_file, save_file
@@ -22,7 +23,7 @@ from fit_e2_packet_residual import (
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
 from native_emitted_join_loss import JoinGuard, emitted_join_cost, emitted_joins, prepare_join_guard
-from native_e2_localization import load_localized
+from native_e2_localization import LocalizedResidual, load_localized
 from native_hift_replay import pcm16_bytes
 from native_hift_source import prepare_native_source, render_native_source
 from native_phone_supervision import (
@@ -278,7 +279,8 @@ def training_gains(policy):
 
 
 def fit_waveform(model, engine, hift, phones, groups, policy, out):
-    optimizer = torch.optim.AdamW(model.parameters(), lr=policy["wave_lr"])
+    trainable = tuple(parameter for parameter in model.parameters() if parameter.requires_grad)
+    optimizer = torch.optim.AdamW(trainable, lr=policy["wave_lr"])
     random = Random(policy["seed"])
     takes = sum(len(group) for group in groups.values())
     total = policy["wave_epochs"] * takes
@@ -310,7 +312,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             worst_word = word_error(pcm, example.stock, take.intervals, policy["worst_words"])
             phonetic = all_frames + tail + aligned
             if step == 0:
-                gradient = torch.autograd.grad(phonetic, tuple(model.parameters()), retain_graph=True)
+                gradient = torch.autograd.grad(phonetic, trainable, retain_graph=True)
                 norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
                 if not 0. < norm < float("inf"):
                     raise ValueError("Phone loss must send a finite nonzero gradient through native-excitation PCM")
@@ -337,7 +339,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             if take.joins is not None:
                 join_loss = emitted_join_cost(pcm, take.joins)
                 if join_proof is None and float(join_loss.detach()) > 0.:
-                    gradient = torch.autograd.grad(join_loss, tuple(model.parameters()), retain_graph=True)
+                    gradient = torch.autograd.grad(join_loss, trainable, retain_graph=True)
                     norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
                     if not 0. < norm < float("inf"):
                         raise ValueError("The emitted-join loss must reach trainable weights through native PCM")
@@ -350,7 +352,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             if take.timing is not None:
                 timing_loss = phone_timing_cost(phone_probs, take.timing)
                 if timing_proof is None:
-                    gradient = torch.autograd.grad(timing_loss, tuple(model.parameters()), retain_graph=True)
+                    gradient = torch.autograd.grad(timing_loss, trainable, retain_graph=True)
                     norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
                     if not 0. < norm < float("inf"):
                         raise ValueError("Word timing supervision must reach the native waveform correction")
@@ -364,7 +366,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                 extra_loss = extra_phone_cost(phone_probs, take.phones, take.blank_frames, phones.config.pad_token_id,
                                               policy["phone_tail_fraction"])
                 if blank_proof is None and float(extra_loss.detach()) > 0.:
-                    gradient = torch.autograd.grad(extra_loss, tuple(model.parameters()), retain_graph=True)
+                    gradient = torch.autograd.grad(extra_loss, trainable, retain_graph=True)
                     norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
                     if not 0. < norm < float("inf"):
                         raise ValueError("Stock blank preservation must reach the native waveform correction")
@@ -378,7 +380,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
                 adjustment = (corrected[0, :BANDS] - example.mel[0, :BANDS]) / strength
                 phase_loss = phase_retention_cost(adjustment, take.phase)
                 if phase_proof is None and take.phase.learn.any():
-                    gradient = torch.autograd.grad(phase_loss, tuple(model.parameters()), retain_graph=True)
+                    gradient = torch.autograd.grad(phase_loss, trainable, retain_graph=True)
                     norm = sum(float(value.detach().square().sum()) for value in gradient) ** .5
                     if not 0. < norm < float("inf"):
                         raise ValueError("The paired phase target must reach the waveform correction")
@@ -390,7 +392,7 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite phase and phonetic waveform objective")
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
+            torch.nn.utils.clip_grad_norm_(trainable, 1., error_if_nonfinite=True)
             optimizer.step()
             step += 1
             counts[strength] += 1
@@ -459,15 +461,30 @@ def load_phase_phone_fit(root, receipt):
     return model
 
 
+def frozen_phase_checkpoint(args):
+    receipt = read_pinned(args.initial_fit, args.initial_fit_sha256)
+    fields = ("target_sha256", "origin_sha256", "phones_sha256", "fitting_inventory_sha256", "phase_plan_sha256")
+    if any(receipt.get(key) != getattr(args, key) for key in fields) or not receipt.get("localization"):
+        raise ValueError("Freeze a verified detector and correction fitted on the same native speech and targets")
+    model = load_phase_phone_fit(args.initial_fit.parent, receipt).train()
+    model.readout.eval().requires_grad_(False)
+    return model, receipt
+
+
 def run(args):
     policy = read_pinned(args.policy, args.policy_sha256)
     support_weight = policy.get("phase_support_weight", 0.)
+    frozen_support = policy.get("freeze_phase_support", False)
     if support_weight and (not isfinite(support_weight) or support_weight <= 0.
             or not policy.get("phase_retention_weight", 0.)
             or not isfinite(policy["phase_support_positive_weight"]) or policy["phase_support_positive_weight"] <= 0.):
         raise ValueError("Use finite positive support weights with verified phase targets")
+    if frozen_support and (support_weight or not policy.get("phase_retention_weight", 0.)):
+        raise ValueError("Use the verified phase targets and omit the detector loss when the detector is frozen")
     if not args.resume_calibration and bool(args.support_summary) != bool(support_weight):
         raise ValueError("Joint localization requires a pinned readout seed and a support objective")
+    if not args.resume_calibration and bool(args.initial_fit) != bool(frozen_support):
+        raise ValueError("A frozen detector fit requires a pinned localized initial checkpoint")
     paired = read_pinned(args.origin / "context/summary.json", args.origin_sha256)
     original, target = records(args.root, args.target_sha256, ("optimize",))
     calibration, _ = records(args.root, args.target_sha256, ("calibration",))
@@ -492,7 +509,9 @@ def run(args):
             raise ValueError("Calibration fitting inventory must match the sealed checkpoint")
         if args.phase_plan is not None and prior.get("phase_plan_sha256") != args.phase_plan_sha256:
             raise ValueError("Calibration phase targets must match the sealed checkpoint")
-        if bool(prior.get("localization")) != bool(support_weight):
+        localization = prior.get("localization") or {}
+        if (bool(localization) != bool(support_weight or frozen_support)
+                or bool(localization.get("frozen")) != bool(frozen_support)):
             raise ValueError("Calibration must preserve the sealed phase localization")
         model = load_phase_phone_fit(args.out, prior)
         if args.calibration_strength is not None:
@@ -503,7 +522,11 @@ def run(args):
     args.out.mkdir(mode=0o700)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
     teachers = seed_examples(args.root, args.origin, paired, original, policy)
-    if args.seed_summary:
+    initial = None
+    if frozen_support:
+        model, initial = frozen_phase_checkpoint(args)
+        model.to(engine.dev)
+    elif args.seed_summary:
         seed = read_pinned(args.seed_summary, args.seed_summary_sha256)
         if (seed["target_sha256"] != args.target_sha256 or seed["origin_sha256"] != args.origin_sha256
                 or not seed["summary"]["teacher_transfer"]):
@@ -529,17 +552,30 @@ def run(args):
         model, engine, core.hift, phones, groups, policy, args.out)
     localization = None
     correction = model
-    if support_proof is not None:
+    if isinstance(model, LocalizedResidual):
         correction = model.correction
         support_path = args.out / "phase-support.safetensors"
-        save_file({key: tensor.detach().cpu() for key, tensor in model.readout.state_dict().items()}, support_path)
+        support_state = {key: tensor.detach().cpu() for key, tensor in model.readout.state_dict().items()}
+        if initial is not None:
+            frozen = initial["localization"]
+            source_path = verified_file(args.initial_fit.parent, support_path.name, frozen["weights_sha256"])
+            source_state = load_file(source_path)
+            if any(not torch.equal(value, source_state[key]) for key, value in support_state.items()):
+                raise ValueError("The frozen detector changed during waveform training")
+            copyfile(source_path, support_path)
+            support_seed_sha256 = frozen["seed_summary_sha256"]
+        else:
+            save_file(support_state, support_path)
+            support_seed_sha256 = args.support_summary_sha256
         localization = {"weights_sha256": digest(support_path), "context_frames": model.support_context,
-                        "gradient_sha256": digest(support_proof), "seed_summary_sha256": args.support_summary_sha256}
+                        "gradient_sha256": digest(support_proof) if support_proof else None,
+                        "seed_summary_sha256": support_seed_sha256, "frozen": frozen_support}
     path = args.out / "phase-phone.safetensors"
     save_file({key: tensor.detach().cpu() for key, tensor in correction.state_dict().items()}, path)
     write_json(args.out / "fit.json", {"scope": "Causal E2 phase consistency with original-waveform phones",
                "policy_sha256": args.policy_sha256, "origin_sha256": args.origin_sha256,
-               "seed_summary_sha256": args.seed_summary_sha256,
+               "seed_summary_sha256": initial["seed_summary_sha256"] if initial else args.seed_summary_sha256,
+               "initial_fit_sha256": args.initial_fit_sha256,
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
                "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
                "fitting_inventory_sha256": args.fitting_inventory_sha256,
@@ -572,6 +608,8 @@ if __name__ == "__main__":
     parser.add_argument("--phase-plan-sha256")
     parser.add_argument("--support-summary", type=Path)
     parser.add_argument("--support-summary-sha256")
+    parser.add_argument("--initial-fit", type=Path)
+    parser.add_argument("--initial-fit-sha256")
     args = parser.parse_args()
     if bool(args.seed_summary) != bool(args.seed_summary_sha256):
         parser.error("Provide --seed-summary and its pinned SHA-256 together")
@@ -581,6 +619,10 @@ if __name__ == "__main__":
         parser.error("Provide --phase-plan and its pinned SHA-256 together")
     if bool(args.support_summary) != bool(args.support_summary_sha256):
         parser.error("Provide --support-summary and its pinned SHA-256 together")
+    if bool(args.initial_fit) != bool(args.initial_fit_sha256):
+        parser.error("Provide --initial-fit and its pinned SHA-256 together")
+    if args.initial_fit and (args.seed_summary or args.support_summary or args.resume_calibration):
+        parser.error("Use the initial localized checkpoint as the only fit initializer")
     if args.calibration_strength is not None and (not args.resume_calibration
             or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
         parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")

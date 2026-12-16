@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
+from safetensors.torch import save_file
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
@@ -304,6 +305,35 @@ def test_localized_residual_replays_causal_history_and_preserves_zero_gain():
     assert not torch.equal(replay[:, :8], mel[:, :8])
     replay[:, :8].sum().backward()
     assert support.layers[0].weight.grad.abs().sum() > 0
+
+
+def test_frozen_phase_initializer_updates_only_the_verified_correction(tmp_path):
+    torch.manual_seed(33)
+    shape = (1, 82, 1)
+    correction = MelResidual(torch.zeros(shape), torch.ones(shape), torch.ones(shape), torch.full(shape, .2))
+    support = SupportReadout(torch.zeros(82 * 16), torch.ones(82 * 16))
+    correction_path = tmp_path / "phase-phone.safetensors"
+    support_path = tmp_path / "phase-support.safetensors"
+    save_file(correction.state_dict(), correction_path)
+    save_file(support.state_dict(), support_path)
+    evidence = {f"{name}_sha256": name for name in ("target", "origin", "phones", "fitting_inventory", "phase_plan")}
+    initial_fit = tmp_path / "fit.json"
+    initial_fit.write_text(json.dumps({**evidence, "model_sha256": digest(correction_path),
+                                       "localization": {"weights_sha256": digest(support_path), "context_frames": 16}}))
+    args = SimpleNamespace(initial_fit=initial_fit, initial_fit_sha256=digest(initial_fit), **evidence)
+    model, _ = phase_phone.frozen_phase_checkpoint(args)
+    trainable = tuple(parameter for parameter in model.parameters() if parameter.requires_grad)
+    optimizer = torch.optim.AdamW(trainable, lr=.01)
+    mel = torch.randn(1, 80, 41)
+    before = apply_residual(model, mel, 1.).detach()
+    apply_residual(model, mel, 1.)[:, :8].square().mean().backward()
+    optimizer.step()
+    assert all(parameter.grad is None for parameter in model.readout.parameters())
+    assert all(torch.equal(value, support.state_dict()[key]) for key, value in model.readout.state_dict().items())
+    assert not torch.equal(before[:, :8], apply_residual(model, mel, 1.)[:, :8])
+    args.phase_plan_sha256 = "different"
+    with pytest.raises(ValueError, match="same native speech and targets"):
+        phase_phone.frozen_phase_checkpoint(args)
 
 
 def test_word_edge_guard_spans_both_clock_estimates():

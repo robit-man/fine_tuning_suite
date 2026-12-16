@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1400,
+  "revision": 1401,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6388,7 +6388,22 @@
       "id": "parity-voice-laughter-e2-pitch-preservation",
       "title": "Protect pitch during the E2 pulse correction",
       "status": "planned",
-      "note": "Target native HiFT pitch around independently timed speech as a separate objective. Test the clock and gradients on the registered optimizer inputs, then calibrate with the model's own excitation. Keep the 30 sealed scripts outside training and selection."
+      "estimate_minutes": 8,
+      "note": "Train 120 updates on 90 original recordings. Supervise native pitch and voicing around independently timed words. Keep the previously registered held scripts outside optimization."
+    },
+    {
+      "id": "parity-voice-laughter-e2-pitch-preservation-calibration",
+      "title": "Calibrate the pitch-preserving pulse correction",
+      "status": "planned",
+      "estimate_minutes": 3,
+      "note": "Compare two locked strengths on the same 15 calibration scripts through native scheduled HiFT. Use the original speech, cue, timing, and pulse thresholds."
+    },
+    {
+      "id": "parity-voice-laughter-e2-pitch-preservation-held",
+      "title": "Qualify pitch preservation on new held speech",
+      "status": "planned",
+      "estimate_minutes": 7,
+      "note": "Reuse the 30 registered scripts that remained sealed after the source-loss fit. Open only if the pitch correction passes calibration."
     },
     {
       "id": "parity-native-e2-mel-combined",

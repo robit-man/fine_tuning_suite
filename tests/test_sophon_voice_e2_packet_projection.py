@@ -13,7 +13,7 @@ from fit_e2_native_waveform_projection import onset_error, optimizer_epoch, prep
 from fit_e2_packet_projection import fold_regression
 from fit_word_laugh_spectrum import HOP
 from native_hift_replay import DecodeWindow
-from native_hift_source import excitation_terms
+from native_hift_source import excitation_terms, protected_pitch_error, protected_pitch_weights
 from replay_e2_packet_projection import install_projection
 
 
@@ -132,6 +132,21 @@ def test_source_guard_uses_protected_pcm_positions_after_skipping_overlap():
     expected[1, :, 2 * HOP + 10:2 * HOP + 35] = True
     assert estimate.grad.isfinite().all()
     assert torch.equal(estimate.grad != 0, expected)
+
+
+def test_pitch_guard_respects_emitted_frame_fractions_and_unvoiced_threshold():
+    window = DecodeWindow(1, 4, torch.empty(1, 1, 3 * HOP), False, ((0, HOP // 2, 2 * HOP),))
+    protected = torch.ones(4 * HOP, dtype=torch.bool)
+    weights = protected_pitch_weights(window, protected)
+    torch.testing.assert_close(weights, torch.tensor([[HOP / 2, HOP, HOP / 2]]))
+
+    original = torch.tensor([[100., 4., 2.]])
+    assert protected_pitch_error(original, original, weights, 10.).item() == 0.
+    estimate = torch.tensor([[105., 13., 8.]], requires_grad=True)
+    error = protected_pitch_error(estimate, original, weights, 10.) / weights.sum()
+    error.backward()
+    torch.testing.assert_close(error, torch.tensor(.215))
+    torch.testing.assert_close(estimate.grad, torch.tensor([[.05, .06, 0.]]))
 
 
 def test_edge_projection_applies_only_at_the_trailing_frames_of_full_packets():

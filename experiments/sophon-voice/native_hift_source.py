@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import torch
+from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 from fit_word_laugh_spectrum import HOP
@@ -32,7 +33,36 @@ def excitation_terms(window, actual, protected):
     return terms
 
 
-def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None):
+def protected_pitch_weights(window, protected):
+    """Weight native pitch frames by the protected samples they actually emit."""
+    frames = window.stop - window.start
+    weights = []
+    for _, skip, length in window.slices:
+        if length == 0:
+            weights.append(torch.zeros(frames, device=protected.device))
+            continue
+        end = skip + length
+        offset = window.start * HOP
+        if end > frames * HOP or offset + end > protected.numel():
+            raise ValueError("Protected pitch must use the native PCM sample clock")
+        emitted = protected[offset + skip:offset + end]
+        selected = F.pad(emitted, (skip, frames * HOP - end))
+        weights.append(selected.reshape(frames, HOP).sum(dim=-1, dtype=torch.float32))
+    return torch.stack(weights)
+
+
+def protected_pitch_error(actual, original, weights, voiced_threshold):
+    """Match voiced pitch and retain the native unvoiced side of the threshold."""
+    if actual.shape != original.shape or actual.shape != weights.shape:
+        raise ValueError("Pitch targets must align with the original native frames")
+    deviation = torch.where(
+        original > voiced_threshold, actual - original, (actual - voiced_threshold).clamp_min(0),
+    )
+    penalty = F.smooth_l1_loss(deviation / 5., torch.zeros_like(deviation), reduction="none")
+    return (penalty * weights).sum()
+
+
+def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None, observe_pitch=None):
     """Replay recorded window geometry with regenerated source and carried phase.
 
     The native inference wrapper disables autograd. Use its original predictor,
@@ -55,6 +85,8 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
             pitch = predictor(x.to(torch.float64), finalize=window.final).to(x)
             if pitch.shape[-1] != window.stop - window.start:
                 raise ValueError("Own-source pitch must use the original HiFT frame geometry")
+            if observe_pitch is not None:
+                observe_pitch(window, pitch)
             pitch_samples = hift.f0_upsamp(pitch[:, None]).transpose(1, 2)
             plans = [hift_abs.plan(render, window.start) for _ in window.slices]
             sine._abs = plans

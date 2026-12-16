@@ -120,11 +120,7 @@ def protected_error(audio, stock, weights):
     return (ratio + 1e-8).sqrt() - 1e-4
 
 
-def objective(hift, model, example, policy):
-    # Use the full sequence for gradient sharing. Replay later checks causal
-    # prefix equivalence through the actual packet path.
-    mel = apply_residual(model, example.mel, 1.)
-    audio = render_with_excitation(hift, mel, example.windows, recompute=True)
+def waveform_objective(audio, example, policy):
     error = protected_error(audio, example.stock, example.lex_weights)
     if example.projector is None:
         return policy["pcm_weight"] * error, error.detach(), None
@@ -139,6 +135,14 @@ def objective(hift, model, example, policy):
     loss = (penalty + policy["pcm_weight"] * error + policy["cue_energy_weight"] * cue_loudness
             + policy["upper_envelope_weight"] * cue_envelope)
     return loss, error.detach(), measured.detach()
+
+
+def objective(hift, model, example, policy):
+    # Use the full sequence for gradient sharing. Replay later checks causal
+    # prefix equivalence through the actual packet path.
+    mel = apply_residual(model, example.mel, 1.)
+    audio = render_with_excitation(hift, mel, example.windows, recompute=True)
+    return waveform_objective(audio, example, policy)
 
 
 def records(root, target_pin, roles):

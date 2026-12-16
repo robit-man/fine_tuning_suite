@@ -1,0 +1,231 @@
+"""Fit native E2 projection weights through stock-excitation HiFT and timed words."""
+
+from argparse import ArgumentParser
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from random import Random
+
+from safetensors.torch import load_file, save_file
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
+
+from audit_opening_breath import digest, read_pinned, write_json
+from capture_native_word_mels import load_audited_engine
+from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
+from fit_paired_whisper_mel import verified_file
+from native_hift_replay import render_with_excitation
+from render_e2_packet_lookahead import projected_features
+from score_e2_packet_lookahead import SAMPLE_RATE, bounds
+
+
+class ProjectionCorrection(nn.Module):
+    """Train an update that folds into the original linear velocity projection."""
+
+    def __init__(self, original, delta, strength):
+        super().__init__()
+        self.original = original.requires_grad_(False)
+        self.weight_delta = nn.Parameter(delta["weight_delta"] * strength)
+        self.bias_delta = nn.Parameter(delta["bias_delta"] * strength)
+
+    def forward(self, inputs):
+        original = self.original(inputs)
+        correction = F.linear(inputs, self.weight_delta, self.bias_delta)
+        bands = correction.shape[-1]
+        return torch.cat((original[..., :bands] + correction, original[..., bands:]), dim=-1)
+
+
+def native_mels(engine, core, language, features, *, gradient):
+    """Differentiate the current E2 solve with the actual prior state held by value."""
+    import e2v2_kvc as kvc
+    import e2v2_stream as original
+
+    original._PS.clear()
+    kvc._PKV.clear()
+    with torch.no_grad():
+        stream = engine.Render(core, language).v2
+    if stream.ch != 16 or stream.nt != 2 or stream.cfg != 0:
+        raise ValueError("Expected the original 16-frame, two-step E2 route")
+    output = []
+    for block in features.split(stream.ch, dim=-1):
+        state = kvc.start(stream, block)
+        for step in range(stream.nt):
+            signal, mu, cond, spk, cache, count = kvc.inputs(stream, state, step)
+            time = stream.ts[step:step + 1]
+            frames = state["L"]
+
+            def velocity(x, condition, mask, speaker, prior, time=time, frames=frames, count=count):
+                return kvc.est_new(stream.est, x, condition, mask, speaker, time, frames, prior, count)
+
+            inputs = signal, mu, cond, spk, cache
+            move, keys = checkpoint(velocity, *inputs, use_reentrant=False) if gradient else velocity(*inputs)
+            delta_time = stream.ts[step + 1] - stream.ts[step]
+            state["x"] = state["x"] + delta_time * move
+            state["states"].append(state["x"])
+            state["states"].kv.append(keys.detach())
+        # Keep the actual updated history for the next block and bound its backward graph.
+        state["states"][:] = [value.detach() for value in state["states"]]
+        output.append(kvc.finish(stream, state))
+    return torch.cat(output, dim=-1)
+
+
+def word_intervals(anchors, size, margin):
+    result = []
+    for word in anchors.values():
+        a, b = (bounds(word, clock) for clock in ("ctc", "whisper"))
+        left = max(0, round((min(a[0], b[0]) - margin) * SAMPLE_RATE))
+        right = min(size, round((max(a[1], b[1]) + margin) * SAMPLE_RATE))
+        if left < right:
+            result.append((left, right))
+    return result
+
+
+def word_error(audio, stock, intervals, peaks):
+    if not intervals.numel():
+        return audio.sum() * 0
+    def region_sum(values):
+        cumulative = F.pad(values.cumsum(dim=0), (1, 0))
+        return (cumulative[intervals[:, 1]] - cumulative[intervals[:, 0]]).clamp_min(0)
+    ratio = region_sum((audio - stock).square()) / region_sum(stock.square()).clamp_min(1e-6)
+    errors = (ratio + 1e-8).sqrt() - 1e-4
+    return errors.topk(min(peaks, len(intervals))).values.mean()
+
+
+@dataclass
+class GuardedTake:
+    example: Example
+    conditioning: torch.Tensor
+    eager_stock: torch.Tensor
+    intervals: torch.Tensor
+    language: str
+
+
+@torch.no_grad()
+def prepare_take(engine, core, source, row, native, item, anchors, policy):
+    original = source / "render" / f'{row["id"]}.wav'
+    if (native["waveform_sha256"] != row["waveform_sha256"]
+            or digest(original.with_suffix(".safetensors")) != native["latent_sha256"]):
+        raise ValueError("The guarded decoder target must bind the exact original Talker frames")
+    conditioning = projected_features(engine, core, original, native)
+    example = make_example(engine, core.hift, row, item, anchors, source, policy)
+    baseline = native_mels(engine, core, native["language"], conditioning, gradient=False)
+    if tuple(baseline.shape) != tuple(example.mel.shape):
+        raise ValueError("The differentiable E2 path must use the exact original frame count")
+    intervals = torch.tensor(word_intervals(anchors, len(example.stock), policy["word_margin_s"]),
+                             dtype=torch.long, device=engine.dev).reshape(-1, 2)
+    example.evidence["complete_word_guards"] = len(intervals)
+    example.evidence["eager_stock_mel_difference"] = float((baseline - example.mel).abs().mean())
+    return GuardedTake(example, conditioning, baseline, intervals, native["language"])
+
+
+def run(args):
+    policy = read_pinned(args.policy, args.policy_sha256)
+    previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
+    seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
+    selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
+    calibration_run = read_pinned(args.seed_calibration, selection["render_sha256"])
+    if (not selection["eligible"] or calibration_run["fit_sha256"] != args.seed_fit_sha256
+            or calibration_run["hift_excitation"] != "exact-stock"):
+        raise ValueError("Warm start requires the passed development projection under stock excitation")
+    arm, = [row for row in calibration_run["residual_arms"] if row["id"] == selection["candidate"]]
+    archive, older = records(args.previous, previous["target_sha256"], ("optimize",))
+    development, target = records(args.root, args.target_sha256, ("optimize", "calibration"))
+    active = [row for row in development if row[1]["partition"] == "optimize"]
+    calibration = [row[0]["id"] for row in development if row[1]["partition"] == "calibration"]
+    unique = {row[1]["text"].casefold() for row in archive + development}
+    if len(unique) != len(archive) + len(development) or not calibration:
+        raise ValueError("Keep development roles and transcripts disjoint")
+    identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
+    past_identity = read_pinned(args.previous / "render/source.json", older["source_sha256"])
+    if any(identity[key] != past_identity[key] for key in ("voice_sha256", "audit_sha256", "upstream_commit")):
+        raise ValueError("Use the same original decoder and conditioning voice for both fitting cohorts")
+    engine, core = load_audited_engine(args, identity)
+    core.dec.eval().requires_grad_(False)
+    core.hift.eval().requires_grad_(False)
+    args.out.mkdir(mode=0o700)
+    write_json(args.out / "ready.json", {"gpu": args.gpu, "memory_mib": args.memory_mib})
+    groups = defaultdict(list)
+    sources = [(args.previous, item) for item in archive] + [(args.root, item) for item in active]
+    captures = {
+        root: {row["id"]: row for row in read_pinned(root / "render/summary.json", observation["capture_sha256"])["rows"]}
+        for root, observation in ((args.previous, older), (args.root, target))
+    }
+    for index, (root, (row, item, anchors)) in enumerate(sources, 1):
+        take = prepare_take(engine, core, root, row, captures[root][row["id"]], item, anchors, policy)
+        label = item["cue"] if take.example.projector is not None else "preserve"
+        groups[label].append(take)
+        print(f"prepared {index}/{len(sources)}", flush=True)
+    if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
+        raise ValueError("Too few independently bounded cue classes for native waveform training")
+    write_json(args.out / "anchor-audit.json", {
+        "archived_optimize_count": len(archive), "fresh_optimize_count": len(active),
+        "calibration_count": len(calibration),
+        "groups": {label: [take.example.evidence for take in takes] for label, takes in groups.items()},
+    })
+
+    original = core.dec.estimator.proj_out
+    seed_model = seed["model"]
+    initial = load_file(verified_file(args.seed_fit, seed_model["file"], seed_model["sha256"]), device=engine.dev)
+    trained = ProjectionCorrection(original, initial, arm["strength"])
+    core.dec.estimator.proj_out = trained
+    starting_weight = trained.weight_delta.detach().clone()
+    starting_bias = trained.bias_delta.detach().clone()
+    parameters = (trained.weight_delta, trained.bias_delta)
+    optimizer = torch.optim.AdamW(parameters, lr=policy["lr"])
+    random = Random(policy["seed"])
+    classes = sorted(groups)
+    cycle = []
+    for step in range(1, policy["updates"] + 1):
+        label = classes[(step - 1) % len(classes)]
+        take = random.choice(groups[label])
+        optimizer.zero_grad(set_to_none=True)
+        eager = native_mels(engine, core, take.language, take.conditioning, gradient=True)
+        # Exact at zero. Remove the fixed eager-vs-scheduled control discrepancy
+        # while retaining the waveform effect and gradient of the new weights.
+        mel = take.example.mel + (eager - take.eager_stock)
+        audio = render_with_excitation(core.hift, mel, take.example.windows, recompute=True)
+        loss, error, pulse = waveform_objective(audio, take.example, policy)
+        worst_words = word_error(audio, take.example.stock, take.intervals, policy["worst_words"])
+        trust = ((trained.weight_delta - starting_weight).square().mean()
+                 + (trained.bias_delta - starting_bias).square().mean())
+        loss = loss + policy["word_wave_weight"] * worst_words + policy["seed_weight"] * trust
+        if not torch.isfinite(loss):
+            raise ValueError("Nonfinite lexical waveform objective")
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(parameters, policy["grad_norm"], error_if_nonfinite=True)
+        optimizer.step()
+        cycle.append((float(loss.detach()), float(worst_words.detach()), float(error),
+                      None if pulse is None else float(pulse) - take.example.reference_pulse))
+        if step % 5 == 0 or step == policy["updates"]:
+            deltas = [row[3] for row in cycle if row[3] is not None]
+            pulse_delta = sum(deltas) / len(deltas) if deltas else None
+            peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
+            print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
+                  f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
+                  f"pulse_delta_db {pulse_delta} peak_reserved_mib {peak}", flush=True)
+            cycle.clear()
+    out = args.out / "projection.safetensors"
+    save_file({"weight_delta": trained.weight_delta.detach().cpu(), "bias_delta": trained.bias_delta.detach().cpu()}, out)
+    write_json(args.out / "fit.json", {
+        "scope": "Native two-step E2 velocity projection trained through stock-excitation HiFT with protected words",
+        "policy_sha256": args.policy_sha256, "panel_sha256": target["panel_sha256"],
+        "target_sha256": args.target_sha256, "anchor_audit_sha256": digest(args.out / "anchor-audit.json"),
+        "previous_fit_sha256": args.previous_fit_sha256, "seed_fit_sha256": args.seed_fit_sha256,
+        "seed_selection_sha256": args.seed_selection_sha256, "seed_strength": arm["strength"],
+        "calibration_ids": calibration, "strengths": policy["strengths"],
+        "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta)},
+    })
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("root", "previous", "seed-fit", "seed-selection", "seed-calibration", "policy",
+                 "out", "model", "audit", "upstream"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("policy-sha256", "target-sha256", "previous-fit-sha256", "seed-fit-sha256",
+                 "seed-selection-sha256", "gpu"):
+        parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--memory-mib", type=int, required=True)
+    run(parser.parse_args())

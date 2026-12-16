@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1380,
+  "revision": 1382,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6230,8 +6230,20 @@
     {
       "id": "parity-voice-laughter-e2-native-waveform-guard",
       "title": "Fit native E2 packet consistency with a rendered speech guard",
+      "status": "failed",
+      "note": "The full folded update passed 15-script calibration with a 1.80 dB median pulse reduction. It reduced the pulse by 1.92 dB across eight supported cues on 20 held scripts, adding one Whisper word-check regression and losing one CTC and Whisper timing anchor. All 60 held WAVs passed browser verification."
+    },
+    {
+      "id": "parity-voice-laughter-e2-candidate-excitation",
+      "title": "Check the locked E2 projection with its own HiFT excitation",
+      "status": "failed",
+      "note": "The locked update reduced the median pulse by 1.62 dB across six supported calibration cues with its own HiFT excitation. CTC inserted one brief vowel in a closing laugh. All 45 WAVs passed browser verification."
+    },
+    {
+      "id": "parity-voice-laughter-e2-boundary-state-source",
+      "title": "Isolate E2 boundary state and verify the native HiFT source",
       "status": "planned",
-      "note": "Keep absolute-noise origin pairs and the native E2 output clock. Train the native weight update through stock-excitation HiFT with a loss on full protected lexical regions and 320 ms energy. Check a new held split before subjective or live qualification."
+      "note": "Compare conditioning context and carried E2 acoustic state at the same absolute frames across packet origins. Preserve the PCM clock. Evaluate any learned update with its own pitch and excitation, monitor spoken words and non-speech cue tails, and register fresh held scripts."
     },
     {
       "id": "parity-native-e2-mel-combined",

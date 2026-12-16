@@ -43,7 +43,19 @@ def run(args):
         cohort = {row["id"]: row for row in panel if row["split"] == "fit" and row["partition"] == split}
         if not cohort or cohort.keys() != set(fit["calibration_ids"]):
             raise ValueError("Use the separately registered calibration scripts")
+        if args.candidate_excitation:
+            selection = read_pinned(args.selection, args.selection_sha256)
+            locked = read_pinned(args.calibration, selection["render_sha256"])
+            if (not selection["eligible"] or selection["split"] != "calibration"
+                    or selection["panel_sha256"] != panel_pin or locked["fit_sha256"] != args.fit_sha256
+                    or locked["hift_excitation"] != "exact-stock"):
+                raise ValueError("The excitation diagnostic needs an exact locked calibration")
+            arms = [arm for arm in arms if arm["id"] == selection["candidate"]]
+            if len(arms) != 1 or arms[0] not in locked["residual_arms"]:
+                raise ValueError("Change only the excitation path for the previously selected projection")
     else:
+        if args.candidate_excitation:
+            raise ValueError("Qualify candidate-driven excitation separately on calibration speech first")
         split = "held"
         capture_dir = args.held_root / "render"
         capture_pin, source_pin = args.held_capture_sha256, args.held_source_sha256
@@ -93,7 +105,9 @@ def run(args):
         stock = torch.from_numpy(replay_observed_mel(engine, core, row, original, vocoder_batches=schedule))
         with wave.open(str(original), "rb") as reader:
             expected = reader.readframes(reader.getnframes())
-        windows, _ = preserve_phase_windows(engine, core.hift, stock[None].to(engine.dev), schedule, expected)
+        windows = None
+        if not args.candidate_excitation:
+            windows, _ = preserve_phase_windows(engine, core.hift, stock[None].to(engine.dev), schedule, expected)
         examples.append((row, original, windows, expected))
         shutil.copyfile(original, audio / f"{name}-stock.wav")
 
@@ -116,7 +130,8 @@ def run(args):
                                      row["native_decoder_batches"],
                                      vocode=observe_mel(engine.EN._hift_batch, final_mel))
             mel, = final_mel
-            pcm = pcm16_bytes(render_with_excitation(core.hift, torch.from_numpy(mel)[None].to(engine.dev), windows))
+            pcm = (rendered if args.candidate_excitation else
+                   pcm16_bytes(render_with_excitation(core.hift, torch.from_numpy(mel)[None].to(engine.dev), windows)))
             if len(pcm) != len(expected) or (strength == 0. and (pcm != expected or rendered != expected)):
                 raise ValueError("Native E2 replay changed the source duration or the exact zero")
             _wav(audio / f"{name}-{label}.wav", pcm)
@@ -130,10 +145,11 @@ def run(args):
                          "text": cohort[name]["text"], "file": str(path.relative_to(args.out)),
                          "waveform_sha256": digest(path), "samples": len(expected) // 2})
     write_json(args.out / "summary.json", {
-        "scope": "Native E2 estimator weight change through the original E2 packet schedule and stock HiFT excitation",
+        "scope": "Native E2 estimator weight change through the original E2 packet schedule and HiFT",
         "split": split, "panel_sha256": panel_pin, "fit_sha256": args.fit_sha256,
         "source_sha256": source_pin, "capture_sha256": capture_pin,
-        "hift_excitation": "exact-stock", "projection_bands": model["mel_bands"],
+        "hift_excitation": "candidate" if args.candidate_excitation else "exact-stock",
+        "projection_bands": model["mel_bands"],
         "residual_arms": arms, "rows": rows,
     })
 
@@ -149,4 +165,5 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path)
     for name in ("held-capture-sha256", "held-source-sha256", "held-panel-sha256", "selection-sha256"):
         parser.add_argument(f"--{name}")
+    parser.add_argument("--candidate-excitation", action="store_true")
     run(parser.parse_args())

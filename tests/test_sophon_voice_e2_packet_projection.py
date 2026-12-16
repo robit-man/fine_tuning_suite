@@ -7,6 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon-voice"))
 
 from capture_e2_packet_origins import packet_spans, trim_history
+from fit_e2_native_waveform_projection import ProjectionCorrection, word_error, word_intervals
 from fit_e2_packet_projection import fold_regression
 from replay_e2_packet_projection import install_projection
 
@@ -59,3 +60,33 @@ def test_projection_regression_folds_to_the_original_layer_and_preserves_other_b
         assert torch.equal(result[:, 2:], original[:, 2:])
         install_projection(projection, a, b, delta, 0.)
         assert torch.equal(projection(features), original)
+
+
+def test_trainable_projection_folds_without_an_inference_layer():
+    torch.manual_seed(14)
+    baseline = torch.nn.Linear(5, 4)
+    folded = torch.nn.Linear(5, 4)
+    folded.load_state_dict(baseline.state_dict())
+    delta = {"weight_delta": torch.randn(2, 5) * .1, "bias_delta": torch.tensor([.1, .2])}
+    x = torch.randn(4, 5)
+    training = ProjectionCorrection(baseline, delta, .5)
+    with torch.no_grad():
+        install_projection(folded, folded.weight.clone(), folded.bias.clone(), delta, .5)
+    torch.testing.assert_close(training(x), folded(x))
+    training(x).sum().backward()
+    assert baseline.weight.grad is None
+    assert baseline.bias.grad is None
+    assert training.weight_delta.grad.isfinite().all()
+    assert training.bias_delta.grad.isfinite().all()
+
+
+def test_whole_word_guard_keeps_the_most_affected_word_from_being_averaged_away():
+    span = {"ctc": {"start_s": .1, "end_s": .24}, "whisper": [.09, .27]}
+    assert word_intervals({0: span}, 8000, .04) == [(1200, 7440)]
+    stock = torch.ones(40)
+    changed = stock.clone()
+    changed[10:15] -= .2
+    changed[22:25] -= .6
+    intervals = torch.tensor([[10, 15], [22, 25], [30, 35]])
+    assert abs(float(word_error(changed, stock, intervals, 1)) - .6) < 1e-4
+    assert abs(float(word_error(changed, stock, intervals, 2)) - .4) < 1e-4

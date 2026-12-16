@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1507,
+  "revision": 1511,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5131,9 +5131,9 @@
     {
       "id": "parity-eleven-provider-packet-graded-frozen-gain-excitation-words",
       "title": "Compare independent word clocks after exchanging native excitation",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "Independently score 270 exchanged WAVs across 90 fitting scripts. Reuse original stock scores after verifying speech, exact PCM and recognizer settings."
+      "note": "Both recognizers scored 270 changed WAVs. The combined route added eight word-check regressions and lost five timings. Mel-only added five regressions and lost three timings. Excitation-only added nine and lost five."
     },
     {
       "id": "parity-eleven-provider-packet-graded-fixed-excitation-calibration",
@@ -5145,16 +5145,37 @@
     {
       "id": "parity-eleven-provider-packet-graded-fixed-source-fit",
       "title": "Train waveform correction with original excitation preserved",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 6,
-      "note": "Warm-start the saved correction and hold its detector and the original HiFT excitation fixed. Fit 270 original-waveform updates with increased fixed-join supervision and the same general timing and phase targets."
+      "note": "Completed 270 waveform updates with original excitation and a byte-identical frozen detector. The original PCM join and timing objectives reached the corrected features through native HiFT."
     },
     {
       "id": "parity-eleven-provider-packet-graded-fixed-source-calibration",
       "title": "Calibrate the correction trained with original excitation",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 2,
-      "note": "Check the existing 0.85 gain on all 15 calibration scripts through the same original excitation route used for training. Check the unchanged word, timing, pulse and PCM join gates before qualifying on new held scripts."
+      "note": "Gain 0.85 passed all fixed-join, word and timing gates. Median pulse reduction was 0.987 dB with 1 dB required across six supported cues."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-fixed-source-full-gain-calibration",
+      "title": "Calibrate the fixed-source fit at its full training gain",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Full gain passed all gates on the 15-script calibration. Pulse fell 1.187 dB over six supported cues. Fixed PCM join peak fell 0.022 dB. No word, timing, level or join-step checks regressed."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-fixed-source-held",
+      "title": "Qualify original-excitation correction on 30 fresh scripts",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "All 30 fresh scripts scored. Both word clocks, timing and PCM joins passed. Median speaker cosine changed +0.00034. Median pulse fell 0.910 dB over 15 supported cues, below the unchanged 1 dB requirement."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-target-support",
+      "title": "Measure signed phase support during speech laughter",
+      "status": "planned",
+      "estimate_minutes": 4,
+      "note": "On optimizer speech, measure where paired E2 phase targets have support inside voiced laughter and at nearby word boundaries. Keep original excitation, independent word targets, and all held text reserves."
     },
     {
       "id": "parity-eleven-delivery-labels",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1383,
+  "revision": 1385,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6254,23 +6254,27 @@
     {
       "id": "parity-voice-laughter-e2-native-source-fit",
       "title": "Train native E2 with its own HiFT excitation and cue envelope guard",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 12,
-      "note": "Warm-start from the fixed-excitation calibration fit. Verify 60 exact optimizer recordings and use 100 updates through the native pitch and source route. Strengthen the cue energy and envelope loss. The 15 calibration scripts stay outside the fit."
+      "note": "Verified all 60 exact optimizer waveforms, completed 100 native-source updates and released GPU 2. Peak PyTorch reservation was 8198 MiB. The 15 calibration scripts stayed outside the fit."
     },
     {
       "id": "parity-voice-laughter-e2-native-source-calibration",
       "title": "Calibrate the source-trained E2 update with the original PCM clock",
-      "status": "planned",
-      "estimate_minutes": 6,
-      "note": "Score candidate-produced HiFT excitation at both registered strengths. Require all pulse, word, cue-level and exact PCM guards before opening newly registered held scripts."
+      "status": "failed",
+      "note": "Full strength reduced median pulse by 1.61 dB across six cues, with zero added word edits and zero cue-level misses. One article retained both transcriptions and dropped from 40 to 20 ms of timing overlap. Half strength preserved timing and reduced the pulse by 0.74 dB, below the 1 dB floor. All 60 WAVs were verified."
     },
     {
       "id": "parity-voice-laughter-e2-native-source-held",
       "title": "Check the locked native-source update on independent speech",
+      "status": "skipped",
+      "note": "Native-source calibration missed a gate at both strengths. All twenty held scripts and the five blind review pairs remain sealed."
+    },
+    {
+      "id": "parity-voice-laughter-e2-native-source-onset",
+      "title": "Protect short word onsets through the native HiFT source",
       "status": "planned",
-      "estimate_minutes": 7,
-      "note": "Twenty new scripts are frozen across opening and closing laughter, laughter on words, inhalation and plain speech. Open the panel only if the independently scored native-source calibration passes."
+      "note": "Compare phase-insensitive word-onset protection across timed phonetic regions at all packet positions. Keep the original cue modulation, level and word timing gates. Preserve the sealed held scripts for an independently passing native-source candidate."
     },
     {
       "id": "parity-native-e2-mel-combined",

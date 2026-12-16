@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1488,
+  "revision": 1492,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5020,9 +5020,33 @@
     {
       "id": "parity-eleven-provider-packet-graded-expanded-fit",
       "title": "Train graded correction on the verified broader speech pool",
+      "status": "done",
+      "note": "Completed 270 updates, 90 per gain, on the three verified original-voice archives. Exact stock and zero controls reproduced and the GPU scope released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-expanded-calibration",
+      "title": "Calibrate the broader training run against the same voice gates",
+      "status": "failed",
+      "note": "All three gains lowered the median fixed-position join peak. E2 pulse modulation rose 0.220, 0.115 and 0.828 dB at half, three-quarter and full strength. Half and full kept the word and timing checks. Remain on calibration."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-expanded-origin-targets",
+      "title": "Capture paired packet origins for the added fitting speech",
+      "status": "done",
+      "note": "Verified two packet origins on all 60 additional optimizer clips, bringing paired E2 coverage to 90. Both scoped GPU replays finished and the broker confirmed release."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-expanded-phase-seed",
+      "title": "Check phase-teacher transfer across the three optimizer archives",
+      "status": "done",
+      "note": "Archive-disjoint phase fits improved teacher MAE against zero on all three folds. The original seed remains stronger than the pooled seed on both added archives. Across 15,592 target values, original seed MAE was 0.0692, pooled seed 0.0862, gain-only waveform fit 0.1411 and expanded waveform fit 0.3708."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-phase-retention-fit",
+      "title": "Retain paired-origin targets during native waveform training",
       "status": "planned",
       "estimate_minutes": 8,
-      "note": "Use 90 distinct optimizer scripts to improve fixed-position join peak retention and opening-laugh speech transitions across gains. Keep the gain-only comparator and the 15-script calibration and independent held gates intact."
+      "note": "Start from the stronger original seed. Apply the 90-clip paired-origin targets during waveform updates alongside the existing timing and fixed-position PCM join losses. Keep the same three candidate gains and frozen calibration and held gates."
     },
     {
       "id": "parity-eleven-delivery-labels",

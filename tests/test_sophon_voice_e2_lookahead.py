@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
+import fit_e2_phase_phone_preservation as phase_phone
+from audit_opening_breath import digest
 from fit_e2_phase_phone_preservation import phone_cost, training_gains
 from native_emitted_join_loss import emitted_join_cost, emitted_joins, prepare_join_guard
 from native_phone_supervision import extra_phone_cost, phone_timing_cost, phone_timing_targets
@@ -21,6 +24,7 @@ from replay_e2_hift_phase import defer_hift
 from score_e2_hift_phase import phase_shift, tone
 import score_e2_packet_lookahead as score_lookahead
 from score_e2_packet_lookahead import packet_modulation
+from training_suite.training.sophon_voice.data import transcript_digest
 
 
 def test_extra_e2_context_does_not_commit_future_frames_or_keys():
@@ -135,6 +139,39 @@ def test_multigain_training_requires_complete_gain_cycles():
     assert training_gains(policy) == (.5, .75, 1.)
     with pytest.raises(ValueError, match="complete cycle"):
         training_gains({**policy, "wave_epochs": 2})
+
+
+@pytest.mark.parametrize("supplemental_text,allowed", [("A new line.", True), ("HELD, LINE!", False)])
+def test_expanded_fitting_rejects_reserved_text_from_any_source(tmp_path, monkeypatch, supplemental_text, allowed):
+    identity = {"audit_sha256": "audit", "voice_sha256": "voice", "upstream_commit": "commit",
+                "weight_storage": "storage"}
+    sources, inventory, archives = [], [], {}
+    for name, text in (("primary", "A fitting line."), ("supplement", supplemental_text)):
+        root = tmp_path / name
+        (root / "render").mkdir(parents=True)
+        source, panel, clocks = (root / "render/source.json", root / "panel.json", root / "clock-evidence.sha256")
+        source.write_text(json.dumps(identity))
+        clips = [{"id": name, "text": text, "split": "fit", "partition": "optimize"}]
+        if name == "primary":
+            clips.append({"id": "held", "text": "Held line.", "split": "held", "partition": "held"})
+        panel.write_text(json.dumps(clips))
+        clocks.write_text(name)
+        mel_row = {"id": name, "waveform_sha256": "pcm", "sha256": "mel"}
+        archives[root] = ([(mel_row, clips[0], {})], {"source_sha256": digest(source), "panel_sha256": digest(panel)})
+        sources.append({"root": str(root), "target_sha256": name, "panel_sha256": digest(panel),
+                        "word_clocks_sha256": digest(clocks), "fit_rows": 1})
+        inventory.append({"source": str(root), "id": name, "transcript_sha256": transcript_digest(text),
+                          "waveform_sha256": "pcm", "mel_sha256": "mel", "timed_words": 0})
+    path = tmp_path / "inventory.json"
+    path.write_text(json.dumps({"identity": identity, "sources": sources, "rows": inventory}))
+    monkeypatch.setattr(phase_phone, "records", lambda root, pin, roles: archives[root])
+    args = SimpleNamespace(root=tmp_path / "primary", target_sha256="primary",
+                           fitting_inventory=path, fitting_inventory_sha256=digest(path))
+    if allowed:
+        assert len(phase_phone.fitting_corpus(args, archives[args.root][0], identity)) == 2
+    else:
+        with pytest.raises(ValueError, match="distinct"):
+            phase_phone.fitting_corpus(args, archives[args.root][0], identity)
 
 
 def test_stock_clock_reuse_rejects_a_different_pcm_digest(monkeypatch):

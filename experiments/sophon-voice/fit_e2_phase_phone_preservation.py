@@ -29,6 +29,7 @@ from render_e2_packet_lookahead import low_band_residual
 from replay_e2_packet_edges import blend_packet_edges
 from replay_e2_packet_residual import replay_packetwise
 from score_e2_packet_lookahead import HOP, SAMPLE_RATE, cue_bounds, packet_modulation
+from training_suite.training.sophon_voice.data import transcript_digest
 from training_suite.training.sophon_voice.latent_targets import _wav
 
 
@@ -38,7 +39,6 @@ class Take:
     intervals: torch.Tensor
     phones: torch.Tensor
     timed: torch.Tensor
-    teacher: MelExample
     joins: JoinGuard | None
     timing: PhoneTimingTargets | None
     blank_frames: torch.Tensor | None
@@ -99,10 +99,65 @@ def reference_example(engine, hift, path, item, anchors, root, policy):
     return example
 
 
-def loss_inputs(engine, hift, phone_model, family, original, teachers, root, policy):
+def fitting_corpus(args, original, identity):
+    """Admit only the verified optimizer rows and keep calibration partitioned."""
+    primary = args.root.resolve()
+    if args.fitting_inventory is None:
+        return [(primary, row, item, anchors) for row, item, anchors in original]
+
+    inventory = read_pinned(args.fitting_inventory, args.fitting_inventory_sha256)
+    fields = ("audit_sha256", "voice_sha256", "upstream_commit", "weight_storage")
+    if inventory["identity"] != {field: identity[field] for field in fields}:
+        raise ValueError("The expanded inventory must use the original native conditioning and engine")
+    expected = {(Path(item["source"]).resolve(), item["id"]): item for item in inventory["rows"]}
+    if len(expected) != len(inventory["rows"]):
+        raise ValueError("The fitting inventory contains duplicate source rows")
+    reserved = set()
+    actual = {}
+    for source in inventory["sources"]:
+        root = Path(source["root"]).resolve()
+        pin = source["target_sha256"]
+        if root == primary and pin != args.target_sha256:
+            raise ValueError("The primary optimizer source must match the paired E2 fit")
+        if digest(root / "clock-evidence.sha256") != source["word_clocks_sha256"]:
+            raise ValueError("An expanded source word clock changed")
+        fitting, capture = records(root, pin, ("optimize",))
+        archive_identity = read_pinned(root / "render/source.json", capture["source_sha256"])
+        if inventory["identity"] != {field: archive_identity[field] for field in fields}:
+            raise ValueError("An added fitting source uses a different voice or engine")
+        if capture["panel_sha256"] != source["panel_sha256"] or len(fitting) != source["fit_rows"]:
+            raise ValueError("An expanded source changed its admitted optimizer partition")
+        panel = read_pinned(root / "panel.json", source["panel_sha256"])
+        reserved.update(transcript_digest(item["text"]) for item in panel
+                        if (item["split"], item["partition"]) != ("fit", "optimize"))
+        for row, item, anchors in fitting:
+            key = root, row["id"]
+            if key in actual:
+                raise ValueError("An expanded source is repeated")
+            actual[key] = root, row, item, anchors
+    if actual.keys() != expected.keys() or not {row["id"] for row, _, _ in original} <= {
+        key for root, key in actual if root == primary
+    }:
+        raise ValueError("Require the entire verified expanded and primary optimizer inventory")
+
+    seen = set()
+    for key, (_, row, item, anchors) in actual.items():
+        admitted = expected[key]
+        text = transcript_digest(item["text"])
+        if text in reserved or text in seen:
+            raise ValueError("Expanded optimizer transcripts must be distinct from each other and from all reserves")
+        if (text, row["waveform_sha256"], row["sha256"], len(anchors)) != (
+            admitted["transcript_sha256"], admitted["waveform_sha256"], admitted["mel_sha256"], admitted["timed_words"]
+        ):
+            raise ValueError("An expanded optimizer transcript, waveform, mel or alignment changed")
+        seen.add(text)
+    return [actual[key] for key in expected]
+
+
+def loss_inputs(engine, hift, phone_model, corpus, teacher_info, policy):
     stride, field = convolution_clock(phone_model.config.conv_kernel, phone_model.config.conv_stride)
     groups = defaultdict(list)
-    for i, ((row, item, anchors), teacher) in enumerate(zip(original, teachers, strict=True), 1):
+    for i, (root, row, item, anchors) in enumerate(corpus, 1):
         with torch.no_grad():
             example = reference_example(engine, hift, row, item, anchors, root, policy)
             target = posterior(phone_model, example.stock)
@@ -121,7 +176,8 @@ def loss_inputs(engine, hift, phone_model, family, original, teachers, root, pol
                 mask = ~timed & (target[:, phone_model.config.pad_token_id].exp() >= .8)
                 if mask.any():
                     blank_frames = mask
-        example.evidence.update(teacher.info, phone_frames=len(target), timed_phone_frames=int(timed.sum()))
+        example.evidence.update(teacher_info.get((root, row["id"]), {}), source=str(root),
+                                phone_frames=len(target), timed_phone_frames=int(timed.sum()))
         if joins is not None:
             example.evidence["protected_emitted_joins"] = len(joins.centers)
         if timing is not None:
@@ -129,8 +185,8 @@ def loss_inputs(engine, hift, phone_model, family, original, teachers, root, pol
         if blank_frames is not None:
             example.evidence["stock_blank_guard_frames"] = int(blank_frames.sum())
         groups[item["cue"] if example.projector is not None else "preserve"].append(
-            Take(example, intervals, target, timed, teacher, joins, timing, blank_frames))
-        print(f"prepared {i}/{len(original)} {family}", flush=True)
+            Take(example, intervals, target, timed, joins, timing, blank_frames))
+        print(f"prepared {i}/{len(corpus)} {row['id']}", flush=True)
     if len(groups.keys() - {"preserve"}) < policy["min_cue_types"]:
         raise ValueError("Waveform training needs several supported cue types")
     return groups
@@ -158,13 +214,13 @@ def fit_waveform(model, engine, hift, phones, groups, policy, out):
     timing_weight = policy.get("phone_timing_weight", 0.)
     extra_weight = policy.get("extra_phone_weight", 0.)
     gains = training_gains(policy)
-    offsets = {take.example.evidence["id"]: i
+    offsets = {(take.example.evidence["source"], take.example.evidence["id"]): i
                for i, take in enumerate(take for group in groups.values() for take in group)}
     counts = Counter()
     for epoch in range(policy["wave_epochs"]):
         for take in optimizer_epoch(groups, random):
             example = take.example
-            strength = gains[(epoch + offsets[example.evidence["id"]]) % len(gains)]
+            strength = gains[(epoch + offsets[example.evidence["source"], example.evidence["id"]]) % len(gains)]
             optimizer.zero_grad(set_to_none=True)
             corrected = apply_residual(model, example.mel, strength)
             pcm = render_native_source(hift, corrected, example.windows, recompute=True)
@@ -294,6 +350,7 @@ def run(args):
     if teacher_receipt.get("repository") != "OpenPronounce/wav2vec2-base-phones-en":
         raise ValueError("Use the pinned independent acoustic phone recognizer")
     identity = read_pinned(args.root / "render/source.json", target["source_sha256"])
+    corpus = None if args.resume_calibration else fitting_corpus(args, original, identity)
     engine, core = load_audited_engine(args, identity)
     core.hift.eval().requires_grad_(False)
     prepare_native_source(core.hift)
@@ -303,6 +360,8 @@ def run(args):
                     "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256}
         if any(prior.get(key) != value for key, value in expected.items()):
             raise ValueError("Calibration must use the sealed, unchanged trained weights and data")
+        if args.fitting_inventory is not None and prior.get("fitting_inventory_sha256") != args.fitting_inventory_sha256:
+            raise ValueError("Calibration fitting inventory must match the sealed checkpoint")
         model = load_residual(verified_file(args.out, "phase-phone.safetensors", prior["model_sha256"]))
         if args.calibration_strength is not None:
             policy = {**policy, "strengths": [args.calibration_strength]}
@@ -316,12 +375,16 @@ def run(args):
         seed = read_pinned(args.seed_summary, args.seed_summary_sha256)
         if (seed["target_sha256"] != args.target_sha256 or seed["origin_sha256"] != args.origin_sha256
                 or not seed["summary"]["teacher_transfer"]):
-            raise ValueError("Use the admitted balanced seed from these same optimizer recordings")
+            raise ValueError("Use a balanced seed with verified teacher transfer and matching primary recordings")
+        if (seed.get("fitting_inventory_sha256") is not None
+                and seed["fitting_inventory_sha256"] != args.fitting_inventory_sha256):
+            raise ValueError("The expanded seed must use the same verified fitting inventory as waveform training")
         path = verified_file(args.seed_summary.parent, "balanced-seed.safetensors", seed["summary"]["seed_sha256"])
         model = load_residual(path).to(engine.dev).train()
     else:
         model = fit(teachers, policy, policy["seed_word_weight"], "paired-origin seed").to(engine.dev)
-    groups = loss_inputs(engine, core.hift, phones, "original", original, teachers, args.root, policy)
+    teacher_info = {(args.root.resolve(), teacher.info["id"]): teacher.info for teacher in teachers}
+    groups = loss_inputs(engine, core.hift, phones, corpus, teacher_info, policy)
     rows = [take.example.evidence for group in groups.values() for take in group]
     write_json(args.out / "training-evidence.json", {"rows": rows, "calibration_count": len(calibration)})
     steps, join_proof, timing_proof, blank_proof, counts = fit_waveform(model, engine, core.hift, phones, groups, policy, args.out)
@@ -332,6 +395,7 @@ def run(args):
                "seed_summary_sha256": args.seed_summary_sha256,
                "target_sha256": args.target_sha256, "phones_sha256": args.phones_sha256,
                "model_sha256": digest(path), "training_evidence_sha256": digest(args.out / "training-evidence.json"),
+               "fitting_inventory_sha256": args.fitting_inventory_sha256,
                "phone_gradient_sha256": digest(args.out / "phone-gradient.json"),
                "join_gradient_sha256": digest(join_proof) if join_proof else None,
                "timing_gradient_sha256": digest(timing_proof) if timing_proof else None,
@@ -352,9 +416,13 @@ if __name__ == "__main__":
     parser.add_argument("--calibration-strength", type=float, help="One gain to replay with the sealed fit")
     parser.add_argument("--seed-summary", type=Path)
     parser.add_argument("--seed-summary-sha256")
+    parser.add_argument("--fitting-inventory", type=Path)
+    parser.add_argument("--fitting-inventory-sha256")
     args = parser.parse_args()
     if bool(args.seed_summary) != bool(args.seed_summary_sha256):
         parser.error("Provide --seed-summary and its pinned SHA-256 together")
+    if bool(args.fitting_inventory) != bool(args.fitting_inventory_sha256):
+        parser.error("Provide --fitting-inventory and its pinned SHA-256 together")
     if args.calibration_strength is not None and (not args.resume_calibration
             or not isfinite(args.calibration_strength) or not 0. < args.calibration_strength <= 1.):
         parser.error("Provide a calibration gain in (0, 1] with --resume-calibration")

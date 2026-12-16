@@ -96,3 +96,12 @@ def extra_phone_cost(predicted, stock, mask, blank, tail_fraction):
     increase = (stock[mask, blank].exp() - predicted[mask, blank].exp()).clamp_min(0.)
     count = max(1, round(len(increase) * tail_fraction))
     return increase.topk(count).values.mean()
+
+
+def confident_phone_cost(predicted, stock, timed, blank):
+    """Preserve confident stock phone emissions on the original word clock."""
+    evidence, labels = stock.max(dim=-1)
+    probabilities = evidence.exp()
+    weights = torch.where(timed & (labels != blank), (probabilities - .5).clamp_min(0.), 0.)
+    retained = predicted.gather(-1, labels.unsqueeze(-1)).squeeze(-1)
+    return ((evidence - retained).clamp_min(0.) * weights).sum() / weights.sum().clamp_min(1e-6)

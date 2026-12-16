@@ -29,6 +29,7 @@ READOUTS = ("packet_history_control", "native_cue_state", "protected_native_cue_
 ARMS = ("current_fit", *READOUTS)
 REFINEMENT = "native_cue_refinement"
 TRAINED_REFINEMENT = "trained_native_cue_refinement"
+REHEARSED_REFINEMENT = "rehearsed_native_cue_refinement"
 
 
 def readout_scores(readout, mel, cue, context):
@@ -80,18 +81,20 @@ def apply_cue_refinement(mel, baseline, adjustment, score, cue):
     return result
 
 
-def variants(current, readouts, mel, cue, context, arms, specialist=None):
+def variants(current, readouts, mel, cue, context, arms, specialist=None, rehearsed=None):
     raw_correction = replay_packetwise(current.correction, mel, 1.)[:, :BANDS] - mel[:, :BANDS]
     baseline = replay_packetwise(current, mel, 1.)
     if "current_fit" in arms:
         yield "current_fit", baseline, None
     for arm in (name for name in arms if name != "current_fit"):
-        model = readouts["native_cue_state" if arm in (REFINEMENT, TRAINED_REFINEMENT) else arm]
+        model = readouts["native_cue_state" if arm in (REFINEMENT, TRAINED_REFINEMENT, REHEARSED_REFINEMENT) else arm]
         observed = torch.zeros_like(cue) if arm == "packet_history_control" else cue
         score = readout_scores(model, mel, observed, context)
-        if arm == TRAINED_REFINEMENT:
-            adjustment = replay_packetwise(specialist, mel, 1.)[:, :BANDS] - mel[:, :BANDS]
-            candidate = apply_cue_refinement(mel, baseline, adjustment, score, cue)
+        if arm in (TRAINED_REFINEMENT, REHEARSED_REFINEMENT):
+            base, expert = (baseline, specialist) if arm == TRAINED_REFINEMENT else (
+                replay_packetwise(rehearsed[0], mel, 1.), rehearsed[1])
+            adjustment = replay_packetwise(expert, mel, 1.)[:, :BANDS] - mel[:, :BANDS]
+            candidate = apply_cue_refinement(mel, base, adjustment, score, cue)
         elif arm == REFINEMENT:
             candidate = apply_cue_refinement(mel, baseline, raw_correction, score, cue)
         else:
@@ -141,7 +144,8 @@ def run(args):
 
 
 @torch.no_grad()
-def replay_cohort(args, engine, core, corpus, teachers, cues, fold_models, current, detector, selected, specialist=None):
+def replay_cohort(args, engine, core, corpus, teachers, cues, fold_models, current, detector, selected, specialist=None,
+                  rehearsed=None):
     context = args.out / "context"
     context.mkdir(parents=True)
     write_json(args.out / "ready.json", {"gpu": args.gpu, "clips": len(corpus)})
@@ -172,7 +176,7 @@ def replay_cohort(args, engine, core, corpus, teachers, cues, fold_models, curre
         source_joins = fixed_join_measures(args.out, stock)
         arms = {}
         for arm, features, scores in variants(current, fold_models[archive], mel, cue, detector["context_frames"],
-                                              selected, specialist):
+                                              selected, specialist, rehearsed):
             pcm = pcm16_bytes(render_with_excitation(core.hift, features.to(engine.dev), windows))
             if len(pcm) != len(exact):
                 raise ValueError("The detector changed the native PCM length")

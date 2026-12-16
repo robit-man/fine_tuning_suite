@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1529,
+  "revision": 1531,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5312,8 +5312,35 @@
     {
       "id": "parity-eleven-provider-packet-graded-voiced-laugh-lexical-rehearsal",
       "title": "Train lexical preservation on speech-laughter and control cues together",
+      "status": "done",
+      "estimate_minutes": 5,
+      "note": "Completed 270 updates on 90 archived recordings across five cue classes. The joint fit used 1,979 signed-phase frames, 59,266 broadband speech frames and 36 warm-checkpoint pulse references. Both causal detectors stayed frozen."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-lexical-rehearsal-validation",
+      "title": "Replay the rehearsed correction on the omitted archive",
+      "status": "done",
+      "estimate_minutes": 2,
+      "note": "Verified 144 WAVs on 36 omitted-archive recordings. Median pulse reduction rose from 0.365 to 0.475 dB over 16 cues and from 0.324 to 0.414 dB over 11 speech-laughter cues. The rehearse arm improved 15/16 cues over the seed and added no HiFT join outliers. GPU released."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-voiced-laugh-lexical-rehearsal-words",
+      "title": "Verify words and timing after the lexical rehearsal",
+      "status": "failed",
+      "estimate_minutes": 2,
+      "note": "Both recognizers scored all 36 new WAVs. Lost timed words fell from one to zero. Two Whisper word checks on speech laughter and an inhale still exceeded stock. The fit missed the lexical gate. Chromium verified all 144 listening tracks."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-signed-envelope-inverse",
+      "title": "Measure the inverse packet pulse using shifted decoder origins",
+      "status": "done",
+      "note": "Across 14 strong archived pairs, subtracting half the difference of the two packet-phase components reduced the original low-mel envelope pulse in 13 pairs. The paired median reduction was 7.95 dB in the decoder feature envelope."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-fit",
+      "title": "Train E2 against the signed packet envelope with lexical safeguards",
       "status": "planned",
-      "note": "Retain the broadband-trained pulse gains while supervising the original word trajectories for speech laughter, plain speech and inhales. Use archived training controls, and require separate lexical and pulse results before opening a fresh prospective release panel."
+      "note": "Use same-noise packet-origin pairs and the component that moves with the decoder grid as a signed target. Preserve shared speech features and evaluate original-level PCM, cue energy, words and timing before opening a prospective release panel."
     },
     {
       "id": "parity-eleven-delivery-labels",

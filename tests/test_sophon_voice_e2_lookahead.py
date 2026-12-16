@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/sophon
 from render_e2_packet_lookahead import lookahead_mel, low_band_residual
 from fit_e2_packet_residual import apply_residual, protecting_frames
 from fit_e2_cue_waveform_preservation import word_transient_guard
+from native_phone_supervision import confident_phone_cost
 from fit_e2_packet_waveform import band_levels, band_response, packet_projector, protected_error
 import fit_e2_phase_phone_preservation as phase_phone
 from audit_e2_voiced_laugh_targets import word_interior_frames
@@ -58,6 +59,17 @@ def test_broadband_word_guard_uses_the_active_cue_clock():
     assert guard.frames[60]
     assert not guard.frames[40]  # This frame predates the cue.
     assert not guard.frames[150]  # The later word stays outside the cue correction.
+
+
+def test_rehearsal_phone_loss_uses_confident_timed_nonblank_emissions():
+    stock = torch.tensor([[.15, .8, .05], [.8, .1, .1], [.15, .05, .8], [.3, .4, .3]]).log()
+    predicted = torch.tensor([[.7, .25, .05], [.1, .8, .1], [.8, .1, .1], [.7, .2, .1]]).log().requires_grad_()
+    timed = torch.tensor([True, True, False, True])
+    loss = confident_phone_cost(predicted, stock, timed, blank=0)
+    torch.testing.assert_close(loss, stock[0, 1] - predicted[0, 1])
+    loss.backward()
+    assert torch.count_nonzero(predicted.grad) == 1
+    assert predicted.grad[0, 1] < 0
 
 
 def test_native_cue_clock_respects_dropped_codes_and_the_recorded_pcm():

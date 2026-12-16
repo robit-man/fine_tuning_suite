@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1595,
+  "revision": 1599,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5699,9 +5699,30 @@
     {
       "id": "parity-eleven-provider-original-source-affect-joint-phonetic-protection",
       "title": "Train speech retention directly against the expressive decoder correction",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 12,
-      "note": "Build the protection target from the exact fitting-speech PCM, both native grades and both word clocks. Penalize waveform and phonetic changes in reliably timed speech while keeping the join and thump targets active. Preserve a fresh family-disjoint evaluation and verify strength response independently."
+      "note": "Shared two-origin phone retention fit ran 92 updates and missed phone preservation. A separate grade-constrained run lowered light phone loss 16.5% and kept 1.233 dB of pulse reduction, but raised median fixed join peaks by 0.022 dB. Strong phone loss rose 19.4% despite 1.170 dB pulse reduction. The fitting-only complementary masks showed that about half the correction energy lies within words. Excluding only measured word attacks retained 1.329/1.385 dB median pulse reduction at light/strong."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-affect-local-phonetic-protection",
+      "title": "Train localized protection of expressive speech and retain the native pulse correction",
+      "status": "done",
+      "estimate_minutes": 4,
+      "note": "The localized correction passed all fixed internal gates at both strengths. On seven validation takes per grade, median pulse fell 1.501/1.444 dB. Mean phone loss fell from 0.00460 to 0.00436 light and 0.00353 to 0.00331 strong. Mean attack RMS and timed-word residual also fell. Fixed joins passed with no added outliers or clipping. Freeze the coefficient artifact before matched protected evaluation."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-affect-local-protected",
+      "title": "Evaluate localized speech preservation with full graded affect controls",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "The frozen localization retained 1.269/1.273 dB median whole-clip pulse reduction on all 17 matched light/strong requests, with 220 fixed join checks and zero new outliers. Strong Whisper total fell from nine to seven and light held at 15. Both CTC totals held, and independent Parakeet found no new errors after reuse of the 34 verified original scores. Three paired Whisper regressions and two lost timing anchors persist. Strength ordering stayed at 23/34, below 26, and the strong endpoint missed. All 85 original-level tracks verified in Chromium."
+    },
+    {
+      "id": "parity-eleven-provider-original-source-corrected-affect-response",
+      "title": "Train native affect controls against the corrected emitted speech",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "note": "Measure provider-target pitch, harmonicity and actual timing after applying the frozen localized decoder on separate fitting speech. Reuse the existing measured native command grid and both word clocks. Fit the strength trajectory using the corrected renderer, with family-disjoint verification and fixed source, word and join checks. Extend upstream control where the measured grid cannot cover the requested expressive endpoints."
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1534,
+  "revision": 1536,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5353,8 +5353,22 @@
     {
       "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-join-guard",
       "title": "Fit the signed packet target with fixed HiFT join protection",
+      "status": "done",
+      "estimate_minutes": 7,
+      "note": "Completed 90 matched native updates with 1,375 protected fixed PCM joins and a finite join gradient at update one. Peak reserved VRAM 9,784 MiB. The broker confirmed release."
+    },
+    {
+      "id": "parity-eleven-provider-packet-graded-origin-invariant-envelope-join-calibration",
+      "title": "Calibrate the join-protected signed packet correction",
+      "status": "failed",
+      "estimate_minutes": 4,
+      "note": "Both strengths passed fixed PCM join, loudness and timing checks. Half strength passed word checks and reduced the pulse 0.652 dB. Full strength reduced it 1.261 dB and added one CTC edit. Neither advanced. Chromium verified 60 WAVs and the broker confirmed release."
+    },
+    {
+      "id": "parity-eleven-provider-december-voice-checkpoint-publication",
+      "title": "Publish the evaluated voice checkpoint components for review",
       "status": "planned",
-      "note": "Apply the existing fixed-reference join loss to the native E2 projection alongside signed-envelope and lexical supervision. Keep the original PCM clock and frozen calibration gates. Require join, pulse and word checks before opening fresh held audio."
+      "note": "Bind the learned affect controls and latest signed decoder projection to the matching public base assets. Publish identical opt-in components with evidence and limitations to Phosphor and Phosphor-Prism."
     },
     {
       "id": "parity-eleven-delivery-labels",

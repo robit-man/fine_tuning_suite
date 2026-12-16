@@ -20,6 +20,7 @@ from e2_projection import PACKET_FRAMES, ProjectionCorrection
 from fit_e2_packet_waveform import Example, make_example, records, waveform_objective
 from fit_paired_whisper_mel import verified_file
 from native_e2_packet_envelope import PacketEnvelopeTarget, origin_tables, signed_envelope_cost, target_for_take
+from native_emitted_join_loss import JoinGuard, emitted_join_cost, prepare_join_guard
 from native_hift_replay import pcm16_bytes, render_with_excitation
 from native_hift_source import (
     excitation_terms,
@@ -176,6 +177,7 @@ class GuardedTake:
     pitch: PitchGuard | None = None
     phones: tuple[torch.Tensor, torch.Tensor] | None = None
     signed_envelope: PacketEnvelopeTarget | None = None
+    joins: JoinGuard | None = None
 
 
 @torch.no_grad()
@@ -221,8 +223,13 @@ def prepare_take(engine, core, source, row, native, item, anchors, policy):
     example.evidence["eager_stock_mel_difference"] = float((baseline - example.mel).abs().mean())
     if onset is not None:
         example.evidence["protected_onset_spectral_frames"] = int(onset.frames.sum())
+    joins = None
+    if policy.get("emitted_join_weight", 0.):
+        joins = prepare_join_guard(example.stock, example.windows, fixed_reference=True)
+        if joins is not None:
+            example.evidence["protected_emitted_joins"] = len(joins.centers)
     return GuardedTake(example, conditioning, baseline, intervals, native["language"], onset,
-                       protected_source=protected_source, pitch=pitch_guard)
+                       protected_source=protected_source, pitch=pitch_guard, joins=joins)
 
 
 def run(args):
@@ -244,6 +251,9 @@ def run(args):
     envelope_weight = policy.get("signed_envelope_weight", 0.)
     if not 0 <= envelope_weight <= 10 or bool(envelope_weight) != bool(args.origin_plan and args.origin_plan_sha256):
         raise ValueError("Use a bounded signed-envelope loss with a pinned paired-origin plan")
+    join_weight = policy.get("emitted_join_weight", 0.)
+    if not 0 <= join_weight <= 10:
+        raise ValueError("Use a bounded emitted-join loss against the original PCM")
     previous = read_pinned(args.previous / "fit/fit.json", args.previous_fit_sha256)
     seed = read_pinned(args.seed_fit / "fit.json", args.seed_fit_sha256)
     selection = read_pinned(args.seed_selection, args.seed_selection_sha256)
@@ -351,6 +361,7 @@ def run(args):
     pitch_gradient_pin = None
     phone_gradient_pin = None
     envelope_gradient_pin = None
+    join_gradient_pin = None
     voiced_threshold = float(core.hift.m_source.l_sin_gen.voiced_threshold) if pitch_weight else None
     for step in range(1, policy["updates"] + 1):
         if policy.get("cover_optimizer"):
@@ -451,6 +462,20 @@ def run(args):
                 envelope_gradient_pin = digest(evidence)
                 del gradients
             loss += envelope_weight * signed
+        join_loss = None
+        if take.joins is not None:
+            join_loss = emitted_join_cost(audio, take.joins)
+            if join_gradient_pin is None and float(join_loss.detach()) > 0:
+                gradients = torch.autograd.grad(join_loss, parameters, retain_graph=True, allow_unused=True)
+                norm = sum(float(value.detach().square().sum()) for value in gradients if value is not None) ** .5
+                if not 0 < norm < float("inf"):
+                    raise ValueError("The emitted-join loss must yield a finite native projection gradient")
+                evidence = args.out / "join-gradient.json"
+                write_json(evidence, {"id": take.example.evidence["id"], "update": step,
+                                      "gradient_norm": norm, "protected_joins": len(take.joins.centers)})
+                join_gradient_pin = digest(evidence)
+                del gradients
+            loss = loss + join_weight * join_loss
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite lexical waveform objective")
         loss.backward()
@@ -462,7 +487,8 @@ def run(args):
                       None if content_loss is None else float(content_loss.detach()),
                       None if source_error is None else float(source_error.detach()),
                       None if pitch_error is None else float(pitch_error.detach()),
-                      None if phone_loss is None else float(phone_loss.detach())))
+                      None if phone_loss is None else float(phone_loss.detach()),
+                      None if join_loss is None else float(join_loss.detach())))
         if step % 5 == 0 or step == policy["updates"]:
             pulse_deltas = [row[3] for row in cycle if row[3] is not None]
             pulse_delta = sum(pulse_deltas) / len(pulse_deltas) if pulse_deltas else None
@@ -476,6 +502,8 @@ def run(args):
             mean_pitch = sum(pitch_losses) / len(pitch_losses) if pitch_losses else None
             phone_losses = [row[8] for row in cycle if row[8] is not None]
             mean_phone = sum(phone_losses) / len(phone_losses) if phone_losses else None
+            join_losses = [row[9] for row in cycle if row[9] is not None]
+            mean_join = sum(join_losses) / len(join_losses) if join_losses else None
             peak = torch.cuda.max_memory_reserved() // (1024 * 1024)
             print(f"native update {step}/{policy['updates']} mean_loss {sum(row[0] for row in cycle)/len(cycle):.6f} "
                   f"worst_words {sum(row[1] for row in cycle)/len(cycle):.6f} "
@@ -483,7 +511,8 @@ def run(args):
                   f"content_error {mean_content} "
                   f"{f'source_error {mean_source} ' if source_weight else ''}"
                   f"{f'pitch_error {mean_pitch} ' if pitch_weight else ''}"
-                  f"{f'phone_kl {mean_phone} ' if phone_weight else ''}peak_reserved_mib {peak}", flush=True)
+                  f"{f'phone_kl {mean_phone} ' if phone_weight else ''}"
+                  f"{f'join_loss {mean_join} ' if join_weight else ''}peak_reserved_mib {peak}", flush=True)
             cycle.clear()
     if pitch_weight and pitch_gradient_pin is None:
         raise ValueError("Pitch supervision did not record a native projection gradient")
@@ -491,6 +520,8 @@ def run(args):
         raise ValueError("Phone supervision did not record a native projection gradient")
     if envelope_weight and envelope_gradient_pin is None:
         raise ValueError("Signed-envelope supervision did not record a native projection gradient")
+    if join_weight and join_gradient_pin is None:
+        raise ValueError("Emitted-join supervision did not record a native projection gradient")
     out = args.out / "projection.safetensors"
     save_file({name: value.detach().cpu() for name, value in projection_parameters.items()}, out)
     write_json(args.out / "fit.json", {
@@ -510,6 +541,7 @@ def run(args):
             "phone_gradient_sha256": phone_gradient_pin} if phone_weight else {}),
         **({"signed_envelope_weight": envelope_weight, "origin_plan_sha256": args.origin_plan_sha256,
             "signed_envelope_gradient_sha256": envelope_gradient_pin} if envelope_weight else {}),
+        **({"emitted_join_weight": join_weight, "join_gradient_sha256": join_gradient_pin} if join_weight else {}),
         "model": {"file": out.name, "sha256": digest(out), "mel_bands": len(trained.bias_delta),
                   "edge_frames": edge_frames},
     })

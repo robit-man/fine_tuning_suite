@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1727,
+  "revision": 1730,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8657,8 +8657,8 @@
     {
       "id": "parity-native-committed-code-projection",
       "title": "Diagnose actual committed speech-code projection and continuous residual",
-      "status": "running",
-      "estimate_minutes": 12,
+      "status": "done",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-committed-code-projection",
         "phosphor-voice-native-committed-code-words",
@@ -8667,7 +8667,45 @@
         "phosphor-voice-native-committed-code-speaker",
         "phosphor-voice-native-committed-code-grade"
       ],
-      "note": "Native adapter applies three-code pre-lookahead before every 26th code is removed and positions are committed from successive windows. Reconstruct projection from actual committed codes, preserving two-code prior context, three-code subsequent context, original continuous residual and exact duration. Fixed zero/half/full controls with prefix-stability and exact original replay. Compare native baseline and independently admitted inverse targets, no held scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-code-projection.O7apyBOs"
+      "note": "Native adapter applies three-code pre-lookahead before every 26th code is removed and positions are committed from successive windows. Reconstruct projection from actual committed codes, preserving two-code prior context, three-code subsequent context, original continuous residual and exact duration. Fixed zero/half/full controls with prefix-stability and exact original replay. Compare native baseline and independently admitted inverse targets, no held scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-code-projection.O7apyBOs All 200 replays and 456 stable prefixes, native projection FP32 matched direct exactly. Committed zero teacher comparison 13/13 dual exact and 11/13 all guards, median CAM .99493/ECAPA .98965, normalized teacher acoustic error .0582. Stock-wide projection loses words and paired identity; do not replace neutral decoder. Eleven fitting inverse teachers qualify, ten supported directed cases are admitted to a shared style condition fit."
+    },
+    {
+      "id": "parity-native-provider-internal-code-controls",
+      "title": "Independently qualified individual internal provider-native code endpoints",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-voice-native-provider-internal-code-fit",
+        "phosphor-voice-native-provider-internal-code-words",
+        "phosphor-voice-native-provider-internal-code-ctc",
+        "phosphor-voice-native-provider-internal-code-whisper",
+        "phosphor-voice-native-provider-internal-code-speaker",
+        "phosphor-voice-native-provider-internal-code-grade",
+        "phosphor-voice-native-internal-committed-code-projection",
+        "phosphor-voice-native-internal-committed-code-words",
+        "phosphor-voice-native-internal-committed-code-ctc",
+        "phosphor-voice-native-internal-committed-code-whisper",
+        "phosphor-voice-native-internal-committed-code-speaker",
+        "phosphor-voice-native-internal-committed-code-grade"
+      ],
+      "note": "All 41 existing internal reference endpoints counted: nine individually pass absolute word/peak/native-affinity and original aligned native frames, 32 reject. Evaluate the nine individually with the identical frozen 24+32 inverse optimization and four fixed committed-code projection controls. Both neutral teachers previously failed recognition so no relative grade authority. Neither inverse frames nor internal examples enter shared training. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-internal-code-controls.lde5jGQG /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-internal-committed-code-projection.3KFKCzgj All 27 inverse and 36 committed controls complete. Committed zero: 8/9 dual exact, 5/9 all guards relative to admitted internal native-code teacher, median CAM .99154/ECAPA .98665, +3.25dB mean packet signature versus target. Internal representational gate remains insufficient. No internal data used to fit the shared model."
+    },
+    {
+      "id": "parity-native-committed-provider-delivery-fit",
+      "title": "Train shared graded cue conditions from validated provider-native code frames",
+      "status": "running",
+      "estimate_minutes": 17,
+      "workflows": [
+        "phosphor-voice-native-committed-provider-delivery-fit",
+        "phosphor-voice-native-committed-provider-delivery-generated",
+        "phosphor-voice-native-committed-provider-delivery-projection",
+        "phosphor-voice-native-committed-provider-delivery-words",
+        "phosphor-voice-native-committed-provider-delivery-speaker",
+        "phosphor-voice-native-committed-provider-delivery-grade",
+        "phosphor-voice-native-committed-provider-delivery-ctc",
+        "phosphor-voice-native-committed-provider-delivery-whisper"
+      ],
+      "note": "Ten independently qualified directed fitting targets, 8 styles: anger/fear/sadness/sly/suggestive/sultry/surprise/whisper. Shared native condition weights with 31 unrelated fitting-only rehearsal sources, 80 updates, fixed epoch4/8. Neutral exact zero; all calibration examples excluded from updates. Actual autoregressive generated histories and committed code projection evaluated before choosing any release. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-fit.0JzCixV8 All 80 fitting updates complete, two fixed checkpoints saved. Actual generation panel contains 24 eligible grade directions on five scripts, 38 unsupported fitting/internal directions retained as misses, seven separate cases sealed. 101 actual generated utterances and 197 fixed waveform comparisons queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-generated.vLWqRnps"
     },
     {
       "id": "deploy",

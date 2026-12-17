@@ -8885,13 +8885,13 @@
     {
       "id": "parity-native-e2-expresso-flow-targets",
       "title": "Broaden measured native E2 with 8 supervised Expresso delivery directions",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 12,
       "workflows": [
         "phosphor-voice-native-e2-expresso-flow-whisper",
         "phosphor-voice-native-e2-expresso-flow-targets"
       ],
-      "note": "Five verified prior Expresso training corpora (1,401 sources) preserve original reserved scripts, source fingerprints and actor/text splits. 503 original-source CTC-exact candidates, 202 already have exact independently pinned Whisper; 301 new Whisper checks; 898 word/holdout exclusions preserved. Neutral, confused, enunciated, happy, sad, laugh, whisper and emphasis. Use independent same-reader different-text neutral enrollment, then actual measured native mel and existing exact codec features where available. No held audio opened. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expresso-flow-targets.TU9frr7y"
+      "note": "Five verified prior Expresso training corpora (1,401 sources) preserve original reserved scripts, source fingerprints and actor/text splits. 503 original-source CTC-exact candidates, 202 already have exact independently pinned Whisper; 301 new Whisper checks; 898 word/holdout exclusions preserved. Neutral, confused, enunciated, happy, sad, laugh, whisper and emphasis. Use independent same-reader different-text neutral enrollment, then actual measured native mel and existing exact codec features where available. No held audio opened. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expresso-flow-targets.TU9frr7y All 301 new independent original-source Whisper cases completed; 474 actual new measured native target features and independent same-reader prompts admitted (337 cached released target codes retained), 927 source exclusions. New styles neutral 203, confused 32, enunciated 41, happy 32, sad 29, laughing 10, whisper 75, emphasis 52. Combined measured set 1,448 rows (1,246 fitting, 202 internal)."
     },
     {
       "id": "parity-native-e2-acoustic-retention-phase-half",
@@ -8988,14 +8988,14 @@
     {
       "id": "parity-native-e2-balanced-acoustic-retention",
       "title": "Balanced actual native waveform and measured-mel training with expanded expressive sources",
-      "status": "planned",
+      "status": "waiting",
       "estimate_minutes": 180,
       "workflows": [
         "phosphor-voice-native-e2-balanced-acoustic-retention",
         "phosphor-voice-native-e2-balanced-acoustic-retention-validation",
         "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan"
       ],
-      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ"
+      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ Combined actual registration complete: 1,590 rows including 1,341 fitting = previous 867 plus all 474 newly admitted expressive sources; 249 internal rows unchanged, 34 fixed monitoring cases. Queued until prior fit scope release."
     },
     {
       "id": "parity-native-e2-acoustic-retention-balanced-midpoint",

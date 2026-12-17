@@ -9295,17 +9295,17 @@
     {
       "id": "parity-native-e2-projected-rehearsal-pilot",
       "title": "Matched short pilot for source and native rehearsal gradient balance",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-e2-projected-rehearsal-pilot"
       ],
-      "note": "Prospective 16 matched 3-source/1-stock groups per arm, 64 fitting exposures each, exact common actual update400 warmstart and same 0.000075 fresh AdamW. Matched control current combined waveform gradient versus separately capped phone/speaker plus stock-preserving source projection. Actual GPU gradient diagnostic motivates the change. Full dense fit continues; independent fixed 34 evaluations of both arms registered before any pilot update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-projected-rehearsal-pilot.UqW5fWRF Actual update800 external original-source CAM and same-provider lexical retention missed despite stronger physical packet reduction. Matched pilot broker request admitted on GPU2 (16,000 MiB), current dense fit remains on GPU0. All 12 dependent fixed evaluation supervisors registered and waiting."
+      "note": "Prospective 16 matched 3-source/1-stock groups per arm, 64 fitting exposures each, exact common actual update400 warmstart and same 0.000075 fresh AdamW. Matched control current combined waveform gradient versus separately capped phone/speaker plus stock-preserving source projection. Actual GPU gradient diagnostic motivates the change. Full dense fit continues; independent fixed 34 evaluations of both arms registered before any pilot update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-projected-rehearsal-pilot.UqW5fWRF Actual update800 external original-source CAM and same-provider lexical retention missed despite stronger physical packet reduction. Matched pilot broker request admitted on GPU2 (16,000 MiB), current dense fit remains on GPU0. All 12 dependent fixed evaluation supervisors registered and waiting. Both actual matched arms completed, 32 optimizer groups and 128 total fitting exposures, both frozen checkpoints and GPU2 release verified. Measured group-mean source/rehearsal conflicting dot 11/16 control, 10/16 projected. Source fitting mel/speaker/phone medians 1.409/.5990/.1595 control vs 1.415/.6009/.1598 projected, native .0546/.9731/.0140 vs .0518/.9719/.0144. Pilot peak 10,024 MiB. Two fixed 34 actual PCM renders started via broker; choose using independent evidence."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-matched-control",
       "title": "Matched pilot matched-control actual frozen PCM",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-render",
@@ -9317,12 +9317,12 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-quality",
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-physical"
       ],
-      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-matched-control.U7arPfKF"
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-matched-control.U7arPfKF Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-projected-rehearsal",
       "title": "Matched pilot projected-rehearsal actual frozen PCM",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-render",
@@ -9334,7 +9334,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-quality",
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-physical"
       ],
-      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb"
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",

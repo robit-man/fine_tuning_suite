@@ -9381,6 +9381,18 @@
       "note": "Register late 1400 optimizer checkpoint while still below 1200. Same exact 34 actual original PCM/source and stock conditions as updates100/200/800. Verify trajectory relative to full 400 and projected pilot before the already registered endpoint1838. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update1400-monitor.88ShReYC"
     },
     {
+      "id": "parity-native-e2-provider-archive-targets",
+      "title": "Recover archived original synthetic laughter and emotion targets",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-e2-provider-archive-admission",
+        "phosphor-voice-native-e2-provider-archive-extraction",
+        "phosphor-voice-native-e2-provider-archive-gain"
+      ],
+      "note": "Admitted 273 unused sealed two-clock word-exact fitting-only provider source clips (144 George, 129 Jessica) including 88 laugh, 25 speech_laugh, 11 breath, 12 intimate, 8 anger, 8 fear, 7 sigh and further authentic labels. 141 duplicate, 140 reserved, 109 ineligible, 35 unsealed exclusions retained. Protected 766 text and 425 audio identities. Independent different-text/family same-speaker neutral source. Prepare exact original native codes, measured mel, speaker enrollment and gain-aware targets. Reuse all existing 1651 sealed targets. No provider API calls or mutation to active dense fit. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-archive-targets.n1dUl6Us"
+    },
+    {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",
       "title": "Actual dense native rehearsal final frozen qualification",
       "status": "waiting",

@@ -9395,7 +9395,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update100-full",
       "title": "Full actual 280-case earlier native-recovery checkpoint comparison",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-render",
@@ -9408,7 +9408,7 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-decision",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-physical-level"
       ],
-      "note": "Retrospective full 280 actual original PCM panel on the frozen dense update100, selected by previous actual 34 near original level/default identity/words. Latest dense 800/1400 source CAM and word regressions mean it may be a better warmstart for newly recovered provider-rich acoustic training. Same original full registration, unchanged gate rules, exact archived controls; full word/identity score before next-phase selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update100-full.7pM6DgRN Earlier same-checkpoint 34 actual word archive included via transitive cache before the full word-plan starts. All shared waveforms/text must match exact hashes; original full registration and gates unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update100-full.7pM6DgRN/previous-monitor-cache.sha256"
+      "note": "Retrospective full 280 actual original PCM panel on the frozen dense update100, selected by previous actual 34 near original level/default identity/words. Latest dense 800/1400 source CAM and word regressions mean it may be a better warmstart for newly recovered provider-rich acoustic training. Same original full registration, unchanged gate rules, exact archived controls; full word/identity score before next-phase selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update100-full.7pM6DgRN Earlier same-checkpoint 34 actual word archive included via transitive cache before the full word-plan starts. All shared waveforms/text must match exact hashes; original full registration and gates unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update100-full.7pM6DgRN/previous-monitor-cache.sha256 Complete actual full 280: words 139/161 human,39/41 provider same,34/41 provider default,6/6 native default; 0/0/1/0 lost finals. Relative to full400, much higher human/provider same word retention (120/161 and31/41 at400), default provider identity both >=.98 19/41 vs2/41, default native3/6 vs1/6. Human original-source CAM/ECAPA .7839/.6517 vs stock .7813/.6426, provider .6674/.4618 vs .6622/.4638. Speech P75 stock median -.152/-.195/-.026/-.077 dB, 205/280 reduce packet and no peaks, smaller correction than400. Strict full gate still fails. Same-checkpoint exact cache reduced new clocks to246, no case dropped. Select actual dense100 for provider-rich balanced continuation, not release."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",
@@ -9457,14 +9457,14 @@
     {
       "id": "parity-native-e2-provider-rich-replay",
       "title": "Provider-rich incremental acoustic fitting with balanced original replay",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 90,
       "workflows": [
         "phosphor-voice-native-e2-provider-rich-replay",
         "phosphor-voice-native-e2-provider-rich-replay-validation",
         "phosphor-voice-native-e2-provider-rich-replay-eval-plan"
       ],
-      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia Fit and frozen evaluation supervisors prepared: update100 identical 34, update400 and full1008 original 280, all original gates with full actual PCM and redundant recognition cache."
+      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia Fit and frozen evaluation supervisors prepared: update100 identical 34, update400 and full1008 original 280, all original gates with full actual PCM and redundant recognition cache. Earlier full dense100 verified 139/161 human,39/41 provider same,34/41 provider default,6/6 native word retention and improved original human source identity; stronger original-level default voice retention than full400. Warmstart dense100 fixed by completed full actual evidence, all 273 newly recovered provider sources and 336 human replay, LR .00005, 1008 updates and 1:2 native rehearsal. Fit and prospective evaluation registration supervisors launched alongside existing dense final. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia/warmstart-selection.json"
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-update100-monitor",

@@ -9339,17 +9339,17 @@
     {
       "id": "parity-native-e2-local-phone-pilot",
       "title": "Matched local phonetic and objective-conflict pilot",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-local-phone-pilot"
       ],
-      "note": "Third prospective matched arm from identical actual update400, 16 original three-source/one-native groups and fresh matched AdamW. Independent capped phone loss now includes the highest-divergence confident native phone frames, protect mutually conflicting true objective derivatives and use original projected source-stock combination. Measured earlier two-arm outcomes 29/34 each and opposite tradeoffs; no gate relaxation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-local-phone-pilot.Tu4zgzeh"
+      "note": "Third prospective matched arm from identical actual update400, 16 original three-source/one-native groups and fresh matched AdamW. Independent capped phone loss now includes the highest-divergence confident native phone frames, protect mutually conflicting true objective derivatives and use original projected source-stock combination. Measured earlier two-arm outcomes 29/34 each and opposite tradeoffs; no gate relaxation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-local-phone-pilot.Tu4zgzeh All 16 actual group updates complete, 64 matched fitting exposures and original GPU release confirmed. 12/16 conflicting source-stock preprojection dots. Median active phonetic frames 32.5 measured and 22 stock, median per-example objective projection conflicts 6 in both. Actual source mel/ECAPA/phone KL 1.415/.5990/.1626, native .0535/.9737/.0158, local high-divergence KL 2.454/.192. Peak 10,024 MiB. Frozen actual 34 candidate replay active."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-local-phone",
       "title": "Matched local-phone pilot actual frozen PCM",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-render",
@@ -9361,7 +9361,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-physical"
       ],
-      "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX"
+      "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX Third matched checkpoint now frozen and actual renderer ready under broker. Independent dual clocks and original-level physical/voice/quality evidence follow."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update1400-monitor",

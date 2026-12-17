@@ -9844,7 +9844,7 @@
         "phosphor-voice-contextual-control-selection-frozen-words",
         "phosphor-voice-contextual-control-selection-frozen-listening"
       ],
-      "note": "Independent lexical admission 220/274, 143 fit, 22 calibration, 55 held, all 18 styles and both grades plus neutral. Exact frozen-prefix native Prism fit active on GPU0 with unchanged 480 updates. Ornith canonical initial adapter and exact BF16 frozen host placement verified by actual logits, gradients and generation; longest registered 3987-token fit probe reserved 10940 MiB. Full unchanged 286 Ornith updates now resident on shared GPU2, actual reference loss validation active. Frozen Prism 330 native generations and 48 typed action executions, downstream actual speech rendering, independent clocks and blinded review queued. Ornith paired 110 held typed generations queued. Live approved checkpoint preserved."
+      "note": "Independent lexical admission 220/274, 143 fit, 22 calibration, 55 held, all 18 styles and both grades plus neutral. Exact frozen-prefix native Prism fit active on GPU0 with unchanged 480 updates. Ornith canonical initial adapter and exact BF16 frozen host placement verified by actual logits, gradients and generation; longest registered 3987-token fit probe reserved 10940 MiB. Full unchanged 286 Ornith updates now resident on shared GPU2, actual reference loss validation active. Frozen Prism 330 native generations and 48 typed action executions, downstream actual speech rendering, independent clocks and blinded review queued. Ornith paired 110 held typed generations queued. Live approved checkpoint preserved. Ornith actual 286/286 optimizer and 93/93 final validation completed and verified broker release. Full resident frozen generation scope revised from oversized 33G floor to 22.5G broker floor based on the earlier actual 22G full-resident reference probe, all original BF16/adapters unchanged; 110 held native generations now admitted to GPU2 when available."
     },
     {
       "id": "parity-native-e2-broad-active-affect",
@@ -9979,9 +9979,10 @@
         "phosphor-voice-duration-source-repair-words",
         "phosphor-voice-duration-source-repair-decision",
         "phosphor-voice-duration-cursor-audit",
-        "phosphor-voice-duration-clock-cache-qualification"
+        "phosphor-voice-duration-clock-cache-qualification",
+        "phosphor-voice-duration-transitive-clock-qualification"
       ],
-      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained. Startup failure from unnecessary CPU Praat import before loading fixed and rearmed. Verified actual 10 renamed identical original PCM inputs reused both pinned clocks with zero new recognition. Pending repair and reconstruction inherit earlier recognition archives. 37 actual captures and complete independent clocks produced 11/16 eligible repaired/fresh fitting sources, 21 eligible original grades (breath2, fear1, teasing1, laugh4, speech_laugh1, anger2); five source misses retained. Reconstructed targets running."
+      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained. Startup failure from unnecessary CPU Praat import before loading fixed and rearmed. Verified actual 10 renamed identical original PCM inputs reused both pinned clocks with zero new recognition. Pending repair and reconstruction inherit earlier recognition archives. 37 actual captures and complete independent clocks produced 11/16 eligible repaired/fresh fitting sources, 21 eligible original grades (breath2, fear1, teasing1, laugh4, speech_laugh1, anger2); five source misses retained. Reconstructed targets running. Actual transitive cache verified one direct and three inherited pinned sources for 10 renamed original PCM pairs, zero new recognition."
     },
     {
       "id": "parity-native-duration-repaired-targets",
@@ -10063,12 +10064,25 @@
     {
       "id": "parity-native-joint-duration-protected-readout",
       "title": "Protect original native codec margins while learning retimed acoustic frames",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-joint-duration-protected-readout"
       ],
-      "note": "Matched 220 fitting updates, same 11 actual targets, initial model/seed/adapter and rank. Preserve all baseline-correct native source code positions via source posterior and positive margin retention plus stock latent anchoring; increase retention objective weight to 4.0 while preserving target decoder feedback. Compare the full original fitting population before free native qualification."
+      "note": "Matched 220 fitting updates, same 11 actual targets, initial model/seed/adapter and rank. Preserve all baseline-correct native source code positions via source posterior and positive margin retention plus stock latent anchoring; increase retention objective weight to 4.0 while preserving target decoder feedback. Compare the full original fitting population before free native qualification. Actual220 updates; directed302→332/672, original rehearsal629→640/660, exact neutral11/11, five baseline-correct source codes lost despite net gain. One teacher clock agreement low; component admission partial. Frozen native regression diagnostic only."
+    },
+    {
+      "id": "parity-native-joint-duration-protected-held",
+      "title": "Render protected joint acoustic and duration weights on complete held native regression panel",
+      "status": "waiting",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-joint-duration-protected-held-render",
+        "phosphor-voice-native-joint-duration-protected-held-words",
+        "phosphor-voice-native-joint-duration-protected-held-speaker",
+        "phosphor-voice-native-joint-duration-protected-held-decision"
+      ],
+      "note": "Matched complete 133 original registered held replies, no joint fitting script overlap, 34 active clips across seven trained styles and both grades. Actual isolated frozen original native server with learned recurrent frame and timing readouts, cached inherited exact recognition, every changed original PCM paired CAM++/ECAPA, both independent lexical/terminal/peak and provider timing checks. Historical regression diagnostic after fitting misses; independent fresh held and listening required."
     },
     {
       "id": "deploy",

@@ -80,17 +80,35 @@ def compare(args):
                                     if comparable else None for label in ('reference', 'candidate')}}
     timing_passed = all(row['comparable'] > 0 and row['comparable'] == row['registered']
                         and row['candidate_mae_ms'] < row['reference_mae_ms'] for row in timing_summary.values())
+    speaker_scores = []
+    if args.speaker:
+        summary = read_pinned(args.speaker/'summary.json', args.speaker_summary_sha256)
+        if (summary['reference_capture_sha256'] != digest(args.reference/'summary.json') or
+                summary['candidate_capture_sha256'] != digest(args.candidate/'summary.json')):
+            raise ValueError('Paired speaker evidence refers to a different original PCM panel')
+        changed = {row['id'] for row in rows if row['changed']}
+        if {row['id'] for row in summary['rows']} != changed:
+            raise ValueError('Paired speaker admission must include every changed captured take')
+        if changed:
+            speaker = read_pinned(args.speaker/'speaker.json', args.speaker_sha256)
+            if speaker['catalog_sha256'] != digest(args.speaker/'whisper-input.json'):
+                raise ValueError('Speaker scorer used a different native PCM catalog')
+            speaker_scores = speaker['rows']
+            if {row['id'] for row in speaker_scores} != changed or len(speaker_scores) != len(changed):
+                raise ValueError('Independent speaker evidence has missing changed pairs')
     totals = summarize(rows)
     gates = {'all_registered_retained': all(row['passed'] for row in rows),
              'supported_provider_timing_improved_both': timing_passed}
-    result = {'scope': 'Complete held native direct affect PCM panel with experimental shared ' + args.component + ' weights; original renderer, voice, E2, and Talker fixed. Both independent word and original-level peak checks. Provider-matched timing limited to available independent same-script word targets. No listening, identity, or deployment decision.',
+    if args.speaker:
+        gates['changed_same_voice_identity'] = all(row['cam'] >= .98 and row['ecapa'] >= .98 for row in speaker_scores)
+    result = {'scope': 'Complete held native direct affect PCM panel with experimental shared ' + args.component + ' weights; original renderer, voice, E2, and Talker fixed. Both independent word and original-level peak checks. Provider-matched timing limited to available independent same-script word targets. Independent changed-pair identity measured when supplied; listening and deployment require separate qualification.',
               'fit_sha256': args.fit_sha256, 'training_sha256': args.training_sha256, 'provider_sha256': args.provider_sha256,
               'reference_evidence_sha256': base_pin, 'candidate_evidence_sha256': candidate_pin, 'summary': totals,
               'active_styles': sorted(active), 'active_clips': sum(row['active_style'] for row in rows),
               'changed_active': sum(row['active_style'] and row['changed'] for row in rows),
               'changed_inactive': sum(not row['active_style'] and row['changed'] for row in rows),
               'gate_misses': dict(Counter(key for row in rows for key, passed in row['gates'].items() if not passed)),
-              'provider_timing': timing_summary, 'gates': gates, 'passed': all(gates.values()), 'rows': rows, 'timing_rows': timing}
+              'provider_timing': timing_summary, 'speaker_scores': speaker_scores, 'gates': gates, 'passed': all(gates.values()), 'rows': rows, 'timing_rows': timing}
     write_json(args.out, result)
     print({key: result[key] for key in ('summary','active_clips','changed_active','changed_inactive','gate_misses','provider_timing','gates','passed')}, flush=True)
 
@@ -101,5 +119,8 @@ if __name__ == '__main__':
         parser.add_argument('--'+name, type=Path, required=True)
     for name in ('fit','training','provider'):
         parser.add_argument('--'+name+'-sha256', required=True)
+    parser.add_argument('--speaker', type=Path)
+    parser.add_argument('--speaker-summary-sha256')
+    parser.add_argument('--speaker-sha256')
     parser.add_argument('--component', choices=('duration','joint-acoustic-duration'), default='duration')
     compare(parser.parse_args())

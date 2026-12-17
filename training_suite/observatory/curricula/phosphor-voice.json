@@ -9268,12 +9268,12 @@
     {
       "id": "parity-native-e2-gradient-conflicts",
       "title": "Fitting-only actual waveform objective gradient attribution",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-e2-gradient-conflicts"
       ],
-      "note": "Actual update400 fixed decoder improves packet modulation and estimated quality but strict default identity and some words miss. Diagnose separate primary mel, actual speech level, speaker, phone and confident active phonetic-tail parameter gradients, and stock versus measured source direction conflict. Deterministic fitting-only selection of 16 source/stock recordings, no model update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gradient-conflicts.1fsn5MRm Broker admitted parallel 22,000 MiB on GPU0 and the 16-case actual probe is ready; live training and adjacent inference retain their own scopes."
+      "note": "Actual update400 fixed decoder improves packet modulation and estimated quality but strict default identity and some words miss. Diagnose separate primary mel, actual speech level, speaker, phone and confident active phonetic-tail parameter gradients, and stock versus measured source direction conflict. Deterministic fitting-only selection of 16 source/stock recordings, no model update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gradient-conflicts.1fsn5MRm Broker admitted parallel 22,000 MiB on GPU0 and the 16-case actual probe is ready; live training and adjacent inference retain their own scopes. Complete 16 fitting cases, 48 cross-role source/rehearsal gradient pairs, 34/48 dot products negative (median cosine -0.128). Current weighted measured-source speaker gradient norm median 29.998 vs phone 1.499 with combined waveform cap scale .0676; native 6.540 vs .681, cap .101. Confident active phonetic-tail gradient aligns with overall phone KL (median .722 measured, .937 native) but can oppose speaker. True current objective underweights phone when jointly capped. Motivate a small matched fitting-only pilot of independent speaker/phone balance and stock-preserving projected gradients, with same source/stock exposures and independent actual frozen monitors. GPU release confirmed, peak 5,958 MiB. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gradient-conflicts.1fsn5MRm/evidence.sha256"
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update800-monitor",

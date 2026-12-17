@@ -57,7 +57,7 @@ def capture(args):
         raise ValueError('Only original fitting cases can construct native duration targets')
     first = Path(rows[0]['native_wav']).parent/'source.json'
     identity = read_pinned(first,rows[0]['native_source_sha256'])
-    if identity['audit_sha256'] != args.original_audit_sha256:
+    if identity['audit_sha256'] != rows[0].get('native_source_audit_sha256', args.original_audit_sha256):
         raise ValueError('Original native duration source audit changed')
     engine, core = load_audited_engine(args, {**identity,'audit_sha256':args.audit_sha256})
     if core.m2.soft_g != 0.:
@@ -74,7 +74,8 @@ def capture(args):
         source_meta=read_pinned(native.with_suffix('.json'),row['native_meta_sha256'])
         source_contract=read_pinned(native.parent/'source.json',row['native_source_sha256'])
         if (digest(source)!=row['native_latent_sha256'] or digest(native)!=row['native_wav_sha256']
-                or source_contract['audit_sha256']!=args.original_audit_sha256
+                or source_contract['audit_sha256']!=row.get('native_source_audit_sha256', args.original_audit_sha256)
+                or source_contract['audit_sha256'] not in (args.original_audit_sha256,args.audit_sha256)
                 or source_contract['voice_sha256']!=identity['voice_sha256']):
             raise ValueError('Original source latent, PCM or voice changed')
         tensors=load_file(source,device='cuda'); frames=tensors['frames'].float()
@@ -114,6 +115,8 @@ def capture(args):
                     anchor=warp_frames(frames,planned['frame_map'],planned['target_frames'])
                     first_fit=fit(core.m2,anchor,scale,labels,None,40,.055,0.,code_margin=.20)
                     fitted=fit(core.m2,anchor,scale,labels,target_detail,64,.035,.35,code_margin=.25,initial=first_fit)
+                    if args.refine_residual:
+                        fitted=fit(core.m2,anchor,scale,labels,target_detail,128,.025,12.,code_margin=.20,initial=fitted)
                     target_geometry=list(native_windows(len(fitted),core.m2.ad.la))
                     with torch.no_grad():
                         actual_codes,_,observed=components(engine,core,fitted,target_geometry)
@@ -142,7 +145,8 @@ def capture(args):
         result.append(record)
         atomic_json(args.out/'summary.json',{'scope':'Fitting-only native frame duration teacher construction. Protected original code cells, exact representable new code length, independent timing targets, source residual preserved by inverse fit and actual selected E2/HiFT render. Shared model training eligibility requires separate words, timing, speaker, peak and actual code decision.',
                                            'registration_sha256':args.registration_sha256,'original_audit_sha256':args.original_audit_sha256,
-                                           'selected_audit_sha256':args.audit_sha256,'selected_e2_sha256':selected_e2,'rows':result})
+                                           'selected_audit_sha256':args.audit_sha256,'selected_e2_sha256':selected_e2,
+                                           'refined_residual':args.refine_residual,'rows':result})
 
 
 if __name__=='__main__':
@@ -153,4 +157,5 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--memory-mib',type=int,required=True)
     parser.add_argument('--all-fit',action='store_true')
+    parser.add_argument('--refine-residual',action='store_true')
     capture(parser.parse_args())

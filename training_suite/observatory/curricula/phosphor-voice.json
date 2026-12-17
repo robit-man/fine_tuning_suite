@@ -9700,7 +9700,7 @@
     {
       "id": "parity-native-e2-paired-retention",
       "title": "Fit native acoustic corrections with paired original speaker and supported phones",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 150,
       "workflows": [
         "phosphor-voice-native-e2-paired-retention-preparation",
@@ -9748,7 +9748,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-paired-retention-final",
       "title": "Matched paired retention endpoint full comparison",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-render",
@@ -9761,7 +9761,7 @@
         "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-decision",
         "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-physical-level"
       ],
-      "note": "Prospective fixed identical original controls and qualification gates; wait for actual new checkpoint."
+      "note": "All 280 actual PCM renders, both word clocks, independent speaker, quality and physical checks completed. Four strict internal cohorts fail. Human 114/161 retained, CTC188 vs180, Whisper122 vs114, four lost finals, packet 5.84→3.84. Same provider33/41 retained, Whisper11 vs6, packet 9.97→6.51. Native default6/6 retained, paired identity3/6. Provider default33/41 retained, two lost finals, paired identity18/41. Zero peak breaches. Preserve operator-approved deployment."
     },
     {
       "id": "parity-native-e2-expressive-development",
@@ -9835,13 +9835,16 @@
         "phosphor-voice-contextual-control-selection-prism-cached-fit",
         "phosphor-voice-contextual-control-selection-prism-cached-fit-validation",
         "phosphor-voice-contextual-control-selection-ornith-plan",
+        "phosphor-voice-ornith-frozen-offload-probe",
         "phosphor-voice-contextual-control-selection-ornith-fit",
+        "phosphor-voice-contextual-control-selection-ornith-validation",
+        "phosphor-voice-contextual-control-selection-ornith-frozen-generation",
         "phosphor-voice-contextual-control-selection-frozen-eval",
         "phosphor-voice-contextual-control-selection-frozen-pcm",
         "phosphor-voice-contextual-control-selection-frozen-words",
         "phosphor-voice-contextual-control-selection-frozen-listening"
       ],
-      "note": "Actual control interface works across 18 styles/2 grades, but native language backplane has not reliably selected the learned style. Registered 256 source/scene examples (174 fit, 28 internal calibration, 54 independent validation), all 18 styles by grade plus neutral, no cross-partition exact words or family. Original native Talker 256/256 captured with two fitting voices and a held-out voice; independent exact speech admission 187/256, missing two fitting and ten held-out style/grade groups. Preserve all 69 misses and register 88 alternate phrase-boundary captures with exact source words and the same caller voices; independently audit and require full group coverage. Retain general conversation and action evidence. Planned fit estimate provisional pending actual memory lease and trial."
+      "note": "Independent lexical admission 220/274, 143 fit, 22 calibration, 55 held, all 18 styles and both grades plus neutral. Exact frozen-prefix native Prism fit active on GPU0 with unchanged 480 updates. Ornith canonical initial adapter and exact BF16 frozen host placement verified by actual logits, gradients and generation; longest registered 3987-token fit probe reserved 10940 MiB. Full unchanged 286 Ornith updates now resident on shared GPU2, actual reference loss validation active. Frozen Prism 330 native generations and 48 typed action executions, downstream actual speech rendering, independent clocks and blinded review queued. Ornith paired 110 held typed generations queued. Live approved checkpoint preserved."
     },
     {
       "id": "parity-native-e2-broad-active-affect",
@@ -9913,7 +9916,7 @@
     {
       "id": "parity-native-duration-conditioning-diagnostic",
       "title": "Separate timing edit and native inverse acoustic reconstruction effects",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-native-duration-conditioning-render",
@@ -9922,12 +9925,12 @@
         "phosphor-voice-native-duration-conditioning-decision",
         "phosphor-voice-provider-grade-identity"
       ],
-      "note": "Matched explanation of all 18 previously rendered native timing targets. Verify the direct conditioning control reproduces each baseline byte for byte. Compare direct retimed original conditioning and predetermined higher source-residual native inverse fit against prior exact native code reconstruction. Score both clocks, word retention, identity and original-level PCM. Direct conditioning cannot qualify as a native training target. Keep approved model and user-facing services active."
+      "note": "All original baseline conditioning PCM exact and all 18 refined inverse code sequences exact; mean residual MSE 0.00168. Strict .98 paired voice threshold missed all 18. Authentic 132 same-script same-voice grade reference pairs median CAM .819 and ECAPA .678. Separate reference comparison: 17/18 native refined meet both matched identity medians, four also pass original lexical/timing/peak gates. Direct conditioning is diagnostic. Sparse coverage motivates renewed full fitting source reconstruction."
     },
     {
       "id": "parity-native-duration-baseline-renewal",
       "title": "Recapture fitting neutral timing with the approved speech decoder",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-duration-baseline-register",
@@ -9936,7 +9939,33 @@
         "phosphor-voice-duration-baseline-speaker",
         "phosphor-voice-duration-baseline-decision"
       ],
-      "note": "All 31 distinct scripts from 48 fitting-only native/provider targets, same approved E2 and voice with matched seeds. Compare actual neutral baseline and published optional punctuation readout; the earlier source contained long forced advances. Preserve actual native frames, compiled text memory, both word clocks, paired speaker identity and complete original PCM. This is a fitting-source renewal and terminal diagnostic; independent held qualification required before activation or shared training."
+      "note": "All 62 exact native baseline/optional punctuation captures on 31 distinct fitting scripts. 29/31 identical PCM; dual exact 18→19, trace-indicated forced advances 4→2, no lost supported words/final anchors. Optional component fails separate held direct range qualification and remains unactivated. Fresh approved neutral baseline yields 35 eligible targets over 18 scripts and 12 styles."
+    },
+    {
+      "id": "parity-portable-terminal-held",
+      "title": "Verify optional published terminal component in the complete approved affect range",
+      "status": "failed",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-portable-terminal-held-render",
+        "phosphor-voice-portable-terminal-held-words",
+        "phosphor-voice-portable-terminal-held-decision"
+      ],
+      "note": "Held 133/133 actual direct controls captured; 130 identical PCM reused both pinned word clocks. Three changed on one script, aggregate exact95 and supported finals115 unchanged; CTC39→38, Whisper25→27. One per-clip Whisper regression and no independently supported terminal improvement. Strict gate fails; optional published component remains unactivated."
+    },
+    {
+      "id": "parity-native-duration-renewed-targets",
+      "title": "Expand source-admitted duration frame targets using the approved neutral voice",
+      "status": "running",
+      "estimate_minutes": 45,
+      "workflows": [
+        "phosphor-voice-duration-renewed-targets-register",
+        "phosphor-voice-duration-renewed-targets-render",
+        "phosphor-voice-duration-renewed-targets-words",
+        "phosphor-voice-duration-renewed-targets-speaker",
+        "phosphor-voice-duration-renewed-targets-decision"
+      ],
+      "note": "Renewed actual approved neutral speech yields 35 eligible fitting style/script rows over 18 distinct scripts, 13 fresh baseline misses retained. Twelve styles represented; breath, cadence, intimate, restraint, sigh and teasing still lack eligible sources. Full two-grade population with exact native code inverse followed by the measured stronger residual refinement. Require actual independent words, final timing and peaks; retain the original strict speaker gate and separately compare identity to matched authentic fitting-only provider grade references."
     },
     {
       "id": "deploy",

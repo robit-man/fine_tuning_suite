@@ -70,7 +70,19 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
     from peft import get_peft_model_state_dict, set_peft_model_state_dict
     from probe_ornith_lora import load_trainable
 
-    gpu, tokenizer, model, targets, trainable = load_trainable(args.snapshot, allocator_mib=args.allocator_mib)
+    gpu, tokenizer, model, targets, trainable = load_trainable(
+        args.snapshot, allocator_mib=args.allocator_mib, host_frozen_layers=getattr(args, "host_frozen_layers", 0))
+    initial_adapter = getattr(args, "initial_adapter", None)
+    if initial_adapter is not None:
+        from safetensors.torch import load_file
+
+        if hash_file(initial_adapter) != args.initial_adapter_sha256:
+            raise ValueError("The verified all-resident Ornith adapter initialization changed")
+        initial = load_file(initial_adapter)
+        set_peft_model_state_dict(model, initial)
+        actual = get_peft_model_state_dict(model)
+        if actual.keys() != initial.keys() or any(not torch.equal(value, actual[name].detach().cpu()) for name, value in initial.items()):
+            raise ValueError("The native adapter failed to restore its original initialization")
     optimizer = torch.optim.AdamW(trainable.values(), lr=args.learning_rate)
     model.eval()
     checkpoint = args.out / "optimizer.pt"
@@ -80,9 +92,14 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
         ids = torch.tensor([row["input_ids"]], dtype=torch.long, device="cuda")
         return assistant_target_loss(model, ids, row["assistant_target_start"], target_logits_only=target_logits_only)
 
-    def evaluate():
+    def evaluate(label):
         with torch.inference_mode():
-            return {row["id"]: loss(row).item() for row in validation}
+            scores = {}
+            for row in validation:
+                scores[row["id"]] = loss(row).item()
+                if getattr(args, "report_validation", False):
+                    print(json.dumps({"phase": "validation", "label": label, "done": len(scores), "total": len(validation)}), flush=True)
+            return scores
 
     def save_state(step, initial, records):
         temporary = checkpoint.with_suffix(".tmp")
@@ -99,7 +116,7 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
         torch.cuda.set_rng_state(data["cuda_rng"])
         completed, initial, records = data["step"], data["initial"], data["records"]
     else:
-        completed, initial, records = 0, evaluate(), []
+        completed, initial, records = 0, evaluate("reference"), []
         if assess is not None:
             assess(model, tokenizer, "reference")
         save_state(completed, initial, records)
@@ -133,7 +150,7 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
     if assess is not None:
         assess(model, tokenizer, "candidate")
     report = {"gpu_uuid": gpu, "updated_modules": targets, "updates": len(records),
-              "validation_loss_before": initial, "validation_loss_after": evaluate(),
+              "validation_loss_before": initial, "validation_loss_after": evaluate("candidate"),
               "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),
               "scope": "teacher-forced validation; deployment behavior requires the production speech and tool suite"}
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")

@@ -19,6 +19,17 @@ CLOCKS = {
     },
 }
 
+BROAD_CLOCKS = {
+    "ctc": {**CLOCKS["ctc"], "catalog": "ctc-input.json", "score": "ctc/summary.json"},
+    "whisper": {**CLOCKS["whisper"], "catalog": "whisper-input.json", "score": "whisper.json"},
+}
+
+
+def profile_settings(profile):
+    if profile == "broad":
+        return BROAD_CLOCKS, "broad-control-decision.json", "captured_clips"
+    return CLOCKS, "pilot-decision.json", "audio_tracks"
+
 
 def inventory(rows, key):
     keyed = {row[key]: row for row in rows}
@@ -45,14 +56,15 @@ def inputs(row, clock, base):
     return normalized, checksum
 
 
-def prepare(run, reference, reference_sha256):
-    prior_decision = read_pinned(reference / "pilot-decision.json", reference_sha256)
+def prepare(run, reference, reference_sha256, profile="pilot"):
+    clocks, decision, count = profile_settings(profile)
+    prior_decision = read_pinned(reference / decision, reference_sha256)
     plans = {}
-    for clock, spec in CLOCKS.items():
+    for clock, spec in clocks.items():
         source, full = reference / spec["catalog"], run / spec["catalog"]
         source_rows = inventory(read(source)[spec["list"]], spec["id"])
         full_rows = inventory(read(full)[spec["list"]], spec["id"])
-        if len(source_rows) != prior_decision["audio_tracks"] or not full_rows:
+        if len(source_rows) != prior_decision[count] or not full_rows:
             raise ValueError("Use the complete frozen comparison")
         prior = reference / spec["score"]
         result = read(prior)
@@ -77,13 +89,14 @@ def prepare(run, reference, reference_sha256):
                         "reused": reused, "fresh": [row[spec["id"]] for row in fresh]}
     if any(set(plans["ctc"][field]) != set(plans["whisper"][field]) for field in ("reused", "fresh")):
         raise ValueError("Both word clocks must agree on identical-input coverage")
-    write_json(run / "word-clock-reuse.json", {"reference_sha256": reference_sha256, "clocks": plans})
+    write_json(run / "word-clock-reuse.json", {"reference_sha256": reference_sha256, "profile": profile, "clocks": plans})
 
 
 def merge(run, reference, plan_sha256):
     plan = read_pinned(run / "word-clock-reuse.json", plan_sha256)
-    read_pinned(reference / "pilot-decision.json", plan["reference_sha256"])
-    for clock, spec in CLOCKS.items():
+    clocks, decision, _ = profile_settings(plan.get("profile", "pilot"))
+    read_pinned(reference / decision, plan["reference_sha256"])
+    for clock, spec in clocks.items():
         selection = plan["clocks"][clock]
         full = read_pinned(run / spec["catalog"], selection["full_sha256"])
         prior_catalog = read_pinned(reference / spec["catalog"], selection["prior_catalog_sha256"])
@@ -91,7 +104,7 @@ def merge(run, reference, plan_sha256):
         new_inputs = read_pinned(run / f"new-{spec['catalog']}", selection["new_sha256"])
         prior = read_pinned(reference / spec["score"], selection["prior_sha256"])
         fresh_path = run / f"new-{spec['score']}"
-        fresh = read(fresh_path)
+        fresh = read(fresh_path) if selection["fresh"] else {**prior, spec["pin"]: selection["new_sha256"], "rows": []}
         if (fresh[spec["pin"]] != selection["new_sha256"]
                 or any(fresh[name] != prior[name] for name in spec["config"])):
             raise ValueError(f"New {clock} recognition changed settings or inventory")
@@ -118,7 +131,7 @@ def merge(run, reference, plan_sha256):
             **fresh, spec["pin"]: selection["full_sha256"], "rows": rows,
             "reused_identical_inputs": {
                 "count": len(reused), "prior_receipt_sha256": selection["prior_sha256"],
-                "fresh_receipt_sha256": digest(fresh_path), "plan_sha256": plan_sha256,
+                "fresh_receipt_sha256": digest(fresh_path) if selection["fresh"] else None, "plan_sha256": plan_sha256,
             },
         })
 
@@ -129,6 +142,9 @@ if __name__ == "__main__":
     cli.add_argument("--run", type=Path, required=True)
     cli.add_argument("--reference", type=Path, required=True)
     cli.add_argument("--sha256", required=True, help="Prior decision pin for prepare, reuse plan pin for merge")
+    cli.add_argument("--profile", choices=("pilot", "broad"), default="pilot")
     args = cli.parse_args()
-    action = prepare if args.action == "prepare" else merge
-    action(args.run.resolve(strict=True), args.reference.resolve(strict=True), args.sha256)
+    if args.action == "prepare":
+        prepare(args.run.resolve(strict=True), args.reference.resolve(strict=True), args.sha256, args.profile)
+    else:
+        merge(args.run.resolve(strict=True), args.reference.resolve(strict=True), args.sha256)

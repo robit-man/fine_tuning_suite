@@ -10,7 +10,7 @@ from pathlib import Path
 
 import torch
 from peft import LoraConfig, TaskType, get_peft_model
-from transformers import AutoTokenizer, Qwen3_5ForConditionalGeneration
+from transformers import AutoConfig, AutoTokenizer, Qwen3_5ForConditionalGeneration
 
 from training_suite.datasets.ornith_native_targets import tokenize_assistant_target
 
@@ -36,7 +36,7 @@ def encode(tokenizer, prompt, reply, *, system="You are a voice assistant."):
     return encode_native_turn(tokenizer, conversation, {"role": "assistant", "content": reply})
 
 
-def load_trainable(snapshot, *, allocator_mib=None):
+def load_trainable(snapshot, *, allocator_mib=None, host_frozen_layers=0):
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "")
     if not visible.startswith("GPU-") or torch.cuda.device_count() != 1 or "," in visible:
         raise RuntimeError("the probe requires exactly one broker-scoped CUDA GPU")
@@ -47,11 +47,30 @@ def load_trainable(snapshot, *, allocator_mib=None):
         torch.cuda.set_per_process_memory_fraction(min(1.0, allocator_mib * 1024**2 / total), device=0)
     torch.manual_seed(90210)
     tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True)
+    device_map = {"": 0}
+    host_prefixes = ()
+    if host_frozen_layers:
+        config = AutoConfig.from_pretrained(snapshot, local_files_only=True)
+        count = config.text_config.num_hidden_layers
+        if not 0 < host_frozen_layers < count:
+            raise ValueError("Host offload must retain the final trainable text layer on CUDA")
+        # Explicit child placement keeps every trainable projection resident.
+        # Accelerate reloads the frozen, original BF16 weights on the same GPU
+        # for execution. No quantized weights or CPU attention are introduced.
+        root = "model.language_model"
+        host_prefixes = tuple(f"{root}.layers.{i}." for i in range(host_frozen_layers))
+        device_map = {"model.visual": 0, "lm_head": 0, f"{root}.embed_tokens": 0,
+                      f"{root}.norm": 0, f"{root}.rotary_emb": 0,
+                      **{f"{root}.layers.{i}": "cpu" if i < host_frozen_layers else 0 for i in range(count)}}
     base = Qwen3_5ForConditionalGeneration.from_pretrained(
-        snapshot, local_files_only=True, dtype=torch.bfloat16, device_map={"": 0},
+        snapshot, local_files_only=True, dtype=torch.bfloat16, device_map=device_map,
     )
-    if {parameter.device.type for parameter in base.parameters()} != {"cuda"}:
-        raise RuntimeError("Ornith weights must remain resident on the scoped GPU")
+    for name, parameter in base.named_parameters():
+        if name.startswith(host_prefixes):
+            if parameter.device.type not in {"cpu", "meta"}:
+                raise RuntimeError(f"Frozen Ornith host placement changed: {name}")
+        elif parameter.device.type != "cuda":
+            raise RuntimeError(f"Ornith resident weight left the scoped GPU: {name}")
     index = base.config.text_config.num_hidden_layers - 1
     prefix = f"model.language_model.layers.{index}.self_attn"
     targets = [f"{prefix}.{layer}_proj" for layer in ("q", "v", "o")]
@@ -64,6 +83,8 @@ def load_trainable(snapshot, *, allocator_mib=None):
     trainable = {name: parameter for name, parameter in model.named_parameters() if parameter.requires_grad}
     if len(trainable) != 2 * len(targets) or any(".lora_" not in name for name in trainable):
         raise RuntimeError("unexpected trainable tensors")
+    if any(parameter.device.type != "cuda" for parameter in trainable.values()):
+        raise RuntimeError("Ornith trainable adapter tensors must remain on the scoped GPU")
     return visible, tokenizer, model, targets, trainable
 
 

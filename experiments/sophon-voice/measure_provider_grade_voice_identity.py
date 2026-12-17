@@ -101,11 +101,12 @@ def match(args):
         parity = all(observed[axis] >= target['reference_pair_median'][axis] for axis in observed)
         remaining = {key: value for key, value in row['gates'].items() if key not in ('paired_identity', 'native_frame_route')}
         qualified = parity and all(remaining.values())
-        rows.append({'id': row['id'], 'style': row['style'], 'grade': grade, 'route': row['route'],
+        route = row.get('route', 'native-refined')
+        rows.append({'id': row['id'], 'style': row['style'], 'grade': grade, 'route': route,
                      'same_script_provider_median': target['reference_pair_median'], 'source_pairs': target['reference_pairs'],
                      'candidate': observed, 'identity_parity': parity, 'other_original_gates': remaining,
                      'physical_comparison_passed': qualified,
-                     'eligible_native_fitting_target': qualified and row['route'] in ('native-prior', 'native-refined')})
+                     'eligible_native_fitting_target': qualified and route in ('native-prior', 'native-refined')})
     totals = {}
     for route in sorted({row['route'] for row in rows}):
         items = [row for row in rows if row['route'] == route]
@@ -115,7 +116,7 @@ def match(args):
     report = {'scope': 'Separate fitting-only comparison against authentic measured same-script provider identity, keeping every original lexical, timing and peak gate. Original strict .98 decision is retained; direct conditioning is explanatory only. This does not qualify a shared model or deployment.',
               'reference_sha256': args.reference_sha256, 'diagnostic_sha256': args.diagnostic_sha256,
               'prior_strict_qualified': decision['qualified'], 'routes': totals, 'rows': rows}
-    write_json(args.out / 'matched-diagnostic-identity.json', report)
+    write_json(args.match_out or args.out / 'matched-diagnostic-identity.json', report)
     print(json.dumps(totals), flush=True)
 
 
@@ -130,5 +131,6 @@ if __name__ == '__main__':
     parser.add_argument('--diagnostic', type=Path)
     parser.add_argument('--diagnostic-sha256')
     parser.add_argument('--reference-sha256')
+    parser.add_argument('--match-out', type=Path)
     args = parser.parse_args()
     {'register': register, 'compare': compare, 'match': match}[args.mode](args)
